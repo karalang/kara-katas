@@ -1,0 +1,89 @@
+// LeetCode #3047 -- a `Rect` type: its overlap with another an
+// `Option[Rect]`, `None` when the two only touch or miss, and the side
+// of the largest square it holds a method. O(n^2)
+struct Rect {
+    left: i64,
+    bottom: i64,
+    right: i64,
+    top: i64,
+}
+
+impl Rect {
+    fn overlap(self, other: ref Rect) -> Option[Rect] {
+        let left = self.left.max(other.left);
+        let bottom = self.bottom.max(other.bottom);
+        let right = self.right.min(other.right);
+        let top = self.top.min(other.top);
+        if left < right and bottom < top {
+            Some(Rect { left, bottom, right, top })
+        } else {
+            None
+        }
+    }
+
+    fn square_side(self) -> i64 {
+        (self.right - self.left).min(self.top - self.bottom)
+    }
+}
+
+fn largest_square_area(bottom_left: ref Vec[Vec[i64]], top_right: ref Vec[Vec[i64]]) -> i64 {
+    let rects: Vec[Rect] = bottom_left.iter().zip(top_right.iter())
+        .map(|(bl, tr)| Rect { left: bl[0], bottom: bl[1], right: tr[0], top: tr[1] })
+        .collect();
+    let mut side = 0;
+    for i in 0..rects.len() {
+        for j in i + 1..rects.len() {
+            if let Some(o) = rects[i].overlap(rects[j]) {
+                side = side.max(o.square_side());
+            }
+        }
+    }
+    side * side
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_rectangles(seed: mut ref i64, n: i64, span: i64) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut bottom_left: Vec[Vec[i64]] = Vec.new();
+    let mut top_right: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let a = 1 + next_random(mut seed) % span;
+        let b = 1 + next_random(mut seed) % span;
+        let c = a + 1 + next_random(mut seed) % span;
+        let d = b + 1 + next_random(mut seed) % span;
+        bottom_left.push([a, b]);
+        top_right.push([c, d]);
+    }
+    (bottom_left, top_right)
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 rectangles, LeetCode's most, with
+    // corners up to 10^7, and 1000 nested squares; then 5000 random sets
+    // of 2 to 30 rectangles with corners and sides up to 5, 50 or 10^6
+    let ex1 = largest_square_area([[1, 1], [2, 2], [3, 1]], [[3, 3], [4, 4], [6, 6]]);
+    let ex2 = largest_square_area([[1, 1], [2, 2], [1, 2]], [[3, 3], [4, 4], [3, 4]]);
+    let ex3 = largest_square_area([[1, 1], [3, 3], [3, 1]], [[2, 2], [4, 4], [4, 2]]);
+    println(f"{ex1} {ex2} {ex3}");
+    let mut seed = 3047;
+    let (bl, tr) = random_rectangles(mut seed, 1000, 5000000);
+    let nested_bl: Vec[Vec[i64]] = (0..1000).map(|i| [1 + i * 5000, 1 + i * 5000]).collect();
+    let nested_tr: Vec[Vec[i64]] = (0..1000).map(|i| [10000000 - i * 5000, 10000000 - i * 5000]).collect();
+    println(f"{largest_square_area(bl, tr)} {largest_square_area(nested_bl, nested_tr)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let span = [5, 50, 1000000][next_random(mut seed) % 3];
+        let (bl, tr) = random_rectangles(mut seed, n, span);
+        let area = largest_square_area(bl, tr);
+        total += area;
+        check = (check * 31 + area) % 1000000007;
+    }
+    println(f"5000 random sets: area sum {total}, checksum {check}");
+}

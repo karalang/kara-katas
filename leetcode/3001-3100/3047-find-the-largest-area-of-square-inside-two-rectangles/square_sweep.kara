@@ -1,0 +1,73 @@
+// LeetCode #3047 -- a sweep: the rectangles sorted by left edge, so the
+// later ones in a pair start no further left; a pair can beat the best
+// side only if the second starts more than that side short of the
+// first's right edge, and once one starts too far right every later one
+// does too, so the inner loop stops there. O(n^2) at worst, far less on
+// scattered rectangles
+fn largest_square_area(bottom_left: ref Vec[Vec[i64]], top_right: ref Vec[Vec[i64]]) -> i64 {
+    let mut rects: Vec[(i64, i64, i64, i64)] = (0..bottom_left.len())
+        .map(|i| (bottom_left[i][0], bottom_left[i][1], top_right[i][0], top_right[i][1]))
+        .collect();
+    rects.sort();
+    let mut side = 0;
+    for i in 0..rects.len() {
+        let (a1, b1, c1, d1) = rects[i];
+        for j in i + 1..rects.len() {
+            let (a2, b2, c2, d2) = rects[j];
+            if a2 >= c1 - side {
+                break;
+            }
+            let width = c1.min(c2) - a2;
+            let height = d1.min(d2) - b1.max(b2);
+            side = side.max(width.min(height));
+        }
+    }
+    side * side
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_rectangles(seed: mut ref i64, n: i64, span: i64) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut bottom_left: Vec[Vec[i64]] = Vec.new();
+    let mut top_right: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let a = 1 + next_random(mut seed) % span;
+        let b = 1 + next_random(mut seed) % span;
+        let c = a + 1 + next_random(mut seed) % span;
+        let d = b + 1 + next_random(mut seed) % span;
+        bottom_left.push([a, b]);
+        top_right.push([c, d]);
+    }
+    (bottom_left, top_right)
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 rectangles, LeetCode's most, with
+    // corners up to 10^7, and 1000 nested squares; then 5000 random sets
+    // of 2 to 30 rectangles with corners and sides up to 5, 50 or 10^6
+    let ex1 = largest_square_area([[1, 1], [2, 2], [3, 1]], [[3, 3], [4, 4], [6, 6]]);
+    let ex2 = largest_square_area([[1, 1], [2, 2], [1, 2]], [[3, 3], [4, 4], [3, 4]]);
+    let ex3 = largest_square_area([[1, 1], [3, 3], [3, 1]], [[2, 2], [4, 4], [4, 2]]);
+    println(f"{ex1} {ex2} {ex3}");
+    let mut seed = 3047;
+    let (bl, tr) = random_rectangles(mut seed, 1000, 5000000);
+    let nested_bl: Vec[Vec[i64]] = (0..1000).map(|i| [1 + i * 5000, 1 + i * 5000]).collect();
+    let nested_tr: Vec[Vec[i64]] = (0..1000).map(|i| [10000000 - i * 5000, 10000000 - i * 5000]).collect();
+    println(f"{largest_square_area(bl, tr)} {largest_square_area(nested_bl, nested_tr)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let span = [5, 50, 1000000][next_random(mut seed) % 3];
+        let (bl, tr) = random_rectangles(mut seed, n, span);
+        let area = largest_square_area(bl, tr);
+        total += area;
+        check = (check * 31 + area) % 1000000007;
+    }
+    println(f"5000 random sets: area sum {total}, checksum {check}");
+}
