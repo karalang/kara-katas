@@ -42,7 +42,7 @@ a buy and a sell that cancel, a sell met by a buy at its own price, a
 buy that clears three sells and rests, and two buys of `10^9`, which
 pass the modulus (`3 5 0 3 4 999999993`); the constraints' most, `10^5`
 buys of `10^9` and `10^5` orders at random of prices and amounts of up
-to `10^9` (`the most: 999300007 358025303`); and 3000 random cases of 1
+to `32768` (`the most: 999300007 358025303`); and 3000 random cases of 1
 to 20 orders of prices and amounts of 1 to 10 (`3000 random cases:
 checksum 36415657`). `get_number_of_backlog_orders.py` mirrors the ★ arm
 with `heapq`, and its output is byte-identical. Every arm gives the same
@@ -88,7 +88,7 @@ literally: a batch of `a` orders is `a` orders placed one at a time,
 each buy looking through the backlog's sells for the one with the
 smallest price and each sell through its buys for the largest, the
 backlog a plain list. LeetCode's examples, the six edges, 2000 orders of
-prices and amounts of up to `10^9`, and 1991 random cases of 1 to 14
+prices and amounts of up to `32768`, and 1991 random cases of 1 to 14
 orders of prices and amounts of 1 to 10. Each arm meets six properties
 on each case:
 

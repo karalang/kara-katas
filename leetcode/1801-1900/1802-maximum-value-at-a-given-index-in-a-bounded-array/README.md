@@ -57,7 +57,7 @@ literally: every array of `n` positive numbers, each within 1 of the one
 before, whose sum is at most `maxSum`, built a place at a time, and the
 largest number any of them has at `index`. LeetCode's examples, the
 edges, the constraints' most, 500 random cases of up to 1000 places and
-a sum of up to `10^6` above `n`, and 1489 of up to 6 places and a sum of
+a sum of up to `32767` above `n`, and 1489 of up to 6 places and a sum of
 up to 24. Each arm meets six properties on each case:
 
 | property | what it checks |
@@ -98,7 +98,7 @@ fails the same way under both backends and not by a crash.
 
 ## Benchmarks
 
-The bench builds 4000 random cases once, up to `10^6` places with a sum
+The bench builds 4000 random cases once, up to `32768` places with a sum
 of up to `10^9`, and makes 1000000 calls of the ★ arm, each case drawn
 from the checksum so far. It checks clean as first written. Every
 implementation prints `1000000 calls over 4000 cases: checksum

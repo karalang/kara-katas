@@ -48,7 +48,7 @@ Every arm prints the same 4 lines: LeetCode's three examples (`6 -1 9`);
 seven edges, one package in a box its size, in one too small and in the
 largest box, a supplier too small beside one that fits, equal packages,
 boxes given largest first, and a box no package needs (`0 -1 99999 6 3 0
-1`); the constraints' most, 10^5 packages at random up to 10^5 with one
+1`); the constraints' most, 10^5 packages at random up to 32768 with one
 supplier of 10^5 boxes, 10^5 packages of size 1 and 10^5 suppliers of
 one box of 10^5, a waste past the modulus, and the same packages against
 1000 suppliers of 100 boxes (`the most: 4758 999899937 31527670`); and
@@ -119,7 +119,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 10 cases of 10^5 packages up to 10^5 and 1000 suppliers
+The bench builds 10 cases of 10^5 packages up to 32768 and 1000 suppliers
 of 100 boxes once, and makes 100 calls of the ★ arm, each call's case
 drawn from the checksum so far. Each call is handed the lists
 themselves, copies and sorts the packages and each supplier's boxes with

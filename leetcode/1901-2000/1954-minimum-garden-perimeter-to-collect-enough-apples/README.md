@@ -36,7 +36,7 @@ square's and one more, and 168, the third square's (`8 16 24 24`); the
 constraints' most, 10^15, and every power of ten up to it folded to a
 checksum (`the most: 503968, powers of ten checksum 207315699`); and
 3000 random cases, half a random count of 1 to 15 random digits and half
-the apples of a random square of half-side up to 60000, exactly or one
+the apples of a random square of half-side up to 32768, exactly or one
 more (`3000 random cases: checksum 450601943`). `minimum_perimeter.py`
 mirrors the ★ arm, and its output is byte-identical; Python's literal
 reading, every tree on the plot counted, `|i| + |j|` apples each, square

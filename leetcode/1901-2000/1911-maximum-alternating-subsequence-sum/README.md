@@ -31,7 +31,7 @@ Every arm prints the same 4 lines: LeetCode's three examples (`7 7 10`);
 eight edges, one number, two falling, two rising, three equal, four
 rising, four falling, the smallest and largest alternating, and a valley
 at the end that is passed (`1 5 5 3 4 4 199999 17`); the constraints'
-most, 10^5 numbers at random up to 10^5, 1 and 10^5 alternating, rising
+most, 10^5 numbers at random up to 32768, 1 and 10^5 alternating, rising
 from 1, and falling to 1 (`the most: 544071705 4999950001 100000
 100000`); and 3000 random cases of 1 to 10 numbers from 1 to 8 (`3000
 random cases: 1068 whose best is their largest number, checksum
@@ -96,8 +96,8 @@ index out of bounds, a crash; it was replaced by the edit below.
 
 ## Benchmarks
 
-The bench builds 20 lists of 10^5 numbers up to 10^5, the constraints'
-most, once, and makes 1000 calls of the ★ arm, each call's list drawn
+The bench builds 20 lists of 10^5 numbers, the constraints' most, each
+up to 32768, once, and makes 1000 calls of the ★ arm, each call's list drawn
 from the checksum so far. Each call is handed the list itself, not a
 copy. It checks clean as first written. Every implementation prints
 `1000 calls: checksum 428399058`.

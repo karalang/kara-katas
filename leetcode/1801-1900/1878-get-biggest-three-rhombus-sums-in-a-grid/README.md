@@ -34,7 +34,7 @@ Every arm prints the same 4 lines: LeetCode's three examples
 (`[228,216,211] [20,9,8] [7]`); four edges, one cell, a column where
 only the cells fit, all ones in a 3 by 3, and a rhombus whose sum equals
 its middle cell (`[5] [9,4,1] [4,1] [4,1]`); the constraints' most, 50
-by 50 of 10^5, of `50 r + c + 1`, and of random numbers up to 10^5 (`the
+by 50 of 10^5, of `50 r + c + 1`, and of random numbers up to 32768 (`the
 most: [9600000,9200000,8800000] [122496,122400,122084]
 [1708672,1685869,1679978]`); and 3000 random grids of 1 to 6 by 1 to 6,
 of numbers from 1 to 20 (`3000 random grids: 266 with fewer than three,
@@ -102,7 +102,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 100 grids of 50 by 50 numbers from 1 to 10^5 once, and
+The bench builds 100 grids of 50 by 50 numbers from 1 to 32768 once, and
 makes 500 calls of the ★ arm, each call's grid drawn from the checksum
 so far. Each call is handed the grid itself, not a copy. Rust and Go
 keep the three biggest as Kāra does, sorting a short vector after each

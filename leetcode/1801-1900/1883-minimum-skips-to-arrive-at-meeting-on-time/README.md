@@ -44,7 +44,7 @@ Every arm prints the same 4 lines: LeetCode's three examples (`1 2 -1`);
 six edges, one road just in time and one just late, two half-hour roads
 in one hour, three third-hour roads in one hour, a rest that costs half
 an hour, and three short roads that only skipping every rest gets in (`0
--1 1 2 1 2`); the constraints' most, 1000 random roads up to 10^5 at
+-1 1 2 1 2`); the constraints' most, 1000 random roads up to 32768 at
 speed 10^6 in 10^7 hours, at speed 7 with one hour more than driving
 alone takes, and at speed 1000 with 500 more, and 1000 roads of a tenth
 of an hour each in 100 hours (`the most: 0 829 1 900`); and 3000 random
@@ -110,7 +110,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 20 cases of 1000 roads up to 10^5 once, each with its
+The bench builds 20 cases of 1000 roads up to 32768 once, each with its
 own speed up to 1000 and a deadline from one hour to 1000 hours past
 driving's own time, and makes 100 calls of the ★ arm, each call's case
 drawn from the checksum so far, each call filling a table of about 10^6

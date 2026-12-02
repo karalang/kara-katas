@@ -50,9 +50,10 @@ Every arm prints the same 4 lines: LeetCode's two examples (`[2, 1, 4,
 range of 100 alone, one value repeated, the same value at both ends of a
 range of others with a range of one place, and 1 between two 100s (`[-1]
 [99, -1] [-1, -1] [11, 20, -1] [99, 99]`); the constraints' most, 10^5
-places at random from 1 to 100 under 2 * 10^4 random ranges with the
-answers folded, the same places under 2 * 10^4 ranges of one place each
-with how many answer -1, and 10^5 places of 1 and 100 alternating under
+places at random from 1 to 100 under 2 * 10^4 random ranges, each
+within the first 32768 places, with the answers folded, the same places
+under 2 * 10^4 ranges of one place each with how many answer -1, and
+10^5 places of 1 and 100 alternating under
 the whole range 2 * 10^4 times with the first and last answers (`the
 most: 881140887 20000 99 99`); and 3000 random cases of 2 to 10 places
 from 1 to 12, each under 1 to 6 random ranges (`3000 random cases: 2613

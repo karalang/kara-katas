@@ -31,7 +31,7 @@ i64`.
 Every arm prints the same 4 lines: LeetCode's two examples (`2 8`); four
 edges, one number each, the same numbers shuffled, zeros against the
 largest number, and an order whose pairing as given is the worst (`0 0
-20000000 7`); the constraints' most, 14 random numbers each up to 10^7,
+20000000 7`); the constraints' most, 14 random numbers each up to 32767,
 the 14 powers of two against themselves reversed, and against their
 doubles (`the most: 71681 0 16385`); and 3000 random cases of 1 to 7
 numbers each, from 0 to 63 (`3000 random cases: 8 at zero, checksum
@@ -96,7 +96,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 50 pairs of 14 numbers up to 10^7 once, and makes 400
+The bench builds 50 pairs of 14 numbers up to 32767 once, and makes 400
 calls of the ★ arm, each call's pair drawn from the checksum so far,
 each call filling a table of 2^14 entries. Each call is handed the lists
 themselves, not copies. It checks clean as first written. Every

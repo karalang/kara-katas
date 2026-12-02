@@ -30,7 +30,7 @@ Every arm prints the same 4 lines: LeetCode's two examples (`1 5`);
 seven edges, one place, two places whose sums tie, the pair just above
 and just below a tie, every difference positive, every one negative, and
 equal arrays (`0 0 1 0 6 0 0`); the constraints' most, 10^5 places at
-random up to 10^5, every difference 10^5 - 1, and differences
+random up to 32768, every difference 10^5 - 1, and differences
 alternating 1 and -1 (`the most: 2512503432 4999950000 1249975000`); and
 3000 random cases of 1 to 12 places of numbers from 1 to 6 (`3000 random
 cases: 527 with no pair, checksum 124642101`). `count_pairs.py` mirrors
@@ -95,7 +95,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 20 pairs of arrays of 10^5 numbers up to 10^5 once, and
+The bench builds 20 pairs of arrays of 10^5 numbers up to 32768 once, and
 makes 200 calls of the ★ arm, each call's pair drawn from the checksum
 so far. Each call is handed the lists themselves, not copies, and sorts
 its differences with each language's own sort: C's `qsort`, Rust's

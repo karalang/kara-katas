@@ -122,7 +122,7 @@ echo
 
 bench_begin id=1911 slug=maximum-alternating-subsequence-sum group=1901-2000 \
     title="Maximum Alternating Subsequence Sum" \
-    workload="1000 calls on 20 lists of 10^5 numbers up to 10^5, built once" sink="$expected"
+    workload="1000 calls on 20 lists of 10^5 numbers up to 32768, built once" sink="$expected"
 
 echo "=== runtime — short workloads (compiled) ==="
 rt_begin --warmup 5 --runs 30

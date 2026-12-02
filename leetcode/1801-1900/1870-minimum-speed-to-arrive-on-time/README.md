@@ -106,7 +106,7 @@ no speed meets, so the interpreter takes a few minutes for each edit.
 
 ## Benchmarks
 
-The bench builds 200 lists of 1000 distances up to 10^5 once, and makes
+The bench builds 200 lists of 1000 distances up to 32768 once, and makes
 10^4 calls of the ★ arm, each call's list and hour drawn from the
 checksum so far, the hour from 999.01 to 2999. Each call is handed the
 list itself, not a copy. It checks clean as first written. Every

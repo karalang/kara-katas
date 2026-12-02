@@ -32,7 +32,7 @@ Every arm prints the same 4 lines: LeetCode's two examples (`7 8`); four
 edges, one pair, every number the same, one large number among ones, and
 two large numbers, which must not pair together (`100001 14 100001 10`);
 the constraints' most, 1 to 10^5 in order, 10^5 copies of 10^5, and 10^5
-random numbers up to 10^5 (`the most: 100001 200000 32813`); and 3000
+random numbers up to 32768 (`the most: 100001 200000 32813`); and 3000
 random cases of 1 to 8 pairs of numbers from 1 to 30 (`3000 random
 cases: sums to 103107, checksum 664062156`). `min_pair_sum.py` mirrors
 the ★ arm, and its output is byte-identical; a Python search over every
@@ -94,7 +94,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 200 lists of 10^4 numbers from 1 to 10^5 once, and
+The bench builds 200 lists of 10^4 numbers from 1 to 32768 once, and
 makes 1000 calls of the ★ arm, each call's list drawn from the checksum
 so far. Each call is handed the list itself, not a copy, and sorts a
 copy of it, with each language's own sort: C's `qsort`, Rust's `sort`,

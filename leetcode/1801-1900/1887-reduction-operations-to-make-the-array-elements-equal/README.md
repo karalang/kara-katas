@@ -37,7 +37,7 @@ Every arm prints the same 4 lines: LeetCode's three examples (`3 0 4`);
 seven edges, one value, two equal, two apart, four distinct values
 rising and falling, two pairs, and one value below three equal ones (`0
 0 1 6 6 2 3`); the constraints' most, 5 * 10^4 distinct values, as many
-drawn at random up to 5 * 10^4, and as many alternating 1 and 5 * 10^4
+drawn at random up to 32768, and as many alternating 1 and 5 * 10^4
 (`the most: 1249975000 642716189 25000`); and 3000 random cases of 1 to
 12 values from 1 to 6 (`3000 random cases: 279 already equal, checksum
 142712145`). `reduction_operations.py` mirrors the ★ arm, and its output
@@ -108,7 +108,7 @@ first edit tried.
 
 ## Benchmarks
 
-The bench builds 20 arrays of 5 * 10^4 numbers up to 5 * 10^4 once, and
+The bench builds 20 arrays of 5 * 10^4 numbers up to 32768 once, and
 makes 300 calls of the ★ arm, each call's array drawn from the checksum
 so far. Each call is handed the list itself, copies it and sorts the
 copy with each language's own sort: C's `qsort`, Rust's `sort_unstable`,
