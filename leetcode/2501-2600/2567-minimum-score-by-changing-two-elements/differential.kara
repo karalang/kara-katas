@@ -1,0 +1,231 @@
+// LeetCode #2567: Minimum Score by Changing Two Elements -- the
+// differential. The six arms against the statement read literally: every
+// pair of positions changed, each to any number the array holds, and the
+// low score plus the high score of every result, from every pair of
+// positions, the least kept. 400 random arrays of 3 to 7 numbers to 20,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  every number raised by 7: the same answer
+// P3  every number tripled: three times the answer
+// P4  every number taken from 100: the same answer
+// P5  a copy of a number between the smallest and the largest added: an
+//     answer no smaller
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn score(a: Slice[i64]) -> i64 {
+    let mut low = i64.MAX;
+    let mut high = 0;
+    for i in 0..a.len() {
+        for j in i + 1..a.len() {
+            let d = (a[i] - a[j]).abs();
+            low = low.min(d);
+            high = high.max(d);
+        }
+    }
+    low + high
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = score(nums);
+    for i in 0..n {
+        for j in i + 1..n {
+            for u in nums.iter() {
+                for v in nums.iter() {
+                    let mut b = nums.to_vec();
+                    b[i] = u;
+                    b[j] = v;
+                    best = best.min(score(b));
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- star (change.kara) --------------------------------------------------
+
+fn star_minimize_sum(nums: Slice[i64]) -> i64 {
+    let mut a = nums.to_vec();
+    a.sort();
+    let n = a.len();
+    (a[n - 1] - a[2]).min(a[n - 3] - a[0]).min(a[n - 2] - a[1])
+}
+
+// ---- select (change_select.kara) -----------------------------------------
+
+fn select_minimize_sum(nums: Slice[i64]) -> i64 {
+    // small[0] <= small[1] <= small[2]; large[0] >= large[1] >= large[2]
+    let mut small = [i64.MAX, i64.MAX, i64.MAX];
+    let mut large = [i64.MIN, i64.MIN, i64.MIN];
+    for x in nums.iter() {
+        if x < small[2] {
+            small[2] = x;
+            if small[2] < small[1] {
+                small.swap(1, 2);
+                if small[1] < small[0] {
+                    small.swap(0, 1);
+                }
+            }
+        }
+        if x > large[2] {
+            large[2] = x;
+            if large[2] > large[1] {
+                large.swap(1, 2);
+                if large[1] > large[0] {
+                    large.swap(0, 1);
+                }
+            }
+        }
+    }
+    (large[0] - small[2]).min(large[2] - small[0]).min(large[1] - small[1])
+}
+
+// ---- naive (change_naive.kara) -------------------------------------------
+
+fn naive_minimize_sum(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = i64.MAX;
+    for i in 0..n {
+        for j in i + 1..n {
+            let mut lo = i64.MAX;
+            let mut hi = i64.MIN;
+            for k in 0..n {
+                if k != i and k != j {
+                    lo = lo.min(nums[k]);
+                    hi = hi.max(nums[k]);
+                }
+            }
+            best = best.min(hi - lo);
+        }
+    }
+    best
+}
+
+// ---- rec (change_rec.kara) -----------------------------------------------
+
+fn rec_spread(a: Slice[i64], lo: i64, hi: i64, left: i64) -> i64 {
+    if left == 0 {
+        return a[hi] - a[lo];
+    }
+    rec_spread(a, lo + 1, hi, left - 1).min(rec_spread(a, lo, hi - 1, left - 1))
+}
+
+fn rec_minimize_sum(nums: Slice[i64]) -> i64 {
+    let mut a = nums.to_vec();
+    a.sort();
+    rec_spread(a, 0, a.len() - 1, 2)
+}
+
+// ---- iter (change_iter.kara) ---------------------------------------------
+
+fn iter_minimize_sum(nums: Slice[i64]) -> i64 {
+    let mut a = nums.to_vec();
+    a.sort();
+    a.windows(a.len() - 2).into_iter().map(|w| w[w.len() - 1] - w[0]).min().unwrap()
+}
+
+// ---- solution (change_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimize_sum(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        *[nums[n - 1] - nums[2], nums[n - 3] - nums[0], nums[n - 2] - nums[1]].iter().min().unwrap()
+    }
+}
+
+fn solution_minimize_sum(nums: Slice[i64]) -> i64 {
+    Solution.minimize_sum(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_minimize_sum(nums),
+        1 => select_minimize_sum(nums),
+        2 => naive_minimize_sum(nums),
+        3 => rec_minimize_sum(nums),
+        4 => iter_minimize_sum(nums),
+        _ => solution_minimize_sum(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "select", "naive", "rec", "iter", "solution"];
+    let mut seed = 2567;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 5 + 3;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 20 + 1).collect();
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let raised: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        let tripled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        let flipped: Vec[i64] = nums.iter().map(|x| 100 - x).collect();
+        let lowest = nums.iter().min().unwrap();
+        let highest = nums.iter().max().unwrap();
+        let mut grown = nums.to_vec();
+        grown.push(nums.iter().find(|x| lowest < x and x < highest).unwrap_or(lowest));
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, raised) == r,
+                answer(arm, tripled) == 3 * r,
+                answer(arm, flipped) == r,
+                answer(arm, grown) >= r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
