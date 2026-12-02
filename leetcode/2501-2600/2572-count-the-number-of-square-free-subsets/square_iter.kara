@@ -1,0 +1,65 @@
+// LeetCode #2572: Count the Number of Square-Free Subsets -- iterators:
+// each number's primes found with `filter` and `fold` over the primes
+// (`None` when a square divides it), then the numbers `fold`ed over the
+// table of counts by prime mask, each step a fresh table `map`ped from
+// the last. O(n 2^10).
+
+const MOD: i64 = 1000000007;
+const PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn square_free_subsets(nums: Slice[i64]) -> i64 {
+    let start: Vec[i64] = (0..1024).map(|mask| if mask == 0 { 1 } else { 0 }).collect();
+    let ways = nums.iter().fold(start, |ways, x| {
+        if PRIMES.iter().any(|p| x % (p * p) == 0) {
+            return ways;
+        }
+        let m = (0..10).filter(|i| x % PRIMES[i] == 0).fold(0, |m, i| m | 1 << i);
+        (0..1024).map(|mask| {
+            if mask & m == m {
+                (ways[mask] + ways[mask ^ m]) % MOD
+            } else {
+                ways[mask]
+            }
+        }).collect()
+    });
+    (ways.iter().fold(0, |total, w| (total + w) % MOD) - 1 + MOD) % MOD
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then seven more
+    let fixed: Vec[Vec[i64]] = [
+        [3, 4, 4, 5].to_vec(),
+        [1].to_vec(),
+        [4].to_vec(),
+        [1, 1, 1].to_vec(),
+        [2, 3, 5, 7, 11, 13, 17, 19, 23, 29].to_vec(),
+        [30, 30].to_vec(),
+        [6, 10, 15].to_vec(),
+        [2, 2, 2, 3, 3].to_vec(),
+        (1..31).collect(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {square_free_subsets(nums)}");
+    }
+    // 2000 arrays of 1 to 12 numbers and 20 of 1 to 1000, each number
+    // from 1 to 30: the total and a checksum
+    let mut seed = 2572;
+    for (count, most) in [(2000, 12), (20, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 30 + 1).collect();
+            let answer = square_free_subsets(nums);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers: total {total}, checksum {check}");
+    }
+}

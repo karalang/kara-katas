@@ -1,0 +1,72 @@
+// LeetCode #2572: Count the Number of Square-Free Subsets -- the ★ arm, benched.
+// A product is square-free when no prime divides two of its numbers and
+// no number holds a square, so each usable number is the set of primes
+// below 30 it holds, a 10-bit mask; count the subsets by the mask of
+// their primes, each number joining every count whose mask it misses,
+// the masks walked downward so a number joins once. O(n 2^10).
+
+const MOD: i64 = 1000000007;
+const PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn prime_mask(x: i64) -> Option[i64] {
+    let mut mask = 0;
+    for i in 0..PRIMES.len() {
+        let p = PRIMES[i];
+        if x % (p * p) == 0 {
+            return None;
+        }
+        if x % p == 0 {
+            mask |= 1 << i;
+        }
+    }
+    Some(mask)
+}
+
+fn square_free_subsets(nums: Slice[i64]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(1 << 10, 0);
+    ways[0] = 1;
+    for x in nums.iter() {
+        if let Some(m) = prime_mask(x) {
+            for mask in (0..1 << 10).rev() {
+                if mask & m == 0 {
+                    ways[mask | m] = (ways[mask | m] + ways[mask]) % MOD;
+                }
+            }
+        }
+    }
+    (ways.iter().sum() - 1) % MOD
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 arrays of 1000 numbers from 1 to 30, built once; then 10
+    // passes, each setting one number of every array (picked by the
+    // generator) to a new one, then asking every array, from an offset
+    // the checksum picks, and folding each answer plus the pass into the
+    // checksum
+    let mut seed = 2572;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..100 {
+        let nums: Vec[i64] = (0..1000).map(|_| next_random(mut seed) % 30 + 1).collect();
+        arrays.push(nums);
+    }
+    let count = arrays.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for a in 0..count {
+            let at = next_random(mut seed) % 1000;
+            arrays[a][at] = next_random(mut seed) % 30 + 1;
+        }
+        let start = check % count;
+        for i in 0..count {
+            check = (check * 31 + square_free_subsets(arrays[(start + i) % count]) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 100 arrays of 1000 numbers: checksum {check}");
+}

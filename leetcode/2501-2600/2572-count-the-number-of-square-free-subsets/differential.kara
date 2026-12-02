@@ -1,0 +1,350 @@
+// LeetCode #2572: Count the Number of Square-Free Subsets -- the
+// differential. The six arms against the statement read literally: every
+// non-empty subset of the array's positions, its product multiplied out
+// and tested by trial division of every square up to it. 400 random
+// arrays of 1 to 10 numbers, each from 1 to 30 or (one time in three)
+// one of 1, 2, 3, 4 and 6, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  a 1 put at the end: twice the answer plus 1
+// P3  a 4 put at the front: the same answer
+// P4  the array reversed: the same answer
+// P5  the 1s taken out: the answer plus 1 is that answer plus 1 times
+//     2 to the number of 1s
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for subset in 1..1 << n {
+        let mut product = 1;
+        for i in 0..n {
+            if subset >> i & 1 == 1 {
+                product *= nums[i];
+            }
+        }
+        let mut free = true;
+        let mut d = 2;
+        while d * d <= product {
+            if product % (d * d) == 0 {
+                free = false;
+            }
+            d += 1;
+        }
+        if free {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- star (square.kara) --------------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+const STAR_PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn star_prime_mask(x: i64) -> Option[i64] {
+    let mut mask = 0;
+    for i in 0..STAR_PRIMES.len() {
+        let p = STAR_PRIMES[i];
+        if x % (p * p) == 0 {
+            return None;
+        }
+        if x % p == 0 {
+            mask |= 1 << i;
+        }
+    }
+    Some(mask)
+}
+
+fn star_square_free_subsets(nums: Slice[i64]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(1 << 10, 0);
+    ways[0] = 1;
+    for x in nums.iter() {
+        if let Some(m) = star_prime_mask(x) {
+            for mask in (0..1 << 10).rev() {
+                if mask & m == 0 {
+                    ways[mask | m] = (ways[mask | m] + ways[mask]) % STAR_MOD;
+                }
+            }
+        }
+    }
+    (ways.iter().sum() - 1) % STAR_MOD
+}
+
+// ---- count (square_count.kara) -------------------------------------------
+
+const COUNT_MOD: i64 = 1000000007;
+const COUNT_PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn count_square_free_subsets(nums: Slice[i64]) -> i64 {
+    let mut copies: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        copies[x] += 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(1 << 10, 0);
+    ways[0] = 1;
+    for v in 2..31 {
+        if copies[v] == 0 or COUNT_PRIMES.iter().any(|p| v % (p * p) == 0) {
+            continue;
+        }
+        let mut m = 0;
+        for i in 0..10 {
+            if v % COUNT_PRIMES[i] == 0 {
+                m |= 1 << i;
+            }
+        }
+        let before = ways.clone();
+        for mask in 0..1 << 10 {
+            if mask & m == 0 {
+                ways[mask | m] = (ways[mask | m] + before[mask] * copies[v]) % COUNT_MOD;
+            }
+        }
+    }
+    let mut ones = 1;
+    for _ in 0..copies[1] {
+        ones = ones * 2 % COUNT_MOD;
+    }
+    let mut total = 0;
+    for w in ways.iter() {
+        total = (total + w) % COUNT_MOD;
+    }
+    (total * ones - 1 + COUNT_MOD) % COUNT_MOD
+}
+
+// ---- naive (square_naive.kara) -------------------------------------------
+
+const NAIVE_MOD: i64 = 1000000007;
+
+fn naive_square_free(x: i64) -> bool {
+    let mut d = 2;
+    while d * d <= x {
+        if x % (d * d) == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn naive_subsets_from(copies: Slice[i64], v: i64, product: i64) -> i64 {
+    if v > 30 {
+        return 1;
+    }
+    let mut count = naive_subsets_from(copies, v + 1, product);
+    if copies[v] > 0 and naive_square_free(product * v) {
+        let mut ways = copies[v];
+        if v == 1 {
+            ways = 1;
+            for _ in 0..copies[1] {
+                ways = ways * 2 % NAIVE_MOD;
+            }
+            ways = (ways - 1 + NAIVE_MOD) % NAIVE_MOD;
+        }
+        count = (count + ways * naive_subsets_from(copies, v + 1, product * v)) % NAIVE_MOD;
+    }
+    count
+}
+
+fn naive_square_free_subsets(nums: Slice[i64]) -> i64 {
+    let mut copies: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        copies[x] += 1;
+    }
+    (naive_subsets_from(copies, 1, 1) - 1 + NAIVE_MOD) % NAIVE_MOD
+}
+
+// ---- rec (square_rec.kara) -----------------------------------------------
+
+const REC_MOD: i64 = 1000000007;
+const REC_PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn rec_mask_of(x: i64) -> i64 {
+    let mut mask = 0;
+    for i in 0..10 {
+        let p = REC_PRIMES[i];
+        if x % (p * p) == 0 {
+            return -1;
+        }
+        if x % p == 0 {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+fn rec_count_from(nums: Slice[i64], i: i64, used: i64, memo: mut ref Vec[i64]) -> i64 {
+    if i == nums.len() {
+        return 1;
+    }
+    let key = i * 1024 + used;
+    if memo[key] >= 0 {
+        return memo[key];
+    }
+    let mut count = rec_count_from(nums, i + 1, used, mut memo);
+    let m = rec_mask_of(nums[i]);
+    if m >= 0 and m & used == 0 {
+        count = (count + rec_count_from(nums, i + 1, used | m, mut memo)) % REC_MOD;
+    }
+    memo[key] = count;
+    count
+}
+
+fn rec_square_free_subsets(nums: Slice[i64]) -> i64 {
+    let mut memo: Vec[i64] = Vec.filled(nums.len() * 1024, -1);
+    (rec_count_from(nums, 0, 0, mut memo) - 1 + REC_MOD) % REC_MOD
+}
+
+// ---- iter (square_iter.kara) ---------------------------------------------
+
+const ITER_MOD: i64 = 1000000007;
+const ITER_PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+fn iter_square_free_subsets(nums: Slice[i64]) -> i64 {
+    let start: Vec[i64] = (0..1024).map(|mask| if mask == 0 { 1 } else { 0 }).collect();
+    let ways = nums.iter().fold(start, |ways, x| {
+        if ITER_PRIMES.iter().any(|p| x % (p * p) == 0) {
+            return ways;
+        }
+        let m = (0..10).filter(|i| x % ITER_PRIMES[i] == 0).fold(0, |m, i| m | 1 << i);
+        (0..1024).map(|mask| {
+            if mask & m == m {
+                (ways[mask] + ways[mask ^ m]) % ITER_MOD
+            } else {
+                ways[mask]
+            }
+        }).collect()
+    });
+    (ways.iter().fold(0, |total, w| (total + w) % ITER_MOD) - 1 + ITER_MOD) % ITER_MOD
+}
+
+// ---- solution (square_solution.kara) -------------------------------------
+
+const SOLUTION_MOD: i64 = 1_000_000_007;
+
+struct Solution {}
+
+impl Solution {
+    pub fn square_free_subsets(nums: Vec[i32]) -> i32 {
+        let primes: Array[i32, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+        let mut f = Vec.filled(1 << 10, 0);
+        f[0] = 1;
+        'outer: for x in ref nums {
+            let mut mask = 0usize;
+            for (i, p) in primes.iter().enumerate() {
+                if x % (p * p) == 0 {
+                    continue 'outer;
+                }
+                if x % p == 0 {
+                    mask |= 1 << i;
+                }
+            }
+            for s in (0..1usize << 10).rev() {
+                if s & mask == 0 {
+                    f[s | mask] = (f[s | mask] + f[s]) % SOLUTION_MOD;
+                }
+            }
+        }
+        let total: i64 = f.iter().sum() % SOLUTION_MOD;
+        ((total - 1 + SOLUTION_MOD) % SOLUTION_MOD) as i32
+    }
+}
+
+fn solution_square_free_subsets(nums: Slice[i64]) -> i64 {
+    Solution.square_free_subsets(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_square_free_subsets(nums),
+        1 => count_square_free_subsets(nums),
+        2 => naive_square_free_subsets(nums),
+        3 => rec_square_free_subsets(nums),
+        4 => iter_square_free_subsets(nums),
+        _ => solution_square_free_subsets(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "count", "naive", "rec", "iter", "solution"];
+    let small = [1, 2, 3, 4, 6];
+    let mut seed = 2572;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            if next_random(mut seed) % 3 == 0 {
+                nums.push(small[next_random(mut seed) % 5]);
+            } else {
+                nums.push(next_random(mut seed) % 30 + 1);
+            }
+        }
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let mut with_one = nums.clone();
+        with_one.push(1);
+        let mut with_four: Vec[i64] = [4].to_vec();
+        with_four.extend(nums.iter().cloned());
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let no_ones: Vec[i64] = nums.iter().filter(|x| x != 1).cloned().collect();
+        let ones = nums.len() - no_ones.len();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, with_one) == 2 * r + 1,
+                answer(arm, with_four) == r,
+                answer(arm, reversed) == r,
+                r + 1 == (answer(arm, no_ones) + 1) * (1 << ones),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
