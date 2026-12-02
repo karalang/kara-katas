@@ -1,0 +1,72 @@
+// LeetCode #3048 -- the check walked backwards: from second s down to 1,
+// an index met for the first time is met at its last naming second, so
+// it is marked there and its value joins the decrements still owed; any
+// other second pays one of them off. The span works when every index
+// was met and nothing is owed at the start. Binary search on s.
+// O((n + m) log m)
+fn can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], s: i64) -> bool {
+    let mut met: Vec[bool] = Vec.filled(nums.len(), false);
+    let mut owed = 0;
+    let mut marked = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if not met[i] {
+            met[i] = true;
+            marked += 1;
+            owed += nums[i];
+        } else if owed > 0 {
+            owed -= 1;
+        }
+    }
+    marked == nums.len() and owed == 0
+}
+
+fn earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let mut lo = 1;
+    let mut hi = change_indices.len() + 1;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if can_mark_by(nums, change_indices, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo <= change_indices.len() { lo } else { -1 }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 2000 indices and 2000 seconds,
+    // LeetCode's most, each index named in turn with nothing to wait for,
+    // and 500 indices holding 1 named in turn four times over; then 5000
+    // random cases of 1 to 8 indices holding 0 to 3 and 1 to 40 seconds
+    let ex1 = earliest_second_to_mark_indices([2, 2, 0], [2, 2, 2, 2, 3, 2, 2, 1]);
+    let ex2 = earliest_second_to_mark_indices([1, 3], [1, 1, 1, 2, 1, 1, 1]);
+    let ex3 = earliest_second_to_mark_indices([0, 1], [2, 2, 2]);
+    println(f"{ex1} {ex2} {ex3}");
+    let zeros: Vec[i64] = Vec.filled(2000, 0);
+    let in_turn: Vec[i64] = (0..2000).map(|s| 1 + s % 2000).collect();
+    let ones: Vec[i64] = Vec.filled(500, 1);
+    let cycled: Vec[i64] = (0..2000).map(|s| 1 + s % 500).collect();
+    println(f"{earliest_second_to_mark_indices(zeros, in_turn)} {earliest_second_to_mark_indices(ones, cycled)}");
+    let mut seed = 3048;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 40;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 4).collect();
+        let change_indices: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % n).collect();
+        let second = earliest_second_to_mark_indices(nums, change_indices);
+        total += second;
+        check = (check * 31 + second + 1) % 1000000007;
+    }
+    println(f"5000 random cases: second sum {total}, checksum {check}");
+}
