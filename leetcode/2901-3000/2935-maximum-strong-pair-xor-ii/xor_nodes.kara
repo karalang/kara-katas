@@ -1,0 +1,90 @@
+// LeetCode #2935: Maximum Strong Pair XOR II -- the windowed trie as a
+// tree of owned nodes: each `Node` holds its count and an
+// `Array[Option[Node], 2]` of children, built, counted down and asked by
+// recursive methods, one level a bit. O(n log n + 20 n).
+struct Node {
+    count: i64,
+    child: Array[Option[Node], 2],
+}
+
+impl Node {
+    fn empty() -> Node {
+        Node { count: 0, child: [None, None] }
+    }
+
+    // add `by` to the count of every node on `x`'s path below bit `b`
+    fn change(mut ref self, x: i64, b: i64, by: i64) {
+        if b < 0 {
+            return;
+        }
+        let bit = (x >> b) & 1;
+        if self.child[bit].is_none() {
+            self.child[bit] = Some(Node.empty());
+        }
+        if let Some(next) = self.child[bit].as_mut() {
+            next.count += by;
+            next.change(x, b - 1, by);
+        }
+    }
+
+    // the best XOR with `x` among the counted numbers below bit `b`
+    fn best_with(self, x: i64, b: i64) -> i64 {
+        if b < 0 {
+            return 0;
+        }
+        let want = 1 - ((x >> b) & 1);
+        if let Some(next) = self.child[want].as_ref() {
+            if next.count > 0 {
+                return (1 << b) | next.best_with(x, b - 1);
+            }
+        }
+        match self.child[1 - want].as_ref() {
+            Some(next) => next.best_with(x, b - 1),
+            None => 0,
+        }
+    }
+}
+
+fn maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut root = Node.empty();
+    let mut best = 0;
+    let mut left = 0;
+    for j in 0..sorted.len() {
+        root.change(sorted[j], 19, 1);
+        while 2 * sorted[left] < sorted[j] {
+            root.change(sorted[left], 19, -1);
+            left += 1;
+        }
+        best = best.max(root.best_with(sorted[j], 19));
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 5 * 10^4 numbers rising from 1 and 5 *
+    // 10^4 drawn below 2^20, LeetCode's most; then 2000 random arrays of
+    // 1 to 300 numbers and 3 of 5 * 10^4, each number below a bound of
+    // 2^4, 2^10 or 2^20; every answer folded into a checksum
+    println(f"{maximum_strong_pair_xor([1, 2, 3, 4, 5])} {maximum_strong_pair_xor([10, 100])} {maximum_strong_pair_xor([500, 520, 2500, 3000])}");
+    let mut seed = 2935;
+    let rising: Vec[i64] = (1..=50000).collect();
+    let wide: Vec[i64] = (0..50000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1048575).collect();
+    println(f"{maximum_strong_pair_xor(rising)} {maximum_strong_pair_xor(wide)}");
+    let mut check = 0;
+    for c in 0..2003 {
+        let n = if c < 2000 { 1 + next_random(mut seed) % 300 } else { 50000 };
+        let top = [15, 1023, 1048575][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        check = (check * 31 + maximum_strong_pair_xor(nums)) % 1000000007;
+    }
+    println(f"2003 random arrays: checksum {check}");
+}

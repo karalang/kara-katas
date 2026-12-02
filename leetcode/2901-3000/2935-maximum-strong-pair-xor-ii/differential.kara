@@ -1,0 +1,372 @@
+// LeetCode #2935: Maximum Strong Pair XOR II -- the differential. The
+// five arms against the statement read literally: every pair of
+// positions, a position with itself included, kept when the larger of
+// the two numbers less the smaller is no more than the smaller, and the
+// largest XOR kept. 1800 random arrays of 1 to 14 numbers, each at
+// most 50, 1023 or 2^19 - 1, so that a number doubled stays inside the
+// arms' 20 bits; all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the array reversed: the same answer
+// P3  every number doubled: the answer doubles
+// P4  the array written out twice: the same answer
+// P5  the answer is less than twice the largest number
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    for i in 0..nums.len() {
+        for j in 0..nums.len() {
+            let low = nums[i].min(nums[j]);
+            let high = nums[i].max(nums[j]);
+            if high - low <= low and (nums[i] ^ nums[j]) > best {
+                best = nums[i] ^ nums[j];
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (xor.kara) ------------------------------------------------
+
+const STAR_BITS: i64 = 20;
+
+fn star_maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut child: Vec[Array[i64, 2]] = [[0, 0]];
+    let mut count: Vec[i64] = [0];
+    let mut best = 0;
+    let mut left = 0;
+    for j in 0..sorted.len() {
+        // put sorted[j] in
+        let mut node = 0;
+        for b in (0..STAR_BITS).rev() {
+            let bit = (sorted[j] >> b) & 1;
+            if child[node][bit] == 0 {
+                child.push([0, 0]);
+                count.push(0);
+                child[node][bit] = child.len() - 1;
+            }
+            node = child[node][bit];
+            count[node] += 1;
+        }
+        // take out the numbers under half of it
+        while 2 * sorted[left] < sorted[j] {
+            let mut node = 0;
+            for b in (0..STAR_BITS).rev() {
+                node = child[node][(sorted[left] >> b) & 1];
+                count[node] -= 1;
+            }
+            left += 1;
+        }
+        // the best partner in the window
+        let mut node = 0;
+        let mut got = 0;
+        for b in (0..STAR_BITS).rev() {
+            let want = 1 - ((sorted[j] >> b) & 1);
+            let next = child[node][want];
+            if next != 0 and count[next] > 0 {
+                got |= 1 << b;
+                node = next;
+            } else {
+                node = child[node][1 - want];
+            }
+        }
+        best = best.max(got);
+    }
+    best
+}
+
+
+// ---- latest (xor_latest.kara) ---------------------------------------
+
+fn latest_maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let bits = 20;
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut child: Vec[Array[i64, 2]] = [[0, 0]];
+    let mut latest: Vec[i64] = [-1];
+    let mut best = 0;
+    let mut left = 0;
+    for j in 0..sorted.len() {
+        let y = sorted[j];
+        let mut node = 0;
+        for b in (0..bits).rev() {
+            let bit = (y >> b) & 1;
+            if child[node][bit] == 0 {
+                child.push([0, 0]);
+                latest.push(-1);
+                child[node][bit] = child.len() - 1;
+            }
+            node = child[node][bit];
+            latest[node] = j;
+        }
+        while 2 * sorted[left] < y {
+            left += 1;
+        }
+        let mut node = 0;
+        let mut got = 0;
+        for b in (0..bits).rev() {
+            let want = 1 - ((y >> b) & 1);
+            let next = child[node][want];
+            if next != 0 and latest[next] >= left {
+                got |= 1 << b;
+                node = next;
+            } else {
+                node = child[node][1 - want];
+            }
+        }
+        best = best.max(got);
+    }
+    best
+}
+
+
+// ---- greedy (xor_greedy.kara) ---------------------------------------
+
+fn greedy_maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut answer = 0;
+    let mut mask = 0;
+    for b in (0..20).rev() {
+        mask |= 1 << b;
+        let candidate = answer | (1 << b);
+        let mut largest: Map[i64, i64] = Map.new();
+        let mut found = false;
+        for y in sorted.iter() {
+            largest.insert(y & mask, y);
+            if let Some(x) = largest.get((y & mask) ^ candidate) {
+                if 2 * x >= y {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if found {
+            answer = candidate;
+        }
+    }
+    answer
+}
+
+
+// ---- nodes (xor_nodes.kara) -----------------------------------------
+
+struct Node {
+    count: i64,
+    child: Array[Option[Node], 2],
+}
+
+impl Node {
+    fn empty() -> Node {
+        Node { count: 0, child: [None, None] }
+    }
+
+    // add `by` to the count of every node on `x`'s path below bit `b`
+    fn change(mut ref self, x: i64, b: i64, by: i64) {
+        if b < 0 {
+            return;
+        }
+        let bit = (x >> b) & 1;
+        if self.child[bit].is_none() {
+            self.child[bit] = Some(Node.empty());
+        }
+        if let Some(next) = self.child[bit].as_mut() {
+            next.count += by;
+            next.change(x, b - 1, by);
+        }
+    }
+
+    // the best XOR with `x` among the counted numbers below bit `b`
+    fn best_with(self, x: i64, b: i64) -> i64 {
+        if b < 0 {
+            return 0;
+        }
+        let want = 1 - ((x >> b) & 1);
+        if let Some(next) = self.child[want].as_ref() {
+            if next.count > 0 {
+                return (1 << b) | next.best_with(x, b - 1);
+            }
+        }
+        match self.child[1 - want].as_ref() {
+            Some(next) => next.best_with(x, b - 1),
+            None => 0,
+        }
+    }
+}
+
+fn nodes_maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut root = Node.empty();
+    let mut best = 0;
+    let mut left = 0;
+    for j in 0..sorted.len() {
+        root.change(sorted[j], 19, 1);
+        while 2 * sorted[left] < sorted[j] {
+            root.change(sorted[left], 19, -1);
+            left += 1;
+        }
+        best = best.max(root.best_with(sorted[j], 19));
+    }
+    best
+}
+
+
+// ---- solution (xor_solution.kara) -----------------------------------
+
+struct Trie {
+    ch: Vec[Array[i64, 2]],
+    cnt: Vec[i32],
+}
+
+impl Trie {
+    fn new() -> Self {
+        Trie { ch: [[0, 0]], cnt: [0] }
+    }
+
+    fn update(mut ref self, x: i32, d: i32) {
+        let mut p = 0;
+        for i in (0..20).rev() {
+            let b = ((x >> i) & 1) as i64;
+            if self.ch[p][b] == 0 {
+                self.ch.push([0, 0]);
+                self.cnt.push(0);
+                let id = self.ch.len() - 1;
+                self.ch[p][b] = id;
+            }
+            p = self.ch[p][b];
+            self.cnt[p] += d;
+        }
+    }
+
+    fn query(self, x: i32) -> i32 {
+        let mut p = 0;
+        let mut res = 0;
+        for i in (0..20).rev() {
+            let b = ((x >> i) & 1) as i64;
+            let q = self.ch[p][b ^ 1];
+            if q != 0 and self.cnt[q] > 0 {
+                res |= 1 << i;
+                p = q;
+            } else {
+                p = self.ch[p][b];
+            }
+        }
+        res
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_strong_pair_xor(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let mut trie = Trie.new();
+        let mut ans: i32 = 0;
+        let mut l = 0;
+        for r in 0..nums.len() {
+            trie.update(nums[r], 1);
+            while nums[l] * 2 < nums[r] {
+                trie.update(nums[l], -1);
+                l += 1;
+            }
+            ans = ans.max(trie.query(nums[r]));
+        }
+        ans
+    }
+}
+
+fn solution_maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.maximum_strong_pair_xor(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_strong_pair_xor(nums),
+        1 => latest_maximum_strong_pair_xor(nums),
+        2 => greedy_maximum_strong_pair_xor(nums),
+        3 => nodes_maximum_strong_pair_xor(nums),
+        _ => solution_maximum_strong_pair_xor(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "latest", "greedy", "nodes", "solution"];
+    let mut seed = 2935;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..1800 {
+        let n = 1 + next_random(mut seed) % 14;
+        let top = [50, 1023, 524287][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut zero = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        if want == 0 {
+            zero += 1;
+        }
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter().cloned());
+        let largest = nums.iter().max() ?? 0;
+        for arm in 0..5 {
+            let best = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == best {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                best == want,
+                answer(arm, reversed) == best,
+                answer(arm, doubled) == 2 * best,
+                answer(arm, twice) == best,
+                best >= 0 and best < 2 * largest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {best}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {zero} with 0: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

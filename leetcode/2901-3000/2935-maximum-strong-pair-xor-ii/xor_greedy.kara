@@ -1,0 +1,59 @@
+// LeetCode #2935: Maximum Strong Pair XOR II -- the answer built bit by
+// bit, highest first, with no trie: the answer so far with the next bit
+// set is a candidate, and it holds when some `y` has a partner `x` among
+// the numbers no larger whose top bits are `y`'s top bits XOR the
+// candidate. Walking the sorted numbers, a `Map` from top bits to the
+// largest number seen with them answers that, the largest being the one
+// most likely to be at least half of `y`. O(20 n) after the sort.
+fn maximum_strong_pair_xor(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut answer = 0;
+    let mut mask = 0;
+    for b in (0..20).rev() {
+        mask |= 1 << b;
+        let candidate = answer | (1 << b);
+        let mut largest: Map[i64, i64] = Map.new();
+        let mut found = false;
+        for y in sorted.iter() {
+            largest.insert(y & mask, y);
+            if let Some(x) = largest.get((y & mask) ^ candidate) {
+                if 2 * x >= y {
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if found {
+            answer = candidate;
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 5 * 10^4 numbers rising from 1 and 5 *
+    // 10^4 drawn below 2^20, LeetCode's most; then 2000 random arrays of
+    // 1 to 300 numbers and 3 of 5 * 10^4, each number below a bound of
+    // 2^4, 2^10 or 2^20; every answer folded into a checksum
+    println(f"{maximum_strong_pair_xor([1, 2, 3, 4, 5])} {maximum_strong_pair_xor([10, 100])} {maximum_strong_pair_xor([500, 520, 2500, 3000])}");
+    let mut seed = 2935;
+    let rising: Vec[i64] = (1..=50000).collect();
+    let wide: Vec[i64] = (0..50000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1048575).collect();
+    println(f"{maximum_strong_pair_xor(rising)} {maximum_strong_pair_xor(wide)}");
+    let mut check = 0;
+    for c in 0..2003 {
+        let n = if c < 2000 { 1 + next_random(mut seed) % 300 } else { 50000 };
+        let top = [15, 1023, 1048575][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        check = (check * 31 + maximum_strong_pair_xor(nums)) % 1000000007;
+    }
+    println(f"2003 random arrays: checksum {check}");
+}
