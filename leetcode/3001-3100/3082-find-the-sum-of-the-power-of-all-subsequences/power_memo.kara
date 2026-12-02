@@ -1,0 +1,57 @@
+// LeetCode #3082 -- top down: `count(i, left)` the pairs over the
+// values from i on whose inner subsequence sums to `left`, memoized in
+// a `Map[(i64, i64), i64]`: a value left out of the inner one counts
+// twice (in the outer or not), taken into it once. O(nk), modulo
+// 10^9 + 7
+
+fn count(nums: ref Vec[i64], i: i64, left: i64, memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if left < 0 {
+        return 0;
+    }
+    if i == nums.len() {
+        return if left == 0 { 1 } else { 0 };
+    }
+    if let Some(known) = memo.get((i, left)) {
+        return *known;
+    }
+    let skip = count(nums, i + 1, left, mut memo);
+    let take = count(nums, i + 1, left - nums[i], mut memo);
+    let result = (2 * skip + take) % 1000000007;
+    memo.insert((i, left), result);
+    result
+}
+
+fn sum_of_power(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    count(nums, 0, k, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 100 ones with k = 50, and 100 random
+    // values up to 60 with k = 100; then 3000 random cases of 1 to 20
+    // values from 1 up to 3, 10 or 100, and k from 1 to 100
+    println(f"{sum_of_power([1, 2, 3], 3)} {sum_of_power([2, 3, 3], 5)} {sum_of_power([1, 2, 3], 7)}");
+    let mut seed = 3082;
+    let ones = Vec.filled(100, 1);
+    let wide: Vec[i64] = (0..100).map(|_| 1 + next_random(mut seed) % 60).collect();
+    println(f"{sum_of_power(ones, 50)} {sum_of_power(wide, 100)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let top = [3, 10, 100][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 20;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % 100;
+        let power = sum_of_power(nums, k);
+        total += power;
+        check = (check * 31 + power) % 1000000007;
+    }
+    println(f"3000 random cases: power sum {total}, checksum {check}");
+}
