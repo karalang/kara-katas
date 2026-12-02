@@ -1,0 +1,259 @@
+// LeetCode #2659: Make Array Empty -- the differential. The six arms
+// against the statement read literally: the array itself worked on, its
+// first number removed when no number left is smaller, and moved to the
+// end otherwise, until it is empty, every operation counted. 400 random
+// arrays of 1 to 8 distinct numbers from -20 to 20, every one drawn
+// before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  every number x renamed 2x + 7: the same answer
+// P3  the array rotated by one place, its first number moved to the end:
+//     the same answer, less one, when that first number was not the
+//     smallest
+// P4  a new smallest number placed in front: the answer plus one
+// P5  the numbers in decreasing order: n (n + 1) / 2, as the front goes
+//     round once for every number but the last
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let mut rest = nums.to_vec();
+    let mut ops = 0;
+    while not rest.is_empty() {
+        ops += 1;
+        let first = rest.remove(0);
+        let mut smallest = true;
+        for v in rest.iter() {
+            if v < first {
+                smallest = false;
+            }
+        }
+        if not smallest {
+            rest.push(first);
+        }
+    }
+    ops
+}
+
+// ---- star (empty.kara) ---------------------------------------------------
+
+fn star_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| nums[i]);
+    let mut ops = n;
+    for i in 1..n {
+        if order[i] < order[i - 1] {
+            ops += n - i;
+        }
+    }
+    ops
+}
+
+// ---- fenwick (empty_fenwick.kara) ----------------------------------------
+
+fn fenwick_add(tree: mut ref Vec[i64], i: i64, delta: i64) {
+    let mut k = i + 1;
+    while k < tree.len() {
+        tree[k] += delta;
+        k += k & -k;
+    }
+}
+
+fn fenwick_before(tree: Slice[i64], i: i64) -> i64 {
+    let mut k = i;
+    let mut count = 0;
+    while k > 0 {
+        count += tree[k];
+        k -= k & -k;
+    }
+    count
+}
+
+fn fenwick_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut tree = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        fenwick_add(mut tree, i, 1);
+    }
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| nums[i]);
+    let mut front = 0;
+    let mut ops = 0;
+    for p in order.iter() {
+        if p >= front {
+            ops += fenwick_before(tree, p + 1) - fenwick_before(tree, front);
+        } else {
+            ops += fenwick_before(tree, n) - fenwick_before(tree, front) + fenwick_before(tree, p + 1);
+        }
+        fenwick_add(mut tree, p, -1);
+        front = p;
+    }
+    ops
+}
+
+// ---- naive (empty_naive.kara) --------------------------------------------
+
+fn naive_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for v in nums.iter() {
+        queue.push_back(v);
+    }
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut next = 0;
+    let mut ops = 0;
+    while let Some(front) = queue.pop_front() {
+        ops += 1;
+        if front == sorted[next] {
+            next += 1;
+        } else {
+            queue.push_back(front);
+        }
+    }
+    ops
+}
+
+// ---- rec (empty_rec.kara) ------------------------------------------------
+
+fn rec_rounds(order: Slice[i64], i: i64) -> i64 {
+    if i == order.len() {
+        return 0;
+    }
+    let here = if order[i] < order[i - 1] { order.len() - i } else { 0 };
+    here + rec_rounds(order, i + 1)
+}
+
+fn rec_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let mut order: Vec[i64] = (0..nums.len()).collect();
+    order.sort_by_key(|i| nums[i]);
+    nums.len() + rec_rounds(order, 1)
+}
+
+// ---- iter (empty_iter.kara) ----------------------------------------------
+
+fn iter_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| nums[i]);
+    n + order
+        .windows(2)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, w)| w[1] < w[0])
+        .map(|(i, _)| n - i - 1)
+        .sum()
+}
+
+// ---- solution (empty_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn count_operations_to_empty_array(nums: Vec[i32]) -> i64 {
+        let n = nums.len();
+        let mut idx: Vec[i64] = (0..n).collect();
+        idx.sort_by_key(|i| nums[i]);
+        let mut ans = n;
+        for i in 1..n {
+            if idx[i] < idx[i - 1] {
+                ans += n - i;
+            }
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_count_operations_to_empty_array(nums: Slice[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    SolutionSolution.count_operations_to_empty_array(v)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_count_operations_to_empty_array(nums),
+        1 => fenwick_count_operations_to_empty_array(nums),
+        2 => naive_count_operations_to_empty_array(nums),
+        3 => rec_count_operations_to_empty_array(nums),
+        4 => iter_count_operations_to_empty_array(nums),
+        _ => solution_count_operations_to_empty_array(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "fenwick", "naive", "rec", "iter", "solution"];
+    let mut seed = 2659;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let mut pool: Vec[i64] = (-20..21).collect();
+        let mut nums = Vec.new();
+        for _ in 0..n {
+            let k = next_random(mut seed) % pool.len();
+            nums.push(pool.remove(k));
+        }
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let renamed: Vec[i64] = nums.iter().map(|x| 2 * x + 7).collect();
+        let mut rotated: Vec[i64] = nums.iter().skip(1).cloned().collect();
+        rotated.push(nums[0]);
+        let first_smallest = nums.iter().all(|x| x >= nums[0]);
+        let mut fronted = [-100].to_vec();
+        fronted.extend(nums.iter().cloned());
+        let mut falling = nums.to_vec();
+        falling.sort();
+        falling.reverse();
+        let n = nums.len();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, renamed) == a,
+                first_smallest or answer(arm, rotated) == a - 1,
+                answer(arm, fronted) == a + 1,
+                answer(arm, falling) == n * (n + 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
