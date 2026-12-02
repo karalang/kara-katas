@@ -1,0 +1,217 @@
+// LeetCode #2550: Count Collisions of Monkeys on a Polygon -- the
+// differential. The six arms against the statement read literally: every
+// one of the 2^n moves made, and counted when two monkeys land on one
+// vertex or cross on an edge. 400 random n from 3 to 12, every one drawn
+// before any arm answers; the properties ask arms of up to 10^4 and more.
+//
+// P1  the answer is the statement read literally
+// P2  n + 1: twice the answer and 2 more, modulo 10^9 + 7
+// P3  2n: the answer plus 2, squared, less 2
+// P4  n + m for a random m to 10^4: (answer + 2)(m's answer + 2) - 2
+// P5  3n: the answer plus 2, cubed, less 2
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64) -> i64 {
+    let mut collide = 0;
+    for moves in 0..(1 << n) {
+        // bit i set: monkey i moves clockwise, to vertex i + 1
+        let dest: Vec[i64] = (0..n).map(|i| if (moves >> i) & 1 == 1 { (i + 1) % n } else { (i + n - 1) % n }).collect();
+        let mut hit = false;
+        for i in 0..n {
+            for j in i + 1..n {
+                if dest[i] == dest[j] or (dest[i] == j and dest[j] == i) {
+                    hit = true;
+                }
+            }
+        }
+        if hit {
+            collide += 1;
+        }
+    }
+    collide % 1000000007
+}
+
+// ---- star (monkeys.kara) -------------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_monkey_move(n: i64) -> i64 {
+    let mut power = 1;
+    let mut base = 2;
+    let mut e = n;
+    while e > 0 {
+        if e % 2 == 1 {
+            power = power * base % STAR_MOD;
+        }
+        base = base * base % STAR_MOD;
+        e /= 2;
+    }
+    (power - 2 + STAR_MOD) % STAR_MOD
+}
+
+// ---- bits (monkeys_bits.kara) --------------------------------------------
+
+const BITS_MOD: i64 = 1000000007;
+
+fn bits_monkey_move(n: i64) -> i64 {
+    let mut power = 1;
+    for b in (0..63).rev() {
+        power = power * power % BITS_MOD;
+        if (n >> b) & 1 == 1 {
+            power = power * 2 % BITS_MOD;
+        }
+    }
+    (power + BITS_MOD - 2) % BITS_MOD
+}
+
+// ---- naive (monkeys_naive.kara) ------------------------------------------
+
+const NAIVE_MOD: i64 = 1000000007;
+
+fn naive_monkey_move(n: i64) -> i64 {
+    let mut ways = 1;
+    for _ in 0..n {
+        ways = ways * 2 % NAIVE_MOD;
+    }
+    (ways - 2 + NAIVE_MOD) % NAIVE_MOD
+}
+
+// ---- rec (monkeys_rec.kara) ----------------------------------------------
+
+const REC_MOD: i64 = 1000000007;
+
+fn rec_power_of_two(n: i64) -> i64 {
+    if n == 0 {
+        return 1;
+    }
+    let half = rec_power_of_two(n / 2);
+    let square = half * half % REC_MOD;
+    if n % 2 == 1 { square * 2 % REC_MOD } else { square }
+}
+
+fn rec_monkey_move(n: i64) -> i64 {
+    (rec_power_of_two(n) - 2).rem_euclid(REC_MOD)
+}
+
+// ---- iter (monkeys_iter.kara) --------------------------------------------
+
+const ITER_MOD: i64 = 1000000007;
+
+fn iter_monkey_move(n: i64) -> i64 {
+    let power = successors(Some(2), |x| Some(x * x % ITER_MOD))
+        .zip(0..63)
+        .filter(|(_, b)| (n >> b) & 1 == 1)
+        .fold(1, |acc, (square, _)| acc * square % ITER_MOD);
+    (power + ITER_MOD - 2) % ITER_MOD
+}
+
+// ---- solution (monkeys_solution.kara) ------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    fn pow_mod(base: u64, exp: u64, m: u64) -> u64 {
+        let mut base = base;
+        let mut exp = exp;
+        let mut result = 1u64;
+        while exp > 0 {
+            if exp & 1 == 1 {
+                result = result * base % m;
+            }
+            base = base * base % m;
+            exp >>= 1;
+        }
+        result
+    }
+
+    pub fn monkey_move(n: i32) -> i32 {
+        const MOD: u64 = 1_000_000_007;
+        ((Solution.pow_mod(2, n as u64, MOD) + MOD - 2) % MOD) as i32
+    }
+}
+
+fn solution_monkey_move(n: i64) -> i64 {
+    Solution.monkey_move(n as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_monkey_move(n),
+        1 => bits_monkey_move(n),
+        2 => naive_monkey_move(n),
+        3 => rec_monkey_move(n),
+        4 => iter_monkey_move(n),
+        _ => solution_monkey_move(n),
+    }
+}
+
+fn main() {
+    let names = ["star", "bits", "naive", "rec", "iter", "solution"];
+    let p = 1000000007;
+    let mut seed = 2550;
+    let mut problems: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 3;
+        let m = next_random(mut seed) % 9998 + 3;
+        problems.push((n, m));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (n, m) in problems.iter() {
+        let truth = literal(n);
+        total += truth;
+        check = (check * 31 + truth) % p;
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let two = (r + 2) % p;
+            let verdicts = [
+                r == truth,
+                answer(arm, n + 1) == (2 * r + 2) % p,
+                (answer(arm, 2 * n) + 2) % p == two * two % p,
+                (answer(arm, n + m) + 2) % p == two * ((answer(arm, m) + 2) % p) % p,
+                (answer(arm, 3 * n) + 2) % p == two * two % p * two % p,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n = {n}, m = {m}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
