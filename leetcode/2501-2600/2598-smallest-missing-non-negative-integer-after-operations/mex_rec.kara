@@ -1,0 +1,62 @@
+// LeetCode #2598: Smallest Missing Non-negative Integer After Operations
+// -- the walk as recursion: m is missing when no number of its remainder
+// is left, and otherwise one is used and the answer is the next m's.
+// answer + 1 deep.
+
+fn first_missing(count: mut ref Vec[i64], value: i64, m: i64) -> i64 {
+    let r = m % value;
+    if count[r] == 0 {
+        return m;
+    }
+    count[r] -= 1;
+    first_missing(mut count, value, m + 1)
+}
+
+fn find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let mut count = Vec.filled(value, 0);
+    for x in nums.iter() {
+        count[x.rem_euclid(value)] += 1;
+    }
+    first_missing(mut count, value, 0)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one 0 with value 1, the
+    // largest negative number alone, every number one residue, and
+    // value 1, where each number can become any other
+    let fixed = [
+        ([1, -10, 7, 13, 6, 8].to_vec(), 5),
+        ([1, -10, 7, 13, 6, 8].to_vec(), 7),
+        ([0].to_vec(), 1),
+        ([-1000000000].to_vec(), 100000),
+        ([3, 13, -7, 23].to_vec(), 10),
+        ([5, -5, 1000000000, 7].to_vec(), 1),
+    ];
+    for (nums, value) in fixed.iter() {
+        println(f"{nums}, value {value} -> {find_smallest_integer(nums, value)}");
+    }
+    // 300 random arrays of 1 to 12 numbers from -20 to 20 with values
+    // from 1 to 6, and 20 of 2000 numbers from -10^9 to 10^9 with values
+    // from 1 to 3000: the total of the answers and a checksum
+    let mut seed = 2598;
+    for (count, most, spread, widest) in [(300, 12, 20, 6), (20, 2000, 1000000000, 3000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if most == 2000 { 2000 } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * spread + 1) - spread).collect();
+            let value = next_random(mut seed) % widest + 1;
+            let answer = find_smallest_integer(nums, value);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers within {spread}, value up to {widest}: total {total}, checksum {check}");
+    }
+}

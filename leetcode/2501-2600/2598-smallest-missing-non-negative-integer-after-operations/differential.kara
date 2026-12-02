@@ -1,0 +1,231 @@
+// LeetCode #2598: Smallest Missing Non-negative Integer After Operations
+// -- the differential. The six arms against the statement read
+// literally: every way of moving each number by whole steps of value
+// onto one of 0 to n - 1 (or leaving it where it cannot help) tried, the
+// MEX of each result found by looking for 0, 1, 2, ... in turn, and the
+// largest kept. 400 random arrays of 1 to 6 numbers from -12 to 12 with
+// value from 1 to 5, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  every number 3 value smaller: the same answer
+// P4  the answer put on as one more number: a larger answer
+// P5  every number replaced by its remainder mod value: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn largest_mex(nums: Slice[i64], value: i64, i: i64, made: mut ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if i == n {
+        let mut m = 0;
+        while made.contains(m) {
+            m += 1;
+        }
+        return m;
+    }
+    // left where it is, which can only help if it is already one of 0
+    // to n - 1, and so stands for every target outside them too
+    made.push(nums[i]);
+    let mut best = largest_mex(nums, value, i + 1, mut made);
+    made.pop();
+    for t in 0..n {
+        if (nums[i] - t) % value == 0 {
+            made.push(t);
+            best = best.max(largest_mex(nums, value, i + 1, mut made));
+            made.pop();
+        }
+    }
+    best
+}
+
+fn literal(nums: Slice[i64], value: i64) -> i64 {
+    let mut made: Vec[i64] = Vec.new();
+    largest_mex(nums, value, 0, mut made)
+}
+
+
+// ---- star (mex.kara) -----------------------------------------------------
+
+fn star_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let mut count = Vec.filled(value, 0);
+    for x in nums.iter() {
+        count[x.rem_euclid(value)] += 1;
+    }
+    let mut m = 0;
+    while count[m % value] > 0 {
+        count[m % value] -= 1;
+        m += 1;
+    }
+    m
+}
+
+// ---- map (mex_map.kara) --------------------------------------------------
+
+fn map_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let mut count: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        *count.entry(((x % value) + value) % value).or_insert(0) += 1;
+    }
+    let mut m = 0;
+    loop {
+        let left = count.get(m % value).unwrap_or(0);
+        if left == 0 {
+            return m;
+        }
+        count.insert(m % value, left - 1);
+        m += 1;
+    }
+}
+
+// ---- naive (mex_naive.kara) ----------------------------------------------
+
+fn naive_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let mut used = Vec.filled(nums.len(), false);
+    let mut m = 0;
+    loop {
+        let mut found = false;
+        for i in 0..nums.len() {
+            if not used[i] and (nums[i] - m) % value == 0 {
+                used[i] = true;
+                found = true;
+                break;
+            }
+        }
+        if not found {
+            return m;
+        }
+        m += 1;
+    }
+}
+
+// ---- rec (mex_rec.kara) --------------------------------------------------
+
+fn rec_first_missing(count: mut ref Vec[i64], value: i64, m: i64) -> i64 {
+    let r = m % value;
+    if count[r] == 0 {
+        return m;
+    }
+    count[r] -= 1;
+    rec_first_missing(mut count, value, m + 1)
+}
+
+fn rec_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let mut count = Vec.filled(value, 0);
+    for x in nums.iter() {
+        count[x.rem_euclid(value)] += 1;
+    }
+    rec_first_missing(mut count, value, 0)
+}
+
+// ---- iter (mex_iter.kara) ------------------------------------------------
+
+fn iter_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    let count = nums.iter().fold(Vec.filled(value, 0), |count, x| {
+        let mut count = count;
+        count[x.rem_euclid(value)] += 1;
+        count
+    });
+    (0..value).map(|r| count[r] * value + r).min().unwrap()
+}
+
+// ---- solution (mex_solution.kara) ----------------------------------------
+
+impl Solution {
+    pub fn find_smallest_integer(nums: Vec[i32], value: i32) -> i32 {
+        let mut cnt = Vec.filled(value, 0);
+        for x in nums.iter() {
+            cnt[(((x % value) + value) % value) as usize] += 1;
+        }
+        let mut ans: i32 = 0;
+        while cnt[(ans % value) as usize] > 0 {
+            cnt[(ans % value) as usize] -= 1;
+            ans += 1;
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_find_smallest_integer(nums: Slice[i64], value: i64) -> i64 {
+    Solution.find_smallest_integer(nums.iter().map(|x| x as i32).collect(), value as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], value: i64) -> i64 {
+    match arm {
+        0 => star_find_smallest_integer(nums, value),
+        1 => map_find_smallest_integer(nums, value),
+        2 => naive_find_smallest_integer(nums, value),
+        3 => rec_find_smallest_integer(nums, value),
+        4 => iter_find_smallest_integer(nums, value),
+        _ => solution_find_smallest_integer(nums, value),
+    }
+}
+
+fn main() {
+    let names = ["star", "map", "naive", "rec", "iter", "solution"];
+    let mut seed = 2598;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 25 - 12).collect();
+        problems.push((nums, next_random(mut seed) % 5 + 1));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, value) in problems.iter() {
+        let truth = literal(nums, value);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let backward: Vec[i64] = nums.iter().rev().cloned().collect();
+        let lowered: Vec[i64] = nums.iter().map(|x| x - 3 * value).collect();
+        let reduced: Vec[i64] = nums.iter().map(|x| x.rem_euclid(value)).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, value)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let mut grown = nums.to_vec();
+            grown.push(a);
+            let verdicts = [
+                a == truth,
+                answer(arm, backward, value) == a,
+                answer(arm, lowered, value) == a,
+                answer(arm, grown, value) > a,
+                answer(arm, reduced, value) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, value {value}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
