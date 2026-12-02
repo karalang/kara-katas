@@ -1,0 +1,92 @@
+// LeetCode #3081 -- a heap: every letter as (count, letter) in a
+// smallest-first `PriorityQueue`, each question mark popping the least
+// used and pushing it back one higher; the letters so chosen sorted and
+// written into the marks. O(n + q log 26 + q log q)
+
+fn minimize_string_value(s: ref String) -> String {
+    let mut count = [0; 26];
+    let mut marks = 0;
+    for c in s.chars() {
+        if c == '?' {
+            marks += 1;
+        } else {
+            count[c as i64 - 'a' as i64] += 1;
+        }
+    }
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for l in 0..26 {
+        heap.push((count[l], l));
+    }
+    let mut chosen: Vec[char] = Vec.new();
+    for _ in 0..marks {
+        let (used, l) = heap.pop().unwrap();
+        chosen.push((b'a' + l as u8) as char);
+        heap.push((used + 1, l));
+    }
+    chosen.sort();
+    let mut next = chosen.iter();
+    s.chars().map(|c| if c == '?' { *next.next().unwrap() } else { c }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the statement's value: each letter costs how many times it came before
+fn value(t: ref String) -> i64 {
+    let mut seen = [0; 26];
+    let mut total = 0;
+    for c in t.chars() {
+        let l = c as i64 - 'a' as i64;
+        total += seen[l];
+        seen[l] += 1;
+    }
+    total
+}
+
+fn fold(check: i64, t: ref String) -> i64 {
+    let mut check = check;
+    for b in t.bytes() {
+        check = (check * 131 + b) % 1000000007;
+    }
+    (check * 131 + 1) % 1000000007
+}
+
+fn main() {
+    // LeetCode's two examples; 100000 question marks alone, and 50000
+    // z's then 50000 question marks, each by its value and a checksum;
+    // then 3000 random strings of 1 to 30 letters from a to c, f or z,
+    // each a question mark with chance 1/3, 1/2 or 3/4
+    println(f"{minimize_string_value("???")} {minimize_string_value("a?a?")}");
+    let mut long = String.new();
+    for _ in 0..100000 {
+        long.push('?');
+    }
+    let marks = minimize_string_value(long);
+    let mut tail = String.new();
+    for i in 0..100000 {
+        tail.push(if i < 50000 { 'z' } else { '?' });
+    }
+    let leaned = minimize_string_value(tail);
+    println(f"{value(marks)} {fold(0, marks)} {value(leaned)} {fold(0, leaned)}");
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3081;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let alphabet = [3, 6, 26][next_random(mut seed) % 3];
+        let marked = [3, 6, 9][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 30;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % 12 < marked { '?' } else { letters[next_random(mut seed) % alphabet] });
+        }
+        let t = minimize_string_value(s);
+        total += value(t);
+        check = fold(check, t);
+    }
+    println(f"3000 random strings: value sum {total}, checksum {check}");
+}
