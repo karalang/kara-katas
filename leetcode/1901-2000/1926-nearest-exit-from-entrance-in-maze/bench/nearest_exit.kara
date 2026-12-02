@@ -1,0 +1,73 @@
+// LeetCode #1926: Nearest Exit from Entrance in Maze -- bench: the ★ arm
+// over 20 mazes of 100 by 100 built once, 4000 calls
+
+fn nearest_exit(maze: Vec[Vec[char]], entrance: Vec[i64]) -> i64 {
+    // a breadth-first search from the entrance, a cell marked when it is
+    // queued; the first border cell reached, other than the entrance, is
+    // the nearest exit
+    let rows = maze.len();
+    let cols = maze[0].len();
+    let mut seen: Vec[Vec[bool]] = Vec.filled(rows, Vec.filled(cols, false));
+    let mut queue: VecDeque[(i64, i64, i64)] = VecDeque.new();
+    seen[entrance[0]][entrance[1]] = true;
+    queue.push_back((entrance[0], entrance[1], 0));
+    let steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+    while let Some((r, c, d)) = queue.pop_front() {
+        for (dr, dc) in steps.iter() {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr < 0 or nc < 0 or nr >= rows or nc >= cols {
+                continue;
+            }
+            if maze[nr][nc] == '+' or seen[nr][nc] {
+                continue;
+            }
+            if nr == 0 or nc == 0 or nr == rows - 1 or nc == cols - 1 {
+                return d + 1;
+            }
+            seen[nr][nc] = true;
+            queue.push_back((nr, nc, d + 1));
+        }
+    }
+    -1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 100 by 100 cells, about 3 in 10 of the inside walls, walled all round
+// but for one exit at random on the bottom row
+fn maze_of(seed: mut ref i64) -> Vec[Vec[char]] {
+    let mut maze: Vec[Vec[char]] = Vec.new();
+    for r in 0..100 {
+        let mut row: Vec[char] = Vec.new();
+        for c in 0..100 {
+            let border = r == 0 or c == 0 or r == 99 or c == 99;
+            row.push(if border or next_random(mut seed) % 10 < 3 { '+' } else { '.' });
+        }
+        maze.push(row);
+    }
+    let gap = 1 + next_random(mut seed) % 98;
+    maze[99][gap] = '.';
+    maze[98][gap] = '.';
+    maze
+}
+
+fn main() {
+    let mut seed = 1926;
+    let mut mazes: Vec[Vec[Vec[char]]] = Vec.new();
+    for _ in 0..20 {
+        mazes.push(maze_of(mut seed));
+    }
+    let mut check = 0;
+    for i in 0..4000 {
+        let maze = ref mazes[(check + i) % 20];
+        let r = 1 + (check + 7 * i) % 98;
+        let c = 1 + (check / 98 + 13 * i) % 98;
+        let got = if maze[r][c] == '.' { nearest_exit(maze, [r, c].to_vec()) } else { 0 };
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"4000 calls: checksum {check}");
+}

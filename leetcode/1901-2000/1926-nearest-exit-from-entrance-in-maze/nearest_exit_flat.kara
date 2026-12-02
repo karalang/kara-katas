@@ -1,0 +1,129 @@
+// LeetCode #1926: Nearest Exit from Entrance in Maze --
+// the cells numbered row by row, the queue a flat list read from a
+// moving head and the distances a flat list. O(mn)
+
+fn nearest_exit(maze: Vec[Vec[char]], entrance: Vec[i64]) -> i64 {
+    // the cells numbered row by row, `r * cols + c`, the queue a flat list
+    // read from a moving head, and each cell's distance in a flat list
+    // that doubles as the visited mark
+    let rows = maze.len();
+    let cols = maze[0].len();
+    let mut dist: Vec[i64] = Vec.filled(rows * cols, -1);
+    let start = entrance[0] * cols + entrance[1];
+    dist[start] = 0;
+    let mut queue: Vec[i64] = [start].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let cell = queue[head];
+        head += 1;
+        let r = cell / cols;
+        let c = cell % cols;
+        if cell != start and (r == 0 or c == 0 or r == rows - 1 or c == cols - 1) {
+            return dist[cell];
+        }
+        if r > 0 and maze[r - 1][c] == '.' and dist[cell - cols] < 0 {
+            dist[cell - cols] = dist[cell] + 1;
+            queue.push(cell - cols);
+        }
+        if r + 1 < rows and maze[r + 1][c] == '.' and dist[cell + cols] < 0 {
+            dist[cell + cols] = dist[cell] + 1;
+            queue.push(cell + cols);
+        }
+        if c > 0 and maze[r][c - 1] == '.' and dist[cell - 1] < 0 {
+            dist[cell - 1] = dist[cell] + 1;
+            queue.push(cell - 1);
+        }
+        if c + 1 < cols and maze[r][c + 1] == '.' and dist[cell + 1] < 0 {
+            dist[cell + 1] = dist[cell] + 1;
+            queue.push(cell + 1);
+        }
+    }
+    -1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn grid(rows: Vec[Str]) -> Vec[Vec[char]] {
+    rows.iter().map(|r| r.chars().collect()).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a maze of `rows` by `cols` with each cell a wall at random, about
+// `walls` in 10 of them
+fn random_maze(seed: mut ref i64, rows: i64, cols: i64, walls: i64) -> Vec[Vec[char]] {
+    let mut maze: Vec[Vec[char]] = Vec.new();
+    for _ in 0..rows {
+        let row: Vec[char] = (0..cols).map(|_| if next_random(mut seed) % 10 < walls { '+' } else { '.' }).collect();
+        maze.push(row);
+    }
+    maze
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = nearest_exit(grid(["++.+", "...+", "+++."].to_vec()), [1, 2].to_vec());
+    let two = nearest_exit(grid(["+++", "...", "+++"].to_vec()), [1, 0].to_vec());
+    let three = nearest_exit(grid([".+"].to_vec()), [0, 0].to_vec());
+    println(f"{one} {two} {three}");
+    // the edges: one cell, the entrance; a row of two, the entrance at one
+    // end; the entrance on the border, its one open neighbour inside and
+    // walled in; the entrance walled in; and an exit only a long way round
+    let edges = [
+        (grid(["."].to_vec()), [0, 0].to_vec()),
+        (grid([".."].to_vec()), [0, 0].to_vec()),
+        (grid(["+++", "..+", "+++"].to_vec()), [1, 0].to_vec()),
+        (grid(["+++", "+.+", "+++"].to_vec()), [1, 1].to_vec()),
+        (grid(["+++++", "+...+", "+.+.+", "+.+.+", "+.+.."].to_vec()), [4, 1].to_vec()),
+    ];
+    let line: Vec[String] = edges.iter().map(|e| f"{nearest_exit(e.0, e.1)}").collect();
+    println(line.join(" "));
+    // the constraints' most, 100 by 100: open, the entrance at the centre;
+    // a serpentine, walled all round but for one exit at the bottom left,
+    // with walls across every other row, each with one gap at alternating
+    // ends, the entrance at the top left; and a maze with
+    // about 3 cells in 10 walls, the entrance its first open cell from the
+    // centre
+    let open: Vec[Vec[char]] = Vec.filled(100, Vec.filled(100, '.'));
+    let mut snake: Vec[Vec[char]] = Vec.filled(100, Vec.filled(100, '.'));
+    for i in 0..100 {
+        snake[i][0] = '+';
+        snake[i][99] = '+';
+        snake[0][i] = '+';
+        snake[99][i] = '+';
+    }
+    snake[99][1] = '.';
+    for r in (2..98).step_by(2) {
+        for c in 1..99 {
+            snake[r][c] = '+';
+        }
+        let gap = if r % 4 == 2 { 98 } else { 1 };
+        snake[r][gap] = '.';
+    }
+    let mut seed = 1926;
+    let mut wild = random_maze(mut seed, 100, 100, 3);
+    wild[50][50] = '.';
+    println(f"the most: {nearest_exit(open, [50, 50].to_vec())} {nearest_exit(snake, [1, 1].to_vec())} {nearest_exit(wild, [50, 50].to_vec())}");
+    // 3000 random cases: 1 to 6 by 1 to 6 cells, 0 to 5 in 10 of them
+    // walls, the entrance an open cell at random
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let walls = next_random(mut seed) % 6;
+        let mut maze = random_maze(mut seed, rows, cols, walls);
+        let r = next_random(mut seed) % rows;
+        let c = next_random(mut seed) % cols;
+        maze[r][c] = '.';
+        let got = nearest_exit(maze, [r, c].to_vec());
+        if got == -1 {
+            none += 1;
+        }
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"3000 random cases: {none} with no exit, checksum {check}");
+}
