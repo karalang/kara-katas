@@ -1,0 +1,76 @@
+// LeetCode #2916: Subarrays Distinct Element Sum of Squares II -- ★: a
+// lazy segment tree over the left ends. With the right end at `r`,
+// `d[l]` is the distinct count of `nums[l..=r]`; moving `r` on adds 1 to
+// `d[l]` for every `l` after the last earlier place of `nums[r]`, and
+// the squares there grow by `2 d[l] + 1`. One walk of the tree both
+// reads the old sum of those `d[l]` and adds the 1. O(n log n).
+
+const MOD: i64 = 1000000007;
+
+fn bump(sum: mut ref Vec[i64], lazy: mut ref Vec[i64], node: i64, lo: i64, hi: i64, l: i64, r: i64) -> i64 {
+    if r < lo or hi < l {
+        return 0;
+    }
+    if l <= lo and hi <= r {
+        let old = sum[node];
+        sum[node] += hi - lo + 1;
+        lazy[node] += 1;
+        return old;
+    }
+    let mid = (lo + hi) / 2;
+    let pending = lazy[node];
+    if pending != 0 {
+        sum[2 * node] += pending * (mid - lo + 1);
+        lazy[2 * node] += pending;
+        sum[2 * node + 1] += pending * (hi - mid);
+        lazy[2 * node + 1] += pending;
+        lazy[node] = 0;
+    }
+    let old = bump(mut sum, mut lazy, 2 * node, lo, mid, l, r) + bump(mut sum, mut lazy, 2 * node + 1, mid + 1, hi, l, r);
+    sum[node] = sum[2 * node] + sum[2 * node + 1];
+    old
+}
+
+fn sum_counts(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut sum: Vec[i64] = Vec.filled(4 * n, 0);
+    let mut lazy: Vec[i64] = Vec.filled(4 * n, 0);
+    let mut last: Vec[i64] = Vec.filled(100001, -1);
+    let mut squares = 0;
+    let mut total = 0;
+    for r in 0..n {
+        let p = last[nums[r]];
+        let old = bump(mut sum, mut lazy, 1, 0, n - 1, p + 1, r);
+        squares = (squares + 2 * old + (r - p)) % MOD;
+        total = (total + squares) % MOD;
+        last[nums[r]] = r;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 distinct numbers, LeetCode's most;
+    // then 300 random cases of 1 to 300 numbers and 2 of 10^5, from 1 to
+    // a bound of 3, 30, 1000 or 10^5 picked at random, so that the small
+    // bounds repeat numbers often; every answer folded into a checksum
+    println(f"{sum_counts([1, 2, 1])} {sum_counts([2, 2])}");
+    let distinct: Vec[i64] = (1..100001).collect();
+    println(f"{sum_counts(distinct)}");
+    let mut seed = 2916;
+    let bounds = [3, 30, 1000, 100000];
+    let mut check = 0;
+    for c in 0..302 {
+        let n = if c < 300 { 1 + next_random(mut seed) % 300 } else { 100000 };
+        let top = bounds[next_random(mut seed) % 4];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        check = (check * 31 + sum_counts(nums)) % 1000000007;
+    }
+    println(f"302 random cases: checksum {check}");
+}

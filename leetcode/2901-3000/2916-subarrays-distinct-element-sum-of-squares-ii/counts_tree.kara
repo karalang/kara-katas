@@ -1,0 +1,109 @@
+// LeetCode #2916: Subarrays Distinct Element Sum of Squares II -- the
+// lazy segment tree as a `struct` with methods: `add` adds 1 on a range
+// and `total` reads a range's sum, two walks where the ★ arm takes one;
+// the children are pushed down by a method of their own. O(n log n).
+
+const MOD: i64 = 1000000007;
+
+struct Tree {
+    sum: Vec[i64],
+    lazy: Vec[i64],
+    n: i64,
+}
+
+impl Tree {
+    fn new(n: i64) -> Tree {
+        Tree { sum: Vec.filled(4 * n, 0), lazy: Vec.filled(4 * n, 0), n: n }
+    }
+
+    fn push(mut ref self, node: i64, lo: i64, hi: i64) {
+        let pending = self.lazy[node];
+        if pending != 0 {
+            let mid = (lo + hi) / 2;
+            self.sum[2 * node] += pending * (mid - lo + 1);
+            self.lazy[2 * node] += pending;
+            self.sum[2 * node + 1] += pending * (hi - mid);
+            self.lazy[2 * node + 1] += pending;
+            self.lazy[node] = 0;
+        }
+    }
+
+    fn add_in(mut ref self, node: i64, lo: i64, hi: i64, l: i64, r: i64) {
+        if r < lo or hi < l {
+            return;
+        }
+        if l <= lo and hi <= r {
+            self.sum[node] += hi - lo + 1;
+            self.lazy[node] += 1;
+            return;
+        }
+        self.push(node, lo, hi);
+        let mid = (lo + hi) / 2;
+        self.add_in(2 * node, lo, mid, l, r);
+        self.add_in(2 * node + 1, mid + 1, hi, l, r);
+        self.sum[node] = self.sum[2 * node] + self.sum[2 * node + 1];
+    }
+
+    fn total_in(mut ref self, node: i64, lo: i64, hi: i64, l: i64, r: i64) -> i64 {
+        if r < lo or hi < l {
+            return 0;
+        }
+        if l <= lo and hi <= r {
+            return self.sum[node];
+        }
+        self.push(node, lo, hi);
+        let mid = (lo + hi) / 2;
+        self.total_in(2 * node, lo, mid, l, r) + self.total_in(2 * node + 1, mid + 1, hi, l, r)
+    }
+
+    fn add(mut ref self, l: i64, r: i64) {
+        self.add_in(1, 0, self.n - 1, l, r);
+    }
+
+    fn total(mut ref self, l: i64, r: i64) -> i64 {
+        self.total_in(1, 0, self.n - 1, l, r)
+    }
+}
+
+fn sum_counts(nums: Vec[i64]) -> i64 {
+    let mut tree = Tree.new(nums.len());
+    let mut last: Vec[i64] = Vec.filled(100001, -1);
+    let mut squares = 0;
+    let mut total = 0;
+    for (r, x) in nums.iter().enumerate() {
+        let l = last[x] + 1;
+        let old = tree.total(l, r);
+        tree.add(l, r);
+        squares = (squares + 2 * old + (r - l + 1)) % MOD;
+        total = (total + squares) % MOD;
+        last[x] = r;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 distinct numbers, LeetCode's most;
+    // then 300 random cases of 1 to 300 numbers and 2 of 10^5, from 1 to
+    // a bound of 3, 30, 1000 or 10^5 picked at random, so that the small
+    // bounds repeat numbers often; every answer folded into a checksum
+    println(f"{sum_counts([1, 2, 1])} {sum_counts([2, 2])}");
+    let distinct: Vec[i64] = (1..100001).collect();
+    println(f"{sum_counts(distinct)}");
+    let mut seed = 2916;
+    let bounds = [3, 30, 1000, 100000];
+    let mut check = 0;
+    for c in 0..302 {
+        let n = if c < 300 { 1 + next_random(mut seed) % 300 } else { 100000 };
+        let top = bounds[next_random(mut seed) % 4];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        check = (check * 31 + sum_counts(nums)) % 1000000007;
+    }
+    println(f"302 random cases: checksum {check}");
+}
