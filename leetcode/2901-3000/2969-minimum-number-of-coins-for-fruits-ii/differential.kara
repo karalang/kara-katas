@@ -1,0 +1,281 @@
+// LeetCode #2969: Minimum Number of Coins for Fruits II -- the
+// differential. The five arms against the statement read literally:
+// every set of fruits to buy taken in turn, kept when each fruit is
+// bought or free from a bought one (buying the i-th, 1-indexed, frees
+// the next i), and the cheapest kept. 2000 random cases of 1 to 12
+// prices up to 5, 20 or 100, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every price doubled: twice the cost
+// P3  one more fruit at the end: never cheaper
+// P4  the first price plus 5: the cost plus 5
+// P5  from the first price to the sum of all prices
+// P6  each arm agrees with at least three of the other four
+
+fn literal(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut best = -1;
+    for mask in 1..1 << n {
+        let mut owned: Vec[bool] = Vec.filled(n, false);
+        let mut spent = 0;
+        for i in 0..n {
+            if (mask >> i) % 2 == 1 {
+                spent += prices[i];
+                owned[i] = true;
+                // fruit i + 1 (1-indexed) frees the next i + 1
+                for j in i + 1..(2 * i + 2).min(n) {
+                    owned[j] = true;
+                }
+            }
+        }
+        if owned.iter().all(|o| *o) and (best < 0 or spent < best) {
+            best = spent;
+        }
+    }
+    best
+}
+
+
+// ---- star (a_coins.kara) --------------------------------------------
+
+fn star_minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut best: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut window: VecDeque[i64] = VecDeque.new();
+    window.push_back(n);
+    for i in (0..n).rev() {
+        let reach = (2 * i + 2).min(n);
+        while window.back().is_some_and(|j| *j > reach) {
+            window.pop_back();
+        }
+        best[i] = prices[i] + best[window.back() ?? n];
+        while window.front().is_some_and(|j| best[*j] >= best[i]) {
+            window.pop_front();
+        }
+        window.push_front(i);
+    }
+    best[0]
+}
+
+
+// ---- heap (a_coins_heap.kara) ---------------------------------------
+
+fn heap_minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut best: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    heap.push((0, n));
+    for i in (0..n).rev() {
+        let reach = (2 * i + 2).min(n);
+        while let Some((_, j)) = heap.peek() {
+            if j <= reach {
+                break;
+            }
+            heap.pop();
+        }
+        let (cheapest, _) = heap.peek() ?? (0, n);
+        best[i] = prices[i] + cheapest;
+        heap.push((best[i], i));
+    }
+    best[0]
+}
+
+
+// ---- tree (a_coins_tree.kara) ---------------------------------------
+
+fn tree_minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut size = 1;
+    while size < n + 1 {
+        size *= 2;
+    }
+    let far = i64.MAX;
+    let mut tree: Vec[i64] = Vec.filled(2 * size, far);
+    // leaf n, past the last fruit, costs nothing
+    let mut place = size + n;
+    tree[place] = 0;
+    while place > 1 {
+        place /= 2;
+        tree[place] = tree[2 * place].min(tree[2 * place + 1]);
+    }
+    let mut best = 0;
+    for i in (0..n).rev() {
+        // the minimum over leaves [i + 1, reach]
+        let mut lo = size + i + 1;
+        let mut hi = size + (2 * i + 2).min(n) + 1;
+        let mut cheapest = far;
+        while lo < hi {
+            if lo % 2 == 1 {
+                cheapest = cheapest.min(tree[lo]);
+                lo += 1;
+            }
+            if hi % 2 == 1 {
+                hi -= 1;
+                cheapest = cheapest.min(tree[hi]);
+            }
+            lo /= 2;
+            hi /= 2;
+        }
+        best = prices[i] + cheapest;
+        let mut at = size + i;
+        tree[at] = best;
+        while at > 1 {
+            at /= 2;
+            tree[at] = tree[2 * at].min(tree[2 * at + 1]);
+        }
+    }
+    best
+}
+
+
+// ---- forward (a_coins_forward.kara) ---------------------------------
+
+fn forward_minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut paid: Vec[i64] = Vec.filled(n, 0);
+    let mut window: VecDeque[i64] = VecDeque.new();
+    for i in 0..n {
+        // the earliest purchase whose free fruits still reach i - 1
+        let earliest = (i - 1) / 2;
+        while window.front().is_some_and(|k| *k < earliest) {
+            window.pop_front();
+        }
+        paid[i] = prices[i] + match window.front() {
+            Some(k) => paid[k],
+            None => 0,
+        };
+        while window.back().is_some_and(|k| paid[*k] >= paid[i]) {
+            window.pop_back();
+        }
+        window.push_back(i);
+    }
+    // a purchase k covers to the end when 2k + 1 >= n - 1
+    let mut answer = i64.MAX;
+    for k in (n - 1) / 2..n {
+        answer = answer.min(paid[k]);
+    }
+    answer
+}
+
+
+// ---- solution (a_coins_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_coins(prices: own Vec[i32]) -> i32 {
+        let mut prices = prices;
+        let n = prices.len();
+        let mut q: VecDeque[i64] = VecDeque.new();
+        for i in (1..=n).rev() {
+            while let Some(j) = q.front().cloned() {
+                if j > i * 2 + 1 {
+                    q.pop_front();
+                } else {
+                    break;
+                }
+            }
+            if i <= (n - 1) / 2 {
+                prices[i - 1] += prices[*q.front().unwrap() - 1];
+            }
+            while let Some(j) = q.back().cloned() {
+                if prices[j - 1] >= prices[i - 1] {
+                    q.pop_back();
+                } else {
+                    break;
+                }
+            }
+            q.push_back(i);
+        }
+        prices[0]
+    }
+}
+
+fn solution_minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = prices.iter().map(|x| x as i32).collect();
+    Solution.minimum_coins(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, prices: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_coins(prices),
+        1 => heap_minimum_coins(prices),
+        2 => tree_minimum_coins(prices),
+        3 => forward_minimum_coins(prices),
+        _ => solution_minimum_coins(prices),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "tree", "forward", "solution"];
+    let mut seed = 2969;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [5, 20, 100][next_random(mut seed) % 3];
+        let prices: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push(prices);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, prices) in cases.iter().enumerate() {
+        let want = literal(prices);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, prices)).collect();
+        let doubled: Vec[i64] = prices.iter().map(|p| p * 2).collect();
+        let mut longer = prices.clone();
+        longer.push(prices[c % prices.len()]);
+        let mut dearer = prices.clone();
+        dearer[0] += 5;
+        let all = prices.iter().sum();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, doubled) == found * 2,
+                answer(arm, longer) >= found,
+                answer(arm, dearer) == found + 5,
+                found >= prices[0] and found <= all,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {prices}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} coins: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+// LeetCode #2969: Minimum Number of Coins for Fruits II -- a segment
+// tree: the same best[i] from the right, each new cost written into a
+// bottom-up tree of minimums over positions 0..=n, and the window
+// i + 1 ..= 2i + 2 asked for its minimum by walking up from both ends.
+// O(n log n).
+fn minimum_coins(prices: ref Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut size = 1;
+    while size < n + 1 {
+        size *= 2;
+    }
+    let far = i64.MAX;
+    let mut tree: Vec[i64] = Vec.filled(2 * size, far);
+    // leaf n, past the last fruit, costs nothing
+    let mut place = size + n;
+    tree[place] = 0;
+    while place > 1 {
+        place /= 2;
+        tree[place] = tree[2 * place].min(tree[2 * place + 1]);
+    }
+    let mut best = 0;
+    for i in (0..n).rev() {
+        // the minimum over leaves [i + 1, reach]
+        let mut lo = size + i + 1;
+        let mut hi = size + (2 * i + 2).min(n) + 1;
+        let mut cheapest = far;
+        while lo < hi {
+            if lo % 2 == 1 {
+                cheapest = cheapest.min(tree[lo]);
+                lo += 1;
+            }
+            if hi % 2 == 1 {
+                hi -= 1;
+                cheapest = cheapest.min(tree[hi]);
+            }
+            lo /= 2;
+            hi /= 2;
+        }
+        best = prices[i] + cheapest;
+        let mut at = size + i;
+        tree[at] = best;
+        while at > 1 {
+            at /= 2;
+            tree[at] = tree[2 * at].min(tree[2 * at + 1]);
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 prices, LeetCode's most, up to
+    // 10^5, and 10^5 falling prices; then 20000 random cases of 1 to 60
+    // prices up to 10, 1000 or 10^5
+    println(f"{minimum_coins([3, 1, 2])} {minimum_coins([1, 10, 1, 1])} {minimum_coins([26, 18, 6, 12, 49, 7, 45, 45])}");
+    let mut seed = 2969;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000).collect();
+    let falling: Vec[i64] = (0..100000).map(|i| 100000 - i).collect();
+    println(f"{minimum_coins(big)} {minimum_coins(falling)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = [10, 1000, 100000][next_random(mut seed) % 3];
+        let prices: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let found = minimum_coins(prices);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random cases: {total} coins, checksum {check}");
+}
