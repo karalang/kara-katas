@@ -1,0 +1,431 @@
+// LeetCode #2577: Minimum Time to Visit a Cell In a Grid -- the
+// differential. The six arms against the statement read literally: the
+// set of cells the walk can be in at each second, from the start alone
+// at second 0, each second's set every open neighbour of the last one's,
+// until the corner is in it or the set is empty. 400 random grids, all
+// drawn before any arm answers: one in three a maze of 2 by 2 to 4 by 4
+// rooms whose walls open only at 60, so a fast walk must follow its
+// corridors up and left as well as down and right; the rest 2 to 6 rows
+// and columns with times to 2, 5 or 12, the start's right neighbour
+// opened at 0 or 1 three times in four.
+//
+// P1  the answer is the statement read literally
+// P2  the grid transposed: the same answer
+// P3  a reached corner's time has the parity of m + n
+// P4  one cell's time raised: an answer no earlier (unreachable counts
+//     as latest)
+// P5  unreachable exactly when both of the start's neighbours open
+//     after second 1; otherwise no earlier than the corner's own time
+//     or m + n - 2
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(grid: Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut here: Vec[Vec[bool]] = Vec.filled(m, Vec.filled(n, false));
+    here[0][0] = true;
+    let mut t = 0;
+    loop {
+        if here[m - 1][n - 1] {
+            return t;
+        }
+        let mut next: Vec[Vec[bool]] = Vec.filled(m, Vec.filled(n, false));
+        let mut any = false;
+        for r in 0..m {
+            for c in 0..n {
+                if not here[r][c] {
+                    continue;
+                }
+                for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                    let nr = r + dr;
+                    let nc = c + dc;
+                    if nr >= 0 and nr < m and nc >= 0 and nc < n and grid[nr][nc] <= t + 1 {
+                        next[nr][nc] = true;
+                        any = true;
+                    }
+                }
+            }
+        }
+        if not any {
+            return -1;
+        }
+        here = next;
+        t += 1;
+    }
+}
+
+// ---- star (visit.kara) ---------------------------------------------------
+
+fn star_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MAX));
+    let mut heap: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    best[0][0] = 0;
+    heap.push((0, 0, 0));
+    while let Some((t, r, c)) = heap.pop() {
+        if r == m - 1 and c == n - 1 {
+            return t;
+        }
+        if t > best[r][c] {
+            continue;
+        }
+        for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr < 0 or nr >= m or nc < 0 or nc >= n {
+                continue;
+            }
+            let mut arrive = t + 1;
+            if arrive < grid[nr][nc] {
+                arrive = grid[nr][nc] + (grid[nr][nc] - arrive) % 2;
+            }
+            if arrive < best[nr][nc] {
+                best[nr][nc] = arrive;
+                heap.push((arrive, nr, nc));
+            }
+        }
+    }
+    -1
+}
+
+// ---- sorted (visit_sorted.kara) ------------------------------------------
+
+fn sorted_arrival(t: i64, open: i64) -> i64 {
+    if t + 1 >= open {
+        t + 1
+    } else {
+        open + (open - t - 1) % 2
+    }
+}
+
+fn sorted_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MAX));
+    let mut frontier: SortedSet[(i64, i64, i64)] = SortedSet.new();
+    best[0][0] = 0;
+    frontier.insert((0, 0, 0));
+    while let Some((t, r, c)) = frontier.pop_first() {
+        let steps = [(r, c + 1), (r + 1, c), (r, c - 1), (r - 1, c)];
+        for (nr, nc) in steps {
+            if nr < 0 or nr >= m or nc < 0 or nc >= n {
+                continue;
+            }
+            let arrive = sorted_arrival(t, grid[nr][nc]);
+            if arrive < best[nr][nc] {
+                if best[nr][nc] < i64.MAX {
+                    frontier.remove((best[nr][nc], nr, nc));
+                }
+                best[nr][nc] = arrive;
+                frontier.insert((arrive, nr, nc));
+            }
+        }
+    }
+    best[m - 1][n - 1]
+}
+
+// ---- naive (visit_naive.kara) --------------------------------------------
+
+fn naive_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MAX));
+    best[0][0] = 0;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in 0..m {
+            for c in 0..n {
+                let t = best[r][c];
+                if t == i64.MAX {
+                    continue;
+                }
+                for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                    let nr = r + dr;
+                    let nc = c + dc;
+                    if nr < 0 or nr >= m or nc < 0 or nc >= n {
+                        continue;
+                    }
+                    let mut arrive = t + 1;
+                    while arrive < grid[nr][nc] {
+                        arrive += 2;
+                    }
+                    if arrive < best[nr][nc] {
+                        best[nr][nc] = arrive;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    best[m - 1][n - 1]
+}
+
+// ---- rec (visit_rec.kara) ------------------------------------------------
+
+fn rec_settle(grid: Vec[Vec[i64]], heap: mut ref PriorityQueue[(i64, i64, i64)], best: mut ref Vec[Vec[i64]]) -> i64 {
+    let Some((t, r, c)) = heap.pop() else {
+        return -1;
+    };
+    let m = grid.len();
+    let n = grid[0].len();
+    if r == m - 1 and c == n - 1 {
+        return t;
+    }
+    if t == best[r][c] {
+        for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr >= 0 and nr < m and nc >= 0 and nc < n {
+                let open = grid[nr][nc];
+                let arrive = if t + 1 >= open { t + 1 } else { open + (open - t - 1) % 2 };
+                if arrive < best[nr][nc] {
+                    best[nr][nc] = arrive;
+                    heap.push((arrive, nr, nc));
+                }
+            }
+        }
+    }
+    rec_settle(grid, mut heap, mut best)
+}
+
+fn rec_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let mut best: Vec[Vec[i64]] = Vec.filled(grid.len(), Vec.filled(grid[0].len(), i64.MAX));
+    let mut heap: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    best[0][0] = 0;
+    heap.push((0, 0, 0));
+    rec_settle(grid, mut heap, mut best)
+}
+
+// ---- iter (visit_iter.kara) ----------------------------------------------
+
+fn iter_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MAX));
+    let mut heap: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    best[0][0] = 0;
+    heap.push((0, 0, 0));
+    while let Some((t, r, c)) = heap.pop() {
+        if t > best[r][c] {
+            continue;
+        }
+        let next: Vec[(i64, i64, i64)] = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+            .iter()
+            .map(|(dr, dc)| (r + dr, c + dc))
+            .filter(|(nr, nc)| nr >= 0 and nr < m and nc >= 0 and nc < n)
+            .map(|(nr, nc)| {
+                let wait = (grid[nr][nc] - t - 1).max(0);
+                (t + 1 + wait + wait % 2, nr, nc)
+            })
+            .collect();
+        for (arrive, nr, nc) in next.iter() {
+            if arrive < best[nr][nc] {
+                best[nr][nc] = arrive;
+                heap.push((arrive, nr, nc));
+            }
+        }
+    }
+    best[m - 1][n - 1]
+}
+
+// ---- solution (visit_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_time(grid: Vec[Vec[i32]]) -> i32 {
+        if grid[0][1] > 1 and grid[1][0] > 1 {
+            return -1;
+        }
+        let (m, n) = (grid.len(), grid[0].len());
+        let mut dist = Vec.filled(m, Vec.filled(n, i32.MAX));
+        let mut heap = PriorityQueue.new();
+        dist[0][0] = 0;
+        heap.push((0, 0, 0));
+        let dirs = [(0i32, 1i32), (1, 0), (0, -1), (-1, 0)];
+        while let Some((t, r, c)) = heap.pop() {
+            if r == m - 1 and c == n - 1 {
+                return t;
+            }
+            if t > dist[r][c] {
+                continue;
+            }
+            for (dr, dc) in ref dirs {
+                let nr = r as i32 + dr;
+                let nc = c as i32 + dc;
+                if nr < 0 or nr >= m as i32 or nc < 0 or nc >= n as i32 {
+                    continue;
+                }
+                let (nr, nc) = (nr as i64, nc as i64);
+                let mut nt = t + 1;
+                if nt < grid[nr][nc] {
+                    nt = grid[nr][nc] + (grid[nr][nc] - nt) % 2;
+                }
+                if nt < dist[nr][nc] {
+                    dist[nr][nc] = nt;
+                    heap.push((nt, nr, nc));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn solution_minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    let asked: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|v| v as i32).collect()).collect();
+    Solution.minimum_time(asked)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A maze of k + 1 by k + 1 rooms: the rooms at even places open at 0,
+// every other cell a wall open only at 60, and a depth-first walk from
+// the start room knocking down the wall to a random unvisited neighbour.
+fn maze(k: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let size = 2 * k + 1;
+    let mut grid: Vec[Vec[i64]] = Vec.filled(size, Vec.filled(size, 60));
+    let mut seen: Vec[Vec[bool]] = Vec.filled(k + 1, Vec.filled(k + 1, false));
+    let mut stack: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    seen[0][0] = true;
+    grid[0][0] = 0;
+    while let Some((x, y)) = stack.last().cloned() {
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        for (dx, dy) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let a = x + dx;
+            let b = y + dy;
+            if a >= 0 and a <= k and b >= 0 and b <= k and not seen[a][b] {
+                next.push((a, b));
+            }
+        }
+        if next.is_empty() {
+            stack.pop();
+            continue;
+        }
+        let (a, b) = next[next_random(mut seed) % next.len()];
+        grid[x + a][y + b] = 0;
+        grid[2 * a][2 * b] = 0;
+        seen[a][b] = true;
+        stack.push((a, b));
+    }
+    grid
+}
+
+fn answer(arm: i64, grid: Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_time(grid),
+        1 => sorted_minimum_time(grid),
+        2 => naive_minimum_time(grid),
+        3 => rec_minimum_time(grid),
+        4 => iter_minimum_time(grid),
+        _ => solution_minimum_time(grid),
+    }
+}
+
+fn later(a: i64) -> i64 {
+    if a < 0 { i64.MAX } else { a }
+}
+
+fn main() {
+    let names = ["star", "sorted", "naive", "rec", "iter", "solution"];
+    let tops = [2, 5, 12];
+    let mut seed = 2577;
+    let mut problems: Vec[(Vec[Vec[i64]], i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let grid = if next_random(mut seed) % 3 == 0 {
+            maze(next_random(mut seed) % 3 + 1, mut seed)
+        } else {
+            let m = next_random(mut seed) % 5 + 2;
+            let n = next_random(mut seed) % 5 + 2;
+            let top = tops[next_random(mut seed) % 3];
+            let mut grid: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % (top + 1)).collect()).collect();
+            grid[0][0] = 0;
+            if next_random(mut seed) % 4 != 0 {
+                grid[0][1] = next_random(mut seed) % 2;
+            }
+            grid
+        };
+        let m = grid.len();
+        let n = grid[0].len();
+        let r = next_random(mut seed) % m;
+        let c = next_random(mut seed) % n;
+        let raise = next_random(mut seed) % 6 + 1;
+        problems.push((grid, r * n + c, raise));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (grid, cell, raise) in problems.iter() {
+        let truth = literal(grid);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        let m = grid.len();
+        let n = grid[0].len();
+        let flipped: Vec[Vec[i64]] = (0..n).map(|c| (0..m).map(|r| grid[r][c]).collect()).collect();
+        let mut raised = grid.clone();
+        if cell != 0 {
+            raised[cell / n][cell % n] += raise;
+        }
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let closed = grid[0][1] > 1 and grid[1][0] > 1;
+            let bounds = if closed { a == -1 } else { a >= grid[m - 1][n - 1] and a >= m + n - 2 };
+            let verdicts = [
+                a == truth,
+                answer(arm, flipped) == a,
+                a < 0 or a % 2 == (m + n) % 2,
+                later(answer(arm, raised)) >= later(a),
+                bounds,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {grid}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

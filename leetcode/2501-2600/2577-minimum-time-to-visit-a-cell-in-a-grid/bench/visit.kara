@@ -1,0 +1,79 @@
+// LeetCode #2577: Minimum Time to Visit a Cell In a Grid -- the ★ arm,
+// benched. Dijkstra over the cells with a `PriorityQueue` of (time, row,
+// column), a cell reached early entered at its own time or one later to
+// match the parity. O(mn log mn).
+
+fn minimum_time(grid: Vec[Vec[i64]]) -> i64 {
+    if grid[0][1] > 1 and grid[1][0] > 1 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MAX));
+    let mut heap: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    best[0][0] = 0;
+    heap.push((0, 0, 0));
+    while let Some((t, r, c)) = heap.pop() {
+        if r == m - 1 and c == n - 1 {
+            return t;
+        }
+        if t > best[r][c] {
+            continue;
+        }
+        for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr < 0 or nr >= m or nc < 0 or nc >= n {
+                continue;
+            }
+            let mut arrive = t + 1;
+            if arrive < grid[nr][nc] {
+                arrive = grid[nr][nc] + (grid[nr][nc] - arrive) % 2;
+            }
+            if arrive < best[nr][nc] {
+                best[nr][nc] = arrive;
+                heap.push((arrive, nr, nc));
+            }
+        }
+    }
+    -1
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 10 grids of 200 by 200 with times to 2000, the start's right
+    // neighbour open at 1, built once; then 10 passes, each setting one
+    // cell of every grid (picked by the generator) to a new time, then
+    // asking every grid, from an offset the checksum picks, and folding
+    // each answer plus the pass into the checksum
+    let mut seed = 2577;
+    let mut grids: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        let mut grid: Vec[Vec[i64]] = (0..200).map(|_| (0..200).map(|_| next_random(mut seed) % 2001).collect()).collect();
+        grid[0][0] = 0;
+        grid[0][1] = 1;
+        grids.push(grid);
+    }
+    let count = grids.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for g in 0..count {
+            let r = next_random(mut seed) % 200;
+            let c = next_random(mut seed) % 200;
+            if r + c > 1 {
+                grids[g][r][c] = next_random(mut seed) % 2001;
+            }
+        }
+        let start = check % count;
+        for i in 0..count {
+            check = (check * 31 + minimum_time(grids[(start + i) % count]) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 10 grids of 200 by 200: checksum {check}");
+}
