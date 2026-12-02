@@ -1,0 +1,81 @@
+// LeetCode #3073 -- from the right: walking right to left, the largest
+// value after the middle is a running maximum, and the values before it
+// are counted in a `SortedMap` that the walk empties as it passes them,
+// so `lower(v)` is the largest smaller value before. O(n log n)
+
+fn maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut before: SortedMap[i64, i64] = SortedMap.new();
+    for v in nums.iter() {
+        *before.entry(*v).or_insert(0) += 1;
+    }
+    let mut largest = i64.MIN;
+    let mut best = i64.MIN;
+    for j in (0..n).rev() {
+        let v = nums[j];
+        let count = *before.get(v).unwrap();
+        if count == 1 {
+            before.remove(v);
+        } else {
+            before.insert(v, count - 1);
+        }
+        if largest > v {
+            if let Some((first, _)) = before.lower(v) {
+                best = best.max(*first - v + largest);
+            }
+        }
+        largest = largest.max(v);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// whether some value has a smaller one before it and a larger one after
+fn has_triplet(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    let mut larger_after = Vec.filled(n, i64.MIN);
+    for j in (0..n - 1).rev() {
+        larger_after[j] = larger_after[j + 1].max(nums[j + 1]);
+    }
+    let mut least = nums[0];
+    for j in 1..n - 1 {
+        if least < nums[j] and nums[j] < larger_after[j] {
+            return true;
+        }
+        least = least.min(nums[j]);
+    }
+    false
+}
+
+fn main() {
+    // LeetCode's two examples; 20000 values drawn up to 10^9, and 20000
+    // rising; then 3000 random arrays of 3 to 40 values from 1 up to 5,
+    // 30 or 10^9, those with no increasing triplet passed over
+    println(f"{maximum_triplet_value([5, 6, 9])} {maximum_triplet_value([1, 5, 3, 6])}");
+    let mut seed = 3073;
+    let drawn: Vec[i64] = (0..20000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let rising: Vec[i64] = (1..=20000).collect();
+    println(f"{maximum_triplet_value(drawn)} {maximum_triplet_value(rising)}");
+    let mut total = 0;
+    let mut check = 0;
+    let mut passed = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 38;
+        let top = [5, 30, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        if not has_triplet(nums) {
+            passed += 1;
+            continue;
+        }
+        let value = maximum_triplet_value(nums);
+        total += value;
+        check = (check * 31 + value % 1000000007) % 1000000007;
+    }
+    println(f"3000 random arrays, {passed} with no triplet: value sum {total}, checksum {check}");
+}

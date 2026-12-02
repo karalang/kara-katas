@@ -1,0 +1,260 @@
+// LeetCode #3073: Maximum Increasing Triplet Value -- the differential.
+// The five arms against the statement read literally: every triple of
+// places i < j < k with nums[i] < nums[j] < nums[k], and the largest
+// nums[i] - nums[j] + nums[k]. 2000 random arrays of 3 to 10 values
+// from 1 up to 4, 8 or 50, all drawn before any arm answers; the arms
+// are asked only where a triple exists.
+//
+// P1  the value is the literal reading's
+// P2  7 added to every value: the value plus 7
+// P3  every value doubled: the value doubled
+// P4  a 1 put in front: no smaller value
+// P5  1000 appended: at least the value plus 1000 less the largest
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> Option[i64] {
+    let n = nums.len();
+    let mut best: Option[i64] = None;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                if nums[i] < nums[j] and nums[j] < nums[k] {
+                    let value = nums[i] - nums[j] + nums[k];
+                    best = Some(match best {
+                        Some(b) => b.max(value),
+                        None => value,
+                    });
+                }
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_triplet_value(nums),
+        1 => sorted_maximum_triplet_value(nums),
+        2 => fenwick_maximum_triplet_value(nums),
+        3 => right_maximum_triplet_value(nums),
+        _ => solution_maximum_triplet_value(nums),
+    }
+}
+
+
+// ---- star (a_triplet.kara) ------------------------------------------
+
+fn star_maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut largest_after = Vec.filled(n, i64.MIN);
+    for j in (0..n - 1).rev() {
+        largest_after[j] = largest_after[j + 1].max(nums[j + 1]);
+    }
+    let mut seen: SortedSet[i64] = SortedSet.new();
+    seen.insert(nums[0]);
+    let mut best = i64.MIN;
+    for j in 1..n - 1 {
+        let v = nums[j];
+        if largest_after[j] > v {
+            if let Some(first) = seen.range(i64.MIN, v).next_back() {
+                best = best.max(*first - v + largest_after[j]);
+            }
+        }
+        seen.insert(v);
+    }
+    best
+}
+
+
+// ---- sorted (a_triplet_sorted.kara) ---------------------------------
+
+fn sorted_maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut largest_after = Vec.filled(n, i64.MIN);
+    for j in (0..n - 1).rev() {
+        largest_after[j] = largest_after[j + 1].max(nums[j + 1]);
+    }
+    let mut before: Vec[i64] = [nums[0]];
+    let mut best = i64.MIN;
+    for j in 1..n - 1 {
+        let v = nums[j];
+        let smaller = before.partition_point(|x| *x < v);
+        if smaller > 0 and largest_after[j] > v {
+            best = best.max(before[smaller - 1] - v + largest_after[j]);
+        }
+        let at = before.partition_point(|x| *x <= v);
+        before.insert(at, v);
+    }
+    best
+}
+
+
+// ---- fenwick (a_triplet_fenwick.kara) -------------------------------
+
+fn fenwick_maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ranks = nums.clone();
+    ranks.sort();
+    ranks.dedup();
+    let mut tree = Vec.filled(ranks.len() + 1, i64.MIN);
+    let mut largest_after = Vec.filled(n, i64.MIN);
+    for j in (0..n - 1).rev() {
+        largest_after[j] = largest_after[j + 1].max(nums[j + 1]);
+    }
+    let mut best = i64.MIN;
+    for j in 0..n {
+        let v = nums[j];
+        // ranks 1..below hold the values smaller than v
+        let below = ranks.partition_point(|x| *x < v);
+        if j > 0 and j < n - 1 and largest_after[j] > v {
+            let mut i = below;
+            let mut first = i64.MIN;
+            while i > 0 {
+                first = first.max(tree[i]);
+                i -= i & -i;
+            }
+            if first > i64.MIN {
+                best = best.max(first - v + largest_after[j]);
+            }
+        }
+        let mut i = below + 1;
+        while i < tree.len() {
+            tree[i] = tree[i].max(v);
+            i += i & -i;
+        }
+    }
+    best
+}
+
+
+// ---- right (a_triplet_right.kara) -----------------------------------
+
+fn right_maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut before: SortedMap[i64, i64] = SortedMap.new();
+    for v in nums.iter() {
+        *before.entry(*v).or_insert(0) += 1;
+    }
+    let mut largest = i64.MIN;
+    let mut best = i64.MIN;
+    for j in (0..n).rev() {
+        let v = nums[j];
+        let count = *before.get(v).unwrap();
+        if count == 1 {
+            before.remove(v);
+        } else {
+            before.insert(v, count - 1);
+        }
+        if largest > v {
+            if let Some((first, _)) = before.lower(v) {
+                best = best.max(*first - v + largest);
+            }
+        }
+        largest = largest.max(v);
+    }
+    best
+}
+
+
+// ---- solution (a_triplet_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_triplet_value(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut right = Vec.filled(n, 0);
+        right[n - 1] = nums[n - 1];
+        for i in (0..n - 1).rev() {
+            right[i] = right[i + 1].max(nums[i]);
+        }
+        let mut set = SortedSet.new();
+        set.insert(nums[0]);
+        let mut ans: i32 = 0;
+        for j in 1..n - 1 {
+            if right[j + 1] > nums[j] {
+                if let Some(l) = set.range(i32.MIN, nums[j]).next_back().cloned() {
+                    ans = ans.max(l - nums[j] + right[j + 1]);
+                }
+            }
+            set.insert(nums[j]);
+        }
+        ans
+    }
+}
+
+fn solution_maximum_triplet_value(nums: ref Vec[i64]) -> i64 {
+    Solution.maximum_triplet_value(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "fenwick", "right", "solution"];
+    let mut seed = 3073;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let top = [4, 8, 50][next_random(mut seed) % 3];
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    let mut asked = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let Some(want) = literal(nums) else {
+            continue;
+        };
+        asked += 1;
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let raised: Vec[i64] = nums.iter().map(|v| *v + 7).collect();
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * *v).collect();
+        let mut led: Vec[i64] = [1];
+        led.extend(nums.clone());
+        let mut longer = nums.clone();
+        longer.push(1000);
+        let largest = *nums.iter().max().unwrap();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, raised) == g + 7,
+                answer(arm, doubled) == 2 * g,
+                answer(arm, led) >= g,
+                answer(arm, longer) >= g + 1000 - largest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {asked} with a triplet, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
