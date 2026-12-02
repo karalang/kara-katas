@@ -1,0 +1,73 @@
+// LeetCode #2967: Minimum Cost to Make Array Equalindromic -- mirrored
+// halves: the palindromes nearest the median are its first half, one
+// less or one more, mirrored onto the second, or else the all-nines one
+// digit shorter or 10..01 one digit longer. The best of those at or
+// below the median and the best at or above it are compared. O(n log n).
+fn reversed(x: i64) -> i64 {
+    let mut rest = x;
+    let mut back = 0;
+    while rest > 0 {
+        back = back * 10 + rest % 10;
+        rest /= 10;
+    }
+    back
+}
+
+fn digits(x: i64) -> i64 {
+    let mut count = 1;
+    let mut rest = x / 10;
+    while rest > 0 {
+        count += 1;
+        rest /= 10;
+    }
+    count
+}
+
+fn minimum_cost(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let median = sorted[sorted.len() / 2];
+    let length = digits(median);
+    let tail = 10.pow((length / 2) as u32);
+    let half = median / tail;
+    let mut candidates: Vec[i64] = [10.pow((length - 1) as u32) - 1, 10.pow(length as u32) + 1].to_vec();
+    for h in [half - 1, half, half + 1].iter() {
+        if h > 0 and digits(h) == digits(half) {
+            let mirrored = if length % 2 == 1 { reversed(h / 10) } else { reversed(h) };
+            candidates.push(h * tail + mirrored);
+        }
+    }
+    let low = candidates.iter().filter(|c| *c <= median).max() ?? 0;
+    let high = candidates.iter().filter(|c| *c >= median).min() ?? 0;
+    let cost = |y: i64| sorted.iter().map(|x| (x - y).abs()).sum();
+    cost(low).min(cost(high))
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, up to
+    // 10^9, and 10^5 copies of 10^9; then 2000 random cases of 1 to 60
+    // numbers up to 100, 10^5 or 10^9
+    println(f"{minimum_cost([1, 2, 3, 4, 5])} {minimum_cost([10, 12, 13, 14, 15])} {minimum_cost([22, 33, 22, 33, 22])}");
+    let mut seed = 2967;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let tops: Vec[i64] = Vec.filled(100000, 1000000000);
+    println(f"{minimum_cost(big)} {minimum_cost(tops)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = [100, 100000, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let found = minimum_cost(nums);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"2000 random cases: {total} total cost, checksum {check}");
+}

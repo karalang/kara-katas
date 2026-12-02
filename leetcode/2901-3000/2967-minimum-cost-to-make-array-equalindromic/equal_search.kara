@@ -1,0 +1,83 @@
+// LeetCode #2967: Minimum Cost to Make Array Equalindromic -- binary
+// search: the palindromes of one length rise with their first half, so
+// the last half whose palindrome is at most the median, and the first
+// whose palindrome is at least it, are found by bisection, falling back
+// to the all-nines one digit shorter or 10..01 one digit longer. Each
+// cost comes from prefix sums of the sorted numbers and a
+// `partition_point`. O(n log n).
+// the palindrome of `length` digits whose first half is h
+fn palindrome(h: i64, length: i64) -> i64 {
+    let mut p = h;
+    let mut rest = if length % 2 == 1 { h / 10 } else { h };
+    while rest > 0 {
+        p = p * 10 + rest % 10;
+        rest /= 10;
+    }
+    p
+}
+
+fn minimum_cost(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let median = sorted[n / 2];
+    let length = median.to_string().len();
+    let first = 10.pow(((length + 1) / 2 - 1) as u32);
+    let last = first * 10 - 1;
+    // the halves in [lo, hi) are split where the palindrome reaches the median
+    let mut (lo, hi) = (first, last + 1);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if palindrome(mid, length) < median {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let high = if lo <= last { palindrome(lo, length) } else { 10.pow(length as u32) + 1 };
+    let low = if high == median {
+        median
+    } else if lo > first {
+        palindrome(lo - 1, length)
+    } else {
+        10.pow((length - 1) as u32) - 1
+    };
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    let cost = |y: i64| {
+        let i = sorted.partition_point(|x| *x < y);
+        y * i - prefix[i] + (prefix[n] - prefix[i]) - y * (n - i)
+    };
+    cost(low).min(cost(high))
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, up to
+    // 10^9, and 10^5 copies of 10^9; then 2000 random cases of 1 to 60
+    // numbers up to 100, 10^5 or 10^9
+    println(f"{minimum_cost([1, 2, 3, 4, 5])} {minimum_cost([10, 12, 13, 14, 15])} {minimum_cost([22, 33, 22, 33, 22])}");
+    let mut seed = 2967;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let tops: Vec[i64] = Vec.filled(100000, 1000000000);
+    println(f"{minimum_cost(big)} {minimum_cost(tops)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = [100, 100000, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let found = minimum_cost(nums);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"2000 random cases: {total} total cost, checksum {check}");
+}
