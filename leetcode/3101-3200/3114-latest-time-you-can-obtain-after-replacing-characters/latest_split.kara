@@ -1,0 +1,55 @@
+// LeetCode #3114 -- hours and minutes chosen apart, since neither limits
+// the other: the largest hour from 11 down whose two digits fit the
+// pattern's first half, and the largest minute from 59 down that fits
+// the second. O(1), at most 72 tries
+
+fn fits(pattern: ref String, value: i64) -> bool {
+    let digits = f"{value:02}";
+    pattern.chars().zip(digits.chars()).all(|(p, d)| p == '?' or p == d)
+}
+
+fn find_latest_time(s: ref String) -> String {
+    let hour = (0..12).rev().find(|h| fits(s[0..2].to_string(), h)).unwrap();
+    let minute = (0..60).rev().find(|m| fits(s[3..5].to_string(), m)).unwrap();
+    f"{hour:02}:{minute:02}"
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn minutes(time: ref String) -> i64 {
+    let d: Vec[i64] = time.chars().filter(|c| c != ':').map(|c| c as i64 - '0' as i64).collect();
+    (d[0] * 10 + d[1]) * 60 + d[2] * 10 + d[3]
+}
+
+fn main() {
+    // LeetCode's two examples; then every valid time from 00:00 to 11:59
+    // under each of the 16 ways to hide its digits behind '?', the
+    // answers read as minutes after midnight, summed, and a checksum
+    println(f"{find_latest_time("1?:?4")} {find_latest_time("0?:5?")} {find_latest_time("??:??")}");
+    let mut total = 0;
+    let mut check = 0;
+    let mut cases = 0;
+    for hour in 0..12 {
+        for minute in 0..60 {
+            let time = f"{hour:02}:{minute:02}";
+            let chars: Vec[char] = time.chars().collect();
+            for mask in 0..16 {
+                let mut hidden = String.new();
+                let mut digit = 0;
+                for c in chars.iter() {
+                    if c == ':' {
+                        hidden.push(':');
+                    } else {
+                        hidden.push(if (mask >> digit) & 1 == 1 { '?' } else { c });
+                        digit += 1;
+                    }
+                }
+                let latest = minutes(find_latest_time(hidden));
+                total += latest;
+                check = (check * 31 + latest) % 1000000007;
+                cases += 1;
+            }
+        }
+    }
+    println(f"{cases} patterns: minute sum {total}, checksum {check}");
+}

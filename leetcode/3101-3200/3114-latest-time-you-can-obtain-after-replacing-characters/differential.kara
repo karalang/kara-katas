@@ -1,0 +1,236 @@
+// LeetCode #3114: Latest Time You Can Obtain After Replacing Characters
+// -- the differential. The five arms against the statement read
+// literally: every way of writing a digit into each '?' is formed, the
+// ones that are 12-hour times between 00:00 and 11:59 are kept, and the
+// latest of those, compared as text, is the answer. 2000 random patterns, each a valid
+// time with every digit hidden behind '?' by a coin toss, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer fits the pattern and is a time from 00:00 to 11:59
+// P3  the answer asked again, with no '?' left: itself
+// P4  the first digit still shown hidden too: no earlier answer
+// P5  both minute digits hidden: the same hour, then :59
+// P6  each arm agrees with at least three of the other four
+
+fn minutes(time: ref String) -> i64 {
+    let d: Vec[i64] = time.chars().filter(|c| c != ':').map(|c| c as i64 - '0' as i64).collect();
+    (d[0] * 10 + d[1]) * 60 + d[2] * 10 + d[3]
+}
+
+fn latest_fill(pattern: ref Vec[char], at: i64, done: ref String, best: mut ref String) {
+    if at == 5 {
+        let d: Vec[i64] = done.chars().map(|c| c as i64 - '0' as i64).collect();
+        let (hour, minute) = (d[0] * 10 + d[1], d[3] * 10 + d[4]);
+        if hour < 12 and minute < 60 and done > *best {
+            *best = done.clone();
+        }
+        return;
+    }
+    if pattern[at] != '?' {
+        latest_fill(pattern, at + 1, f"{done}{pattern[at]}", mut best);
+        return;
+    }
+    for d in 0..10 {
+        latest_fill(pattern, at + 1, f"{done}{d}", mut best);
+    }
+}
+
+fn literal(s: ref String) -> String {
+    let pattern: Vec[char] = s.chars().collect();
+    let mut best = String.new();
+    latest_fill(pattern, 0, "", mut best);
+    best
+}
+
+fn answer(arm: i64, s: ref String) -> String {
+    match arm {
+        0 => star_find_latest_time(s),
+        1 => split_find_latest_time(s),
+        2 => scan_find_latest_time(s),
+        3 => fill_find_latest_time(s),
+        _ => solution_find_latest_time(s),
+    }
+}
+
+
+// ---- star (a_latest.kara) -------------------------------------------
+
+fn star_find_latest_time(s: ref String) -> String {
+    let mut t: Vec[char] = s.chars().collect();
+    if t[0] == '?' {
+        t[0] = if t[1] == '?' or t[1] <= '1' { '1' } else { '0' };
+    }
+    if t[1] == '?' {
+        t[1] = if t[0] == '1' { '1' } else { '9' };
+    }
+    if t[3] == '?' {
+        t[3] = '5';
+    }
+    if t[4] == '?' {
+        t[4] = '9';
+    }
+    t.iter().collect()
+}
+
+
+// ---- split (a_latest_split.kara) ------------------------------------
+
+fn split_fits(pattern: ref String, value: i64) -> bool {
+    let digits = f"{value:02}";
+    pattern.chars().zip(digits.chars()).all(|(p, d)| p == '?' or p == d)
+}
+
+fn split_find_latest_time(s: ref String) -> String {
+    let hour = (0..12).rev().find(|h| split_fits(s[0..2].to_string(), h)).unwrap();
+    let minute = (0..60).rev().find(|m| split_fits(s[3..5].to_string(), m)).unwrap();
+    f"{hour:02}:{minute:02}"
+}
+
+
+// ---- scan (a_latest_scan.kara) --------------------------------------
+
+fn scan_find_latest_time(s: ref String) -> String {
+    let pattern: Vec[char] = s.chars().collect();
+    for total in (0..720).rev() {
+        let time = f"{total / 60:02}:{total % 60:02}";
+        if time.chars().enumerate().all(|(i, c)| pattern[i] == '?' or pattern[i] == c) {
+            return time;
+        }
+    }
+    s.clone()
+}
+
+
+// ---- fill (a_latest_fill.kara) --------------------------------------
+
+fn fill_valid(t: ref Vec[char]) -> bool {
+    let hour = (t[0] as i64 - '0' as i64) * 10 + t[1] as i64 - '0' as i64;
+    let minute = (t[3] as i64 - '0' as i64) * 10 + t[4] as i64 - '0' as i64;
+    hour < 12 and minute < 60
+}
+
+fn fill_fill(t: mut ref Vec[char]) -> bool {
+    match t.iter().position(|c| c == '?') {
+        None => fill_valid(t),
+        Some(at) => {
+            for d in (0..10).rev() {
+                t[at] = (b'0' + d as u8) as char;
+                if fill_fill(mut t) {
+                    return true;
+                }
+            }
+            t[at] = '?';
+            false
+        }
+    }
+}
+
+fn fill_find_latest_time(s: ref String) -> String {
+    let mut t: Vec[char] = s.chars().collect();
+    fill_fill(mut t);
+    t.iter().collect()
+}
+
+
+// ---- solution (a_latest_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_latest_time(s: String) -> String {
+        let mut b = s.bytes().to_vec();
+        if b[0] == b'?' {
+            b[0] = if b[1] == b'?' or b[1] <= b'1' { b'1' } else { b'0' };
+        }
+        if b[1] == b'?' {
+            b[1] = if b[0] == b'1' { b'1' } else { b'9' };
+        }
+        if b[3] == b'?' {
+            b[3] = b'5';
+        }
+        if b[4] == b'?' {
+            b[4] = b'9';
+        }
+        String.from_utf8(b).unwrap()
+    }
+}
+
+fn solution_find_latest_time(s: ref String) -> String {
+    Solution.find_latest_time(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "split", "scan", "fill", "solution"];
+    let mut seed = 3114;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let total = next_random(mut seed) % 720;
+        let time = f"{total / 60:02}:{total % 60:02}";
+        let mut hidden = String.new();
+        for c in time.chars() {
+            hidden.push(if c != ':' and next_random(mut seed) % 2 == 0 { '?' } else { c });
+        }
+        cases.push(hidden);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        let m = minutes(want);
+        total += m;
+        check = (check * 31 + m) % 1000000007;
+        let pattern: Vec[char] = s.chars().collect();
+        let mut more = pattern.clone();
+        if let Some(at) = more.iter().position(|c| c != '?' and c != ':') {
+            more[at] = '?';
+        }
+        let more: String = more.iter().collect();
+        let minutes_hidden: String = [pattern[0], pattern[1], ':', '?', '?'].iter().collect();
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let shape = g.len() == 5 and g.chars().enumerate().all(|(i, c)| pattern[i] == '?' or pattern[i] == c);
+            let valid = shape and minutes(g) < 720 and g[3..4] <= "5";
+            let verdicts = [
+                g == want,
+                valid,
+                valid and answer(arm, g) == g,
+                minutes(answer(arm, more)) >= minutes(g),
+                answer(arm, minutes_hidden) == f"{g[0..2]}:59",
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} patterns, minute sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
