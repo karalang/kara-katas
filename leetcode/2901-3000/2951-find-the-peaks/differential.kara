@@ -1,0 +1,190 @@
+// LeetCode #2951: Find the Peaks -- the differential. The five arms
+// against the statement read literally: every index asked whether it
+// has a neighbour on each side and is strictly greater than every
+// neighbour it has. 2000 random ranges of 3 to 10 heights up to 2, 4 or
+// 50, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the heights reversed: the peaks mirrored, in reverse
+// P3  every height plus 5: the same peaks
+// P4  every height doubled: the same peaks
+// P5  the peaks rise strictly, none at an end, no two side by side
+// P6  each arm agrees with at least three of the other four
+
+fn literal(mountain: ref Vec[i64]) -> Vec[i64] {
+    let n = mountain.len();
+    let mut peaks: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let neighbours: Vec[i64] = [i - 1, i + 1].iter().filter(|j| *j >= 0 and *j < n).cloned().collect();
+        if neighbours.len() == 2 and neighbours.iter().all(|j| mountain[i] > mountain[j]) {
+            peaks.push(i);
+        }
+    }
+    peaks
+}
+
+
+// ---- star (a_peaks.kara) --------------------------------------------
+
+fn star_find_peaks(mountain: ref Vec[i64]) -> Vec[i64] {
+    let mut peaks: Vec[i64] = Vec.new();
+    for i in 1..mountain.len() - 1 {
+        if mountain[i] > mountain[i - 1] and mountain[i] > mountain[i + 1] {
+            peaks.push(i);
+        }
+    }
+    peaks
+}
+
+
+// ---- windows (a_peaks_windows.kara) ---------------------------------
+
+fn windows_find_peaks(mountain: ref Vec[i64]) -> Vec[i64] {
+    mountain
+        .windows(3)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, w)| w[1] > w[0] and w[1] > w[2])
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+
+// ---- zip (a_peaks_zip.kara) -----------------------------------------
+
+fn zip_find_peaks(mountain: ref Vec[i64]) -> Vec[i64] {
+    let before = mountain.iter();
+    let middle = mountain.iter().skip(1);
+    let after = mountain.iter().skip(2);
+    let mut peaks: Vec[i64] = Vec.new();
+    for (i, ((a, b), c)) in before.zip(middle).zip(after).enumerate() {
+        if b > a and b > c {
+            peaks.push(i + 1);
+        }
+    }
+    peaks
+}
+
+
+// ---- slopes (a_peaks_slopes.kara) -----------------------------------
+
+fn slopes_find_peaks(mountain: ref Vec[i64]) -> Vec[i64] {
+    let slopes: Vec[i64] = (1..mountain.len()).map(|i| (mountain[i] - mountain[i - 1]).signum()).collect();
+    let mut peaks: Vec[i64] = Vec.new();
+    for i in 1..slopes.len() {
+        if slopes[i - 1] == 1 and slopes[i] == -1 {
+            peaks.push(i);
+        }
+    }
+    peaks
+}
+
+
+// ---- solution (a_peaks_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_peaks(mountain: Vec[i32]) -> Vec[i32] {
+        (1..mountain.len() - 1)
+            .filter(|i| mountain[i] > mountain[i - 1] and mountain[i] > mountain[i + 1])
+            .map(|i| i as i32)
+            .collect()
+    }
+}
+
+fn solution_find_peaks(mountain: ref Vec[i64]) -> Vec[i64] {
+    let v: Vec[i32] = mountain.iter().map(|x| x as i32).collect();
+    Solution.find_peaks(v).iter().map(|i| i as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, mountain: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_find_peaks(mountain),
+        1 => windows_find_peaks(mountain),
+        2 => zip_find_peaks(mountain),
+        3 => slopes_find_peaks(mountain),
+        _ => solution_find_peaks(mountain),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "windows", "zip", "slopes", "solution"];
+    let mut seed = 2951;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let top = [2, 4, 50][next_random(mut seed) % 3];
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut found = 0;
+    for (c, mountain) in cases.iter().enumerate() {
+        let want = literal(mountain);
+        found += want.len();
+        for p in want.iter() {
+            check = (check * 31 + p) % 1000000007;
+        }
+        check = (check * 31 + want.len()) % 1000000007;
+        let n = mountain.len();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, mountain)).collect();
+        let reversed: Vec[i64] = mountain.iter().rev().cloned().collect();
+        let raised: Vec[i64] = mountain.iter().map(|h| h + 5).collect();
+        let doubled: Vec[i64] = mountain.iter().map(|h| 2 * h).collect();
+        for arm in 0..5 {
+            let peaks = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == peaks {
+                    same += 1;
+                }
+            }
+            let mirrored: Vec[i64] = peaks.iter().rev().map(|p| n - 1 - p).collect();
+            let mut spaced = true;
+            for t in 0..peaks.len() {
+                if peaks[t] < 1 or peaks[t] > n - 2 or (t > 0 and peaks[t] - peaks[t - 1] < 2) {
+                    spaced = false;
+                }
+            }
+            let verdicts = [
+                peaks == want,
+                answer(arm, reversed) == mirrored,
+                answer(arm, raised) == peaks,
+                answer(arm, doubled) == peaks,
+                spaced,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {mountain}, arm {names[arm]}: P{q + 1} fails, gave {peaks}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} ranges, {found} peaks: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
