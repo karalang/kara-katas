@@ -1,0 +1,272 @@
+// LeetCode #2992: Number of Self-Divisible Permutations -- the
+// differential. The five arms against the statement read literally:
+// every permutation of 1 to n generated in turn, and counted when
+// gcd(a[i], i) == 1 at every place i from 1 to n. That reading is asked
+// for n up to 8; n from 9 to 12, LeetCode's most, is checked against a
+// table. Every n from 1 to 12 is asked of every arm.
+//
+// P1  n up to 8: the count is the literal reading's
+// P2  n from 9 to 12: the count is the table's, [3600, 3600, 129744,
+//     63504], from enumerating every permutation (Python's
+//     itertools.permutations for 9 and 10, a C next-permutation walk for
+//     11 and 12)
+// P3  1 <= count <= n!, and count >= 2 once n >= 3: a[i] = i + 1 and
+//     a[i] = i - 1, each wrapping round, always qualify
+// P4  n even: the count is a perfect square, since the even values must
+//     fill the odd places and the odd values the even places, and the
+//     two halves are counted by the same coprime matrix turned over
+// P5  n prime: count(n) >= (n - 1) count(n - 1), since n can take any
+//     place i < n of a self-divisible permutation of n - 1, whose value
+//     moves to place n
+// P6  each arm agrees with at least three of the other four
+
+fn literal_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { literal_gcd(b, a % b) }
+}
+
+fn literal(n: i64) -> i64 {
+    let mut a: Vec[i64] = (1..n + 1).collect();
+    let mut count = 0;
+    loop {
+        let mut good = true;
+        for i in 0..n {
+            if literal_gcd(a[i], i + 1) != 1 {
+                good = false;
+            }
+        }
+        if good {
+            count += 1;
+        }
+        // the next permutation in sorted order, or stop after the last
+        let mut i = n - 2;
+        while i >= 0 and a[i] > a[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            return count;
+        }
+        let mut j = n - 1;
+        while a[j] < a[i] {
+            j -= 1;
+        }
+        a.swap(i, j);
+        a[(i + 1)..].reverse();
+    }
+}
+
+
+// ---- star (a_perms.kara) --------------------------------------------
+
+fn star_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { star_gcd(b, a % b) }
+}
+
+fn star_self_divisible_permutation_count(n: i64) -> i64 {
+    let full = 1 << n;
+    let mut ways: Vec[i64] = Vec.filled(full, 0);
+    ways[0] = 1;
+    for mask in 0..full {
+        if ways[mask] == 0 {
+            continue;
+        }
+        let place = mask.count_ones() + 1;
+        for v in 1..n + 1 {
+            if mask & (1 << (v - 1)) == 0 and star_gcd(v, place) == 1 {
+                ways[mask | (1 << (v - 1))] += ways[mask];
+            }
+        }
+    }
+    ways[full - 1]
+}
+
+
+// ---- search (a_perms_search.kara) -----------------------------------
+
+fn search_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { search_gcd(b, a % b) }
+}
+
+fn search_place(at: i64, n: i64, used: mut ref Vec[bool]) -> i64 {
+    if at > n {
+        return 1;
+    }
+    let mut total = 0;
+    for v in 1..n + 1 {
+        if not used[v] and search_gcd(v, at) == 1 {
+            used[v] = true;
+            total += search_place(at + 1, n, mut used);
+            used[v] = false;
+        }
+    }
+    total
+}
+
+fn search_self_divisible_permutation_count(n: i64) -> i64 {
+    let mut used: Vec[bool] = Vec.filled(n + 1, false);
+    search_place(1, n, mut used)
+}
+
+
+// ---- memo (a_perms_memo.kara) ---------------------------------------
+
+fn memo_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { memo_gcd(b, a % b) }
+}
+
+fn memo_ways(left: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    if left == 0 {
+        return 1;
+    }
+    if let Some(known) = memo.get(left) {
+        return *known;
+    }
+    let place = left.count_ones();
+    let mut total = 0;
+    let mut rest = left;
+    while rest != 0 {
+        let bit = rest & -rest;
+        let v = bit.trailing_zeros() + 1;
+        if memo_gcd(v, place) == 1 {
+            total += memo_ways(left ^ bit, mut memo);
+        }
+        rest ^= bit;
+    }
+    memo.insert(left, total);
+    total
+}
+
+fn memo_self_divisible_permutation_count(n: i64) -> i64 {
+    let mut memo: Map[i64, i64] = Map.new();
+    memo_ways((1 << n) - 1, mut memo)
+}
+
+
+// ---- ryser (a_perms_ryser.kara) -------------------------------------
+
+fn ryser_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { ryser_gcd(b, a % b) }
+}
+
+fn ryser_self_divisible_permutation_count(n: i64) -> i64 {
+    let rows: Vec[i64] = (1..n + 1)
+        .map(|i| (1..n + 1).filter(|j| ryser_gcd(i, j) == 1).fold(0, |m, j| m | (1 << (j - 1))))
+        .collect();
+    let mut total = 0;
+    for s in 1..(1 << n) {
+        let product: i64 = rows.iter().map(|r| (r & s).count_ones()).product();
+        let sign = if (n - s.count_ones()) % 2 == 0 { 1 } else { -1 };
+        total += sign * product;
+    }
+    total
+}
+
+
+// ---- solution (a_perms_solution.kara) -------------------------------
+
+fn solution_gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { solution_gcd(b, a % b) }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn self_divisible_permutation_count(n: i32) -> i32 {
+        let n = n as usize;
+        let mut f = Vec.filled(1 << n, 0);
+        f[0] = 1;
+        for mask in 1..1 << n {
+            let i = mask.count_ones() as usize;
+            for j in 1..=n {
+                if (mask >> (j - 1)) & 1 == 1 and solution_gcd(i, j) == 1 {
+                    f[mask] += f[mask ^ (1 << (j - 1))];
+                }
+            }
+        }
+        f[(1 << n) - 1]
+    }
+}
+
+fn solution_self_divisible_permutation_count(n: i64) -> i64 {
+    Solution.self_divisible_permutation_count(n as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_self_divisible_permutation_count(n),
+        1 => search_self_divisible_permutation_count(n),
+        2 => memo_self_divisible_permutation_count(n),
+        3 => ryser_self_divisible_permutation_count(n),
+        _ => solution_self_divisible_permutation_count(n),
+    }
+}
+
+fn is_square(x: i64) -> bool {
+    let mut r = 0;
+    while r * r < x {
+        r += 1;
+    }
+    r * r == x
+}
+
+fn is_prime(n: i64) -> bool {
+    n >= 2 and (2..n).all(|d| n % d != 0)
+}
+
+fn main() {
+    let names = ["star", "search", "memo", "ryser", "solution"];
+    let table = [3600, 3600, 129744, 63504];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    let mut factorial = 1;
+    let mut got: Vec[Vec[i64]] = Vec.new();
+    for n in 1..13 {
+        factorial *= n;
+        let want = if n <= 8 { literal(n) } else { table[n - 9] };
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        got.push((0..5).map(|arm| answer(arm, n)).collect());
+        for arm in 0..5 {
+            let count = got[n - 1][arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[n - 1][o] == count {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                n > 8 or count == want,
+                n <= 8 or count == want,
+                count >= 1 and count <= factorial and (n < 3 or count >= 2),
+                n % 2 == 1 or is_square(count),
+                not is_prime(n) or count >= (n - 1) * got[n - 2][arm],
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n = {n}, arm {names[arm]}: P{q + 1} fails, gave {count}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"n from 1 to 12, total {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
