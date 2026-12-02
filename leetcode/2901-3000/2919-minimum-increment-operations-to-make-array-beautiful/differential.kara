@@ -1,0 +1,226 @@
+// LeetCode #2919: Minimum Increment Operations to Make Array Beautiful
+// -- the differential. The five arms against the statement read
+// literally: every choice of which numbers to raise to `k` tried (a
+// raise past `k`, or short of it, never helps a window), kept when
+// every subarray of three or more holds a number at least `k`, and the
+// cheapest kept. 1800 random cases of 3 to 12 numbers up to 8 with `k`
+// from 4 to 12, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed: the same answer
+// P3  k = 0 gives 0, and the answer is at most the cheapest way of
+//     raising every third number from one of the first three
+// P4  every number and k raised by 1: the same answer
+// P5  every number and k doubled: the answer doubles
+// P6  each arm agrees with at least three of the other four
+
+fn beautiful(values: Vec[i64], k: i64) -> bool {
+    let n = values.len();
+    for i in 0..n {
+        for j in i + 2..n {
+            let mut biggest = 0;
+            for t in i..j + 1 {
+                biggest = biggest.max(values[t]);
+            }
+            if biggest < k {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn literal(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = -1;
+    for mask in 0..(1 << n) {
+        let mut cost = 0;
+        let mut values = nums.clone();
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 and values[i] < k {
+                cost += k - values[i];
+                values[i] = k;
+            }
+        }
+        if (best < 0 or cost < best) and beautiful(values, k) {
+            best = cost;
+        }
+    }
+    best
+}
+
+
+// ---- star (increments.kara) -----------------------------------------
+
+fn star_min_increment_operations(nums: Vec[i64], k: i64) -> i64 {
+    let mut a = 0;
+    let mut b = 0;
+    let mut c = 0;
+    for x in nums.iter() {
+        let next = (k - x).max(0) + a.min(b).min(c);
+        a = b;
+        b = c;
+        c = next;
+    }
+    a.min(b).min(c)
+}
+
+
+// ---- table (increments_table.kara) ----------------------------------
+
+fn table_min_increment_operations(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut cost: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        let raise = if nums[i] < k { k - nums[i] } else { 0 };
+        let before = if i < 3 { 0 } else { cost[i - 1].min(cost[i - 2]).min(cost[i - 3]) };
+        cost[i] = raise + before;
+    }
+    cost[n - 1].min(cost[n - 2]).min(cost[n - 3])
+}
+
+
+// ---- gap (increments_gap.kara) --------------------------------------
+
+const GAP_NONE: i64 = 9223372036854775807;
+
+fn gap_min_increment_operations(nums: Vec[i64], k: i64) -> i64 {
+    // before the array the gap counts as 0: the first two may stay low
+    let mut best: Array[i64, 3] = [0, GAP_NONE, GAP_NONE];
+    for x in nums.iter() {
+        let raise = (k - x).max(0);
+        let mut next: Array[i64, 3] = [GAP_NONE, GAP_NONE, GAP_NONE];
+        for gap in 0..3 {
+            if best[gap] == GAP_NONE {
+                continue;
+            }
+            next[0] = next[0].min(best[gap] + raise);
+            if raise == 0 {
+                next[0] = next[0].min(best[gap]);
+            } else if gap < 2 {
+                next[gap + 1] = next[gap + 1].min(best[gap]);
+            }
+        }
+        best = next;
+    }
+    best[0].min(best[1]).min(best[2])
+}
+
+
+// ---- fold (increments_fold.kara) ------------------------------------
+
+fn fold_min_increment_operations(nums: Vec[i64], k: i64) -> i64 {
+    let (a, b, c) = nums.iter().fold((0, 0, 0), |(a, b, c), x| (b, c, (k - x).max(0) + a.min(b).min(c)));
+    a.min(b).min(c)
+}
+
+
+// ---- solution (increments_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_increment_operations(nums: Vec[i32], k: i32) -> i64 {
+        let n = nums.len();
+        let mut dp = Vec.filled(n, 0);
+        for i in 0..n {
+            let cost = max(0, k as i64 - nums[i] as i64);
+            dp[i] = cost;
+            if i >= 3 {
+                dp[i] += *dp[i - 3..i].iter().min().unwrap();
+            }
+        }
+        *dp[n - 3..].iter().min().unwrap()
+    }
+}
+
+fn solution_min_increment_operations(nums: Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.min_increment_operations(v, k as i32)
+}
+
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_min_increment_operations(nums, k),
+        1 => table_min_increment_operations(nums, k),
+        2 => gap_min_increment_operations(nums, k),
+        3 => fold_min_increment_operations(nums, k),
+        _ => solution_min_increment_operations(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "gap", "fold", "solution"];
+    let mut seed = 2919;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..1800 {
+        let n = 3 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 9).collect();
+        let k = 4 + next_random(mut seed) % 9;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut free = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums, k);
+        if want == 0 {
+            free += 1;
+        }
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 1).collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let every_third: i64 = (0..3).map(|start| (start..n).step_by(3).map(|i| (k - nums[i]).max(0)).sum()).min() ?? 0;
+        for arm in 0..5 {
+            let total = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == total {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                total == want,
+                answer(arm, reversed, k) == total,
+                answer(arm, nums, 0) == 0 and total >= 0 and total <= every_third,
+                answer(arm, raised, k + 1) == total,
+                answer(arm, doubled, 2 * k) == 2 * total,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {total}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {free} already beautiful: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
