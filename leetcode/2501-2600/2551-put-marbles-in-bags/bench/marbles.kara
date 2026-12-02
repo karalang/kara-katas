@@ -1,0 +1,54 @@
+// LeetCode #2551: Put Marbles in Bags -- the ★ arm. A bag `[i..=j]`
+// costs `w[i] + w[j]`, so a split's score is `w[0] + w[n - 1]` plus, for
+// each of its `k - 1` cuts between `i` and `i + 1`, `w[i] + w[i + 1]`.
+// The ends cancel in the difference: the most minus the least is the sum
+// of the `k - 1` largest neighbour sums less the `k - 1` smallest, the
+// sums sorted once. O(n log n).
+
+fn put_marbles(weights: Slice[i64], k: i64) -> i64 {
+    let mut pairs: Vec[i64] = Vec.new();
+    for i in 0..weights.len() - 1 {
+        pairs.push(weights[i] + weights[i + 1]);
+    }
+    pairs.sort();
+    let m = pairs.len();
+    let mut diff = 0;
+    for c in 0..k - 1 {
+        diff += pairs[m - 1 - c] - pairs[c];
+    }
+    diff
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 5 arrays of 100000 weights to 10^9, built once; then 10 passes,
+    // each asking every array from an offset the checksum picks with a k
+    // the pass sets, and folding each answer into the checksum
+    let mut seed = 2551;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..5 {
+        let weights: Vec[i64] = (0..100000).map(|_| wide_random(mut seed) % 1000000000 + 1).collect();
+        arrays.push(weights);
+    }
+    let n = arrays.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        let start = check % n;
+        let k = pass * 9973 + 1;
+        for i in 0..n {
+            let a = put_marbles(arrays[(start + i) % n], k);
+            check = (check * 31 + a % 1000000007 + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 5 arrays of 100000 weights: checksum {check}");
+}
