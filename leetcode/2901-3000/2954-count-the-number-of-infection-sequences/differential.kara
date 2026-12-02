@@ -1,0 +1,339 @@
+// LeetCode #2954: Count the Number of Infection Sequences -- the
+// differential. The five arms against the statement read literally:
+// the spread simulated, every healthy child next to an infected one
+// tried as the next infected, and the sequences counted over every
+// set of infected children (memoised by bitmask). 1500 random cases of
+// 1 to 10 children, each sick with chance 1 in 2, 3 or 6 (at least one
+// sick), all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the row mirrored (child i as n - 1 - i): the same count
+// P3  one more healthy child at the right end: the count times the
+//     healthy, now one more, over the right end's new length
+// P4  every healthy child sick: exactly one sequence (the empty one)
+// P5  never more than (healthy)!, and at least 1
+// P6  each arm agrees with at least three of the other four
+
+const MODULUS: i64 = 1000000007;
+
+fn literal(n: i64, sick: ref Vec[i64]) -> i64 {
+    let full = (1 << n) - 1;
+    let mut start = 0;
+    for s in sick.iter() {
+        start = start | (1 << s);
+    }
+    // ways[mask]: the sequences that finish the spread from `mask`
+    let mut ways: Vec[i64] = Vec.filled(full + 1, 0);
+    ways[full] = 1;
+    for mask in (0..full).rev() {
+        if (mask & start) != start {
+            continue;
+        }
+        let mut count = 0;
+        for i in 0..n {
+            let infected = |j: i64| j >= 0 and j < n and (mask >> j) & 1 == 1;
+            if (mask >> i) & 1 == 0 and (infected(i - 1) or infected(i + 1)) {
+                count = (count + ways[mask | (1 << i)]) % MODULUS;
+            }
+        }
+        ways[mask] = count;
+    }
+    ways[start]
+}
+
+fn small_factorial(k: i64) -> i64 {
+    (1..k + 1).fold(1, |acc, i| acc * i)
+}
+
+
+// ---- star (a_infect.kara) -------------------------------------------
+
+const STAR_P: i64 = 1000000007;
+
+fn star_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % STAR_P;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % STAR_P;
+        }
+        b = b * b % STAR_P;
+        e /= 2;
+    }
+    result
+}
+
+fn star_number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let mut fact: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        fact[i] = fact[i - 1] * i % STAR_P;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(n + 1, 1);
+    inv_fact[n] = star_power(fact[n], STAR_P - 2);
+    for i in (1..n + 1).rev() {
+        inv_fact[i - 1] = inv_fact[i] * i % STAR_P;
+    }
+    let m = sick.len();
+    let mut ways = fact[n - m];
+    ways = ways * inv_fact[sick[0]] % STAR_P;
+    ways = ways * inv_fact[n - 1 - sick[m - 1]] % STAR_P;
+    for t in 1..m {
+        let gap = sick[t] - sick[t - 1] - 1;
+        if gap > 0 {
+            ways = ways * inv_fact[gap] % STAR_P * star_power(2, gap - 1) % STAR_P;
+        }
+    }
+    ways
+}
+
+
+// ---- inverse (a_infect_inverse.kara) --------------------------------
+
+const INVERSE_P: i64 = 1000000007;
+
+fn inverse_number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let mut inv: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 2..n + 1 {
+        inv[i] = (INVERSE_P - INVERSE_P / i) * inv[INVERSE_P % i] % INVERSE_P;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(n + 1, 1);
+    let mut pow2: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        inv_fact[i] = inv_fact[i - 1] * inv[i] % INVERSE_P;
+        pow2[i] = pow2[i - 1] * 2 % INVERSE_P;
+    }
+    let mut gaps: Vec[(i64, bool)] = Vec.new();
+    gaps.push((sick[0], false));
+    for w in sick.windows(2).into_iter() {
+        gaps.push((w[1] - w[0] - 1, true));
+    }
+    gaps.push((n - 1 - sick[sick.len() - 1], false));
+    let mut healthy = 0;
+    let mut ways = 1;
+    for (size, inner) in gaps.iter() {
+        healthy += size;
+        ways = ways * inv_fact[size] % INVERSE_P;
+        if inner and size > 0 {
+            ways = ways * pow2[size - 1] % INVERSE_P;
+        }
+    }
+    for i in 1..healthy + 1 {
+        ways = ways * i % INVERSE_P;
+    }
+    ways
+}
+
+
+// ---- binom (a_infect_binom.kara) ------------------------------------
+
+const BINOM_P: i64 = 1000000007;
+
+fn binom_power(base: i64, exp: i64) -> i64 {
+    if exp == 0 {
+        return 1;
+    }
+    let half = binom_power(base, exp / 2);
+    let sq = half * half % BINOM_P;
+    if exp % 2 == 1 { sq * (base % BINOM_P) % BINOM_P } else { sq }
+}
+
+fn binom_choose(n: i64, r: i64) -> i64 {
+    let mut top = 1;
+    let mut bottom = 1;
+    for i in 0..r {
+        top = top * ((n - i) % BINOM_P) % BINOM_P;
+        bottom = bottom * ((i + 1) % BINOM_P) % BINOM_P;
+    }
+    top * binom_power(bottom, BINOM_P - 2) % BINOM_P
+}
+
+fn binom_number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let m = sick.len();
+    let mut placed = 0;
+    let mut ways = 1;
+    for t in 0..m + 1 {
+        let left = if t == 0 { -1 } else { sick[t - 1] };
+        let right = if t == m { n } else { sick[t] };
+        let size = right - left - 1;
+        ways = ways * binom_choose(placed + size, size) % BINOM_P;
+        placed += size;
+        if t > 0 and t < m and size > 0 {
+            ways = ways * binom_power(2, size - 1) % BINOM_P;
+        }
+    }
+    ways
+}
+
+
+// ---- fold (a_infect_fold.kara) --------------------------------------
+
+const FOLD_P: i64 = 1000000007;
+
+// (g, x, y) with a * x + b * y = g = gcd(a, b)
+fn fold_euclid(a: i64, b: i64) -> (i64, i64, i64) {
+    if b == 0 {
+        (a, 1, 0)
+    } else {
+        let (g, x, y) = fold_euclid(b, a % b);
+        (g, y, x - a / b * y)
+    }
+}
+
+fn fold_inverse(a: i64) -> i64 {
+    let (_, x, _) = fold_euclid(a, FOLD_P);
+    (x % FOLD_P + FOLD_P) % FOLD_P
+}
+
+fn fold_factorial(k: i64) -> i64 {
+    (1..k + 1).fold(1, |acc, i| acc * i % FOLD_P)
+}
+
+fn fold_number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let m = sick.len();
+    let mut sizes: Vec[(i64, bool)] = [(sick[0], false), (n - 1 - sick[m - 1], false)].to_vec();
+    for t in 1..m {
+        sizes.push((sick[t] - sick[t - 1] - 1, true));
+    }
+    let (healthy, top, bottom) = sizes.iter().fold((0, 1, 1), |(healthy, top, bottom), (size, inner)| {
+        let doubled = if inner and size > 1 { (0..size - 1).fold(top, |t, _| t * 2 % FOLD_P) } else { top };
+        (healthy + size, doubled, bottom * fold_factorial(size) % FOLD_P)
+    });
+    fold_factorial(healthy) * top % FOLD_P * fold_inverse(bottom) % FOLD_P
+}
+
+
+// ---- solution (a_infect_solution.kara) ------------------------------
+
+const SOLUTION_MOD: i64 = 1_000_000_007;
+
+fn solution_qpow(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    let mut r = 1;
+    a %= SOLUTION_MOD;
+    while b > 0 {
+        if b & 1 == 1 {
+            r = r * a % SOLUTION_MOD;
+        }
+        a = a * a % SOLUTION_MOD;
+        b >>= 1;
+    }
+    r
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_sequence(n: i32, sick: Vec[i32]) -> i32 {
+        let n = n as i64;
+        let mut f = Vec.filled(n + 1, 1);
+        let mut g = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            f[i] = f[i - 1] * i % SOLUTION_MOD;
+            g[i] = solution_qpow(f[i], SOLUTION_MOD - 2);
+        }
+        let m = sick.len();
+        let mut ans = f[n - m];
+        ans = ans * g[sick[0]] % SOLUTION_MOD;
+        ans = ans * g[n - 1 - sick[m - 1]] % SOLUTION_MOD;
+        for w in sick.windows(2) {
+            let x = (w[1] - w[0] - 1) as i64;
+            if x > 0 {
+                ans = ans * g[x] % SOLUTION_MOD * solution_qpow(2, x - 1) % SOLUTION_MOD;
+            }
+        }
+        ans as i32
+    }
+}
+
+fn solution_number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = sick.iter().map(|x| x as i32).collect();
+    Solution.number_of_sequence(n as i32, v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, sick: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_number_of_sequence(n, sick),
+        1 => inverse_number_of_sequence(n, sick),
+        2 => binom_number_of_sequence(n, sick),
+        3 => fold_number_of_sequence(n, sick),
+        _ => solution_number_of_sequence(n, sick),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "inverse", "binom", "fold", "solution"];
+    let mut seed = 2954;
+    let mut cases: Vec[(i64, Vec[i64], i64)] = Vec.new();
+    for _ in 0..1500 {
+        let n = 1 + next_random(mut seed) % 10;
+        let odds = [2, 3, 6][next_random(mut seed) % 3];
+        let mut sick: Vec[i64] = (0..n).filter(|_| next_random(mut seed) % odds == 0).collect();
+        if sick.len() == 0 {
+            sick.push(next_random(mut seed) % n);
+        }
+        let spared = next_random(mut seed) % n;
+        cases.push((n, sick, spared));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (n, sick, spared)) in cases.iter().enumerate() {
+        let want = literal(n, sick);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, sick)).collect();
+        let mirrored: Vec[i64] = sick.iter().rev().map(|s| n - 1 - s).collect();
+        let healthy = n - sick.len();
+        let right_end = n - 1 - sick[sick.len() - 1];
+        let all_but_one: Vec[i64] = (0..n).filter(|i| i != spared).collect();
+        for arm in 0..5 {
+            let ways = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == ways {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                ways == want,
+                answer(arm, n, mirrored) == ways,
+                answer(arm, n + 1, sick) * (right_end + 1) == ways * (healthy + 1),
+                n < 2 or answer(arm, n, all_but_one) == 1,
+                ways >= 1 and ways <= small_factorial(healthy),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n {n} sick {sick}, arm {names[arm]}: P{q + 1} fails, gave {ways}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} sequences: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,82 @@
+// LeetCode #2954: Count the Number of Infection Sequences -- a Rust
+// solution as LeetCode's Rust users write it, carried to Kāra by `karac
+// fix`: a `const MOD`, a `pow` helper on `i64`, factorial tables built
+// with `vec!`, and the gaps read off `sick.windows(2)`.
+const MOD: i64 = 1_000_000_007;
+
+fn qpow(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    let mut r = 1;
+    a %= MOD;
+    while b > 0 {
+        if b & 1 == 1 {
+            r = r * a % MOD;
+        }
+        a = a * a % MOD;
+        b >>= 1;
+    }
+    r
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_sequence(n: i32, sick: Vec[i32]) -> i32 {
+        let n = n as i64;
+        let mut f = Vec.filled(n + 1, 1);
+        let mut g = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            f[i] = f[i - 1] * i % MOD;
+            g[i] = qpow(f[i], MOD - 2);
+        }
+        let m = sick.len();
+        let mut ans = f[n - m];
+        ans = ans * g[sick[0]] % MOD;
+        ans = ans * g[n - 1 - sick[m - 1]] % MOD;
+        for w in sick.windows(2) {
+            let x = (w[1] - w[0] - 1) as i64;
+            if x > 0 {
+                ans = ans * g[x] % MOD * qpow(2, x - 1) % MOD;
+            }
+        }
+        ans as i32
+    }
+}
+
+fn number_of_sequence(n: i64, sick: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = sick.iter().map(|x| x as i32).collect();
+    Solution.number_of_sequence(n as i32, v)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 children, LeetCode's most, with
+    // every 1000th sick, then with only the first sick; then 20000
+    // random cases of 2 to 60 children, each sick with chance 1 in 2, 5
+    // or 20 (at least one sick)
+    println(f"{number_of_sequence(5, [0, 4])} {number_of_sequence(4, [1])}");
+    let spread: Vec[i64] = (0..100).map(|i| i * 1000 + 7).collect();
+    println(f"{number_of_sequence(100000, spread)} {number_of_sequence(100000, [0])}");
+    let mut seed = 2954;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 59;
+        let odds = [2, 5, 20][next_random(mut seed) % 3];
+        let mut sick: Vec[i64] = (0..n).filter(|_| next_random(mut seed) % odds == 0).collect();
+        if sick.len() == 0 {
+            sick.push(next_random(mut seed) % n);
+        }
+        let ways = number_of_sequence(n, sick);
+        total = (total + ways) % 1000000007;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"20000 random cases: total {total}, checksum {check}");
+}
