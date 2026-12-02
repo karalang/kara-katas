@@ -1,0 +1,294 @@
+// LeetCode #2614: Prime In Diagonal -- the differential. The six arms
+// against the statement read literally: every cell, kept when it lies on
+// a diagonal and its number is greater than 1 with no divisor but 1 and
+// itself, and the largest kept, or 0. 400 random grids of 1 to 6 rows of
+// numbers up to 60, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the grid transposed: the same answer
+// P3  the rows in reverse order: the same answer
+// P4  every cell off both diagonals set to 61, a prime above them all:
+//     the same answer
+// P5  every prime on a diagonal replaced by 1: 0
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_prime(x: i64) -> bool {
+    if x <= 1 {
+        return false;
+    }
+    for d in 2..x {
+        if x % d == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn literal(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for i in 0..n {
+        for j in 0..n {
+            if (i == j or i + j == n - 1) and literal_prime(nums[i][j]) and nums[i][j] > best {
+                best = nums[i][j];
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (prime.kara) ---------------------------------------------------
+
+fn star_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn star_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for i in 0..n {
+        for x in [nums[i][i], nums[i][n - 1 - i]] {
+            if x > best and star_is_prime(x) {
+                best = x;
+            }
+        }
+    }
+    best
+}
+
+// ---- sieve (prime_sieve.kara) --------------------------------------------
+
+fn sieve_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut diagonal: Vec[i64] = Vec.new();
+    for i in 0..n {
+        diagonal.push(nums[i][i]);
+        diagonal.push(nums[i][n - 1 - i]);
+    }
+    let top = diagonal.iter().max().unwrap();
+    let mut prime = Vec.filled(top + 1, true);
+    prime[0] = false;
+    if top >= 1 {
+        prime[1] = false;
+    }
+    let mut p = 2;
+    while p * p <= top {
+        if prime[p] {
+            let mut multiple = p * p;
+            while multiple <= top {
+                prime[multiple] = false;
+                multiple += p;
+            }
+        }
+        p += 1;
+    }
+    let mut best = 0;
+    for x in diagonal.iter() {
+        if prime[x] and x > best {
+            best = x;
+        }
+    }
+    best
+}
+
+// ---- naive (prime_naive.kara) --------------------------------------------
+
+fn naive_divisors(x: i64) -> i64 {
+    let mut count = 0;
+    for d in 1..x + 1 {
+        if x % d == 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn naive_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for i in 0..n {
+        for j in 0..n {
+            let on_diagonal = i == j or i + j == n - 1;
+            if on_diagonal and nums[i][j] > best and naive_divisors(nums[i][j]) == 2 {
+                best = nums[i][j];
+            }
+        }
+    }
+    best
+}
+
+// ---- rec (prime_rec.kara) ------------------------------------------------
+
+fn rec_no_divisor_from(x: i64, d: i64) -> bool {
+    if d * d > x {
+        return true;
+    }
+    x % d != 0 and rec_no_divisor_from(x, d + 1)
+}
+
+fn rec_is_prime(x: i64) -> bool {
+    x >= 2 and rec_no_divisor_from(x, 2)
+}
+
+fn rec_best_from(nums: Slice[Vec[i64]], row: i64) -> i64 {
+    let n = nums.len();
+    if row == n {
+        return 0;
+    }
+    let mut best = rec_best_from(nums, row + 1);
+    for x in [nums[row][row], nums[row][n - 1 - row]] {
+        if x > best and rec_is_prime(x) {
+            best = x;
+        }
+    }
+    best
+}
+
+fn rec_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    rec_best_from(nums, 0)
+}
+
+// ---- iter (prime_iter.kara) ----------------------------------------------
+
+fn iter_is_prime(x: i64) -> bool {
+    x >= 2 and (2..x).take_while(|d| d * d <= x).all(|d| x % d != 0)
+}
+
+fn iter_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    (0..n)
+        .flat_map(|i| [nums[i][i], nums[i][n - 1 - i]].into_iter())
+        .filter(|x| iter_is_prime(x))
+        .max()
+        .unwrap_or(0)
+}
+
+// ---- solution (prime_solution.kara) --------------------------------------
+
+fn solution_is_prime(x: i32) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut i = 2;
+    while i * i <= x {
+        if x % i == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+impl Solution {
+    pub fn diagonal_prime(nums: Vec[Vec[i32]]) -> i32 {
+        let n = nums.len();
+        let mut ans = 0;
+        for i in 0..n {
+            if solution_is_prime(nums[i][i]) {
+                ans = max(ans, nums[i][i]);
+            }
+            if solution_is_prime(nums[i][n - 1 - i]) {
+                ans = max(ans, nums[i][n - 1 - i]);
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let grid: Vec[Vec[i32]] = nums.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.diagonal_prime(grid)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_diagonal_prime(nums),
+        1 => sieve_diagonal_prime(nums),
+        2 => naive_diagonal_prime(nums),
+        3 => rec_diagonal_prime(nums),
+        4 => iter_diagonal_prime(nums),
+        _ => solution_diagonal_prime(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "sieve", "naive", "rec", "iter", "solution"];
+    let mut seed = 2614;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        problems.push((0..n).map(|_| (0..n).map(|_| next_random(mut seed) % 60 + 1).collect()).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let n = nums.len();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| nums[j][i]).collect()).collect();
+        let upside: Vec[Vec[i64]] = nums.iter().rev().cloned().collect();
+        let on_diagonal = |i: i64, j: i64| i == j or i + j == n - 1;
+        let walled: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if on_diagonal(i, j) { nums[i][j] } else { 61 }).collect()).collect();
+        let cleared: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if on_diagonal(i, j) and literal_prime(nums[i][j]) { 1 } else { nums[i][j] }).collect()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, transposed) == a,
+                answer(arm, upside) == a,
+                answer(arm, walled) == a,
+                answer(arm, cleared) == 0,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

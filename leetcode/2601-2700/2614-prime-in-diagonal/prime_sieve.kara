@@ -1,0 +1,75 @@
+// LeetCode #2614: Prime In Diagonal -- a sieve. The largest number on the
+// diagonals bounds a sieve of Eratosthenes, and the diagonals are read
+// against it. O(m log log m) for the largest number m.
+
+fn diagonal_prime(nums: Slice[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut diagonal: Vec[i64] = Vec.new();
+    for i in 0..n {
+        diagonal.push(nums[i][i]);
+        diagonal.push(nums[i][n - 1 - i]);
+    }
+    let top = diagonal.iter().max().unwrap();
+    let mut prime = Vec.filled(top + 1, true);
+    prime[0] = false;
+    if top >= 1 {
+        prime[1] = false;
+    }
+    let mut p = 2;
+    while p * p <= top {
+        if prime[p] {
+            let mut multiple = p * p;
+            while multiple <= top {
+                prime[multiple] = false;
+                multiple += p;
+            }
+        }
+        p += 1;
+    }
+    let mut best = 0;
+    for x in diagonal.iter() {
+        if prime[x] and x > best {
+            best = x;
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one 1, one prime, a prime
+    // off both diagonals, and a 4 by 4 whose primes sit on the
+    // anti-diagonal
+    let fixed = [
+        [[1, 2, 3].to_vec(), [5, 6, 7].to_vec(), [9, 10, 11].to_vec()].to_vec(),
+        [[1, 2, 3].to_vec(), [5, 17, 7].to_vec(), [9, 11, 10].to_vec()].to_vec(),
+        [[1].to_vec()].to_vec(),
+        [[2].to_vec()].to_vec(),
+        [[4, 7].to_vec(), [7, 4].to_vec()].to_vec(),
+        [[4, 1, 1, 13].to_vec(), [1, 6, 11, 1].to_vec(), [1, 3, 8, 1].to_vec(), [9, 1, 1, 10].to_vec()].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {diagonal_prime(nums)}");
+    }
+    // 2000 random grids of 1 to 6 rows of numbers up to 100, and 3 of 300
+    // rows of numbers up to 20000: the total of the answers and a checksum
+    let mut seed = 2614;
+    for (count, most, top) in [(2000, 6, 100), (3, 300, 20000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[Vec[i64]] = (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % top + 1).collect()).collect();
+            let answer = diagonal_prime(nums);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} grids of up to {most} rows to {top}: total {total}, checksum {check}");
+    }
+}
