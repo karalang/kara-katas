@@ -1,0 +1,194 @@
+// LeetCode #1911: Maximum Alternating Subsequence Sum --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- max_alternating_sum.kara ----
+fn a0_max_alternating_sum(nums: Vec[i64]) -> i64 {
+    // the best sum so far of a subsequence of odd length, its last number
+    // added (`even`, as its next index is even), and of one of even length,
+    // its last subtracted (`odd`): each number extends either or is passed
+    let mut even = 0;
+    let mut odd = 0;
+    for x in nums.iter() {
+        let next_even = even.max(odd + x);
+        let next_odd = odd.max(even - x);
+        even = next_even;
+        odd = next_odd;
+    }
+    even
+}
+
+// ---- max_alternating_sum_rises.kara ----
+fn a1_max_alternating_sum(nums: Vec[i64]) -> i64 {
+    // the first number, then every rise from one number to the next: a
+    // rise is a valley subtracted and a peak added, and a fall is passed
+    let mut total = nums[0];
+    for i in 1..nums.len() {
+        total += (nums[i] - nums[i - 1]).max(0);
+    }
+    total
+}
+
+// ---- max_alternating_sum_peaks.kara ----
+fn a2_max_alternating_sum(nums: Vec[i64]) -> i64 {
+    // the subsequence itself: walk to each peak and add it, then to the
+    // valley after it and subtract it, ending on the last peak
+    let n = nums.len();
+    let mut total = 0;
+    let mut i = 0;
+    loop {
+        while i + 1 < n and nums[i + 1] >= nums[i] {
+            i += 1;
+        }
+        total += nums[i];
+        while i + 1 < n and nums[i + 1] <= nums[i] {
+            i += 1;
+        }
+        if i + 1 >= n {
+            break;
+        }
+        total -= nums[i];
+    }
+    total
+}
+
+// ---- max_alternating_sum_table.kara ----
+fn a3_max_alternating_sum(nums: Vec[i64]) -> i64 {
+    // a table from the back: `best[i][0]` the most the numbers from `i` on
+    // can give a subsequence whose next number is added, `best[i][1]` one
+    // whose next is subtracted
+    let n = nums.len();
+    let mut best: Vec[(i64, i64)] = Vec.filled(n + 1, (0, 0));
+    for i in (0..n).rev() {
+        let (add, sub) = best[i + 1];
+        best[i] = (add.max(nums[i] + sub), sub.max(add - nums[i]));
+    }
+    best[0].0
+}
+
+// ---- max_alternating_sum_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn max_alternating_sum(nums: Vec[i32]) -> i64 {
+        let mut (even, odd) = (0, 0);
+        for x in nums.iter() {
+            let x = x as i64;
+            let ne = even.max(odd + x);
+            let no = odd.max(even - x);
+            even = ne;
+            odd = no;
+        }
+        even
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every subsequence, by the bits of a mask, its numbers summed with the
+// even indices added and the odd ones subtracted, the largest kept
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for mask in 1..1 << n {
+        let mut sum = 0;
+        let mut index = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                sum += if index % 2 == 0 { nums[i] } else { -nums[i] };
+                index += 1;
+            }
+        }
+        best = best.max(sum);
+    }
+    best
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_max_alternating_sum(nums),
+        1 => a1_max_alternating_sum(nums),
+        2 => a2_max_alternating_sum(nums),
+        3 => a3_max_alternating_sum(nums),
+        _ => A4Solution.max_alternating_sum(nums.iter().map(|x| x as i32).collect()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64], low: i64, high: i64) {
+    t.cases += 1;
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums);
+    let n = nums.len();
+    // a number no larger than the last, added at the end
+    let mut lower = nums.clone();
+    lower.push(1 + low % nums[n - 1]);
+    let doubled: Vec[i64] = nums.iter().map(|v| v * 2).collect();
+    // a number at least the first, put in front
+    let mut higher = [nums[0] + high].to_vec();
+    higher.extend(nums.iter());
+    let largest = nums.iter().max().unwrap();
+    let total = nums.iter().sum();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a number no larger than the last, added at the end, changes
+        // nothing
+        expect(mut t, 2, arm(i, lower) == got, f"P2 {what}");
+        // P3: every number doubled doubles the answer
+        expect(mut t, 3, arm(i, doubled) == 2 * got, f"P3 {what}");
+        // P4: at least the largest number and at most the sum of all
+        expect(mut t, 4, largest <= got and got <= total, f"P4 {what}");
+        // P5: a number `d` above the first, put in front, takes the first's
+        // place and adds `d`
+        expect(mut t, 5, arm(i, higher) == got + high, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 numbers, every second from 1 to 4 and
+    // the rest from 1 to 50
+    let mut seed = 1911;
+    for c in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let top = if c % 2 == 0 { 4 } else { 50 };
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let low = next_random(mut seed);
+        let high = next_random(mut seed) % 4;
+        check_case(mut t, nums, low, high);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
