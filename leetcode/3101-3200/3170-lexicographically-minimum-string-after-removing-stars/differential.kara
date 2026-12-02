@@ -1,0 +1,272 @@
+// LeetCode #3170: Lexicographically Minimum String After Removing Stars
+// -- the differential. The five arms against the statement read
+// literally: the leftmost star is deleted with any one of the smallest
+// letters to its left, every such choice is followed in turn, and the
+// smallest string that any order of choices leaves is the answer. 2000
+// random strings of 1 to 10 characters from the first 1 to 4 letters,
+// all drawn before any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  every letter renamed five letters on: the result renamed the same
+//     way
+// P3  a 'z' in front: the result with the 'z' in front
+// P4  as long as the letters less twice the stars, with no star left
+// P5  an 'a' and a star at the end: the same result
+// P6  each arm agrees with at least three of the other four
+
+fn smallest_left(s: Vec[char]) -> String {
+    let first_star = s.iter().position(|c| c == '*');
+    match first_star {
+        None => s.iter().collect(),
+        Some(star) => {
+            let smallest = s[0..star].iter().min().unwrap();
+            let mut best: Option[String] = None;
+            for i in 0..star {
+                if s[i] == smallest {
+                    let rest: Vec[char] = (0..s.len()).filter(|k| k != i and k != star).map(|k| s[k]).collect();
+                    let left = smallest_left(rest);
+                    best = match best {
+                        Some(b) if b <= left => Some(b),
+                        _ => Some(left),
+                    };
+                }
+            }
+            best.unwrap()
+        }
+    }
+}
+
+fn literal(s: ref String) -> String {
+    smallest_left(s.chars().collect())
+}
+
+fn answer(arm: i64, s: ref String) -> String {
+    match arm {
+        0 => star_clear_stars(s.clone()),
+        1 => heap_clear_stars(s.clone()),
+        2 => mask_clear_stars(s.clone()),
+        3 => sorted_clear_stars(s.clone()),
+        _ => solution_clear_stars(s.clone()),
+    }
+}
+
+
+// ---- star (a_stars.kara) --------------------------------------------
+
+fn star_clear_stars(s: own String) -> String {
+    let chars: Vec[char] = s.chars().collect();
+    let mut stacks: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+    let mut gone: Vec[bool] = Vec.filled(chars.len(), false);
+    for (i, c) in chars.iter().enumerate() {
+        if c == '*' {
+            gone[i] = true;
+            for letter in 0..26 {
+                if let Some(at) = stacks[letter].pop() {
+                    gone[at] = true;
+                    break;
+                }
+            }
+        } else {
+            stacks[c as u32 as i64 - 97].push(i);
+        }
+    }
+    chars.iter().enumerate().filter(|(i, _)| not gone[i]).map(|(_, c)| c).collect()
+}
+
+
+// ---- heap (a_stars_heap.kara) ---------------------------------------
+
+fn heap_clear_stars(s: own String) -> String {
+    let chars: Vec[char] = s.chars().collect();
+    let mut heap: PriorityQueue[(char, i64)] = PriorityQueue.new();
+    let mut gone: Vec[bool] = Vec.filled(chars.len(), false);
+    for i in 0..chars.len() {
+        if chars[i] == '*' {
+            gone[i] = true;
+            if let Some((_, back)) = heap.pop() {
+                gone[-back] = true;
+            }
+        } else {
+            heap.push((chars[i], -i));
+        }
+    }
+    let mut left = String.new();
+    for i in 0..chars.len() {
+        if not gone[i] {
+            left.push(chars[i]);
+        }
+    }
+    left
+}
+
+
+// ---- mask (a_stars_mask.kara) ---------------------------------------
+
+fn mask_clear_stars(s: own String) -> String {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut stacks: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+    let mut present: i64 = 0;
+    let mut keep: Vec[bool] = Vec.filled(n, true);
+    for i in 0..n {
+        if bytes[i] == b'*' {
+            keep[i] = false;
+            if present != 0 {
+                let letter = present.trailing_zeros();
+                let at = stacks[letter].pop().unwrap();
+                keep[at] = false;
+                if stacks[letter].is_empty() {
+                    present &= ~(1 << letter);
+                }
+            }
+        } else {
+            let letter = (bytes[i] - b'a') as i64;
+            stacks[letter].push(i);
+            present |= 1 << letter;
+        }
+    }
+    let mut left = String.new();
+    for i in 0..n {
+        if keep[i] {
+            left.push(bytes[i] as char);
+        }
+    }
+    left
+}
+
+
+// ---- sorted (a_stars_sorted.kara) -----------------------------------
+
+fn sorted_clear_stars(s: own String) -> String {
+    let chars: Vec[char] = s.chars().collect();
+    let mut standing: SortedSet[(char, i64)] = SortedSet.new();
+    for (i, c) in chars.iter().enumerate() {
+        if c == '*' {
+            standing.pop_first();
+        } else {
+            standing.insert((c, -i));
+        }
+    }
+    let mut kept: Vec[bool] = Vec.filled(chars.len(), false);
+    for (_, back) in standing.iter() {
+        kept[-back] = true;
+    }
+    (0..chars.len()).filter(|i| kept[i]).map(|i| chars[i]).collect()
+}
+
+
+// ---- solution (a_stars_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn clear_stars(s: String) -> String {
+        let s: Vec[char] = s.chars().collect();
+        let n = s.len();
+        let mut g: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+        let mut rem = Vec.filled(n, false);
+        for i in 0..n {
+            if s[i] == '*' {
+                rem[i] = true;
+                for j in 0..26 {
+                    if let Some(idx) = g[j].pop() {
+                        rem[idx] = true;
+                        break;
+                    }
+                }
+            } else {
+                g[(s[i] as u32 as u8 - b'a') as usize].push(i);
+            }
+        }
+        s.iter()
+            .enumerate()
+            .filter_map(|(i, c)| if rem[i] { None } else { Some(c) })
+            .collect()
+    }
+}
+
+fn solution_clear_stars(s: own String) -> String {
+    Solution.clear_stars(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn rename(text: ref String) -> String {
+    text.chars().map(|c| if c.is_ascii_lowercase() { (b'a' + (c as u32 as u8 - b'a' + 5) % 26) as char } else { c }).collect()
+}
+
+fn main() {
+    let names = ["star", "heap", "mask", "sorted", "solution"];
+    let mut seed = 3170;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 10;
+        let letters = 1 + next_random(mut seed) % 4;
+        let stars = next_random(mut seed) % 60;
+        let mut s = String.new();
+        let mut open = 0;
+        for _ in 0..n {
+            if open > 0 and next_random(mut seed) % 100 < stars {
+                s.push('*');
+                open -= 1;
+            } else {
+                s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+                open += 1;
+            }
+        }
+        s
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want.len();
+        for b in want.bytes().iter() {
+            check = (check * 31 + b) % 1000000007;
+        }
+        let stars = s.chars().filter(|c| c == '*').count();
+        let renamed = rename(s);
+        let fronted = f"z{s}";
+        let longer = f"{s}a*";
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, renamed) == rename(g),
+                answer(arm, fronted) == f"z{g}",
+                g.len() == s.len() - 2 * stars and not g.contains("*"),
+                answer(arm, longer) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {total} characters in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

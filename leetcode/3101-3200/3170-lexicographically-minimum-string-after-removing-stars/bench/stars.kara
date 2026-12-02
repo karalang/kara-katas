@@ -1,0 +1,68 @@
+// LeetCode #3170 -- stacks: one stack of positions per letter; a star
+// pops the newest position of the smallest letter that has one, so the
+// smallest letter goes and, of its copies, the one nearest the star;
+// the letters never popped are the result. O(26 n)
+
+fn clear_stars(s: own String) -> String {
+    let chars: Vec[char] = s.chars().collect();
+    let mut stacks: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+    let mut gone: Vec[bool] = Vec.filled(chars.len(), false);
+    for (i, c) in chars.iter().enumerate() {
+        if c == '*' {
+            gone[i] = true;
+            for letter in 0..26 {
+                if let Some(at) = stacks[letter].pop() {
+                    gone[at] = true;
+                    break;
+                }
+            }
+        } else {
+            stacks[c as u32 as i64 - 97].push(i);
+        }
+    }
+    chars.iter().enumerate().filter(|(i, _)| not gone[i]).map(|(_, c)| c).collect()
+}
+
+// ---- the bench: 24 strings of 100000 characters, 8 rounds ---------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 24 strings of 10^5 characters, the constraints' most, from the
+    // first 1 to 26 letters, each a '*' with chance 0 to 46 in 100 when
+    // there are more letters than stars so far; all drawn before any is
+    // answered, each answered 8 rounds over
+    let mut seed = 3170;
+    let mut strings: Vec[String] = Vec.new();
+    for t in 0..24 {
+        let letters = 1 + (t * 5) % 26;
+        let stars = 2 * t;
+        let mut s = String.new();
+        let mut open = 0;
+        for _ in 0..100000 {
+            if open > 0 and next_random(mut seed) % 100 < stars {
+                s.push('*');
+                open -= 1;
+            } else {
+                s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+                open += 1;
+            }
+        }
+        strings.push(s);
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..8 {
+        for s in strings.iter() {
+            let left = clear_stars(s.clone());
+            total += left.len();
+            for b in left.bytes().iter() {
+                check = (check * 31 + b) % 1000000007;
+            }
+        }
+    }
+    println(f"24 strings of 100000 characters, 8 rounds: {total} characters left, checksum {check}");
+}
