@@ -1,0 +1,65 @@
+// LeetCode #2909: Minimum Sum of Mountain Triplets II -- the right side
+// as a multiset: a `SortedMap` from each number after the peak to how
+// many times it occurs, the peak's own number taken out as the sweep
+// reaches it, its `first` key the smallest on the right. O(n log n).
+fn minimum_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut right: SortedMap[i64, i64] = SortedMap.new();
+    for k in 1..n {
+        let count = (right.get(nums[k]) ?? 0) + 1;
+        right[nums[k]] = count;
+    }
+    let mut left = nums[0];
+    let mut best: Option[i64] = None;
+    for j in 1..n - 1 {
+        let count = right[nums[j]];
+        if count == 1 {
+            right.remove(nums[j]);
+        } else {
+            right[nums[j]] = count - 1;
+        }
+        if let Some((low, _)) = right.first() {
+            if left < nums[j] and low < nums[j] {
+                let sum = left + nums[j] + low;
+                best = Some(best.map_or(sum, |b| b.min(sum)));
+            }
+        }
+        left = left.min(nums[j]);
+    }
+    best ?? -1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 100000 numbers, LeetCode's most, rising
+    // then falling, and falling then rising; then 3000 random cases of 3
+    // to 1000 numbers and 5 of 100000, from 1 to a random bound up to
+    // 10^8, LeetCode's most; every answer folded into a checksum
+    println(f"{minimum_sum([8, 6, 1, 5, 3])} {minimum_sum([5, 4, 8, 7, 10, 2])} {minimum_sum([6, 5, 4, 3, 4, 5])}");
+    let peak: Vec[i64] = (0..100000).map(|i| 100000000 - (i - 50000).abs() * 1000).collect();
+    let valley: Vec[i64] = (0..100000).map(|i| 1 + (i - 50000).abs() * 1000).collect();
+    println(f"{minimum_sum(peak)} {minimum_sum(valley)}");
+    let mut seed = 2909;
+    let mut none = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..3005 {
+        let n = if c < 3000 { 3 + next_random(mut seed) % 998 } else { 100000 };
+        let top = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000000;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let best = minimum_sum(nums);
+        if best < 0 {
+            none += 1;
+        } else {
+            total += best;
+        }
+        check = (check * 31 + best + 1) % 1000000007;
+    }
+    println(f"3005 random cases: {none} with no mountain, sums total {total}, checksum {check}");
+}
