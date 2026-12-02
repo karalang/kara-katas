@@ -1,0 +1,87 @@
+// LeetCode #1968: Array With Elements Not Equal to Average of Neighbors --
+// sorted into a `VecDeque`, then taken from the front and the back in
+// turn: smallest, largest, next smallest, and on. O(n log n)
+
+fn rearrange_array_deque(nums: Vec[i64]) -> Vec[i64] {
+    // sorted into a `VecDeque`, then taken from the front and the back in
+    // turn, smallest, largest, next smallest, and on
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut d: VecDeque[i64] = VecDeque.new();
+    for x in sorted.iter() {
+        d.push_back(x);
+    }
+    let mut a: Vec[i64] = Vec.new();
+    let mut front = true;
+    while let Some(x) = if front { d.pop_front() } else { d.pop_back() } {
+        a.push(x);
+        front = not front;
+    }
+    a
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// the statement's two demands: the same values, and no middle element the
+// average of its neighbours
+fn valid(nums: Vec[i64], a: Vec[i64]) -> bool {
+    let mut x = nums.clone();
+    let mut y = a.clone();
+    x.sort();
+    y.sort();
+    if x != y {
+        return false;
+    }
+    for i in 1..a.len() - 1 {
+        if 2 * a[i] == a[i - 1] + a[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` distinct values from `0..limit`, in a random order
+fn distinct(seed: mut ref i64, n: i64, limit: i64) -> Vec[i64] {
+    let mut pool: Vec[i64] = (0..limit).collect();
+    for i in (1..limit).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        pool.swap(i, j);
+    }
+    pool[0..n].to_vec()
+}
+
+fn verdict(nums: Vec[i64]) -> String {
+    if valid(nums, rearrange_array_deque(nums)) { "ok".to_string() } else { "bad".to_string() }
+}
+
+fn main() {
+    // LeetCode's two examples, each answer checked
+    println(f"{verdict([1, 2, 3, 4, 5])} {verdict([6, 2, 0, 9, 7])}");
+    // the edges: three rising; three falling; already zigzag; an
+    // arithmetic run of four; and the extremes of the values
+    let edges = [verdict([1, 2, 3]), verdict([3, 2, 1]), verdict([1, 3, 2, 4]), verdict([0, 5, 10, 15]), verdict([0, 100000, 50000])];
+    println(edges.join(" "));
+    // the constraints' most, 10^5 values: every value from 0 in order, the
+    // same falling, and 10^5 distinct values from 0 to 10^5 at random
+    let mut seed = 1968;
+    let n = 100000;
+    let rising: Vec[i64] = (0..n).collect();
+    let falling: Vec[i64] = (0..n).rev().collect();
+    let random = distinct(mut seed, n, 100001);
+    println(f"the most: {verdict(rising)} {verdict(falling)} {verdict(random)}");
+    // 3000 random cases of 3 to 10 distinct values from 0 to 20
+    let mut good = 0;
+    for _ in 0..3000 {
+        let k = 3 + next_random(mut seed) % 8;
+        let nums = distinct(mut seed, k, 21);
+        if valid(nums, rearrange_array_deque(nums)) {
+            good += 1;
+        }
+    }
+    println(f"3000 random cases: {good} valid");
+}
