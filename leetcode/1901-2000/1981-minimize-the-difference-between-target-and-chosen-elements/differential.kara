@@ -1,0 +1,269 @@
+// LeetCode #1981: Minimize the Difference Between Target and Chosen Elements --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- minimize_the_difference.kara ----
+fn a0_minimize_the_difference(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    // the sums reachable with one value from each row so far, as a list of
+    // flags up to the largest possible sum, 70 rows of 70; each row's
+    // flags made from the last row's, every reachable sum plus every value
+    let most = 70 * 70;
+    let mut reach: Vec[bool] = Vec.filled(most + 1, false);
+    reach[0] = true;
+    for row in mat.iter() {
+        let mut next: Vec[bool] = Vec.filled(most + 1, false);
+        for s in 0..most + 1 {
+            if reach[s] {
+                for v in row.iter() {
+                    if s + v <= most {
+                        next[s + v] = true;
+                    }
+                }
+            }
+        }
+        reach = next;
+    }
+    let mut best = i64.MAX;
+    for s in 0..most + 1 {
+        if reach[s] {
+            best = best.min((s - target).abs());
+        }
+    }
+    best
+}
+
+// ---- minimize_the_difference_set.kara ----
+fn a1_minimize_the_difference_set(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    // the reachable sums in a `Set`, kept small: every sum at or below the
+    // target, and of those above it only the smallest, as a larger one can
+    // only grow further from the target
+    let mut sums: Set[i64] = Set.new();
+    sums.insert(0);
+    for row in mat.iter() {
+        let mut next: Set[i64] = Set.new();
+        let mut over = i64.MAX;
+        for s in sums.iter() {
+            for v in row.iter() {
+                let t = s + v;
+                if t <= target {
+                    next.insert(t);
+                } else {
+                    over = over.min(t);
+                }
+            }
+        }
+        if over < i64.MAX {
+            next.insert(over);
+        }
+        sums = next;
+    }
+    sums.iter().map(|s| (s - target).abs()).min().unwrap()
+}
+
+// ---- minimize_the_difference_bits.kara ----
+fn a2_minimize_the_difference_bits(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    // the reachable sums as a bitset of 64-bit words, bit `s` of the whole
+    // set for the sum `s`; each row's set the union of the last set shifted
+    // up by each of the row's distinct values
+    let most = 70 * 70;
+    let words = most / 64 + 1;
+    let mut set: Vec[u64] = Vec.filled(words, 0);
+    set[0] = 1;
+    for row in mat.iter() {
+        let mut values = row.clone();
+        values.sort();
+        values.dedup();
+        let mut next: Vec[u64] = Vec.filled(words, 0);
+        for v in values.iter() {
+            let (whole, part) = (v / 64, v % 64);
+            for w in (whole..words).rev() {
+                let from = w - whole;
+                let mut bits = set[from] << part;
+                if part > 0 and from > 0 {
+                    bits |= set[from - 1] >> (64 - part);
+                }
+                next[w] |= bits;
+            }
+        }
+        set = next;
+    }
+    let mut best = i64.MAX;
+    for s in 0..most + 1 {
+        if (set[s / 64] >> (s % 64)) & 1 == 1 {
+            best = best.min((s - target).abs());
+        }
+    }
+    best
+}
+
+// ---- minimize_the_difference_sorted.kara ----
+fn a3_minimize_the_difference_sorted(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    // the reachable sums in a `SortedSet`; after the last row, the answer
+    // is beside the target, at the largest sum not above it or the smallest
+    // sum at or above it, found with `range`
+    let mut sums: SortedSet[i64] = SortedSet.new();
+    sums.insert(0);
+    for row in mat.iter() {
+        let mut next: SortedSet[i64] = SortedSet.new();
+        for s in sums.iter() {
+            for v in row.iter() {
+                next.insert(s + v);
+            }
+        }
+        sums = next;
+    }
+    let mut best = i64.MAX;
+    if let Some(below) = sums.range(i64.MIN, target + 1).next_back() {
+        best = best.min(target - below);
+    }
+    if let Some(above) = sums.range_inclusive(target, i64.MAX).next() {
+        best = best.min(above - target);
+    }
+    best
+}
+
+// ---- minimize_the_difference_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn minimize_the_difference(mat: Vec[Vec[i32]], target: i32) -> i32 {
+        const MAX: i64 = 4900;
+        let mut dp = Vec.filled(MAX + 1, false);
+        dp[0] = true;
+        for row in ref mat {
+            let mut next = Vec.filled(MAX + 1, false);
+            for s in 0..=MAX {
+                if dp[s] {
+                    for v in row {
+                        let ns = s + v;
+                        if ns <= MAX {
+                            next[ns] = true;
+                        }
+                    }
+                }
+            }
+            dp = next;
+        }
+        (0..=MAX)
+            .filter(|s| dp[s])
+            .map(|s| (s as i32 - target).abs())
+            .min()
+            .unwrap()
+    }
+}
+
+fn a4_minimize_the_difference_solution(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    let m: Vec[Vec[i32]] = mat.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    A4Solution.minimize_the_difference(m, target as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every way to choose one value from each row from `r` on, the sum so far
+// `sum`, and the least distance of a whole choice's sum from the target
+fn choose(mat: Vec[Vec[i64]], r: i64, sum: i64, target: i64) -> i64 {
+    if r == mat.len() {
+        return (sum - target).abs();
+    }
+    let mut best = i64.MAX;
+    for v in mat[r].iter() {
+        best = best.min(choose(mat, r + 1, sum + v, target));
+    }
+    best
+}
+
+fn literal(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    choose(mat, 0, 0, target)
+}
+
+fn arm(i: i64, mat: Vec[Vec[i64]], target: i64) -> i64 {
+    match i {
+        0 => a0_minimize_the_difference(mat, target),
+        1 => a1_minimize_the_difference_set(mat, target),
+        2 => a2_minimize_the_difference_bits(mat, target),
+        3 => a3_minimize_the_difference_sorted(mat, target),
+        _ => a4_minimize_the_difference_solution(mat, target),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, mat: Vec[Vec[i64]], target: i64) {
+    t.cases += 1;
+    let star = arm(0, mat, target);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(mat, target);
+    let mut shuffled = mat.clone();
+    for i in (1..shuffled.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        shuffled.swap(i, j);
+    }
+    let reversed: Vec[Vec[i64]] = mat.iter().map(|r| r.iter().rev().collect()).collect();
+    let raised: Vec[Vec[i64]] = mat.iter().map(|r| r.iter().map(|v| v + 1).collect()).collect();
+    let extra = 1 + next_random(mut seed) % 70;
+    let mut longer = mat.clone();
+    longer.push([extra]);
+    let m = mat.len();
+    for i in 0..5 {
+        let what = f"arm {i} on {mat} {target}";
+        let got = arm(i, mat, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the rows in another order give the same
+        expect(mut t, 2, arm(i, shuffled, target) == got, f"P2 {what}");
+        // P3: each row's values in reverse order give the same
+        expect(mut t, 3, arm(i, reversed, target) == got, f"P3 {what}");
+        // P4: every value one more, against a target `m` more, gives the
+        // same
+        expect(mut t, 4, arm(i, raised, target + m) == got, f"P4 {what}");
+        // P5: one more row of a single value, against a target that much
+        // more, gives the same
+        expect(mut t, 5, arm(i, longer, target + extra) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 4 rows of 1 to 4 values, from 1 to 10 in
+    // every other case and from 1 to 70 in the rest, so that the sums cross
+    // the bits arm's 64-bit words; a target up to the rows times the largest
+    let mut seed = 1981;
+    for c in 0..2000 {
+        let top = if c % 2 == 0 { 10 } else { 70 };
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        let mat: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect();
+        let target = 1 + next_random(mut seed) % (top * m);
+        check_case(mut t, mut seed, mat, target);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

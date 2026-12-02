@@ -1,0 +1,94 @@
+// LeetCode #1981: Minimize the Difference Between Target and Chosen Elements --
+// the ★ arm: the sums reachable with one value from each row so far, as a
+// list of flags up to the largest possible sum, each row's made from the
+// last row's, every reachable sum plus every value. O(m n S), S = 4900
+
+fn minimize_the_difference(mat: Vec[Vec[i64]], target: i64) -> i64 {
+    // the sums reachable with one value from each row so far, as a list of
+    // flags up to the largest possible sum, 70 rows of 70; each row's
+    // flags made from the last row's, every reachable sum plus every value
+    let most = 70 * 70;
+    let mut reach: Vec[bool] = Vec.filled(most + 1, false);
+    reach[0] = true;
+    for row in mat.iter() {
+        let mut next: Vec[bool] = Vec.filled(most + 1, false);
+        for s in 0..most + 1 {
+            if reach[s] {
+                for v in row.iter() {
+                    if s + v <= most {
+                        next[s + v] = true;
+                    }
+                }
+            }
+        }
+        reach = next;
+    }
+    let mut best = i64.MAX;
+    for s in 0..most + 1 {
+        if reach[s] {
+            best = best.min((s - target).abs());
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `m` rows of `n` values from 1 to `top`
+fn random_matrix(seed: mut ref i64, m: i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = minimize_the_difference([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 13);
+    let two = minimize_the_difference([[1], [2], [3]], 100);
+    let three = minimize_the_difference([[1, 2, 9, 8, 7]], 6);
+    println(f"{one} {two} {three}");
+    // the edges: one value on the target; one value far above it; every
+    // value 1 against the largest target; two rows of two whose sums step
+    // over the target; and one row whose values all miss it
+    let edges = [
+        minimize_the_difference([[5]], 5),
+        minimize_the_difference([[70]], 1),
+        minimize_the_difference([[1, 1], [1, 1]], 800),
+        minimize_the_difference([[3, 7], [3, 7]], 9),
+        minimize_the_difference([[2, 4, 6, 8]], 5),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 70 rows of 70: every value 70 against the
+    // smallest target; every value 1 against the largest; and random values
+    // from 1 to 70 against 800, and from 10 to 70 against 650
+    let mut seed = 1981;
+    let high: Vec[Vec[i64]] = (0..70).map(|_| Vec.filled(70, 70)).collect();
+    let low: Vec[Vec[i64]] = (0..70).map(|_| Vec.filled(70, 1)).collect();
+    let random = random_matrix(mut seed, 70, 70, 70);
+    let raised: Vec[Vec[i64]] = random_matrix(mut seed, 70, 70, 61).iter().map(|r| r.iter().map(|v| v + 9).collect()).collect();
+    let a = minimize_the_difference(high, 1);
+    let b = minimize_the_difference(low, 800);
+    let c = minimize_the_difference(random, 800);
+    let d = minimize_the_difference(raised, 650);
+    println(f"the most: {a} {b} {c} {d}");
+    // 3000 random cases: 1 to 5 rows of 1 to 5 values from 1 to 10, a
+    // target from 1 to 60
+    let mut check = 0;
+    let mut exact = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % 5;
+        let mat = random_matrix(mut seed, m, n, 10);
+        let target = 1 + next_random(mut seed) % 60;
+        let got = minimize_the_difference(mat, target);
+        if got == 0 {
+            exact += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {exact} on the target, checksum {check}");
+}
