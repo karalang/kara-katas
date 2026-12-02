@@ -1,0 +1,344 @@
+// LeetCode #2685: Count the Number of Complete Components -- the
+// differential. The six arms against the statement read literally: every
+// set of vertices is tried, and one is a complete connected component when
+// it is not empty, every pair in it shares an edge, and no edge leaves it.
+// 400 random graphs of 1 to 6 vertices, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the vertices numbered backwards: the same answer
+// P3  the edges listed backwards, each with its ends swapped: the same
+//     answer
+// P4  a vertex with no edge added: the answer plus 1
+// P5  two copies of the graph side by side: twice the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut linked = Vec.filled(n, Vec.filled(n, false));
+    for e in edges.iter() {
+        linked[e[0]][e[1]] = true;
+        linked[e[1]][e[0]] = true;
+    }
+    let mut count = 0;
+    for set in 1..(1 << n) {
+        let inside = |v: i64| (set >> v) & 1 == 1;
+        let mut whole = true;
+        for a in 0..n {
+            for b in 0..n {
+                if a != b and inside(a) and inside(b) and not linked[a][b] {
+                    whole = false;
+                }
+                if inside(a) and not inside(b) and linked[a][b] {
+                    whole = false;
+                }
+            }
+        }
+        if whole {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- star (components.kara) ----------------------------------------------
+
+fn star_find(parent: mut ref Vec[i64], v: i64) -> i64 {
+    let mut v = v;
+    while parent[v] != v {
+        parent[v] = parent[parent[v]];
+        v = parent[v];
+    }
+    v
+}
+
+fn star_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut parent: Vec[i64] = (0..n).collect();
+    for e in edges.iter() {
+        let a = star_find(mut parent, e[0]);
+        let b = star_find(mut parent, e[1]);
+        if a != b {
+            parent[a] = b;
+        }
+    }
+    let mut vertices = Vec.filled(n, 0);
+    let mut links = Vec.filled(n, 0);
+    for v in 0..n {
+        let r = star_find(mut parent, v);
+        vertices[r] += 1;
+    }
+    for e in edges.iter() {
+        let r = star_find(mut parent, e[0]);
+        links[r] += 1;
+    }
+    let mut complete = 0;
+    for v in 0..n {
+        if vertices[v] > 0 and links[v] == vertices[v] * (vertices[v] - 1) / 2 {
+            complete += 1;
+        }
+    }
+    complete
+}
+
+// ---- bfs (components_bfs.kara) -------------------------------------------
+
+fn bfs_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut seen = Vec.filled(n, false);
+    let mut complete = 0;
+    for s in 0..n {
+        if seen[s] {
+            continue;
+        }
+        seen[s] = true;
+        let mut queue = VecDeque.new();
+        queue.push_back(s);
+        let mut members: Vec[i64] = Vec.new();
+        while let Some(v) = queue.pop_front() {
+            members.push(v);
+            for u in adj[v].iter() {
+                if not seen[u] {
+                    seen[u] = true;
+                    queue.push_back(u);
+                }
+            }
+        }
+        let size = members.len();
+        if members.iter().all(|v| adj[v].len() == size - 1) {
+            complete += 1;
+        }
+    }
+    complete
+}
+
+// ---- naive (components_naive.kara) ---------------------------------------
+
+fn naive_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut label: Vec[i64] = (0..n).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for e in edges.iter() {
+            let low = label[e[0]].min(label[e[1]]);
+            if label[e[0]] != low or label[e[1]] != low {
+                label[e[0]] = low;
+                label[e[1]] = low;
+                changed = true;
+            }
+        }
+    }
+    let mut linked = Vec.filled(n, Vec.filled(n, false));
+    for e in edges.iter() {
+        linked[e[0]][e[1]] = true;
+        linked[e[1]][e[0]] = true;
+    }
+    let mut complete = 0;
+    for l in 0..n {
+        if label[l] != l {
+            continue;
+        }
+        let mut whole = true;
+        for a in 0..n {
+            for b in 0..n {
+                if a != b and label[a] == l and label[b] == l and not linked[a][b] {
+                    whole = false;
+                }
+            }
+        }
+        if whole {
+            complete += 1;
+        }
+    }
+    complete
+}
+
+// ---- rec (components_rec.kara) -------------------------------------------
+
+fn rec_visit(adj: Slice[Vec[i64]], seen: mut ref Vec[bool], v: i64) -> (i64, i64) {
+    seen[v] = true;
+    let mut size = 1;
+    let mut degrees = adj[v].len();
+    for u in adj[v].iter() {
+        if not seen[u] {
+            let (s, d) = rec_visit(adj, mut seen, u);
+            size += s;
+            degrees += d;
+        }
+    }
+    (size, degrees)
+}
+
+fn rec_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut seen = Vec.filled(n, false);
+    let mut complete = 0;
+    for v in 0..n {
+        if not seen[v] {
+            let (size, degrees) = rec_visit(adj, mut seen, v);
+            if degrees == size * (size - 1) {
+                complete += 1;
+            }
+        }
+    }
+    complete
+}
+
+// ---- iter (components_iter.kara) -----------------------------------------
+
+fn iter_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let mut closed: Vec[Vec[i64]] = (0..n).map(|v| [v].to_vec()).collect();
+    for e in edges.iter() {
+        closed[e[0]].push(e[1]);
+        closed[e[1]].push(e[0]);
+    }
+    for c in closed.iter_mut() {
+        c.sort();
+    }
+    (0..n)
+        .filter(|v| closed[v][0] == v and closed[v].iter().all(|u| closed[u] == closed[v]))
+        .count()
+}
+
+// ---- solution (components_solution.kara) ---------------------------------
+
+impl SolutionSolution {
+    pub fn count_complete_components(n: i32, edges: Vec[Vec[i32]]) -> i32 {
+        let n = n as i64;
+        let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as i64, e[1] as i64);
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+        let mut seen = Vec.filled(n, false);
+        let mut ans = 0;
+        for s in 0..n {
+            if seen[s] {
+                continue;
+            }
+            seen[s] = true;
+            let mut stack = [s];
+            let mut (nodes, ends) = (0, 0);
+            while let Some(v) = stack.pop() {
+                nodes += 1;
+                ends += adj[v].len();
+                for u in ref adj[v] {
+                    if not seen[u] {
+                        seen[u] = true;
+                        stack.push(u);
+                    }
+                }
+            }
+            if ends == nodes * (nodes - 1) {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_count_complete_components(n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.count_complete_components(n as i32, e)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, edges: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_count_complete_components(n, edges),
+        1 => bfs_count_complete_components(n, edges),
+        2 => naive_count_complete_components(n, edges),
+        3 => rec_count_complete_components(n, edges),
+        4 => iter_count_complete_components(n, edges),
+        _ => solution_count_complete_components(n, edges),
+    }
+}
+
+fn main() {
+    let names = ["star", "bfs", "naive", "rec", "iter", "solution"];
+    let mut seed = 2685;
+    let mut problems: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let groups = next_random(mut seed) % (n / 2 + 1) + 1;
+        let group: Vec[i64] = (0..n).map(|_| next_random(mut seed) % groups).collect();
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for a in 0..n {
+            for b in a + 1..n {
+                let linked = if group[a] == group[b] {
+                    next_random(mut seed) % 10 < 8
+                } else {
+                    next_random(mut seed) % (4 * n) == 0
+                };
+                if linked {
+                    edges.push([a, b].to_vec());
+                }
+            }
+        }
+        problems.push((n, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, edges) in problems.iter() {
+        let truth = literal(n, edges);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let backwards: Vec[Vec[i64]] = edges.iter().map(|e| [n - 1 - e[0], n - 1 - e[1]].to_vec()).collect();
+        let swapped: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let twice: Vec[Vec[i64]] = edges.iter().map(|e| e.clone()).chain(edges.iter().map(|e| [e[0] + n, e[1] + n].to_vec())).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, edges)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, backwards) == a,
+                answer(arm, n, swapped) == a,
+                answer(arm, n + 1, edges) == a + 1,
+                answer(arm, 2 * n, twice) == 2 * a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n} edges {edges}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} graphs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
