@@ -1,0 +1,197 @@
+// LeetCode #3147: Taking Maximum Energy From the Mystic Dungeon -- the
+// differential. The five arms against the statement read literally:
+// from every start the jumps of k are taken one by one until they leave
+// the line, the energies on the way summed, and the largest sum kept.
+// 2000 random dungeons of 2 to 12 energies of -10 to 10 with jumps of 1
+// to n - 1, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  k energies of -1000 put in front: the same answer
+// P3  every energy doubled: twice the answer
+// P4  at least each of the last k energies, starts that jump out at once
+// P5  k zeros put after: the larger of the answer and 0
+// P6  each arm agrees with at least three of the other four
+
+fn literal(energy: ref Vec[i64], k: i64) -> i64 {
+    let n = energy.len();
+    let mut best = i64.MIN;
+    for start in 0..n {
+        let mut at = start;
+        let mut sum = 0;
+        while at < n {
+            sum += energy[at];
+            at += k;
+        }
+        best = best.max(sum);
+    }
+    best
+}
+
+fn answer(arm: i64, energy: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_maximum_energy(energy, k),
+        1 => chains_maximum_energy(energy, k),
+        2 => forward_maximum_energy(energy, k),
+        3 => rows_maximum_energy(energy, k),
+        _ => solution_maximum_energy(energy, k),
+    }
+}
+
+
+// ---- star (a_dungeon.kara) ------------------------------------------
+
+fn star_maximum_energy(energy: ref Vec[i64], k: i64) -> i64 {
+    let n = energy.len();
+    let mut gained: Vec[i64] = Vec.filled(n, 0);
+    let mut best = i64.MIN;
+    for i in (0..n).rev() {
+        gained[i] = energy[i] + if i + k < n { gained[i + k] } else { 0 };
+        best = best.max(gained[i]);
+    }
+    best
+}
+
+
+// ---- chains (a_dungeon_chains.kara) ---------------------------------
+
+fn chains_maximum_energy(energy: ref Vec[i64], k: i64) -> i64 {
+    let mut best = i64.MIN;
+    for first in 0..k {
+        let chain: Vec[i64] = (first..energy.len()).step_by(k).map(|i| energy[i]).collect();
+        let mut suffix = 0;
+        for value in chain.iter().rev() {
+            suffix += value;
+            best = best.max(suffix);
+        }
+    }
+    best
+}
+
+
+// ---- forward (a_dungeon_forward.kara) -------------------------------
+
+fn forward_maximum_energy(energy: ref Vec[i64], k: i64) -> i64 {
+    let n = energy.len();
+    let mut whole: Vec[i64] = Vec.filled(k, 0);
+    for i in 0..n {
+        whole[i % k] += energy[i];
+    }
+    let mut before: Vec[i64] = Vec.filled(k, 0);
+    let mut best = i64.MIN;
+    for i in 0..n {
+        best = best.max(whole[i % k] - before[i % k]);
+        before[i % k] += energy[i];
+    }
+    best
+}
+
+
+// ---- rows (a_dungeon_rows.kara) -------------------------------------
+
+fn rows_maximum_energy(energy: ref Vec[i64], k: i64) -> i64 {
+    let n = energy.len();
+    let mut sums: Vec[i64] = Vec.filled(k, 0);
+    let mut best = i64.MIN;
+    let mut end = n;
+    while end > 0 {
+        let start = if end >= k { end - k } else { 0 };
+        // the row energy[start..end], its last cell in column k - 1
+        for i in start..end {
+            let column = k - (end - i);
+            sums[column] += energy[i];
+            best = best.max(sums[column]);
+        }
+        end = start;
+    }
+    best
+}
+
+
+// ---- solution (a_dungeon_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_energy(energy: own Vec[i32], k: i32) -> i32 {
+        let mut energy = energy;
+        let k = k as i64;
+        let n = energy.len();
+        for i in (0..n - k).rev() {
+            energy[i] += energy[i + k];
+        }
+        *energy.iter().max().unwrap()
+    }
+}
+
+fn solution_maximum_energy(energy: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = energy.iter().map(|x| x as i32).collect();
+    Solution.maximum_energy(v, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "chains", "forward", "rows", "solution"];
+    let mut seed = 3147;
+    let cases: Vec[(Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 11;
+        let energy: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 21 - 10).collect();
+        let k = 1 + next_random(mut seed) % (n - 1);
+        (energy, k)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (energy, k)) in cases.iter().enumerate() {
+        let want = literal(energy, k);
+        total += want;
+        check = (check * 31 + want + 1000) % 1000000007;
+        let n = energy.len();
+        let mut fronted: Vec[i64] = Vec.filled(k, -1000);
+        fronted.extend(energy.iter());
+        let doubled: Vec[i64] = energy.iter().map(|e| 2 * e).collect();
+        let last = energy.iter().skip(n - k).max().unwrap();
+        let mut padded = energy.clone();
+        padded.extend(Vec.filled(k, 0).iter());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, energy, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, fronted, k) == g,
+                answer(arm, doubled, k) == 2 * g,
+                g >= last,
+                answer(arm, padded, k) == g.max(0),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({energy}, {k}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} dungeons, energy sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
