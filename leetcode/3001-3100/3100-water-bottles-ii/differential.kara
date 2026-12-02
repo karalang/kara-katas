@@ -1,0 +1,205 @@
+// LeetCode #3100: Water Bottles II -- the differential. The five arms
+// against the statement read literally: from the state (full, empty,
+// rate), either operation may be taken whenever it is allowed, drinking
+// one full bottle or trading rate empties for a full one and raising
+// the rate, and the most bottles any order of them drinks is searched
+// for, memoized in a Map. 2000 random pairs of 1 to 40 bottles and a
+// rate of 1 to 15, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  at least the bottles given, and exactly them when the rate is above
+// P3  one more bottle never drinks fewer
+// P4  a rate one higher never drinks more
+// P5  t = answer - n trades fit: t r + t(t - 1)/2 <= n + t - 1, and t + 1 do not
+// P6  each arm agrees with at least three of the other four
+
+fn most(full: i64, empty: i64, rate: i64, memo: mut ref Map[(i64, i64, i64), i64]) -> i64 {
+    if let Some(known) = memo.get((full, empty, rate)) {
+        return known;
+    }
+    let mut best = 0;
+    if full > 0 {
+        best = best.max(1 + most(full - 1, empty + 1, rate, mut memo));
+    }
+    if empty >= rate {
+        best = best.max(most(full + 1, empty - rate, rate + 1, mut memo));
+    }
+    memo.insert((full, empty, rate), best);
+    best
+}
+
+fn literal(num_bottles: i64, num_exchange: i64) -> i64 {
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    most(num_bottles, 0, num_exchange, mut memo)
+}
+
+fn fits(n: i64, r: i64, t: i64) -> bool {
+    t * r + t * (t - 1) / 2 <= n + t - 1
+}
+
+fn answer(arm: i64, num_bottles: i64, num_exchange: i64) -> i64 {
+    match arm {
+        0 => star_max_bottles_drunk(num_bottles, num_exchange),
+        1 => steps_max_bottles_drunk(num_bottles, num_exchange),
+        2 => search_max_bottles_drunk(num_bottles, num_exchange),
+        3 => recursive_max_bottles_drunk(num_bottles, num_exchange),
+        _ => solution_max_bottles_drunk(num_bottles, num_exchange),
+    }
+}
+
+
+// ---- star (a_bottles.kara) ------------------------------------------
+
+fn star_max_bottles_drunk(num_bottles: i64, num_exchange: i64) -> i64 {
+    let mut drunk = num_bottles;
+    let mut empty = num_bottles;
+    let mut rate = num_exchange;
+    while empty >= rate {
+        empty -= rate;
+        rate += 1;
+        drunk += 1;
+        empty += 1;
+    }
+    drunk
+}
+
+
+// ---- steps (a_bottles_steps.kara) -----------------------------------
+
+fn steps_max_bottles_drunk(num_bottles: i64, num_exchange: i64) -> i64 {
+    let mut (full, empty, rate, drunk) = (num_bottles, 0, num_exchange, 0);
+    loop {
+        if full > 0 {
+            full -= 1;
+            empty += 1;
+            drunk += 1;
+        } else if empty >= rate {
+            empty -= rate;
+            full += 1;
+            rate += 1;
+        } else {
+            break;
+        }
+    }
+    drunk
+}
+
+
+// ---- search (a_bottles_search.kara) ---------------------------------
+
+fn search_trades_possible(n: i64, r: i64, t: i64) -> bool {
+    t * r + t * (t - 1) / 2 <= n + t - 1
+}
+
+fn search_max_bottles_drunk(num_bottles: i64, num_exchange: i64) -> i64 {
+    let mut low = 0;
+    let mut high = num_bottles;
+    while low < high {
+        let middle = (low + high + 1) / 2;
+        if search_trades_possible(num_bottles, num_exchange, middle) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    num_bottles + low
+}
+
+
+// ---- recursive (a_bottles_recursive.kara) ---------------------------
+
+fn recursive_more(empty: i64, rate: i64) -> i64 {
+    if empty < rate {
+        return 0;
+    }
+    1 + recursive_more(empty - rate + 1, rate + 1)
+}
+
+fn recursive_max_bottles_drunk(num_bottles: i64, num_exchange: i64) -> i64 {
+    num_bottles + recursive_more(num_bottles, num_exchange)
+}
+
+
+// ---- solution (a_bottles_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_bottles_drunk(num_bottles: i32, num_exchange: i32) -> i32 {
+        let mut num_exchange = num_exchange;
+        let mut ans = num_bottles;
+        let mut empty = num_bottles;
+        while empty >= num_exchange {
+            empty -= num_exchange - 1;
+            num_exchange += 1;
+            ans += 1;
+        }
+        ans
+    }
+}
+
+fn solution_max_bottles_drunk(num_bottles: i64, num_exchange: i64) -> i64 {
+    Solution.max_bottles_drunk(num_bottles as i32, num_exchange as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "steps", "search", "recursive", "solution"];
+    let mut seed = 3100;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let r = 1 + next_random(mut seed) % 15;
+        cases.push((n, r));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (n, r)) in cases.iter().enumerate() {
+        let want = literal(n, r);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, r)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let t = g - n;
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= n and (r <= n or g == n),
+                answer(arm, n + 1, r) >= g,
+                answer(arm, n, r + 1) <= g,
+                t >= 0 and fits(n, r, t) and not fits(n, r, t + 1),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} rate {r}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, drunk {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
