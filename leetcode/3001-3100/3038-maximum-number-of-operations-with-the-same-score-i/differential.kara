@@ -1,0 +1,192 @@
+// LeetCode #3038: Maximum Number of Operations With the Same Score I --
+// the differential. The five arms against the statement read literally:
+// the first two elements deleted again and again from a copy, each
+// deletion's score recorded, stopping before the first whose score is
+// not the first one's or when fewer than two are left. 2000 random
+// arrays of 2 to 12 values up to 2, 4 or 20, each pair after the first
+// summing to the first pair's score 3 times in 4, all drawn before any
+// arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every value plus 7: the same answer
+// P3  every value doubled: the same answer
+// P4  each whole pair's two values swapped: the same answer
+// P5  1 <= the answer <= n / 2, and the first answer pairs all sum to
+//     the first pair's sum
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut left = nums.clone();
+    let mut scores: Vec[i64] = Vec.new();
+    while left.len() >= 2 {
+        let a = left.remove(0);
+        let b = left.remove(0);
+        if scores.len() > 0 and a + b != scores[0] {
+            break;
+        }
+        scores.push(a + b);
+    }
+    scores.len()
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_operations(nums: ref Vec[i64]) -> i64 {
+    let score = nums[0] + nums[1];
+    let mut count = 0;
+    let mut i = 0;
+    while i + 1 < nums.len() and nums[i] + nums[i + 1] == score {
+        count += 1;
+        i += 2;
+    }
+    count
+}
+
+
+// ---- chunks (a_score_chunks.kara) -----------------------------------
+
+fn chunks_max_operations(nums: ref Vec[i64]) -> i64 {
+    let score = nums[0] + nums[1];
+    nums.chunks(2).into_iter().take_while(|pair| pair.len() == 2 and pair[0] + pair[1] == score).count()
+}
+
+
+// ---- zip (a_score_zip.kara) -----------------------------------------
+
+fn zip_max_operations(nums: ref Vec[i64]) -> i64 {
+    let firsts = nums.iter().step_by(2);
+    let seconds = nums.iter().skip(1).step_by(2);
+    let mut sums = firsts.zip(seconds).map(|(a, b)| a + b);
+    let score = sums.next().unwrap();
+    1 + sums.take_while(|s| s == score).count()
+}
+
+
+// ---- recursive (a_score_recursive.kara) -----------------------------
+
+fn recursive_max_operations(nums: ref Vec[i64]) -> i64 {
+    recursive_operations_from(nums, 0, nums[0] + nums[1])
+}
+
+fn recursive_operations_from(nums: ref Vec[i64], at: i64, score: i64) -> i64 {
+    if at + 1 >= nums.len() or nums[at] + nums[at + 1] != score {
+        0
+    } else {
+        1 + recursive_operations_from(nums, at + 2, score)
+    }
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_operations(nums: Vec[i32]) -> i32 {
+        let s = nums[0] + nums[1];
+        nums.chunks(2).into_iter().take_while(|c| c.len() == 2 and c[0] + c[1] == s).count() as i32
+    }
+}
+
+fn solution_max_operations(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_operations(v)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_operations(nums),
+        1 => chunks_max_operations(nums),
+        2 => zip_max_operations(nums),
+        3 => recursive_max_operations(nums),
+        _ => solution_max_operations(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "chunks", "zip", "recursive", "solution"];
+    let mut seed = 3038;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let top = [2, 4, 20][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 11;
+        let mut nums: Vec[i64] = Vec.new();
+        while nums.len() < n {
+            if nums.len() >= 2 and nums.len() + 1 < n and next_random(mut seed) % 4 < 3 {
+                let score = nums[0] + nums[1];
+                let a = 1 + next_random(mut seed) % (score - 1);
+                nums.push(a);
+                nums.push(score - a);
+            } else {
+                nums.push(1 + next_random(mut seed) % top);
+            }
+        }
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let raised: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        let mut swapped = nums.clone();
+        for p in 0..n / 2 {
+            swapped.swap(2 * p, 2 * p + 1);
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut prefix = g >= 1 and g <= n / 2;
+            if prefix {
+                for p in 0..g {
+                    if nums[2 * p] + nums[2 * p + 1] != nums[0] + nums[1] {
+                        prefix = false;
+                    }
+                }
+            }
+            let verdicts = [
+                g == want,
+                answer(arm, raised) == g,
+                answer(arm, doubled) == g,
+                answer(arm, swapped) == g,
+                prefix,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {total} operations: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
