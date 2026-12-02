@@ -1,0 +1,83 @@
+// LeetCode #3068 -- tree DP over the edges themselves: rooted at 0 and
+// read leaves first, each node's best subtree sum for an even and an
+// odd number of its child edges used, then for its parent edge used or
+// not; the root's parent edge is never used. O(n)
+
+fn maximum_value_sum(nums: ref Vec[i64], k: i64, edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0];
+    parent[0] = 0;
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for u in adj[v].iter() {
+            if parent[*u] == -1 {
+                parent[*u] = v;
+                order.push(*u);
+            }
+        }
+        i += 1;
+    }
+    // best[v] = (parent edge unused, parent edge used)
+    let mut best: Vec[(i64, i64)] = Vec.filled(n, (0, 0));
+    for v in order.iter().rev() {
+        let v = *v;
+        let mut even = 0;
+        let mut odd = i64.MIN;
+        for u in adj[v].iter() {
+            if *u == parent[v] {
+                continue;
+            }
+            let (plain, used) = best[*u];
+            let next_even = (even + plain).max(odd + used);
+            let next_odd = (odd + plain).max(even + used);
+            even = next_even;
+            odd = next_odd;
+        }
+        let x = nums[v] ^ k;
+        best[v] = ((even + nums[v]).max(odd + x), (even + x).max(odd + nums[v]));
+    }
+    best[0].0
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 20000 nodes, LeetCode's most, in a path
+    // and in a random tree, values up to 10^9 and k = 10^9; then 5000
+    // random trees of 1 to 60 nodes, each joined to an earlier one,
+    // values and k from 0 up to 7, 1000 or 10^9
+    let ex1 = maximum_value_sum([1, 2, 1], 3, [[0, 1], [0, 2]]);
+    let ex2 = maximum_value_sum([2, 3], 7, [[0, 1]]);
+    let ex3 = maximum_value_sum([7, 7, 7, 7, 7, 7], 3, [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5]]);
+    println(f"{ex1} {ex2} {ex3}");
+    let mut seed = 3068;
+    let big: Vec[i64] = (0..20000).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001).collect();
+    let path: Vec[Vec[i64]] = (1..20000).map(|v| [v - 1, v]).collect();
+    let tree: Vec[Vec[i64]] = (1..20000).map(|v| [next_random(mut seed) % v, v]).collect();
+    println(f"{maximum_value_sum(big, 1000000000, path)} {maximum_value_sum(big, 1000000000, tree)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let top = [8, 1001, 1000000001][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 60;
+        let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let k = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (top - 1);
+        let edges: Vec[Vec[i64]] = (1..n).map(|v| [next_random(mut seed) % v, v]).collect();
+        let best = maximum_value_sum(nums, k, edges);
+        total += best;
+        check = (check * 31 + best % 1000000007) % 1000000007;
+    }
+    println(f"5000 random trees: sum {total}, checksum {check}");
+}
