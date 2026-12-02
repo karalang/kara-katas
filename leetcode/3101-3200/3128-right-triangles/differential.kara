@@ -1,0 +1,253 @@
+// LeetCode #3128: Right Triangles -- the differential. The five arms
+// against the statement read literally: every three cells holding 1 are
+// taken together, and they count when one of them shares its row with a
+// second and its column with the third. 2000 random grids of 1 to 5
+// rows and columns, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the grid transposed: the same count
+// P3  the rows in reverse order: the same count
+// P4  a column of zeros added: the same count
+// P5  no fewer than none, nor more than the ways to choose three ones
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut cells: Vec[(i64, i64)] = Vec.new();
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            if grid[i][j] == 1 {
+                cells.push((i, j));
+            }
+        }
+    }
+    let k = cells.len();
+    let mut count = 0;
+    for a in 0..k {
+        for b in a + 1..k {
+            for c in b + 1..k {
+                let three = [cells[a], cells[b], cells[c]];
+                let mut right = false;
+                for p in 0..3 {
+                    let (q, r) = ((p + 1) % 3, (p + 2) % 3);
+                    let (pi, pj) = three[p];
+                    let (qi, qj) = three[q];
+                    let (ri, rj) = three[r];
+                    if (pi == qi and pj == rj) or (pi == ri and pj == qj) {
+                        right = true;
+                    }
+                }
+                if right {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_number_of_right_triangles(grid),
+        1 => chain_number_of_right_triangles(grid),
+        2 => scan_number_of_right_triangles(grid),
+        3 => pairs_number_of_right_triangles(grid),
+        _ => solution_number_of_right_triangles(grid),
+    }
+}
+
+
+// ---- star (a_right.kara) --------------------------------------------
+
+fn star_number_of_right_triangles(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut in_row: Vec[i64] = Vec.filled(rows, 0);
+    let mut in_col: Vec[i64] = Vec.filled(cols, 0);
+    for i in 0..rows {
+        for j in 0..cols {
+            in_row[i] += grid[i][j];
+            in_col[j] += grid[i][j];
+        }
+    }
+    let mut total = 0;
+    for i in 0..rows {
+        for j in 0..cols {
+            if grid[i][j] == 1 {
+                total += (in_row[i] - 1) * (in_col[j] - 1);
+            }
+        }
+    }
+    total
+}
+
+
+// ---- chain (a_right_chain.kara) -------------------------------------
+
+fn chain_number_of_right_triangles(grid: ref Vec[Vec[i64]]) -> i64 {
+    let cols = grid[0].len();
+    let in_row: Vec[i64] = grid.iter().map(|row| row.iter().sum()).collect();
+    let in_col: Vec[i64] = grid.iter().fold(Vec.filled(cols, 0), |counts, row| counts.iter().zip(row.iter()).map(|(c, x)| c + x).collect());
+    grid.iter().enumerate().map(|(i, row)| {
+        row.iter().enumerate().filter(|(_, x)| *x == 1).map(|(j, _)| (in_row[i] - 1) * (in_col[j] - 1)).sum()
+    }).sum()
+}
+
+
+// ---- scan (a_right_scan.kara) ---------------------------------------
+
+fn scan_number_of_right_triangles(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut total = 0;
+    for i in 0..rows {
+        for j in 0..cols {
+            if grid[i][j] == 0 {
+                continue;
+            }
+            let mut across = 0;
+            for c in 0..cols {
+                if c != j and grid[i][c] == 1 {
+                    across += 1;
+                }
+            }
+            let mut down = 0;
+            for r in 0..rows {
+                if r != i and grid[r][j] == 1 {
+                    down += 1;
+                }
+            }
+            total += across * down;
+        }
+    }
+    total
+}
+
+
+// ---- pairs (a_right_pairs.kara) -------------------------------------
+
+fn pairs_number_of_right_triangles(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut in_col: Vec[i64] = Vec.filled(cols, 0);
+    for row in grid.iter() {
+        for j in 0..cols {
+            in_col[j] += row[j];
+        }
+    }
+    let mut total = 0;
+    for i in 0..rows {
+        let ones: Vec[i64] = (0..cols).filter(|j| grid[i][j] == 1).collect();
+        for a in 0..ones.len() {
+            for b in a + 1..ones.len() {
+                total += (in_col[ones[a]] - 1) + (in_col[ones[b]] - 1);
+            }
+        }
+    }
+    total
+}
+
+
+// ---- solution (a_right_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_right_triangles(grid: Vec[Vec[i32]]) -> i64 {
+        let n = grid.len();
+        let m = grid[0].len();
+        let mut rows = Vec.filled(n, 0);
+        let mut cols = Vec.filled(m, 0);
+        for (i, row) in grid.iter().enumerate() {
+            for (j, x) in row.iter().enumerate() {
+                rows[i] += x;
+                cols[j] += x;
+            }
+        }
+        let mut ans = 0;
+        for (i, row) in grid.iter().enumerate() {
+            for (j, x) in row.iter().enumerate() {
+                if x == 1 {
+                    ans += (rows[i] - 1) * (cols[j] - 1);
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_right_triangles(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.number_of_right_triangles(g)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "chain", "scan", "pairs", "solution"];
+    let mut seed = 3128;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 5;
+        let ones = next_random(mut seed) % 11;
+        (0..rows).map(|_| (0..cols).map(|_| if next_random(mut seed) % 10 < ones { 1 } else { 0 }).collect()).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let transposed: Vec[Vec[i64]] = (0..cols).map(|j| (0..rows).map(|i| grid[i][j]).collect()).collect();
+        let flipped: Vec[Vec[i64]] = grid.iter().rev().cloned().collect();
+        let widened: Vec[Vec[i64]] = grid.iter().map(|row| {
+            let mut r = row.clone();
+            r.push(0);
+            r
+        }).collect();
+        let ones = grid.iter().map(|row| row.iter().sum()).sum();
+        let choose = ones * (ones - 1) * (ones - 2) / 6;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, flipped) == g,
+                answer(arm, widened) == g,
+                g >= 0 and g <= choose.max(0),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {grid}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, triangle sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
