@@ -1,0 +1,107 @@
+// LeetCode #1986: Minimum Number of Work Sessions to Finish the Tasks --
+// bin packing tried for each count of sessions from the least the total
+// allows up, the tasks placed longest first by a search that skips
+// sessions of a load already tried
+
+// whether the tasks from `i` on fit into the sessions, `loads` the time
+// each has used, each task placed in turn into a session with room; a
+// session whose load matches an earlier one's is skipped, as is every
+// empty one after the first, since either would only repeat a search
+// already made
+fn fits(tasks: Vec[i64], i: i64, loads: mut ref Vec[i64], session_time: i64) -> bool {
+    if i == tasks.len() {
+        return true;
+    }
+    for b in 0..loads.len() {
+        if loads[b] + tasks[i] > session_time {
+            continue;
+        }
+        let mut repeat = false;
+        for c in 0..b {
+            if loads[c] == loads[b] {
+                repeat = true;
+            }
+        }
+        if repeat {
+            continue;
+        }
+        loads[b] += tasks[i];
+        if fits(tasks, i + 1, mut loads, session_time) {
+            return true;
+        }
+        loads[b] -= tasks[i];
+    }
+    false
+}
+
+fn min_sessions_bins(tasks: Vec[i64], session_time: i64) -> i64 {
+    // bin packing tried for each count of sessions from the least the
+    // total time allows up, the tasks placed longest first by a search
+    let mut sorted = tasks.clone();
+    sorted.sort();
+    sorted.reverse();
+    let total: i64 = sorted.iter().sum();
+    let mut count = (total + session_time - 1) / session_time;
+    loop {
+        let mut loads: Vec[i64] = Vec.filled(count, 0);
+        if fits(sorted, 0, mut loads, session_time) {
+            return count;
+        }
+        count += 1;
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random tasks from 1 to 10, and a session from the longest task to 15
+fn random_case(seed: mut ref i64, n: i64) -> (Vec[i64], i64) {
+    let tasks: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 10).collect();
+    let longest = tasks.iter().max().unwrap();
+    let time = longest + next_random(mut seed) % (16 - longest);
+    (tasks, time)
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_sessions_bins([1, 2, 3], 3)} {min_sessions_bins([3, 1, 3, 1, 1], 8)} {min_sessions_bins([1, 2, 3, 4, 5], 15)}");
+    // the edges: one task that fills a session; 14 tasks that each fill
+    // one; tasks that pair off exactly; and a case where placing the
+    // longest first, each into the first session it fits, takes 3 where 2
+    // will do
+    let edges = [
+        min_sessions_bins([10], 10),
+        min_sessions_bins(Vec.filled(14, 10), 10),
+        min_sessions_bins([7, 3, 7, 3, 6, 4], 10),
+        min_sessions_bins([4, 4, 3, 3, 2, 2], 9),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 14 tasks: every one 1 against 15; every one
+    // 8 against 15; and three random draws
+    let mut seed = 1986;
+    let mut most = [min_sessions_bins(Vec.filled(14, 1), 15), min_sessions_bins(Vec.filled(14, 8), 15)];
+    for _ in 0..3 {
+        let (tasks, time) = random_case(mut seed, 14);
+        most.push(min_sessions_bins(tasks, time));
+    }
+    let shown_most: Vec[String] = most.iter().map(|e| f"{e}").collect();
+    println(f"the most: {shown_most.join(" ")}");
+    // 3000 random cases of 1 to 8 tasks
+    let mut one = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let (tasks, time) = random_case(mut seed, n);
+        let got = min_sessions_bins(tasks, time);
+        if got == 1 {
+            one += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {one} in one session, checksum {check}");
+}

@@ -1,0 +1,88 @@
+// LeetCode #1986: Minimum Number of Work Sessions to Finish the Tasks --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn min_sessions(tasks: Vec[i32], session_time: i32) -> i32 {
+        let n = tasks.len();
+        let full = 1 << n;
+        let mut sum = Vec.filled(full, 0);
+        for mask in 1..full {
+            let low = mask.trailing_zeros() as usize;
+            sum[mask] = sum[mask & (mask - 1)] + tasks[low];
+        }
+        let mut dp = Vec.filled(full, i32.MAX);
+        dp[0] = 0;
+        for mask in 1..full {
+            let mut sub = mask;
+            while sub > 0 {
+                if sum[sub] <= session_time and dp[mask ^ sub] != i32.MAX {
+                    dp[mask] = dp[mask].min(dp[mask ^ sub] + 1);
+                }
+                sub = (sub - 1) & mask;
+            }
+        }
+        dp[full - 1]
+    }
+}
+
+fn min_sessions_solution(tasks: Vec[i64], session_time: i64) -> i64 {
+    let t: Vec[i32] = tasks.iter().map(|x| x as i32).collect();
+    Solution.min_sessions(t, session_time as i32)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random tasks from 1 to 10, and a session from the longest task to 15
+fn random_case(seed: mut ref i64, n: i64) -> (Vec[i64], i64) {
+    let tasks: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 10).collect();
+    let longest = tasks.iter().max().unwrap();
+    let time = longest + next_random(mut seed) % (16 - longest);
+    (tasks, time)
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_sessions_solution([1, 2, 3], 3)} {min_sessions_solution([3, 1, 3, 1, 1], 8)} {min_sessions_solution([1, 2, 3, 4, 5], 15)}");
+    // the edges: one task that fills a session; 14 tasks that each fill
+    // one; tasks that pair off exactly; and a case where placing the
+    // longest first, each into the first session it fits, takes 3 where 2
+    // will do
+    let edges = [
+        min_sessions_solution([10], 10),
+        min_sessions_solution(Vec.filled(14, 10), 10),
+        min_sessions_solution([7, 3, 7, 3, 6, 4], 10),
+        min_sessions_solution([4, 4, 3, 3, 2, 2], 9),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 14 tasks: every one 1 against 15; every one
+    // 8 against 15; and three random draws
+    let mut seed = 1986;
+    let mut most = [min_sessions_solution(Vec.filled(14, 1), 15), min_sessions_solution(Vec.filled(14, 8), 15)];
+    for _ in 0..3 {
+        let (tasks, time) = random_case(mut seed, 14);
+        most.push(min_sessions_solution(tasks, time));
+    }
+    let shown_most: Vec[String] = most.iter().map(|e| f"{e}").collect();
+    println(f"the most: {shown_most.join(" ")}");
+    // 3000 random cases of 1 to 8 tasks
+    let mut one = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let (tasks, time) = random_case(mut seed, n);
+        let got = min_sessions_solution(tasks, time);
+        if got == 1 {
+            one += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {one} in one session, checksum {check}");
+}

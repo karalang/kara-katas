@@ -1,0 +1,307 @@
+// LeetCode #1986: Minimum Number of Work Sessions to Finish the Tasks --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_sessions.kara ----
+fn a0_min_sessions(tasks: Vec[i64], session_time: i64) -> i64 {
+    // over every set of tasks done, as a bit mask, the fewest sessions and
+    // then the least time used in the last of them, which is all the next
+    // task needs to know: it joins the last session if it fits, and opens
+    // a new one if not. The sets are taken in increasing order, so each is
+    // final before any set with one more task is reached
+    let n = tasks.len();
+    let full = 1 << n;
+    let mut sessions: Vec[i64] = Vec.filled(full, i64.MAX);
+    let mut used: Vec[i64] = Vec.filled(full, 0);
+    sessions[0] = 1;
+    for mask in 0..full {
+        if sessions[mask] == i64.MAX {
+            continue;
+        }
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                continue;
+            }
+            let next = mask | (1 << i);
+            let (s, u) = if used[mask] + tasks[i] <= session_time {
+                (sessions[mask], used[mask] + tasks[i])
+            } else {
+                (sessions[mask] + 1, tasks[i])
+            };
+            if s < sessions[next] or (s == sessions[next] and u < used[next]) {
+                sessions[next] = s;
+                used[next] = u;
+            }
+        }
+    }
+    sessions[full - 1]
+}
+
+// ---- min_sessions_bfs.kara ----
+fn a1_min_sessions_bfs(tasks: Vec[i64], session_time: i64) -> i64 {
+    // a breadth-first search over the sets of tasks done, one session a
+    // step: from each set, every set of the remaining tasks that fits in a
+    // session and holds the lowest remaining task, which some session must
+    // hold, so no order of the same sessions is searched twice. The first
+    // time every task is done is the fewest sessions
+    let n = tasks.len();
+    let full = 1 << n;
+    let mut total: Vec[i64] = Vec.filled(full, 0);
+    for mask in 1..full {
+        let low = mask & (0 - mask);
+        let i = low.trailing_zeros();
+        total[mask] = total[mask ^ low] + tasks[i];
+    }
+    let mut dist: Vec[i64] = Vec.filled(full, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[0] = 0;
+    queue.push_back(0);
+    while let Some(mask) = queue.pop_front() {
+        if mask == full - 1 {
+            return dist[mask];
+        }
+        let rest = (full - 1) ^ mask;
+        let low = rest & (0 - rest);
+        let mut sub = rest;
+        while sub > 0 {
+            if sub & low != 0 and total[sub] <= session_time and dist[mask | sub] == -1 {
+                dist[mask | sub] = dist[mask] + 1;
+                queue.push_back(mask | sub);
+            }
+            sub = (sub - 1) & rest;
+        }
+    }
+    -1
+}
+
+// ---- min_sessions_bins.kara ----
+fn a2_fits(tasks: Vec[i64], i: i64, loads: mut ref Vec[i64], session_time: i64) -> bool {
+    if i == tasks.len() {
+        return true;
+    }
+    for b in 0..loads.len() {
+        if loads[b] + tasks[i] > session_time {
+            continue;
+        }
+        let mut repeat = false;
+        for c in 0..b {
+            if loads[c] == loads[b] {
+                repeat = true;
+            }
+        }
+        if repeat {
+            continue;
+        }
+        loads[b] += tasks[i];
+        if a2_fits(tasks, i + 1, mut loads, session_time) {
+            return true;
+        }
+        loads[b] -= tasks[i];
+    }
+    false
+}
+
+fn a2_min_sessions_bins(tasks: Vec[i64], session_time: i64) -> i64 {
+    // bin packing tried for each count of sessions from the least the
+    // total time allows up, the tasks placed longest first by a search
+    let mut sorted = tasks.clone();
+    sorted.sort();
+    sorted.reverse();
+    let total: i64 = sorted.iter().sum();
+    let mut count = (total + session_time - 1) / session_time;
+    loop {
+        let mut loads: Vec[i64] = Vec.filled(count, 0);
+        if a2_fits(sorted, 0, mut loads, session_time) {
+            return count;
+        }
+        count += 1;
+    }
+}
+
+// ---- min_sessions_bound.kara ----
+fn a3_place(tasks: Vec[i64], i: i64, open: mut ref Vec[i64], session_time: i64, best: mut ref i64) {
+    if open.len() >= *best {
+        return;
+    }
+    if i == tasks.len() {
+        *best = open.len();
+        return;
+    }
+    for s in 0..open.len() {
+        if open[s] + tasks[i] <= session_time {
+            open[s] += tasks[i];
+            a3_place(tasks, i + 1, mut open, session_time, mut best);
+            open[s] -= tasks[i];
+        }
+    }
+    open.push(tasks[i]);
+    a3_place(tasks, i + 1, mut open, session_time, mut best);
+    open.pop();
+}
+
+fn a3_min_sessions_bound(tasks: Vec[i64], session_time: i64) -> i64 {
+    // branch and bound: the tasks, longest first, placed into the open
+    // sessions or a new one, every branch cut once it opens as many
+    // sessions as the best whole placement found so far
+    let mut sorted = tasks.clone();
+    sorted.sort();
+    sorted.reverse();
+    let mut best = sorted.len() + 1;
+    let mut open: Vec[i64] = Vec.new();
+    a3_place(sorted, 0, mut open, session_time, mut best);
+    best
+}
+
+// ---- min_sessions_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_sessions(tasks: Vec[i32], session_time: i32) -> i32 {
+        let n = tasks.len();
+        let full = 1 << n;
+        let mut sum = Vec.filled(full, 0);
+        for mask in 1..full {
+            let low = mask.trailing_zeros() as usize;
+            sum[mask] = sum[mask & (mask - 1)] + tasks[low];
+        }
+        let mut dp = Vec.filled(full, i32.MAX);
+        dp[0] = 0;
+        for mask in 1..full {
+            let mut sub = mask;
+            while sub > 0 {
+                if sum[sub] <= session_time and dp[mask ^ sub] != i32.MAX {
+                    dp[mask] = dp[mask].min(dp[mask ^ sub] + 1);
+                }
+                sub = (sub - 1) & mask;
+            }
+        }
+        dp[full - 1]
+    }
+}
+
+fn a4_min_sessions_solution(tasks: Vec[i64], session_time: i64) -> i64 {
+    let t: Vec[i32] = tasks.iter().map(|x| x as i32).collect();
+    A4Solution.min_sessions(t, session_time as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every way to split the tasks into sessions, each task given to an
+// earlier session or a new one, and the fewest sessions of any split whose
+// sessions all fit
+fn split(tasks: Vec[i64], i: i64, loads: mut ref Vec[i64], session_time: i64, best: mut ref i64) {
+    if i == tasks.len() {
+        if loads.iter().all(|l| l <= session_time) {
+            *best = (*best).min(loads.len());
+        }
+        return;
+    }
+    for s in 0..loads.len() {
+        loads[s] += tasks[i];
+        split(tasks, i + 1, mut loads, session_time, mut best);
+        loads[s] -= tasks[i];
+    }
+    loads.push(tasks[i]);
+    split(tasks, i + 1, mut loads, session_time, mut best);
+    loads.pop();
+}
+
+fn literal(tasks: Vec[i64], session_time: i64) -> i64 {
+    let mut best = tasks.len();
+    let mut loads: Vec[i64] = Vec.new();
+    split(tasks, 0, mut loads, session_time, mut best);
+    best
+}
+
+fn arm(i: i64, tasks: Vec[i64], session_time: i64) -> i64 {
+    match i {
+        0 => a0_min_sessions(tasks, session_time),
+        1 => a1_min_sessions_bfs(tasks, session_time),
+        2 => a2_min_sessions_bins(tasks, session_time),
+        3 => a3_min_sessions_bound(tasks, session_time),
+        _ => a4_min_sessions_solution(tasks, session_time),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle(seed: mut ref i64, v: mut ref Vec[i64]) {
+    for i in (1..v.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        v.swap(i, j);
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, tasks: Vec[i64], time: i64) {
+    t.cases += 1;
+    let want = literal(tasks, time);
+    let star = arm(0, tasks, time);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let mut shuffled = tasks.clone();
+    shuffle(mut seed, mut shuffled);
+    let doubled: Vec[i64] = tasks.iter().map(|x| 2 * x).collect();
+    let mut filled = tasks.clone();
+    filled.push(time);
+    let mut grown = tasks.clone();
+    grown.push(1 + next_random(mut seed) % time);
+    for i in 0..5 {
+        let what = f"arm {i} on {tasks} {time}";
+        let got = arm(i, tasks, time);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the tasks in another order give the same
+        expect(mut t, 2, arm(i, shuffled, time) == got, f"P2 {what}");
+        // P3: every task and the session doubled give the same
+        expect(mut t, 3, arm(i, doubled, 2 * time) == got, f"P3 {what}");
+        // P4: one more task that fills a whole session takes one more
+        expect(mut t, 4, arm(i, filled, time) == got + 1, f"P4 {what}");
+        // P5: any one more task takes at most one more session and never
+        // fewer, and a minute more a session never takes more
+        let more = arm(i, grown, time);
+        expect(mut t, 5, more >= got and more <= got + 1 and arm(i, tasks, time + 1) <= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 8 tasks from 1 to 10, the session from the
+    // longest task to 15
+    let mut seed = 1986;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let tasks: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 10).collect();
+        let longest = tasks.iter().max().unwrap();
+        let time = longest + next_random(mut seed) % (16 - longest);
+        check_case(mut t, mut seed, tasks, time);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
