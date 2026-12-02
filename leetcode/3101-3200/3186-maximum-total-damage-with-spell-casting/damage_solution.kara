@@ -1,0 +1,73 @@
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_total_damage(power: Vec[i32]) -> i64 {
+        let mut cnt: Map[i64, i64] = Map.new();
+        for p in power.iter() {
+            *cnt.entry(p).or_insert(0) += 1;
+        }
+        let mut keys: Vec[i64] = cnt.keys().cloned().collect();
+        keys.sort();
+        let n = keys.len();
+        let mut dp = Vec.filled(n, 0);
+        for i in 0..n {
+            let x = keys[i];
+            let mut j = i - 1;
+            while j >= 0 and keys[j as usize] >= x - 2 {
+                j -= 1;
+            }
+            let take = x * cnt[x] + if j >= 0 { dp[j as usize] } else { 0 };
+            let skip = if i > 0 { dp[i - 1] } else { 0 };
+            dp[i] = take.max(skip);
+        }
+        dp[n - 1]
+    }
+}
+
+fn maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let p: Vec[i32] = power.iter().map(|x| x as i32).collect();
+    Solution.maximum_total_damage(p)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one spell; 1 to 5, where 2
+    // and 5, 7 in all, beat 1 and 5; and 10^9 three times, all of which
+    // can be cast
+    let examples: Vec[Vec[i64]] = [
+        [1, 1, 3, 4],
+        [7, 1, 6, 6],
+        [5],
+        [1, 2, 3, 4, 5],
+        [1000000000, 1000000000, 1000000000],
+    ];
+    let answers: Vec[i64] = examples.iter().map(|power| maximum_total_damage(power)).collect();
+    println(f"{answers}");
+    // three arrays of 100000 spells, the constraints' longest, of 1 to
+    // 10^9, of 1 to 100000 and of 1 to 10
+    let mut seed = 3186;
+    let mut big: Vec[i64] = Vec.new();
+    for top in [1000000000, 100000, 10] {
+        let power: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        big.push(maximum_total_damage(power));
+    }
+    println(f"{big}");
+    // 3000 random arrays of 1 to 12 spells of 1 to 15, folded into a
+    // checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let power: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 15).collect();
+        let damage = maximum_total_damage(power);
+        total += damage;
+        check = (check * 31 + damage) % 1000000007;
+    }
+    println(f"3000 random arrays: damage sum {total}, checksum {check}");
+}

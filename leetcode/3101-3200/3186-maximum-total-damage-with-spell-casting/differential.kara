@@ -1,0 +1,237 @@
+// LeetCode #3186: Maximum Total Damage With Spell Casting -- the
+// differential. The five arms against the statement read literally:
+// every set of spells is tried (the bits of a mask), kept when no two
+// chosen damages differ by 1 or 2, and the largest sum wins. 2000
+// random arrays of 1 to 10 spells of 1 to 12, all drawn before any arm
+// answers.
+//
+// P1  the damage is the literal reading's
+// P2  the array reversed: the same damage
+// P3  every spell written twice: twice the damage
+// P4  a spell of 1000 appended, far from every other: 1000 more
+// P5  at least all the spells of any one damage, at most every spell
+// P6  each arm agrees with at least three of the other four
+
+fn literal(power: ref Vec[i64]) -> i64 {
+    let n = power.len();
+    let mut best = 0;
+    for mask in 1..(1 << n) {
+        let chosen: Vec[i64] = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| power[i]).collect();
+        let clash = chosen.iter().any(|a| chosen.iter().any(|b| (a - b).abs() == 1 or (a - b).abs() == 2));
+        if not clash {
+            best = best.max(chosen.iter().sum());
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, power: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_total_damage(power),
+        1 => search_maximum_total_damage(power),
+        2 => floor_maximum_total_damage(power),
+        3 => backward_maximum_total_damage(power),
+        _ => solution_maximum_total_damage(power),
+    }
+}
+
+
+// ---- star (a_damage.kara) -------------------------------------------
+
+fn star_maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let mut sorted = power.clone();
+    sorted.sort();
+    let mut damage: Vec[i64] = Vec.new();
+    let mut total: Vec[i64] = Vec.new();
+    for p in sorted.iter() {
+        if damage.len() > 0 and damage[damage.len() - 1] == p {
+            let last = total.len() - 1;
+            total[last] += p;
+        } else {
+            damage.push(p);
+            total.push(p);
+        }
+    }
+    let m = damage.len();
+    // best[i + 1] is the best over the first i + 1 damages
+    let mut best: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut j = 0;
+    for i in 0..m {
+        while damage[j] < damage[i] - 2 {
+            j += 1;
+        }
+        best[i + 1] = best[i].max(best[j] + total[i]);
+    }
+    best[m]
+}
+
+
+// ---- search (a_damage_search.kara) ----------------------------------
+
+fn search_maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let mut totals: Map[i64, i64] = Map.new();
+    for p in power.iter() {
+        totals.insert(p, (totals.get(p) ?? 0) + p);
+    }
+    let mut damage: Vec[i64] = totals.keys().collect();
+    damage.sort();
+    let m = damage.len();
+    let mut best: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 0..m {
+        let below = damage.partition_point(|d| d < damage[i] - 2);
+        best[i + 1] = best[i].max(best[below] + totals[damage[i]]);
+    }
+    best[m]
+}
+
+
+// ---- floor (a_damage_floor.kara) ------------------------------------
+
+fn floor_maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let mut totals: SortedMap[i64, i64] = SortedMap.new();
+    for p in power.iter() {
+        totals.insert(p, (totals.get(p) ?? 0) + p);
+    }
+    let mut best: SortedMap[i64, i64] = SortedMap.new();
+    let mut running = 0;
+    for (d, t) in totals.iter() {
+        let before = match best.floor(d - 3) {
+            Some((_, b)) => b,
+            None => 0,
+        };
+        running = running.max(before + t);
+        best.insert(d, running);
+    }
+    running
+}
+
+
+// ---- backward (a_damage_backward.kara) ------------------------------
+
+fn backward_maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let mut sorted = power.clone();
+    sorted.sort();
+    let mut damage: Vec[i64] = Vec.new();
+    let mut total: Vec[i64] = Vec.new();
+    let mut i = 0;
+    while i < sorted.len() {
+        let d = sorted[i];
+        let mut sum = 0;
+        while i < sorted.len() and sorted[i] == d {
+            sum += d;
+            i += 1;
+        }
+        damage.push(d);
+        total.push(sum);
+    }
+    let m = damage.len();
+    let mut from: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut next = m;
+    for i in (0..m).rev() {
+        while next > i + 1 and damage[next - 1] > damage[i] + 2 {
+            next -= 1;
+        }
+        from[i] = from[i + 1].max(total[i] + from[next]);
+    }
+    from[0]
+}
+
+
+// ---- solution (a_damage_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_total_damage(power: Vec[i32]) -> i64 {
+        let mut cnt: Map[i64, i64] = Map.new();
+        for p in power.iter() {
+            *cnt.entry(p).or_insert(0) += 1;
+        }
+        let mut keys: Vec[i64] = cnt.keys().cloned().collect();
+        keys.sort();
+        let n = keys.len();
+        let mut dp = Vec.filled(n, 0);
+        for i in 0..n {
+            let x = keys[i];
+            let mut j = i - 1;
+            while j >= 0 and keys[j as usize] >= x - 2 {
+                j -= 1;
+            }
+            let take = x * cnt[x] + if j >= 0 { dp[j as usize] } else { 0 };
+            let skip = if i > 0 { dp[i - 1] } else { 0 };
+            dp[i] = take.max(skip);
+        }
+        dp[n - 1]
+    }
+}
+
+fn solution_maximum_total_damage(power: ref Vec[i64]) -> i64 {
+    let p: Vec[i32] = power.iter().map(|x| x as i32).collect();
+    Solution.maximum_total_damage(p)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "search", "floor", "backward", "solution"];
+    let mut seed = 3186;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 10;
+        (0..n).map(|_| 1 + next_random(mut seed) % 12).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, power) in cases.iter().enumerate() {
+        let want = literal(power);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = power.iter().rev().collect();
+        let mut twice = power.clone();
+        twice.extend(power.iter());
+        let mut longer = power.clone();
+        longer.push(1000);
+        let all: i64 = power.iter().sum();
+        let one_damage = power.iter().map(|d| power.iter().filter(|e| e == d).sum()).max() ?? 0;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, power)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, twice) == 2 * g,
+                answer(arm, longer) == g + 1000,
+                g >= one_damage and g <= all,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {power}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, damage sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
