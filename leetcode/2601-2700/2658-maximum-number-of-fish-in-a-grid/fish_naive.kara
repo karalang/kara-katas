@@ -1,0 +1,111 @@
+// LeetCode #2658: Maximum Number of Fish in a Grid -- the naive arm. Every
+// water cell is labelled with its own place, and round after round each
+// takes the smallest label among itself and its water neighbours, until a
+// round changes nothing; the cells of a lake then share one label, and the
+// fish are summed by label. O((m n)^2).
+
+fn find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut label = Vec.filled(m * n, -1);
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                label[i * n + j] = i * n + j;
+            }
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] == 0 {
+                    continue;
+                }
+                let here = i * n + j;
+                if i > 0 and grid[i - 1][j] > 0 and label[here - n] < label[here] {
+                    label[here] = label[here - n];
+                    changed = true;
+                }
+                if i + 1 < m and grid[i + 1][j] > 0 and label[here + n] < label[here] {
+                    label[here] = label[here + n];
+                    changed = true;
+                }
+                if j > 0 and grid[i][j - 1] > 0 and label[here - 1] < label[here] {
+                    label[here] = label[here - 1];
+                    changed = true;
+                }
+                if j + 1 < n and grid[i][j + 1] > 0 and label[here + 1] < label[here] {
+                    label[here] = label[here + 1];
+                    changed = true;
+                }
+            }
+        }
+    }
+    let mut sum = Vec.filled(m * n, 0);
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                sum[label[i * n + j]] += grid[i][j];
+            }
+        }
+    }
+    let mut best = 0;
+    for s in sum.iter() {
+        if s > best {
+            best = s;
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then five more: one land cell, one water
+    // cell, two water cells touching only at a corner, a winding river,
+    // and a grid all water
+    let fixed = [
+        [[0, 2, 1, 0].to_vec(), [4, 0, 0, 3].to_vec(), [1, 0, 0, 4].to_vec(), [0, 3, 2, 0].to_vec()].to_vec(),
+        [[1, 0, 0, 0].to_vec(), [0, 0, 0, 0].to_vec(), [0, 0, 0, 0].to_vec(), [0, 0, 0, 1].to_vec()].to_vec(),
+        [[0].to_vec()].to_vec(),
+        [[5].to_vec()].to_vec(),
+        [[3, 0].to_vec(), [0, 4].to_vec()].to_vec(),
+        [[1, 2, 3].to_vec(), [0, 0, 4].to_vec(), [7, 6, 5].to_vec(), [8, 0, 0].to_vec()].to_vec(),
+        [[10, 10, 10].to_vec(), [10, 10, 10].to_vec(), [10, 10, 10].to_vec()].to_vec(),
+    ];
+    for grid in fixed.iter() {
+        println(f"{grid} -> {find_max_fish(grid)}");
+    }
+    // 2000 random grids of 1 to 6 rows and columns, each with its own
+    // share of water holding 1 to 10 fish a cell, and 3 of 10 by 10, six
+    // tenths water: the total of the answers and a checksum
+    let mut seed = 2658;
+    for (count, most) in [(2000, 6), (3, 10)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let m = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let share = if count == 3 { 6 } else { next_random(mut seed) % 11 };
+            let mut grid: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..m {
+                let mut row = Vec.new();
+                for _ in 0..n {
+                    row.push(if next_random(mut seed) % 10 < share { next_random(mut seed) % 10 + 1 } else { 0 });
+                }
+                grid.push(row);
+            }
+            let answer = find_max_fish(grid);
+            total += answer;
+            check = (check * 1009 + answer) % 1000000007;
+        }
+        println(f"{count} grids of up to {most} by {most}: total {total}, checksum {check}");
+    }
+}

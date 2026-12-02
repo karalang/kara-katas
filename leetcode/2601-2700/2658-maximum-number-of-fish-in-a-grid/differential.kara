@@ -1,0 +1,389 @@
+// LeetCode #2658: Maximum Number of Fish in a Grid -- the differential.
+// The six arms against the statement read literally: from every water
+// cell, the cells reached by stepping to a side neighbour that is water,
+// grown until a sweep reaches nothing new, their fish summed, and the
+// best start kept. 400 random grids of 1 to 5 rows and columns, each with
+// its own share of water holding 1 to 5 fish a cell, every one drawn
+// before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the grid transposed: the same answer
+// P3  each row reversed: the same answer
+// P4  every catch doubled: the answer doubled
+// P5  a border of land around the grid: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best = 0;
+    for r in 0..m {
+        for c in 0..n {
+            if grid[r][c] == 0 {
+                continue;
+            }
+            let mut reached = Vec.filled(m, Vec.filled(n, false));
+            reached[r][c] = true;
+            let mut grew = true;
+            while grew {
+                grew = false;
+                for i in 0..m {
+                    for j in 0..n {
+                        if grid[i][j] == 0 or reached[i][j] {
+                            continue;
+                        }
+                        let from_side = (i > 0 and reached[i - 1][j]) or (i + 1 < m and reached[i + 1][j])
+                            or (j > 0 and reached[i][j - 1]) or (j + 1 < n and reached[i][j + 1]);
+                        if from_side {
+                            reached[i][j] = true;
+                            grew = true;
+                        }
+                    }
+                }
+            }
+            let mut caught = 0;
+            for i in 0..m {
+                for j in 0..n {
+                    if reached[i][j] {
+                        caught += grid[i][j];
+                    }
+                }
+            }
+            if caught > best {
+                best = caught;
+            }
+        }
+    }
+    best
+}
+
+// ---- star (fish.kara) ----------------------------------------------------
+
+fn star_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut seen = Vec.filled(m, Vec.filled(n, false));
+    let mut best = 0;
+    for r in 0..m {
+        for c in 0..n {
+            if grid[r][c] == 0 or seen[r][c] {
+                continue;
+            }
+            seen[r][c] = true;
+            let mut stack = [(r, c)].to_vec();
+            let mut total = 0;
+            while let Some((i, j)) = stack.pop() {
+                total += grid[i][j];
+                for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let a = i + di;
+                    let b = j + dj;
+                    if a >= 0 and a < m and b >= 0 and b < n and grid[a][b] > 0 and not seen[a][b] {
+                        seen[a][b] = true;
+                        stack.push((a, b));
+                    }
+                }
+            }
+            if total > best {
+                best = total;
+            }
+        }
+    }
+    best
+}
+
+// ---- bfs (fish_bfs.kara) -------------------------------------------------
+
+fn bfs_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let mut water: Vec[Vec[i64]] = grid.to_vec();
+    let m = water.len();
+    let n = water[0].len();
+    let mut best = 0;
+    for r in 0..m {
+        for c in 0..n {
+            if water[r][c] == 0 {
+                continue;
+            }
+            let mut total = water[r][c];
+            water[r][c] = 0;
+            let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+            queue.push_back((r, c));
+            while let Some((i, j)) = queue.pop_front() {
+                let next = [(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)];
+                for (a, b) in next {
+                    if a >= 0 and a < m and b >= 0 and b < n and water[a][b] > 0 {
+                        total += water[a][b];
+                        water[a][b] = 0;
+                        queue.push_back((a, b));
+                    }
+                }
+            }
+            best = best.max(total);
+        }
+    }
+    best
+}
+
+// ---- naive (fish_naive.kara) ---------------------------------------------
+
+fn naive_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut label = Vec.filled(m * n, -1);
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                label[i * n + j] = i * n + j;
+            }
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] == 0 {
+                    continue;
+                }
+                let here = i * n + j;
+                if i > 0 and grid[i - 1][j] > 0 and label[here - n] < label[here] {
+                    label[here] = label[here - n];
+                    changed = true;
+                }
+                if i + 1 < m and grid[i + 1][j] > 0 and label[here + n] < label[here] {
+                    label[here] = label[here + n];
+                    changed = true;
+                }
+                if j > 0 and grid[i][j - 1] > 0 and label[here - 1] < label[here] {
+                    label[here] = label[here - 1];
+                    changed = true;
+                }
+                if j + 1 < n and grid[i][j + 1] > 0 and label[here + 1] < label[here] {
+                    label[here] = label[here + 1];
+                    changed = true;
+                }
+            }
+        }
+    }
+    let mut sum = Vec.filled(m * n, 0);
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                sum[label[i * n + j]] += grid[i][j];
+            }
+        }
+    }
+    let mut best = 0;
+    for s in sum.iter() {
+        if s > best {
+            best = s;
+        }
+    }
+    best
+}
+
+// ---- rec (fish_rec.kara) -------------------------------------------------
+
+fn rec_flood(grid: Slice[Vec[i64]], seen: mut ref Vec[Vec[bool]], i: i64, j: i64) -> i64 {
+    if i < 0 or i >= grid.len() or j < 0 or j >= grid[0].len() {
+        return 0;
+    }
+    if grid[i][j] == 0 or seen[i][j] {
+        return 0;
+    }
+    seen[i][j] = true;
+    grid[i][j] + rec_flood(grid, mut seen, i - 1, j) + rec_flood(grid, mut seen, i + 1, j)
+        + rec_flood(grid, mut seen, i, j - 1) + rec_flood(grid, mut seen, i, j + 1)
+}
+
+fn rec_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let mut seen = Vec.filled(grid.len(), Vec.filled(grid[0].len(), false));
+    let mut best = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            let caught = rec_flood(grid, mut seen, i, j);
+            if caught > best {
+                best = caught;
+            }
+        }
+    }
+    best
+}
+
+// ---- iter (fish_iter.kara) -----------------------------------------------
+
+fn iter_neighbours(i: i64, j: i64) -> Vec[(i64, i64)] {
+    [(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)].to_vec()
+}
+
+fn iter_catch_from(grid: Slice[Vec[i64]], seen: mut ref Vec[Vec[bool]], i: i64, j: i64) -> i64 {
+    if grid[i][j] == 0 or seen[i][j] {
+        return 0;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    seen[i][j] = true;
+    let mut frontier = [(i, j)].to_vec();
+    let mut total = 0;
+    while not frontier.is_empty() {
+        total += frontier.iter().map(|(a, b)| grid[a][b]).sum();
+        let mut next: Vec[(i64, i64)] = frontier
+            .iter()
+            .flat_map(|(a, b)| iter_neighbours(a, b).into_iter())
+            .filter(|(a, b)| a >= 0 and a < m and b >= 0 and b < n and grid[a][b] > 0)
+            .collect();
+        next.retain(|(a, b)| not seen[a][b]);
+        next.sort();
+        next.dedup();
+        for (a, b) in next.iter() {
+            seen[a][b] = true;
+        }
+        frontier = next;
+    }
+    total
+}
+
+fn iter_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let n = grid[0].len();
+    let mut seen = Vec.filled(grid.len(), Vec.filled(n, false));
+    (0..grid.len() * n).map(|p| iter_catch_from(grid, mut seen, p / n, p % n)).max().unwrap_or(0)
+}
+
+// ---- solution (fish_solution.kara) ---------------------------------------
+
+impl SolutionSolution {
+    pub fn find_max_fish(grid: own Vec[Vec[i32]]) -> i32 {
+        let mut grid = grid;
+        let (m, n) = (grid.len(), grid[0].len());
+        let mut best: i32 = 0;
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] > 0 {
+                    best = best.max(SolutionSolution.dfs(mut grid, i, j));
+                }
+            }
+        }
+        best
+    }
+
+    fn dfs(grid: mut ref Vec[Vec[i32]], i: i64, j: i64) -> i32 {
+        let mut sum = grid[i][j];
+        grid[i][j] = 0;
+        if i > 0 and grid[i - 1][j] > 0 {
+            sum += SolutionSolution.dfs(mut grid, i - 1, j);
+        }
+        if i + 1 < grid.len() and grid[i + 1][j] > 0 {
+            sum += SolutionSolution.dfs(mut grid, i + 1, j);
+        }
+        if j > 0 and grid[i][j - 1] > 0 {
+            sum += SolutionSolution.dfs(mut grid, i, j - 1);
+        }
+        if j + 1 < grid[0].len() and grid[i][j + 1] > 0 {
+            sum += SolutionSolution.dfs(mut grid, i, j + 1);
+        }
+        sum
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_find_max_fish(grid: Slice[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.find_max_fish(g)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, grid: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_find_max_fish(grid),
+        1 => bfs_find_max_fish(grid),
+        2 => naive_find_max_fish(grid),
+        3 => rec_find_max_fish(grid),
+        4 => iter_find_max_fish(grid),
+        _ => solution_find_max_fish(grid),
+    }
+}
+
+fn main() {
+    let names = ["star", "bfs", "naive", "rec", "iter", "solution"];
+    let mut seed = 2658;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 5 + 1;
+        let n = next_random(mut seed) % 5 + 1;
+        let share = next_random(mut seed) % 11;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let mut row = Vec.new();
+            for _ in 0..n {
+                row.push(if next_random(mut seed) % 10 < share { next_random(mut seed) % 5 + 1 } else { 0 });
+            }
+            grid.push(row);
+        }
+        problems.push(grid);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for grid in problems.iter() {
+        let truth = literal(grid);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let m = grid.len();
+        let n = grid[0].len();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| grid[i][j]).collect()).collect();
+        let mirrored: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let doubled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|x| 2 * x).collect()).collect();
+        let mut bordered: Vec[Vec[i64]] = [Vec.filled(n + 2, 0)].to_vec();
+        for row in grid.iter() {
+            let mut wide = [0].to_vec();
+            wide.extend(row.iter().cloned());
+            wide.push(0);
+            bordered.push(wide);
+        }
+        bordered.push(Vec.filled(n + 2, 0));
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, transposed) == a,
+                answer(arm, mirrored) == a,
+                answer(arm, doubled) == 2 * a,
+                answer(arm, bordered) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {grid}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
