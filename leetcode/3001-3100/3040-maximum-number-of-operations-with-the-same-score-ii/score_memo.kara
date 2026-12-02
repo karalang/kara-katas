@@ -1,0 +1,65 @@
+// LeetCode #3040 -- top down with a `Map`: for each of the three scores
+// the first operation can have, a recursion over the stretch left,
+// trying the three ways to take two, with every stretch's answer kept
+// in a `Map[(i64, i64), i64]` the first time it is worked out. O(n^2)
+fn max_operations(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let scores = [nums[0] + nums[1], nums[n - 2] + nums[n - 1], nums[0] + nums[n - 1]];
+    scores.iter().map(|score| {
+        let mut memo: Map[(i64, i64), i64] = Map.new();
+        most_from(nums, 0, n, score, mut memo)
+    }).max().unwrap()
+}
+
+fn most_from(nums: ref Vec[i64], i: i64, j: i64, score: i64, memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if j - i < 2 {
+        return 0;
+    }
+    if let Some(known) = memo.get((i, j)) {
+        return *known;
+    }
+    let mut here = 0;
+    if nums[i] + nums[i + 1] == score {
+        here = here.max(1 + most_from(nums, i + 2, j, score, mut memo));
+    }
+    if nums[j - 2] + nums[j - 1] == score {
+        here = here.max(1 + most_from(nums, i, j - 2, score, mut memo));
+    }
+    if nums[i] + nums[j - 1] == score {
+        here = here.max(1 + most_from(nums, i + 1, j - 1, score, mut memo));
+    }
+    memo.insert((i, j), here);
+    here
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 2000 equal values, LeetCode's most, and
+    // 2000 values rising 1 to 2000 but for a 7 at place 600, where only
+    // first-and-last operations go on; then 2000
+    // random arrays of 2 to 6, 30 or 120 values from 1 to 2, 3 or 1000
+    let first = max_operations([3, 2, 1, 2, 3, 4]);
+    let second = max_operations([3, 2, 6, 1, 4]);
+    println(f"{first} {second}");
+    let same = Vec.filled(2000, 5);
+    let rising: Vec[i64] = (0..2000).map(|i| if i == 600 { 7 } else { i + 1 }).collect();
+    println(f"{max_operations(same)} {max_operations(rising)}");
+    let mut seed = 3040;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let top = [2, 3, 1000][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % [5, 29, 119][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let count = max_operations(nums);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"2000 random arrays: {total} operations, checksum {check}");
+}

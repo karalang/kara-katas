@@ -1,0 +1,300 @@
+// LeetCode #3040: Maximum Number of Operations With the Same Score II
+// -- the differential. The five arms against the statement read
+// literally: every sequence of operations tried, each step deleting the
+// first two, the last two or the first and the last from a copy, the
+// first deletion's score fixing the rest, and the longest sequence
+// kept. 2000 random arrays of 2 to 10 values from 1 to 2, 3 or 6, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the array reversed: the same answer
+// P3  every value plus 4: the same answer
+// P4  every value tripled: the same answer
+// P5  1 <= the answer <= n / 2, and no fewer than taking only the
+//     first two each time
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    longest(nums.clone(), None)
+}
+
+fn longest(left: own Vec[i64], score: Option[i64]) -> i64 {
+    let n = left.len();
+    if n < 2 {
+        return 0;
+    }
+    let mut best = 0;
+    for way in 0..3 {
+        let mut rest = left.clone();
+        let (a, b) = if way == 0 {
+            (rest.remove(0), rest.remove(0))
+        } else if way == 1 {
+            (rest.pop().unwrap(), rest.pop().unwrap())
+        } else {
+            (rest.remove(0), rest.pop().unwrap())
+        };
+        if score.is_none() or score == Some(a + b) {
+            best = best.max(1 + longest(rest, Some(a + b)));
+        }
+    }
+    best
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_operations(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let scores = [nums[0] + nums[1], nums[n - 2] + nums[n - 1], nums[0] + nums[n - 1]];
+    let mut best = 0;
+    for score in scores.iter() {
+        let mut most: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+        for len in 2..n + 1 {
+            for i in 0..n - len + 1 {
+                let j = i + len;
+                let mut here = 0;
+                if nums[i] + nums[i + 1] == score {
+                    here = here.max(1 + most[i + 2][j]);
+                }
+                if nums[j - 2] + nums[j - 1] == score {
+                    here = here.max(1 + most[i][j - 2]);
+                }
+                if nums[i] + nums[j - 1] == score {
+                    here = here.max(1 + most[i + 1][j - 1]);
+                }
+                most[i][j] = here;
+            }
+        }
+        best = best.max(most[0][n]);
+    }
+    best
+}
+
+
+// ---- memo (a_score_memo.kara) ---------------------------------------
+
+fn memo_max_operations(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let scores = [nums[0] + nums[1], nums[n - 2] + nums[n - 1], nums[0] + nums[n - 1]];
+    scores.iter().map(|score| {
+        let mut memo: Map[(i64, i64), i64] = Map.new();
+        memo_most_from(nums, 0, n, score, mut memo)
+    }).max().unwrap()
+}
+
+fn memo_most_from(nums: ref Vec[i64], i: i64, j: i64, score: i64, memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if j - i < 2 {
+        return 0;
+    }
+    if let Some(known) = memo.get((i, j)) {
+        return *known;
+    }
+    let mut here = 0;
+    if nums[i] + nums[i + 1] == score {
+        here = here.max(1 + memo_most_from(nums, i + 2, j, score, mut memo));
+    }
+    if nums[j - 2] + nums[j - 1] == score {
+        here = here.max(1 + memo_most_from(nums, i, j - 2, score, mut memo));
+    }
+    if nums[i] + nums[j - 1] == score {
+        here = here.max(1 + memo_most_from(nums, i + 1, j - 1, score, mut memo));
+    }
+    memo.insert((i, j), here);
+    here
+}
+
+
+// ---- levels (a_score_levels.kara) -----------------------------------
+
+fn levels_max_operations(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let scores = [nums[0] + nums[1], nums[n - 2] + nums[n - 1], nums[0] + nums[n - 1]];
+    let mut best = 0;
+    for score in scores.iter() {
+        let mut seen: Vec[Vec[bool]] = Vec.filled(n + 1, Vec.filled(n + 1, false));
+        let mut level: Vec[(i64, i64)] = [(0, n)];
+        let mut depth = 0;
+        loop {
+            let mut next: Vec[(i64, i64)] = Vec.new();
+            for (i, j) in level.iter() {
+                if j - i < 2 {
+                    continue;
+                }
+                let moves = [(nums[i] + nums[i + 1], i + 2, j), (nums[j - 2] + nums[j - 1], i, j - 2), (nums[i] + nums[j - 1], i + 1, j - 1)];
+                for (sum, ni, nj) in moves.iter() {
+                    if sum == score and not seen[ni][nj] {
+                        seen[ni][nj] = true;
+                        next.push((ni, nj));
+                    }
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            depth += 1;
+            level = next;
+        }
+        best = best.max(depth);
+    }
+    best
+}
+
+
+// ---- rolling (a_score_rolling.kara) ---------------------------------
+
+fn rolling_max_operations(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let scores = [nums[0] + nums[1], nums[n - 2] + nums[n - 1], nums[0] + nums[n - 1]];
+    let mut best = 0;
+    for score in scores.iter() {
+        // rows for the stretches of length 0 and 1: no operation fits
+        let mut even = Vec.filled(n + 1, 0);
+        let mut odd = Vec.filled(n, 0);
+        for len in 2..n + 1 {
+            let shorter = if len % 2 == 0 { even.clone() } else { odd.clone() };
+            let row: Vec[i64] = (0..n - len + 1).map(|i| {
+                let j = i + len;
+                let mut here = 0;
+                if nums[i] + nums[i + 1] == score {
+                    here = here.max(1 + shorter[i + 2]);
+                }
+                if nums[j - 2] + nums[j - 1] == score {
+                    here = here.max(1 + shorter[i]);
+                }
+                if nums[i] + nums[j - 1] == score {
+                    here = here.max(1 + shorter[i + 1]);
+                }
+                here
+            }).collect();
+            if len % 2 == 0 {
+                even = row;
+            } else {
+                odd = row;
+            }
+        }
+        best = best.max(if n % 2 == 0 { even[0] } else { odd[0] });
+    }
+    best
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+fn solution_dfs(i: i32, j: i32, s: i32, nums: ref Vec[i32], memo: mut ref Vec[Vec[i32]]) -> i32 {
+    if i >= j {
+        return 0;
+    }
+    if memo[i as usize][j as usize] != -1 {
+        return memo[i as usize][j as usize];
+    }
+    let mut res: i32 = 0;
+    if nums[i as usize] + nums[i as usize + 1] == s {
+        res = res.max(1 + solution_dfs(i + 2, j, s, nums, mut memo));
+    }
+    if nums[j as usize] + nums[j as usize - 1] == s {
+        res = res.max(1 + solution_dfs(i, j - 2, s, nums, mut memo));
+    }
+    if nums[i as usize] + nums[j as usize] == s {
+        res = res.max(1 + solution_dfs(i + 1, j - 1, s, nums, mut memo));
+    }
+    memo[i as usize][j as usize] = res;
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_operations(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut ans: i32 = 0;
+        for s in [nums[0] + nums[1], nums[n - 1] + nums[n - 2], nums[0] + nums[n - 1]] {
+            let mut memo = Vec.filled(n, Vec.filled(n, -1));
+            ans = ans.max(solution_dfs(0, n as i32 - 1, s, nums, mut memo));
+        }
+        ans
+    }
+}
+
+fn solution_max_operations(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_operations(v)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_operations(nums),
+        1 => memo_max_operations(nums),
+        2 => levels_max_operations(nums),
+        3 => rolling_max_operations(nums),
+        _ => solution_max_operations(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "levels", "rolling", "solution"];
+    let mut seed = 3040;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let top = [2, 3, 6][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 9;
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 4).collect();
+        let tripled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        let mut front = 0;
+        while 2 * front + 1 < n and nums[2 * front] + nums[2 * front + 1] == nums[0] + nums[1] {
+            front += 1;
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, raised) == g,
+                answer(arm, tripled) == g,
+                g >= 1 and g <= n / 2 and g >= front,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {total} operations: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
