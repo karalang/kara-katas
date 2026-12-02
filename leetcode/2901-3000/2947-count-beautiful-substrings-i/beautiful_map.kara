@@ -1,0 +1,67 @@
+// LeetCode #2947: Count Beautiful Substrings I -- in one pass, as the
+// harder 2949 needs: `v * v` divisible by `k` holds exactly when `v` is
+// a multiple of the least `m` with `m * m` divisible by `k`. A
+// substring is beautiful when its prefix balance (vowels less
+// consonants) is the same at both ends and its vowels a multiple of
+// `m`, so the earlier prefixes are counted in a `Map` by balance and
+// vowels modulo `m`. O(n + k).
+fn beautiful_substrings(s: Str, k: i64) -> i64 {
+    let mut m = 1;
+    while m * m % k != 0 {
+        m += 1;
+    }
+    let mut seen: Map[(i64, i64), i64] = Map.new();
+    seen.insert((0, 0), 1);
+    let mut balance = 0;
+    let mut vowels = 0;
+    let mut count = 0;
+    for c in s.chars() {
+        if "aeiou".contains(c.to_string()) {
+            balance += 1;
+            vowels += 1;
+        } else {
+            balance -= 1;
+        }
+        let key = (balance, vowels % m);
+        let before = seen.get(key).cloned() ?? 0;
+        count += before;
+        seen.insert(key, before + 1);
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters from the first `kinds` of "abecidofug", vowels and
+// consonants in turn
+fn random_text(seed: mut ref i64, n: i64, kinds: i64) -> String {
+    let alphabet: Vec[char] = "abecidofug".chars().collect();
+    (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 letters, LeetCode's most, with k = 1
+    // and k = 1000; then 2000 random cases of 1 to 200 letters from the
+    // first 2 to 10 of "abecidofug", with k from 1 to 1, 10 or 1000
+    println(f"{beautiful_substrings("baeyh", 2)} {beautiful_substrings("abba", 1)} {beautiful_substrings("bcdf", 1)}");
+    let mut seed = 2947;
+    let long = random_text(mut seed, 1000, 10);
+    println(f"{beautiful_substrings(long, 1)} {beautiful_substrings(long, 1000)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 200;
+        let kinds = 2 + next_random(mut seed) % 9;
+        let text = random_text(mut seed, n, kinds);
+        let k = 1 + next_random(mut seed) % [1, 10, 1000][next_random(mut seed) % 3];
+        let found = beautiful_substrings(text, k);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"2000 random cases: {total} beautiful, checksum {check}");
+}
