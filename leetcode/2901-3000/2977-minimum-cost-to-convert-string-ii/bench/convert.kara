@@ -1,0 +1,125 @@
+// LeetCode #2977: Minimum Cost to Convert String II -- ★: every word in
+// the rules gets a number, Floyd-Warshall gives the cheapest change
+// between any two (only words of one length ever meet), and a DP over
+// the source's prefixes either keeps a matching letter or changes a
+// whole piece whose length some rule has. O(w^3 + n * lengths * piece).
+fn minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut id: Map[String, i64] = Map.new();
+    for w in original.iter().chain(changed.iter()) {
+        if not id.contains_key(w) {
+            let k = id.len();
+            id.insert(w.clone(), k);
+        }
+    }
+    let w = id.len();
+    let mut dist: Vec[Vec[i64]] = Vec.filled(w, Vec.filled(w, far));
+    for x in 0..w {
+        dist[x][x] = 0;
+    }
+    for i in 0..cost.len() {
+        let x = id[original[i]];
+        let y = id[changed[i]];
+        dist[x][y] = dist[x][y].min(cost[i]);
+    }
+    for k in 0..w {
+        for x in 0..w {
+            for y in 0..w {
+                if dist[x][k] + dist[k][y] < dist[x][y] {
+                    dist[x][y] = dist[x][k] + dist[k][y];
+                }
+            }
+        }
+    }
+    let mut lengths: Vec[i64] = original.iter().map(|s| s.len()).collect();
+    lengths.sort();
+    lengths.dedup();
+    let n = source.len();
+    let s = source.bytes();
+    let t = target.bytes();
+    let mut best: Vec[i64] = Vec.filled(n + 1, far);
+    best[0] = 0;
+    for i in 0..n {
+        if best[i] == far {
+            continue;
+        }
+        if s[i] == t[i] {
+            best[i + 1] = best[i + 1].min(best[i]);
+        }
+        for len in lengths.iter() {
+            if i + len > n {
+                break;
+            }
+            match (id.get(source[i..i + len]), id.get(target[i..i + len])) {
+                (Some(x), Some(y)) => {
+                    let step = dist[x][y];
+                    if step < far {
+                        best[i + len] = best[i + len].min(best[i] + step);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if best[n] == far { -1 } else { best[n] }
+}
+
+// ---- the bench: 1000 cases of 1000 letters and 100 rules, 3 rounds --------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word(len: i64, alphabet: i64, seed: mut ref i64) -> String {
+    (0..len).map(|_| (b'a' + (next_random(mut seed) % alphabet) as u8) as char).collect()
+}
+
+// a random case: `rules` changes between different words of 1 to `wide`
+// letters costing 1 to top, a source of n letters, and a target made
+// from it by changing some of its pieces into words of the same length
+fn case(n: i64, alphabet: i64, rules: i64, wide: i64, top: i64, seed: mut ref i64) -> (String, String, Vec[String], Vec[String], Vec[i64]) {
+    let mut original: Vec[String] = Vec.new();
+    let mut changed: Vec[String] = Vec.new();
+    let mut cost: Vec[i64] = Vec.new();
+    while original.len() < rules {
+        let len = 1 + next_random(mut seed) % wide;
+        let x = word(len, alphabet, mut seed);
+        let y = word(len, alphabet, mut seed);
+        if x != y {
+            original.push(x);
+            changed.push(y);
+            cost.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top);
+        }
+    }
+    let source = word(n, alphabet, mut seed);
+    let mut target = String.new();
+    let mut at = 0;
+    while at < n {
+        let len = (1 + next_random(mut seed) % wide).min(n - at);
+        if next_random(mut seed) % 2 == 0 {
+            target.push_str(source[at..at + len]);
+        } else {
+            target.push_str(word(len, alphabet, mut seed));
+        }
+        at += len;
+    }
+    (source, target, original, changed, cost)
+}
+
+fn main() {
+    let count = 1000;
+    let rounds = 3;
+    let mut seed = 2977;
+    let mut cases: Vec[(String, String, Vec[String], Vec[String], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        cases.push(case(1000, 2, 100, 4, 1000000, mut seed));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (source, target, original, changed, cost) in cases.iter() {
+            check = (check * 31 + minimum_cost(source, target, original, changed, cost) % 1000000007 + round) % 1000000007;
+        }
+    }
+    println(f"{count} cases of 1000 letters and 100 rules, {rounds} rounds: checksum {check}");
+}

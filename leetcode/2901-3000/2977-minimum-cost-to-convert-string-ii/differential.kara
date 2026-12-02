@@ -1,0 +1,571 @@
+// LeetCode #2977: Minimum Cost to Convert String II -- the differential.
+// The five arms against the statement read literally: every way to cut
+// the source into pieces, the operations on one piece all on that same
+// range, each piece changed into the target's by whatever words the
+// rules can reach from it, found by relaxing every rule until nothing
+// changes, and the cheapest cutting kept. 2000 random cases of 1 to 8
+// letters from the first 2 or 3 with 0 to 6 rules of 1 to 3 letters
+// costing up to 3, 20 or 10^6, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the letters a and c swapped everywhere: the same cost
+// P3  every word read backwards, the source, the target and each
+//     rule's: the same cost
+// P4  the rules listed in reverse, each repeated at 1 more: the same
+//     cost
+// P5  -1 or at least 1 when the source and the target differ, and 0
+//     when the source is its own target
+// P6  each arm agrees with at least three of the other four
+
+fn piece_cost(from: ref String, to: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let mut reach: Map[String, i64] = Map.new();
+    reach.insert(from.clone(), 0);
+    let mut moved = true;
+    while moved {
+        moved = false;
+        for r in 0..cost.len() {
+            if let Some(here) = reach.get(original[r]).cloned() {
+                let there = here + cost[r];
+                let better = match reach.get(changed[r]) {
+                    Some(old) => there < old,
+                    None => true,
+                };
+                if better {
+                    reach.insert(changed[r].clone(), there);
+                    moved = true;
+                }
+            }
+        }
+    }
+    match reach.get(to) {
+        Some(c) => c,
+        None => -1,
+    }
+}
+
+fn cut_from(i: i64, source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let n = source.len();
+    if i == n {
+        return 0;
+    }
+    let mut best = -1;
+    for j in i + 1..n + 1 {
+        let here = piece_cost(source[i..j].to_string(), target[i..j].to_string(), original, changed, cost);
+        if here < 0 {
+            continue;
+        }
+        let rest = cut_from(j, source, target, original, changed, cost);
+        if rest >= 0 and (best < 0 or here + rest < best) {
+            best = here + rest;
+        }
+    }
+    best
+}
+
+fn literal(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    cut_from(0, source, target, original, changed, cost)
+}
+
+
+// ---- star (a_convert.kara) ------------------------------------------
+
+fn star_minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut id: Map[String, i64] = Map.new();
+    for w in original.iter().chain(changed.iter()) {
+        if not id.contains_key(w) {
+            let k = id.len();
+            id.insert(w.clone(), k);
+        }
+    }
+    let w = id.len();
+    let mut dist: Vec[Vec[i64]] = Vec.filled(w, Vec.filled(w, far));
+    for x in 0..w {
+        dist[x][x] = 0;
+    }
+    for i in 0..cost.len() {
+        let x = id[original[i]];
+        let y = id[changed[i]];
+        dist[x][y] = dist[x][y].min(cost[i]);
+    }
+    for k in 0..w {
+        for x in 0..w {
+            for y in 0..w {
+                if dist[x][k] + dist[k][y] < dist[x][y] {
+                    dist[x][y] = dist[x][k] + dist[k][y];
+                }
+            }
+        }
+    }
+    let mut lengths: Vec[i64] = original.iter().map(|s| s.len()).collect();
+    lengths.sort();
+    lengths.dedup();
+    let n = source.len();
+    let s = source.bytes();
+    let t = target.bytes();
+    let mut best: Vec[i64] = Vec.filled(n + 1, far);
+    best[0] = 0;
+    for i in 0..n {
+        if best[i] == far {
+            continue;
+        }
+        if s[i] == t[i] {
+            best[i + 1] = best[i + 1].min(best[i]);
+        }
+        for len in lengths.iter() {
+            if i + len > n {
+                break;
+            }
+            match (id.get(source[i..i + len]), id.get(target[i..i + len])) {
+                (Some(x), Some(y)) => {
+                    let step = dist[x][y];
+                    if step < far {
+                        best[i + len] = best[i + len].min(best[i] + step);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if best[n] == far { -1 } else { best[n] }
+}
+
+
+// ---- trie (a_convert_trie.kara) -------------------------------------
+
+fn trie_minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let far = i64.MAX / 4;
+    // node 0 is the root; word[v] is the number of the word ending at v
+    let mut child: Vec[Array[i64, 26]] = [[-1; 26]].to_vec();
+    let mut word: Vec[i64] = [-1].to_vec();
+    let mut count = 0;
+    let mut ends: Vec[i64] = Vec.new();
+    for w in original.iter().chain(changed.iter()) {
+        let mut v = 0;
+        for b in w.bytes().iter() {
+            let c = b - b'a';
+            if child[v][c] < 0 {
+                child[v][c] = child.len();
+                child.push([-1; 26]);
+                word.push(-1);
+            }
+            v = child[v][c];
+        }
+        if word[v] < 0 {
+            word[v] = count;
+            count += 1;
+        }
+        ends.push(word[v]);
+    }
+    let rules = cost.len();
+    let mut dist: Vec[Vec[i64]] = Vec.filled(count, Vec.filled(count, far));
+    for x in 0..count {
+        dist[x][x] = 0;
+    }
+    for i in 0..rules {
+        let x = ends[i];
+        let y = ends[rules + i];
+        dist[x][y] = dist[x][y].min(cost[i]);
+    }
+    for k in 0..count {
+        for x in 0..count {
+            if dist[x][k] == far {
+                continue;
+            }
+            for y in 0..count {
+                dist[x][y] = dist[x][y].min(dist[x][k] + dist[k][y]);
+            }
+        }
+    }
+    let s = source.bytes();
+    let t = target.bytes();
+    let n = s.len();
+    let mut best: Vec[i64] = Vec.filled(n + 1, far);
+    best[0] = 0;
+    for i in 0..n {
+        if best[i] == far {
+            continue;
+        }
+        if s[i] == t[i] {
+            best[i + 1] = best[i + 1].min(best[i]);
+        }
+        let mut u = 0;
+        let mut v = 0;
+        let mut j = i;
+        while j < n {
+            u = child[u][s[j] - b'a'];
+            v = child[v][t[j] - b'a'];
+            if u < 0 or v < 0 {
+                break;
+            }
+            j += 1;
+            if word[u] >= 0 and word[v] >= 0 and dist[word[u]][word[v]] < far {
+                best[j] = best[j].min(best[i] + dist[word[u]][word[v]]);
+            }
+        }
+    }
+    if best[n] == far { -1 } else { best[n] }
+}
+
+
+// ---- groups (a_convert_groups.kara) ---------------------------------
+
+struct Group {
+    id: Map[String, i64],
+    dist: Vec[Vec[i64]],
+}
+
+fn groups_minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut words: SortedMap[i64, Vec[String]] = SortedMap.new();
+    for w in original.iter().chain(changed.iter()) {
+        let list = words.entry(w.len()).or_insert(Vec.new());
+        if not list.contains(w) {
+            list.push(w.clone());
+        }
+    }
+    let mut groups: SortedMap[i64, Group] = SortedMap.new();
+    for (len, list) in words.iter() {
+        let k = list.len();
+        let mut id: Map[String, i64] = Map.new();
+        for (i, w) in list.iter().enumerate() {
+            id.insert(w.clone(), i);
+        }
+        let mut dist: Vec[Vec[i64]] = Vec.filled(k, Vec.filled(k, far));
+        for x in 0..k {
+            dist[x][x] = 0;
+        }
+        for r in 0..cost.len() {
+            if original[r].len() == len {
+                let x = id[original[r]];
+                let y = id[changed[r]];
+                dist[x][y] = dist[x][y].min(cost[r]);
+            }
+        }
+        for m in 0..k {
+            for x in 0..k {
+                for y in 0..k {
+                    if dist[x][m] + dist[m][y] < dist[x][y] {
+                        dist[x][y] = dist[x][m] + dist[m][y];
+                    }
+                }
+            }
+        }
+        groups.insert(len, Group { id: id, dist: dist });
+    }
+    let n = source.len();
+    let s = source.bytes();
+    let t = target.bytes();
+    let mut finish: Vec[i64] = Vec.filled(n + 1, far);
+    finish[n] = 0;
+    for i in (0..n).rev() {
+        let mut here = far;
+        if s[i] == t[i] {
+            here = finish[i + 1];
+        }
+        for (len, group) in groups.iter() {
+            if i + len > n {
+                break;
+            }
+            if finish[i + len] == far {
+                continue;
+            }
+            if let (Some(x), Some(y)) = (group.id.get(source[i..i + len]), group.id.get(target[i..i + len])) {
+                if group.dist[x][y] < far {
+                    here = here.min(group.dist[x][y] + finish[i + len]);
+                }
+            }
+        }
+        finish[i] = here;
+    }
+    if finish[0] == far { -1 } else { finish[0] }
+}
+
+
+// ---- memo (a_convert_memo.kara) -------------------------------------
+
+struct Rules {
+    id: Map[String, i64],
+    next: Vec[Vec[(i64, i64)]],
+    lengths: Vec[i64],
+    reach: Map[i64, Vec[i64]],
+}
+
+fn memo_cheapest(rules: mut ref Rules, from: i64) -> Vec[i64] {
+    if let Some(known) = rules.reach.get(from) {
+        return known.clone();
+    }
+    let mut dist: Vec[i64] = Vec.filled(rules.next.len(), -1);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((0, from));
+    while let Some((d, x)) = queue.pop() {
+        if dist[x] >= 0 {
+            continue;
+        }
+        dist[x] = d;
+        for (y, c) in rules.next[x].iter() {
+            if dist[y] < 0 {
+                queue.push((d + c, y));
+            }
+        }
+    }
+    rules.reach.insert(from, dist.clone());
+    dist
+}
+
+fn memo_finish(i: i64, source: ref String, target: ref String, rules: mut ref Rules, memo: mut ref Vec[i64]) -> i64 {
+    let n = source.len();
+    if i == n {
+        return 0;
+    }
+    if memo[i] != -2 {
+        return memo[i];
+    }
+    let mut best = -1;
+    if source.bytes()[i] == target.bytes()[i] {
+        best = memo_finish(i + 1, source, target, mut rules, mut memo);
+    }
+    let lengths = rules.lengths.clone();
+    for len in lengths.iter() {
+        if i + len > n {
+            break;
+        }
+        let x = rules.id.get(source[i..i + len]).cloned();
+        let y = rules.id.get(target[i..i + len]).cloned();
+        if let (Some(x), Some(y)) = (x, y) {
+            let step = memo_cheapest(mut rules, x)[y];
+            if step >= 0 {
+                let rest = memo_finish(i + len, source, target, mut rules, mut memo);
+                if rest >= 0 and (best < 0 or step + rest < best) {
+                    best = step + rest;
+                }
+            }
+        }
+    }
+    memo[i] = best;
+    best
+}
+
+fn memo_minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let mut id: Map[String, i64] = Map.new();
+    for w in original.iter().chain(changed.iter()) {
+        if not id.contains_key(w) {
+            let k = id.len();
+            id.insert(w.clone(), k);
+        }
+    }
+    let mut next: Vec[Vec[(i64, i64)]] = Vec.filled(id.len(), Vec.new());
+    for r in 0..cost.len() {
+        next[id[original[r]]].push((id[changed[r]], cost[r]));
+    }
+    let mut lengths: Vec[i64] = original.iter().map(|w| w.len()).collect();
+    lengths.sort();
+    lengths.dedup();
+    let mut rules = Rules { id: id, next: next, lengths: lengths, reach: Map.new() };
+    let mut memo: Vec[i64] = Vec.filled(source.len(), -2);
+    memo_finish(0, source, target, mut rules, mut memo)
+}
+
+
+// ---- solution (a_convert_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_cost(source: String, target: String, original: Vec[String], changed: Vec[String], cost: Vec[i32]) -> i64 {
+        let mut id: Map[Str, i64] = Map.new();
+        for s in original.iter().chain(changed.iter()) {
+            let k = id.len();
+            id.entry(s.as_str()).or_insert(k);
+        }
+        let m = id.len();
+        let mut d = Vec.filled(m, Vec.filled(m, i64.MAX));
+        for i in 0..m {
+            d[i][i] = 0;
+        }
+        for i in 0..original.len() {
+            let (u, v) = (id[original[i].as_str()], id[changed[i].as_str()]);
+            d[u][v] = d[u][v].min(cost[i] as i64);
+        }
+        for k in 0..m {
+            for i in 0..m {
+                if d[i][k] == i64.MAX {
+                    continue;
+                }
+                for j in 0..m {
+                    if d[k][j] != i64.MAX {
+                        d[i][j] = d[i][j].min(d[i][k] + d[k][j]);
+                    }
+                }
+            }
+        }
+        let lens: Set[i64] = original.iter().map(|s| s.len()).collect();
+        let n = source.len();
+        let mut dp = Vec.filled(n + 1, i64.MAX);
+        dp[0] = 0;
+        let (s, t) = (source.bytes(), target.bytes());
+        for i in 0..n {
+            if dp[i] == i64.MAX {
+                continue;
+            }
+            if s[i] == t[i] {
+                dp[i + 1] = dp[i + 1].min(dp[i]);
+            }
+            for l in ref lens {
+                if i + l > n {
+                    continue;
+                }
+                if let (Some(u), Some(v)) = (id.get(source[i..i + l]), id.get(target[i..i + l])) {
+                    if d[u][v] != i64.MAX {
+                        dp[i + l] = dp[i + l].min(dp[i] + d[u][v]);
+                    }
+                }
+            }
+        }
+        if dp[n] == i64.MAX { -1 } else { dp[n] }
+    }
+}
+
+fn solution_minimum_cost(source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    let c: Vec[i32] = cost.iter().map(|x| x as i32).collect();
+    Solution.minimum_cost(source, target, original, changed, c)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, source: ref String, target: ref String, original: ref Vec[String], changed: ref Vec[String], cost: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_cost(source, target, original, changed, cost),
+        1 => trie_minimum_cost(source, target, original, changed, cost),
+        2 => groups_minimum_cost(source, target, original, changed, cost),
+        3 => memo_minimum_cost(source, target, original, changed, cost),
+        _ => solution_minimum_cost(source, target, original, changed, cost),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word(len: i64, alphabet: i64, seed: mut ref i64) -> String {
+    (0..len).map(|_| (b'a' + (next_random(mut seed) % alphabet) as u8) as char).collect()
+}
+
+// a random case: `rules` changes between different words of 1 to `wide`
+// letters costing 1 to top, a source of n letters, and a target made
+// from it by changing some of its pieces into words of the same length
+fn case(n: i64, alphabet: i64, rules: i64, wide: i64, top: i64, seed: mut ref i64) -> (String, String, Vec[String], Vec[String], Vec[i64]) {
+    let mut original: Vec[String] = Vec.new();
+    let mut changed: Vec[String] = Vec.new();
+    let mut cost: Vec[i64] = Vec.new();
+    while original.len() < rules {
+        let len = 1 + next_random(mut seed) % wide;
+        let x = word(len, alphabet, mut seed);
+        let y = word(len, alphabet, mut seed);
+        if x != y {
+            original.push(x);
+            changed.push(y);
+            cost.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top);
+        }
+    }
+    let source = word(n, alphabet, mut seed);
+    let mut target = String.new();
+    let mut at = 0;
+    while at < n {
+        let len = (1 + next_random(mut seed) % wide).min(n - at);
+        if next_random(mut seed) % 2 == 0 {
+            target.push_str(source[at..at + len]);
+        } else {
+            target.push_str(word(len, alphabet, mut seed));
+        }
+        at += len;
+    }
+    (source, target, original, changed, cost)
+}
+
+fn swapped(w: ref String) -> String {
+    w.chars().map(|c| if c == 'a' { 'c' } else if c == 'c' { 'a' } else { c }).collect()
+}
+
+fn backwards(w: ref String) -> String {
+    w.chars().rev().collect()
+}
+
+fn main() {
+    let names = ["star", "trie", "groups", "memo", "solution"];
+    let mut seed = 2977;
+    let mut cases: Vec[(String, String, Vec[String], Vec[String], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let alphabet = 2 + next_random(mut seed) % 2;
+        let rules = next_random(mut seed) % 7;
+        let top = [3, 20, 1000000][next_random(mut seed) % 3];
+        cases.push(case(n, alphabet, rules, 3, top, mut seed));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (source, target, original, changed, cost)) in cases.iter().enumerate() {
+        let want = literal(source, target, original, changed, cost);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let o2: Vec[String] = original.iter().map(|w| swapped(w)).collect();
+        let c2: Vec[String] = changed.iter().map(|w| swapped(w)).collect();
+        let o3: Vec[String] = original.iter().map(|w| backwards(w)).collect();
+        let c3: Vec[String] = changed.iter().map(|w| backwards(w)).collect();
+        let mut o4: Vec[String] = Vec.new();
+        let mut c4: Vec[String] = Vec.new();
+        let mut k4: Vec[i64] = Vec.new();
+        for r in (0..cost.len()).rev() {
+            for extra in 0..2 {
+                o4.push(original[r].clone());
+                c4.push(changed[r].clone());
+                k4.push(cost[r] + extra);
+            }
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, source, target, original, changed, cost)).collect();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, swapped(source), swapped(target), o2, c2, cost) == found,
+                answer(arm, backwards(source), backwards(target), o3, c3, cost) == found,
+                answer(arm, source, target, o4, c4, k4) == found,
+                (found == -1 or found >= 1 or source == target) and (source != target or found == 0) and answer(arm, source, source, original, changed, cost) == 0,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {source} {target} {original} {changed} {cost}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {none} impossible: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
