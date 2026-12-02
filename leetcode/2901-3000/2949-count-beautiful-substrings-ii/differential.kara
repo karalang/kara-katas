@@ -1,0 +1,295 @@
+// LeetCode #2949: Count Beautiful Substrings II -- the differential. The
+// five arms against the statement read literally: every substring cut
+// out, its vowels and consonants counted letter by letter, kept when
+// they are equal and their product is divisible by `k`. 1000 random
+// cases of 1 to 14 letters from the first 2 to 10 of "abecidofug", `k`
+// from 1 to 1, 4 or 30, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every vowel and every consonant swapped for another of its kind: the same answer
+// P3  the string reversed: the same answer
+// P4  `k` = 1: no fewer
+// P5  `k` replaced by `m * m`, `m` the least whose square `k` divides: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: Str, k: i64) -> i64 {
+    let letters: Vec[char] = s.chars().collect();
+    let n = letters.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let piece: String = letters[i..j].iter().collect();
+            let vowels = piece.chars().filter(|c| "aeiou".contains(c.to_string())).count();
+            let consonants = piece.len() - vowels;
+            if vowels == consonants and vowels * consonants % k == 0 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_beauty.kara) -------------------------------------------
+
+fn star_beautiful_substrings(s: Str, k: i64) -> i64 {
+    let mut m = 1;
+    while m * m % k != 0 {
+        m += 1;
+    }
+    let mut seen: Map[(i64, i64), i64] = Map.new();
+    seen.insert((0, 0), 1);
+    let mut balance = 0;
+    let mut vowels = 0;
+    let mut count = 0;
+    for c in s.chars() {
+        if "aeiou".contains(c.to_string()) {
+            balance += 1;
+            vowels += 1;
+        } else {
+            balance -= 1;
+        }
+        let key = (balance, vowels % m);
+        let before = seen.get(key).cloned() ?? 0;
+        count += before;
+        seen.insert(key, before + 1);
+    }
+    count
+}
+
+
+// ---- packed (a_beauty_packed.kara) ----------------------------------
+
+fn packed_root_multiple(k: i64) -> i64 {
+    let mut m = 1;
+    let mut rest = k;
+    let mut p = 2;
+    while p * p <= rest {
+        let mut power = 0;
+        while rest % p == 0 {
+            rest /= p;
+            power += 1;
+        }
+        for _ in 0..(power + 1) / 2 {
+            m *= p;
+        }
+        p += 1;
+    }
+    m * rest
+}
+
+fn packed_beautiful_substrings(s: Str, k: i64) -> i64 {
+    let n = s.len();
+    let m = packed_root_multiple(k);
+    let mut seen: Map[i64, i64] = Map.new();
+    seen.insert(n * m, 1);
+    let mut balance = 0;
+    let mut vowels = 0;
+    let mut count = 0;
+    for b in s.bytes() {
+        if b"aeiou".contains(b) {
+            balance += 1;
+            vowels += 1;
+        } else {
+            balance -= 1;
+        }
+        let slot = seen.entry((balance + n) * m + vowels % m).or_insert(0);
+        count += *slot;
+        *slot += 1;
+    }
+    count
+}
+
+
+// ---- sorted (a_beauty_sorted.kara) ----------------------------------
+
+fn sorted_beautiful_substrings(s: Str, k: i64) -> i64 {
+    let mut m = 1;
+    while m * m % k != 0 {
+        m += 1;
+    }
+    let mut keys: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    let mut balance = 0;
+    let mut vowels = 0;
+    for c in s.chars() {
+        let vowel = match c { 'a' | 'e' | 'i' | 'o' | 'u' => true, _ => false };
+        balance += if vowel { 1 } else { -1 };
+        vowels += if vowel { 1 } else { 0 };
+        keys.push((balance, vowels % m));
+    }
+    keys.sort();
+    let mut count = 0;
+    let mut run = 1;
+    for i in 1..keys.len() + 1 {
+        if i < keys.len() and keys[i] == keys[i - 1] {
+            run += 1;
+        } else {
+            count += run * (run - 1) / 2;
+            run = 1;
+        }
+    }
+    count
+}
+
+
+// ---- residue (a_beauty_residue.kara) --------------------------------
+
+fn residue_beautiful_substrings(s: Str, k: i64) -> i64 {
+    let mut m = 1;
+    while m * m % k != 0 {
+        m += 1;
+    }
+    let mut by_residue: Vec[Map[i64, i64]] = (0..m).map(|_| Map.new()).collect();
+    by_residue[0].insert(0, 1);
+    let mut balance = 0;
+    let mut vowels = 0;
+    let mut count = 0;
+    for c in s.chars() {
+        if "aeiou".contains(c.to_string()) {
+            balance += 1;
+            vowels += 1;
+        } else {
+            balance -= 1;
+        }
+        let table = mut ref by_residue[vowels % m];
+        let before = table.get(balance).cloned() ?? 0;
+        count += before;
+        table.insert(balance, before + 1);
+    }
+    count
+}
+
+
+// ---- solution (a_beauty_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn beautiful_substrings(s: String, k: i32) -> i64 {
+        let mut l: i32 = 1;
+        while l * l % k != 0 {
+            l += 1;
+        }
+        let mut cnt: Map[(i32, i32), i64] = Map.new();
+        cnt.insert((0, 0), 1);
+        let mut (sum, v) = (0i32, 0i32);
+        let mut ans = 0;
+        for c in s.bytes() {
+            if b"aeiou".contains(c) {
+                sum += 1;
+                v = (v + 1) % l;
+            } else {
+                sum -= 1;
+            }
+            let e = cnt.entry((sum, v)).or_insert(0);
+            ans += *e;
+            *e += 1;
+        }
+        ans
+    }
+}
+
+fn solution_beautiful_substrings(s: Str, k: i64) -> i64 {
+    Solution.beautiful_substrings(s.to_string(), k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: Str, k: i64) -> i64 {
+    match arm {
+        0 => star_beautiful_substrings(s, k),
+        1 => packed_beautiful_substrings(s, k),
+        2 => sorted_beautiful_substrings(s, k),
+        3 => residue_beautiful_substrings(s, k),
+        _ => solution_beautiful_substrings(s, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn swapped(c: char) -> char {
+    match c {
+        'a' => 'e',
+        'e' => 'i',
+        'i' => 'o',
+        'o' => 'u',
+        'u' => 'a',
+        'b' => 'c',
+        'c' => 'd',
+        'd' => 'f',
+        'f' => 'g',
+        _ => 'b',
+    }
+}
+
+fn main() {
+    let names = ["star", "packed", "sorted", "residue", "solution"];
+    let alphabet: Vec[char] = "abecidofug".chars().collect();
+    let mut seed = 2949;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let kinds = 2 + next_random(mut seed) % 9;
+        let text: String = (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect();
+        let k = 1 + next_random(mut seed) % [1, 4, 30][next_random(mut seed) % 3];
+        cases.push((text, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (text, k)) in cases.iter().enumerate() {
+        let want = literal(text, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, text, k)).collect();
+        let other: String = text.chars().map(swapped).collect();
+        let reversed: String = text.chars().rev().collect();
+        let mut m = 1;
+        while m * m % k != 0 {
+            m += 1;
+        }
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, other, k) == found,
+                answer(arm, reversed, k) == found,
+                answer(arm, text, 1) >= found,
+                answer(arm, text, m * m) == found,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {text} k={k}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} beautiful: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
