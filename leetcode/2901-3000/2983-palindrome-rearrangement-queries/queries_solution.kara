@@ -1,0 +1,165 @@
+// LeetCode #2983 -- a Rust solution as LeetCode's Rust users write it:
+// the second half reversed into `t`, prefix counts as `Vec<[i32; 26]>`,
+// half-open ranges, the query turned so the left range starts first,
+// and the three cases -- apart, one inside the other, overlapping --
+// each checked on its own, carried to Kāra by `karac fix`.
+struct Solution {}
+
+impl Solution {
+    pub fn can_make_palindrome_queries(s: String, queries: Vec[Vec[i32]]) -> Vec[bool] {
+        let s = s.bytes();
+        let n = s.len();
+        let m = n / 2;
+        let t: Vec[u8] = s[m..].iter().rev().cloned().collect();
+        let mut pre1 = Vec.filled(m + 1, [0i32; 26]);
+        let mut pre2 = Vec.filled(m + 1, [0i32; 26]);
+        let mut diff = Vec.filled(m + 1, 0i32);
+        for i in 0..m {
+            pre1[i + 1] = pre1[i];
+            pre2[i + 1] = pre2[i];
+            pre1[i + 1][s[i] - b'a'] += 1;
+            pre2[i + 1][t[i] - b'a'] += 1;
+            diff[i + 1] = diff[i] + if s[i] != t[i] { 1 } else { 0 };
+        }
+        let mut ans = Vec.with_capacity(queries.len());
+        for q in ref queries {
+            let (a, b) = (q[0] as i64, q[1] as i64 + 1);
+            let (c, d) = (n - 1 - q[3], n - q[2]);
+            let ok = if a <= c {
+                Solution.check(pre1, pre2, diff, a, b, c, d, m)
+            } else {
+                Solution.check(pre2, pre1, diff, c, d, a, b, m)
+            };
+            ans.push(ok);
+        }
+        ans
+    }
+
+    fn count(pre: ref Vec[Array[i32, 26]], l: i64, r: i64) -> Array[i32, 26] {
+        let mut res = [0; 26];
+        if l < r {
+            for k in 0..26 {
+                res[k] = pre[r][k] - pre[l][k];
+            }
+        }
+        res
+    }
+
+    // [a, b) is free in `p`, [c, d) in `q`, and a <= c
+    fn check(p: ref Vec[Array[i32, 26]], q: ref Vec[Array[i32, 26]], diff: ref Vec[i32], a: i64, b: i64, c: i64, d: i64, m: i64) -> bool {
+        if diff[a] > 0 {
+            return false;
+        }
+        if b <= c {
+            diff[c] - diff[b] == 0
+                and diff[m] - diff[d] == 0
+                and Solution.count(p, a, b) == Solution.count(q, a, b)
+                and Solution.count(p, c, d) == Solution.count(q, c, d)
+        } else if d <= b {
+            diff[m] - diff[b] == 0 and Solution.count(p, a, b) == Solution.count(q, a, b)
+        } else {
+            if diff[m] - diff[d] > 0 {
+                return false;
+            }
+            let have1 = Solution.count(p, a, b);
+            let need1 = Solution.count(q, a, c);
+            let have2 = Solution.count(q, c, d);
+            let need2 = Solution.count(p, b, d);
+            (0..26).all(|k| have1[k] >= need1[k] and have2[k] >= need2[k] and have1[k] - need1[k] == have2[k] - need2[k])
+        }
+    }
+}
+
+fn can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.can_make_palindrome_queries(s, q)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string of n letters (n even) from the first `alphabet`: a palindrome
+// with one piece of each half shuffled and `flips` places redrawn
+fn near_palindrome(n: i64, alphabet: i64, flips: i64, seed: mut ref i64) -> String {
+    let m = n / 2;
+    let mut b: Vec[u8] = Vec.filled(n, b'a');
+    for i in 0..m {
+        let c = b'a' + (next_random(mut seed) % alphabet) as u8;
+        b[i] = c;
+        b[n - 1 - i] = c;
+    }
+    for half in 0..2 {
+        let lo = half * m + next_random(mut seed) % m;
+        let hi = lo + next_random(mut seed) % (half * m + m - lo);
+        for i in (lo + 1..hi + 1).rev() {
+            let j = lo + next_random(mut seed) % (i - lo + 1);
+            b.swap(i, j);
+        }
+    }
+    for _ in 0..flips {
+        let at = next_random(mut seed) % n;
+        b[at] = b'a' + (next_random(mut seed) % alphabet) as u8;
+    }
+    String.from_utf8(b).unwrap()
+}
+
+// k queries [a, b, c, d] with a <= b < n / 2 <= c <= d
+fn some_queries(n: i64, k: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = n / 2;
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..k {
+        let a = next_random(mut seed) % m;
+        let b = a + next_random(mut seed) % (m - a);
+        let c = m + next_random(mut seed) % m;
+        let d = c + next_random(mut seed) % (n - c);
+        queries.push([a, b, c, d].to_vec());
+    }
+    queries
+}
+
+fn fold(answers: ref Vec[bool]) -> (i64, i64) {
+    let mut yes = 0;
+    let mut check = 0;
+    for x in answers.iter() {
+        if x {
+            yes += 1;
+        }
+        check = (check * 31 + if x { 2 } else { 1 }) % 1000000007;
+    }
+    (yes, check)
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 letters, LeetCode's most, with 200
+    // queries; then 20000 random strings of 2 to 60 letters from the
+    // first 2, 3 or 26, near a palindrome with 0 to 2 places redrawn,
+    // each with 1 to 10 queries
+    let first = can_make_palindrome_queries("abcabc", [[1, 1, 3, 5].to_vec(), [0, 2, 5, 5].to_vec()].to_vec());
+    let second = can_make_palindrome_queries("abbcdecbba", [[0, 2, 7, 9].to_vec()].to_vec());
+    let third = can_make_palindrome_queries("acbcab", [[1, 2, 4, 5].to_vec()].to_vec());
+    println(f"{first} {second} {third}");
+    let mut seed = 2983;
+    let s = near_palindrome(100000, 3, 0, mut seed);
+    let queries = some_queries(100000, 200, mut seed);
+    let (yes, check) = fold(can_make_palindrome_queries(s, queries));
+    println(f"{yes} {check}");
+    let mut total = 0;
+    let mut asked = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 * (1 + next_random(mut seed) % 30);
+        let alphabet = [2, 3, 26][next_random(mut seed) % 3];
+        let flips = next_random(mut seed) % 3;
+        let s = near_palindrome(n, alphabet, flips, mut seed);
+        let queries = some_queries(n, 1 + next_random(mut seed) % 10, mut seed);
+        asked += queries.len();
+        let (yes, folded) = fold(can_make_palindrome_queries(s, queries));
+        total += yes;
+        check = (check * 31 + folded) % 1000000007;
+    }
+    println(f"20000 random strings: {total} of {asked} queries true, checksum {check}");
+}

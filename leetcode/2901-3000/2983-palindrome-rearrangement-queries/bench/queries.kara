@@ -1,0 +1,137 @@
+// LeetCode #2983: Palindrome Rearrangement Queries -- ★: fold the string
+// in half, so place i of the first half faces place i of the reversed
+// second half. A query frees a range A of the first half and a range B
+// of the second; a pair with neither side free must already match, a
+// pair free only on the left asks the left pool for the letter facing
+// it, one free only on the right asks the right pool, and the pairs free
+// on both sides take whatever is left, which must be the same letters on
+// both sides. Prefix counts per letter answer each query in O(26).
+// O(26 (n + queries)).
+fn count_in(pre: ref Vec[Vec[i64]], letter: i64, lo: i64, hi: i64) -> i64 {
+    if lo > hi { 0 } else { pre[letter][hi + 1] - pre[letter][lo] }
+}
+
+// the part of [lo, hi] outside [cut_lo, cut_hi], as up to two ranges
+fn outside(lo: i64, hi: i64, cut_lo: i64, cut_hi: i64) -> Vec[(i64, i64)] {
+    if cut_hi < lo or cut_lo > hi {
+        return [(lo, hi)].to_vec();
+    }
+    let mut parts: Vec[(i64, i64)] = Vec.new();
+    if lo < cut_lo {
+        parts.push((lo, cut_lo - 1));
+    }
+    if cut_hi < hi {
+        parts.push((cut_hi + 1, hi));
+    }
+    parts
+}
+
+fn can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = s.len();
+    let m = n / 2;
+    let b = s.bytes();
+    let left: Vec[i64] = (0..m).map(|i| (b[i] - b'a') as i64).collect();
+    let right: Vec[i64] = (0..m).map(|i| (b[n - 1 - i] - b'a') as i64).collect();
+    let mut pre_left: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(m + 1, 0));
+    let mut pre_right: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(m + 1, 0));
+    let mut differ: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 0..m {
+        for c in 0..26 {
+            pre_left[c][i + 1] = pre_left[c][i];
+            pre_right[c][i + 1] = pre_right[c][i];
+        }
+        pre_left[left[i]][i + 1] += 1;
+        pre_right[right[i]][i + 1] += 1;
+        differ[i + 1] = differ[i] + if left[i] != right[i] { 1 } else { 0 };
+    }
+    let mismatched = |lo: i64, hi: i64| if lo > hi { 0 } else { differ[hi + 1] - differ[lo] };
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let (a, bb) = (q[0], q[1]);
+        let (c, d) = (n - 1 - q[3], n - 1 - q[2]);
+        // pairs with no free side: every mismatch must lie in A or B
+        let shared = mismatched(a.max(c), bb.min(d));
+        let mut ok = mismatched(a, bb) + mismatched(c, d) - shared == differ[m];
+        let only_left = outside(a, bb, c, d);
+        let only_right = outside(c, d, a, bb);
+        for letter in 0..26 {
+            if not ok {
+                break;
+            }
+            let pool_left = count_in(pre_left, letter, a, bb);
+            let pool_right = count_in(pre_right, letter, c, d);
+            let ask_left: i64 = only_left.iter().map(|(lo, hi)| count_in(pre_right, letter, lo, hi)).sum();
+            let ask_right: i64 = only_right.iter().map(|(lo, hi)| count_in(pre_left, letter, lo, hi)).sum();
+            ok = ask_left <= pool_left and ask_right <= pool_right and pool_left - ask_left == pool_right - ask_right;
+        }
+        answers.push(ok);
+    }
+    answers
+}
+
+// ---- the bench: 5 strings of 10^5 letters with 10^5 queries, 2 rounds -----
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string of n letters (n even) from the first `alphabet`: a palindrome
+// with one piece of each half shuffled and `flips` places redrawn
+fn near_palindrome(n: i64, alphabet: i64, flips: i64, seed: mut ref i64) -> String {
+    let m = n / 2;
+    let mut b: Vec[u8] = Vec.filled(n, b'a');
+    for i in 0..m {
+        let c = b'a' + (next_random(mut seed) % alphabet) as u8;
+        b[i] = c;
+        b[n - 1 - i] = c;
+    }
+    for half in 0..2 {
+        let lo = half * m + next_random(mut seed) % m;
+        let hi = lo + next_random(mut seed) % (half * m + m - lo);
+        for i in (lo + 1..hi + 1).rev() {
+            let j = lo + next_random(mut seed) % (i - lo + 1);
+            b.swap(i, j);
+        }
+    }
+    for _ in 0..flips {
+        let at = next_random(mut seed) % n;
+        b[at] = b'a' + (next_random(mut seed) % alphabet) as u8;
+    }
+    String.from_utf8(b).unwrap()
+}
+
+// k queries [a, b, c, d] with a <= b < n / 2 <= c <= d
+fn some_queries(n: i64, k: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = n / 2;
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..k {
+        let a = next_random(mut seed) % m;
+        let b = a + next_random(mut seed) % (m - a);
+        let c = m + next_random(mut seed) % m;
+        let d = c + next_random(mut seed) % (n - c);
+        queries.push([a, b, c, d].to_vec());
+    }
+    queries
+}
+
+fn main() {
+    let count = 5;
+    let rounds = 2;
+    let mut seed = 2983;
+    let mut cases: Vec[(String, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..count {
+        let s = near_palindrome(100000, 3, 0, mut seed);
+        let queries = some_queries(100000, 100000, mut seed);
+        cases.push((s, queries));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (s, queries) in cases.iter() {
+            for x in can_make_palindrome_queries(s, queries).iter() {
+                check = (check * 31 + if x { 2 } else { 1 } + round) % 1000000007;
+            }
+        }
+    }
+    println(f"{count} strings of 100000 letters with 100000 queries, {rounds} rounds: checksum {check}");
+}

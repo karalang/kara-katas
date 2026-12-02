@@ -1,0 +1,491 @@
+// LeetCode #2983: Palindrome Rearrangement Queries -- the differential.
+// The five arms against the statement read literally: for each query,
+// every distinct arrangement of the letters in s[a..b] tried with every
+// distinct arrangement of those in s[c..d], and true when one pair of
+// them leaves a palindrome. 2000 random strings of 2 to 8 letters from
+// the first 2 or 3, near a palindrome with 0 to 2 places redrawn, each
+// with 1 to 4 queries, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every letter moved one on, a to b, b to c, c to d: the same answers
+// P3  the string reversed and each query mirrored, [a, b, c, d] to
+//     [n-1-d, n-1-c, n-1-b, n-1-a]: the same answers
+// P4  the queries asked in reverse order: the answers in reverse
+// P5  a query freeing both whole halves: true exactly when the halves
+//     hold the same letters
+// P6  each arm agrees with at least three of the other four
+
+// the next arrangement after `v` in sorted order, false after the last
+fn next_arrangement(v: mut ref Vec[u8]) -> bool {
+    let n = v.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 1;
+    while i > 0 and v[i - 1] >= v[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while v[j] <= v[i - 1] {
+        j -= 1;
+    }
+    v.swap(i - 1, j);
+    v[i..].reverse();
+    true
+}
+
+fn one_query(s: ref String, q: ref Vec[i64]) -> bool {
+    let b = s.bytes();
+    let n = b.len();
+    let mut first: Vec[u8] = b[q[0]..q[1] + 1].to_vec();
+    first.sort();
+    loop {
+        let mut second: Vec[u8] = b[q[2]..q[3] + 1].to_vec();
+        second.sort();
+        loop {
+            let mut t = b.to_vec();
+            for k in 0..first.len() {
+                t[q[0] + k] = first[k];
+            }
+            for k in 0..second.len() {
+                t[q[2] + k] = second[k];
+            }
+            if (0..n).all(|i| t[i] == t[n - 1 - i]) {
+                return true;
+            }
+            if not next_arrangement(mut second) {
+                break;
+            }
+        }
+        if not next_arrangement(mut first) {
+            break;
+        }
+    }
+    false
+}
+
+fn literal(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    queries.iter().map(|q| one_query(s, q)).collect()
+}
+
+
+// ---- star (a_queries.kara) ------------------------------------------
+
+fn star_count_in(pre: ref Vec[Vec[i64]], letter: i64, lo: i64, hi: i64) -> i64 {
+    if lo > hi { 0 } else { pre[letter][hi + 1] - pre[letter][lo] }
+}
+
+// the part of [lo, hi] outside [cut_lo, cut_hi], as up to two ranges
+fn star_outside(lo: i64, hi: i64, cut_lo: i64, cut_hi: i64) -> Vec[(i64, i64)] {
+    if cut_hi < lo or cut_lo > hi {
+        return [(lo, hi)].to_vec();
+    }
+    let mut parts: Vec[(i64, i64)] = Vec.new();
+    if lo < cut_lo {
+        parts.push((lo, cut_lo - 1));
+    }
+    if cut_hi < hi {
+        parts.push((cut_hi + 1, hi));
+    }
+    parts
+}
+
+fn star_can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = s.len();
+    let m = n / 2;
+    let b = s.bytes();
+    let left: Vec[i64] = (0..m).map(|i| (b[i] - b'a') as i64).collect();
+    let right: Vec[i64] = (0..m).map(|i| (b[n - 1 - i] - b'a') as i64).collect();
+    let mut pre_left: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(m + 1, 0));
+    let mut pre_right: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(m + 1, 0));
+    let mut differ: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 0..m {
+        for c in 0..26 {
+            pre_left[c][i + 1] = pre_left[c][i];
+            pre_right[c][i + 1] = pre_right[c][i];
+        }
+        pre_left[left[i]][i + 1] += 1;
+        pre_right[right[i]][i + 1] += 1;
+        differ[i + 1] = differ[i] + if left[i] != right[i] { 1 } else { 0 };
+    }
+    let mismatched = |lo: i64, hi: i64| if lo > hi { 0 } else { differ[hi + 1] - differ[lo] };
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let (a, bb) = (q[0], q[1]);
+        let (c, d) = (n - 1 - q[3], n - 1 - q[2]);
+        // pairs with no free side: every mismatch must lie in A or B
+        let shared = mismatched(a.max(c), bb.min(d));
+        let mut ok = mismatched(a, bb) + mismatched(c, d) - shared == differ[m];
+        let only_left = star_outside(a, bb, c, d);
+        let only_right = star_outside(c, d, a, bb);
+        for letter in 0..26 {
+            if not ok {
+                break;
+            }
+            let pool_left = star_count_in(pre_left, letter, a, bb);
+            let pool_right = star_count_in(pre_right, letter, c, d);
+            let ask_left: i64 = only_left.iter().map(|(lo, hi)| star_count_in(pre_right, letter, lo, hi)).sum();
+            let ask_right: i64 = only_right.iter().map(|(lo, hi)| star_count_in(pre_left, letter, lo, hi)).sum();
+            ok = ask_left <= pool_left and ask_right <= pool_right and pool_left - ask_left == pool_right - ask_right;
+        }
+        answers.push(ok);
+    }
+    answers
+}
+
+
+// ---- pairs (a_queries_pairs.kara) -----------------------------------
+
+fn pairs_can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = s.len();
+    let m = n / 2;
+    let b = s.bytes();
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let (a, bb, c, d) = (q[0], q[1], n - 1 - q[3], n - 1 - q[2]);
+        let mut pool_left = [0; 26];
+        let mut pool_right = [0; 26];
+        let mut ok = true;
+        for i in 0..m {
+            let x = b[i] - b'a';
+            let y = b[n - 1 - i] - b'a';
+            let free_left = a <= i and i <= bb;
+            let free_right = c <= i and i <= d;
+            if free_left {
+                pool_left[x] += 1;
+            }
+            if free_right {
+                pool_right[y] += 1;
+            }
+            if free_left and not free_right {
+                pool_left[y] -= 1;
+            } else if free_right and not free_left {
+                pool_right[x] -= 1;
+            } else if not free_left and x != y {
+                ok = false;
+            }
+        }
+        // a pool that went below zero could not give what was asked
+        for k in 0..26 {
+            if pool_left[k] < 0 or pool_right[k] < 0 or pool_left[k] != pool_right[k] {
+                ok = false;
+            }
+        }
+        answers.push(ok);
+    }
+    answers
+}
+
+
+// ---- sorted (a_queries_sorted.kara) ---------------------------------
+
+fn sorted_take_out(pool: ref Vec[u8], asked: ref Vec[u8]) -> Option[Vec[u8]] {
+    let mut kept: Vec[u8] = Vec.new();
+    let mut j = 0;
+    for x in pool.iter() {
+        if j < asked.len() and asked[j] == x {
+            j += 1;
+        } else {
+            kept.push(x);
+        }
+    }
+    if j == asked.len() { Some(kept) } else { None }
+}
+
+fn sorted_can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = s.len();
+    let m = n / 2;
+    let b = s.bytes();
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let mut pool_left: Vec[u8] = b[q[0]..q[1] + 1].to_vec();
+        let mut pool_right: Vec[u8] = b[q[2]..q[3] + 1].to_vec();
+        let mut ask_left: Vec[u8] = Vec.new();
+        let mut ask_right: Vec[u8] = Vec.new();
+        let mut fixed_ok = true;
+        for i in 0..m {
+            let j = n - 1 - i;
+            let free_left = q[0] <= i and i <= q[1];
+            let free_right = q[2] <= j and j <= q[3];
+            if free_left and not free_right {
+                ask_left.push(b[j]);
+            } else if free_right and not free_left {
+                ask_right.push(b[i]);
+            } else if not free_left and b[i] != b[j] {
+                fixed_ok = false;
+            }
+        }
+        pool_left.sort();
+        pool_right.sort();
+        ask_left.sort();
+        ask_right.sort();
+        let ok = fixed_ok and match (sorted_take_out(pool_left, ask_left), sorted_take_out(pool_right, ask_right)) {
+            (Some(x), Some(y)) => x == y,
+            _ => false,
+        };
+        answers.push(ok);
+    }
+    answers
+}
+
+
+// ---- maps (a_queries_maps.kara) -------------------------------------
+
+fn maps_take(pool: mut ref Map[u8, i64], letter: u8) -> bool {
+    let left = pool.get(letter).cloned().unwrap_or(0);
+    if left == 0 {
+        return false;
+    }
+    if left == 1 {
+        pool.remove(letter);
+    } else {
+        pool.insert(letter, left - 1);
+    }
+    true
+}
+
+fn maps_can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = s.len();
+    let b = s.bytes();
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let mut left: Map[u8, i64] = Map.new();
+        let mut right: Map[u8, i64] = Map.new();
+        for i in q[0]..q[1] + 1 {
+            *left.entry(b[i]).or_insert(0) += 1;
+        }
+        for j in q[2]..q[3] + 1 {
+            *right.entry(b[j]).or_insert(0) += 1;
+        }
+        let mut ok = true;
+        for i in 0..n / 2 {
+            let j = n - 1 - i;
+            let free_left = q[0] <= i and i <= q[1];
+            let free_right = q[2] <= j and j <= q[3];
+            ok = ok and if free_left and not free_right {
+                maps_take(mut left, b[j])
+            } else if free_right and not free_left {
+                maps_take(mut right, b[i])
+            } else {
+                free_left or b[i] == b[j]
+            };
+        }
+        answers.push(ok and left == right);
+    }
+    answers
+}
+
+
+// ---- solution (a_queries_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_make_palindrome_queries(s: String, queries: Vec[Vec[i32]]) -> Vec[bool] {
+        let s = s.bytes();
+        let n = s.len();
+        let m = n / 2;
+        let t: Vec[u8] = s[m..].iter().rev().cloned().collect();
+        let mut pre1 = Vec.filled(m + 1, [0i32; 26]);
+        let mut pre2 = Vec.filled(m + 1, [0i32; 26]);
+        let mut diff = Vec.filled(m + 1, 0i32);
+        for i in 0..m {
+            pre1[i + 1] = pre1[i];
+            pre2[i + 1] = pre2[i];
+            pre1[i + 1][s[i] - b'a'] += 1;
+            pre2[i + 1][t[i] - b'a'] += 1;
+            diff[i + 1] = diff[i] + if s[i] != t[i] { 1 } else { 0 };
+        }
+        let mut ans = Vec.with_capacity(queries.len());
+        for q in ref queries {
+            let (a, b) = (q[0] as i64, q[1] as i64 + 1);
+            let (c, d) = (n - 1 - q[3], n - q[2]);
+            let ok = if a <= c {
+                Solution.check(pre1, pre2, diff, a, b, c, d, m)
+            } else {
+                Solution.check(pre2, pre1, diff, c, d, a, b, m)
+            };
+            ans.push(ok);
+        }
+        ans
+    }
+
+    fn count(pre: ref Vec[Array[i32, 26]], l: i64, r: i64) -> Array[i32, 26] {
+        let mut res = [0; 26];
+        if l < r {
+            for k in 0..26 {
+                res[k] = pre[r][k] - pre[l][k];
+            }
+        }
+        res
+    }
+
+    // [a, b) is free in `p`, [c, d) in `q`, and a <= c
+    fn check(p: ref Vec[Array[i32, 26]], q: ref Vec[Array[i32, 26]], diff: ref Vec[i32], a: i64, b: i64, c: i64, d: i64, m: i64) -> bool {
+        if diff[a] > 0 {
+            return false;
+        }
+        if b <= c {
+            diff[c] - diff[b] == 0
+                and diff[m] - diff[d] == 0
+                and Solution.count(p, a, b) == Solution.count(q, a, b)
+                and Solution.count(p, c, d) == Solution.count(q, c, d)
+        } else if d <= b {
+            diff[m] - diff[b] == 0 and Solution.count(p, a, b) == Solution.count(q, a, b)
+        } else {
+            if diff[m] - diff[d] > 0 {
+                return false;
+            }
+            let have1 = Solution.count(p, a, b);
+            let need1 = Solution.count(q, a, c);
+            let have2 = Solution.count(q, c, d);
+            let need2 = Solution.count(p, b, d);
+            (0..26).all(|k| have1[k] >= need1[k] and have2[k] >= need2[k] and have1[k] - need1[k] == have2[k] - need2[k])
+        }
+    }
+}
+
+fn solution_can_make_palindrome_queries(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.can_make_palindrome_queries(s, q)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    match arm {
+        0 => star_can_make_palindrome_queries(s, queries),
+        1 => pairs_can_make_palindrome_queries(s, queries),
+        2 => sorted_can_make_palindrome_queries(s, queries),
+        3 => maps_can_make_palindrome_queries(s, queries),
+        _ => solution_can_make_palindrome_queries(s, queries),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string of n letters (n even) from the first `alphabet`: a palindrome
+// with one piece of each half shuffled and `flips` places redrawn
+fn near_palindrome(n: i64, alphabet: i64, flips: i64, seed: mut ref i64) -> String {
+    let m = n / 2;
+    let mut b: Vec[u8] = Vec.filled(n, b'a');
+    for i in 0..m {
+        let c = b'a' + (next_random(mut seed) % alphabet) as u8;
+        b[i] = c;
+        b[n - 1 - i] = c;
+    }
+    for half in 0..2 {
+        let lo = half * m + next_random(mut seed) % m;
+        let hi = lo + next_random(mut seed) % (half * m + m - lo);
+        for i in (lo + 1..hi + 1).rev() {
+            let j = lo + next_random(mut seed) % (i - lo + 1);
+            b.swap(i, j);
+        }
+    }
+    for _ in 0..flips {
+        let at = next_random(mut seed) % n;
+        b[at] = b'a' + (next_random(mut seed) % alphabet) as u8;
+    }
+    String.from_utf8(b).unwrap()
+}
+
+// k queries [a, b, c, d] with a <= b < n / 2 <= c <= d
+fn some_queries(n: i64, k: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = n / 2;
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..k {
+        let a = next_random(mut seed) % m;
+        let b = a + next_random(mut seed) % (m - a);
+        let c = m + next_random(mut seed) % m;
+        let d = c + next_random(mut seed) % (n - c);
+        queries.push([a, b, c, d].to_vec());
+    }
+    queries
+}
+
+fn main() {
+    let names = ["star", "pairs", "sorted", "maps", "solution"];
+    let mut seed = 2983;
+    let mut cases: Vec[(String, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let alphabet = 2 + next_random(mut seed) % 2;
+        let flips = next_random(mut seed) % 3;
+        let s = near_palindrome(n, alphabet, flips, mut seed);
+        let queries = some_queries(n, 1 + next_random(mut seed) % 4, mut seed);
+        cases.push((s, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut yes = 0;
+    let mut asked = 0;
+    for (c, (s, queries)) in cases.iter().enumerate() {
+        let want = literal(s, queries);
+        for x in want.iter() {
+            asked += 1;
+            if x {
+                yes += 1;
+            }
+            check = (check * 31 + if x { 2 } else { 1 }) % 1000000007;
+        }
+        let n = s.len();
+        let m = n / 2;
+        let moved: String = s.bytes().iter().map(|b| (b + 1) as char).collect();
+        let reversed: String = s.chars().rev().collect();
+        let mirrored: Vec[Vec[i64]] = queries.iter().map(|q| [n - 1 - q[3], n - 1 - q[2], n - 1 - q[1], n - 1 - q[0]].to_vec()).collect();
+        let backwards: Vec[Vec[i64]] = queries.iter().rev().cloned().collect();
+        let whole = [[0, m - 1, m, n - 1].to_vec()].to_vec();
+        let mut front: Vec[u8] = s.bytes()[0..m].to_vec();
+        let mut back: Vec[u8] = s.bytes()[m..n].to_vec();
+        front.sort();
+        back.sort();
+        let got: Vec[Vec[bool]] = (0..5).map(|arm| answer(arm, s, queries)).collect();
+        for arm in 0..5 {
+            let found = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let turned: Vec[bool] = answer(arm, s, backwards).iter().rev().cloned().collect();
+            let verdicts = [
+                found == want,
+                answer(arm, moved, queries) == found,
+                answer(arm, reversed, mirrored) == found,
+                turned == found,
+                answer(arm, s, whole) == [front == back].to_vec(),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {s} {queries}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {yes} of {asked} queries true: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
