@@ -1,0 +1,65 @@
+// LeetCode #3066 -- two queues: the values sorted, and every 2x + y made
+// goes to the back of a second queue. The values made never decrease,
+// since each comes from two values no smaller than the last pair's, so
+// the smallest left is always at the front of one queue or the other.
+// O(n log n) for the sort, O(n) after
+
+fn take_smallest(sorted: ref Vec[i64], at: mut ref i64, made: mut ref VecDeque[i64]) -> i64 {
+    let from_sorted = *at < sorted.len() and (made.is_empty() or sorted[*at] <= *made.front().unwrap());
+    if from_sorted {
+        *at += 1;
+        sorted[*at - 1]
+    } else {
+        made.pop_front().unwrap()
+    }
+}
+
+fn min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut at = 0;
+    let mut made: VecDeque[i64] = VecDeque.new();
+    let mut ops = 0;
+    loop {
+        let x = take_smallest(sorted, mut at, mut made);
+        if x >= k {
+            return ops;
+        }
+        let y = take_smallest(sorted, mut at, mut made);
+        made.push_back(2 * x + y);
+        ops += 1;
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 200000 ones, LeetCode's most, with k =
+    // 10^5, and 200000 values of 10^9 down to 10^9 - 199999 with k = 10^9;
+    // then 5000 random lists of 2 to 100 values from 1 up to 5, 100 or
+    // 10^9, k up to three times the top and never past the values' sum,
+    // which the last value left always reaches
+    println(f"{min_operations([2, 11, 10, 1, 3], 10)} {min_operations([1, 1, 2, 4, 9], 20)}");
+    let ones = Vec.filled(200000, 1);
+    let high: Vec[i64] = (0..200000).map(|i| 1000000000 - i).collect();
+    println(f"{min_operations(ones, 100000)} {min_operations(high, 1000000000)}");
+    let mut seed = 3066;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let top = [5, 100, 1000000000][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 99;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let sum: i64 = nums.iter().sum();
+        let k = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (3 * top).min(sum);
+        let ops = min_operations(nums, k);
+        total += ops;
+        check = (check * 31 + ops) % 1000000007;
+    }
+    println(f"5000 random lists: {total} operations, checksum {check}");
+}
