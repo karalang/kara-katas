@@ -1,0 +1,376 @@
+// LeetCode #1992: Find All Groups of Farmland --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- find_farmland.kara ----
+fn a0_find_farmland(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    // the grid scanned row by row; the first cell of a group met is its
+    // top left corner, as the groups are rectangles, and the group runs
+    // down and right from it while the land does. Its cells are marked
+    // seen, so no other cell of it starts a group
+    let m = land.len();
+    let n = land[0].len();
+    let mut seen: Vec[Vec[bool]] = Vec.filled(m, Vec.filled(n, false));
+    let mut groups: Vec[Vec[i64]] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            if land[r][c] == 0 or seen[r][c] {
+                continue;
+            }
+            let mut bottom = r;
+            while bottom + 1 < m and land[bottom + 1][c] == 1 {
+                bottom += 1;
+            }
+            let mut right = c;
+            while right + 1 < n and land[r][right + 1] == 1 {
+                right += 1;
+            }
+            for i in r..bottom + 1 {
+                for j in c..right + 1 {
+                    seen[i][j] = true;
+                }
+            }
+            groups.push([r, c, bottom, right]);
+        }
+    }
+    groups
+}
+
+// ---- find_farmland_dfs.kara ----
+fn a1_find_farmland_dfs(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    // each group flooded from its first cell by a depth-first search on a
+    // stack of cells, its corners the least and greatest row and column
+    // the flood reaches; the land is copied and each cell cleared as it is
+    // taken, so it is taken once
+    let m = land.len();
+    let n = land[0].len();
+    let mut grid = land.clone();
+    let mut groups: Vec[Vec[i64]] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            if grid[r][c] == 0 {
+                continue;
+            }
+            let mut corners = [r, c, r, c];
+            let mut stack: Vec[(i64, i64)] = [(r, c)];
+            grid[r][c] = 0;
+            while let Some((i, j)) = stack.pop() {
+                corners[0] = corners[0].min(i);
+                corners[1] = corners[1].min(j);
+                corners[2] = corners[2].max(i);
+                corners[3] = corners[3].max(j);
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)].iter() {
+                    let (a, b) = (i + di, j + dj);
+                    if a >= 0 and a < m and b >= 0 and b < n and grid[a][b] == 1 {
+                        grid[a][b] = 0;
+                        stack.push((a, b));
+                    }
+                }
+            }
+            groups.push(corners.to_vec());
+        }
+    }
+    groups
+}
+
+// ---- find_farmland_bfs.kara ----
+fn a2_find_farmland_bfs(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    // each group flooded from its first cell by a breadth-first search on
+    // a `VecDeque`, with a grid of cells seen; the corners the least and
+    // greatest row and column the flood reaches
+    let m = land.len();
+    let n = land[0].len();
+    let mut seen: Vec[Vec[bool]] = Vec.filled(m, Vec.filled(n, false));
+    let mut groups: Vec[Vec[i64]] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            if land[r][c] == 0 or seen[r][c] {
+                continue;
+            }
+            let mut corners = [r, c, r, c];
+            let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+            queue.push_back((r, c));
+            seen[r][c] = true;
+            while let Some((i, j)) = queue.pop_front() {
+                corners[0] = corners[0].min(i);
+                corners[1] = corners[1].min(j);
+                corners[2] = corners[2].max(i);
+                corners[3] = corners[3].max(j);
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)].iter() {
+                    let (a, b) = (i + di, j + dj);
+                    if a >= 0 and a < m and b >= 0 and b < n and land[a][b] == 1 and not seen[a][b] {
+                        seen[a][b] = true;
+                        queue.push_back((a, b));
+                    }
+                }
+            }
+            groups.push(corners.to_vec());
+        }
+    }
+    groups
+}
+
+// ---- find_farmland_union.kara ----
+fn a3_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut x = x;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn a3_find_farmland_union(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    // union-find over the cells: each land cell joined with the land right
+    // of it and below it; then each set's corners gathered in a `Map` from
+    // its root, the least and greatest row and column of its cells
+    let m = land.len();
+    let n = land[0].len();
+    let mut parent: Vec[i64] = (0..m * n).collect();
+    for r in 0..m {
+        for c in 0..n {
+            if land[r][c] == 0 {
+                continue;
+            }
+            if c + 1 < n and land[r][c + 1] == 1 {
+                let (a, b) = (a3_find(mut parent, r * n + c), a3_find(mut parent, r * n + c + 1));
+                parent[a] = b;
+            }
+            if r + 1 < m and land[r + 1][c] == 1 {
+                let (a, b) = (a3_find(mut parent, r * n + c), a3_find(mut parent, (r + 1) * n + c));
+                parent[a] = b;
+            }
+        }
+    }
+    let mut corners: Map[i64, Vec[i64]] = Map.new();
+    for r in 0..m {
+        for c in 0..n {
+            if land[r][c] == 1 {
+                let root = a3_find(mut parent, r * n + c);
+                let g = corners.entry(root).or_insert([r, c, r, c]);
+                g[0] = g[0].min(r);
+                g[1] = g[1].min(c);
+                g[2] = g[2].max(r);
+                g[3] = g[3].max(c);
+            }
+        }
+    }
+    corners.values().cloned().collect()
+}
+
+// ---- find_farmland_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn find_farmland(land: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let m = land.len();
+        let n = land[0].len();
+        let mut res = Vec.new();
+        for i in 0..m {
+            for j in 0..n {
+                if land[i][j] == 1 and (i == 0 or land[i - 1][j] == 0) and (j == 0 or land[i][j - 1] == 0) {
+                    let mut r = i;
+                    while r + 1 < m and land[r + 1][j] == 1 {
+                        r += 1;
+                    }
+                    let mut c = j;
+                    while c + 1 < n and land[i][c + 1] == 1 {
+                        c += 1;
+                    }
+                    res.push([i as i32, j as i32, r as i32, c as i32]);
+                }
+            }
+        }
+        res
+    }
+}
+
+fn a4_find_farmland_solution(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let grid: Vec[Vec[i32]] = land.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    A4Solution.find_farmland(grid).iter().map(|g| g.iter().map(|x| x as i64).collect()).collect()
+}
+// ---- the statement read literally ----------------------------------------
+
+// every rectangle of the grid tried; those all of land with no land just
+// above, below, left or right of them are the groups
+fn literal(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = land.len();
+    let n = land[0].len();
+    let water = |i: i64, j: i64| i < 0 or i >= m or j < 0 or j >= n or land[i][j] == 0;
+    let mut groups: Vec[Vec[i64]] = Vec.new();
+    for r1 in 0..m {
+        for c1 in 0..n {
+            for r2 in r1..m {
+                for c2 in c1..n {
+                    let mut ok = true;
+                    for i in r1..r2 + 1 {
+                        for j in c1..c2 + 1 {
+                            if land[i][j] == 0 {
+                                ok = false;
+                            }
+                        }
+                    }
+                    for j in c1..c2 + 1 {
+                        if not water(r1 - 1, j) or not water(r2 + 1, j) {
+                            ok = false;
+                        }
+                    }
+                    for i in r1..r2 + 1 {
+                        if not water(i, c1 - 1) or not water(i, c2 + 1) {
+                            ok = false;
+                        }
+                    }
+                    if ok {
+                        groups.push([r1, c1, r2, c2]);
+                    }
+                }
+            }
+        }
+    }
+    groups
+}
+
+fn arm(i: i64, land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut groups = match i {
+        0 => a0_find_farmland(land),
+        1 => a1_find_farmland_dfs(land),
+        2 => a2_find_farmland_bfs(land),
+        3 => a3_find_farmland_union(land),
+        _ => a4_find_farmland_solution(land),
+    };
+    // any order is an answer, so each arm's is sorted
+    groups.sort();
+    groups
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// an `m` by `n` grid with up to `tries` random rectangles of land placed
+// where each would touch no other, sides up to `most`
+fn random_land(seed: mut ref i64, m: i64, n: i64, tries: i64, most: i64) -> Vec[Vec[i64]] {
+    let mut land: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for _ in 0..tries {
+        let r = next_random(mut seed) % m;
+        let c = next_random(mut seed) % n;
+        let h = 1 + next_random(mut seed) % most;
+        let w = 1 + next_random(mut seed) % most;
+        let (r2, c2) = ((r + h - 1).min(m - 1), (c + w - 1).min(n - 1));
+        let mut clear = true;
+        for i in (r - 1).max(0)..(r2 + 2).min(m) {
+            for j in (c - 1).max(0)..(c2 + 2).min(n) {
+                if land[i][j] == 1 {
+                    clear = false;
+                }
+            }
+        }
+        if clear {
+            for i in r..r2 + 1 {
+                for j in c..c2 + 1 {
+                    land[i][j] = 1;
+                }
+            }
+        }
+    }
+    land
+}
+
+fn sorted(groups: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut g = groups.clone();
+    g.sort();
+    g
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, land: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let m = land.len();
+    let n = land[0].len();
+    let want = sorted(literal(land));
+    let star = arm(0, land);
+    t.check = (t.check * 31 + star.len()) % 1000000007;
+    for g in star.iter() {
+        for v in g.iter() {
+            t.check = (t.check * 31 + v + 1) % 1000000007;
+        }
+    }
+    let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| land[i][j]).collect()).collect();
+    let mirrored: Vec[Vec[i64]] = land.iter().map(|row| {
+        let mut r = row.clone();
+        r.reverse();
+        r
+    }).collect();
+    let mut framed: Vec[Vec[i64]] = [Vec.filled(n + 2, 0)];
+    for row in land.iter() {
+        let mut r: Vec[i64] = [0];
+        r.extend(row.iter());
+        r.push(0);
+        framed.push(r);
+    }
+    framed.push(Vec.filled(n + 2, 0));
+    let cells: i64 = land.iter().map(|row| row.iter().sum()).sum();
+    for i in 0..5 {
+        let what = f"arm {i} on {land}";
+        let got = arm(i, land);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the grid transposed gives each group transposed
+        let flipped: Vec[Vec[i64]] = got.iter().map(|g| [g[1], g[0], g[3], g[2]]).collect();
+        expect(mut t, 2, arm(i, transposed) == sorted(flipped), f"P2 {what}");
+        // P3: each row reversed gives each group's columns reversed
+        let turned: Vec[Vec[i64]] = got.iter().map(|g| [g[0], n - 1 - g[3], g[2], n - 1 - g[1]]).collect();
+        expect(mut t, 3, arm(i, mirrored) == sorted(turned), f"P3 {what}");
+        // P4: a frame of water round the grid moves every group one down
+        // and one right
+        let moved: Vec[Vec[i64]] = got.iter().map(|g| g.iter().map(|v| v + 1).collect()).collect();
+        expect(mut t, 4, arm(i, framed) == moved, f"P4 {what}");
+        // P5: the groups' areas add up to the land, and each group's
+        // corners are in the grid and are land
+        let area: i64 = got.iter().map(|g| (g[2] - g[0] + 1) * (g[3] - g[1] + 1)).sum();
+        let inside = |g: Vec[i64]| g[0] >= 0 and g[1] >= 0 and g[2] < m and g[3] < n;
+        let corners = got.iter().all(|g| inside(g) and land[g[0]][g[1]] == 1 and land[g[2]][g[3]] == 1);
+        expect(mut t, 5, area == cells and corners, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 rows of 1 to 6 columns, up to 6
+    // rectangles of sides up to 4
+    let mut seed = 1992;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let tries = 1 + next_random(mut seed) % 6;
+        check_case(mut t, random_land(mut seed, m, n, tries, 4));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

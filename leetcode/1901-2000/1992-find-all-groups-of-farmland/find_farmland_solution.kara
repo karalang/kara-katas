@@ -1,0 +1,128 @@
+// LeetCode #1992: Find All Groups of Farmland --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn find_farmland(land: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let m = land.len();
+        let n = land[0].len();
+        let mut res = Vec.new();
+        for i in 0..m {
+            for j in 0..n {
+                if land[i][j] == 1 and (i == 0 or land[i - 1][j] == 0) and (j == 0 or land[i][j - 1] == 0) {
+                    let mut r = i;
+                    while r + 1 < m and land[r + 1][j] == 1 {
+                        r += 1;
+                    }
+                    let mut c = j;
+                    while c + 1 < n and land[i][c + 1] == 1 {
+                        c += 1;
+                    }
+                    res.push([i as i32, j as i32, r as i32, c as i32]);
+                }
+            }
+        }
+        res
+    }
+}
+
+fn find_farmland_solution(land: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let grid: Vec[Vec[i32]] = land.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_farmland(grid).iter().map(|g| g.iter().map(|x| x as i64).collect()).collect()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// an `m` by `n` grid with up to `tries` random rectangles of land placed
+// where each would touch no other, sides up to `most`
+fn random_land(seed: mut ref i64, m: i64, n: i64, tries: i64, most: i64) -> Vec[Vec[i64]] {
+    let mut land: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for _ in 0..tries {
+        let r = next_random(mut seed) % m;
+        let c = next_random(mut seed) % n;
+        let h = 1 + next_random(mut seed) % most;
+        let w = 1 + next_random(mut seed) % most;
+        let (r2, c2) = ((r + h - 1).min(m - 1), (c + w - 1).min(n - 1));
+        let mut clear = true;
+        for i in (r - 1).max(0)..(r2 + 2).min(m) {
+            for j in (c - 1).max(0)..(c2 + 2).min(n) {
+                if land[i][j] == 1 {
+                    clear = false;
+                }
+            }
+        }
+        if clear {
+            for i in r..r2 + 1 {
+                for j in c..c2 + 1 {
+                    land[i][j] = 1;
+                }
+            }
+        }
+    }
+    land
+}
+
+// the groups sorted, as any order is an answer
+fn sorted(groups: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut g = groups.clone();
+    g.sort();
+    g
+}
+
+fn shown(groups: Vec[Vec[i64]]) -> String {
+    let parts: Vec[String] = sorted(groups).iter().map(|g| f"[{g[0]},{g[1]},{g[2]},{g[3]}]").collect();
+    f"[{parts.join(",")}]"
+}
+
+// the sorted groups folded to one number
+fn fold(groups: Vec[Vec[i64]]) -> i64 {
+    let mut check = groups.len();
+    for g in sorted(groups).iter() {
+        for v in g.iter() {
+            check = (check * 31 + v + 1) % 1000000007;
+        }
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's three examples
+    let f = find_farmland_solution;
+    println(f"{shown(f([[1, 0, 0], [0, 1, 1], [0, 1, 1]]))} {shown(f([[1, 1], [1, 1]]))} {shown(f([[0]]))}");
+    // the edges: one cell of land; a row of land; a column of land; land
+    // on the diagonal, which touches only at the corners; and a frame of
+    // single cells round an empty middle
+    let edges = [
+        shown(f([[1]])),
+        shown(f([[1, 1, 1, 1, 1]])),
+        shown(f([[1], [1], [1]])),
+        shown(f([[1, 0, 0], [0, 1, 0], [0, 0, 1]])),
+        shown(f([[1, 0, 1], [0, 0, 0], [1, 0, 1]])),
+    ];
+    println(edges.join(" "));
+    // the constraints' most, 300 by 300: all land; land on every other
+    // cell of every other row, 22500 groups of one; and random rectangles
+    let mut seed = 1992;
+    let full: Vec[Vec[i64]] = Vec.filled(300, Vec.filled(300, 1));
+    let dots: Vec[Vec[i64]] = (0..300).map(|r| (0..300).map(|c| if r % 2 == 0 and c % 2 == 0 { 1 } else { 0 }).collect()).collect();
+    let random = random_land(mut seed, 300, 300, 3000, 20);
+    let (a, b, c) = (f(full), f(dots), f(random));
+    println(f"the most: {shown(a)} {b.len()} groups to {fold(b)}, {c.len()} groups to {fold(c)}");
+    // 3000 random cases of 1 to 8 rows of 1 to 8 columns
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 8;
+        let n = 1 + next_random(mut seed) % 8;
+        let groups = f(random_land(mut seed, m, n, 1 + next_random(mut seed) % 6, 4));
+        total += groups.len();
+        check = (check * 31 + fold(groups)) % 1000000007;
+    }
+    println(f"3000 random cases: {total} groups, checksum {check}");
+}
