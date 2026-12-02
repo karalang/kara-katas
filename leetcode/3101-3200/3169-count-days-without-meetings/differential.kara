@@ -1,0 +1,212 @@
+// LeetCode #3169: Count Days Without Meetings -- the differential. The
+// five arms against the statement read literally: every day from 1 to
+// `days` is checked against every meeting, and the days no meeting
+// covers are counted. 2000 random cases of 1 to 30 days with 1 to 6
+// meetings of 1 to 8 days, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the meetings in the opposite order: the same count
+// P3  the calendar run backwards, day d made days + 1 - d: the same
+//     count
+// P4  every day made two: twice the count
+// P5  ten more days at the end: ten more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    (1..=days).filter(|d| not meetings.iter().any(|(start, end)| start <= d and d <= end)).count()
+}
+
+fn answer(arm: i64, days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_count_days(days, meetings),
+        1 => events_count_days(days, meetings),
+        2 => merged_count_days(days, meetings),
+        3 => ends_count_days(days, meetings),
+        _ => solution_count_days(days, meetings),
+    }
+}
+
+
+// ---- star (a_days.kara) ---------------------------------------------
+
+fn star_count_days(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    let mut sorted = meetings.clone();
+    sorted.sort();
+    let mut free = 0;
+    let mut covered = 0;
+    for (start, end) in sorted.iter() {
+        if start > covered + 1 {
+            free += start - covered - 1;
+        }
+        covered = covered.max(end);
+    }
+    free + days - covered
+}
+
+
+// ---- events (a_days_events.kara) ------------------------------------
+
+fn events_count_days(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    let mut change: SortedMap[i64, i64] = SortedMap.new();
+    for (start, end) in meetings.iter() {
+        change.insert(start, change.get(start).unwrap_or(0) + 1);
+        change.insert(end + 1, change.get(end + 1).unwrap_or(0) - 1);
+    }
+    let mut free = 0;
+    let mut running = 0;
+    let mut day = 1;
+    for (at, delta) in change.iter() {
+        if running == 0 {
+            free += at - day;
+        }
+        running += delta;
+        day = at;
+    }
+    free + days + 1 - day
+}
+
+
+// ---- merged (a_days_merged.kara) ------------------------------------
+
+fn merged_count_days(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    let mut sorted = meetings.clone();
+    sorted.sort_by_key(|m| m.0);
+    let mut spans: Vec[(i64, i64)] = Vec.new();
+    for (start, end) in sorted.iter() {
+        match spans.last() {
+            Some((_, last_end)) if start <= last_end + 1 => {
+                let k = spans.len() - 1;
+                spans[k].1 = spans[k].1.max(end);
+            }
+            _ => spans.push((start, end)),
+        }
+    }
+    let busy: i64 = spans.iter().map(|(start, end)| end - start + 1).sum();
+    days - busy
+}
+
+
+// ---- ends (a_days_ends.kara) ----------------------------------------
+
+fn ends_count_days(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    let mut starts: Vec[i64] = meetings.iter().map(|m| m.0).collect();
+    let mut ends: Vec[i64] = meetings.iter().map(|m| m.1).collect();
+    starts.sort();
+    ends.sort();
+    let m = starts.len();
+    let mut (i, j) = (0, 0);
+    let mut running = 0;
+    let mut idle_from = 1;
+    let mut free = 0;
+    while j < m {
+        if i < m and starts[i] <= ends[j] {
+            if running == 0 {
+                free += starts[i] - idle_from;
+            }
+            running += 1;
+            i += 1;
+        } else {
+            running -= 1;
+            if running == 0 {
+                idle_from = ends[j] + 1;
+            }
+            j += 1;
+        }
+    }
+    free + days + 1 - idle_from
+}
+
+
+// ---- solution (a_days_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_days(days: i32, meetings: own Vec[Vec[i32]]) -> i32 {
+        let mut meetings = meetings;
+        meetings.sort_by_key(|m| m[0]);
+        let mut ans: i32 = 0;
+        let mut last: i32 = 0;
+        for m in meetings {
+            let (st, ed) = (m[0], m[1]);
+            if last < st {
+                ans += st - last - 1;
+            }
+            last = last.max(ed);
+        }
+        ans + days - last
+    }
+}
+
+fn solution_count_days(days: i64, meetings: ref Vec[(i64, i64)]) -> i64 {
+    let meetings: Vec[Vec[i32]] = meetings.iter().map(|(s, e)| [s as i32, e as i32]).collect();
+    Solution.count_days(days as i32, meetings)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "events", "merged", "ends", "solution"];
+    let mut seed = 3169;
+    let cases: Vec[(i64, Vec[(i64, i64)])] = (0..2000).map(|_| {
+        let days = 1 + next_random(mut seed) % 30;
+        let m = 1 + next_random(mut seed) % 6;
+        let meetings: Vec[(i64, i64)] = (0..m).map(|_| {
+            let start = 1 + next_random(mut seed) % days;
+            let end = (start + next_random(mut seed) % 8).min(days);
+            (start, end)
+        }).collect();
+        (days, meetings)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (days, meetings)) in cases.iter().enumerate() {
+        let want = literal(days, meetings);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[(i64, i64)] = meetings.iter().rev().collect();
+        let backwards: Vec[(i64, i64)] = meetings.iter().map(|(start, end)| (days + 1 - end, days + 1 - start)).collect();
+        let doubled: Vec[(i64, i64)] = meetings.iter().map(|(start, end)| (2 * start - 1, 2 * end)).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, days, meetings)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, days, reversed) == g,
+                answer(arm, days, backwards) == g,
+                answer(arm, 2 * days, doubled) == 2 * g,
+                answer(arm, days + 10, meetings) == g + 10,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {days} {meetings}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} free days: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
