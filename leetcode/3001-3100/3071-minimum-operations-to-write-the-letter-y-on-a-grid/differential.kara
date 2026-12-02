@@ -1,0 +1,303 @@
+// LeetCode #3071: Minimum Operations to Write the Letter Y on a Grid --
+// the differential. The five arms against the statement read literally:
+// the Y's three strokes walked cell by cell, the top-left diagonal and
+// the top-right diagonal to the centre and the centre down to the
+// bottom border, then every choice of a value for the Y and a different
+// one for the rest, the changes counted cell by cell. 2000 random grids
+// of odd size 3 to 9, values from 0 up to 1 or 2, one in four with a Y
+// already drawn, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the grid mirrored left to right: the same answer
+// P3  every value v made (v + 1) % 3: the same answer
+// P4  the Y drawn in one value and the rest filled with another: 0
+// P5  the cell at row 0, column 1, off the Y, changed: the answer moves
+//     by at most 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let centre = n / 2;
+    let mut y = Vec.filled(n, Vec.filled(n, false));
+    let mut (r, c) = (0, 0);
+    loop {
+        y[r][c] = true;
+        if r == centre {
+            break;
+        }
+        r += 1;
+        c += 1;
+    }
+    r = 0;
+    c = n - 1;
+    loop {
+        y[r][c] = true;
+        if r == centre {
+            break;
+        }
+        r += 1;
+        c -= 1;
+    }
+    for r in centre..n {
+        y[r][centre] = true;
+    }
+    let mut best = n * n;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a == b {
+                continue;
+            }
+            let mut changes = 0;
+            for i in 0..n {
+                for j in 0..n {
+                    if grid[i][j] != (if y[i][j] { a } else { b }) {
+                        changes += 1;
+                    }
+                }
+            }
+            best = best.min(changes);
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_operations_to_write_y(grid),
+        1 => scan_minimum_operations_to_write_y(grid),
+        2 => strokes_minimum_operations_to_write_y(grid),
+        3 => pairs_minimum_operations_to_write_y(grid),
+        _ => solution_minimum_operations_to_write_y(grid),
+    }
+}
+
+
+// ---- star (a_letter.kara) -------------------------------------------
+
+fn star_minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let half = n / 2;
+    let mut on_y = [0, 0, 0];
+    let mut off_y = [0, 0, 0];
+    for i in 0..n {
+        for j in 0..n {
+            let in_y = if i <= half { j == i or j == n - 1 - i } else { j == half };
+            if in_y {
+                on_y[grid[i][j]] += 1;
+            } else {
+                off_y[grid[i][j]] += 1;
+            }
+        }
+    }
+    let y_cells = on_y[0] + on_y[1] + on_y[2];
+    let rest = n * n - y_cells;
+    let mut best = i64.MAX;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a != b {
+                best = best.min(y_cells - on_y[a] + rest - off_y[b]);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- scan (a_letter_scan.kara) --------------------------------------
+
+fn scan_on_letter(n: i64, i: i64, j: i64) -> bool {
+    let half = n / 2;
+    (i <= half and (j == i or i + j == n - 1)) or (i >= half and j == half)
+}
+
+fn scan_minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut best = n * n;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a == b {
+                continue;
+            }
+            let mut changes = 0;
+            for i in 0..n {
+                for j in 0..n {
+                    let want = if scan_on_letter(n, i, j) { a } else { b };
+                    if grid[i][j] != want {
+                        changes += 1;
+                    }
+                }
+            }
+            best = best.min(changes);
+        }
+    }
+    best
+}
+
+
+// ---- strokes (a_letter_strokes.kara) --------------------------------
+
+fn strokes_minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let half = n / 2;
+    let mut cells: Set[(i64, i64)] = Set.new();
+    for r in 0..=half {
+        cells.insert((r, r));
+        cells.insert((r, n - 1 - r));
+    }
+    for r in half..n {
+        cells.insert((r, half));
+    }
+    let mut all = [0, 0, 0];
+    for row in grid.iter() {
+        for v in row.iter() {
+            all[*v] += 1;
+        }
+    }
+    let mut on_y = [0, 0, 0];
+    for (i, j) in cells.iter() {
+        on_y[grid[i][j]] += 1;
+    }
+    let mut kept = 0;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a != b {
+                kept = kept.max(on_y[a] + all[b] - on_y[b]);
+            }
+        }
+    }
+    n * n - kept
+}
+
+
+// ---- pairs (a_letter_pairs.kara) ------------------------------------
+
+fn pairs_minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let half = n / 2;
+    let in_y = |i: i64, j: i64| if i <= half { j == i or j == n - 1 - i } else { j == half };
+    let count_on = |v: i64| (0..n * n).filter(|c| in_y(c / n, c % n) and grid[c / n][c % n] == v).count();
+    let count_off = |v: i64| (0..n * n).filter(|c| not in_y(c / n, c % n) and grid[c / n][c % n] != v).count();
+    let y_cells = 3 * half + 1;
+    let pairs = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)];
+    pairs.iter().map(|(a, b)| y_cells - count_on(a) + count_off(b)).min().unwrap()
+}
+
+
+// ---- solution (a_letter_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations_to_write_y(grid: Vec[Vec[i32]]) -> i32 {
+        let n = grid.len();
+        let mut cnt1 = [0i32; 3];
+        let mut cnt2 = [0i32; 3];
+        for i in 0..n {
+            for j in 0..n {
+                let a = i == j and i <= n / 2;
+                let b = i + j == n - 1 and i <= n / 2;
+                let c = j == n / 2 and i >= n / 2;
+                if a or b or c {
+                    cnt1[grid[i][j] as usize] += 1;
+                } else {
+                    cnt2[grid[i][j] as usize] += 1;
+                }
+            }
+        }
+        let mut ans = i32.MAX;
+        for i in 0..3 {
+            for j in 0..3 {
+                if i != j {
+                    ans = ans.min((n * n) as i32 - cnt1[i] - cnt2[j]);
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let grid: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.minimum_operations_to_write_y(grid)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "scan", "strokes", "pairs", "solution"];
+    let mut seed = 3071;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + 2 * (next_random(mut seed) % 4);
+        let top = 2 + next_random(mut seed) % 2;
+        let mut grid: Vec[Vec[i64]] = (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % top).collect()).collect();
+        if next_random(mut seed) % 4 == 0 {
+            let ink = next_random(mut seed) % 3;
+            for r in 0..n {
+                if r <= n / 2 {
+                    grid[r][r] = ink;
+                    grid[r][n - 1 - r] = ink;
+                } else {
+                    grid[r][n / 2] = ink;
+                }
+            }
+        }
+        cases.push(grid);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, grid) in cases.iter().enumerate() {
+        let n = grid.len();
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mirrored: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().map(|v| *v).collect()).collect();
+        let shifted: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| (*v + 1) % 3).collect()).collect();
+        let drawn: Vec[Vec[i64]] = (0..n)
+            .map(|i| (0..n).map(|j| if (i <= n / 2 and (j == i or j == n - 1 - i)) or (i >= n / 2 and j == n / 2) { 2 } else { 0 }).collect())
+            .collect();
+        let mut nudged = grid.clone();
+        nudged[0][1] = (nudged[0][1] + 1) % 3;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, mirrored) == g,
+                answer(arm, shifted) == g,
+                answer(arm, drawn) == 0,
+                (answer(arm, nudged) - g).abs() <= 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {grid}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, {total} operations: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

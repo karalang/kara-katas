@@ -1,0 +1,80 @@
+// LeetCode #3071 -- the strokes: the Y's cells collected into a `Set`
+// by drawing its three strokes, the counts taken over the whole grid and
+// over the set, and the cells kept, Y holding a and the rest b, made as
+// many as possible. O(n^2)
+
+fn minimum_operations_to_write_y(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let half = n / 2;
+    let mut cells: Set[(i64, i64)] = Set.new();
+    for r in 0..=half {
+        cells.insert((r, r));
+        cells.insert((r, n - 1 - r));
+    }
+    for r in half..n {
+        cells.insert((r, half));
+    }
+    let mut all = [0, 0, 0];
+    for row in grid.iter() {
+        for v in row.iter() {
+            all[*v] += 1;
+        }
+    }
+    let mut on_y = [0, 0, 0];
+    for (i, j) in cells.iter() {
+        on_y[grid[i][j]] += 1;
+    }
+    let mut kept = 0;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a != b {
+                kept = kept.max(on_y[a] + all[b] - on_y[b]);
+            }
+        }
+    }
+    n * n - kept
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; a 49 x 49 grid, LeetCode's largest, of
+    // zeros, and one whose value is (i + 2j) % 3; then 5000 random grids
+    // of odd size 3 to 25, values from 0 up to 1 or 2, some with a Y
+    // already drawn
+    let ex1 = minimum_operations_to_write_y([[1, 2, 2], [1, 1, 0], [0, 1, 0]]);
+    let ex2 = minimum_operations_to_write_y([[0, 1, 0, 1, 0], [2, 1, 0, 1, 2], [2, 2, 2, 0, 1], [2, 2, 2, 2, 2], [2, 1, 2, 2, 2]]);
+    println(f"{ex1} {ex2}");
+    let zeros: Vec[Vec[i64]] = Vec.filled(49, Vec.filled(49, 0));
+    let stripes: Vec[Vec[i64]] = (0..49).map(|i| (0..49).map(|j| (i + 2 * j) % 3).collect()).collect();
+    println(f"{minimum_operations_to_write_y(zeros)} {minimum_operations_to_write_y(stripes)}");
+    let mut seed = 3071;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 3 + 2 * (next_random(mut seed) % 12);
+        let top = 2 + next_random(mut seed) % 2;
+        let mut grid: Vec[Vec[i64]] = (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % top).collect()).collect();
+        if next_random(mut seed) % 4 == 0 {
+            let ink = next_random(mut seed) % 3;
+            let half = n / 2;
+            for r in 0..n {
+                if r <= half {
+                    grid[r][r] = ink;
+                    grid[r][n - 1 - r] = ink;
+                } else {
+                    grid[r][half] = ink;
+                }
+            }
+        }
+        let ops = minimum_operations_to_write_y(grid);
+        total += ops;
+        check = (check * 31 + ops) % 1000000007;
+    }
+    println(f"5000 random grids: {total} operations, checksum {check}");
+}
