@@ -1,0 +1,303 @@
+// LeetCode #2589: Minimum Time to Complete All Tasks -- the
+// differential. The six arms against the statement read literally: every
+// set of seconds the computer could be on tried, smallest first in
+// effect, and the fewest seconds that give every task its duration
+// inside its window kept. 400 random lists of 1 to 5 tasks ending by 8,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the tasks in reverse order: the same answer
+// P3  each task listed twice: the same answer
+// P4  the timeline turned around (second t becomes last + 1 - t): the
+//     same answer
+// P5  a task needing every second from 1 to the last put on: the last
+//     end is the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(tasks: Slice[Vec[i64]]) -> i64 {
+    let last = tasks.iter().map(|t| t[1]).max().unwrap();
+    let mut best = last;
+    // bit t - 1 of `on` is second t
+    for on in 0..1 << last {
+        let mut fits = true;
+        for t in tasks.iter() {
+            let mut have = 0;
+            for s in t[0]..t[1] + 1 {
+                if (on >> (s - 1)) & 1 == 1 {
+                    have += 1;
+                }
+            }
+            if have < t[2] {
+                fits = false;
+            }
+        }
+        if fits {
+            best = best.min(on.count_ones());
+        }
+    }
+    best
+}
+
+// ---- star (tasks.kara) ---------------------------------------------------
+
+fn star_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let mut order = tasks.to_vec();
+    order.sort_by_key(|t| t[1]);
+    let last = order[order.len() - 1][1];
+    let mut on: Vec[bool] = Vec.filled(last + 1, false);
+    let mut total = 0;
+    for task in order.iter() {
+        let (start, end, duration) = (task[0], task[1], task[2]);
+        let mut need = duration;
+        for t in start..end + 1 {
+            if on[t] {
+                need -= 1;
+            }
+        }
+        let mut t = end;
+        while need > 0 {
+            if not on[t] {
+                on[t] = true;
+                need -= 1;
+                total += 1;
+            }
+            t -= 1;
+        }
+    }
+    total
+}
+
+// ---- stack (tasks_stack.kara) --------------------------------------------
+
+fn stack_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let mut order = tasks.to_vec();
+    order.sort_by_key(|t| t[1]);
+    // (first second, last second, on seconds up to the last), a sentinel
+    // first so every search lands on an interval
+    let mut stack: Vec[(i64, i64, i64)] = Vec.new();
+    stack.push((-2, -2, 0));
+    for task in order.iter() {
+        let (start, end) = (task[0], task[1]);
+        let mut need = task[2];
+        let i = stack.partition_point(|iv| iv.0 < start) - 1;
+        let (_, right, before) = stack[i];
+        need -= stack[stack.len() - 1].2 - before;
+        if start <= right {
+            need -= right - start + 1;
+        }
+        if need <= 0 {
+            continue;
+        }
+        while end - stack[stack.len() - 1].1 <= need {
+            let (left, right, _) = stack.pop().unwrap();
+            need += right - left + 1;
+        }
+        let on = stack[stack.len() - 1].2 + need;
+        stack.push((end - need + 1, end, on));
+    }
+    stack[stack.len() - 1].2
+}
+
+// ---- bellman (tasks_bellman.kara) ----------------------------------------
+
+fn bellman_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let last = tasks.iter().map(|t| t[1]).max().unwrap();
+    let mut on: Vec[i64] = Vec.filled(last + 1, 0);
+    loop {
+        let mut changed = false;
+        for t in tasks.iter() {
+            if on[t[0] - 1] + t[2] > on[t[1]] {
+                on[t[1]] = on[t[0] - 1] + t[2];
+                changed = true;
+            }
+        }
+        for i in 1..last + 1 {
+            if on[i - 1] > on[i] {
+                on[i] = on[i - 1];
+                changed = true;
+            }
+        }
+        for i in (1..last + 1).rev() {
+            if on[i] - 1 > on[i - 1] {
+                on[i - 1] = on[i] - 1;
+                changed = true;
+            }
+        }
+        if not changed {
+            return on[last];
+        }
+    }
+}
+
+// ---- rec (tasks_rec.kara) ------------------------------------------------
+
+fn rec_turn_on(on: mut ref Vec[bool], t: i64, need: i64) -> i64 {
+    if need == 0 {
+        return 0;
+    }
+    if on[t] {
+        return rec_turn_on(mut on, t - 1, need);
+    }
+    on[t] = true;
+    1 + rec_turn_on(mut on, t - 1, need - 1)
+}
+
+fn rec_schedule(order: Slice[Vec[i64]], k: i64, on: mut ref Vec[bool]) -> i64 {
+    if k == order.len() {
+        return 0;
+    }
+    let (start, end, duration) = (order[k][0], order[k][1], order[k][2]);
+    let mut have = 0;
+    for t in start..end + 1 {
+        if on[t] {
+            have += 1;
+        }
+    }
+    let added = if have < duration { rec_turn_on(mut on, end, duration - have) } else { 0 };
+    added + rec_schedule(order, k + 1, mut on)
+}
+
+fn rec_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let mut order = tasks.to_vec();
+    order.sort_by_key(|t| t[1]);
+    let mut on: Vec[bool] = Vec.filled(order[order.len() - 1][1] + 1, false);
+    rec_schedule(order, 0, mut on)
+}
+
+// ---- iter (tasks_iter.kara) ----------------------------------------------
+
+fn iter_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let mut order = tasks.to_vec();
+    order.sort_by_key(|t| t[1]);
+    let last = order.iter().map(|t| t[1]).max().unwrap();
+    let mut on: Vec[bool] = Vec.filled(last + 1, false);
+    for task in order.iter() {
+        let window = task[0]..task[1] + 1;
+        let have = window.clone().filter(|t| on[t]).count();
+        let picks: Vec[i64] = window.rev().filter(|t| not on[t]).take((task[2] - have).max(0)).collect();
+        for t in picks.iter() {
+            on[t] = true;
+        }
+    }
+    on.iter().filter(|b| b).count()
+}
+
+// ---- solution (tasks_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn find_minimum_time(tasks: own Vec[Vec[i32]]) -> i32 {
+        let mut tasks = tasks;
+        tasks.sort_by_key(|t| t[1]);
+        let mut on = Vec.filled(2001, false);
+        let mut ans = 0;
+        for t in ref tasks {
+            let (s, e) = (t[0] as usize, t[1] as usize);
+            let mut need = t[2] - on[s..=e].iter().filter(|b| b).count() as i32;
+            let mut i = e;
+            while need > 0 {
+                if not on[i] {
+                    on[i] = true;
+                    need -= 1;
+                    ans += 1;
+                }
+                i -= 1;
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let tasks: Vec[Vec[i32]] = tasks.iter().map(|t| t.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_minimum_time(tasks)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, tasks: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_find_minimum_time(tasks),
+        1 => stack_find_minimum_time(tasks),
+        2 => bellman_find_minimum_time(tasks),
+        3 => rec_find_minimum_time(tasks),
+        4 => iter_find_minimum_time(tasks),
+        _ => solution_find_minimum_time(tasks),
+    }
+}
+
+fn main() {
+    let names = ["star", "stack", "bellman", "rec", "iter", "solution"];
+    let mut seed = 2589;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 5 + 1;
+        let mut tasks: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let end = next_random(mut seed) % 8 + 1;
+            let start = next_random(mut seed) % end + 1;
+            let duration = next_random(mut seed) % (end - start + 1) + 1;
+            tasks.push([start, end, duration].to_vec());
+        }
+        problems.push(tasks);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for tasks in problems.iter() {
+        let truth = literal(tasks);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let last = tasks.iter().map(|t| t[1]).max().unwrap();
+        let backward: Vec[Vec[i64]] = tasks.iter().rev().cloned().collect();
+        let mut twice = tasks.to_vec();
+        twice.extend(tasks.iter().cloned());
+        let turned: Vec[Vec[i64]] = tasks.iter().map(|t| [last + 1 - t[1], last + 1 - t[0], t[2]].to_vec()).collect();
+        let mut full = tasks.to_vec();
+        full.push([1, last, last].to_vec());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, tasks)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, backward) == a,
+                answer(arm, twice) == a,
+                answer(arm, turned) == a,
+                answer(arm, full) == last,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"tasks {tasks}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} lists, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

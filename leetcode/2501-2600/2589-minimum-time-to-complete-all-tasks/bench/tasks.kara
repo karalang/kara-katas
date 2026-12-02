@@ -1,0 +1,71 @@
+// LeetCode #2589: Minimum Time to Complete All Tasks -- the ★ arm,
+// benched. The tasks sorted by end; each window's on seconds counted,
+// and the rest turned on from the end backwards. O(n log n + n T).
+
+fn find_minimum_time(tasks: Slice[Vec[i64]]) -> i64 {
+    let mut order = tasks.to_vec();
+    order.sort_by_key(|t| t[1]);
+    let last = order[order.len() - 1][1];
+    let mut on: Vec[bool] = Vec.filled(last + 1, false);
+    let mut total = 0;
+    for task in order.iter() {
+        let (start, end, duration) = (task[0], task[1], task[2]);
+        let mut need = duration;
+        for t in start..end + 1 {
+            if on[t] {
+                need -= 1;
+            }
+        }
+        let mut t = end;
+        while need > 0 {
+            if not on[t] {
+                on[t] = true;
+                need -= 1;
+                total += 1;
+            }
+            t -= 1;
+        }
+    }
+    total
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_task(seed: mut ref i64) -> Vec[i64] {
+    let end = next_random(mut seed) % 2000 + 1;
+    let start = next_random(mut seed) % end + 1;
+    let duration = next_random(mut seed) % (end - start + 1) + 1;
+    [start, end, duration].to_vec()
+}
+
+fn main() {
+    // 4 lists of 2000 tasks ending by 2000 (the constraint's limits),
+    // built once; then 60 passes, each setting one task of every list
+    // (picked by the generator) to a new one, then asking every list,
+    // from an offset the checksum picks, and folding each answer plus
+    // the pass into the checksum
+    let mut seed = 2589;
+    let mut lists: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..4 {
+        let tasks: Vec[Vec[i64]] = (0..2000).map(|_| random_task(mut seed)).collect();
+        lists.push(tasks);
+    }
+    let count = lists.len();
+    let mut check = 0;
+    for pass in 0..60 {
+        for l in 0..count {
+            let at = next_random(mut seed) % 2000;
+            lists[l][at] = random_task(mut seed);
+        }
+        let start = check % count;
+        for i in 0..count {
+            check = (check * 31 + find_minimum_time(lists[(start + i) % count]) + pass) % 1000000007;
+        }
+    }
+    println(f"60 passes over 4 lists of 2000 tasks: checksum {check}");
+}
