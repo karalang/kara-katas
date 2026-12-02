@@ -1,0 +1,69 @@
+// LeetCode #3113 -- each value's positions grouped in a Map, and a
+// sparse table of range maxima: two neighbouring positions of one value
+// stay in one chain while nothing between them is larger, and a chain
+// of k positions holds k (k + 1) / 2 subarrays. O(n log n)
+
+fn number_of_subarrays(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut table: Vec[Vec[i64]] = [nums.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let last = table.len() - 1;
+        let next: Vec[i64] = (0..n - 2 * width + 1).map(|i| table[last][i].max(table[last][i + width])).collect();
+        table.push(next);
+        width *= 2;
+    }
+    let range_max = |low: i64, high: i64| {
+        let mut level = 0;
+        while (2 << level) <= high - low + 1 {
+            level += 1;
+        }
+        table[level][low].max(table[level][high - (1 << level) + 1])
+    };
+    let mut positions: Map[i64, Vec[i64]] = Map.new();
+    for (i, x) in nums.iter().enumerate() {
+        positions.entry(x).or_insert(Vec.new()).push(i);
+    }
+    let mut count = 0;
+    for (value, at) in positions.iter() {
+        let mut chain = 1;
+        for k in 1..at.len() {
+            if range_max(at[k - 1], at[k]) > value {
+                count += chain * (chain + 1) / 2;
+                chain = 1;
+            } else {
+                chain += 1;
+            }
+        }
+        count += chain * (chain + 1) / 2;
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 100000 values up to 10^9, and 3000
+    // values from 1 to 3; then 20000 random arrays of 1 to 30 values from
+    // 1 to 6, the counts summed and a checksum
+    println(f"{number_of_subarrays([1, 4, 3, 3, 2])} {number_of_subarrays([3, 3, 3])} {number_of_subarrays([1])}");
+    let mut seed = 3113;
+    let wide: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let few: Vec[i64] = (0..3000).map(|_| 1 + next_random(mut seed) % 3).collect();
+    println(f"{number_of_subarrays(wide)} {number_of_subarrays(few)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        let count = number_of_subarrays(nums);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"20000 random arrays: subarray sum {total}, checksum {check}");
+}
