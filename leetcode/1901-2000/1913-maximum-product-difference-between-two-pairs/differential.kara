@@ -1,0 +1,207 @@
+// LeetCode #1913: Maximum Product Difference Between Two Pairs --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- max_product_difference.kara ----
+fn a0_max_product_difference(nums: Vec[i64]) -> i64 {
+    // the two largest and the two smallest numbers, kept in one pass: the
+    // largest pair's product minus the smallest pair's
+    let mut (big1, big2) = (0, 0);
+    let mut (small1, small2) = (i64.MAX, i64.MAX);
+    for x in nums.iter() {
+        if x > big1 {
+            big2 = big1;
+            big1 = x;
+        } else if x > big2 {
+            big2 = x;
+        }
+        if x < small1 {
+            small2 = small1;
+            small1 = x;
+        } else if x < small2 {
+            small2 = x;
+        }
+    }
+    big1 * big2 - small1 * small2
+}
+
+// ---- max_product_difference_sort.kara ----
+fn a1_max_product_difference(nums: Vec[i64]) -> i64 {
+    // sorted, the last two against the first two
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    sorted[n - 1] * sorted[n - 2] - sorted[0] * sorted[1]
+}
+
+// ---- max_product_difference_heap.kara ----
+fn a2_max_product_difference(nums: Vec[i64]) -> i64 {
+    // two queues over the numbers, one largest first and one smallest
+    // first, each popped twice
+    let mut high = PriorityQueue.max_first_from(nums.clone());
+    let mut low = PriorityQueue.from(nums.clone());
+    let a = high.pop().unwrap() * high.pop().unwrap();
+    let b = low.pop().unwrap() * low.pop().unwrap();
+    a - b
+}
+
+// ---- max_product_difference_counting.kara ----
+fn a3_max_product_difference(nums: Vec[i64]) -> i64 {
+    // the numbers counted by value, then the two largest taken by walking
+    // the counts down from the top and the two smallest up from the bottom
+    let most = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(most + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut high: Vec[i64] = Vec.new();
+    let mut v = most;
+    while high.len() < 2 {
+        if count[v] > 0 {
+            for _ in 0..count[v].min(2 - high.len()) {
+                high.push(v);
+            }
+        }
+        v -= 1;
+    }
+    let mut low: Vec[i64] = Vec.new();
+    let mut v = 0;
+    while low.len() < 2 {
+        if count[v] > 0 {
+            for _ in 0..count[v].min(2 - low.len()) {
+                low.push(v);
+            }
+        }
+        v += 1;
+    }
+    high[0] * high[1] - low[0] * low[1]
+}
+
+// ---- max_product_difference_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn max_product_difference(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        nums[n - 1] * nums[n - 2] - nums[0] * nums[1]
+    }
+}
+
+// the solution takes `i32`s, and its answers fit one
+fn a4_max_product_difference(nums: Vec[i64]) -> i64 {
+    A4Solution.max_product_difference(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every choice of four distinct places, the first two a pair and the last
+// two the other, the largest product difference kept
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = i64.MIN;
+    for w in 0..n {
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    if w == x or w == y or w == z or x == y or x == z or y == z {
+                        continue;
+                    }
+                    best = best.max(nums[w] * nums[x] - nums[y] * nums[z]);
+                }
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_max_product_difference(nums),
+        1 => a1_max_product_difference(nums),
+        2 => a2_max_product_difference(nums),
+        3 => a3_max_product_difference(nums),
+        _ => A4Solution.max_product_difference(nums.iter().map(|x| x as i32).collect()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64], pick: i64, at: i64) {
+    t.cases += 1;
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums);
+    let n = nums.len();
+    let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+    let doubled: Vec[i64] = nums.iter().map(|v| v * 2).collect();
+    // a number between the second smallest and the second largest, put in
+    // at place `at`
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let middle = sorted[1] + pick % (sorted[n - 2] - sorted[1] + 1);
+    let mut more = nums.clone();
+    more.insert(at % (n + 1), middle);
+    let (low, high) = (sorted[0], sorted[n - 1]);
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the numbers in reverse order give the same answer
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: every number doubled makes the answer four times as large
+        expect(mut t, 3, arm(i, doubled) == 4 * got, f"P3 {what}");
+        // P4: at least zero and at most the largest squared less the
+        // smallest squared
+        expect(mut t, 4, 0 <= got and got <= high * high - low * low, f"P4 {what}");
+        // P5: a number between the second smallest and the second largest,
+        // put in anywhere, changes nothing
+        expect(mut t, 5, arm(i, more) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 4 to 8 numbers, every second from 1 to 4 and
+    // the rest from 1 to 50
+    let mut seed = 1913;
+    for c in 0..2000 {
+        let n = 4 + next_random(mut seed) % 5;
+        let top = if c % 2 == 0 { 4 } else { 50 };
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let pick = next_random(mut seed);
+        let at = next_random(mut seed);
+        check_case(mut t, nums, pick, at);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
