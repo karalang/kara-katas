@@ -1,0 +1,249 @@
+// LeetCode #1985: Find the Kth Largest Integer in the Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- kth_largest_number.kara ----
+fn a0_kth_largest_number(nums: Vec[String], k: i64) -> String {
+    // the numbers sorted from the largest down without reading them as
+    // integers, which 100 digits would overflow: with no leading zeros a
+    // longer number is the larger, and two of one length compare as text
+    let mut sorted = nums.clone();
+    sorted.sort_by(|a, b| b.len().cmp(a.len()).then(b.cmp(a)));
+    sorted[k - 1].clone()
+}
+
+// ---- kth_largest_number_heap.kara ----
+fn a1_kth_largest_number_heap(nums: Vec[String], k: i64) -> String {
+    // the k largest kept in a `PriorityQueue`, smallest first, each number
+    // keyed by its length and then its text, which orders it as a number;
+    // a number pushed past k drops the smallest, and the smallest of the k
+    // left is the answer
+    let mut heap: PriorityQueue[(i64, String)] = PriorityQueue.new();
+    for s in nums.iter() {
+        heap.push((s.len(), s.clone()));
+        if heap.len() > k {
+            heap.pop();
+        }
+    }
+    heap.pop().unwrap().1
+}
+
+// ---- kth_largest_number_select.kara ----
+fn a2_larger(a: String, b: String) -> bool {
+    if a.len() != b.len() { a.len() > b.len() } else { a > b }
+}
+
+fn a2_kth_largest_number_select(nums: Vec[String], k: i64) -> String {
+    // quickselect: the numbers split about a pivot into the larger, the
+    // equal and the smaller, and the search goes on in the part that holds
+    // the k-th largest, the pivot the middle number of the part
+    let mut part = nums.clone();
+    let mut k = k;
+    loop {
+        let pivot = part[part.len() / 2].clone();
+        let mut above: Vec[String] = Vec.new();
+        let mut equal = 0;
+        let mut below: Vec[String] = Vec.new();
+        for s in part.iter() {
+            if a2_larger(s, pivot) {
+                above.push(s.clone());
+            } else if s == pivot {
+                equal += 1;
+            } else {
+                below.push(s.clone());
+            }
+        }
+        if k <= above.len() {
+            part = above;
+        } else if k <= above.len() + equal {
+            return pivot;
+        } else {
+            k -= above.len() + equal;
+            part = below;
+        }
+    }
+}
+
+// ---- kth_largest_number_buckets.kara ----
+fn a3_kth_largest_number_buckets(nums: Vec[String], k: i64) -> String {
+    // the numbers grouped by length in a `SortedMap`; the groups walked
+    // from the longest down, k counted off whole groups until it falls in
+    // one, and only that group sorted as text
+    let mut groups: SortedMap[i64, Vec[String]] = SortedMap.new();
+    for s in nums.iter() {
+        groups.entry(s.len()).or_insert(Vec.new()).push(s.clone());
+    }
+    let mut k = k;
+    for (_, group) in groups.iter().rev() {
+        if k <= group.len() {
+            let mut sorted = group.clone();
+            sorted.sort();
+            return sorted[sorted.len() - k].clone();
+        }
+        k -= group.len();
+    }
+    "".to_string()
+}
+
+// ---- kth_largest_number_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn kth_largest_number(nums: own Vec[String], k: i32) -> String {
+        let mut nums = nums;
+        nums.sort_by(|a, b| {
+            if a.len() != b.len() {
+                b.len().cmp(a.len())
+            } else {
+                b.cmp(a)
+            }
+        });
+        nums[(k - 1) as usize].clone()
+    }
+}
+
+fn a4_kth_largest_number_solution(nums: Vec[String], k: i64) -> String {
+    A4Solution.kth_largest_number(nums.clone(), k as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// the numbers read as integers, which the draw keeps to 18 digits, sorted
+// from the largest down, and the k-th written back as a string
+fn literal(nums: Vec[String], k: i64) -> String {
+    let mut values: Vec[i64] = nums.iter().map(|s| i64.parse(s).unwrap()).collect();
+    values.sort();
+    values.reverse();
+    f"{values[k - 1]}"
+}
+
+fn arm(i: i64, nums: Vec[String], k: i64) -> String {
+    match i {
+        0 => a0_kth_largest_number(nums, k),
+        1 => a1_kth_largest_number_heap(nums, k),
+        2 => a2_kth_largest_number_select(nums, k),
+        3 => a3_kth_largest_number_buckets(nums, k),
+        _ => a4_kth_largest_number_solution(nums, k),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle(seed: mut ref i64, v: mut ref Vec[String]) {
+    for i in (1..v.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        v.swap(i, j);
+    }
+}
+
+// a random number of `len` digits with no leading zero, or "0"
+fn random_number(seed: mut ref i64, len: i64) -> String {
+    let mut s = String.new();
+    for i in 0..len {
+        let low = if i == 0 and len > 1 { 1 } else { 0 };
+        let d = low + next_random(mut seed) % (10 - low);
+        s.push_str(f"{d}");
+    }
+    s
+}
+
+// the number ten times as large, "0" staying "0"
+fn tenfold(s: String) -> String {
+    if s == "0" { s.clone() } else { f"{s}0" }
+}
+
+// how many of `nums` are larger than `x`, and how many at least `x`,
+// compared by length and then as text
+fn rank(nums: Vec[String], x: String) -> (i64, i64) {
+    let mut above = 0;
+    let mut at_least = 0;
+    for s in nums.iter() {
+        let cmp = s.len().cmp(x.len()).then(s.cmp(x));
+        if cmp == Ordering.Greater {
+            above += 1;
+        }
+        if cmp != Ordering.Less {
+            at_least += 1;
+        }
+    }
+    (above, at_least)
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, nums: Vec[String], k: i64) {
+    t.cases += 1;
+    let want = literal(nums, k);
+    let star = arm(0, nums, k);
+    t.check = (t.check * 31 + star.len() * 7 + i64.parse(star).unwrap() % 1000003 + 1) % 1000000007;
+    let mut shuffled = nums.clone();
+    shuffle(mut seed, mut shuffled);
+    let tenfolds: Vec[String] = nums.iter().map(|s| tenfold(s)).collect();
+    let mut grown = nums.clone();
+    grown.push(f"1{"0".repeat(19)}");
+    shuffle(mut seed, mut grown);
+    for i in 0..5 {
+        let what = f"arm {i} on {nums} {k}";
+        let got = arm(i, nums, k);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the numbers in another order give the same
+        expect(mut t, 2, arm(i, shuffled, k) == got, f"P2 {what}");
+        // P3: every number ten times as large gives the answer ten times
+        // as large
+        expect(mut t, 3, arm(i, tenfolds, k) == tenfold(got), f"P3 {what}");
+        // P4: a number of 20 digits, larger than all, added pushes the
+        // answer one place down
+        expect(mut t, 4, arm(i, grown, k + 1) == got, f"P4 {what}");
+        // P5: the answer is one of the numbers, fewer than k larger and at
+        // least k at least as large
+        let (above, at_least) = rank(nums, got);
+        expect(mut t, 5, nums.contains(got) and above < k and at_least >= k, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 9 numbers, of 1 or 2 digits in every other
+    // case, so that they repeat, and of 1 to 18 in the rest; k from 1 to n
+    let mut seed = 1985;
+    for c in 0..2000 {
+        let most = if c % 2 == 0 { 2 } else { 18 };
+        let n = 1 + next_random(mut seed) % 9;
+        let mut nums: Vec[String] = Vec.new();
+        for _ in 0..n {
+            let len = 1 + next_random(mut seed) % most;
+            nums.push(random_number(mut seed, len));
+        }
+        let k = 1 + next_random(mut seed) % n;
+        check_case(mut t, mut seed, nums, k);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
