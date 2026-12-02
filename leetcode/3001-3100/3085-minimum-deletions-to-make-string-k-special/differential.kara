@@ -1,0 +1,252 @@
+// LeetCode #3085: Minimum Deletions to Make String K-Special -- the
+// differential. The five arms against the statement read literally:
+// every way to keep 0 to all copies of each letter tried, kept when
+// every two letters left differ in count by at most k, the fewest
+// deletions taken. 2000 random strings of 1 to 10 letters from a to b,
+// d or z, each with k from 0 to 3, all drawn before any arm answers.
+//
+// P1  the deletions are the literal reading's
+// P2  s reversed: the same deletions
+// P3  every letter written twice and k doubled: twice the deletions
+// P4  k as large as the most common letter's count: none
+// P5  k + 1: no more deletions, and never more than all but the most
+//     common letter
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, k: i64) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(26, 0);
+    for b in s.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    let present: Vec[i64] = counts.iter().filter(|f| f > 0).collect();
+    let mut kept: Vec[i64] = Vec.filled(present.len(), 0);
+    let mut best = s.len();
+    loop {
+        // the letters with copies left must all be within k of each other
+        let left: Vec[i64] = kept.iter().filter(|f| f > 0).collect();
+        let mut fine = true;
+        for a in left.iter() {
+            for b in left.iter() {
+                if a - b > k {
+                    fine = false;
+                }
+            }
+        }
+        if fine {
+            let deleted = s.len() - kept.iter().sum();
+            best = best.min(deleted);
+        }
+        // the next way to keep, counted like an odometer
+        let mut i = 0;
+        while i < kept.len() and kept[i] == present[i] {
+            kept[i] = 0;
+            i += 1;
+        }
+        if i == kept.len() {
+            break;
+        }
+        kept[i] += 1;
+    }
+    best
+}
+
+fn answer(arm: i64, s: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_minimum_deletions(s, k),
+        1 => prefix_minimum_deletions(s, k),
+        2 => levels_minimum_deletions(s, k),
+        3 => map_minimum_deletions(s, k),
+        _ => solution_minimum_deletions(s, k),
+    }
+}
+
+
+// ---- star (a_special.kara) ------------------------------------------
+
+fn star_minimum_deletions(word: ref String, k: i64) -> i64 {
+    let mut counts = [0; 26];
+    for b in word.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    let mut best = word.len();
+    for floor in counts {
+        if floor == 0 {
+            continue;
+        }
+        let mut deleted = 0;
+        for f in counts {
+            if f < floor {
+                deleted += f;
+            } else if f > floor + k {
+                deleted += f - floor - k;
+            }
+        }
+        best = best.min(deleted);
+    }
+    best
+}
+
+
+// ---- prefix (a_special_prefix.kara) ---------------------------------
+
+fn prefix_minimum_deletions(word: ref String, k: i64) -> i64 {
+    let mut counts = [0; 26];
+    for b in word.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    let mut sorted: Vec[i64] = counts.iter().filter(|f| f > 0).collect();
+    sorted.sort();
+    let n = sorted.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + sorted[i];
+    }
+    let mut best = prefix[n];
+    let mut above = 0;
+    for i in 0..n {
+        let cap = sorted[i] + k;
+        while above < n and sorted[above] <= cap {
+            above += 1;
+        }
+        let cut = prefix[n] - prefix[above] - cap * (n - above);
+        best = best.min(prefix[i] + cut);
+    }
+    best
+}
+
+
+// ---- levels (a_special_levels.kara) ---------------------------------
+
+fn levels_minimum_deletions(word: ref String, k: i64) -> i64 {
+    let mut counts = [0; 26];
+    for b in word.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    let top = counts.iter().max().unwrap();
+    (1..top + 1)
+        .map(|t| counts.iter().map(|f| if f < t { *f } else if f > t + k { f - t - k } else { 0 }).sum())
+        .min()
+        .unwrap_or(0)
+}
+
+
+// ---- map (a_special_map.kara) ---------------------------------------
+
+fn map_minimum_deletions(word: ref String, k: i64) -> i64 {
+    let mut counts: Map[char, i64] = Map.new();
+    for c in word.chars() {
+        *counts.entry(c).or_insert(0) += 1;
+    }
+    let values: Vec[i64] = counts.values().collect();
+    values
+        .iter()
+        .map(|floor| {
+            values
+                .iter()
+                .map(|f| if f < floor { f } else { (f - floor - k).max(0) })
+                .sum()
+        })
+        .min()
+        .unwrap()
+}
+
+
+// ---- solution (a_special_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_deletions(word: String, k: i32) -> i32 {
+        let mut cnt = [0i32; 26];
+        for b in word.bytes() {
+            cnt[(b - b'a') as usize] += 1;
+        }
+        let mut freq: Vec[i32] = cnt.iter().cloned().filter(|x| x > 0).collect();
+        freq.sort();
+        let mut ans = i32.MAX;
+        for base in freq.iter() {
+            let del: i32 = freq
+                .iter()
+                .map(|f| if f < base { f } else if f > base + k { f - base - k } else { 0 })
+                .sum();
+            ans = ans.min(del);
+        }
+        ans
+    }
+}
+
+fn solution_minimum_deletions(word: ref String, k: i64) -> i64 {
+    Solution.minimum_deletions(word, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "prefix", "levels", "map", "solution"];
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3085;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let size = [2, 4, 26][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 10;
+        let s: String = (0..n).map(|_| letters[next_random(mut seed) % size]).collect();
+        let k = next_random(mut seed) % 4;
+        cases.push((s, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (s, k)) in cases.iter().enumerate() {
+        let want = literal(s, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mut counts: Vec[i64] = Vec.filled(26, 0);
+        for b in s.bytes() {
+            counts[(b - b'a') as usize] += 1;
+        }
+        let most = counts.iter().max().unwrap();
+        let reversed: String = s.chars().rev().collect();
+        let doubled: String = s.chars().flat_map(|c| [c, c].into_iter()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let wider = answer(arm, s, k + 1);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, k) == g,
+                answer(arm, doubled, 2 * k) == 2 * g,
+                answer(arm, s, most) == 0,
+                wider <= g and g <= s.len() - most,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s} {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, deletions sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
