@@ -1,0 +1,116 @@
+// LeetCode #2569: Handling Sum Queries After Update -- the ★ arm, benched. A
+// type 2 query adds `p` times the number of ones in `nums1` to the sum
+// of `nums2`, so only that count matters; a lazy segment tree keeps the
+// ones in each range, a flip turning `ones` into `len - ones` and leaving
+// a pending flip for the children. O((n + q) log n).
+
+struct FlipTree {
+    ones: Vec[i64],
+    flip: Vec[bool],
+}
+
+impl FlipTree {
+    fn build(mut ref self, bits: Slice[i64], node: i64, lo: i64, hi: i64) {
+        if lo == hi {
+            self.ones[node] = bits[lo];
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        self.build(bits, 2 * node, lo, mid);
+        self.build(bits, 2 * node + 1, mid + 1, hi);
+        self.ones[node] = self.ones[2 * node] + self.ones[2 * node + 1];
+    }
+
+    fn apply(mut ref self, node: i64, lo: i64, hi: i64) {
+        self.ones[node] = hi - lo + 1 - self.ones[node];
+        self.flip[node] = not self.flip[node];
+    }
+
+    fn toggle(mut ref self, node: i64, lo: i64, hi: i64, l: i64, r: i64) {
+        if r < lo or hi < l {
+            return;
+        }
+        if l <= lo and hi <= r {
+            self.apply(node, lo, hi);
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        if self.flip[node] {
+            self.apply(2 * node, lo, mid);
+            self.apply(2 * node + 1, mid + 1, hi);
+            self.flip[node] = false;
+        }
+        self.toggle(2 * node, lo, mid, l, r);
+        self.toggle(2 * node + 1, mid + 1, hi, l, r);
+        self.ones[node] = self.ones[2 * node] + self.ones[2 * node + 1];
+    }
+}
+
+fn handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = nums1.len();
+    let mut tree = FlipTree { ones: Vec.filled(4 * n, 0), flip: Vec.filled(4 * n, false) };
+    tree.build(nums1, 1, 0, n - 1);
+    let mut sum: i64 = nums2.iter().sum();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        match q[0] {
+            1 => tree.toggle(1, 0, n - 1, q[1], q[2]),
+            2 => sum += q[1] * tree.ones[1],
+            _ => answer.push(sum),
+        }
+    }
+    answer
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 200 arrays of 3000 bits and 3000 numbers to 10^6, built once; then
+    // 10 passes, each raising one number of every array by the pass, then
+    // asking every array, from an offset the checksum picks, 600 queries
+    // the generator draws, and folding each report plus the pass into the
+    // checksum
+    let mut seed = 2569;
+    let mut ones: Vec[Vec[i64]] = Vec.new();
+    let mut nums: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..200 {
+        let bits: Vec[i64] = (0..3000).map(|_| next_random(mut seed) % 2).collect();
+        let values: Vec[i64] = (0..3000).map(|_| next_random(mut seed) * 31 % 1000000).collect();
+        ones.push(bits);
+        nums.push(values);
+    }
+    let count = ones.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for a in 0..count {
+            let at = next_random(mut seed) % 3000;
+            nums[a][at] += pass;
+        }
+        let start = check % count;
+        for i in 0..count {
+            let mut queries: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..600 {
+                let kind = next_random(mut seed) % 3 + 1;
+                if kind == 1 {
+                    let a = next_random(mut seed) % 3000;
+                    let b = next_random(mut seed) % 3000;
+                    queries.push([1, a.min(b), a.max(b)].to_vec());
+                } else if kind == 2 {
+                    queries.push([2, next_random(mut seed) * 31 % 1000000 + 1, 0].to_vec());
+                } else {
+                    queries.push([3, 0, 0].to_vec());
+                }
+            }
+            let at = (start + i) % count;
+            for v in handle_query(ones[at], nums[at], queries).iter() {
+                check = (check * 31 + v % 1000000007 + pass) % 1000000007;
+            }
+        }
+    }
+    println(f"10 passes over 200 arrays of 3000 bits: checksum {check}");
+}

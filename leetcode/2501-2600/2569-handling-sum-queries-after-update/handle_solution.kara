@@ -1,0 +1,136 @@
+// LeetCode #2569: Handling Sum Queries After Update -- LeetCode's Rust
+// template, carried by `karac fix`: a `Seg` struct of `Vec<i32>` counts
+// and `Vec<bool>` lazy flips with `&mut self` methods on `usize` indices,
+// and the sum of `nums2` kept as an `i64` folded with `iter().map(|&x| x as
+// i64).sum()`.
+
+struct Seg {
+    cnt: Vec[i32],
+    lazy: Vec[bool],
+}
+
+impl Seg {
+    fn new(a: ref Vec[i32]) -> Self {
+        let n = a.len();
+        let mut s = Seg { cnt: Vec.filled(4 * n, 0), lazy: Vec.filled(4 * n, false) };
+        s.build(a, 1, 0, n - 1);
+        s
+    }
+
+    fn build(mut ref self, a: ref Vec[i32], o: i64, l: i64, r: i64) {
+        if l == r {
+            self.cnt[o] = a[l];
+            return;
+        }
+        let m = (l + r) / 2;
+        self.build(a, o * 2, l, m);
+        self.build(a, o * 2 + 1, m + 1, r);
+        self.cnt[o] = self.cnt[o * 2] + self.cnt[o * 2 + 1];
+    }
+
+    fn do_flip(mut ref self, o: i64, l: i64, r: i64) {
+        self.cnt[o] = (r - l + 1) as i32 - self.cnt[o];
+        self.lazy[o] = not self.lazy[o];
+    }
+
+    fn update(mut ref self, o: i64, l: i64, r: i64, ql: i64, qr: i64) {
+        if ql <= l and r <= qr {
+            self.do_flip(o, l, r);
+            return;
+        }
+        let m = (l + r) / 2;
+        if self.lazy[o] {
+            self.do_flip(o * 2, l, m);
+            self.do_flip(o * 2 + 1, m + 1, r);
+            self.lazy[o] = false;
+        }
+        if ql <= m {
+            self.update(o * 2, l, m, ql, qr);
+        }
+        if m < qr {
+            self.update(o * 2 + 1, m + 1, r, ql, qr);
+        }
+        self.cnt[o] = self.cnt[o * 2] + self.cnt[o * 2 + 1];
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn handle_query(nums1: Vec[i32], nums2: Vec[i32], queries: Vec[Vec[i32]]) -> Vec[i64] {
+        let n = nums1.len();
+        let mut seg = Seg.new(nums1);
+        let mut sum: i64 = nums2.iter().map(|x| x as i64).sum();
+        let mut ans = Vec.new();
+        for q in queries {
+            match q[0] {
+                1 => seg.update(1, 0, n - 1, q[1], q[2]),
+                2 => sum += q[1] as i64 * seg.cnt[1] as i64,
+                _ => ans.push(sum),
+            }
+        }
+        ans
+    }
+}
+
+fn handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    let qs: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|x| x as i32).collect()).collect();
+    Solution.handle_query(a, b, qs)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[(Vec[i64], Vec[i64], Vec[Vec[i64]])] = [
+        ([1, 0, 1].to_vec(), [0, 0, 0].to_vec(), [[1, 1, 1].to_vec(), [2, 1, 0].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+        ([1].to_vec(), [5].to_vec(), [[2, 0, 0].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+        ([0, 0].to_vec(), [1, 2].to_vec(), [[3, 0, 0].to_vec(), [2, 7, 0].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+        ([1, 1, 1, 1].to_vec(), [0, 0, 0, 0].to_vec(), [[1, 0, 3].to_vec(), [1, 1, 2].to_vec(), [2, 10, 0].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+        ([0, 1, 0, 1, 0].to_vec(), [9, 9, 9, 9, 9].to_vec(), [[1, 0, 4].to_vec(), [1, 0, 4].to_vec(), [2, 1000000, 0].to_vec(), [3, 0, 0].to_vec(), [1, 2, 2].to_vec(), [2, 1, 0].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+        ([1, 0, 0, 1, 1, 0, 1].to_vec(), [3, 1, 4, 1, 5, 9, 2].to_vec(), [[1, 3, 6].to_vec(), [2, 2, 0].to_vec(), [1, 0, 0].to_vec(), [2, 3, 0].to_vec(), [3, 0, 0].to_vec(), [1, 6, 6].to_vec(), [3, 0, 0].to_vec()].to_vec()),
+    ];
+    for (nums1, nums2, queries) in fixed.iter() {
+        println(f"{nums1}, {nums2}, {queries} -> {handle_query(nums1, nums2, queries)}");
+    }
+    // 2000 cases of 1 to 10 bits and 1 to 10 queries with numbers to
+    // 100, and 20 of 1 to 500 bits and 1 to 500 queries with numbers to
+    // 10^6: the reports, their total and a checksum
+    let mut seed = 2569;
+    for (count, most, top) in [(2000, 10, 100), (20, 500, 1000000)] {
+        let mut reports = 0;
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 2).collect();
+            let nums2: Vec[i64] = (0..n).map(|_| next_random(mut seed) * 31 % top).collect();
+            let q = next_random(mut seed) % most + 1;
+            let mut queries: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..q {
+                let kind = next_random(mut seed) % 3 + 1;
+                if kind == 1 {
+                    let a = next_random(mut seed) % n;
+                    let b = next_random(mut seed) % n;
+                    queries.push([1, a.min(b), a.max(b)].to_vec());
+                } else if kind == 2 {
+                    queries.push([2, next_random(mut seed) * 31 % top + 1, 0].to_vec());
+                } else {
+                    queries.push([3, 0, 0].to_vec());
+                }
+            }
+            for v in handle_query(nums1, nums2, queries).iter() {
+                reports += 1;
+                total += v;
+                check = (check * 31 + v) % 1000000007;
+            }
+        }
+        println(f"{count} cases of up to {most}: {reports} reports, total {total}, checksum {check}");
+    }
+}

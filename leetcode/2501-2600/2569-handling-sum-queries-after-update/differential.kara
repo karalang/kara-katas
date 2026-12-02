@@ -1,0 +1,445 @@
+// LeetCode #2569: Handling Sum Queries After Update -- the differential.
+// The six arms against the statement read literally: each flip done bit
+// by bit, each type 2 query added into `nums2` element by element, and
+// each report the sum of `nums2` taken afresh. 400 random cases of 1 to 8
+// bits and 1 to 10 queries with numbers to 20, every one drawn before any
+// arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  `nums2` and every type 2 `p` doubled: every report doubled
+// P3  every flip done three times: the same answer
+// P4  every number of `nums2` raised by 3: every report raised by 3 n
+// P5  `nums1` complemented and a flip of all of it put first: the same
+//     answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut a = nums1.to_vec();
+    let mut b = nums2.to_vec();
+    let mut reports: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        match q[0] {
+            1 => {
+                for i in q[1]..q[2] + 1 {
+                    a[i] = if a[i] == 0 { 1 } else { 0 };
+                }
+            }
+            2 => {
+                for i in 0..b.len() {
+                    b[i] = b[i] + a[i] * q[1];
+                }
+            }
+            _ => reports.push(b.iter().sum()),
+        }
+    }
+    reports
+}
+
+// ---- star (handle.kara) --------------------------------------------------
+
+struct FlipTree {
+    ones: Vec[i64],
+    flip: Vec[bool],
+}
+
+impl FlipTree {
+    fn build(mut ref self, bits: Slice[i64], node: i64, lo: i64, hi: i64) {
+        if lo == hi {
+            self.ones[node] = bits[lo];
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        self.build(bits, 2 * node, lo, mid);
+        self.build(bits, 2 * node + 1, mid + 1, hi);
+        self.ones[node] = self.ones[2 * node] + self.ones[2 * node + 1];
+    }
+
+    fn apply(mut ref self, node: i64, lo: i64, hi: i64) {
+        self.ones[node] = hi - lo + 1 - self.ones[node];
+        self.flip[node] = not self.flip[node];
+    }
+
+    fn toggle(mut ref self, node: i64, lo: i64, hi: i64, l: i64, r: i64) {
+        if r < lo or hi < l {
+            return;
+        }
+        if l <= lo and hi <= r {
+            self.apply(node, lo, hi);
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        if self.flip[node] {
+            self.apply(2 * node, lo, mid);
+            self.apply(2 * node + 1, mid + 1, hi);
+            self.flip[node] = false;
+        }
+        self.toggle(2 * node, lo, mid, l, r);
+        self.toggle(2 * node + 1, mid + 1, hi, l, r);
+        self.ones[node] = self.ones[2 * node] + self.ones[2 * node + 1];
+    }
+}
+
+fn star_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = nums1.len();
+    let mut tree = FlipTree { ones: Vec.filled(4 * n, 0), flip: Vec.filled(4 * n, false) };
+    tree.build(nums1, 1, 0, n - 1);
+    let mut sum: i64 = nums2.iter().sum();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        match q[0] {
+            1 => tree.toggle(1, 0, n - 1, q[1], q[2]),
+            2 => sum += q[1] * tree.ones[1],
+            _ => answer.push(sum),
+        }
+    }
+    answer
+}
+
+// ---- bits (handle_bits.kara) ---------------------------------------------
+
+const BITS_W: i64 = 63;
+
+fn bits_span_mask(from: i64, to: i64) -> i64 {
+    // bits from..=to of one word; bits 0..=to written as two halves so a
+    // span to bit 62 never shifts into the sign bit
+    let upto = (1 << to) - 1 + (1 << to);
+    upto - ((1 << from) - 1)
+}
+
+fn bits_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = nums1.len();
+    let mut words = Vec.filled((n + BITS_W - 1) / BITS_W, 0);
+    for i in 0..n {
+        if nums1[i] == 1 {
+            words[i / BITS_W] |= 1 << (i % BITS_W);
+        }
+    }
+    let mut ones: i64 = nums1.iter().sum();
+    let mut sum: i64 = nums2.iter().sum();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let (l, r) = (q[1], q[2]);
+            for w in l / BITS_W..r / BITS_W + 1 {
+                let from = if w == l / BITS_W { l % BITS_W } else { 0 };
+                let to = if w == r / BITS_W { r % BITS_W } else { BITS_W - 1 };
+                words[w] ^= bits_span_mask(from, to);
+            }
+            ones = words.iter().map(|w| w.count_ones()).sum();
+        } else if q[0] == 2 {
+            sum += q[1] * ones;
+        } else {
+            answer.push(sum);
+        }
+    }
+    answer
+}
+
+// ---- naive (handle_naive.kara) -------------------------------------------
+
+fn naive_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut a = nums1.to_vec();
+    let mut b = nums2.to_vec();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        if q[0] == 1 {
+            for i in q[1]..q[2] + 1 {
+                a[i] = 1 - a[i];
+            }
+        } else if q[0] == 2 {
+            for i in 0..b.len() {
+                b[i] += a[i] * q[1];
+            }
+        } else {
+            let mut sum = 0;
+            for x in b.iter() {
+                sum += x;
+            }
+            answer.push(sum);
+        }
+    }
+    answer
+}
+
+// ---- rec (handle_rec.kara) -----------------------------------------------
+
+shared enum Node {
+    Leaf(i64),
+    Branch(i64, i64, bool, Node, Node),
+}
+
+fn rec_ones(node: Node) -> i64 {
+    match node {
+        Node.Leaf(b) => b,
+        Node.Branch(_, count, _, _, _) => count,
+    }
+}
+
+fn rec_build(bits: Slice[i64], lo: i64, hi: i64) -> Node {
+    if lo == hi {
+        return Node.Leaf(bits[lo]);
+    }
+    let mid = (lo + hi) / 2;
+    let left = rec_build(bits, lo, mid);
+    let right = rec_build(bits, mid + 1, hi);
+    Node.Branch(mid, rec_ones(left) + rec_ones(right), false, left, right)
+}
+
+fn rec_flipped(node: own Node, lo: i64, hi: i64) -> Node {
+    match node {
+        Node.Leaf(b) => Node.Leaf(1 - b),
+        Node.Branch(mid, count, pending, left, right) => Node.Branch(mid, hi - lo + 1 - count, not pending, left, right),
+    }
+}
+
+fn rec_toggle(node: own Node, lo: i64, hi: i64, l: i64, r: i64) -> Node {
+    if r < lo or hi < l {
+        return node;
+    }
+    if l <= lo and hi <= r {
+        return rec_flipped(node, lo, hi);
+    }
+    match node {
+        Node.Leaf(b) => Node.Leaf(b),
+        Node.Branch(mid, _, pending, left, right) => {
+            let mut a = *left;
+            let mut c = *right;
+            if pending {
+                a = rec_flipped(a, lo, mid);
+                c = rec_flipped(c, mid + 1, hi);
+            }
+            let a = rec_toggle(a, lo, mid, l, r);
+            let c = rec_toggle(c, mid + 1, hi, l, r);
+            Node.Branch(mid, rec_ones(a) + rec_ones(c), false, a, c)
+        }
+    }
+}
+
+fn rec_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = nums1.len();
+    let mut root = rec_build(nums1, 0, n - 1);
+    let mut sum: i64 = nums2.iter().sum();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        if q[0] == 1 {
+            root = rec_toggle(root, 0, n - 1, q[1], q[2]);
+        } else if q[0] == 2 {
+            sum += q[1] * rec_ones(root);
+        } else {
+            answer.push(sum);
+        }
+    }
+    answer
+}
+
+// ---- iter (handle_iter.kara) ---------------------------------------------
+
+fn iter_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut bits = nums1.to_vec();
+    let mut sum: i64 = nums2.iter().sum();
+    queries.iter().filter_map(|q| {
+        match q[0] {
+            1 => {
+                bits[q[1]..q[2] + 1].iter_mut().for_each(|b| { *b = 1 - *b; });
+                None
+            }
+            2 => {
+                sum += q[1] * bits.iter().filter(|b| b == 1).count();
+                None
+            }
+            _ => Some(sum),
+        }
+    }).collect()
+}
+
+// ---- solution (handle_solution.kara) -------------------------------------
+
+struct Seg {
+    cnt: Vec[i32],
+    lazy: Vec[bool],
+}
+
+impl Seg {
+    fn new(a: ref Vec[i32]) -> Self {
+        let n = a.len();
+        let mut s = Seg { cnt: Vec.filled(4 * n, 0), lazy: Vec.filled(4 * n, false) };
+        s.build(a, 1, 0, n - 1);
+        s
+    }
+
+    fn build(mut ref self, a: ref Vec[i32], o: i64, l: i64, r: i64) {
+        if l == r {
+            self.cnt[o] = a[l];
+            return;
+        }
+        let m = (l + r) / 2;
+        self.build(a, o * 2, l, m);
+        self.build(a, o * 2 + 1, m + 1, r);
+        self.cnt[o] = self.cnt[o * 2] + self.cnt[o * 2 + 1];
+    }
+
+    fn do_flip(mut ref self, o: i64, l: i64, r: i64) {
+        self.cnt[o] = (r - l + 1) as i32 - self.cnt[o];
+        self.lazy[o] = not self.lazy[o];
+    }
+
+    fn update(mut ref self, o: i64, l: i64, r: i64, ql: i64, qr: i64) {
+        if ql <= l and r <= qr {
+            self.do_flip(o, l, r);
+            return;
+        }
+        let m = (l + r) / 2;
+        if self.lazy[o] {
+            self.do_flip(o * 2, l, m);
+            self.do_flip(o * 2 + 1, m + 1, r);
+            self.lazy[o] = false;
+        }
+        if ql <= m {
+            self.update(o * 2, l, m, ql, qr);
+        }
+        if m < qr {
+            self.update(o * 2 + 1, m + 1, r, ql, qr);
+        }
+        self.cnt[o] = self.cnt[o * 2] + self.cnt[o * 2 + 1];
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn handle_query(nums1: Vec[i32], nums2: Vec[i32], queries: Vec[Vec[i32]]) -> Vec[i64] {
+        let n = nums1.len();
+        let mut seg = Seg.new(nums1);
+        let mut sum: i64 = nums2.iter().map(|x| x as i64).sum();
+        let mut ans = Vec.new();
+        for q in queries {
+            match q[0] {
+                1 => seg.update(1, 0, n - 1, q[1], q[2]),
+                2 => sum += q[1] as i64 * seg.cnt[1] as i64,
+                _ => ans.push(sum),
+            }
+        }
+        ans
+    }
+}
+
+fn solution_handle_query(nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    let qs: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|x| x as i32).collect()).collect();
+    Solution.handle_query(a, b, qs)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums1: Slice[i64], nums2: Slice[i64], queries: Slice[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_handle_query(nums1, nums2, queries),
+        1 => bits_handle_query(nums1, nums2, queries),
+        2 => naive_handle_query(nums1, nums2, queries),
+        3 => rec_handle_query(nums1, nums2, queries),
+        4 => iter_handle_query(nums1, nums2, queries),
+        _ => solution_handle_query(nums1, nums2, queries),
+    }
+}
+
+fn main() {
+    let names = ["star", "bits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2569;
+    let mut problems: Vec[(Vec[i64], Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 2).collect();
+        let nums2: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 21).collect();
+        let q = next_random(mut seed) % 10 + 1;
+        let mut queries: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..q {
+            let kind = next_random(mut seed) % 3 + 1;
+            if kind == 1 {
+                let a = next_random(mut seed) % n;
+                let b = next_random(mut seed) % n;
+                queries.push([1, a.min(b), a.max(b)].to_vec());
+            } else if kind == 2 {
+                queries.push([2, next_random(mut seed) % 20 + 1, 0].to_vec());
+            } else {
+                queries.push([3, 0, 0].to_vec());
+            }
+        }
+        problems.push((nums1, nums2, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut reports = 0;
+    let mut check = 0;
+    for (nums1, nums2, queries) in problems.iter() {
+        let n = nums1.len();
+        let truth = literal(nums1, nums2, queries);
+        for v in truth.iter() {
+            reports += 1;
+            check = (check * 31 + v) % 1000000007;
+        }
+        let doubled2: Vec[i64] = nums2.iter().map(|x| 2 * x).collect();
+        let doubled_q: Vec[Vec[i64]] = queries.iter().map(|q| if q[0] == 2 { [2, 2 * q[1], 0].to_vec() } else { q.clone() }).collect();
+        let mut thrice: Vec[Vec[i64]] = Vec.new();
+        for q in queries.iter() {
+            thrice.push(q.clone());
+            if q[0] == 1 {
+                thrice.push(q.clone());
+                thrice.push(q.clone());
+            }
+        }
+        let raised: Vec[i64] = nums2.iter().map(|x| x + 3).collect();
+        let complement: Vec[i64] = nums1.iter().map(|b| 1 - b).collect();
+        let mut flipped_first: Vec[Vec[i64]] = [[1, 0, n - 1].to_vec()].to_vec();
+        flipped_first.extend(queries.iter().cloned());
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums1, nums2, queries)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let r2: Vec[i64] = r.iter().map(|v| 2 * v).collect();
+            let r4: Vec[i64] = r.iter().map(|v| v + 3 * n).collect();
+            let verdicts = [
+                r == truth,
+                answer(arm, nums1, doubled2, doubled_q) == r2,
+                answer(arm, nums1, nums2, thrice) == r,
+                answer(arm, nums1, raised, queries) == r4,
+                answer(arm, complement, nums2, flipped_first) == r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums1 {nums1}, nums2 {nums2}, queries {queries}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, {reports} reports: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
