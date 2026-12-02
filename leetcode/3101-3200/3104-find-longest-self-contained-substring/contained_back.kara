@@ -1,0 +1,79 @@
+// LeetCode #3104 -- the ★ arm's walk mirrored: a self-contained
+// substring ends at some letter's last occurrence, so from each of
+// those it grows left, its start pulled back to the first occurrence of
+// every letter it takes in, and dies on a letter seen again after its
+// end. Kept in a Map from letter to its first and last place. O(26 n)
+
+fn max_substring_length(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut span: Map[char, (i64, i64)] = Map.new();
+    for (i, c) in chars.iter().enumerate() {
+        let first = span.get(c).map(|(f, _)| f).unwrap_or(i);
+        span.insert(c, (first, i));
+    }
+    let mut best = -1;
+    for (_, (first, last)) in span.iter() {
+        let end = last;
+        let mut start = first;
+        let mut i = end;
+        loop {
+            let (f, l) = span[chars[i]];
+            if l > end {
+                break;
+            }
+            start = start.min(f);
+            if i == start {
+                if end - start + 1 < n {
+                    best = best.max(end - start + 1);
+                }
+            }
+            if i == 0 {
+                break;
+            }
+            i -= 1;
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 600 letters drawn as blocks, each block
+    // of one letter range, and the same with one letter of the first
+    // block also written at the end; then 20000 random strings of 2 to
+    // 30 letters from the first 2 to 6, the lengths summed and a
+    // checksum
+    println(f"{max_substring_length("abba")} {max_substring_length("abab")} {max_substring_length("abacd")}");
+    let mut seed = 3104;
+    let mut blocks = String.new();
+    for b in 0..12 {
+        for _ in 0..50 {
+            let letter = 2 * b + next_random(mut seed) % 2;
+            blocks.push((b'a' + letter as u8) as char);
+        }
+    }
+    let mut tied = blocks.clone();
+    tied.push(blocks.chars().next().unwrap());
+    println(f"{max_substring_length(blocks)} {max_substring_length(tied)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let letters = 2 + next_random(mut seed) % 5;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+        }
+        let length = max_substring_length(s);
+        total += length;
+        check = (check * 31 + length + 1) % 1000000007;
+    }
+    println(f"20000 random strings: length sum {total}, checksum {check}");
+}

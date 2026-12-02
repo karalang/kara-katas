@@ -1,0 +1,288 @@
+// LeetCode #3104: Find Longest Self-Contained Substring -- the
+// differential. The five arms against the statement read literally:
+// every substring t other than s itself taken, and kept when none of its
+// characters appears in what is left of s with t cut out; the longest
+// kept, -1 when none is. 2000 random strings of 2 to 10 letters from
+// the first 2 to 5, all drawn before any arm answers.
+//
+// P1  the length is the literal reading's
+// P2  the string reversed: the same length
+// P3  every letter moved one on in the alphabet: the same length
+// P4  -1, or between 1 and n - 1
+// P5  a 'z' written after s: n, s itself now being one
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut best = -1;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            if j - i == n {
+                continue;
+            }
+            let rest: Vec[char] = chars[..i].iter().chain(chars[j..].iter()).collect();
+            if chars[i..j].iter().all(|c| not rest.contains(c)) {
+                best = best.max(j - i);
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_max_substring_length(s),
+        1 => brute_max_substring_length(s),
+        2 => spans_max_substring_length(s),
+        3 => back_max_substring_length(s),
+        _ => solution_max_substring_length(s),
+    }
+}
+
+
+// ---- star (a_contained.kara) ----------------------------------------
+
+fn star_max_substring_length(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut first: Vec[i64] = Vec.filled(26, -1);
+    let mut last: Vec[i64] = Vec.filled(26, -1);
+    for (i, b) in bytes.iter().enumerate() {
+        let c = (b - b'a') as i64;
+        if first[c] < 0 {
+            first[c] = i;
+        }
+        last[c] = i;
+    }
+    let mut best = -1;
+    for c in 0..26 {
+        let start = first[c];
+        if start < 0 {
+            continue;
+        }
+        let mut end = last[c];
+        for i in start..n {
+            let letter = (bytes[i] - b'a') as i64;
+            if first[letter] < start {
+                break;
+            }
+            end = end.max(last[letter]);
+            if i == end and end - start + 1 < n {
+                best = best.max(end - start + 1);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- brute (a_contained_brute.kara) ---------------------------------
+
+fn brute_max_substring_length(s: ref String) -> i64 {
+    let letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    let mut prefix: Vec[Vec[i64]] = [Vec.filled(26, 0)];
+    for i in 0..n {
+        let mut next = prefix[i].clone();
+        next[letters[i]] += 1;
+        prefix.push(next);
+    }
+    let mut best = -1;
+    for from in 0..n {
+        for to in from + 1..n + 1 {
+            if to - from == n {
+                continue;
+            }
+            let contained = (0..26).all(|c| {
+                let inside = prefix[to][c] - prefix[from][c];
+                inside == 0 or inside == prefix[n][c]
+            });
+            if contained {
+                best = best.max(to - from);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- spans (a_contained_spans.kara) ---------------------------------
+
+fn spans_max_substring_length(s: ref String) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let n = letters.len();
+    let mut counts: Vec[Array[i64, 26]] = [[0; 26]];
+    for i in 0..n {
+        let mut next = counts[i];
+        next[letters[i]] += 1;
+        counts.push(next);
+    }
+    let starts: Vec[i64] = (0..26).filter_map(|c| letters.iter().position(|l| l == c)).collect();
+    let ends: Vec[i64] = (0..26).filter_map(|c| letters.iter().rposition(|l| l == c)).collect();
+    let mut best = -1;
+    for from in starts.iter() {
+        for to in ends.iter() {
+            let length = to - from + 1;
+            if length < 1 or length == n {
+                continue;
+            }
+            if (0..26).all(|c| {
+                let inside = counts[to + 1][c] - counts[from][c];
+                inside == 0 or inside == counts[n][c]
+            }) {
+                best = best.max(length);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- back (a_contained_back.kara) -----------------------------------
+
+fn back_max_substring_length(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut span: Map[char, (i64, i64)] = Map.new();
+    for (i, c) in chars.iter().enumerate() {
+        let first = span.get(c).map(|(f, _)| f).unwrap_or(i);
+        span.insert(c, (first, i));
+    }
+    let mut best = -1;
+    for (_, (first, last)) in span.iter() {
+        let end = last;
+        let mut start = first;
+        let mut i = end;
+        loop {
+            let (f, l) = span[chars[i]];
+            if l > end {
+                break;
+            }
+            start = start.min(f);
+            if i == start {
+                if end - start + 1 < n {
+                    best = best.max(end - start + 1);
+                }
+            }
+            if i == 0 {
+                break;
+            }
+            i -= 1;
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_contained_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_substring_length(s: String) -> i32 {
+        let s = s.bytes();
+        let n = s.len();
+        let mut first = [n; 26];
+        let mut last = [0; 26];
+        for (i, c) in s.iter().enumerate() {
+            let c = (c - b'a') as i64;
+            if first[c] == n {
+                first[c] = i;
+            }
+            last[c] = i;
+        }
+        let mut ans: i32 = -1;
+        for c in 0..26 {
+            let l = first[c];
+            if l == n {
+                continue;
+            }
+            let mut mx = last[c];
+            for j in l..n {
+                let a = (s[j] - b'a') as i64;
+                if first[a] < l {
+                    break;
+                }
+                mx = mx.max(last[a]);
+                if mx == j and j - l + 1 < n {
+                    ans = ans.max((j - l + 1) as i32);
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_substring_length(s: ref String) -> i64 {
+    Solution.max_substring_length(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "spans", "back", "solution"];
+    let mut seed = 3104;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let letters = 2 + next_random(mut seed) % 4;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+        }
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = s.len();
+        let reversed = String.from_iter(s.chars().rev());
+        let moved = String.from_iter(s.bytes().iter().map(|b| (b + 1) as char));
+        let with_z = f"{s}z";
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, moved) == g,
+                g == -1 or (g >= 1 and g <= n - 1),
+                answer(arm, with_z) == n,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

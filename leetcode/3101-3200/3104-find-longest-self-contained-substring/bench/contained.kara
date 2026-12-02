@@ -1,0 +1,64 @@
+// LeetCode #3104 bench -- the ★ arm: from each letter's first occurrence
+// the substring grows right, its end pushed out to the last occurrence
+// of each letter it takes in, dying on a letter seen before the start.
+
+fn max_substring_length(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut first: Vec[i64] = Vec.filled(26, -1);
+    let mut last: Vec[i64] = Vec.filled(26, -1);
+    for (i, b) in bytes.iter().enumerate() {
+        let c = (b - b'a') as i64;
+        if first[c] < 0 {
+            first[c] = i;
+        }
+        last[c] = i;
+    }
+    let mut best = -1;
+    for c in 0..26 {
+        let start = first[c];
+        if start < 0 {
+            continue;
+        }
+        let mut end = last[c];
+        for i in start..n {
+            let letter = (bytes[i] - b'a') as i64;
+            if first[letter] < start {
+                break;
+            }
+            end = end.max(last[letter]);
+            if i == end and end - start + 1 < n {
+                best = best.max(end - start + 1);
+            }
+        }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, size) = (24, 240000);
+    let mut seed = 3104;
+    let mut cases: Vec[String] = Vec.new();
+    for r in 0..count {
+        // 12 blocks, block b of the letters 2b and 2b + 1, and string r
+        // with a letter of block r % 12 written once more at the end
+        let mut s = String.new();
+        for b in 0..12 {
+            for _ in 0..size / 12 {
+                s.push((b'a' + (2 * b + next_random(mut seed) % 2) as u8) as char);
+            }
+        }
+        s.push((b'a' + (2 * (r % 12)) as u8) as char);
+        cases.push(s);
+    }
+    let mut check = 0;
+    for s in cases.iter() {
+        check = (check * 31 + max_substring_length(s) + 1) % 1000000007;
+    }
+    println(f"{count} strings of {size + 1} letters: checksum {check}");
+}
