@@ -1,0 +1,95 @@
+// LeetCode #1960: Maximum Product of the Length of Two Palindromic Substrings --
+// the ★ arm: Manacher's scan for each centre's odd palindromes; the
+// longest ending at each place spread left from where each centre's longest
+// ends, shrinking by 2 a step, the longest starting at each place spread
+// right, and the best on each side of each cut multiplied. O(n)
+
+fn max_product(s: String) -> i64 {
+    // Manacher's scan gives `reach[c]`, the odd palindromes centred at `c`;
+    // the longest ending at each place spreads left from where each centre's
+    // longest ends, shrinking by 2 a step, and the longest starting at each
+    // place spreads right the same way; the best on each side of each cut
+    // is then multiplied
+    let b = s.bytes();
+    let n = b.len();
+    let mut reach: Vec[i64] = Vec.filled(n, 0);
+    let mut lo = 0;
+    let mut hi = -1;
+    for i in 0..n {
+        let mut k = if i > hi { 1 } else { reach[lo + hi - i].min(hi - i + 1) };
+        while i - k >= 0 and i + k < n and b[i - k] == b[i + k] {
+            k += 1;
+        }
+        reach[i] = k;
+        if i + k - 1 > hi {
+            lo = i - k + 1;
+            hi = i + k - 1;
+        }
+    }
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for c in 0..n {
+        let e = c + reach[c] - 1;
+        ending[e] = ending[e].max(2 * reach[c] - 1);
+        let st = c - reach[c] + 1;
+        starting[st] = starting[st].max(2 * reach[c] - 1);
+    }
+    for i in (0..n - 1).rev() {
+        ending[i] = ending[i].max(ending[i + 1] - 2);
+    }
+    for i in 1..n {
+        starting[i] = starting[i].max(starting[i - 1] - 2);
+    }
+    for i in 1..n {
+        ending[i] = ending[i].max(ending[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        starting[i] = starting[i].max(starting[i + 1]);
+    }
+    let mut best = 0;
+    for cut in 0..n - 1 {
+        best = best.max(ending[cut] * starting[cut + 1]);
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_letters(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % k) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{max_product("ababbb")} {max_product("zaaaxbbby")}");
+    // the edges: two letters; three the same; four the same; two words
+    // side by side; seven the same, best cut into three and three; and one
+    // long palindrome with a letter on each side
+    println(f"{max_product("ab")} {max_product("aaa")} {max_product("aaaa")} {max_product("racecarxlevel")} {max_product("aaaaaaa")} {max_product("xabcdcbay")}");
+    // the constraints' most, 10^5 letters: all one letter; `ab` repeated;
+    // and random letters from three, then from 26
+    let mut seed = 1960;
+    let one = "a".repeat(100000);
+    let pairs = "ab".repeat(50000);
+    let three = random_letters(mut seed, 100000, 3);
+    let all = random_letters(mut seed, 100000, 26);
+    println(f"the most: {max_product(one)} {max_product(pairs)} {max_product(three)} {max_product(all)}");
+    // 3000 random cases of 2 to 14 letters from the first 1 to 3
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 13;
+        let k = 1 + next_random(mut seed) % 3;
+        let s = random_letters(mut seed, n, k);
+        check = (check * 31 + max_product(s)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

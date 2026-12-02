@@ -1,0 +1,408 @@
+// LeetCode #1960: Maximum Product of the Length of Two Palindromic Substrings --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- max_product.kara ----
+fn a0_max_product(s: String) -> i64 {
+    // Manacher's scan gives `reach[c]`, the odd palindromes centred at `c`;
+    // the longest ending at each place spreads left from where each centre's
+    // longest ends, shrinking by 2 a step, and the longest starting at each
+    // place spreads right the same way; the best on each side of each cut
+    // is then multiplied
+    let b = s.bytes();
+    let n = b.len();
+    let mut reach: Vec[i64] = Vec.filled(n, 0);
+    let mut lo = 0;
+    let mut hi = -1;
+    for i in 0..n {
+        let mut k = if i > hi { 1 } else { reach[lo + hi - i].min(hi - i + 1) };
+        while i - k >= 0 and i + k < n and b[i - k] == b[i + k] {
+            k += 1;
+        }
+        reach[i] = k;
+        if i + k - 1 > hi {
+            lo = i - k + 1;
+            hi = i + k - 1;
+        }
+    }
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for c in 0..n {
+        let e = c + reach[c] - 1;
+        ending[e] = ending[e].max(2 * reach[c] - 1);
+        let st = c - reach[c] + 1;
+        starting[st] = starting[st].max(2 * reach[c] - 1);
+    }
+    for i in (0..n - 1).rev() {
+        ending[i] = ending[i].max(ending[i + 1] - 2);
+    }
+    for i in 1..n {
+        starting[i] = starting[i].max(starting[i - 1] - 2);
+    }
+    for i in 1..n {
+        ending[i] = ending[i].max(ending[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        starting[i] = starting[i].max(starting[i + 1]);
+    }
+    let mut best = 0;
+    for cut in 0..n - 1 {
+        best = best.max(ending[cut] * starting[cut + 1]);
+    }
+    best
+}
+
+// ---- max_product_pointer.kara ----
+fn a1_max_product_pointer(s: String) -> i64 {
+    // Manacher's scan, then the longest odd palindrome ending at `i` read
+    // off the leftmost centre whose palindrome still reaches `i`, a pointer
+    // that only moves right as `i` does; the longest starting at `i` the
+    // same way from the right
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut reach: Vec[i64] = Vec.filled(n, 0);
+    let mut lo = 0;
+    let mut hi = -1;
+    for i in 0..n {
+        let mut k = if i > hi { 1 } else { reach[lo + hi - i].min(hi - i + 1) };
+        while i - k >= 0 and i + k < n and chars[i - k] == chars[i + k] {
+            k += 1;
+        }
+        reach[i] = k;
+        if i + k - 1 > hi {
+            lo = i - k + 1;
+            hi = i + k - 1;
+        }
+    }
+    let mut left: Vec[i64] = Vec.filled(n, 0);
+    let mut c = 0;
+    for i in 0..n {
+        while c + reach[c] - 1 < i {
+            c += 1;
+        }
+        left[i] = 2 * (i - c) + 1;
+        if i > 0 {
+            left[i] = left[i].max(left[i - 1]);
+        }
+    }
+    let mut right: Vec[i64] = Vec.filled(n, 0);
+    let mut c = n - 1;
+    for i in (0..n).rev() {
+        while c - reach[c] + 1 > i {
+            c -= 1;
+        }
+        right[i] = 2 * (c - i) + 1;
+        if i < n - 1 {
+            right[i] = right[i].max(right[i + 1]);
+        }
+    }
+    (0..n - 1).map(|cut| left[cut] * right[cut + 1]).max().unwrap()
+}
+
+// ---- max_product_sharp.kara ----
+fn a2_max_product_sharp(s: String) -> i64 {
+    // the classic Manacher over `#a#b#...#`, which finds palindromes of both
+    // lengths; those centred on a letter are the odd ones, and their radius
+    // there is their length in `s`
+    let mut t: Vec[char] = ['#'];
+    for c in s.chars() {
+        t.push(c);
+        t.push('#');
+    }
+    let m = t.len();
+    let mut p: Vec[i64] = Vec.filled(m, 0);
+    let mut centre = 0;
+    let mut right = 0;
+    for i in 0..m {
+        if i < right {
+            p[i] = p[2 * centre - i].min(right - i);
+        }
+        while i - p[i] - 1 >= 0 and i + p[i] + 1 < m and t[i - p[i] - 1] == t[i + p[i] + 1] {
+            p[i] += 1;
+        }
+        if i + p[i] > right {
+            centre = i;
+            right = i + p[i];
+        }
+    }
+    let n = (m - 1) / 2;
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for c in 0..n {
+        let length = p[2 * c + 1];
+        let half = length / 2;
+        ending[c + half] = ending[c + half].max(length);
+        starting[c - half] = starting[c - half].max(length);
+    }
+    for i in (0..n - 1).rev() {
+        ending[i] = ending[i].max(ending[i + 1] - 2);
+    }
+    for i in 1..n {
+        starting[i] = starting[i].max(starting[i - 1] - 2);
+        ending[i] = ending[i].max(ending[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        starting[i] = starting[i].max(starting[i + 1]);
+    }
+    let mut best = 0;
+    for cut in 0..n - 1 {
+        best = best.max(ending[cut] * starting[cut + 1]);
+    }
+    best
+}
+
+// ---- max_product_hash.kara ----
+const A3_MOD_A: i64 = 2147483647;
+const A3_MOD_B: i64 = 1000000007;
+
+// polynomial hashes of every prefix of `b`, by two moduli, and the powers
+// of the base
+struct A3Hashes {
+    a: Vec[i64],
+    b: Vec[i64],
+}
+
+fn a3_prefix_hashes(b: Vec[i64]) -> A3Hashes {
+    let mut ha: Vec[i64] = [0];
+    let mut hb: Vec[i64] = [0];
+    for x in b.iter() {
+        ha.push((ha[ha.len() - 1] * 131 + x) % A3_MOD_A);
+        hb.push((hb[hb.len() - 1] * 137 + x) % A3_MOD_B);
+    }
+    A3Hashes { a: ha, b: hb }
+}
+
+// the hash of `lo..hi` by one modulus
+fn a3_window(h: Vec[i64], pw: Vec[i64], lo: i64, hi: i64, m: i64) -> i64 {
+    ((h[hi] - h[lo] * pw[hi - lo]) % m + m) % m
+}
+
+fn a3_max_product_hash(s: String) -> i64 {
+    // each centre's odd radius found by binary search, a window read forward
+    // equal to its mirror read in the reversed string by two hashes; then the
+    // longest ending and starting at each place spread as in the ★ arm
+    let fwd: Vec[i64] = s.bytes().iter().map(|x| x as i64).collect();
+    let n = fwd.len();
+    let rev: Vec[i64] = fwd.iter().rev().collect();
+    let f = a3_prefix_hashes(fwd);
+    let r = a3_prefix_hashes(rev);
+    let mut pa: Vec[i64] = [1];
+    let mut pb: Vec[i64] = [1];
+    for _ in 0..n {
+        pa.push(pa[pa.len() - 1] * 131 % A3_MOD_A);
+        pb.push(pb[pb.len() - 1] * 137 % A3_MOD_B);
+    }
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for c in 0..n {
+        // the largest `k` with `c - k..c + k + 1` a palindrome: its mirror
+        // in the reversed string is `n - 1 - c - k..n - c + k`
+        let mut lo = 0;
+        let mut hi = c.min(n - 1 - c);
+        while lo < hi {
+            let k = (lo + hi + 1) / 2;
+            let (x, y) = (c - k, c + k + 1);
+            let (rx, ry) = (n - y, n - x);
+            if a3_window(f.a, pa, x, y, A3_MOD_A) == a3_window(r.a, pa, rx, ry, A3_MOD_A) and a3_window(f.b, pb, x, y, A3_MOD_B) == a3_window(r.b, pb, rx, ry, A3_MOD_B) {
+                lo = k;
+            } else {
+                hi = k - 1;
+            }
+        }
+        ending[c + lo] = ending[c + lo].max(2 * lo + 1);
+        starting[c - lo] = starting[c - lo].max(2 * lo + 1);
+    }
+    for i in (0..n - 1).rev() {
+        ending[i] = ending[i].max(ending[i + 1] - 2);
+    }
+    for i in 1..n {
+        starting[i] = starting[i].max(starting[i - 1] - 2);
+        ending[i] = ending[i].max(ending[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        starting[i] = starting[i].max(starting[i + 1]);
+    }
+    let mut best = 0;
+    for cut in 0..n - 1 {
+        best = best.max(ending[cut] * starting[cut + 1]);
+    }
+    best
+}
+
+// ---- max_product_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn max_product(s: String) -> i64 {
+        let s = s.bytes();
+        let n = s.len();
+        let mut d = Vec.filled(n, 0);
+        let mut (l, r) = (0, -1);
+        for i in 0..n {
+            let mut k = if i > r { 1 } else { min(d[l + r - i], r - i + 1) };
+            while i >= k and i + k < n and s[i - k] == s[i + k] {
+                k += 1;
+            }
+            d[i] = k;
+            if (i + k - 1) > r {
+                l = i - k + 1;
+                r = i + k - 1;
+            }
+        }
+        let mut pre = Vec.filled(n, 1);
+        let mut suf = Vec.filled(n, 1);
+        for i in 0..n {
+            let len = 2 * d[i] - 1;
+            pre[i + d[i] - 1] = pre[i + d[i] - 1].max(len);
+            suf[i + 1 - d[i]] = suf[i + 1 - d[i]].max(len);
+        }
+        for i in (0..n - 1).rev() {
+            pre[i] = pre[i].max(pre[i + 1] - 2);
+        }
+        for i in 1..n {
+            suf[i] = suf[i].max(suf[i - 1] - 2);
+        }
+        for i in 1..n {
+            pre[i] = pre[i].max(pre[i - 1]);
+        }
+        for i in (0..n - 1).rev() {
+            suf[i] = suf[i].max(suf[i + 1]);
+        }
+        let mut ans = 0;
+        for i in 0..n - 1 {
+            ans = ans.max(pre[i] * suf[i + 1]);
+        }
+        ans
+    }
+}
+
+fn a4_max_product(s: String) -> i64 {
+    A4Solution.max_product(s)
+}
+// ---- the statement read literally ----------------------------------------
+
+fn is_palindrome(c: Vec[char], i: i64, j: i64) -> bool {
+    let mut a = i;
+    let mut b = j;
+    while a < b {
+        if c[a] != c[b] {
+            return false;
+        }
+        a += 1;
+        b -= 1;
+    }
+    true
+}
+
+// every pair of substrings `i..=j` and `k..=l` with `j < k`, both of odd
+// length and palindromes, the largest product of their lengths kept
+fn literal(s: String) -> i64 {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    let mut pals: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n {
+        for j in i..n {
+            if (j - i) % 2 == 0 and is_palindrome(c, i, j) {
+                pals.push((i, j));
+            }
+        }
+    }
+    let mut best = 0;
+    for (i, j) in pals.iter() {
+        for (k, l) in pals.iter() {
+            if j < k {
+                best = best.max((j - i + 1) * (l - k + 1));
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, s: String) -> i64 {
+    match i {
+        0 => a0_max_product(s),
+        1 => a1_max_product_pointer(s),
+        2 => a2_max_product_sharp(s),
+        3 => a3_max_product_hash(s),
+        _ => a4_max_product(s),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_letters(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % k) as u8) as char);
+    }
+    s
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String) {
+    t.cases += 1;
+    let star = arm(0, s);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(s);
+    let n = s.len();
+    let reversed: String = s.chars().rev().collect();
+    let renamed: String = s.chars().map(|c| (b'a' + b'z' - c as u32 as u8) as char).collect();
+    let longer = f"{s}q";
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the string reversed gives the same answer
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: the letters renamed, `a` to `z` and on, give the same answer
+        expect(mut t, 3, arm(i, renamed) == got, f"P3 {what}");
+        // P4: a product of two odd lengths that fit side by side: odd, and
+        // at most the square of half the length
+        expect(mut t, 4, got % 2 == 1 and 4 * got <= n * n, f"P4 {what}");
+        // P5: one more letter at the end never lowers it
+        expect(mut t, 5, arm(i, longer) >= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 12 letters from the first 1 to 3
+    let mut seed = 1960;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let k = 1 + next_random(mut seed) % 3;
+        let s = random_letters(mut seed, n, k);
+        check_case(mut t, s);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

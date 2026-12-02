@@ -1,0 +1,122 @@
+// LeetCode #1960: Maximum Product of the Length of Two Palindromic Substrings --
+// each centre's odd radius found by binary search, a window compared
+// with its mirror in the reversed string by two polynomial hashes.
+// O(n log n)
+
+const MOD_A: i64 = 2147483647;
+const MOD_B: i64 = 1000000007;
+
+// polynomial hashes of every prefix of `b`, by two moduli, and the powers
+// of the base
+struct Hashes {
+    a: Vec[i64],
+    b: Vec[i64],
+}
+
+fn prefix_hashes(b: Vec[i64]) -> Hashes {
+    let mut ha: Vec[i64] = [0];
+    let mut hb: Vec[i64] = [0];
+    for x in b.iter() {
+        ha.push((ha[ha.len() - 1] * 131 + x) % MOD_A);
+        hb.push((hb[hb.len() - 1] * 137 + x) % MOD_B);
+    }
+    Hashes { a: ha, b: hb }
+}
+
+// the hash of `lo..hi` by one modulus
+fn window(h: Vec[i64], pw: Vec[i64], lo: i64, hi: i64, m: i64) -> i64 {
+    ((h[hi] - h[lo] * pw[hi - lo]) % m + m) % m
+}
+
+fn max_product_hash(s: String) -> i64 {
+    // each centre's odd radius found by binary search, a window read forward
+    // equal to its mirror read in the reversed string by two hashes; then the
+    // longest ending and starting at each place spread as in the ★ arm
+    let fwd: Vec[i64] = s.bytes().iter().map(|x| x as i64).collect();
+    let n = fwd.len();
+    let rev: Vec[i64] = fwd.iter().rev().collect();
+    let f = prefix_hashes(fwd);
+    let r = prefix_hashes(rev);
+    let mut pa: Vec[i64] = [1];
+    let mut pb: Vec[i64] = [1];
+    for _ in 0..n {
+        pa.push(pa[pa.len() - 1] * 131 % MOD_A);
+        pb.push(pb[pb.len() - 1] * 137 % MOD_B);
+    }
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for c in 0..n {
+        // the largest `k` with `c - k..c + k + 1` a palindrome: its mirror
+        // in the reversed string is `n - 1 - c - k..n - c + k`
+        let mut lo = 0;
+        let mut hi = c.min(n - 1 - c);
+        while lo < hi {
+            let k = (lo + hi + 1) / 2;
+            let (x, y) = (c - k, c + k + 1);
+            let (rx, ry) = (n - y, n - x);
+            if window(f.a, pa, x, y, MOD_A) == window(r.a, pa, rx, ry, MOD_A) and window(f.b, pb, x, y, MOD_B) == window(r.b, pb, rx, ry, MOD_B) {
+                lo = k;
+            } else {
+                hi = k - 1;
+            }
+        }
+        ending[c + lo] = ending[c + lo].max(2 * lo + 1);
+        starting[c - lo] = starting[c - lo].max(2 * lo + 1);
+    }
+    for i in (0..n - 1).rev() {
+        ending[i] = ending[i].max(ending[i + 1] - 2);
+    }
+    for i in 1..n {
+        starting[i] = starting[i].max(starting[i - 1] - 2);
+        ending[i] = ending[i].max(ending[i - 1]);
+    }
+    for i in (0..n - 1).rev() {
+        starting[i] = starting[i].max(starting[i + 1]);
+    }
+    let mut best = 0;
+    for cut in 0..n - 1 {
+        best = best.max(ending[cut] * starting[cut + 1]);
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_letters(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % k) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{max_product_hash("ababbb")} {max_product_hash("zaaaxbbby")}");
+    // the edges: two letters; three the same; four the same; two words
+    // side by side; seven the same, best cut into three and three; and one
+    // long palindrome with a letter on each side
+    println(f"{max_product_hash("ab")} {max_product_hash("aaa")} {max_product_hash("aaaa")} {max_product_hash("racecarxlevel")} {max_product_hash("aaaaaaa")} {max_product_hash("xabcdcbay")}");
+    // the constraints' most, 10^5 letters: all one letter; `ab` repeated;
+    // and random letters from three, then from 26
+    let mut seed = 1960;
+    let one = "a".repeat(100000);
+    let pairs = "ab".repeat(50000);
+    let three = random_letters(mut seed, 100000, 3);
+    let all = random_letters(mut seed, 100000, 26);
+    println(f"the most: {max_product_hash(one)} {max_product_hash(pairs)} {max_product_hash(three)} {max_product_hash(all)}");
+    // 3000 random cases of 2 to 14 letters from the first 1 to 3
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 13;
+        let k = 1 + next_random(mut seed) % 3;
+        let s = random_letters(mut seed, n, k);
+        check = (check * 31 + max_product_hash(s)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
