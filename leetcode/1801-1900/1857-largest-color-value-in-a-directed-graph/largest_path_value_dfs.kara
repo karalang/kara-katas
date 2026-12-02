@@ -1,0 +1,130 @@
+// LeetCode #1857: Largest Color Value in a Directed Graph --
+// a walk depth first with an explicit stack, each node not yet reached,
+// on the walk's path, or finished; an edge back to a node on the path is
+// a cycle, and a finished node holds, for each color, the most nodes of
+// it on any path starting there.
+// O((n + m) * 26)
+
+fn largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    let letters = colors.bytes();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+    }
+    // state: 0 not yet reached, 1 on the walk's path, 2 finished; a
+    // finished node's count[v][c] is the most nodes of color c on any path
+    // starting at v
+    let mut state: Vec[i64] = Vec.filled(n, 0);
+    let mut count: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(26, 0));
+    let mut best = 0;
+    for start in 0..n {
+        if state[start] != 0 {
+            continue;
+        }
+        // each entry is a node and how many of its edges are walked
+        let mut walk: Vec[(i64, i64)] = [(start, 0)].to_vec();
+        state[start] = 1;
+        while let Some((v, at)) = walk.pop() {
+            if at < next[v].len() {
+                walk.push((v, at + 1));
+                let w = next[v][at];
+                if state[w] == 1 {
+                    return -1;
+                }
+                if state[w] == 0 {
+                    state[w] = 1;
+                    walk.push((w, 0));
+                }
+            } else {
+                for w in next[v].iter() {
+                    for k in 0..26 {
+                        count[v][k] = count[v][k].max(count[w][k]);
+                    }
+                }
+                let c = (letters[v] - b'a') as i64;
+                count[v][c] += 1;
+                best = best.max(count[v][c]);
+                state[v] = 2;
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn pairs(flat: Vec[i64]) -> Vec[Vec[i64]] {
+    flat.chunks(2).into_iter().map(|p| p.to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{largest_path_value("abaca", pairs([0, 1, 0, 2, 2, 3, 3, 4].to_vec()))} {largest_path_value("a", pairs([0, 0].to_vec()))}");
+    // the edges: one node; no edges; a chain of one color; a diamond; a
+    // cycle away from the longest path; the same edge twice
+    println(f"{largest_path_value("z", Vec.new())} {largest_path_value("abcab", Vec.new())} {largest_path_value("aaaa", pairs([0, 1, 1, 2, 2, 3].to_vec()))} {largest_path_value("abba", pairs([0, 1, 0, 2, 1, 3, 2, 3].to_vec()))} {largest_path_value("aaab", pairs([0, 1, 1, 2, 3, 3].to_vec()))} {largest_path_value("bab", pairs([0, 1, 0, 1, 1, 2].to_vec()))}");
+    // the constraints' most: a chain of 10^5 nodes of one color; 10^5
+    // nodes of random colors with 10^5 random edges from a lower node to a
+    // higher; and the same chain closed into a cycle
+    let n = 100000;
+    let mut chain: Vec[Vec[i64]] = Vec.new();
+    for v in 0..n - 1 {
+        chain.push([v, v + 1].to_vec());
+    }
+    let mut seed = 1857;
+    let mut letters: Vec[char] = Vec.new();
+    for _ in 0..n {
+        letters.push(char.try_from((97 + next_random(mut seed) % 26) as u32).ok().unwrap());
+    }
+    let mixed: String = letters.iter().collect();
+    let mut forward: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let a = wide_random(mut seed) % n;
+        let b = wide_random(mut seed) % n;
+        if a < b {
+            forward.push([a, b].to_vec());
+        } else if b < a {
+            forward.push([b, a].to_vec());
+        }
+    }
+    let mut ring = chain.clone();
+    ring.push([n - 1, 0].to_vec());
+    let same = "q".repeat(n);
+    println(f"the most: {largest_path_value(same, chain)} {largest_path_value(mixed, forward)} {largest_path_value(same, ring)}");
+    // 3000 random cases of 1 to 8 nodes of 4 colors and up to 10 edges,
+    // every other case with each edge from a lower node to a higher
+    let mut check = 0;
+    for case in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut colors = String.new();
+        for _ in 0..n {
+            colors.push(char.try_from((97 + next_random(mut seed) % 4) as u32).ok().unwrap());
+        }
+        let m = next_random(mut seed) % 11;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            if case % 2 == 1 {
+                edges.push([a, b].to_vec());
+            } else if a < b {
+                edges.push([a, b].to_vec());
+            } else if b < a {
+                edges.push([b, a].to_vec());
+            }
+        }
+        check = (check * 31 + largest_path_value(colors, edges) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

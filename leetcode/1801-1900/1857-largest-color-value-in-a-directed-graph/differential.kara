@@ -1,0 +1,383 @@
+// LeetCode #1857: Largest Color Value in a Directed Graph --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- largest_path_value.kara ----
+fn a0_largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    let letters = colors.bytes();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut indegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        indegree[e[1]] += 1;
+    }
+    // count[v][c]: the most nodes of color c on any path ending at v
+    let mut count: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(26, 0));
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for v in 0..n {
+        if indegree[v] == 0 {
+            queue.push_back(v);
+        }
+    }
+    let mut seen = 0;
+    let mut best = 0;
+    while let Some(v) = queue.pop_front() {
+        seen += 1;
+        let c = (letters[v] - b'a') as i64;
+        count[v][c] += 1;
+        best = best.max(count[v][c]);
+        for w in next[v].iter() {
+            for k in 0..26 {
+                count[w][k] = count[w][k].max(count[v][k]);
+            }
+            indegree[w] -= 1;
+            if indegree[w] == 0 {
+                queue.push_back(w);
+            }
+        }
+    }
+    if seen < n { -1 } else { best }
+}
+
+// ---- largest_path_value_dfs.kara ----
+fn a1_largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    let letters = colors.bytes();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+    }
+    // state: 0 not yet reached, 1 on the walk's path, 2 finished; a
+    // finished node's count[v][c] is the most nodes of color c on any path
+    // starting at v
+    let mut state: Vec[i64] = Vec.filled(n, 0);
+    let mut count: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(26, 0));
+    let mut best = 0;
+    for start in 0..n {
+        if state[start] != 0 {
+            continue;
+        }
+        // each entry is a node and how many of its edges are walked
+        let mut walk: Vec[(i64, i64)] = [(start, 0)].to_vec();
+        state[start] = 1;
+        while let Some((v, at)) = walk.pop() {
+            if at < next[v].len() {
+                walk.push((v, at + 1));
+                let w = next[v][at];
+                if state[w] == 1 {
+                    return -1;
+                }
+                if state[w] == 0 {
+                    state[w] = 1;
+                    walk.push((w, 0));
+                }
+            } else {
+                for w in next[v].iter() {
+                    for k in 0..26 {
+                        count[v][k] = count[v][k].max(count[w][k]);
+                    }
+                }
+                let c = (letters[v] - b'a') as i64;
+                count[v][c] += 1;
+                best = best.max(count[v][c]);
+                state[v] = 2;
+            }
+        }
+    }
+    best
+}
+
+// ---- largest_path_value_letter.kara ----
+fn a2_largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    let letters = colors.bytes();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut indegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        indegree[e[1]] += 1;
+    }
+    // one topological order, found once
+    let mut order: Vec[i64] = (0..n).filter(|v| indegree[v] == 0).collect();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for w in next[v].iter() {
+            indegree[w] -= 1;
+            if indegree[w] == 0 {
+                order.push(w);
+            }
+        }
+        i += 1;
+    }
+    if order.len() < n {
+        return -1;
+    }
+    // then one pass along it for each letter that appears
+    let mut best = 0;
+    for c in b'a'..=b'z' {
+        if not letters.contains(c) {
+            continue;
+        }
+        let mut most: Vec[i64] = Vec.filled(n, 0);
+        for v in order.iter() {
+            if letters[v] == c {
+                most[v] += 1;
+            }
+            best = best.max(most[v]);
+            for w in next[v].iter() {
+                most[w] = most[w].max(most[v]);
+            }
+        }
+    }
+    best
+}
+
+// ---- largest_path_value_reverse.kara ----
+fn a3_largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    // the nodes peeled from the sinks back, each counting the paths that
+    // start at it; the counts are one flat list of 26 to a node
+    let n = colors.len();
+    let letters: Vec[char] = colors.chars().collect();
+    let mut before: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut outdegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        before[e[1]].push(e[0]);
+        outdegree[e[0]] += 1;
+    }
+    let mut count: Vec[i64] = Vec.filled(n * 26, 0);
+    let mut ready: Vec[i64] = (0..n).filter(|v| outdegree[v] == 0).collect();
+    let mut peeled = 0;
+    let mut best = 0;
+    while let Some(v) = ready.pop() {
+        peeled += 1;
+        let c = (letters[v] as i64) - ('a' as i64);
+        count[v * 26 + c] += 1;
+        best = best.max(count[v * 26 + c]);
+        for u in before[v].iter() {
+            for k in 0..26 {
+                if count[v * 26 + k] > count[u * 26 + k] {
+                    count[u * 26 + k] = count[v * 26 + k];
+                }
+            }
+            outdegree[u] -= 1;
+            if outdegree[u] == 0 {
+                ready.push(u);
+            }
+        }
+    }
+    if peeled == n { best } else { -1 }
+}
+
+// ---- largest_path_value_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn largest_path_value(colors: String, edges: Vec[Vec[i32]]) -> i32 {
+        let n = colors.len();
+        let colors = colors.bytes();
+        let mut graph = Vec.filled(n, Vec.new());
+        let mut indegree = Vec.filled(n, 0);
+        for e in ref edges {
+            graph[e[0] as usize].push(e[1] as usize);
+            indegree[e[1] as usize] += 1;
+        }
+        let mut dp = Vec.filled(n, [0i32; 26]);
+        let mut queue = VecDeque.new();
+        for i in 0..n {
+            if indegree[i] == 0 {
+                queue.push_back(i);
+            }
+        }
+        let mut visited = 0;
+        let mut ans: i32 = 0;
+        while let Some(u) = queue.pop_front() {
+            visited += 1;
+            let c = (colors[u] - b'a') as usize;
+            dp[u][c] += 1;
+            ans = ans.max(dp[u][c]);
+            for v in ref graph[u] {
+                for k in 0..26 {
+                    dp[v][k] = dp[v][k].max(dp[u][k]);
+                }
+                indegree[v] -= 1;
+                if indegree[v] == 0 {
+                    queue.push_back(v);
+                }
+            }
+        }
+        if visited < n { -1 } else { ans }
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// whether some node reaches itself along one or more edges
+fn has_cycle(n: i64, edges: Vec[Vec[i64]]) -> bool {
+    for start in 0..n {
+        let mut reached: Vec[bool] = Vec.filled(n, false);
+        let mut frontier: Vec[i64] = [start].to_vec();
+        while let Some(v) = frontier.pop() {
+            for e in edges.iter() {
+                if e[0] == v and not reached[e[1]] {
+                    reached[e[1]] = true;
+                    frontier.push(e[1]);
+                }
+            }
+        }
+        if reached[start] {
+            return true;
+        }
+    }
+    false
+}
+
+// the most nodes of one color on any path that goes on from `v`, with
+// `tally` the colors counted so far
+fn walk(v: i64, letters: Vec[char], edges: Vec[Vec[i64]], tally: mut ref Vec[i64]) -> i64 {
+    let c = (letters[v] as i64) - ('a' as i64);
+    tally[c] += 1;
+    let mut best = tally.iter().max().unwrap();
+    for e in edges.iter() {
+        if e[0] == v {
+            best = best.max(walk(e[1], letters, edges, mut tally));
+        }
+    }
+    tally[c] -= 1;
+    best
+}
+
+// the statement read literally: -1 if the graph has a cycle, and
+// otherwise every path, from every node, its most frequent color counted,
+// and the largest count
+fn literal(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    if has_cycle(n, edges) {
+        return -1;
+    }
+    let letters: Vec[char] = colors.chars().collect();
+    let mut best = 0;
+    for v in 0..n {
+        let mut tally: Vec[i64] = Vec.filled(26, 0);
+        best = best.max(walk(v, letters, edges, mut tally));
+    }
+    best
+}
+
+fn arm(i: i64, colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_largest_path_value(colors, edges),
+        1 => a1_largest_path_value(colors, edges),
+        2 => a2_largest_path_value(colors, edges),
+        3 => a3_largest_path_value(colors, edges),
+        _ => {
+            let narrow: Vec[Vec[i32]] = edges.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.largest_path_value(colors, narrow)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, colors: String, edges: Vec[Vec[i64]], order: Vec[i64], extra: own Vec[i64]) {
+    t.cases += 1;
+    let n = colors.len();
+    let star = arm(0, colors, edges);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(colors, edges);
+    // the nodes renamed, node v becoming order[v]
+    let letters: Vec[char] = colors.chars().collect();
+    let mut moved: Vec[char] = Vec.filled(n, 'a');
+    for v in 0..n {
+        moved[order[v]] = letters[v];
+    }
+    let renamed: String = moved.iter().collect();
+    let renamed_edges: Vec[Vec[i64]] = edges.iter().map(|e| [order[e[0]], order[e[1]]].to_vec()).collect();
+    // the colors renamed, a to z, b to y and so on
+    let mirrored: String = colors.chars().map(|c| char.try_from(219 - (c as u32)).ok().unwrap()).collect();
+    let mut twice = edges.clone();
+    twice.extend(edges.iter().cloned());
+    let mut more = edges.clone();
+    more.push(extra);
+    for i in 0..5 {
+        let what = f"arm {i} on {colors} {edges}";
+        let got = arm(i, colors, edges);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the nodes renamed give the same answer
+        expect(mut t, 2, arm(i, renamed, renamed_edges) == got, f"P2 {what}");
+        // P3: the colors renamed give the same answer
+        expect(mut t, 3, arm(i, mirrored, edges) == got, f"P3 {what}");
+        // P4: every edge twice gives the same answer, which is -1 or from
+        // 1 to n
+        expect(mut t, 4, arm(i, colors, twice) == got and (got == -1 or (got >= 1 and got <= n)), f"P4 {what}");
+        // P5: one more edge keeps a -1, and otherwise gives -1 or no less
+        let after = arm(i, colors, more);
+        expect(mut t, 5, if got == -1 { after == -1 } else { after == -1 or after >= got }, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 8 nodes of 4 colors and up to 10 edges,
+    // every other case with each edge from a lower node to a higher; a
+    // random renaming of the nodes for P2, and one more edge, anywhere,
+    // for P5
+    let mut seed = 1857;
+    for case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut colors = String.new();
+        for _ in 0..n {
+            colors.push(char.try_from((97 + next_random(mut seed) % 4) as u32).ok().unwrap());
+        }
+        let m = next_random(mut seed) % 11;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            if case % 2 == 1 {
+                edges.push([a, b].to_vec());
+            } else if a < b {
+                edges.push([a, b].to_vec());
+            } else if b < a {
+                edges.push([b, a].to_vec());
+            }
+        }
+        let mut order: Vec[i64] = (0..n).collect();
+        for k in (1..n).rev() {
+            let j = next_random(mut seed) % (k + 1);
+            order.swap(k, j);
+        }
+        let extra = [next_random(mut seed) % n, next_random(mut seed) % n].to_vec();
+        check_case(mut t, colors, edges, order, extra);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

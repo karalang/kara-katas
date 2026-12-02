@@ -1,0 +1,118 @@
+// LeetCode #1857: Largest Color Value in a Directed Graph --
+// the nodes peeled from the sinks back, last in first out, along the
+// edges reversed; each node holds, for each color, the most nodes of it
+// on any path starting there, in one flat list of 26 to a node, and a
+// node never peeled lies on a cycle or before one.
+// O((n + m) * 26)
+
+fn largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    // the nodes peeled from the sinks back, each counting the paths that
+    // start at it; the counts are one flat list of 26 to a node
+    let n = colors.len();
+    let letters: Vec[char] = colors.chars().collect();
+    let mut before: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut outdegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        before[e[1]].push(e[0]);
+        outdegree[e[0]] += 1;
+    }
+    let mut count: Vec[i64] = Vec.filled(n * 26, 0);
+    let mut ready: Vec[i64] = (0..n).filter(|v| outdegree[v] == 0).collect();
+    let mut peeled = 0;
+    let mut best = 0;
+    while let Some(v) = ready.pop() {
+        peeled += 1;
+        let c = (letters[v] as i64) - ('a' as i64);
+        count[v * 26 + c] += 1;
+        best = best.max(count[v * 26 + c]);
+        for u in before[v].iter() {
+            for k in 0..26 {
+                if count[v * 26 + k] > count[u * 26 + k] {
+                    count[u * 26 + k] = count[v * 26 + k];
+                }
+            }
+            outdegree[u] -= 1;
+            if outdegree[u] == 0 {
+                ready.push(u);
+            }
+        }
+    }
+    if peeled == n { best } else { -1 }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn pairs(flat: Vec[i64]) -> Vec[Vec[i64]] {
+    flat.chunks(2).into_iter().map(|p| p.to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{largest_path_value("abaca", pairs([0, 1, 0, 2, 2, 3, 3, 4].to_vec()))} {largest_path_value("a", pairs([0, 0].to_vec()))}");
+    // the edges: one node; no edges; a chain of one color; a diamond; a
+    // cycle away from the longest path; the same edge twice
+    println(f"{largest_path_value("z", Vec.new())} {largest_path_value("abcab", Vec.new())} {largest_path_value("aaaa", pairs([0, 1, 1, 2, 2, 3].to_vec()))} {largest_path_value("abba", pairs([0, 1, 0, 2, 1, 3, 2, 3].to_vec()))} {largest_path_value("aaab", pairs([0, 1, 1, 2, 3, 3].to_vec()))} {largest_path_value("bab", pairs([0, 1, 0, 1, 1, 2].to_vec()))}");
+    // the constraints' most: a chain of 10^5 nodes of one color; 10^5
+    // nodes of random colors with 10^5 random edges from a lower node to a
+    // higher; and the same chain closed into a cycle
+    let n = 100000;
+    let mut chain: Vec[Vec[i64]] = Vec.new();
+    for v in 0..n - 1 {
+        chain.push([v, v + 1].to_vec());
+    }
+    let mut seed = 1857;
+    let mut letters: Vec[char] = Vec.new();
+    for _ in 0..n {
+        letters.push(char.try_from((97 + next_random(mut seed) % 26) as u32).ok().unwrap());
+    }
+    let mixed: String = letters.iter().collect();
+    let mut forward: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let a = wide_random(mut seed) % n;
+        let b = wide_random(mut seed) % n;
+        if a < b {
+            forward.push([a, b].to_vec());
+        } else if b < a {
+            forward.push([b, a].to_vec());
+        }
+    }
+    let mut ring = chain.clone();
+    ring.push([n - 1, 0].to_vec());
+    let same = "q".repeat(n);
+    println(f"the most: {largest_path_value(same, chain)} {largest_path_value(mixed, forward)} {largest_path_value(same, ring)}");
+    // 3000 random cases of 1 to 8 nodes of 4 colors and up to 10 edges,
+    // every other case with each edge from a lower node to a higher
+    let mut check = 0;
+    for case in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut colors = String.new();
+        for _ in 0..n {
+            colors.push(char.try_from((97 + next_random(mut seed) % 4) as u32).ok().unwrap());
+        }
+        let m = next_random(mut seed) % 11;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            if case % 2 == 1 {
+                edges.push([a, b].to_vec());
+            } else if a < b {
+                edges.push([a, b].to_vec());
+            } else if b < a {
+                edges.push([b, a].to_vec());
+            }
+        }
+        check = (check * 31 + largest_path_value(colors, edges) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

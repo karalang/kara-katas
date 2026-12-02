@@ -1,0 +1,83 @@
+// LeetCode #1857: Largest Color Value in a Directed Graph -- the bench: the
+// ★ arm over 20 calls on 10 graphs of 10^5 nodes of random colors and up to
+// 10^5 random edges from a lower node to a higher, built once, each call's
+// graph drawn from the checksum so far. Each call is handed the graph
+// itself, not a copy.
+
+fn largest_path_value(colors: String, edges: Vec[Vec[i64]]) -> i64 {
+    let n = colors.len();
+    let letters = colors.bytes();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut indegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        indegree[e[1]] += 1;
+    }
+    // count[v][c]: the most nodes of color c on any path ending at v
+    let mut count: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(26, 0));
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for v in 0..n {
+        if indegree[v] == 0 {
+            queue.push_back(v);
+        }
+    }
+    let mut seen = 0;
+    let mut best = 0;
+    while let Some(v) = queue.pop_front() {
+        seen += 1;
+        let c = (letters[v] - b'a') as i64;
+        count[v][c] += 1;
+        best = best.max(count[v][c]);
+        for w in next[v].iter() {
+            for k in 0..26 {
+                count[w][k] = count[w][k].max(count[v][k]);
+            }
+            indegree[w] -= 1;
+            if indegree[w] == 0 {
+                queue.push_back(w);
+            }
+        }
+    }
+    if seen < n { -1 } else { best }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    let n = 100000;
+    let mut seed = 1857;
+    let mut colors: Vec[String] = Vec.new();
+    let mut graphs: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        let mut letters = String.new();
+        for _ in 0..n {
+            letters.push(char.try_from((97 + next_random(mut seed) % 26) as u32).ok().unwrap());
+        }
+        colors.push(letters);
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let a = wide_random(mut seed) % n;
+            let b = wide_random(mut seed) % n;
+            if a < b {
+                edges.push([a, b].to_vec());
+            } else if b < a {
+                edges.push([b, a].to_vec());
+            }
+        }
+        graphs.push(edges);
+    }
+    let mut check = 0;
+    for call in 0..20 {
+        let g = (check * 7 + call) % 10;
+        check = (check * 31 + largest_path_value(colors[g], graphs[g])) % 1000000007;
+    }
+    println(f"20 calls: checksum {check}");
+}
