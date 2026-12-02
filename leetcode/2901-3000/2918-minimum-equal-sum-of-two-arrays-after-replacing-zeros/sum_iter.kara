@@ -1,0 +1,54 @@
+// LeetCode #2918: Minimum Equal Sum of Two Arrays After Replacing Zeros
+// -- with iterators: an array's smallest sum is `map(|x| x.max(1)).sum()`
+// and whether it can grow is `any(|x| x == 0)`; the larger smallest sum
+// is the answer when the array below it can grow. O(n + m).
+fn min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let low1: i64 = nums1.iter().map(|x| x.max(1)).sum();
+    let low2: i64 = nums2.iter().map(|x| x.max(1)).sum();
+    let grows1 = nums1.iter().any(|x| x == 0);
+    let grows2 = nums2.iter().any(|x| x == 0);
+    let target = low1.max(low2);
+    if (low1 == target or grows1) and (low2 == target or grows2) { target } else { -1 }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_array(seed: mut ref i64, n: i64, top: i64, zero_odds: i64) -> Vec[i64] {
+    (0..n).map(|_| if zero_odds > 0 and next_random(mut seed) % zero_odds == 0 { 0 } else { 1 + next_random(mut seed) % top }).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 numbers of 10^6 against 10^5 zeros,
+    // LeetCode's most; then 20000 random pairs of 1 to 100 numbers up to
+    // a bound of 3, 50 or 10^6, each a zero with a chance of 1 in 2, 1 in
+    // 5 or none; every answer folded into a checksum
+    println(f"{min_sum([3, 2, 0, 1, 0], [6, 5, 0])} {min_sum([2, 0, 2, 0], [1, 4])}");
+    let full: Vec[i64] = Vec.filled(100000, 1000000);
+    let zeros: Vec[i64] = Vec.filled(100000, 0);
+    println(f"{min_sum(full, zeros)}");
+    let bounds = [3, 50, 1000000];
+    let odds = [2, 5, 0];
+    let mut seed = 2918;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n1 = 1 + next_random(mut seed) % 100;
+        let n2 = 1 + next_random(mut seed) % 100;
+        let top = bounds[next_random(mut seed) % 3];
+        let z1 = odds[next_random(mut seed) % 3];
+        let z2 = odds[next_random(mut seed) % 3];
+        let nums1 = random_array(mut seed, n1, top, z1);
+        let nums2 = random_array(mut seed, n2, top, z2);
+        let answer = min_sum(nums1, nums2);
+        if answer < 0 {
+            none += 1;
+        }
+        check = (check * 31 + answer + 1) % 1000000007;
+    }
+    println(f"20000 random pairs: {none} with no equal sum, checksum {check}");
+}

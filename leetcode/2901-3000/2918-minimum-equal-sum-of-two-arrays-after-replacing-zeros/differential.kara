@@ -1,0 +1,247 @@
+// LeetCode #2918: Minimum Equal Sum of Two Arrays After Replacing Zeros
+// -- the differential. The five arms against the statement read
+// literally: every equal sum from 1 to 80 tried in turn, each array
+// asked whether some replacement of its zeros by positive numbers,
+// tried one value at a time, gives it that sum; the first sum both
+// reach is the answer, -1 when none up to 80 is. 1800 random pairs of 1
+// to 6 numbers up to 6, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the arrays swapped: the same answer
+// P3  each array reversed: the same answer
+// P4  a 1 appended to each: -1 stays -1, any other answer grows by 1
+// P5  a 0 appended to each: never -1, and an answer that was not -1
+//     grows by 1
+// P6  each arm agrees with at least three of the other four
+
+// whether `zeros` positive numbers can sum to `rest`
+fn fill(rest: i64, zeros: i64) -> bool {
+    if zeros == 0 {
+        return rest == 0;
+    }
+    for v in 1..rest + 1 {
+        if fill(rest - v, zeros - 1) {
+            return true;
+        }
+    }
+    false
+}
+
+fn reaches(nums: Vec[i64], target: i64) -> bool {
+    let fixed: i64 = nums.iter().sum();
+    let zeros = nums.iter().filter(|x| x == 0).count();
+    fill(target - fixed, zeros)
+}
+
+fn literal(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    for target in 1..81 {
+        if reaches(nums1, target) and reaches(nums2, target) {
+            return target;
+        }
+    }
+    -1
+}
+
+
+// ---- star (sum.kara) ------------------------------------------------
+
+fn star_min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut low1 = 0;
+    let mut zeros1 = 0;
+    for x in nums1.iter() {
+        low1 += x;
+        if x == 0 {
+            low1 += 1;
+            zeros1 += 1;
+        }
+    }
+    let mut low2 = 0;
+    let mut zeros2 = 0;
+    for x in nums2.iter() {
+        low2 += x;
+        if x == 0 {
+            low2 += 1;
+            zeros2 += 1;
+        }
+    }
+    if low1 < low2 and zeros1 == 0 or low2 < low1 and zeros2 == 0 {
+        return -1;
+    }
+    low1.max(low2)
+}
+
+
+// ---- iter (sum_iter.kara) -------------------------------------------
+
+fn iter_min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let low1: i64 = nums1.iter().map(|x| x.max(1)).sum();
+    let low2: i64 = nums2.iter().map(|x| x.max(1)).sum();
+    let grows1 = nums1.iter().any(|x| x == 0);
+    let grows2 = nums2.iter().any(|x| x == 0);
+    let target = low1.max(low2);
+    if (low1 == target or grows1) and (low2 == target or grows2) { target } else { -1 }
+}
+
+
+// ---- fold (sum_fold.kara) -------------------------------------------
+
+struct Side {
+    low: i64,
+    zeros: i64,
+}
+
+fn fold_side(nums: Vec[i64]) -> Side {
+    nums.iter().fold(Side { low: 0, zeros: 0 }, |s, x| if x == 0 {
+        Side { low: s.low + 1, zeros: s.zeros + 1 }
+    } else {
+        Side { low: s.low + x, zeros: s.zeros }
+    })
+}
+
+fn fold_reaches(s: Side, target: i64) -> bool {
+    s.low == target or s.zeros > 0 and s.low < target
+}
+
+fn fold_min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let a = fold_side(nums1);
+    let b = fold_side(nums2);
+    let target = a.low.max(b.low);
+    if fold_reaches(a, target) and fold_reaches(b, target) { target } else { -1 }
+}
+
+
+// ---- order (sum_order.kara) -----------------------------------------
+
+fn order_min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let zeros1 = nums1.iter().filter(|x| x == 0).count();
+    let zeros2 = nums2.iter().filter(|x| x == 0).count();
+    let low1 = nums1.iter().sum() + zeros1;
+    let low2 = nums2.iter().sum() + zeros2;
+    match low1.cmp(low2) {
+        Ordering.Equal => low1,
+        Ordering.Less => if zeros1 > 0 { low2 } else { -1 },
+        Ordering.Greater => if zeros2 > 0 { low1 } else { -1 },
+    }
+}
+
+
+// ---- solution (sum_solution.kara) -----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_sum(nums1: Vec[i32], nums2: Vec[i32]) -> i64 {
+        let z1 = nums1.iter().filter(|x| x == 0).count();
+        let z2 = nums2.iter().filter(|x| x == 0).count();
+        let s1 = nums1.iter().map(|x| x as i64).sum() + z1;
+        let s2 = nums2.iter().map(|x| x as i64).sum() + z2;
+        if (s1 < s2 and z1 == 0) or (s2 < s1 and z2 == 0) {
+            return -1;
+        }
+        s1.max(s2)
+    }
+}
+
+fn solution_min_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    Solution.min_sum(a, b)
+}
+
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_sum(nums1, nums2),
+        1 => iter_min_sum(nums1, nums2),
+        2 => fold_min_sum(nums1, nums2),
+        3 => order_min_sum(nums1, nums2),
+        _ => solution_min_sum(nums1, nums2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 6;
+    let zero_odds = 1 + next_random(mut seed) % 4;
+    (0..n).map(|_| if next_random(mut seed) % (zero_odds + 1) == 0 { 0 } else { 1 + next_random(mut seed) % 6 }).collect()
+}
+
+fn main() {
+    let names = ["star", "iter", "fold", "order", "solution"];
+    let mut seed = 2918;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..1800 {
+        let nums1 = draw(mut seed);
+        let nums2 = draw(mut seed);
+        cases.push((nums1, nums2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (nums1, nums2)) in cases.iter().enumerate() {
+        let want = literal(nums1, nums2);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums1, nums2)).collect();
+        let rev1: Vec[i64] = nums1.iter().rev().collect();
+        let rev2: Vec[i64] = nums2.iter().rev().collect();
+        let mut one1 = nums1.clone();
+        one1.push(1);
+        let mut one2 = nums2.clone();
+        one2.push(1);
+        let mut zero1 = nums1.clone();
+        zero1.push(0);
+        let mut zero2 = nums2.clone();
+        zero2.push(0);
+        for arm in 0..5 {
+            let total = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == total {
+                    same += 1;
+                }
+            }
+            let with_ones = answer(arm, one1, one2);
+            let with_zeros = answer(arm, zero1, zero2);
+            let verdicts = [
+                total == want,
+                answer(arm, nums2, nums1) == total,
+                answer(arm, rev1, rev2) == total,
+                if total < 0 { with_ones == -1 } else { with_ones == total + 1 },
+                with_zeros > 0 and (total < 0 or with_zeros == total + 1),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums1} {nums2}, arm {names[arm]}: P{q + 1} fails, gave {total}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, {none} with no equal sum: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
