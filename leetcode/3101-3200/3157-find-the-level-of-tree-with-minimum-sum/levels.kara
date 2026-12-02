@@ -1,0 +1,156 @@
+// LeetCode #3157 -- ★: level by level, each level's values summed while
+// the next level is gathered, and a level taking the lead only with a
+// strictly smaller sum, so the first of tied levels is kept. O(n)
+
+fn minimum_level(root: Option[TreeNode]) -> i64 {
+    let mut level: Vec[TreeNode] = Vec.new();
+    if let Some(r) = root {
+        level.push(r);
+    }
+    let mut best = 0;
+    let mut best_sum = 0;
+    let mut depth = 0;
+    while not level.is_empty() {
+        depth += 1;
+        let mut sum = 0;
+        let mut next: Vec[TreeNode] = Vec.new();
+        for node in level.iter() {
+            sum += node.val;
+            if let Some(l) = node.left {
+                next.push(l);
+            }
+            if let Some(r) = node.right {
+                next.push(r);
+            }
+        }
+        if best == 0 or sum < best_sum {
+            best = depth;
+            best_sum = sum;
+        }
+        level = next;
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i32) -> TreeNode {
+    TreeNode { val: v, left: None, right: None }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// LeetCode's level-order form, "[1,2,null,4]": each node's two children
+// come next, in the order the nodes were met, "null" for none
+fn parse(text: Str) -> Option[TreeNode] {
+    let inner = text.strip_prefix("[").unwrap().strip_suffix("]").unwrap();
+    if inner.is_empty() {
+        return None;
+    }
+    let items: Vec[Option[i32]] = inner.split(",").map(|s| if s == "null" { None } else { Some(i32.parse(s).unwrap()) }).collect();
+    let root = leaf(items[0].unwrap());
+    let mut queue: Vec[TreeNode] = [root];
+    let mut head = 0;
+    let mut i = 1;
+    while i < items.len() {
+        let node = queue[head];
+        head += 1;
+        if let Some(v) = items[i] {
+            let child = leaf(v);
+            node.left = Some(child);
+            queue.push(child);
+        }
+        i += 1;
+        if i < items.len() {
+            if let Some(v) = items[i] {
+                let child = leaf(v);
+                node.right = Some(child);
+                queue.push(child);
+            }
+            i += 1;
+        }
+    }
+    Some(root)
+}
+
+// a value from 1 to 10^9, the constraints' range, or from 1 to `top`
+// when it is smaller, so that levels tie
+fn value(seed: mut ref i64, top: i64) -> i32 {
+    (1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top) as i32
+}
+
+// a random tree of `count` nodes, each hung at a random free place below
+// the ones before it; with `deep`, the place is below the newest node
+// half the time, so the tree grows long branches
+fn random_tree(seed: mut ref i64, count: i64, deep: bool, top: i64) -> TreeNode {
+    let root = leaf(value(mut seed, top));
+    let mut nodes: Vec[TreeNode] = [root];
+    for _ in 1..count {
+        let c = leaf(value(mut seed, top));
+        loop {
+            let at = if deep and next_random(mut seed) % 2 == 0 {
+                nodes[nodes.len() - 1]
+            } else {
+                nodes[(next_random(mut seed) * 32768 + next_random(mut seed)) % nodes.len()]
+            };
+            if next_random(mut seed) % 2 == 0 {
+                if at.left.is_none() {
+                    at.left = Some(c);
+                    break;
+                }
+            } else if at.right.is_none() {
+                at.right = Some(c);
+                break;
+            }
+        }
+        nodes.push(c);
+    }
+    root
+}
+
+fn main() {
+    // LeetCode's three examples and five more: one node; a full tree
+    // whose deepest level is lightest; every level tied; a chain rising
+    // by one a level; the root heaviest
+    let cases = [
+        "[50,6,2,30,80,7]",
+        "[36,17,10,null,null,24]",
+        "[5,null,5,null,5]",
+        "[7]",
+        "[9,4,4,1,1,1,1]",
+        "[4,2,2,1,1,1,1]",
+        "[1,2,null,3,null,4]",
+        "[1000000000,1,1]",
+    ];
+    let answers: Vec[i64] = cases.iter().map(|c| minimum_level(parse(c))).collect();
+    println(f"{answers}");
+    // 2000 random trees of 1 to 300 nodes, a quarter grown deep, half
+    // with values of 1 to 3: the levels summed and folded into a checksum
+    let mut seed = 3157;
+    let mut levels = 0;
+    let mut check = 0;
+    for t in 0..2000 {
+        let count = 1 + next_random(mut seed) % 300;
+        let top = if t % 2 == 0 { 3 } else { 1000000000 };
+        let level = minimum_level(Some(random_tree(mut seed, count, t % 4 == 1, top)));
+        levels += level;
+        check = (check * 31 + level) % 1000000007;
+    }
+    println(f"2000 random trees: levels {levels}, checksum {check}");
+    // 10^5 nodes, the constraints' most: wide with values to 10^9 and to
+    // 10, then grown deep
+    let mut line: Vec[i64] = Vec.new();
+    for (deep, top) in [(false, 1000000000), (false, 10), (true, 1000000000)].iter() {
+        line.push(minimum_level(Some(random_tree(mut seed, 100000, deep, top))));
+    }
+    println(f"100000 nodes: levels {line}");
+}

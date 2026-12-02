@@ -1,0 +1,341 @@
+// LeetCode #3157: Find the Level of Tree with Minimum Sum -- the
+// differential. The five arms against the statement read literally: a
+// tree is held as a list of nodes, each with its value and the index of
+// its parent; a node's level is found by climbing its parents to the
+// root, one level a step, every level's values are summed, and the
+// lowest-numbered level with the least sum is the answer. 2000 random
+// trees of 1 to 12 nodes, half with values of 1 to 20 and half of 1 to
+// 3, all drawn before any arm answers.
+//
+// P1  the level is the literal reading's
+// P2  the tree mirrored, every left child made right: the same level
+// P3  every value tripled: the same level
+// P4  a new root above, heavier than the whole tree: one level lower
+// P5  every value made 1: the first level with the fewest nodes
+// P6  each arm agrees with at least three of the other four
+
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i32) -> TreeNode {
+    TreeNode { val: v, left: None, right: None }
+}
+
+// node i has value vals[i], hangs below parent[i] (the root, node 0, has
+// -1) on the left when left[i]
+struct Shape {
+    vals: Vec[i64],
+    parent: Vec[i64],
+    left: Vec[bool],
+}
+
+fn build(shape: ref Shape) -> Option[TreeNode] {
+    let nodes: Vec[TreeNode] = shape.vals.iter().map(|v| leaf(v as i32)).collect();
+    for i in 1..nodes.len() {
+        let p = nodes[shape.parent[i]];
+        if shape.left[i] {
+            p.left = Some(nodes[i]);
+        } else {
+            p.right = Some(nodes[i]);
+        }
+    }
+    Some(nodes[0])
+}
+
+fn literal(shape: ref Shape) -> i64 {
+    let n = shape.vals.len();
+    let mut sums: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut deepest = 0;
+    for i in 0..n {
+        let mut level = 1;
+        let mut at = i;
+        while shape.parent[at] != -1 {
+            at = shape.parent[at];
+            level += 1;
+        }
+        sums[level] += shape.vals[i];
+        deepest = deepest.max(level);
+    }
+    let mut best = 1;
+    for level in 2..=deepest {
+        if sums[level] < sums[best] {
+            best = level;
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, root: Option[TreeNode]) -> i64 {
+    match arm {
+        0 => star_minimum_level(root),
+        1 => dfs_minimum_level(root),
+        2 => stack_minimum_level(root),
+        3 => queue_minimum_level(root),
+        _ => solution_minimum_level(root),
+    }
+}
+
+
+// ---- star (a_levels.kara) -------------------------------------------
+
+fn star_minimum_level(root: Option[TreeNode]) -> i64 {
+    let mut level: Vec[TreeNode] = Vec.new();
+    if let Some(r) = root {
+        level.push(r);
+    }
+    let mut best = 0;
+    let mut best_sum = 0;
+    let mut depth = 0;
+    while not level.is_empty() {
+        depth += 1;
+        let mut sum = 0;
+        let mut next: Vec[TreeNode] = Vec.new();
+        for node in level.iter() {
+            sum += node.val;
+            if let Some(l) = node.left {
+                next.push(l);
+            }
+            if let Some(r) = node.right {
+                next.push(r);
+            }
+        }
+        if best == 0 or sum < best_sum {
+            best = depth;
+            best_sum = sum;
+        }
+        level = next;
+    }
+    best
+}
+
+
+// ---- dfs (a_levels_dfs.kara) ----------------------------------------
+
+fn dfs_add_sums(node: Option[TreeNode], depth: i64, sums: mut ref Vec[i64]) {
+    if let Some(n) = node {
+        if depth == sums.len() {
+            sums.push(0);
+        }
+        sums[depth] += n.val;
+        dfs_add_sums(n.left, depth + 1, mut sums);
+        dfs_add_sums(n.right, depth + 1, mut sums);
+    }
+}
+
+fn dfs_minimum_level(root: Option[TreeNode]) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    dfs_add_sums(root, 0, mut sums);
+    let mut best = 0;
+    for d in 1..sums.len() {
+        if sums[d] < sums[best] {
+            best = d;
+        }
+    }
+    best + 1
+}
+
+
+// ---- stack (a_levels_stack.kara) ------------------------------------
+
+fn stack_minimum_level(root: Option[TreeNode]) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    let mut stack: Vec[(TreeNode, i64)] = Vec.new();
+    if let Some(r) = root {
+        stack.push((r, 0));
+    }
+    while let Some((node, depth)) = stack.pop() {
+        while sums.len() <= depth {
+            sums.push(0);
+        }
+        sums[depth] += node.val;
+        if let Some(r) = node.right {
+            stack.push((r, depth + 1));
+        }
+        if let Some(l) = node.left {
+            stack.push((l, depth + 1));
+        }
+    }
+    let lightest = sums.iter().min().unwrap();
+    sums.iter().position(|s| s == lightest).unwrap() + 1
+}
+
+
+// ---- queue (a_levels_queue.kara) ------------------------------------
+
+fn queue_minimum_level(root: Option[TreeNode]) -> i64 {
+    let mut queue: VecDeque[(TreeNode, i64)] = VecDeque.new();
+    if let Some(r) = root {
+        queue.push_back((r, 1));
+    }
+    let mut best = 0;
+    let mut best_sum = 0;
+    let mut current = 1;
+    let mut sum = 0;
+    while let Some((node, level)) = queue.pop_front() {
+        if level != current {
+            if best == 0 or sum < best_sum {
+                best = current;
+                best_sum = sum;
+            }
+            current = level;
+            sum = 0;
+        }
+        sum += node.val;
+        if let Some(l) = node.left {
+            queue.push_back((l, level + 1));
+        }
+        if let Some(r) = node.right {
+            queue.push_back((r, level + 1));
+        }
+    }
+    if best == 0 or sum < best_sum {
+        best = current;
+    }
+    best
+}
+
+
+// ---- solution (a_levels_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_level(root: Option[TreeNode]) -> i32 {
+        let mut q = VecDeque.new();
+        q.push_back(root.unwrap());
+        let mut ans = 0;
+        let mut level = 1;
+        let mut s = i64.MAX;
+        while not q.is_empty() {
+            let mut t: i64 = 0;
+            for _ in 0..q.len() {
+                let node = q.pop_front().unwrap();
+                t += node.val;
+                if let Some(left) = node.left.clone() {
+                    q.push_back(left);
+                }
+                if let Some(right) = node.right.clone() {
+                    q.push_back(right);
+                }
+            }
+            if t < s {
+                s = t;
+                ans = level;
+            }
+            level += 1;
+        }
+        ans
+    }
+}
+
+fn solution_minimum_level(root: Option[TreeNode]) -> i64 {
+    Solution.minimum_level(root)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "dfs", "stack", "queue", "solution"];
+    let mut seed = 3157;
+    let cases: Vec[Shape] = (0..2000).map(|t| {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = if t % 2 == 0 { 20 } else { 3 };
+        let mut shape = Shape { vals: [1 + next_random(mut seed) % top], parent: [-1], left: [false] };
+        // free[i]: the sides of node i still open, bit 1 left and bit 2 right
+        let mut free: Vec[i64] = [3];
+        for i in 1..n {
+            loop {
+                let p = next_random(mut seed) % i;
+                let side = 1 + next_random(mut seed) % 2;
+                if free[p] & side != 0 {
+                    free[p] -= side;
+                    shape.vals.push(1 + next_random(mut seed) % top);
+                    shape.parent.push(p);
+                    shape.left.push(side == 1);
+                    free.push(3);
+                    break;
+                }
+            }
+        }
+        shape
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, shape) in cases.iter().enumerate() {
+        let want = literal(shape);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = shape.vals.len();
+        let mirrored = Shape { vals: shape.vals.clone(), parent: shape.parent.clone(), left: shape.left.iter().map(|l| not l).collect() };
+        let tripled = Shape { vals: shape.vals.iter().map(|v| 3 * v).collect(), parent: shape.parent.clone(), left: shape.left.clone() };
+        let heavy = shape.vals.iter().sum() + 1;
+        let mut raised = Shape { vals: [heavy], parent: [-1], left: [false] };
+        for i in 0..n {
+            raised.vals.push(shape.vals[i]);
+            raised.parent.push(shape.parent[i] + 1);
+            raised.left.push(if i == 0 { true } else { shape.left[i] });
+        }
+        let ones = Shape { vals: Vec.filled(n, 1), parent: shape.parent.clone(), left: shape.left.clone() };
+        // the first level with the fewest nodes
+        let mut widths: Vec[i64] = Vec.filled(n + 2, 0);
+        for i in 0..n {
+            let mut level = 1;
+            let mut at = i;
+            while shape.parent[at] != -1 {
+                at = shape.parent[at];
+                level += 1;
+            }
+            widths[level] += 1;
+        }
+        let mut narrowest = 1;
+        for level in 2..=n {
+            if widths[level] > 0 and widths[level] < widths[narrowest] {
+                narrowest = level;
+            }
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, build(shape))).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, build(mirrored)) == g,
+                answer(arm, build(tripled)) == g,
+                answer(arm, build(raised)) == g + 1,
+                answer(arm, build(ones)) == narrowest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {shape.vals} {shape.parent}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, level sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
