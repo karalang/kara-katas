@@ -1,0 +1,372 @@
+// LeetCode #3067: Count Pairs of Connectable Servers in a Weighted Tree
+// Network -- the differential. The five arms against the statement read
+// literally: for each server c, every pair a < b of other servers, each
+// at a distance from c divisible by the speed, whose paths from c share
+// no edge; the tree rooted at c gives each path as the servers it runs
+// through, and the paths share an edge exactly when they share one of
+// those servers. 2000 random trees of 2 to 9 servers, each joined to an
+// earlier one, weights from 1 up to 2, 5 or 20 and speed from 1 up to 2,
+// 3 or 7, all drawn before any arm answers.
+//
+// P1  the counts are the literal reading's
+// P2  every server v renamed n - 1 - v: the counts reversed
+// P3  every weight and the speed tripled: the same counts
+// P4  every weight times the speed: the counts at speed 1
+// P5  a server with one neighbour counts 0, and no count is negative
+// P6  each arm agrees with at least three of the other four
+
+fn literal(edges: ref Vec[Vec[i64]], speed: i64) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut answer: Vec[i64] = Vec.new();
+    for c in 0..n {
+        // the tree rooted at c, by repeated passes over the edges
+        let mut parent = Vec.filled(n, -1);
+        let mut dist = Vec.filled(n, 0);
+        parent[c] = c;
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for e in edges.iter() {
+                for (from, to) in [(e[0], e[1]), (e[1], e[0])] {
+                    if parent[from] != -1 and parent[to] == -1 {
+                        parent[to] = from;
+                        dist[to] = dist[from] + e[2];
+                        grew = true;
+                    }
+                }
+            }
+        }
+        let on_path = |a: i64| {
+            let mut nodes: Vec[i64] = Vec.new();
+            let mut v = a;
+            while v != c {
+                nodes.push(v);
+                v = parent[v];
+            }
+            nodes
+        };
+        let mut count = 0;
+        for a in 0..n {
+            for b in a + 1..n {
+                if a == c or b == c or dist[a] % speed != 0 or dist[b] % speed != 0 {
+                    continue;
+                }
+                let pa = on_path(a);
+                let pb = on_path(b);
+                if not pa.iter().any(|x| pb.contains(x)) {
+                    count += 1;
+                }
+            }
+        }
+        answer.push(count);
+    }
+    answer
+}
+
+fn answer(arm: i64, edges: ref Vec[Vec[i64]], speed: i64) -> Vec[i64] {
+    match arm {
+        0 => star_count_pairs_of_connectable_servers(edges, speed),
+        1 => recursive_count_pairs_of_connectable_servers(edges, speed),
+        2 => bfs_count_pairs_of_connectable_servers(edges, speed),
+        3 => rooted_count_pairs_of_connectable_servers(edges, speed),
+        _ => solution_count_pairs_of_connectable_servers(edges, speed),
+    }
+}
+
+
+// ---- star (a_servers.kara) ------------------------------------------
+
+fn star_neighbours_of(edges: ref Vec[Vec[i64]]) -> Vec[Vec[(i64, i64)]] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn star_count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let adj = star_neighbours_of(edges);
+    let n = adj.len();
+    let mut answer = Vec.filled(n, 0);
+    for c in 0..n {
+        let mut before = 0;
+        for (first, weight) in adj[c].iter() {
+            let mut count = 0;
+            let mut stack: Vec[(i64, i64, i64)] = [(first, c, weight)];
+            while let Some((v, parent, dist)) = stack.pop() {
+                if dist % signal_speed == 0 {
+                    count += 1;
+                }
+                for (next, w) in adj[v].iter() {
+                    if next != parent {
+                        stack.push((next, v, dist + w));
+                    }
+                }
+            }
+            answer[c] += before * count;
+            before += count;
+        }
+    }
+    answer
+}
+
+
+// ---- recursive (a_servers_recursive.kara) ---------------------------
+
+fn recursive_neighbours_of(edges: ref Vec[Vec[i64]]) -> Vec[Vec[(i64, i64)]] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn recursive_count_side(adj: ref Vec[Vec[(i64, i64)]], v: i64, from: i64, dist: i64, speed: i64) -> i64 {
+    let mut count = if dist % speed == 0 { 1 } else { 0 };
+    for (next, w) in adj[v].iter() {
+        if next != from {
+            count += recursive_count_side(adj, next, v, dist + w, speed);
+        }
+    }
+    count
+}
+
+fn recursive_count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let adj = recursive_neighbours_of(edges);
+    (0..adj.len())
+        .map(|c| {
+            let mut before = 0;
+            let mut pairs = 0;
+            for (first, weight) in adj[c].iter() {
+                let count = recursive_count_side(adj, first, c, weight, signal_speed);
+                pairs += before * count;
+                before += count;
+            }
+            pairs
+        })
+        .collect()
+}
+
+
+// ---- bfs (a_servers_bfs.kara) ---------------------------------------
+
+fn bfs_neighbours_of(edges: ref Vec[Vec[i64]]) -> Vec[Vec[(i64, i64)]] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn bfs_count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let adj = bfs_neighbours_of(edges);
+    let n = adj.len();
+    let mut answer: Vec[i64] = Vec.new();
+    for c in 0..n {
+        let mut counts = Vec.filled(adj[c].len(), 0);
+        let mut seen = Vec.filled(n, false);
+        seen[c] = true;
+        let mut queue: VecDeque[(i64, i64, i64)] = VecDeque.new();
+        for (side, (first, weight)) in adj[c].iter().enumerate() {
+            seen[first] = true;
+            queue.push_back((first, side, weight));
+        }
+        while let Some((v, side, dist)) = queue.pop_front() {
+            if dist % signal_speed == 0 {
+                counts[side] += 1;
+            }
+            for (next, w) in adj[v].iter() {
+                if not seen[next] {
+                    seen[next] = true;
+                    queue.push_back((next, side, dist + w));
+                }
+            }
+        }
+        let total: i64 = counts.iter().sum();
+        let squares: i64 = counts.iter().map(|k| k * k).sum();
+        answer.push((total * total - squares) / 2);
+    }
+    answer
+}
+
+
+// ---- rooted (a_servers_rooted.kara) ---------------------------------
+
+fn rooted_neighbours_of(edges: ref Vec[Vec[i64]]) -> Vec[Vec[(i64, i64)]] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn rooted_count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let adj = rooted_neighbours_of(edges);
+    let n = adj.len();
+    let mut answer = Vec.filled(n, 0);
+    for c in 0..n {
+        let mut parent = Vec.filled(n, -1);
+        let mut dist = Vec.filled(n, 0);
+        let mut order: Vec[i64] = [c];
+        let mut stack: Vec[i64] = [c];
+        parent[c] = c;
+        while let Some(v) = stack.pop() {
+            for (next, w) in adj[v].iter() {
+                if parent[next] == -1 {
+                    parent[next] = v;
+                    dist[next] = dist[v] + w;
+                    order.push(next);
+                    stack.push(next);
+                }
+            }
+        }
+        let mut below = Vec.filled(n, 0);
+        for v in order.iter().rev() {
+            if *v == c {
+                continue;
+            }
+            if dist[*v] % signal_speed == 0 {
+                below[*v] += 1;
+            }
+            if parent[*v] != c {
+                below[parent[*v]] += below[*v];
+            }
+        }
+        let mut before = 0;
+        for (child, _) in adj[c].iter() {
+            answer[c] += before * below[child];
+            before += below[child];
+        }
+    }
+    answer
+}
+
+
+// ---- solution (a_servers_solution.kara) -----------------------------
+
+fn solution_dfs(g: ref Vec[Vec[(i64, i32)]], a: i64, fa: i64, ws: i32, s: i32) -> i32 {
+    let mut cnt: i32 = if ws % s == 0 { 1 } else { 0 };
+    for (b, w) in ref g[a] {
+        if b != fa {
+            cnt += solution_dfs(g, b, a, ws + w, s);
+        }
+    }
+    cnt
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_pairs_of_connectable_servers(edges: Vec[Vec[i32]], signal_speed: i32) -> Vec[i32] {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b, w) = (e[0] as i64, e[1] as i64, e[2]);
+            g[a].push((b, w));
+            g[b].push((a, w));
+        }
+        let mut ans = Vec.filled(n, 0i32);
+        for a in 0..n {
+            let mut s: i32 = 0;
+            for (b, w) in ref g[a] {
+                let t = solution_dfs(g, b, a, w, signal_speed);
+                ans[a] += s * t;
+                s += t;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let edges: Vec[Vec[i32]] = edges.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    Solution.count_pairs_of_connectable_servers(edges, signal_speed as i32).into_iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "recursive", "bfs", "rooted", "solution"];
+    let mut seed = 3067;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 8;
+        let heaviest = [2, 5, 20][next_random(mut seed) % 3];
+        let speed = 1 + next_random(mut seed) % [2, 3, 7][next_random(mut seed) % 3];
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for v in 1..n {
+            let u = next_random(mut seed) % v;
+            let w = 1 + next_random(mut seed) % heaviest;
+            edges.push([u, v, w]);
+        }
+        cases.push((edges, speed));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (edges, speed)) in cases.iter().enumerate() {
+        let n = edges.len() + 1;
+        let want = literal(edges, speed);
+        for x in want.iter() {
+            total += *x;
+            check = (check * 31 + *x) % 1000000007;
+        }
+        let renamed: Vec[Vec[i64]] = edges.iter().map(|e| [n - 1 - e[0], n - 1 - e[1], e[2]]).collect();
+        let tripled: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], 3 * e[2]]).collect();
+        let stretched: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], speed * e[2]]).collect();
+        let mut degree = Vec.filled(n, 0);
+        for e in edges.iter() {
+            degree[e[0]] += 1;
+            degree[e[1]] += 1;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, edges, speed)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let flipped: Vec[i64] = answer(arm, renamed, speed).iter().rev().map(|x| *x).collect();
+            let verdicts = [
+                g == want,
+                flipped == g,
+                answer(arm, tripled, 3 * speed) == g,
+                answer(arm, stretched, 1) == answer(arm, edges, 1),
+                g.len() == n and (0..n).all(|v| g[v] >= 0 and (degree[v] != 1 or g[v] == 0)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {edges} speed {speed}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, {total} pairs: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

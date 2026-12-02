@@ -1,0 +1,90 @@
+// LeetCode #3067 -- recursive: a function counts, in the side of the
+// tree entered from `from`, the servers at a distance that is a multiple
+// of the speed, and each centre's pairs build up from the counts as in
+// the ★ arm. O(n^2) time, O(n) stack
+
+fn neighbours_of(edges: ref Vec[Vec[i64]]) -> Vec[Vec[(i64, i64)]] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn count_side(adj: ref Vec[Vec[(i64, i64)]], v: i64, from: i64, dist: i64, speed: i64) -> i64 {
+    let mut count = if dist % speed == 0 { 1 } else { 0 };
+    for (next, w) in adj[v].iter() {
+        if next != from {
+            count += count_side(adj, next, v, dist + w, speed);
+        }
+    }
+    count
+}
+
+fn count_pairs_of_connectable_servers(edges: ref Vec[Vec[i64]], signal_speed: i64) -> Vec[i64] {
+    let adj = neighbours_of(edges);
+    (0..adj.len())
+        .map(|c| {
+            let mut before = 0;
+            let mut pairs = 0;
+            for (first, weight) in adj[c].iter() {
+                let count = count_side(adj, first, c, weight, signal_speed);
+                pairs += before * count;
+                before += count;
+            }
+            pairs
+        })
+        .collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(counts: ref Vec[i64]) -> (i64, i64) {
+    let mut sum = 0;
+    let mut check = 0;
+    for c in counts.iter() {
+        sum += *c;
+        check = (check * 31 + *c) % 1000000007;
+    }
+    (sum, check)
+}
+
+fn main() {
+    // LeetCode's two examples; 1000 servers, LeetCode's most, in a path
+    // and in a star, every weight 1 and speed 1; then 2000 random trees
+    // of 2 to 40 servers, each joined to an earlier one, weights from 1
+    // up to 3, 10 or 10^6 and speed from 1 up to 2, 5 or 10^6
+    let ex1 = count_pairs_of_connectable_servers([[0, 1, 1], [1, 2, 5], [2, 3, 13], [3, 4, 9], [4, 5, 2]], 1);
+    let ex2 = count_pairs_of_connectable_servers([[0, 6, 3], [6, 5, 3], [0, 3, 1], [3, 2, 7], [3, 1, 6], [3, 4, 2]], 3);
+    println(f"{ex1} {ex2}");
+    let path: Vec[Vec[i64]] = (1..1000).map(|i| [i - 1, i, 1]).collect();
+    let star: Vec[Vec[i64]] = (1..1000).map(|i| [0, i, 1]).collect();
+    let (ps, pc) = fold(count_pairs_of_connectable_servers(path, 1));
+    let (ss, sc) = fold(count_pairs_of_connectable_servers(star, 1));
+    println(f"path {ps} {pc}, star {ss} {sc}");
+    let mut seed = 3067;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let heaviest = [3, 10, 1000000][next_random(mut seed) % 3];
+        let speed = 1 + next_random(mut seed) % [2, 5, 1000000][next_random(mut seed) % 3];
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for v in 1..n {
+            let u = next_random(mut seed) % v;
+            let w = 1 + next_random(mut seed) % heaviest;
+            edges.push([u, v, w]);
+        }
+        let (s, c) = fold(count_pairs_of_connectable_servers(edges, speed));
+        total += s;
+        check = (check * 31 + c) % 1000000007;
+    }
+    println(f"2000 random trees: {total} pairs, checksum {check}");
+}
