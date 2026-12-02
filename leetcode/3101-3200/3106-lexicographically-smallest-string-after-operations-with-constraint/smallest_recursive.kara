@@ -1,0 +1,71 @@
+// LeetCode #3106 -- recursive: the smallest string from place i on with
+// a budget is the smallest first letter the budget allows, then the
+// rest with what is left; once the budget is spent the rest is copied.
+// O(n) deep
+
+fn smallest_from(bytes: ref Vec[u8], i: i64, left: i64, out: mut ref String) {
+    if i == bytes.len() {
+        return;
+    }
+    if left == 0 {
+        for b in bytes[i..].iter() {
+            out.push(b as char);
+        }
+        return;
+    }
+    let up = (bytes[i] - b'a') as i64;
+    let cost = up.min(26 - up);
+    if cost <= left {
+        out.push('a');
+        smallest_from(bytes, i + 1, left - cost, mut out);
+    } else {
+        out.push((bytes[i] - left as u8) as char);
+        smallest_from(bytes, i + 1, 0, mut out);
+    }
+}
+
+fn get_smallest_string(s: ref String, k: i64) -> String {
+    let mut out = String.new();
+    smallest_from(s.bytes().to_vec(), 0, k, mut out);
+    out
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digest(t: ref String) -> i64 {
+    t.bytes().iter().fold(0, |h, b| (h * 131 + b) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's three examples; 2000 random letters with k = 2000 and
+    // k = 20000; then 20000 random strings of 1 to 30 letters, each with
+    // k up to 60, the strings' digests summed and a checksum
+    println(f"{get_smallest_string("zbbz", 3)} {get_smallest_string("xaxcd", 4)} {get_smallest_string("lol", 0)}");
+    let mut seed = 3106;
+    let mut long = String.new();
+    for _ in 0..2000 {
+        long.push((b'a' + (next_random(mut seed) % 26) as u8) as char);
+    }
+    let low = get_smallest_string(long, 2000);
+    let high = get_smallest_string(long, 20000);
+    println(f"{low[..40]} {digest(low)} {digest(high)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % 26) as u8) as char);
+        }
+        let k = next_random(mut seed) % 61;
+        let d = digest(get_smallest_string(s, k));
+        total += d;
+        check = (check * 31 + d) % 1000000007;
+    }
+    println(f"20000 random strings: digest sum {total}, checksum {check}");
+}

@@ -1,0 +1,235 @@
+// LeetCode #3106: Lexicographically Smallest String After Operations
+// With Constraint -- the differential. The five arms against the
+// statement read literally: every string t of s's length taken in
+// lexicographic order, its distance from s summed letter by letter as
+// the shorter way round the cycle, and the first within k kept. 2000
+// random strings of 1 to 3 letters, each with k up to 20, all drawn
+// before any arm answers.
+//
+// P1  the string is the literal reading's
+// P2  its distance from s is at most k
+// P3  one more unit of budget: no larger string
+// P4  k = 0: s itself
+// P5  k = 13 per letter: every letter 'a'
+// P6  each arm agrees with at least three of the other four
+
+fn gap(a: i64, b: i64) -> i64 {
+    let d = (a - b).abs();
+    d.min(26 - d)
+}
+
+fn spent(s: ref String, t: ref String) -> i64 {
+    s.bytes().iter().zip(t.bytes().iter()).map(|(a, b)| gap(a, b)).sum()
+}
+
+fn literal(s: ref String, k: i64) -> String {
+    let n = s.len();
+    let count = 26.pow(n as u32);
+    for v in 0..count {
+        let mut t = String.new();
+        for place in (0..n).rev() {
+            t.push((b'a' + (v / 26.pow(place as u32) % 26) as u8) as char);
+        }
+        if spent(s, t) <= k {
+            return t;
+        }
+    }
+    s.clone()
+}
+
+fn answer(arm: i64, s: ref String, k: i64) -> String {
+    match arm {
+        0 => star_get_smallest_string(s, k),
+        1 => search_get_smallest_string(s, k),
+        2 => scan_get_smallest_string(s, k),
+        3 => recursive_get_smallest_string(s, k),
+        _ => solution_get_smallest_string(s, k),
+    }
+}
+
+
+// ---- star (a_smallest.kara) -----------------------------------------
+
+fn star_get_smallest_string(s: ref String, k: i64) -> String {
+    let mut left = k;
+    let mut out = String.new();
+    for b in s.bytes().iter() {
+        let up = (b - b'a') as i64;
+        let to_a = up.min(26 - up);
+        if to_a <= left {
+            left -= to_a;
+            out.push('a');
+        } else {
+            out.push((b - left as u8) as char);
+            left = 0;
+        }
+    }
+    out
+}
+
+
+// ---- search (a_smallest_search.kara) --------------------------------
+
+fn search_distance(a: char, b: char) -> i64 {
+    let d = (a as i64 - b as i64).abs();
+    d.min(26 - d)
+}
+
+fn search_get_smallest_string(s: ref String, k: i64) -> String {
+    let mut left = k;
+    let mut out = String.new();
+    for c in s.chars() {
+        let pick = ('a'..='z').find(|t| search_distance(c, t) <= left).unwrap();
+        left -= search_distance(c, pick);
+        out.push(pick);
+    }
+    out
+}
+
+
+// ---- scan (a_smallest_scan.kara) ------------------------------------
+
+fn scan_get_smallest_string(s: ref String, k: i64) -> String {
+    let letters: Vec[char] = s
+        .chars()
+        .scan(k, |left, c| {
+            let up = c as i64 - 'a' as i64;
+            let to_a = up.min(26 - up);
+            if to_a <= left {
+                Some((left - to_a, 'a'))
+            } else {
+                Some((0, char.try_from((c as i64 - left) as u32).ok().unwrap()))
+            }
+        })
+        .collect();
+    String.from_iter(letters.into_iter())
+}
+
+
+// ---- recursive (a_smallest_recursive.kara) --------------------------
+
+fn recursive_smallest_from(bytes: ref Vec[u8], i: i64, left: i64, out: mut ref String) {
+    if i == bytes.len() {
+        return;
+    }
+    if left == 0 {
+        for b in bytes[i..].iter() {
+            out.push(b as char);
+        }
+        return;
+    }
+    let up = (bytes[i] - b'a') as i64;
+    let cost = up.min(26 - up);
+    if cost <= left {
+        out.push('a');
+        recursive_smallest_from(bytes, i + 1, left - cost, mut out);
+    } else {
+        out.push((bytes[i] - left as u8) as char);
+        recursive_smallest_from(bytes, i + 1, 0, mut out);
+    }
+}
+
+fn recursive_get_smallest_string(s: ref String, k: i64) -> String {
+    let mut out = String.new();
+    recursive_smallest_from(s.bytes().to_vec(), 0, k, mut out);
+    out
+}
+
+
+// ---- solution (a_smallest_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_smallest_string(s: String, k: i32) -> String {
+        let mut k = k;
+        let mut s = s.bytes().to_vec();
+        for c in s.iter_mut() {
+            let d = (*c - b'a').min(b'z' - *c + 1) as i32;
+            if d <= k {
+                *c = b'a';
+                k -= d;
+            } else {
+                *c -= k as u8;
+                break;
+            }
+        }
+        String.from_utf8(s).unwrap()
+    }
+}
+
+fn solution_get_smallest_string(s: ref String, k: i64) -> String {
+    Solution.get_smallest_string(s, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digest(t: ref String) -> i64 {
+    t.bytes().iter().fold(0, |h, b| (h * 131 + b) % 1000000007)
+}
+
+fn main() {
+    let names = ["star", "search", "scan", "recursive", "solution"];
+    let mut seed = 3106;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 3;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % 26) as u8) as char);
+        }
+        let k = next_random(mut seed) % 21;
+        cases.push((s, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (s, k)) in cases.iter().enumerate() {
+        let want = literal(s, k);
+        let d = digest(want);
+        total += d;
+        check = (check * 31 + d) % 1000000007;
+        let n = s.len();
+        let all_a = "a".repeat(n);
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                spent(s, g) <= k,
+                answer(arm, s, k + 1) <= g,
+                answer(arm, s, 0) == s,
+                answer(arm, s, 13 * n) == all_a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, digest sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
