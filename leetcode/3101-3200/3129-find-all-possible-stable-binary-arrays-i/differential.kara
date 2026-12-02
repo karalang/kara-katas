@@ -1,0 +1,314 @@
+// LeetCode #3129: Find All Possible Stable Binary Arrays I -- the
+// differential. The five arms against the statement read literally:
+// every array of the given zeros and ones is built bit by bit, and kept
+// when no run of one bit is longer than limit. 2000 random cases of 1
+// to 6 zeros and ones and limits 1 to 7, all drawn before any arm
+// answers.
+//
+// P1  the count is the literal reading's
+// P2  zeros and ones swapped: the same count
+// P3  a limit of zero + one: every arrangement, C(zero + one, zero)
+// P4  the limit one higher: no fewer
+// P5  a limit of 1: 2 when the counts are equal, 1 when they differ by
+//     one, else 0
+// P6  each arm agrees with at least three of the other four
+
+fn build(zeros: i64, ones: i64, limit: i64, so_far: mut ref Vec[i64]) -> i64 {
+    if zeros == 0 and ones == 0 {
+        let mut run = 0;
+        for k in 0..so_far.len() {
+            run = if k > 0 and so_far[k] == so_far[k - 1] { run + 1 } else { 1 };
+            if run > limit {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    let mut count = 0;
+    if zeros > 0 {
+        so_far.push(0);
+        count += build(zeros - 1, ones, limit, mut so_far);
+        so_far.pop();
+    }
+    if ones > 0 {
+        so_far.push(1);
+        count += build(zeros, ones - 1, limit, mut so_far);
+        so_far.pop();
+    }
+    count
+}
+
+fn literal(zero: i64, one: i64, limit: i64) -> i64 {
+    let mut so_far: Vec[i64] = Vec.new();
+    build(zero, one, limit, mut so_far)
+}
+
+fn answer(arm: i64, zero: i64, one: i64, limit: i64) -> i64 {
+    match arm {
+        0 => star_number_of_stable_arrays(zero, one, limit),
+        1 => runs_number_of_stable_arrays(zero, one, limit),
+        2 => memo_number_of_stable_arrays(zero, one, limit),
+        3 => length_number_of_stable_arrays(zero, one, limit),
+        _ => solution_number_of_stable_arrays(zero, one, limit),
+    }
+}
+
+
+// ---- star (a_stable.kara) -------------------------------------------
+
+fn star_number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    let mut ends: Vec[Vec[Array[i64, 2]]] = Vec.filled(zero + 1, Vec.filled(one + 1, [0, 0]));
+    for i in 1..=zero.min(limit) {
+        ends[i][0][0] = 1;
+    }
+    for j in 1..=one.min(limit) {
+        ends[0][j][1] = 1;
+    }
+    for i in 1..=zero {
+        for j in 1..=one {
+            let mut zero_end = ends[i - 1][j][0] + ends[i - 1][j][1];
+            if i > limit {
+                zero_end -= ends[i - limit - 1][j][1];
+            }
+            let mut one_end = ends[i][j - 1][0] + ends[i][j - 1][1];
+            if j > limit {
+                one_end -= ends[i][j - limit - 1][0];
+            }
+            ends[i][j][0] = ((zero_end % m) + m) % m;
+            ends[i][j][1] = ((one_end % m) + m) % m;
+        }
+    }
+    (ends[zero][one][0] + ends[zero][one][1]) % m
+}
+
+
+// ---- runs (a_stable_runs.kara) --------------------------------------
+
+fn runs_cuts(n: i64, limit: i64) -> Vec[Vec[i64]] {
+    let m = 1000000007;
+    let mut parts: Vec[Vec[i64]] = Vec.filled(n + 2, Vec.filled(n + 1, 0));
+    parts[0][0] = 1;
+    for k in 1..=n + 1 {
+        // parts[k][s] = sum of parts[k - 1][s - len] over len in 1..=limit
+        let mut window = 0;
+        for s in 0..=n {
+            if s >= 1 {
+                window = (window + parts[k - 1][s - 1]) % m;
+            }
+            if s >= limit + 1 {
+                window = (window - parts[k - 1][s - limit - 1] + m) % m;
+            }
+            parts[k][s] = window;
+        }
+    }
+    parts
+}
+
+fn runs_number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    let zeros = runs_cuts(zero, limit);
+    let ones = runs_cuts(one, limit);
+    let mut total = 0;
+    // the ones need a - 1 to a + 1 runs, so a can be at most one + 1
+    for a in 1..=zero.min(one + 1) {
+        let za = zeros[a][zero];
+        if za == 0 {
+            continue;
+        }
+        let mut ways = if a <= one { 2 * ones[a][one] % m } else { 0 };
+        if a >= 2 {
+            ways = (ways + ones[a - 1][one]) % m;
+        }
+        if a + 1 <= one {
+            ways = (ways + ones[a + 1][one]) % m;
+        }
+        total = (total + za * ways) % m;
+    }
+    total
+}
+
+
+// ---- memo (a_stable_memo.kara) --------------------------------------
+
+fn memo_place(zeros: i64, ones: i64, last: i64, limit: i64, memo: mut ref Map[(i64, i64, i64), i64]) -> i64 {
+    if zeros == 0 and ones == 0 {
+        return 1;
+    }
+    if let Some(known) = memo.get((zeros, ones, last)) {
+        return *known;
+    }
+    let m = 1000000007;
+    let mut ways = 0;
+    // a run of the bit that is not `last`
+    let (left, bit) = if last == 1 { (zeros, 0) } else { (ones, 1) };
+    for run in 1..=left.min(limit) {
+        let rest = if bit == 0 { memo_place(zeros - run, ones, 0, limit, mut memo) } else { memo_place(zeros, ones - run, 1, limit, mut memo) };
+        ways = (ways + rest) % m;
+    }
+    memo.insert((zeros, ones, last), ways);
+    ways
+}
+
+fn memo_number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    (memo_place(zero, one, 0, limit, mut memo) + memo_place(zero, one, 1, limit, mut memo)) % 1000000007
+}
+
+
+// ---- length (a_stable_length.kara) ----------------------------------
+
+fn length_number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    // ways[i][j][b * (limit + 1) + r]
+    let width = 2 * (limit + 1);
+    let mut ways: Vec[Vec[Vec[i64]]] = Vec.filled(zero + 1, Vec.filled(one + 1, Vec.filled(width, 0)));
+    if zero >= 1 {
+        ways[1][0][1] = 1;
+    }
+    if one >= 1 {
+        ways[0][1][limit + 1 + 1] = 1;
+    }
+    for i in 0..=zero {
+        for j in 0..=one {
+            for b in 0..2 {
+                for r in 1..=limit {
+                    let here = ways[i][j][b * (limit + 1) + r];
+                    if here == 0 {
+                        continue;
+                    }
+                    // the same bit again
+                    if r < limit {
+                        if b == 0 and i < zero {
+                            ways[i + 1][j][r + 1] = (ways[i + 1][j][r + 1] + here) % m;
+                        }
+                        if b == 1 and j < one {
+                            ways[i][j + 1][limit + 1 + r + 1] = (ways[i][j + 1][limit + 1 + r + 1] + here) % m;
+                        }
+                    }
+                    // the other bit
+                    if b == 0 and j < one {
+                        ways[i][j + 1][limit + 1 + 1] = (ways[i][j + 1][limit + 1 + 1] + here) % m;
+                    }
+                    if b == 1 and i < zero {
+                        ways[i + 1][j][1] = (ways[i + 1][j][1] + here) % m;
+                    }
+                }
+            }
+        }
+    }
+    let mut total = 0;
+    for slot in 0..width {
+        total = (total + ways[zero][one][slot]) % m;
+    }
+    total
+}
+
+
+// ---- solution (a_stable_solution.kara) ------------------------------
+
+const SOLUTION_MOD: i64 = 1_000_000_007;
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_stable_arrays(zero: i32, one: i32, limit: i32) -> i32 {
+        let (zero, one, limit) = (zero as i64, one as i64, limit as i64);
+        let mut f = Vec.filled(zero + 1, Vec.filled(one + 1, Vec.filled(2, 0)));
+        for i in 1..=zero.min(limit) {
+            f[i][0][0] = 1;
+        }
+        for j in 1..=one.min(limit) {
+            f[0][j][1] = 1;
+        }
+        for i in 1..=zero {
+            for j in 1..=one {
+                f[i][j][0] = f[i - 1][j][0] + f[i - 1][j][1];
+                if i > limit {
+                    f[i][j][0] -= f[i - limit - 1][j][1];
+                }
+                f[i][j][0] = (f[i][j][0] % SOLUTION_MOD + SOLUTION_MOD) % SOLUTION_MOD;
+                f[i][j][1] = f[i][j - 1][0] + f[i][j - 1][1];
+                if j > limit {
+                    f[i][j][1] -= f[i][j - limit - 1][0];
+                }
+                f[i][j][1] = (f[i][j][1] % SOLUTION_MOD + SOLUTION_MOD) % SOLUTION_MOD;
+            }
+        }
+        ((f[zero][one][0] + f[zero][one][1]) % SOLUTION_MOD) as i32
+    }
+}
+
+fn solution_number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    Solution.number_of_stable_arrays(zero as i32, one as i32, limit as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "runs", "memo", "length", "solution"];
+    let mut seed = 3129;
+    let cases: Vec[(i64, i64, i64)] = (0..2000).map(|_| {
+        let zero = 1 + next_random(mut seed) % 6;
+        let one = 1 + next_random(mut seed) % 6;
+        let limit = 1 + next_random(mut seed) % 7;
+        (zero, one, limit)
+    }).collect();
+    // Pascal's triangle for C(n, k), n up to 12
+    let mut pascal: Vec[Vec[i64]] = Vec.filled(13, Vec.filled(13, 0));
+    for n in 0..13 {
+        pascal[n][0] = 1;
+        for k in 1..=n {
+            pascal[n][k] = pascal[n - 1][k - 1] + pascal[n - 1][k];
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (zero, one, limit)) in cases.iter().enumerate() {
+        let want = literal(zero, one, limit);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let alternating = if zero == one { 2 } else if (zero - one).abs() == 1 { 1 } else { 0 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, zero, one, limit)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, one, zero, limit) == g,
+                answer(arm, zero, one, zero + one) == pascal[zero + one][zero],
+                answer(arm, zero, one, limit + 1) >= g,
+                answer(arm, zero, one, 1) == alternating,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({zero}, {one}, {limit}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, array sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

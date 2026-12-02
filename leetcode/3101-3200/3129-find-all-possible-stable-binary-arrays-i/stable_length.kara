@@ -1,0 +1,74 @@
+// LeetCode #3129 -- no subtraction: the state carries the length of the
+// run at the end, so ways[i][j][b][r] counts arrays of i zeros and j ones
+// ending in a run of r bits b, and a step either grows the run (while it
+// is under limit) or starts one of the other bit. O(zero one limit)
+
+fn number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    // ways[i][j][b * (limit + 1) + r]
+    let width = 2 * (limit + 1);
+    let mut ways: Vec[Vec[Vec[i64]]] = Vec.filled(zero + 1, Vec.filled(one + 1, Vec.filled(width, 0)));
+    if zero >= 1 {
+        ways[1][0][1] = 1;
+    }
+    if one >= 1 {
+        ways[0][1][limit + 1 + 1] = 1;
+    }
+    for i in 0..=zero {
+        for j in 0..=one {
+            for b in 0..2 {
+                for r in 1..=limit {
+                    let here = ways[i][j][b * (limit + 1) + r];
+                    if here == 0 {
+                        continue;
+                    }
+                    // the same bit again
+                    if r < limit {
+                        if b == 0 and i < zero {
+                            ways[i + 1][j][r + 1] = (ways[i + 1][j][r + 1] + here) % m;
+                        }
+                        if b == 1 and j < one {
+                            ways[i][j + 1][limit + 1 + r + 1] = (ways[i][j + 1][limit + 1 + r + 1] + here) % m;
+                        }
+                    }
+                    // the other bit
+                    if b == 0 and j < one {
+                        ways[i][j + 1][limit + 1 + 1] = (ways[i][j + 1][limit + 1 + 1] + here) % m;
+                    }
+                    if b == 1 and i < zero {
+                        ways[i + 1][j][1] = (ways[i + 1][j][1] + here) % m;
+                    }
+                }
+            }
+        }
+    }
+    let mut total = 0;
+    for slot in 0..width {
+        total = (total + ways[zero][one][slot]) % m;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; the largest the constraints allow, with
+    // limits 1, 7 and 200; then 400 random cases of 1 to 30 zeros and
+    // ones and limits 1 to 30, folded into a checksum
+    println(f"{number_of_stable_arrays(1, 1, 2)} {number_of_stable_arrays(1, 2, 1)} {number_of_stable_arrays(3, 3, 2)}");
+    println(f"{number_of_stable_arrays(200, 200, 1)} {number_of_stable_arrays(200, 200, 7)} {number_of_stable_arrays(200, 200, 200)}");
+    let mut seed = 3129;
+    let mut check = 0;
+    for _ in 0..400 {
+        let zero = 1 + next_random(mut seed) % 30;
+        let one = 1 + next_random(mut seed) % 30;
+        let limit = 1 + next_random(mut seed) % 30;
+        check = (check * 31 + number_of_stable_arrays(zero, one, limit)) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}

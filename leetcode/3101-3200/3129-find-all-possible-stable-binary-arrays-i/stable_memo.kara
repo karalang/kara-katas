@@ -1,0 +1,52 @@
+// LeetCode #3129 -- top down: the ways to place what is left when the
+// last bit placed was `last`, the next run of the other bit taken whole,
+// 1 to limit long, memoized in a Map keyed by (zeros left, ones left,
+// last). O(zero one limit)
+
+fn place(zeros: i64, ones: i64, last: i64, limit: i64, memo: mut ref Map[(i64, i64, i64), i64]) -> i64 {
+    if zeros == 0 and ones == 0 {
+        return 1;
+    }
+    if let Some(known) = memo.get((zeros, ones, last)) {
+        return *known;
+    }
+    let m = 1000000007;
+    let mut ways = 0;
+    // a run of the bit that is not `last`
+    let (left, bit) = if last == 1 { (zeros, 0) } else { (ones, 1) };
+    for run in 1..=left.min(limit) {
+        let rest = if bit == 0 { place(zeros - run, ones, 0, limit, mut memo) } else { place(zeros, ones - run, 1, limit, mut memo) };
+        ways = (ways + rest) % m;
+    }
+    memo.insert((zeros, ones, last), ways);
+    ways
+}
+
+fn number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    (place(zero, one, 0, limit, mut memo) + place(zero, one, 1, limit, mut memo)) % 1000000007
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; the largest the constraints allow, with
+    // limits 1, 7 and 200; then 400 random cases of 1 to 30 zeros and
+    // ones and limits 1 to 30, folded into a checksum
+    println(f"{number_of_stable_arrays(1, 1, 2)} {number_of_stable_arrays(1, 2, 1)} {number_of_stable_arrays(3, 3, 2)}");
+    println(f"{number_of_stable_arrays(200, 200, 1)} {number_of_stable_arrays(200, 200, 7)} {number_of_stable_arrays(200, 200, 200)}");
+    let mut seed = 3129;
+    let mut check = 0;
+    for _ in 0..400 {
+        let zero = 1 + next_random(mut seed) % 30;
+        let one = 1 + next_random(mut seed) % 30;
+        let limit = 1 + next_random(mut seed) % 30;
+        check = (check * 31 + number_of_stable_arrays(zero, one, limit)) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}
