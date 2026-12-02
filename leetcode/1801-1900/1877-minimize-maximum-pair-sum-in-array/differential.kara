@@ -1,0 +1,202 @@
+// LeetCode #1877: Minimize Maximum Pair Sum in Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_pair_sum.kara ----
+fn a0_min_pair_sum(nums: Vec[i64]) -> i64 {
+    // the smallest number goes with the largest: any other partner for the
+    // largest is no smaller, so the pair sum can only grow
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut most = 0;
+    for i in 0..n / 2 {
+        most = most.max(sorted[i] + sorted[n - 1 - i]);
+    }
+    most
+}
+
+// ---- min_pair_sum_counting.kara ----
+fn a1_min_pair_sum(nums: Vec[i64]) -> i64 {
+    // the numbers counted by value, then the smallest and largest values
+    // still left paired off, as many pairs at once as both have copies
+    let top = nums.iter().max().cloned().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums {
+        count[x] += 1;
+    }
+    let mut low = 0;
+    let mut high = top;
+    let mut most = 0;
+    let mut left = nums.len() / 2;
+    while left > 0 {
+        while count[low] == 0 {
+            low += 1;
+        }
+        while count[high] == 0 {
+            high -= 1;
+        }
+        most = most.max(low + high);
+        let pairs = if low == high { count[low] / 2 } else { count[low].min(count[high]) };
+        count[low] -= pairs;
+        count[high] -= pairs;
+        left -= pairs;
+    }
+    most
+}
+
+// ---- min_pair_sum_zip.kara ----
+fn a2_min_pair_sum(nums: Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let half = sorted.len() / 2;
+    // the smaller half against the larger half walked backwards
+    sorted[..half].iter().zip(sorted[half..].iter().rev()).map(|(a, b)| a + b).max().unwrap()
+}
+
+// ---- min_pair_sum_sorted_map.kara ----
+fn a3_min_pair_sum(nums: Vec[i64]) -> i64 {
+    // the numbers as a multiset in a `SortedMap`, the smallest and the
+    // largest taken out one pair at a time
+    let mut copies: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums {
+        *copies.entry(x).or_insert(0) += 1;
+    }
+    let mut most = 0;
+    while copies.len() > 0 {
+        let (low, low_count) = copies.pop_first().unwrap();
+        if low_count > 1 {
+            copies.insert(low, low_count - 1);
+        }
+        let (high, high_count) = copies.pop_last().unwrap();
+        if high_count > 1 {
+            copies.insert(high, high_count - 1);
+        }
+        most = most.max(low + high);
+    }
+    most
+}
+
+// ---- min_pair_sum_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_pair_sum(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        (0..n / 2).map(|i| nums[i] + nums[n - 1 - i]).max().unwrap()
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: every way to split the numbers into pairs,
+// the first left paired with each of the others in turn, and the split
+// whose largest pair sum is smallest
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut best = i64.MAX;
+    for j in 1..n {
+        let mut rest: Vec[i64] = Vec.new();
+        for k in 1..n {
+            if k != j {
+                rest.push(nums[k]);
+            }
+        }
+        best = best.min((nums[0] + nums[j]).max(literal(rest)));
+    }
+    best
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_min_pair_sum(nums),
+        1 => a1_min_pair_sum(nums),
+        2 => a2_min_pair_sum(nums),
+        3 => a3_min_pair_sum(nums),
+        _ => {
+            let narrow: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+            A4Solution.min_pair_sum(narrow)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let n = nums.len();
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums);
+    let reversed: Vec[i64] = nums.iter().rev().collect();
+    let raised: Vec[i64] = nums.iter().map(|x| x + 1).collect();
+    let mut twice = nums.clone();
+    twice.extend(nums.clone());
+    let low = nums.iter().min().cloned().unwrap();
+    let high = nums.iter().max().cloned().unwrap();
+    let total: i64 = nums.iter().sum();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the numbers in reverse order give the same answer
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: every number one higher makes every pair sum two higher
+        expect(mut t, 3, arm(i, raised) == got + 2, f"P3 {what}");
+        // P4: the largest number is in some pair, with at least the
+        // smallest, no pair passes the largest twice, and the pairs
+        // average no more than the largest
+        let bounded = low + high <= got and got <= 2 * high and got * (n / 2) >= total;
+        expect(mut t, 4, bounded, f"P4 {what}");
+        // P5: every number twice pairs the same way twice over
+        expect(mut t, 5, arm(i, twice) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 4 pairs of numbers from 1 to 30
+    let mut seed = 1877;
+    for _ in 0..2000 {
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed) % 30);
+        }
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
