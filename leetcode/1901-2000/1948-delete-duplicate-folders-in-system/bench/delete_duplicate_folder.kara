@@ -1,0 +1,103 @@
+// LeetCode #1948 bench: ten random trees of 5000 folders named from three
+// letters drawn once as path lists, then 100 calls of the ★ arm, each on
+// the list the checksum so far picks; the folders left and their names
+// counted into the checksum.
+
+struct Folder {
+    children: SortedMap[String, i64],
+}
+
+fn delete_duplicate_folder(paths: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    // the folders as a trie held in one `Vec`, index 0 the root, each
+    // folder's subfolders kept by name in a `SortedMap`
+    let mut folders: Vec[Folder] = [Folder { children: SortedMap.new() }];
+    for path in paths.iter() {
+        let mut at = 0;
+        for name in path.iter() {
+            at = match folders[at].children.get(name) {
+                Some(next) => next,
+                None => {
+                    folders.push(Folder { children: SortedMap.new() });
+                    let next = folders.len() - 1;
+                    folders[at].children.insert(name.clone(), next);
+                    next
+                }
+            };
+        }
+    }
+    // each folder's signature: its subfolders' names and signatures in name
+    // order, built bottom up, as a subfolder always comes after its parent
+    let n = folders.len();
+    let mut sig: Vec[String] = Vec.filled(n, String.new());
+    for u in (0..n).rev() {
+        let mut s = String.new();
+        for (name, v) in folders[u].children.iter() {
+            s.push_str(f"{name}({sig[v]})");
+        }
+        sig[u] = s;
+    }
+    // a folder with subfolders whose signature another folder shares is
+    // deleted with everything under it
+    let mut seen: Map[String, i64] = Map.new();
+    for u in 1..n {
+        if not sig[u].is_empty() {
+            let count = seen.get(sig[u]).unwrap_or(0);
+            seen.insert(sig[u].clone(), count + 1);
+        }
+    }
+    let mut out: Vec[Vec[String]] = Vec.new();
+    let mut stack: Vec[(i64, Vec[String])] = [(0, Vec.new())];
+    while let Some((u, path)) = stack.pop() {
+        for (name, v) in folders[u].children.iter() {
+            if sig[v].is_empty() or seen.get(sig[v]).unwrap_or(0) < 2 {
+                let mut longer = path.clone();
+                longer.push(name.clone());
+                out.push(longer.clone());
+                stack.push((v, longer));
+            }
+        }
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_paths(seed: mut ref i64, size: i64, letters: i64) -> Vec[Vec[String]] {
+    let mut paths: Vec[Vec[String]] = [Vec.new()];
+    let mut taken: Vec[i64] = [0];
+    while paths.len() < size + 1 {
+        let parent = next_random(mut seed) % paths.len();
+        let start = next_random(mut seed) % letters;
+        for k in 0..letters {
+            let letter = (start + k) % letters;
+            if taken[parent] & (1 << letter) == 0 {
+                taken[parent] = taken[parent] | (1 << letter);
+                let mut path = paths[parent].clone();
+                path.push(f"{(b'a' + letter as u8) as char}");
+                paths.push(path);
+                taken.push(0);
+                break;
+            }
+        }
+    }
+    paths.remove(0);
+    paths
+}
+
+fn main() {
+    let mut seed = 1948;
+    let sets: Vec[Vec[Vec[String]]] = (0..10).map(|_| random_paths(mut seed, 5000, 3)).collect();
+    let mut check = 0;
+    for _ in 0..100 {
+        let left = delete_duplicate_folder(sets[check % 10]);
+        let mut names = 0;
+        for p in left.iter() {
+            names += p.len();
+        }
+        check = (check * 31 + left.len() * 7 + names) % 1000000007;
+    }
+    println(f"100 calls: checksum {check}");
+}

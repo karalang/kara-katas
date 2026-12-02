@@ -1,0 +1,186 @@
+// LeetCode #1948: Delete Duplicate Folders in System --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+#[derive(Default)]
+struct Node {
+    children: SortedMap[String, i64],
+    deleted: bool,
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn delete_duplicate_folder(paths: Vec[Vec[String]]) -> Vec[Vec[String]] {
+        let mut nodes: Vec[Node] = [Node.default()];
+        for path in ref paths {
+            let mut cur = 0;
+            for name in path {
+                let next = match nodes[cur].children.get(name) {
+                    Some(i) => i,
+                    None => {
+                        nodes.push(Node.default());
+                        let i = nodes.len() - 1;
+                        nodes[cur].children.insert(name.clone(), i);
+                        i
+                    }
+                };
+                cur = next;
+            }
+        }
+        let mut sigs: Vec[String] = Vec.filled(nodes.len(), String.new());
+        let mut count: Map[String, i32] = Map.new();
+        Solution.serialize(0, nodes, mut sigs, mut count);
+        Solution.mark(0, mut nodes, sigs, count);
+        let mut ans = Vec.new();
+        let mut path = Vec.new();
+        Solution.collect(0, nodes, mut path, mut ans);
+        ans
+    }
+
+    fn serialize(u: i64, nodes: ref Vec[Node], sigs: mut ref Vec[String], count: mut ref Map[String, i32]) {
+        let mut s = String.new();
+        for (name, v) in nodes[u].children.iter() {
+            Solution.serialize(v, nodes, mut sigs, mut count);
+            s.push_str(name);
+            s.push('(');
+            s.push_str(sigs[v]);
+            s.push(')');
+        }
+        if not s.is_empty() {
+            *count.entry(s.clone()).or_insert(0) += 1;
+        }
+        sigs[u] = s;
+    }
+
+    fn mark(u: i64, nodes: mut ref Vec[Node], sigs: ref Vec[String], count: ref Map[String, i32]) {
+        let children: Vec[i64] = nodes[u].children.values().cloned().collect();
+        for v in children {
+            if not sigs[v].is_empty() and count[sigs[v]] > 1 {
+                nodes[v].deleted = true;
+            } else {
+                Solution.mark(v, mut nodes, sigs, count);
+            }
+        }
+    }
+
+    fn collect(u: i64, nodes: ref Vec[Node], path: mut ref Vec[String], ans: mut ref Vec[Vec[String]]) {
+        for (name, v) in nodes[u].children.iter() {
+            if nodes[v].deleted {
+                continue;
+            }
+            path.push(name.clone());
+            ans.push(path.clone());
+            Solution.collect(v, nodes, mut path, mut ans);
+            path.pop();
+        }
+    }
+}
+
+fn delete_duplicate_folder(paths: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    Solution.delete_duplicate_folder(paths)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn to_paths(raw: Vec[Vec[Str]]) -> Vec[Vec[String]] {
+    raw.iter().map(|p| p.iter().map(|s| s.to_string()).collect()).collect()
+}
+
+// the answer in sorted order, as the paths may come in any order
+fn show(paths: Vec[Vec[String]]) -> String {
+    let mut sorted = delete_duplicate_folder(paths);
+    sorted.sort();
+    let parts: Vec[String] = sorted.iter().map(|p| f"/{p.join("/")}").collect();
+    f"[{parts.join(" ")}]"
+}
+
+// the answer sorted and folded: how many paths, and a checksum of them
+fn fold(paths: Vec[Vec[String]]) -> (i64, i64) {
+    let mut sorted = delete_duplicate_folder(paths);
+    sorted.sort();
+    let mut h = 0;
+    for p in sorted.iter() {
+        for name in p.iter() {
+            for b in name.bytes() {
+                h = (h * 31 + b) % 1000000007;
+            }
+            h = (h * 31 + 1) % 1000000007;
+        }
+        h = (h * 31 + 2) % 1000000007;
+    }
+    (sorted.len(), h)
+}
+
+// a random tree of `size` folders below the root, each given a random
+// parent among the folders so far and the first of `letters` names its
+// siblings do not have; every folder's path, in shuffled order
+fn random_paths(seed: mut ref i64, size: i64, letters: i64) -> Vec[Vec[String]] {
+    let mut paths: Vec[Vec[String]] = [Vec.new()];
+    let mut taken: Vec[i64] = [0];
+    while paths.len() < size + 1 {
+        let parent = next_random(mut seed) % paths.len();
+        let start = next_random(mut seed) % letters;
+        for k in 0..letters {
+            let letter = (start + k) % letters;
+            if taken[parent] & (1 << letter) == 0 {
+                taken[parent] = taken[parent] | (1 << letter);
+                let mut path = paths[parent].clone();
+                path.push(f"{(b'a' + letter as u8) as char}");
+                paths.push(path);
+                taken.push(0);
+                break;
+            }
+        }
+    }
+    paths.remove(0);
+    for i in (1..paths.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        paths.swap(i, j);
+    }
+    paths
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(show(to_paths([["a"], ["c"], ["d"], ["a", "b"], ["c", "b"], ["d", "a"]])));
+    println(show(to_paths([["a"], ["c"], ["a", "b"], ["c", "b"], ["a", "b", "x"], ["a", "b", "x", "y"], ["w"], ["w", "y"]])));
+    println(show(to_paths([["a", "b"], ["c", "d"], ["c"], ["a"]])));
+    // the edges: one folder; two identical folders, deleted whole; the
+    // statement's `/b/w`, which leaves `/a` and `/b` but not `/a/x` and
+    // `/b/x`; identical folders at different depths; and folders that
+    // become identical only after the one deletion, which stay
+    let one = show(to_paths([["a"]]));
+    let twins = show(to_paths([["a"], ["b"], ["a", "x"], ["b", "x"]]));
+    let extra = show(to_paths([["a"], ["b"], ["a", "x"], ["b", "x"], ["a", "x", "y"], ["b", "x", "y"], ["b", "w"]]));
+    let depths = show(to_paths([["p"], ["p", "q"], ["p", "q", "r"], ["s"], ["s", "r"]]));
+    let once = show(to_paths([["a"], ["a", "x"], ["a", "y"], ["a", "y", "z"], ["b"], ["b", "x"], ["b", "w"], ["b", "w", "z"]]));
+    println(f"{one} {twins} {extra} {depths} {once}");
+    // the constraints' most: 20000 folders named from three letters, and two
+    // chains of 300 folders `x` under `/a` and `/b`, all deleted but the two
+    let mut seed = 1948;
+    let (left, h) = fold(random_paths(mut seed, 20000, 3));
+    let mut chains: Vec[Vec[String]] = Vec.new();
+    for top in ["a", "b"] {
+        let mut path: Vec[String] = [top.to_string()];
+        chains.push(path.clone());
+        for _ in 0..299 {
+            path.push("x");
+            chains.push(path.clone());
+        }
+    }
+    let (chain_left, _) = fold(chains);
+    println(f"the most: 20000 folders to {left}, checksum {h}; 600 in chains to {chain_left}");
+    // 3000 random cases: 1 to 12 folders named from two letters
+    let mut check = 0;
+    for _ in 0..3000 {
+        let size = 1 + next_random(mut seed) % 12;
+        let (count, h) = fold(random_paths(mut seed, size, 2));
+        check = (check * 31 + count * 7 + h) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

@@ -1,0 +1,156 @@
+// LeetCode #1948: Delete Duplicate Folders in System --
+// no trie: the paths sorted, each folder's descendants the run of
+// paths after it that start with it, and its signature their paths
+// relative to it. O(L d) for L names in all and
+// depth d
+
+fn delete_duplicate_folder(paths: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    // no trie: with the paths sorted, every folder's descendants follow it
+    // as one run of paths that start with it, and two folders are identical
+    // when the paths of their descendants, taken relative to them, are the
+    // same non-empty list
+    let mut sorted = paths.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut sig: Vec[String] = Vec.filled(n, String.new());
+    for i in 0..n {
+        let depth = sorted[i].len();
+        let mut j = i + 1;
+        let mut s = String.new();
+        while j < n and sorted[j].len() > depth and sorted[j][0..depth] == sorted[i][0..] {
+            s.push_str(sorted[j][depth..].join("/"));
+            s.push(';');
+            j += 1;
+        }
+        sig[i] = s;
+    }
+    let mut seen: Map[String, i64] = Map.new();
+    for s in sig.iter() {
+        if not s.is_empty() {
+            let count = seen.get(s).unwrap_or(0);
+            seen.insert(s.clone(), count + 1);
+        }
+    }
+    // a deleted folder's run of descendants skipped with it
+    let mut out: Vec[Vec[String]] = Vec.new();
+    let mut i = 0;
+    while i < n {
+        if not sig[i].is_empty() and seen.get(sig[i]).unwrap_or(0) > 1 {
+            let depth = sorted[i].len();
+            let mut j = i + 1;
+            while j < n and sorted[j].len() > depth and sorted[j][0..depth] == sorted[i][0..] {
+                j += 1;
+            }
+            i = j;
+        } else {
+            out.push(sorted[i].clone());
+            i += 1;
+        }
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn to_paths(raw: Vec[Vec[Str]]) -> Vec[Vec[String]] {
+    raw.iter().map(|p| p.iter().map(|s| s.to_string()).collect()).collect()
+}
+
+// the answer in sorted order, as the paths may come in any order
+fn show(paths: Vec[Vec[String]]) -> String {
+    let mut sorted = delete_duplicate_folder(paths);
+    sorted.sort();
+    let parts: Vec[String] = sorted.iter().map(|p| f"/{p.join("/")}").collect();
+    f"[{parts.join(" ")}]"
+}
+
+// the answer sorted and folded: how many paths, and a checksum of them
+fn fold(paths: Vec[Vec[String]]) -> (i64, i64) {
+    let mut sorted = delete_duplicate_folder(paths);
+    sorted.sort();
+    let mut h = 0;
+    for p in sorted.iter() {
+        for name in p.iter() {
+            for b in name.bytes() {
+                h = (h * 31 + b) % 1000000007;
+            }
+            h = (h * 31 + 1) % 1000000007;
+        }
+        h = (h * 31 + 2) % 1000000007;
+    }
+    (sorted.len(), h)
+}
+
+// a random tree of `size` folders below the root, each given a random
+// parent among the folders so far and the first of `letters` names its
+// siblings do not have; every folder's path, in shuffled order
+fn random_paths(seed: mut ref i64, size: i64, letters: i64) -> Vec[Vec[String]] {
+    let mut paths: Vec[Vec[String]] = [Vec.new()];
+    let mut taken: Vec[i64] = [0];
+    while paths.len() < size + 1 {
+        let parent = next_random(mut seed) % paths.len();
+        let start = next_random(mut seed) % letters;
+        for k in 0..letters {
+            let letter = (start + k) % letters;
+            if taken[parent] & (1 << letter) == 0 {
+                taken[parent] = taken[parent] | (1 << letter);
+                let mut path = paths[parent].clone();
+                path.push(f"{(b'a' + letter as u8) as char}");
+                paths.push(path);
+                taken.push(0);
+                break;
+            }
+        }
+    }
+    paths.remove(0);
+    for i in (1..paths.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        paths.swap(i, j);
+    }
+    paths
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(show(to_paths([["a"], ["c"], ["d"], ["a", "b"], ["c", "b"], ["d", "a"]])));
+    println(show(to_paths([["a"], ["c"], ["a", "b"], ["c", "b"], ["a", "b", "x"], ["a", "b", "x", "y"], ["w"], ["w", "y"]])));
+    println(show(to_paths([["a", "b"], ["c", "d"], ["c"], ["a"]])));
+    // the edges: one folder; two identical folders, deleted whole; the
+    // statement's `/b/w`, which leaves `/a` and `/b` but not `/a/x` and
+    // `/b/x`; identical folders at different depths; and folders that
+    // become identical only after the one deletion, which stay
+    let one = show(to_paths([["a"]]));
+    let twins = show(to_paths([["a"], ["b"], ["a", "x"], ["b", "x"]]));
+    let extra = show(to_paths([["a"], ["b"], ["a", "x"], ["b", "x"], ["a", "x", "y"], ["b", "x", "y"], ["b", "w"]]));
+    let depths = show(to_paths([["p"], ["p", "q"], ["p", "q", "r"], ["s"], ["s", "r"]]));
+    let once = show(to_paths([["a"], ["a", "x"], ["a", "y"], ["a", "y", "z"], ["b"], ["b", "x"], ["b", "w"], ["b", "w", "z"]]));
+    println(f"{one} {twins} {extra} {depths} {once}");
+    // the constraints' most: 20000 folders named from three letters, and two
+    // chains of 300 folders `x` under `/a` and `/b`, all deleted but the two
+    let mut seed = 1948;
+    let (left, h) = fold(random_paths(mut seed, 20000, 3));
+    let mut chains: Vec[Vec[String]] = Vec.new();
+    for top in ["a", "b"] {
+        let mut path: Vec[String] = [top.to_string()];
+        chains.push(path.clone());
+        for _ in 0..299 {
+            path.push("x");
+            chains.push(path.clone());
+        }
+    }
+    let (chain_left, _) = fold(chains);
+    println(f"the most: 20000 folders to {left}, checksum {h}; 600 in chains to {chain_left}");
+    // 3000 random cases: 1 to 12 folders named from two letters
+    let mut check = 0;
+    for _ in 0..3000 {
+        let size = 1 + next_random(mut seed) % 12;
+        let (count, h) = fold(random_paths(mut seed, size, 2));
+        check = (check * 31 + count * 7 + h) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
