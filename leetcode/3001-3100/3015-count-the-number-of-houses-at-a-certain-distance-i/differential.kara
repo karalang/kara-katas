@@ -1,0 +1,283 @@
+// LeetCode #3015: Count the Number of Houses at a Certain Distance I --
+// the differential. The five arms against the statement read literally:
+// for every ordered pair of different houses, every way to walk from the
+// first to the second without passing a house twice, over the street
+// between each house and the next and the extra street from x to y, the
+// fewest streets of any of them counted under that number. 2000 random
+// streets of 2 to 8 houses, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  x and y swapped: the same counts
+// P3  the houses numbered from the other end: the same counts
+// P4  n counts, summing to n * (n - 1)
+// P5  the count at 1 is twice the streets: n - 1, and the extra one
+//     when it joins two houses not already side by side
+// P6  each arm agrees with at least three of the other four
+
+fn fewest(at: i64, goal: i64, n: i64, x: i64, y: i64, used: mut ref Vec[bool], walked: i64) -> i64 {
+    if at == goal {
+        return walked;
+    }
+    let mut best = n * n;
+    let ways = [at - 1, at + 1, if at == x { y } else { 0 }, if at == y { x } else { 0 }];
+    for to in ways.iter() {
+        if to >= 1 and to <= n and not used[to] {
+            used[to] = true;
+            best = best.min(fewest(to, goal, n, x, y, mut used, walked + 1));
+            used[to] = false;
+        }
+    }
+    best
+}
+
+fn literal(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut counts = Vec.filled(n, 0);
+    for from in 1..n + 1 {
+        for to in 1..n + 1 {
+            if from != to {
+                let mut used = Vec.filled(n + 1, false);
+                used[from] = true;
+                let k = fewest(from, to, n, x, y, mut used, 0);
+                counts[k - 1] += 1;
+            }
+        }
+    }
+    counts
+}
+
+
+// ---- star (a_houses.kara) -------------------------------------------
+
+fn star_count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut result = Vec.filled(n, 0);
+    for i in 1..n + 1 {
+        for j in i + 1..n + 1 {
+            let along = j - i;
+            let across = (x - i).abs() + 1 + (y - j).abs();
+            let back = (y - i).abs() + 1 + (x - j).abs();
+            let d = along.min(across).min(back);
+            result[d - 1] += 2;
+        }
+    }
+    result
+}
+
+
+// ---- bfs (a_houses_bfs.kara) ----------------------------------------
+
+fn bfs_count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 0..n - 1 {
+        next[i].push(i + 1);
+        next[i + 1].push(i);
+    }
+    if x != y {
+        next[x - 1].push(y - 1);
+        next[y - 1].push(x - 1);
+    }
+    let mut result = Vec.filled(n, 0);
+    for start in 0..n {
+        let mut dist = Vec.filled(n, -1);
+        dist[start] = 0;
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        queue.push_back(start);
+        while let Some(at) = queue.pop_front() {
+            for to in next[at].iter() {
+                if dist[to] < 0 {
+                    dist[to] = dist[at] + 1;
+                    result[dist[to] - 1] += 1;
+                    queue.push_back(to);
+                }
+            }
+        }
+    }
+    result
+}
+
+
+// ---- floyd (a_houses_floyd.kara) ------------------------------------
+
+fn floyd_count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut dist: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, n));
+    for i in 0..n {
+        dist[i][i] = 0;
+        if i + 1 < n {
+            dist[i][i + 1] = 1;
+            dist[i + 1][i] = 1;
+        }
+    }
+    if x != y {
+        dist[x - 1][y - 1] = 1;
+        dist[y - 1][x - 1] = 1;
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if dist[i][k] + dist[k][j] < dist[i][j] {
+                    dist[i][j] = dist[i][k] + dist[k][j];
+                }
+            }
+        }
+    }
+    let mut result = Vec.filled(n, 0);
+    for i in 0..n {
+        for j in 0..n {
+            if i != j {
+                result[dist[i][j] - 1] += 1;
+            }
+        }
+    }
+    result
+}
+
+
+// ---- levels (a_houses_levels.kara) ----------------------------------
+
+fn levels_neighbours(at: i64, n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    if at > 1 {
+        out.push(at - 1);
+    }
+    if at < n {
+        out.push(at + 1);
+    }
+    if at == x {
+        out.push(y);
+    }
+    if at == y {
+        out.push(x);
+    }
+    out
+}
+
+fn levels_count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let mut result = Vec.filled(n, 0);
+    for start in 1..n + 1 {
+        let mut seen = Vec.filled(n + 1, false);
+        seen[start] = true;
+        let mut frontier = [start];
+        let mut k = 0;
+        while not frontier.is_empty() {
+            let mut level: Vec[i64] = Vec.new();
+            for at in frontier.iter() {
+                for to in levels_neighbours(at, n, x, y).iter() {
+                    if not seen[to] {
+                        seen[to] = true;
+                        level.push(to);
+                    }
+                }
+            }
+            if k > 0 {
+                result[k - 1] += frontier.len();
+            }
+            k += 1;
+            frontier = level;
+        }
+    }
+    result
+}
+
+
+// ---- solution (a_houses_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_of_pairs(n: i32, x: i32, y: i32) -> Vec[i32] {
+        let n = n as i64;
+        let (x, y) = ((x.min(y) - 1) as i64, (x.max(y) - 1) as i64);
+        let mut ans = Vec.filled(n, 0);
+        for i in 0..n {
+            for j in i + 1..n {
+                let d = (j - i).min((i.abs_diff(x) + 1 + j.abs_diff(y)) as i64);
+                ans[d - 1] += 2;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    Solution.count_of_pairs(n as i32, x as i32, y as i32).into_iter().map(|c| c as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, x: i64, y: i64) -> Vec[i64] {
+    match arm {
+        0 => star_count_of_pairs(n, x, y),
+        1 => bfs_count_of_pairs(n, x, y),
+        2 => floyd_count_of_pairs(n, x, y),
+        3 => levels_count_of_pairs(n, x, y),
+        _ => solution_count_of_pairs(n, x, y),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bfs", "floyd", "levels", "solution"];
+    let mut seed = 3015;
+    let mut cases: Vec[(i64, i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let x = 1 + next_random(mut seed) % n;
+        let y = 1 + next_random(mut seed) % n;
+        cases.push((n, x, y));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (n, x, y)) in cases.iter().enumerate() {
+        let want = literal(n, x, y);
+        for count in want.iter() {
+            total += count;
+            check = (check * 31 + count) % 1000000007;
+        }
+        let streets = if (x - y).abs() > 1 { n } else { n - 1 };
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, n, x, y)).collect();
+        for arm in 0..5 {
+            let counts = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == counts {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                counts == want,
+                answer(arm, n, y, x) == counts,
+                answer(arm, n, n + 1 - x, n + 1 - y) == counts,
+                counts.len() == n and counts.iter().sum() == n * (n - 1),
+                counts.len() > 0 and counts[0] == 2 * streets,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n={n} x={x} y={y}, arm {names[arm]}: P{q + 1} fails, gave {counts}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} streets, pairs {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
