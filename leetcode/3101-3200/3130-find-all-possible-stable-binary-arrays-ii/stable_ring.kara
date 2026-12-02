@@ -1,0 +1,55 @@
+// LeetCode #3130 -- the ★ recurrence with only limit + 1 rows of zeros
+// kept, in a ring: the row a new row of i zeros overwrites is the row of
+// i - limit - 1 zeros, which is exactly the one the subtraction reads,
+// so each cell is read before it is written. O(zero one) time,
+// O(limit one) space
+
+fn number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    let size = zero.min(limit) + 1;
+    let mut ring: Vec[Vec[Array[i64, 2]]] = Vec.filled(size, Vec.filled(one + 1, [0, 0]));
+    for j in 1..=one.min(limit) {
+        ring[0][j][1] = 1;
+    }
+    for i in 1..=zero {
+        let row = i % size;
+        let previous = (i - 1) % size;
+        ring[row][0] = [if i <= limit { 1 } else { 0 }, 0];
+        for j in 1..=one {
+            // the slot still holds the row of i - size zeros
+            let stale = if i > limit { ring[row][j][1] } else { 0 };
+            let zero_end = ring[previous][j][0] + ring[previous][j][1] - stale;
+            let mut one_end = ring[row][j - 1][0] + ring[row][j - 1][1];
+            if j > limit {
+                one_end -= ring[row][j - limit - 1][0];
+            }
+            ring[row][j] = [((zero_end % m) + m) % m, ((one_end % m) + m) % m];
+        }
+    }
+    let last = zero % size;
+    (ring[last][one][0] + ring[last][one][1]) % m
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; the largest the constraints allow, with
+    // limits 1, 37 and 1000; then 400 random cases of 1 to 30 zeros and
+    // ones and limits 1 to 30, folded into a checksum
+    println(f"{number_of_stable_arrays(1, 1, 2)} {number_of_stable_arrays(1, 2, 1)} {number_of_stable_arrays(3, 3, 2)}");
+    println(f"{number_of_stable_arrays(1000, 1000, 1)} {number_of_stable_arrays(1000, 1000, 37)} {number_of_stable_arrays(1000, 1000, 1000)}");
+    let mut seed = 3130;
+    let mut check = 0;
+    for _ in 0..400 {
+        let zero = 1 + next_random(mut seed) % 30;
+        let one = 1 + next_random(mut seed) % 30;
+        let limit = 1 + next_random(mut seed) % 30;
+        check = (check * 31 + number_of_stable_arrays(zero, one, limit)) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}

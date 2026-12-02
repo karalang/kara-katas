@@ -1,0 +1,102 @@
+// LeetCode #3130 -- by runs, with binomials: the zeros cut into a runs of
+// 1 to limit number sum over j of (-1)^j C(a, j) C(zero - j limit - 1,
+// a - 1), by inclusion and exclusion over the runs that are too long;
+// the ones likewise into a - 1, a or a + 1 runs, two ways when equal.
+// O(n^2 / limit) with factorials taken first
+
+fn power(base: i64, exp: i64, m: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % m;
+    let mut e = exp;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result * b % m;
+        }
+        b = b * b % m;
+        e >>= 1;
+    }
+    result
+}
+
+struct Binomials {
+    fact: Vec[i64],
+    inverse: Vec[i64],
+}
+
+impl Binomials {
+    fn new(n: i64) -> Binomials {
+        let m = 1000000007;
+        let mut fact: Vec[i64] = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            fact[i] = fact[i - 1] * i % m;
+        }
+        let mut inverse: Vec[i64] = Vec.filled(n + 1, 1);
+        inverse[n] = power(fact[n], m - 2, m);
+        for i in (1..=n).rev() {
+            inverse[i - 1] = inverse[i] * i % m;
+        }
+        Binomials { fact: fact, inverse: inverse }
+    }
+
+    fn choose(self, n: i64, k: i64) -> i64 {
+        if k < 0 or n < 0 or k > n {
+            return 0;
+        }
+        self.fact[n] * self.inverse[k] % 1000000007 * self.inverse[n - k] % 1000000007
+    }
+
+    // the cuts of n into k runs of 1 to limit
+    fn cuts(self, n: i64, k: i64, limit: i64) -> i64 {
+        let m = 1000000007;
+        if k == 0 {
+            return if n == 0 { 1 } else { 0 };
+        }
+        let mut total = 0;
+        let mut j = 0;
+        while j <= k and j * limit <= n - k {
+            let term = self.choose(k, j) * self.choose(n - j * limit - 1, k - 1) % m;
+            total = if j % 2 == 0 { (total + term) % m } else { (total - term + m) % m };
+            j += 1;
+        }
+        total
+    }
+}
+
+fn number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    let table = Binomials.new(zero + one + 1);
+    let mut total = 0;
+    for a in 1..=zero.min(one + 1) {
+        let za = table.cuts(zero, a, limit);
+        if za == 0 {
+            continue;
+        }
+        let ways = (table.cuts(one, a - 1, limit) + 2 * table.cuts(one, a, limit) + table.cuts(one, a + 1, limit)) % m;
+        total = (total + za * ways) % m;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; the largest the constraints allow, with
+    // limits 1, 37 and 1000; then 400 random cases of 1 to 30 zeros and
+    // ones and limits 1 to 30, folded into a checksum
+    println(f"{number_of_stable_arrays(1, 1, 2)} {number_of_stable_arrays(1, 2, 1)} {number_of_stable_arrays(3, 3, 2)}");
+    println(f"{number_of_stable_arrays(1000, 1000, 1)} {number_of_stable_arrays(1000, 1000, 37)} {number_of_stable_arrays(1000, 1000, 1000)}");
+    let mut seed = 3130;
+    let mut check = 0;
+    for _ in 0..400 {
+        let zero = 1 + next_random(mut seed) % 30;
+        let one = 1 + next_random(mut seed) % 30;
+        let limit = 1 + next_random(mut seed) % 30;
+        check = (check * 31 + number_of_stable_arrays(zero, one, limit)) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}

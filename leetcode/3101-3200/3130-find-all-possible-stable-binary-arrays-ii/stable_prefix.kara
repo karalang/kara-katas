@@ -1,0 +1,56 @@
+// LeetCode #3130 -- the ★ recurrence written as sums: an array of i zeros
+// and j ones ending in a run of r zeros (1 to limit) follows one that
+// ended in a 1, so ends0[i][j] = sum of ends1[i - r][j] over r, read
+// from running column sums of ends1 down i (and the same for ones along
+// j). O(zero one)
+
+fn number_of_stable_arrays(zero: i64, one: i64, limit: i64) -> i64 {
+    let m = 1000000007;
+    let mut ends0: Vec[Vec[i64]] = Vec.filled(zero + 1, Vec.filled(one + 1, 0));
+    let mut ends1: Vec[Vec[i64]] = Vec.filled(zero + 1, Vec.filled(one + 1, 0));
+    // down1[i][j] = sum of ends1[0..i][j]; across0[i][j] = sum of ends0[i][0..j]
+    let mut down1: Vec[Vec[i64]] = Vec.filled(zero + 2, Vec.filled(one + 1, 0));
+    let mut across0: Vec[Vec[i64]] = Vec.filled(zero + 1, Vec.filled(one + 2, 0));
+    for i in 0..=zero {
+        for j in 0..=one {
+            if i == 0 and j == 0 {
+                // the empty array counts as ending in either bit, once
+                ends1[0][0] = 1;
+                ends0[0][0] = 1;
+            } else {
+                // a run of r zeros after an array of i - r zeros ending in 1
+                let low = (i - limit).max(0);
+                ends0[i][j] = if i == 0 { 0 } else { (down1[i][j] - down1[low][j] + m) % m };
+                let left = (j - limit).max(0);
+                ends1[i][j] = if j == 0 { 0 } else { (across0[i][j] - across0[i][left] + m) % m };
+            }
+            down1[i + 1][j] = (down1[i][j] + ends1[i][j]) % m;
+            across0[i][j + 1] = (across0[i][j] + ends0[i][j]) % m;
+        }
+    }
+    (ends0[zero][one] + ends1[zero][one]) % m
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; the largest the constraints allow, with
+    // limits 1, 37 and 1000; then 400 random cases of 1 to 30 zeros and
+    // ones and limits 1 to 30, folded into a checksum
+    println(f"{number_of_stable_arrays(1, 1, 2)} {number_of_stable_arrays(1, 2, 1)} {number_of_stable_arrays(3, 3, 2)}");
+    println(f"{number_of_stable_arrays(1000, 1000, 1)} {number_of_stable_arrays(1000, 1000, 37)} {number_of_stable_arrays(1000, 1000, 1000)}");
+    let mut seed = 3130;
+    let mut check = 0;
+    for _ in 0..400 {
+        let zero = 1 + next_random(mut seed) % 30;
+        let one = 1 + next_random(mut seed) % 30;
+        let limit = 1 + next_random(mut seed) % 30;
+        check = (check * 31 + number_of_stable_arrays(zero, one, limit)) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}
