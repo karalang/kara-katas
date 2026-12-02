@@ -1,0 +1,201 @@
+// LeetCode #2656: Maximum Sum With Exactly K Elements -- the differential.
+// The six arms against the statement read literally: every sequence of k
+// choices tried, each choice taking one number into the score and
+// putting back one more than it, and the best score kept. 400 random
+// arrays of 1 to 4 numbers from 1 to 20 with k from 1 to 4, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the same answer
+// P3  every number raised by 10: the answer raised by 10 k
+// P4  a second copy of the array after it: the same answer
+// P5  k one larger: the answer raised by the largest number plus k
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64], k: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let mut best = 0;
+    for i in 0..nums.len() {
+        let mut rest = nums.to_vec();
+        let m = rest.remove(i);
+        rest.push(m + 1);
+        let score = m + literal(rest, k - 1);
+        if score > best {
+            best = score;
+        }
+    }
+    best
+}
+
+// ---- star (score.kara) ---------------------------------------------------
+
+fn star_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    let mut m = nums[0];
+    for v in nums.iter() {
+        if v > m {
+            m = v;
+        }
+    }
+    k * m + k * (k - 1) / 2
+}
+
+// ---- heap (score_heap.kara) ----------------------------------------------
+
+fn heap_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.max_first();
+    for v in nums.iter() {
+        heap.push(v);
+    }
+    let mut score = 0;
+    for _ in 0..k {
+        let m = heap.pop().unwrap();
+        score += m;
+        heap.push(m + 1);
+    }
+    score
+}
+
+// ---- naive (score_naive.kara) --------------------------------------------
+
+fn naive_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    let mut nums = nums.to_vec();
+    let mut score = 0;
+    for _ in 0..k {
+        let mut at = 0;
+        for i in 1..nums.len() {
+            if nums[i] > nums[at] {
+                at = i;
+            }
+        }
+        let m = nums.remove(at);
+        score += m;
+        nums.push(m + 1);
+    }
+    score
+}
+
+// ---- rec (score_rec.kara) ------------------------------------------------
+
+fn rec_largest(nums: Slice[i64], i: i64) -> i64 {
+    if i == nums.len() - 1 {
+        return nums[i];
+    }
+    let rest = rec_largest(nums, i + 1);
+    if nums[i] > rest { nums[i] } else { rest }
+}
+
+fn rec_take(m: i64, left: i64) -> i64 {
+    if left == 0 {
+        return 0;
+    }
+    m + rec_take(m + 1, left - 1)
+}
+
+fn rec_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    rec_take(rec_largest(nums, 0), k)
+}
+
+// ---- iter (score_iter.kara) ----------------------------------------------
+
+fn iter_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    let m = nums.iter().max().unwrap();
+    (m..m + k).sum()
+}
+
+// ---- solution (score_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn maximize_sum(nums: Vec[i32], k: i32) -> i32 {
+        let m = *nums.iter().max().unwrap();
+        (m..m + k).sum()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_maximize_sum(nums: Slice[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|a| a as i32).collect();
+    SolutionSolution.maximize_sum(v, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_maximize_sum(nums, k),
+        1 => heap_maximize_sum(nums, k),
+        2 => naive_maximize_sum(nums, k),
+        3 => rec_maximize_sum(nums, k),
+        4 => iter_maximize_sum(nums, k),
+        _ => solution_maximize_sum(nums, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "heap", "naive", "rec", "iter", "solution"];
+    let mut seed = 2656;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 20 + 1).collect();
+        let k = next_random(mut seed) % 4 + 1;
+        problems.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, k) in problems.iter() {
+        let truth = literal(nums, k);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let largest = nums.iter().max().unwrap();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 10).collect();
+        let twice: Vec[i64] = nums.iter().cloned().chain(nums.iter().cloned()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed, k) == a,
+                answer(arm, raised, k) == a + 10 * k,
+                answer(arm, twice, k) == a,
+                answer(arm, nums, k + 1) == a + largest + k,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums} k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
