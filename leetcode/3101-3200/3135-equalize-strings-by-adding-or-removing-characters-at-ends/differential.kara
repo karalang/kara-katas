@@ -1,0 +1,228 @@
+// LeetCode #3135: Equalize Strings by Adding or Removing Characters at
+// Ends -- the differential. The five arms against the statement read
+// literally: every piece initial[i..j] that removals at the ends can
+// leave (the empty one too) is kept when target contains it, and the
+// fewest removals plus additions over those is the answer. 2000 random
+// pairs of 1 to 12 letters over 1 to 3 letters, all drawn before any arm
+// answers.
+//
+// P1  the count is the literal reading's
+// P2  the words swapped: the same count
+// P3  both words reversed: the same count
+// P4  at most n + m, and of the same parity as n + m
+// P5  target = initial with a "z" added: 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(initial: ref String, target: ref String) -> i64 {
+    let n = initial.len();
+    let m = target.len();
+    let mut best = n + m;
+    for i in 0..n {
+        for j in i + 1..=n {
+            if target.contains(initial[i..j]) {
+                best = best.min(n + m - 2 * (j - i));
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, initial: ref String, target: ref String) -> i64 {
+    match arm {
+        0 => star_min_operations(initial, target),
+        1 => table_min_operations(initial, target),
+        2 => diagonal_min_operations(initial, target),
+        3 => search_min_operations(initial, target),
+        _ => solution_min_operations(initial, target),
+    }
+}
+
+
+// ---- star (a_equalize.kara) -----------------------------------------
+
+fn star_min_operations(initial: ref String, target: ref String) -> i64 {
+    let a: Vec[u8] = initial.bytes().iter().collect();
+    let b: Vec[u8] = target.bytes().iter().collect();
+    let (n, m) = (a.len(), b.len());
+    let mut run: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut longest = 0;
+    for i in 1..=n {
+        for j in (1..=m).rev() {
+            run[j] = if a[i - 1] == b[j - 1] { run[j - 1] + 1 } else { 0 };
+            longest = longest.max(run[j]);
+        }
+    }
+    n + m - 2 * longest
+}
+
+
+// ---- table (a_equalize_table.kara) ----------------------------------
+
+fn table_min_operations(initial: ref String, target: ref String) -> i64 {
+    let a: Vec[char] = initial.chars().collect();
+    let b: Vec[char] = target.chars().collect();
+    let n = a.len();
+    let m = b.len();
+    let mut run: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(m + 1, 0));
+    let mut longest = 0;
+    for i in 1..=n {
+        for j in 1..=m {
+            if a[i - 1] == b[j - 1] {
+                run[i][j] = run[i - 1][j - 1] + 1;
+                longest = longest.max(run[i][j]);
+            }
+        }
+    }
+    n + m - 2 * longest
+}
+
+
+// ---- diagonal (a_equalize_diagonal.kara) ----------------------------
+
+fn diagonal_min_operations(initial: ref String, target: ref String) -> i64 {
+    let a = initial.bytes();
+    let b = target.bytes();
+    let n = a.len();
+    let m = b.len();
+    let mut longest = 0;
+    // target[j] faces initial[j + d]
+    for d in (1 - m)..n {
+        let mut run = 0;
+        let start = (0 - d).max(0);
+        let stop = m.min(n - d);
+        for j in start..stop {
+            if a[j + d] == b[j] {
+                run += 1;
+                longest = longest.max(run);
+            } else {
+                run = 0;
+            }
+        }
+    }
+    n + m - 2 * longest
+}
+
+
+// ---- search (a_equalize_search.kara) --------------------------------
+
+fn search_shares(initial: ref String, target: ref String, length: i64) -> bool {
+    if length == 0 {
+        return true;
+    }
+    let mut pieces: Set[String] = Set.new();
+    for i in 0..=initial.len() - length {
+        pieces.insert(initial[i..i + length].to_string());
+    }
+    (0..=target.len() - length).any(|j| pieces.contains(target[j..j + length].to_string()))
+}
+
+fn search_min_operations(initial: ref String, target: ref String) -> i64 {
+    let mut low = 0;
+    let mut high = initial.len().min(target.len());
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if search_shares(initial, target, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    initial.len() + target.len() - 2 * low
+}
+
+
+// ---- solution (a_equalize_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(initial: String, target: String) -> i32 {
+        let s = initial.bytes();
+        let t = target.bytes();
+        let (m, n) = (s.len(), t.len());
+        let mut f = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+        let mut mx = 0;
+        for i in 1..=m {
+            for j in 1..=n {
+                if s[i - 1] == t[j - 1] {
+                    f[i][j] = f[i - 1][j - 1] + 1;
+                    mx = mx.max(f[i][j]);
+                }
+            }
+        }
+        (m + n - 2 * mx) as i32
+    }
+}
+
+fn solution_min_operations(initial: ref String, target: ref String) -> i64 {
+    Solution.min_operations(initial, target)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word(n: i64, letters: i64, seed: mut ref i64) -> String {
+    (0..n).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect()
+}
+
+fn main() {
+    let names = ["star", "table", "diagonal", "search", "solution"];
+    let mut seed = 3135;
+    let cases: Vec[(String, String)] = (0..2000).map(|_| {
+        let letters = 1 + next_random(mut seed) % 3;
+        let initial = word(1 + next_random(mut seed) % 12, letters, mut seed);
+        let target = word(1 + next_random(mut seed) % 12, letters, mut seed);
+        (initial, target)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (initial, target)) in cases.iter().enumerate() {
+        let want = literal(initial, target);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let back1: String = initial.chars().rev().collect();
+        let back2: String = target.chars().rev().collect();
+        let longer = f"{initial}z";
+        let sum = initial.len() + target.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, initial, target)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, target, initial) == g,
+                answer(arm, back1, back2) == g,
+                g <= sum and (sum - g) % 2 == 0,
+                answer(arm, initial, longer) == 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({initial}, {target}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, operations sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
