@@ -1,0 +1,91 @@
+// LeetCode #2536: Increment Submatrices by One -- one difference row per
+// matrix row. Each query adds 1 at its left column and takes 1 off just
+// past its right column, in every row it covers; a running sum along each
+// row is then the answer. O(q n + n^2).
+
+fn range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut mat = Vec.filled(n, Vec.filled(n + 1, 0));
+    for q in queries.iter() {
+        for r in q[0]..=q[2] {
+            mat[r][q[1]] += 1;
+            mat[r][q[3] + 1] -= 1;
+        }
+    }
+    for row in mat.iter_mut() {
+        for j in 1..n {
+            row[j] += row[j - 1];
+        }
+        row.pop();
+    }
+    mat
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_queries(seed: mut ref i64, n: i64, count: i64) -> Vec[Array[i64, 4]] {
+    let mut queries: Vec[Array[i64, 4]] = Vec.new();
+    for _ in 0..count {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        let c = next_random(mut seed) % n;
+        let d = next_random(mut seed) % n;
+        queries.push([a.min(b), c.min(d), a.max(b), c.max(d)]);
+    }
+    queries
+}
+
+fn checksum(mat: Slice[Vec[i64]]) -> i64 {
+    let mut check = 0;
+    for row in mat.iter() {
+        for v in row.iter() {
+            check = (check * 31 + v + 1) % 1000000007;
+        }
+    }
+    check
+}
+
+fn show(mat: Slice[Vec[i64]]) -> String {
+    let rows: Vec[String] = mat.iter().map(|row| {
+        let cells: Vec[String] = row.iter().map(|v| f"{v}").collect();
+        f"[{cells.join(",")}]"
+    }).collect();
+    f"[{rows.join(",")}]"
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[(i64, Vec[Array[i64, 4]])] = [
+        (3, [[1, 1, 2, 2], [0, 0, 1, 1]]),
+        (2, [[0, 0, 1, 1]]),
+        (1, [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]),
+        (3, [[0, 0, 0, 2], [2, 0, 2, 2], [0, 0, 2, 0], [0, 2, 2, 2]]),
+        (4, [[1, 1, 1, 1], [0, 0, 3, 3], [3, 3, 3, 3]]),
+        (3, [[0, 1, 2, 1], [1, 0, 1, 2]]),
+    ];
+    for (n, queries) in fixed.iter() {
+        println(f"n = {n} -> {show(range_add_queries(n, queries))}");
+    }
+    // 2000 random cases of n to 6 and up to 8 queries, and 40 of n to
+    // 100 and up to 1000 queries: the total of every cell, and a checksum
+    let mut seed = 2536;
+    for (count, most_n, most_q) in [(2000, 6, 8), (40, 100, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most_n + 1;
+            let q = next_random(mut seed) % most_q + 1;
+            let queries = random_queries(mut seed, n, q);
+            let mat = range_add_queries(n, queries);
+            for row in mat.iter() {
+                total += row.iter().sum();
+            }
+            check = (check * 131 + checksum(mat)) % 1000000007;
+        }
+        println(f"{count} random cases of n to {most_n} and up to {most_q} queries: total {total}, checksum {check}");
+    }
+}

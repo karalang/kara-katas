@@ -1,0 +1,108 @@
+// LeetCode #2536: Increment Submatrices by One -- recursion. The ★ arm's
+// difference matrix, built by a recursion over the queries, and its
+// prefix sums by a recursion over the cells in row-major order, each
+// cell from the three before it. At most q deep, then n^2 deep in tail
+// position.
+
+fn mark(diff: mut ref Vec[Vec[i64]], queries: Slice[Array[i64, 4]], k: i64) {
+    if k == queries.len() {
+        return;
+    }
+    let [row1, col1, row2, col2] = queries[k];
+    diff[row1][col1] += 1;
+    diff[row1][col2 + 1] -= 1;
+    diff[row2 + 1][col1] -= 1;
+    diff[row2 + 1][col2 + 1] += 1;
+    mark(mut diff, queries, k + 1)
+}
+
+fn fill(mat: mut ref Vec[Vec[i64]], diff: Slice[Vec[i64]], n: i64, cell: i64) {
+    if cell == n * n {
+        return;
+    }
+    let i = cell / n;
+    let j = cell % n;
+    let above = if i > 0 { mat[i - 1][j] } else { 0 };
+    let left = if j > 0 { mat[i][j - 1] } else { 0 };
+    let corner = if i > 0 and j > 0 { mat[i - 1][j - 1] } else { 0 };
+    mat[i][j] = diff[i][j] + above + left - corner;
+    fill(mut mat, diff, n, cell + 1)
+}
+
+fn range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut diff = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    mark(mut diff, queries, 0);
+    let mut mat = Vec.filled(n, Vec.filled(n, 0));
+    fill(mut mat, diff, n, 0);
+    mat
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_queries(seed: mut ref i64, n: i64, count: i64) -> Vec[Array[i64, 4]] {
+    let mut queries: Vec[Array[i64, 4]] = Vec.new();
+    for _ in 0..count {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        let c = next_random(mut seed) % n;
+        let d = next_random(mut seed) % n;
+        queries.push([a.min(b), c.min(d), a.max(b), c.max(d)]);
+    }
+    queries
+}
+
+fn checksum(mat: Slice[Vec[i64]]) -> i64 {
+    let mut check = 0;
+    for row in mat.iter() {
+        for v in row.iter() {
+            check = (check * 31 + v + 1) % 1000000007;
+        }
+    }
+    check
+}
+
+fn show(mat: Slice[Vec[i64]]) -> String {
+    let rows: Vec[String] = mat.iter().map(|row| {
+        let cells: Vec[String] = row.iter().map(|v| f"{v}").collect();
+        f"[{cells.join(",")}]"
+    }).collect();
+    f"[{rows.join(",")}]"
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[(i64, Vec[Array[i64, 4]])] = [
+        (3, [[1, 1, 2, 2], [0, 0, 1, 1]]),
+        (2, [[0, 0, 1, 1]]),
+        (1, [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]),
+        (3, [[0, 0, 0, 2], [2, 0, 2, 2], [0, 0, 2, 0], [0, 2, 2, 2]]),
+        (4, [[1, 1, 1, 1], [0, 0, 3, 3], [3, 3, 3, 3]]),
+        (3, [[0, 1, 2, 1], [1, 0, 1, 2]]),
+    ];
+    for (n, queries) in fixed.iter() {
+        println(f"n = {n} -> {show(range_add_queries(n, queries))}");
+    }
+    // 2000 random cases of n to 6 and up to 8 queries, and 40 of n to
+    // 100 and up to 1000 queries: the total of every cell, and a checksum
+    let mut seed = 2536;
+    for (count, most_n, most_q) in [(2000, 6, 8), (40, 100, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most_n + 1;
+            let q = next_random(mut seed) % most_q + 1;
+            let queries = random_queries(mut seed, n, q);
+            let mat = range_add_queries(n, queries);
+            for row in mat.iter() {
+                total += row.iter().sum();
+            }
+            check = (check * 131 + checksum(mat)) % 1000000007;
+        }
+        println(f"{count} random cases of n to {most_n} and up to {most_q} queries: total {total}, checksum {check}");
+    }
+}

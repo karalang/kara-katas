@@ -1,0 +1,291 @@
+// LeetCode #2536: Increment Submatrices by One -- the differential. The
+// six arms against the statement read literally: a matrix of zeros and
+// every cell of every query's submatrix counted one by one. 300 random
+// cases of n to 8 and up to 10 queries, and 100 whose queries reach the
+// edges: whole rows, whole columns, single cells and the whole matrix;
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the cells add up to the queries' areas
+// P3  the queries in reverse order: the same matrix
+// P4  every query's rows and columns swapped: the matrix transposed
+// P5  the first half of the queries and the rest, answered apart: their sum
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut mat = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in 0..n {
+            for q in queries.iter() {
+                if q[0] <= i and i <= q[2] and q[1] <= j and j <= q[3] {
+                    mat[i][j] += 1;
+                }
+            }
+        }
+    }
+    mat
+}
+
+// ---- star (submatrices.kara) ---------------------------------------------
+
+fn star_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut diff = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for [row1, col1, row2, col2] in queries.iter() {
+        diff[row1][col1] += 1;
+        diff[row1][col2 + 1] -= 1;
+        diff[row2 + 1][col1] -= 1;
+        diff[row2 + 1][col2 + 1] += 1;
+    }
+    let mut mat = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in 0..n {
+            let above = if i > 0 { mat[i - 1][j] } else { 0 };
+            let left = if j > 0 { mat[i][j - 1] } else { 0 };
+            let corner = if i > 0 and j > 0 { mat[i - 1][j - 1] } else { 0 };
+            mat[i][j] = diff[i][j] + above + left - corner;
+        }
+    }
+    mat
+}
+
+// ---- rows (submatrices_rows.kara) ----------------------------------------
+
+fn rows_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut mat = Vec.filled(n, Vec.filled(n + 1, 0));
+    for q in queries.iter() {
+        for r in q[0]..=q[2] {
+            mat[r][q[1]] += 1;
+            mat[r][q[3] + 1] -= 1;
+        }
+    }
+    for row in mat.iter_mut() {
+        for j in 1..n {
+            row[j] += row[j - 1];
+        }
+        row.pop();
+    }
+    mat
+}
+
+// ---- naive (submatrices_naive.kara) --------------------------------------
+
+fn naive_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut mat = Vec.filled(n, Vec.filled(n, 0));
+    for [row1, col1, row2, col2] in queries.iter() {
+        for r in row1..=row2 {
+            for c in col1..=col2 {
+                mat[r][c] += 1;
+            }
+        }
+    }
+    mat
+}
+
+// ---- rec (submatrices_rec.kara) ------------------------------------------
+
+fn rec_mark(diff: mut ref Vec[Vec[i64]], queries: Slice[Array[i64, 4]], k: i64) {
+    if k == queries.len() {
+        return;
+    }
+    let [row1, col1, row2, col2] = queries[k];
+    diff[row1][col1] += 1;
+    diff[row1][col2 + 1] -= 1;
+    diff[row2 + 1][col1] -= 1;
+    diff[row2 + 1][col2 + 1] += 1;
+    rec_mark(mut diff, queries, k + 1)
+}
+
+fn rec_fill(mat: mut ref Vec[Vec[i64]], diff: Slice[Vec[i64]], n: i64, cell: i64) {
+    if cell == n * n {
+        return;
+    }
+    let i = cell / n;
+    let j = cell % n;
+    let above = if i > 0 { mat[i - 1][j] } else { 0 };
+    let left = if j > 0 { mat[i][j - 1] } else { 0 };
+    let corner = if i > 0 and j > 0 { mat[i - 1][j - 1] } else { 0 };
+    mat[i][j] = diff[i][j] + above + left - corner;
+    rec_fill(mut mat, diff, n, cell + 1)
+}
+
+fn rec_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let mut diff = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    rec_mark(mut diff, queries, 0);
+    let mut mat = Vec.filled(n, Vec.filled(n, 0));
+    rec_fill(mut mat, diff, n, 0);
+    mat
+}
+
+// ---- iter (submatrices_iter.kara) ----------------------------------------
+
+fn iter_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let diff = queries.iter().fold(Vec.filled(n + 1, Vec.filled(n + 1, 0)), |d, q| {
+        let mut d = d;
+        d[q[0]][q[1]] += 1;
+        d[q[0]][q[3] + 1] -= 1;
+        d[q[2] + 1][q[1]] -= 1;
+        d[q[2] + 1][q[3] + 1] += 1;
+        d
+    });
+    let across: Vec[Vec[i64]] = diff.iter().take(n).map(|row| {
+        row.iter().take(n).scan(0, |sum, v| { let sum = sum + v; Some((sum, sum)) }).collect()
+    }).collect();
+    across.iter().scan(Vec.filled(n, 0), |acc: Vec[i64], row| {
+        let acc: Vec[i64] = acc.iter().zip(row.iter()).map(|(a, b)| a + b).collect();
+        Some((acc.clone(), acc.clone()))
+    }).collect()
+}
+
+// ---- solution (submatrices_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn range_add_queries(n: i32, queries: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let n = n as i64;
+        let mut diff = Vec.filled(n + 1, Vec.filled(n + 1, 0i32));
+        for q in ref queries {
+            let (r1, c1, r2, c2) = (q[0] as i64, q[1] as i64, q[2] as i64, q[3] as i64);
+            diff[r1][c1] += 1;
+            diff[r1][c2 + 1] -= 1;
+            diff[r2 + 1][c1] -= 1;
+            diff[r2 + 1][c2 + 1] += 1;
+        }
+        for i in 0..n {
+            for j in 1..n {
+                diff[i][j] += diff[i][j - 1];
+            }
+        }
+        for i in 1..n {
+            for j in 0..n {
+                diff[i][j] += diff[i - 1][j];
+            }
+        }
+        diff.truncate(n);
+        for row in diff.iter_mut() {
+            row.truncate(n);
+        }
+        diff
+    }
+}
+
+fn solution_range_add_queries(n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    let qs: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect();
+    Solution.range_add_queries(n as i32, qs).iter().map(|row| row.iter().map(|v| *v as i64).collect()).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, queries: Slice[Array[i64, 4]]) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_range_add_queries(n, queries),
+        1 => rows_range_add_queries(n, queries),
+        2 => naive_range_add_queries(n, queries),
+        3 => rec_range_add_queries(n, queries),
+        4 => iter_range_add_queries(n, queries),
+        _ => solution_range_add_queries(n, queries),
+    }
+}
+
+fn checksum(mat: Slice[Vec[i64]]) -> i64 {
+    let mut check = 0;
+    for row in mat.iter() {
+        for v in row.iter() {
+            check = (check * 31 + v + 1) % 1000000007;
+        }
+    }
+    check
+}
+
+fn transposed(mat: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = mat.len();
+    (0..n).map(|j| (0..n).map(|i| mat[i][j]).collect()).collect()
+}
+
+fn main() {
+    let names = ["star", "rows", "naive", "rec", "iter", "solution"];
+    let mut seed = 2536;
+    let mut problems: Vec[(i64, Vec[Array[i64, 4]])] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let count = next_random(mut seed) % 10 + 1;
+        let mut queries: Vec[Array[i64, 4]] = Vec.new();
+        for _ in 0..count {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            let c = next_random(mut seed) % n;
+            let d = next_random(mut seed) % n;
+            let shape = if t < 300 { 0 } else { next_random(mut seed) % 5 };
+            queries.push(match shape {
+                0 => [a.min(b), c.min(d), a.max(b), c.max(d)],
+                1 => [a, 0, a, n - 1],
+                2 => [0, c, n - 1, c],
+                3 => [a, c, a, c],
+                _ => [0, 0, n - 1, n - 1],
+            });
+        }
+        problems.push((n, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (n, queries) in problems.iter() {
+        let truth = literal(n, queries);
+        check = (check * 131 + checksum(truth)) % 1000000007;
+        let area: i64 = queries.iter().map(|q| (q[2] - q[0] + 1) * (q[3] - q[1] + 1)).sum();
+        let backwards: Vec[Array[i64, 4]] = queries.iter().rev().cloned().collect();
+        let swapped: Vec[Array[i64, 4]] = queries.iter().map(|q| [q[1], q[0], q[3], q[2]]).collect();
+        let half = queries.len() / 2;
+        let got: Vec[Vec[Vec[i64]]] = (0..6).map(|arm| answer(arm, n, queries)).collect();
+        for arm in 0..6 {
+            let x = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == x {
+                    same += 1;
+                }
+            }
+            let first = answer(arm, n, queries[..half]);
+            let rest = answer(arm, n, queries[half..]);
+            let parts_add_up = (0..n).all(|i| (0..n).all(|j| first[i][j] + rest[i][j] == x[i][j]));
+            let total: i64 = x.iter().map(|row| row.iter().sum()).sum();
+            let verdicts = [
+                x == truth,
+                total == area,
+                answer(arm, n, backwards) == x,
+                answer(arm, n, swapped) == transposed(x),
+                parts_add_up,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n = {n}, {queries.len()} queries, arm {names[arm]}: P{q + 1} fails");
+                    }
+                }
+            }
+        }
+    }
+    let total = by_property.iter().sum();
+    println(f"{problems.len()} cases: checksum {check}, {checks} checks over 6 arms: {total} failures");
+    if total > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
