@@ -1,0 +1,88 @@
+// LeetCode #2563: Count the Number of Fair Pairs -- divide and conquer,
+// as a merge sort counts: the pairs within each half by recursion, then
+// the pairs across the halves from the two sorted halves with pointers,
+// then the halves merged. O(n log n).
+
+fn count(v: mut ref Vec[i64], lo: i64, hi: i64, lower: i64, upper: i64) -> i64 {
+    if hi - lo <= 1 {
+        return 0;
+    }
+    let mid = (lo + hi) / 2;
+    let mut total = count(mut v, lo, mid, lower, upper) + count(mut v, mid, hi, lower, upper);
+    // for each left value, the right values in [lower - x, upper - x]
+    let mut (from, to) = (hi, hi);
+    for i in lo..mid {
+        while from > mid and v[i] + v[from - 1] >= lower {
+            from -= 1;
+        }
+        while to > mid and v[i] + v[to - 1] > upper {
+            to -= 1;
+        }
+        total += to - from;
+    }
+    let mut merged: Vec[i64] = Vec.new();
+    let mut (a, b) = (lo, mid);
+    while a < mid or b < hi {
+        if b == hi or (a < mid and v[a] <= v[b]) {
+            merged.push(v[a]);
+            a += 1;
+        } else {
+            merged.push(v[b]);
+            b += 1;
+        }
+    }
+    for k in 0..merged.len() {
+        v[lo + k] = merged[k];
+    }
+    total
+}
+
+fn count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut v = nums.to_vec();
+    let n = v.len();
+    count(mut v, 0, n, lower, upper)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then five more
+    let fixed: Vec[(Vec[i64], i64, i64)] = [
+        ([0, 1, 7, 4, 4, 5].to_vec(), 3, 6),
+        ([1, 7, 9, 2, 5].to_vec(), 11, 11),
+        ([5].to_vec(), 0, 100),
+        ([-3, 3, 0, 0].to_vec(), 0, 0),
+        ([1000000000, -1000000000, 1000000000].to_vec(), -1000000000, 1000000000),
+        ([2, 2, 2, 2].to_vec(), 4, 4),
+        ([-5, -4, -3].to_vec(), -100, -8),
+    ];
+    for (nums, lower, upper) in fixed.iter() {
+        println(f"{nums}, [{lower}, {upper}] -> {count_fair_pairs(nums, lower, upper)}");
+    }
+    // 2000 cases of 1 to 12 numbers from -20 to 20 with bounds in -20..20,
+    // and 20 of 1 to 2000 numbers from -10^9 to 10^9 with bounds in
+    // -10^9..10^9: the total and a checksum
+    let mut seed = 2563;
+    for (count, most, top) in [(2000, 12, 20), (20, 2000, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let nums: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % (2 * top + 1) - top).collect();
+            let a = wide_random(mut seed) % (2 * top + 1) - top;
+            let b = wide_random(mut seed) % (2 * top + 1) - top;
+            let answer = count_fair_pairs(nums, a.min(b), a.max(b));
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} cases of up to {most} numbers: total {total}, checksum {check}");
+    }
+}

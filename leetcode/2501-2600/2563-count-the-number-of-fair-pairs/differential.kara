@@ -1,0 +1,244 @@
+// LeetCode #2563: Count the Number of Fair Pairs -- the differential.
+// The six arms against the statement read literally: every pair of
+// indices `i < j` tried, its sum held against the bounds. 400 random
+// cases of 1 to 10 numbers from -20 to 20 with bounds from -45 to 45,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  every number negated and the bounds negated and swapped: the same
+//     answer
+// P3  the bounds split at their middle: the two answers add up to it
+// P4  every number raised by 3 and both bounds by 6: the same answer
+// P5  the first number put again at the end: the answer plus the numbers
+//     whose sum with the first is fair
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut count = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if lower <= nums[i] + nums[j] and nums[i] + nums[j] <= upper {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+// ---- star (pairs.kara) ---------------------------------------------------
+
+fn star_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut count = 0;
+    for i in 0..sorted.len() {
+        let rest = sorted[i + 1..];
+        let from = rest.partition_point(|x| x < lower - sorted[i]);
+        let to = rest.partition_point(|x| x <= upper - sorted[i]);
+        count += to - from;
+    }
+    count
+}
+
+// ---- two (pairs_two.kara) ------------------------------------------------
+
+fn two_at_most(sorted: Slice[i64], bound: i64) -> i64 {
+    let mut count = 0;
+    let mut lo = 0;
+    let mut hi = sorted.len() - 1;
+    while lo < hi {
+        if sorted[lo] + sorted[hi] <= bound {
+            count += hi - lo;
+            lo += 1;
+        } else {
+            hi -= 1;
+        }
+    }
+    count
+}
+
+fn two_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    two_at_most(sorted, upper) - two_at_most(sorted, lower - 1)
+}
+
+// ---- naive (pairs_naive.kara) --------------------------------------------
+
+fn naive_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut count = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            let sum = nums[i] + nums[j];
+            if lower <= sum and sum <= upper {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+// ---- rec (pairs_rec.kara) ------------------------------------------------
+
+fn rec_count(v: mut ref Vec[i64], lo: i64, hi: i64, lower: i64, upper: i64) -> i64 {
+    if hi - lo <= 1 {
+        return 0;
+    }
+    let mid = (lo + hi) / 2;
+    let mut total = rec_count(mut v, lo, mid, lower, upper) + rec_count(mut v, mid, hi, lower, upper);
+    // for each left value, the right values in [lower - x, upper - x]
+    let mut (from, to) = (hi, hi);
+    for i in lo..mid {
+        while from > mid and v[i] + v[from - 1] >= lower {
+            from -= 1;
+        }
+        while to > mid and v[i] + v[to - 1] > upper {
+            to -= 1;
+        }
+        total += to - from;
+    }
+    let mut merged: Vec[i64] = Vec.new();
+    let mut (a, b) = (lo, mid);
+    while a < mid or b < hi {
+        if b == hi or (a < mid and v[a] <= v[b]) {
+            merged.push(v[a]);
+            a += 1;
+        } else {
+            merged.push(v[b]);
+            b += 1;
+        }
+    }
+    for k in 0..merged.len() {
+        v[lo + k] = merged[k];
+    }
+    total
+}
+
+fn rec_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut v = nums.to_vec();
+    let n = v.len();
+    rec_count(mut v, 0, n, lower, upper)
+}
+
+// ---- iter (pairs_iter.kara) ----------------------------------------------
+
+fn iter_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    sorted.iter().enumerate().map(|(i, x)| {
+        let tail = sorted[i + 1..];
+        tail.partition_point(|y| x + y <= upper) - tail.partition_point(|y| x + y < lower)
+    }).sum()
+}
+
+// ---- solution (pairs_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_fair_pairs(nums: own Vec[i32], lower: i32, upper: i32) -> i64 {
+        let mut nums = nums;
+        nums.sort();
+        let mut ans: i64 = 0;
+        for i in 0..nums.len() {
+            let x = nums[i] as i64;
+            let tail = nums[i + 1..];
+            let lo = tail.partition_point(|y| x + y < lower);
+            let hi = tail.partition_point(|y| x + y <= upper);
+            ans += hi - lo;
+        }
+        ans
+    }
+}
+
+fn solution_count_fair_pairs(nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    Solution.count_fair_pairs(nums.iter().map(|x| x as i32).collect(), lower as i32, upper as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], lower: i64, upper: i64) -> i64 {
+    match arm {
+        0 => star_count_fair_pairs(nums, lower, upper),
+        1 => two_count_fair_pairs(nums, lower, upper),
+        2 => naive_count_fair_pairs(nums, lower, upper),
+        3 => rec_count_fair_pairs(nums, lower, upper),
+        4 => iter_count_fair_pairs(nums, lower, upper),
+        _ => solution_count_fair_pairs(nums, lower, upper),
+    }
+}
+
+fn main() {
+    let names = ["star", "two", "naive", "rec", "iter", "solution"];
+    let mut seed = 2563;
+    let mut problems: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let a = next_random(mut seed) % 91 - 45;
+        let b = next_random(mut seed) % 91 - 45;
+        problems.push((nums, a.min(b), a.max(b)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (nums, lower, upper) in problems.iter() {
+        let truth = literal(nums, lower, upper);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let negated: Vec[i64] = nums.iter().map(|x| -x).collect();
+        let middle = lower + (upper - lower) / 2;
+        let raised: Vec[i64] = nums.iter().map(|x| x + 3).collect();
+        let mut again = nums.to_vec();
+        again.push(nums[0]);
+        let partners = nums.iter().filter(|x| lower <= x + nums[0] and x + nums[0] <= upper).count();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, lower, upper)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, negated, -upper, -lower) == r,
+                lower == upper or answer(arm, nums, lower, middle) + answer(arm, nums, middle + 1, upper) == r,
+                answer(arm, raised, lower + 6, upper + 6) == r,
+                answer(arm, again, lower, upper) == r + partners,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, [{lower}, {upper}], arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
