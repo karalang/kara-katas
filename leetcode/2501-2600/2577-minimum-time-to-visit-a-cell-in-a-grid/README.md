@@ -126,10 +126,10 @@ survived it: the ★ arm's walk only right and down, the sorted arm's
 and the template's left step missing, the rec arm's step up never
 tried, and the naive arm's single sweep. On small random grids the
 fastest walk almost never needs to go up or left, since waiting is
-free by bouncing; a Python model of the ★ arm found a left or up step
-mattered on 2 of 400 such grids, and on 0 to 3 of 400 with random
-walls. The mazes made it matter on about a quarter of them, and with
-the mazes in, all thirty-one first edits are killed, so none was
+free by bouncing. Random walls did not help: in a Python model of the
+★ arm, dropping the left and up steps changed the answer on 2 to 8 of
+400 grids with walls at random, against 160 of 400 mazes. With the
+mazes in, all thirty-one first edits are killed, so none was
 replaced. None crashed or failed differently under the two backends.
 
 Fourteen are not kept, and none survives. Ten fail exactly as a kept
