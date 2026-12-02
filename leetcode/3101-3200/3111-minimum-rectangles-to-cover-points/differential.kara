@@ -1,0 +1,199 @@
+// LeetCode #3111: Minimum Rectangles to Cover Points -- the
+// differential. The five arms against the statement read literally: a
+// rectangle can always be slid right until its left edge meets a
+// point, so every set of rectangles with left edges at the points' x
+// values is tried, and the smallest set covering every point is kept.
+// 2000 random sets of 1 to 8 points with x and y below 20 and w from 0
+// to 6, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  every point moved right by 1000: the same count
+// P3  every x mirrored to 100 - x: the same count
+// P4  w made 2w + 1: no more rectangles
+// P5  every point listed twice: the same count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let starts: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    let n = starts.len();
+    let mut best = n;
+    for mask in 1..(1 << n) {
+        let chosen: Vec[i64] = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| starts[i]).collect();
+        let covered = points.iter().all(|p| chosen.iter().any(|s| s <= p[0] and p[0] <= s + w));
+        if covered {
+            best = best.min(chosen.len());
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    match arm {
+        0 => star_min_rectangles_to_cover_points(points, w),
+        1 => set_min_rectangles_to_cover_points(points, w),
+        2 => jump_min_rectangles_to_cover_points(points, w),
+        3 => dp_min_rectangles_to_cover_points(points, w),
+        _ => solution_min_rectangles_to_cover_points(points, w),
+    }
+}
+
+
+// ---- star (a_cover.kara) --------------------------------------------
+
+fn star_min_rectangles_to_cover_points(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    xs.sort();
+    let mut count = 0;
+    let mut reach = -1;
+    for x in xs.iter() {
+        if x > reach {
+            count += 1;
+            reach = x + w;
+        }
+    }
+    count
+}
+
+
+// ---- set (a_cover_set.kara) -----------------------------------------
+
+fn set_min_rectangles_to_cover_points(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let xs: SortedSet[i64] = points.iter().map(|p| p[0]).collect();
+    let mut count = 0;
+    let mut reach: Option[i64] = None;
+    for x in xs.iter() {
+        match reach {
+            Some(r) if x <= r => {}
+            _ => {
+                count += 1;
+                reach = Some(x + w);
+            }
+        }
+    }
+    count
+}
+
+
+// ---- jump (a_cover_jump.kara) ---------------------------------------
+
+fn jump_min_rectangles_to_cover_points(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    xs.sort();
+    let mut count = 0;
+    let mut i = 0;
+    while i < xs.len() {
+        let reach = xs[i] + w;
+        i = xs.partition_point(|x| x <= reach);
+        count += 1;
+    }
+    count
+}
+
+
+// ---- dp (a_cover_dp.kara) -------------------------------------------
+
+fn dp_min_rectangles_to_cover_points(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    xs.sort();
+    let n = xs.len();
+    let mut cover: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut past = n;
+    for i in (0..n).rev() {
+        while past > i + 1 and xs[past - 1] > xs[i] + w {
+            past -= 1;
+        }
+        cover[i] = 1 + cover[past];
+    }
+    cover[0]
+}
+
+
+// ---- solution (a_cover_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_rectangles_to_cover_points(points: Vec[Vec[i32]], w: i32) -> i32 {
+        let mut xs: Vec[i32] = points.iter().map(|p| p[0]).collect();
+        xs.sort();
+        let mut ans = 0;
+        let mut end = -1;
+        for x in ref xs {
+            if x > end {
+                ans += 1;
+                end = x + w;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_min_rectangles_to_cover_points(points: ref Vec[Vec[i64]], w: i64) -> i64 {
+    let p: Vec[Vec[i32]] = points.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.min_rectangles_to_cover_points(p, w as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "set", "jump", "dp", "solution"];
+    let mut seed = 3111;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let points: Vec[Vec[i64]] = (0..n).map(|_| [next_random(mut seed) % 20, next_random(mut seed) % 20]).collect();
+        cases.push((points, next_random(mut seed) % 7));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (points, w)) in cases.iter().enumerate() {
+        let want = literal(points, w);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let moved: Vec[Vec[i64]] = points.iter().map(|p| [p[0] + 1000, p[1]]).collect();
+        let mirrored: Vec[Vec[i64]] = points.iter().map(|p| [100 - p[0], p[1]]).collect();
+        let mut twice = points.clone();
+        twice.extend(points.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, points, w)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, moved, w) == g,
+                answer(arm, mirrored, w) == g,
+                answer(arm, points, 2 * w + 1) <= g,
+                answer(arm, twice, w) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {points} w {w}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} point sets, rectangle sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
