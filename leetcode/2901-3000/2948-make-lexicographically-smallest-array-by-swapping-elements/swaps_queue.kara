@@ -1,0 +1,62 @@
+// LeetCode #2948: Make Lexicographically Smallest Array by Swapping
+// Elements -- by group queues: the distinct numbers sorted and cut into
+// groups wherever neighbours differ by more than `limit`, each number's
+// group kept in a `Map`, and each group's numbers in rising order in a
+// `VecDeque`. Walking the array, each position takes the smallest number
+// left in its own group. O(n log n).
+fn lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut group_of: Map[i64, i64] = Map.new();
+    let mut queues: Vec[VecDeque[i64]] = Vec.new();
+    for (t, x) in sorted.iter().enumerate() {
+        if t == 0 or x - sorted[t - 1] > limit {
+            queues.push(VecDeque.new());
+        }
+        let g = queues.len() - 1;
+        group_of.insert(x, g);
+        queues[g].push_back(x);
+    }
+    nums.iter().map(|x| {
+        let g = group_of[x];
+        queues[g].pop_front() ?? x
+    }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(answer: ref Vec[i64]) -> i64 {
+    answer.iter().fold(answer.len(), |h, x| (h * 31 + x) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, up to
+    // 10^9 with limit 10^4, then with limit 10^9; then 2000 random cases
+    // of 1 to 300 numbers up to 10, 1000 or 10^9, with limits that join
+    // few or many of them
+    println(f"{lexicographically_smallest_array([1, 5, 3, 9, 8], 2)} {lexicographically_smallest_array([1, 7, 6, 18, 2, 1], 3)} {lexicographically_smallest_array([1, 7, 28, 19, 10], 3)}");
+    let mut seed = 2948;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    println(f"{fold(lexicographically_smallest_array(big, 10000))} {fold(lexicographically_smallest_array(big, 1000000000))}");
+    let mut check = 0;
+    let mut moved = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 300;
+        let top = [10, 1000, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let limit = (next_random(mut seed) * 32768 + next_random(mut seed)) % (1 + 3 * top / n);
+        let answer = lexicographically_smallest_array(nums, limit);
+        for i in 0..n {
+            if answer[i] != nums[i] {
+                moved += 1;
+            }
+        }
+        check = (check * 31 + fold(answer)) % 1000000007;
+    }
+    println(f"2000 random cases: {moved} numbers moved, checksum {check}");
+}

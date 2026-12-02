@@ -1,0 +1,278 @@
+// LeetCode #2948: Make Lexicographically Smallest Array by Swapping
+// Elements -- the differential. The five arms against the statement read
+// literally: every array reachable by allowed swaps found by a search
+// from the given one, the least of them taken. 1000 random cases of 1 to
+// 6 numbers up to 5, 20 or 1000, with a limit up to a third of the
+// range, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer holds the same numbers, and is no greater than the array
+// P3  a limit as wide as the numbers: the numbers sorted
+// P4  every number plus 7: the answer plus 7
+// P5  the answer answered again: unchanged
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut seen: Set[Vec[i64]] = Set.new();
+    let mut todo: Vec[Vec[i64]] = [nums.clone()].to_vec();
+    seen.insert(nums.clone());
+    let mut best = nums.clone();
+    while let Some(now) = todo.pop() {
+        if now < best {
+            best = now.clone();
+        }
+        for i in 0..n {
+            for j in i + 1..n {
+                if (now[i] - now[j]).abs() <= limit {
+                    let mut next = now.clone();
+                    next.swap(i, j);
+                    if not seen.contains(next) {
+                        seen.insert(next.clone());
+                        todo.push(next);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_swaps.kara) --------------------------------------------
+
+fn star_lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut order: Vec[(i64, i64)] = (0..n).map(|i| (nums[i], i)).collect();
+    order.sort();
+    let mut answer: Vec[i64] = Vec.filled(n, 0);
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n and order[end].0 - order[end - 1].0 <= limit {
+            end += 1;
+        }
+        let mut places: Vec[i64] = order[start..end].iter().map(|p| p.1).collect();
+        places.sort();
+        for t in 0..places.len() {
+            answer[places[t]] = order[start + t].0;
+        }
+        start = end;
+    }
+    answer
+}
+
+
+// ---- queue (a_swaps_queue.kara) -------------------------------------
+
+fn queue_lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut group_of: Map[i64, i64] = Map.new();
+    let mut queues: Vec[VecDeque[i64]] = Vec.new();
+    for (t, x) in sorted.iter().enumerate() {
+        if t == 0 or x - sorted[t - 1] > limit {
+            queues.push(VecDeque.new());
+        }
+        let g = queues.len() - 1;
+        group_of.insert(x, g);
+        queues[g].push_back(x);
+    }
+    nums.iter().map(|x| {
+        let g = group_of[x];
+        queues[g].pop_front() ?? x
+    }).collect()
+}
+
+
+// ---- union (a_swaps_union.kara) -------------------------------------
+
+fn union_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut at = x;
+    while parent[at] != root {
+        let next = parent[at];
+        parent[at] = root;
+        at = next;
+    }
+    root
+}
+
+fn union_lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut by_value: Vec[i64] = (0..n).collect();
+    by_value.sort_by_key(|i| nums[i]);
+    let mut parent: Vec[i64] = (0..n).collect();
+    for t in 1..n {
+        let (a, b) = (by_value[t - 1], by_value[t]);
+        if nums[b] - nums[a] <= limit {
+            let ra = union_find(mut parent, a);
+            let rb = union_find(mut parent, b);
+            parent[ra] = rb;
+        }
+    }
+    let mut members: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 0..n {
+        let r = union_find(mut parent, i);
+        members[r].push(i);
+    }
+    let mut answer: Vec[i64] = Vec.filled(n, 0);
+    for places in members.iter() {
+        let mut values: Vec[i64] = places.iter().map(|i| nums[i]).collect();
+        values.sort();
+        for (place, value) in places.iter().zip(values.iter()) {
+            answer[place] = value;
+        }
+    }
+    answer
+}
+
+
+// ---- heap (a_swaps_heap.kara) ---------------------------------------
+
+fn heap_lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| nums[i]);
+    let mut label: Vec[i64] = Vec.filled(n, 0);
+    let mut heaps: Vec[PriorityQueue[i64]] = Vec.new();
+    for t in 0..n {
+        let i = order[t];
+        if t == 0 or nums[i] - nums[order[t - 1]] > limit {
+            heaps.push(PriorityQueue.new());
+        }
+        label[i] = heaps.len() - 1;
+        heaps[label[i]].push(nums[i]);
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        answer.push(heaps[label[i]].pop() ?? nums[i]);
+    }
+    answer
+}
+
+
+// ---- solution (a_swaps_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn lexicographically_smallest_array(nums: Vec[i32], limit: i32) -> Vec[i32] {
+        let n = nums.len();
+        let mut idx: Vec[i64] = (0..n).collect();
+        idx.sort_by_key(|i| nums[i]);
+        let mut ans = Vec.filled(n, 0);
+        let mut i = 0;
+        while i < n {
+            let mut j = i + 1;
+            while j < n and nums[idx[j]] - nums[idx[j - 1]] <= limit {
+                j += 1;
+            }
+            let mut pos: Vec[i64] = idx[i..j].to_vec();
+            pos.sort();
+            for k in 0..pos.len() {
+                ans[pos[k]] = nums[idx[i + k]];
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+fn solution_lexicographically_smallest_array(nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.lexicographically_smallest_array(v, limit as i32).iter().map(|x| x as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], limit: i64) -> Vec[i64] {
+    match arm {
+        0 => star_lexicographically_smallest_array(nums, limit),
+        1 => queue_lexicographically_smallest_array(nums, limit),
+        2 => union_lexicographically_smallest_array(nums, limit),
+        3 => heap_lexicographically_smallest_array(nums, limit),
+        _ => solution_lexicographically_smallest_array(nums, limit),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "queue", "union", "heap", "solution"];
+    let mut seed = 2948;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let top = [5, 20, 1000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let limit = next_random(mut seed) % (1 + top / 3);
+        cases.push((nums, limit));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut moved = 0;
+    for (c, (nums, limit)) in cases.iter().enumerate() {
+        let want = literal(nums, limit);
+        for i in 0..nums.len() {
+            if want[i] != nums[i] {
+                moved += 1;
+            }
+            check = (check * 31 + want[i]) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, limit)).collect();
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let wide = sorted[sorted.len() - 1] - sorted[0];
+        let lifted: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        for arm in 0..5 {
+            let result = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == result {
+                    same += 1;
+                }
+            }
+            let mut held = result.clone();
+            held.sort();
+            let raised: Vec[i64] = result.iter().map(|x| x + 7).collect();
+            let verdicts = [
+                result == want,
+                held == sorted and result <= nums,
+                answer(arm, nums, wide) == sorted,
+                answer(arm, lifted, limit) == raised,
+                answer(arm, result, limit) == result,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} limit={limit}, arm {names[arm]}: P{q + 1} fails, gave {result}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {moved} numbers moved: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
