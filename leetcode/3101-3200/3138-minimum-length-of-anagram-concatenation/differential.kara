@@ -1,0 +1,282 @@
+// LeetCode #3138: Minimum Length of Anagram Concatenation -- the
+// differential. The five arms against the statement read literally:
+// for each length that splits s evenly, shortest first, every block is
+// checked to be a rearrangement of the first block by striking the first
+// block's letters off it one at a time. 2000 random strings: two in
+// three are 1 to 6 shuffled copies of a t of 1 to 4 letters, one in
+// three is 1 to 12 random letters, over 1 to 3 letters, all drawn before
+// any arm answers.
+//
+// P1  the length is the literal reading's
+// P2  s reversed: the same length
+// P3  every a and b swapped: the same length
+// P4  the length divides the length of s
+// P5  at least n / g, g the greatest common divisor of the letter counts
+// P6  each arm agrees with at least three of the other four
+
+fn rearranges(block: ref Vec[char], first: ref Vec[char]) -> bool {
+    let mut left = first.clone();
+    for c in block.iter() {
+        match left.iter().position(|x| x == c) {
+            Some(at) => { left.remove(at); }
+            None => { return false; }
+        }
+    }
+    left.is_empty()
+}
+
+fn literal(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    for length in 1..=n {
+        if n % length == 0 {
+            let first = chars[0..length].to_vec();
+            if (0..n / length).all(|b| rearranges(chars[b * length..(b + 1) * length].to_vec(), first)) {
+                return length;
+            }
+        }
+    }
+    n
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_min_anagram_length(s),
+        1 => sorted_min_anagram_length(s),
+        2 => prefix_min_anagram_length(s),
+        3 => map_min_anagram_length(s),
+        _ => solution_min_anagram_length(s),
+    }
+}
+
+
+// ---- star (a_anagram.kara) ------------------------------------------
+
+fn star_min_anagram_length(s: ref String) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|b| b as i64 - 97).collect();
+    let n = letters.len();
+    for length in 1..=n {
+        if n % length != 0 {
+            continue;
+        }
+        let mut first = [0; 26];
+        for i in 0..length {
+            first[letters[i]] += 1;
+        }
+        let mut fits = true;
+        let mut start = length;
+        while fits and start < n {
+            let mut block = [0; 26];
+            for i in start..start + length {
+                block[letters[i]] += 1;
+            }
+            fits = block == first;
+            start += length;
+        }
+        if fits {
+            return length;
+        }
+    }
+    n
+}
+
+
+// ---- sorted (a_anagram_sorted.kara) ---------------------------------
+
+fn sorted_min_anagram_length(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    for length in (1..=n).filter(|d| n % d == 0) {
+        let sorted_block = |b: i64| {
+            let mut block: Vec[char] = chars[b * length..(b + 1) * length].to_vec();
+            block.sort();
+            block
+        };
+        let first = sorted_block(0);
+        if (1..n / length).all(|b| sorted_block(b) == first) {
+            return length;
+        }
+    }
+    n
+}
+
+
+// ---- prefix (a_anagram_prefix.kara) ---------------------------------
+
+fn prefix_min_anagram_length(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut count: Vec[Array[i64, 26]] = Vec.filled(n + 1, [0; 26]);
+    for i in 0..n {
+        count[i + 1] = count[i];
+        count[i + 1][bytes[i] - b'a'] += 1;
+    }
+    let mut length = 1;
+    while length <= n {
+        if n % length == 0 {
+            let fits = (1..n / length).all(|b| {
+                (0..26).all(|c| count[(b + 1) * length][c] - count[b * length][c] == count[length][c])
+            });
+            if fits {
+                return length;
+            }
+        }
+        length += 1;
+    }
+    n
+}
+
+
+// ---- map (a_anagram_map.kara) ---------------------------------------
+
+fn map_tally(chars: ref Vec[char], from: i64, to: i64) -> Map[char, i64] {
+    let mut counts: Map[char, i64] = Map.new();
+    for i in from..to {
+        *counts.entry(chars[i]).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn map_min_anagram_length(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let divisors: Vec[i64] = (1..=n).filter(|d| n % d == 0).collect();
+    for length in divisors.iter() {
+        let first = map_tally(chars, 0, length);
+        let mut b = 1;
+        while b < n / length and map_tally(chars, b * length, (b + 1) * length) == first {
+            b += 1;
+        }
+        if b == n / length {
+            return length;
+        }
+    }
+    n
+}
+
+
+// ---- solution (a_anagram_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_anagram_length(s: String) -> i32 {
+        let s = s.bytes();
+        let n = s.len();
+        let check = |k: i64| {
+            let mut first = [0i32; 26];
+            for c in s[..k] {
+                first[c - b'a'] += 1;
+            }
+            for i in (k..n).step_by(k) {
+                let mut cnt = [0i32; 26];
+                for c in s[i..i + k] {
+                    cnt[c - b'a'] += 1;
+                }
+                if cnt != first {
+                    return false;
+                }
+            }
+            true
+        };
+        for k in 1..=n {
+            if n % k == 0 and check(k) {
+                return k as i32;
+            }
+        }
+        n as i32
+    }
+}
+
+fn solution_min_anagram_length(s: ref String) -> i64 {
+    Solution.min_anagram_length(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "prefix", "map", "solution"];
+    let mut seed = 3138;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let letters = 1 + next_random(mut seed) % 3;
+        if next_random(mut seed) % 3 == 0 {
+            let n = 1 + next_random(mut seed) % 12;
+            let random: String = (0..n).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect();
+            return random;
+        }
+        let length = 1 + next_random(mut seed) % 4;
+        let copies = 1 + next_random(mut seed) % 6;
+        let t: Vec[char] = (0..length).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect();
+        let mut out = String.new();
+        for _ in 0..copies {
+            let mut copy = t.clone();
+            for i in (1..length).rev() {
+                let j = next_random(mut seed) % (i + 1);
+                copy.swap(i, j);
+            }
+            for c in copy.iter() {
+                out.push(c);
+            }
+        }
+        out
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = s.len();
+        let reversed: String = s.chars().rev().collect();
+        let swapped: String = s.chars().map(|c| if c == 'a' { 'b' } else if c == 'b' { 'a' } else { c }).collect();
+        let mut g = 0;
+        for letter in ['a', 'b', 'c'].iter() {
+            g = gcd(g, s.chars().filter(|c| c == letter).count());
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let l = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == l).count();
+            let verdicts = [
+                l == want,
+                answer(arm, reversed) == l,
+                answer(arm, swapped) == l,
+                l >= 1 and n % l == 0,
+                l >= n / g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {l}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+// LeetCode #3138 -- sorted blocks: for each divisor, every block's
+// letters are sorted and the sorted blocks compared with the first.
+// O(n d(n) log n)
+
+fn min_anagram_length(s: ref String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    for length in (1..=n).filter(|d| n % d == 0) {
+        let sorted_block = |b: i64| {
+            let mut block: Vec[char] = chars[b * length..(b + 1) * length].to_vec();
+            block.sort();
+            block
+        };
+        let first = sorted_block(0);
+        if (1..n / length).all(|b| sorted_block(b) == first) {
+            return length;
+        }
+    }
+    n
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `copies` shuffled copies of a random t of `length` letters over
+// `letters` letters, run together
+fn anagrams(length: i64, copies: i64, letters: i64, seed: mut ref i64) -> String {
+    let t: Vec[char] = (0..length).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect();
+    let mut out = String.new();
+    for _ in 0..copies {
+        let mut copy = t.clone();
+        for i in (1..length).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            copy.swap(i, j);
+        }
+        for c in copy.iter() {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's two examples; strings of 100000 letters, the
+    // constraints' longest, from t of 1, 40 and 50000 letters; then 2000
+    // random strings of 1 to 6 copies of t of 1 to 6 letters over 1 to 3
+    // letters, the lengths summed and a checksum
+    println(f"{min_anagram_length("abba")} {min_anagram_length("cdef")}");
+    let mut seed = 3138;
+    let s1 = anagrams(1, 100000, 26, mut seed);
+    let s40 = anagrams(40, 2500, 3, mut seed);
+    let s50000 = anagrams(50000, 2, 26, mut seed);
+    println(f"{min_anagram_length(s1)} {min_anagram_length(s40)} {min_anagram_length(s50000)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let length = 1 + next_random(mut seed) % 6;
+        let copies = 1 + next_random(mut seed) % 6;
+        let letters = 1 + next_random(mut seed) % 3;
+        let s = anagrams(length, copies, letters, mut seed);
+        let shortest = min_anagram_length(s);
+        total += shortest;
+        check = (check * 31 + shortest) % 1000000007;
+    }
+    println(f"2000 random strings: length sum {total}, checksum {check}");
+}
