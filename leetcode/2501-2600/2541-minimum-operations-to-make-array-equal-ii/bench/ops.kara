@@ -1,0 +1,69 @@
+// LeetCode #2541: Minimum Operations to Make Array Equal II -- the ★ arm.
+// An operation moves `k` from one value to another, so each value's
+// difference from its target must be a multiple of `k`, the surpluses
+// must equal the deficits, and each operation clears one `k` of each:
+// the answer is the surplus in steps of `k`. With `k` = 0 nothing moves.
+// One pass. O(n).
+
+fn min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    if k == 0 {
+        return if nums1 == nums2 { 0 } else { -1 };
+    }
+    let mut up = 0;
+    let mut down = 0;
+    for i in 0..nums1.len() {
+        let d = nums1[i] - nums2[i];
+        if d % k != 0 {
+            return -1;
+        }
+        if d > 0 {
+            down += d / k;
+        } else {
+            up += -d / k;
+        }
+    }
+    if up == down { down } else { -1 }
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 40 cases of 100000 targets to 4 * 10^8 with a k from 1 to 10^5,
+    // built once: each start the target lifted by 3k and moved by -3k to
+    // 3k, every odd position undoing the one before, so the steps balance
+    // and the pass reads every value; then 10 passes, each asking every
+    // case from an offset the checksum picks
+    let mut seed = 2541;
+    let mut cases: Vec[(Vec[i64], Vec[i64], i64)] = Vec.new();
+    for _ in 0..40 {
+        let k = wide_random(mut seed) % 100000 + 1;
+        let mut nums1: Vec[i64] = Vec.new();
+        let mut nums2: Vec[i64] = Vec.new();
+        let mut shift = 0;
+        for i in 0..100000 {
+            let target = wide_random(mut seed) % 400000000;
+            shift = if i % 2 == 0 { next_random(mut seed) % 7 - 3 } else { -shift };
+            nums1.push(target + 3 * k + shift * k);
+            nums2.push(target + 3 * k);
+        }
+        cases.push((nums1, nums2, k));
+    }
+    let mut check = 0;
+    for pass in 0..10 {
+        let start = check % 40;
+        for i in 0..40 {
+            let (nums1, nums2, k) = ref cases[(start + i) % 40];
+            check = (check * 131 + min_operations(nums1, nums2, k) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 40 cases of 100000 values: checksum {check}");
+}

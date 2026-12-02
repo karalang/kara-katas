@@ -1,0 +1,301 @@
+// LeetCode #2541: Minimum Operations to Make Array Equal II -- the
+// differential. The six arms against the statement read literally: the
+// fewest operations, by a breadth-first search over the arrays one
+// operation apart. 300 random cases of 1 to 4 values to 6 with `k` to 3,
+// three in four of them with starts a balanced number of steps of `k`
+// from their targets, 50 with `k` = 0, half of them equal, and 50
+// balanced ones with `k` = 1; every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the arrays swapped: the same answer
+// P3  both arrays reversed: the same answer
+// P4  `k` appended to the first and 0 to the second, and the other way round: one more operation (when `k` > 0)
+// P5  a possible case with its first start raised by 1: impossible
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+// Each value stays within `k` of the span between its start and its
+// target: a shortest sequence of operations never needs to leave it.
+fn literal(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let start = nums1.to_vec();
+    let goal = nums2.to_vec();
+    if start == goal {
+        return 0;
+    }
+    let low: Vec[i64] = (0..n).map(|i| nums1[i].min(nums2[i]) - k).collect();
+    let high: Vec[i64] = (0..n).map(|i| nums1[i].max(nums2[i]) + k).collect();
+    let mut seen: Set[Vec[i64]] = Set.new();
+    seen.insert(start.clone());
+    let mut layer = [start].to_vec();
+    let mut moves = 0;
+    while not layer.is_empty() {
+        moves += 1;
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for state in layer.iter() {
+            for i in 0..n {
+                for j in 0..n {
+                    if i == j or state[i] + k > high[i] or state[j] - k < low[j] {
+                        continue;
+                    }
+                    let mut after = state.clone();
+                    after[i] += k;
+                    after[j] -= k;
+                    if after == goal {
+                        return moves;
+                    }
+                    if not seen.contains(after) {
+                        seen.insert(after.clone());
+                        next.push(after);
+                    }
+                }
+            }
+        }
+        layer = next;
+    }
+    -1
+}
+
+// ---- star (ops.kara) -----------------------------------------------------
+
+fn star_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    if k == 0 {
+        return if nums1 == nums2 { 0 } else { -1 };
+    }
+    let mut up = 0;
+    let mut down = 0;
+    for i in 0..nums1.len() {
+        let d = nums1[i] - nums2[i];
+        if d % k != 0 {
+            return -1;
+        }
+        if d > 0 {
+            down += d / k;
+        } else {
+            up += -d / k;
+        }
+    }
+    if up == down { down } else { -1 }
+}
+
+// ---- sums (ops_sums.kara) ------------------------------------------------
+
+fn sums_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let mut balance = 0;
+    let mut distance = 0;
+    for i in 0..nums1.len() {
+        let d = nums1[i] - nums2[i];
+        if d != 0 and (k == 0 or d % k != 0) {
+            return -1;
+        }
+        balance += d;
+        distance += d.abs();
+    }
+    if balance != 0 {
+        -1
+    } else if distance == 0 {
+        0
+    } else {
+        distance / (2 * k)
+    }
+}
+
+// ---- naive (ops_naive.kara) ----------------------------------------------
+
+fn naive_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut nums = nums1.to_vec();
+    let mut made = 0;
+    if k > 0 {
+        for i in 0..n {
+            for j in 0..n {
+                let surplus = (nums[i] - nums2[i]) / k;
+                let deficit = (nums2[j] - nums[j]) / k;
+                if surplus > 0 and deficit > 0 {
+                    let moves = surplus.min(deficit);
+                    nums[i] -= moves * k;
+                    nums[j] += moves * k;
+                    made += moves;
+                }
+            }
+        }
+    }
+    if nums == nums2 { made } else { -1 }
+}
+
+// ---- rec (ops_rec.kara) --------------------------------------------------
+
+fn rec_steps(nums1: Slice[i64], nums2: Slice[i64], k: i64, i: i64, up: i64, down: i64) -> i64 {
+    if i == nums1.len() {
+        return if up == down { down } else { -1 };
+    }
+    let d = nums1[i] - nums2[i];
+    if d % k != 0 {
+        -1
+    } else if d > 0 {
+        rec_steps(nums1, nums2, k, i + 1, up, down + d / k)
+    } else {
+        rec_steps(nums1, nums2, k, i + 1, up - d / k, down)
+    }
+}
+
+fn rec_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    if k == 0 {
+        if nums1 == nums2 { 0 } else { -1 }
+    } else {
+        rec_steps(nums1, nums2, k, 0, 0, 0)
+    }
+}
+
+// ---- iter (ops_iter.kara) ------------------------------------------------
+
+fn iter_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    if k == 0 {
+        return if nums1 == nums2 { 0 } else { -1 };
+    }
+    let totals = nums1.iter().zip(nums2.iter())
+        .map(|(a, b)| if (a - b) % k == 0 { Some((a - b) / k) } else { None })
+        .try_fold((0, 0), |(up, down), steps| steps.map(|s| if s > 0 { (up, down + s) } else { (up - s, down) }));
+    match totals {
+        Some((up, down)) if up == down => down,
+        _ => -1,
+    }
+}
+
+// ---- solution (ops_solution.kara) ----------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(nums1: Vec[i32], nums2: Vec[i32], k: i32) -> i64 {
+        let k = k as i64;
+        if k == 0 {
+            return if nums1 == nums2 { 0 } else { -1 };
+        }
+        let mut (plus, minus) = (0, 0);
+        for (a, b) in nums1.iter().zip(nums2.iter()) {
+            let d = *a as i64 - *b as i64;
+            if d % k != 0 {
+                return -1;
+            }
+            if d > 0 {
+                plus += d / k;
+            } else {
+                minus += -d / k;
+            }
+        }
+        if plus == minus { plus } else { -1 }
+    }
+}
+
+fn solution_min_operations(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| *x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| *x as i32).collect();
+    Solution.min_operations(a, b, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_min_operations(nums1, nums2, k),
+        1 => sums_min_operations(nums1, nums2, k),
+        2 => naive_min_operations(nums1, nums2, k),
+        3 => rec_min_operations(nums1, nums2, k),
+        4 => iter_min_operations(nums1, nums2, k),
+        _ => solution_min_operations(nums1, nums2, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "sums", "naive", "rec", "iter", "solution"];
+    let mut seed = 2541;
+    let mut problems: Vec[(Vec[i64], Vec[i64], i64)] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let k = if t < 300 { next_random(mut seed) % 4 } else if t < 350 { 0 } else { 1 };
+        let nums2: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 7).collect();
+        let balanced = if t < 300 { t % 4 != 0 } else if t < 350 { t % 2 == 0 } else { true };
+        if not balanced {
+            let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 7).collect();
+            problems.push((nums1, nums2, k));
+        } else {
+            // steps of `k` from -2 to 2, the last one making their sum 0,
+            // and both arrays lifted so that no value is negative
+            let mut shifts: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 5 - 2).collect();
+            let sum: i64 = shifts.iter().sum();
+            shifts[n - 1] -= sum;
+            let lift = 2 * n * k;
+            let nums1: Vec[i64] = (0..n).map(|i| nums2[i] + lift + k * shifts[i]).collect();
+            let lifted: Vec[i64] = nums2.iter().map(|b| b + lift).collect();
+            problems.push((nums1, lifted, k));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut possible = 0;
+    for (a, b, k) in problems.iter() {
+        let truth = literal(a, b, k);
+        if truth >= 0 {
+            possible += 1;
+        }
+        check = (check * 31 + truth + 2) % 1000000007;
+        let back_a: Vec[i64] = a.iter().rev().cloned().collect();
+        let back_b: Vec[i64] = b.iter().rev().cloned().collect();
+        let mut more_a = a.to_vec();
+        more_a.push(k);
+        more_a.push(0);
+        let mut more_b = b.to_vec();
+        more_b.push(0);
+        more_b.push(k);
+        let mut raised = a.to_vec();
+        raised[0] += 1;
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, a, b, k)).collect();
+        for arm in 0..6 {
+            let x = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == x {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                x == truth,
+                answer(arm, b, a, k) == x,
+                answer(arm, back_a, back_b, k) == x,
+                answer(arm, more_a, more_b, k) == (if x == -1 or k == 0 { x } else { x + 1 }),
+                x == -1 or answer(arm, raised, b, k) == -1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{a} to {b}, k = {k}, arm {names[arm]}: P{q + 1} fails, answer {x}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, {possible} possible: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
