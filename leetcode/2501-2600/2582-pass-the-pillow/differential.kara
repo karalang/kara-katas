@@ -1,0 +1,171 @@
+// LeetCode #2582: Pass the Pillow -- the differential. The six arms
+// against the statement read literally: the line of people held as a
+// list with the pillow at its front, moved one place along each second,
+// and the list turned around whenever the pillow reaches its end. 400
+// random lines of 2 to 12 people and times of 1 to 60 seconds, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  one round trip, 2n - 2 seconds, more: the same answer
+// P3  the time taken back from a later whole number of round trips: the
+//     same answer, since the trip reads the same both ways
+// P4  a line of n + time people: person time + 1
+// P5  one second more: a neighbour of the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64, time: i64) -> i64 {
+    let mut line: Vec[i64] = (1..n + 1).collect();
+    let mut at = 0;
+    for _ in 0..time {
+        at += 1;
+        if at == n - 1 {
+            line.reverse();
+            at = 0;
+        }
+    }
+    line[at]
+}
+
+// ---- star (pillow.kara) --------------------------------------------------
+
+fn star_pass_the_pillow(n: i64, time: i64) -> i64 {
+    let crossings = time / (n - 1);
+    let rest = time % (n - 1);
+    if crossings % 2 == 0 {
+        1 + rest
+    } else {
+        n - rest
+    }
+}
+
+// ---- table (pillow_table.kara) -------------------------------------------
+
+fn table_pass_the_pillow(n: i64, time: i64) -> i64 {
+    let mut trip: Vec[i64] = (1..n + 1).collect();
+    trip.extend((2..n).rev());
+    trip[time % trip.len()]
+}
+
+// ---- naive (pillow_naive.kara) -------------------------------------------
+
+fn naive_pass_the_pillow(n: i64, time: i64) -> i64 {
+    let mut at = 1;
+    let mut step = 1;
+    for _ in 0..time {
+        if at + step < 1 or at + step > n {
+            step = -step;
+        }
+        at += step;
+    }
+    at
+}
+
+// ---- rec (pillow_rec.kara) -----------------------------------------------
+
+fn rec_pass_from(n: i64, time: i64, forward: bool) -> i64 {
+    if time < n - 1 {
+        return if forward { 1 + time } else { n - time };
+    }
+    rec_pass_from(n, time - (n - 1), not forward)
+}
+
+fn rec_pass_the_pillow(n: i64, time: i64) -> i64 {
+    rec_pass_from(n, time, true)
+}
+
+// ---- iter (pillow_iter.kara) ---------------------------------------------
+
+fn iter_pass_the_pillow(n: i64, time: i64) -> i64 {
+    (1..n + 1).chain((2..n).rev()).cycle().nth(time).unwrap()
+}
+
+// ---- solution (pillow_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn pass_the_pillow(n: i32, time: i32) -> i32 {
+        let t = time % (2 * (n - 1));
+        if t < n { t + 1 } else { 2 * n - 1 - t }
+    }
+}
+
+fn solution_pass_the_pillow(n: i64, time: i64) -> i64 {
+    Solution.pass_the_pillow(n as i32, time as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, time: i64) -> i64 {
+    match arm {
+        0 => star_pass_the_pillow(n, time),
+        1 => table_pass_the_pillow(n, time),
+        2 => naive_pass_the_pillow(n, time),
+        3 => rec_pass_the_pillow(n, time),
+        4 => iter_pass_the_pillow(n, time),
+        _ => solution_pass_the_pillow(n, time),
+    }
+}
+
+fn main() {
+    let names = ["star", "table", "naive", "rec", "iter", "solution"];
+    let mut seed = 2582;
+    let mut problems: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 11 + 2;
+        let time = next_random(mut seed) % 60 + 1;
+        problems.push((n, time));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, time) in problems.iter() {
+        let truth = literal(n, time);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let trip = 2 * (n - 1);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, time)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, time + trip) == a,
+                answer(arm, n, trip * (time / trip + 1) - time + trip) == a,
+                answer(arm, n + time, time) == time + 1,
+                (answer(arm, n, time + 1) - a).abs() == 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, time {time}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} lines, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
