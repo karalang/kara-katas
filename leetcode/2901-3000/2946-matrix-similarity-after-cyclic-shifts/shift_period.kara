@@ -1,0 +1,63 @@
+// LeetCode #2946: Matrix Similarity After Cyclic Shifts -- by period: a
+// row fixed by a shift of `k` is fixed by every multiple of it modulo
+// the width `n`, and those multiples are the multiples of `gcd(k, n)`,
+// so each row needs only every cell to match the one `gcd(k, n)` along.
+// O(mn).
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn are_similar(mat: ref Vec[Vec[i64]], k: i64) -> bool {
+    mat.iter().all(|row| {
+        let n = row.len();
+        let step = gcd(k % n, n);
+        (0..n - step).all(|j| row[j] == row[j + step])
+    })
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; a 25 x 25 matrix, LeetCode's most, of
+    // rows repeating with period 5, shifted by 50 and by 49; then 20000
+    // random matrices of 1 to 25 rows and columns whose rows repeat with
+    // a random period that divides the width, an extra cell changed in
+    // one row in a quarter of them, shifted by 1 to 50
+    println(f"{are_similar([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 4)} {are_similar([[1, 2, 1, 2], [5, 5, 5, 5], [6, 3, 6, 3]], 2)} {are_similar([[2, 2], [2, 2]], 3)}");
+    let mut seed = 2946;
+    let wide: Vec[Vec[i64]] = (0..25).map(|i| (0..25).map(|j| 1 + (i + j) % 5).collect()).collect();
+    println(f"{are_similar(wide, 50)} {are_similar(wide, 49)}");
+    let mut similar = 0;
+    let mut check = 0;
+    for c in 0..20000 {
+        let m = 1 + next_random(mut seed) % 25;
+        let n = 1 + next_random(mut seed) % 25;
+        let mut period = 1 + next_random(mut seed) % n;
+        while n % period != 0 {
+            period += 1;
+        }
+        let kinds = 1 + next_random(mut seed) % 25;
+        let mut mat: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let base: Vec[i64] = (0..period).map(|_| 1 + next_random(mut seed) % kinds).collect();
+            mat.push((0..n).map(|j| base[j % period]).collect());
+        }
+        if next_random(mut seed) % 4 == 0 {
+            let r = next_random(mut seed) % m;
+            let j = next_random(mut seed) % n;
+            mat[r][j] = 1 + next_random(mut seed) % 25;
+        }
+        let k = 1 + next_random(mut seed) % 50;
+        let same = are_similar(mat, k);
+        if same {
+            similar += 1;
+            check = (check * 31 + c) % 1000000007;
+        }
+    }
+    println(f"20000 random matrices: {similar} similar, checksum {check}");
+}
