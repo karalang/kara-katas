@@ -1,0 +1,118 @@
+// LeetCode #1886: Determine Whether Matrix Can Be Obtained By Rotation --
+// the ★ arm: one pass over the cells, each of the four turns kept alive
+// while every cell lands on its match. O(n^2)
+
+fn find_rotation(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    // one pass over the cells, each of the four turns kept alive while every
+    // cell so far lands on its match: turned a quarter clockwise, cell
+    // (i, j) goes to (j, n - 1 - i)
+    let n = mat.len();
+    let mut turns: Array[bool, 4] = [true, true, true, true];
+    for i in 0..n {
+        for j in 0..n {
+            let v = mat[i][j];
+            if target[i][j] != v {
+                turns[0] = false;
+            }
+            if target[j][n - 1 - i] != v {
+                turns[1] = false;
+            }
+            if target[n - 1 - i][n - 1 - j] != v {
+                turns[2] = false;
+            }
+            if target[n - 1 - j][i] != v {
+                turns[3] = false;
+            }
+        }
+    }
+    turns.iter().any(|t| t)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid(rows: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    rows.to_vec()
+}
+
+// `m` turned a quarter clockwise `k` times
+fn turned(m: Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let n = m.len();
+    let mut out = m.clone();
+    for _ in 0..k {
+        let mut r: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+        for i in 0..n {
+            for j in 0..n {
+                r[j][n - 1 - i] = out[i][j];
+            }
+        }
+        out = r;
+    }
+    out
+}
+
+// `m` seen in a mirror, each row reversed
+fn mirrored(m: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    m.iter().map(|row| row.iter().rev().cloned().collect()).collect()
+}
+
+fn random_grid(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % 2).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    let e1 = find_rotation(grid([[0, 1].to_vec(), [1, 0].to_vec()][..]), grid([[1, 0].to_vec(), [0, 1].to_vec()][..]));
+    let e2 = find_rotation(grid([[0, 1].to_vec(), [1, 1].to_vec()][..]), grid([[1, 0].to_vec(), [0, 1].to_vec()][..]));
+    let e3 = find_rotation(
+        grid([[0, 0, 0].to_vec(), [0, 1, 0].to_vec(), [1, 1, 1].to_vec()][..]),
+        grid([[1, 1, 1].to_vec(), [0, 1, 0].to_vec(), [0, 0, 0].to_vec()][..]),
+    );
+    println(f"{e1} {e2} {e3}");
+    // the edges: one cell, equal and not; a 3 by 3 with one cell set,
+    // already the target and turned once, twice and three times; the same
+    // seen in a mirror, which no turn makes
+    let one = grid([[1].to_vec()][..]);
+    let zero = grid([[0].to_vec()][..]);
+    let corner = grid([[0, 1, 0].to_vec(), [0, 0, 0].to_vec(), [0, 0, 0].to_vec()][..]);
+    let bent = grid([[1, 1, 0].to_vec(), [0, 0, 0].to_vec(), [0, 1, 0].to_vec()][..]);
+    let parts = [
+        find_rotation(one, one),
+        find_rotation(one, zero),
+        find_rotation(corner, corner),
+        find_rotation(corner, turned(corner, 1)),
+        find_rotation(corner, turned(corner, 2)),
+        find_rotation(corner, turned(corner, 3)),
+        find_rotation(bent, mirrored(bent)),
+    ];
+    let shown: Vec[String] = parts.iter().map(|b| f"{b}").collect();
+    println(shown.join(" "));
+    // the constraints' most: a random 10 by 10 against each of its turns,
+    // and against itself in a mirror
+    let mut seed = 1886;
+    let big = random_grid(10, mut seed);
+    println(f"the most: {find_rotation(big, turned(big, 1))} {find_rotation(big, turned(big, 2))} {find_rotation(big, turned(big, 3))} {find_rotation(big, mirrored(big))}");
+    // 3000 random cases of 1 to 4 by 1 to 4, the target a turn of the
+    // matrix half of the time and drawn on its own otherwise
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let mat = random_grid(n, mut seed);
+        let target = if next_random(mut seed) % 2 == 0 {
+            turned(mat, next_random(mut seed) % 4)
+        } else {
+            random_grid(n, mut seed)
+        };
+        let r = find_rotation(mat, target);
+        if r {
+            yes += 1;
+        }
+        check = (check * 31 + if r { 2 } else { 1 }) % 1000000007;
+    }
+    println(f"3000 random cases: {yes} true, checksum {check}");
+}

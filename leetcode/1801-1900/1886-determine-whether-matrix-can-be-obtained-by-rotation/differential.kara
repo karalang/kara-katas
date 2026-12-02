@@ -1,0 +1,263 @@
+// LeetCode #1886: Determine Whether Matrix Can Be Obtained By Rotation --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- find_rotation.kara ----
+fn a0_find_rotation(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    // one pass over the cells, each of the four turns kept alive while every
+    // cell so far lands on its match: turned a quarter clockwise, cell
+    // (i, j) goes to (j, n - 1 - i)
+    let n = mat.len();
+    let mut turns: Array[bool, 4] = [true, true, true, true];
+    for i in 0..n {
+        for j in 0..n {
+            let v = mat[i][j];
+            if target[i][j] != v {
+                turns[0] = false;
+            }
+            if target[j][n - 1 - i] != v {
+                turns[1] = false;
+            }
+            if target[n - 1 - i][n - 1 - j] != v {
+                turns[2] = false;
+            }
+            if target[n - 1 - j][i] != v {
+                turns[3] = false;
+            }
+        }
+    }
+    turns.iter().any(|t| t)
+}
+
+// ---- find_rotation_rotate.kara ----
+fn a1_rotate(m: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = m.len();
+    let mut r: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in 0..n {
+            r[j][n - 1 - i] = m[i][j];
+        }
+    }
+    r
+}
+
+fn a1_find_rotation(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    // the matrix turned up to three times, compared whole each time
+    let mut m = mat.clone();
+    for _ in 0..4 {
+        if m == target {
+            return true;
+        }
+        m = a1_rotate(m);
+    }
+    false
+}
+
+// ---- find_rotation_in_place.kara ----
+fn a2_find_rotation(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    // a copy turned in place, a transpose then each row reversed, compared
+    // with the target before each turn
+    let n = mat.len();
+    let mut m = mat.clone();
+    for _ in 0..4 {
+        if m == target {
+            return true;
+        }
+        for i in 0..n {
+            for j in i + 1..n {
+                let t = m[i][j];
+                m[i][j] = m[j][i];
+                m[j][i] = t;
+            }
+        }
+        for row in m.iter_mut() {
+            row.reverse();
+        }
+    }
+    false
+}
+
+// ---- find_rotation_iter.kara ----
+fn a3_find_rotation(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    // a turn as a closure collecting each new row from a column read
+    // bottom up, and the four turns tried by `any`
+    let n = mat.len();
+    let turn: Fn(ref Vec[Vec[i64]]) -> Vec[Vec[i64]] = |m: Vec[Vec[i64]]| {
+        (0..n).map(|i| (0..n).rev().map(|r| m[r][i]).collect()).collect()
+    };
+    let mut m = mat.clone();
+    (0..4).any(|_| {
+        let hit = m == target;
+        m = turn(m);
+        hit
+    })
+}
+
+// ---- find_rotation_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn find_rotation(mat: Vec[Vec[i32]], target: Vec[Vec[i32]]) -> bool {
+        let n = mat.len();
+        let mut m = mat.clone();
+        for _ in 0..4 {
+            if m == target {
+                return true;
+            }
+            let mut r = Vec.filled(n, Vec.filled(n, 0));
+            for i in 0..n {
+                for j in 0..n {
+                    r[j][n - 1 - i] = m[i][j];
+                }
+            }
+            m = r;
+        }
+        false
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// `m` turned a quarter clockwise about its centre: with c = n - 1, cell
+// (i, j) sits at x = 2j - c, y = c - 2i (doubled, so the centre is whole);
+// a clockwise quarter turn takes (x, y) to (y, -x)
+fn quarter(m: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = m.len();
+    let c = n - 1;
+    let mut r: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in 0..n {
+            let x = 2 * j - c;
+            let y = c - 2 * i;
+            let (x2, y2) = (y, 0 - x);
+            r[(c - y2) / 2][(x2 + c) / 2] = m[i][j];
+        }
+    }
+    r
+}
+
+// the matrix turned 0, 1, 2 and 3 quarters, each compared cell by cell
+fn literal(mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    let n = mat.len();
+    let mut m = mat.clone();
+    for _ in 0..4 {
+        let mut same = true;
+        for i in 0..n {
+            for j in 0..n {
+                if m[i][j] != target[i][j] {
+                    same = false;
+                }
+            }
+        }
+        if same {
+            return true;
+        }
+        m = quarter(m);
+    }
+    false
+}
+
+fn arm(i: i64, mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) -> bool {
+    match i {
+        0 => a0_find_rotation(mat, target),
+        1 => a1_find_rotation(mat, target),
+        2 => a2_find_rotation(mat, target),
+        3 => a3_find_rotation(mat, target),
+        _ => {
+            let a: Vec[Vec[i32]] = mat.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+            let b: Vec[Vec[i32]] = target.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.find_rotation(a, b)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % 2).collect()).collect()
+}
+
+fn transposed(m: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = m.len();
+    (0..n).map(|i| (0..n).map(|j| m[j][i]).collect()).collect()
+}
+
+fn flipped(m: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    m.iter().map(|row| row.iter().map(|x| 1 - x).collect()).collect()
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, mat: Vec[Vec[i64]], target: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, mat, target);
+    t.check = (t.check * 31 + if star { 2 } else { 1 }) % 1000000007;
+    let want = literal(mat, target);
+    let target_turned = quarter(target);
+    let (mat_t, target_t) = (transposed(mat), transposed(target));
+    let (mat_f, target_f) = (flipped(mat), flipped(target));
+    for i in 0..5 {
+        let what = f"arm {i} on {mat} and {target}";
+        let got = arm(i, mat, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the target turned once more is reached as well or not at all
+        expect(mut t, 2, arm(i, mat, target_turned) == got, f"P2 {what}");
+        // P3: the target turns into the matrix exactly when the matrix
+        // turns into the target
+        expect(mut t, 3, arm(i, target, mat) == got, f"P3 {what}");
+        // P4: both seen across their diagonal, which turns every turn the
+        // other way
+        expect(mut t, 4, arm(i, mat_t, target_t) == got, f"P4 {what}");
+        // P5: every cell flipped in both, and the matrix against itself
+        expect(mut t, 5, arm(i, mat_f, target_f) == got and arm(i, mat, mat), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 4 by 1 to 4, the target a turn of the
+    // matrix half of the time and drawn on its own otherwise
+    let mut seed = 1886;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let mat = random_grid(n, mut seed);
+        let target = if next_random(mut seed) % 2 == 0 {
+            let mut m = mat.clone();
+            for _ in 0..next_random(mut seed) % 4 {
+                m = quarter(m);
+            }
+            m
+        } else {
+            random_grid(n, mut seed)
+        };
+        check_case(mut t, mat, target);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
