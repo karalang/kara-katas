@@ -1,0 +1,96 @@
+// LeetCode #2920: Maximum Points After Collecting Coins From All Nodes
+// -- ★: a node's coins can be halved at most 14 times before they are 0
+// (10^4 < 2^14), so the state is the node and how many halvings reach
+// it, 0 to 14. `best[v][j]` is the most from `v`'s subtree with `j`
+// halvings above it: collect `(coins >> j) - k` and pass `j` on, or
+// collect `coins >> (j + 1)` and pass `j + 1` on. The tree is put in
+// breadth-first order and walked from the back, children before their
+// parent. O(15 n).
+const LEVELS: i64 = 15;
+
+fn maximum_points(edges: Vec[Vec[i64]], coins: Vec[i64], k: i64) -> i64 {
+    let n = coins.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for u in adj[v].iter() {
+            if u != parent[v] {
+                parent[u] = v;
+                order.push(u);
+            }
+        }
+        i += 1;
+    }
+    let mut best: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(LEVELS, 0));
+    for v in order.iter().rev() {
+        for j in 0..LEVELS {
+            let next = (j + 1).min(LEVELS - 1);
+            let mut take = (coins[v] >> j) - k;
+            let mut halve = coins[v] >> (j + 1);
+            for u in adj[v].iter() {
+                if u != parent[v] {
+                    take += best[u][j];
+                    halve += best[u][next];
+                }
+            }
+            best[v][j] = take.max(halve);
+        }
+    }
+    best[0][0]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree on `n` nodes: node `i` hangs from one of the `reach`
+// nodes before it, so a small reach makes a deep tree; each edge is
+// listed with its ends in random order
+fn random_tree(seed: mut ref i64, n: i64, reach: i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        let parent = i - 1 - next_random(mut seed) % i.min(reach);
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([parent, i].to_vec());
+        } else {
+            edges.push([i, parent].to_vec());
+        }
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's two examples; a path of 2000 nodes of 10^4 coins with
+    // k = 10^4; then 2000 random trees of 2 to 200 nodes and 3 of 10^5,
+    // LeetCode's most, each a path, a deep tree or a random one, with
+    // coins and k up to a bound of 10, 1000 or 10^4; every answer folded
+    // into a checksum
+    let first = [[0, 1].to_vec(), [1, 2].to_vec(), [2, 3].to_vec()].to_vec();
+    let second = [[0, 1].to_vec(), [0, 2].to_vec()].to_vec();
+    println(f"{maximum_points(first, [10, 10, 3, 3].to_vec(), 5)} {maximum_points(second, [8, 4, 4].to_vec(), 0)}");
+    let path: Vec[Vec[i64]] = (1..2000).map(|i| [i - 1, i].to_vec()).collect();
+    let rich: Vec[i64] = Vec.filled(2000, 10000);
+    println(f"{maximum_points(path, rich, 10000)}");
+    let mut seed = 2920;
+    let mut check = 0;
+    for c in 0..2003 {
+        let n = if c < 2000 { 2 + next_random(mut seed) % 199 } else { 100000 };
+        let reach = [1, 3, 100000][next_random(mut seed) % 3];
+        let edges = random_tree(mut seed, n, reach);
+        let top = [10, 1000, 10000][next_random(mut seed) % 3];
+        let coins: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let k = next_random(mut seed) % (top + 1);
+        check = (check * 31 + maximum_points(edges, coins, k)) % 1000000007;
+    }
+    println(f"2003 random trees: checksum {check}");
+}
