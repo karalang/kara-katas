@@ -1,0 +1,227 @@
+// LeetCode #2574: Left and Right Sum Differences -- the differential.
+// The six arms against the statement read literally: for each index,
+// every index of the array looked at, those before it added into its
+// left sum and those after it into its right sum. 400 random arrays of 1
+// to 10 numbers from 1 to 20, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the answer reversed
+// P3  every number doubled: every difference doubled
+// P4  the first and last differences: the sum less the first number and
+//     the sum less the last
+// P5  every difference has the parity of the sum less its number
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut left_sum = 0;
+        let mut right_sum = 0;
+        for j in 0..n {
+            if j < i {
+                left_sum += nums[j];
+            }
+            if j > i {
+                right_sum += nums[j];
+            }
+        }
+        answer.push((left_sum - right_sum).abs());
+    }
+    answer
+}
+
+// ---- star (diff.kara) ----------------------------------------------------
+
+fn star_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    let total: i64 = nums.iter().sum();
+    let mut left = 0;
+    let mut answer: Vec[i64] = Vec.new();
+    for x in nums.iter() {
+        let right = total - left - x;
+        answer.push((left - right).abs());
+        left += x;
+    }
+    answer
+}
+
+// ---- prefix (diff_prefix.kara) -------------------------------------------
+
+fn prefix_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut left: Vec[i64] = Vec.filled(n, 0);
+    let mut right: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        left[i] = left[i - 1] + nums[i - 1];
+    }
+    for i in (0..n - 1).rev() {
+        right[i] = right[i + 1] + nums[i + 1];
+    }
+    (0..n).map(|i| (left[i] - right[i]).abs()).collect()
+}
+
+// ---- naive (diff_naive.kara) ---------------------------------------------
+
+fn naive_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut left = 0;
+        for j in 0..i {
+            left += nums[j];
+        }
+        let mut right = 0;
+        for j in i + 1..n {
+            right += nums[j];
+        }
+        answer.push((left - right).abs());
+    }
+    answer
+}
+
+// ---- rec (diff_rec.kara) -------------------------------------------------
+
+fn rec_walk(nums: Slice[i64], i: i64, left: i64, answer: mut ref Vec[i64]) -> i64 {
+    if i == nums.len() {
+        return 0;
+    }
+    let right = rec_walk(nums, i + 1, left + nums[i], mut answer);
+    answer[i] = (left - right).abs();
+    right + nums[i]
+}
+
+fn rec_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.filled(nums.len(), 0);
+    rec_walk(nums, 0, 0, mut answer);
+    answer
+}
+
+// ---- iter (diff_iter.kara) -----------------------------------------------
+
+fn iter_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    let lefts: Vec[i64] = nums.iter().scan(0, |sum, x| {
+        let before = sum;
+        Some((sum + x, before))
+    }).collect();
+    let mut rights: Vec[i64] = nums.iter().rev().scan(0, |sum, x| {
+        let after = sum;
+        Some((sum + x, after))
+    }).collect();
+    rights.reverse();
+    lefts.iter().zip(rights.iter()).map(|(l, r)| (l - r).abs()).collect()
+}
+
+// ---- solution (diff_solution.kara) ---------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn left_right_difference(nums: Vec[i32]) -> Vec[i32] {
+        let total: i32 = nums.iter().sum();
+        let mut left: i32 = 0;
+        let mut ans: Vec[i32] = Vec.with_capacity(nums.len());
+        for x in nums.iter() {
+            let right = total - left - x;
+            ans.push((left - right).abs());
+            left += x;
+        }
+        ans
+    }
+}
+
+fn solution_left_right_difference(nums: Slice[i64]) -> Vec[i64] {
+    Solution.left_right_difference(nums.iter().map(|x| x as i32).collect())
+        .into_iter()
+        .map(|x| x as i64)
+        .collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_left_right_difference(nums),
+        1 => prefix_left_right_difference(nums),
+        2 => naive_left_right_difference(nums),
+        3 => rec_left_right_difference(nums),
+        4 => iter_left_right_difference(nums),
+        _ => solution_left_right_difference(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "prefix", "naive", "rec", "iter", "solution"];
+    let mut seed = 2574;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 20 + 1).collect();
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        for d in truth.iter() {
+            total += d;
+            check = (check * 31 + d) % 1000000007;
+        }
+        let n = nums.len();
+        let sum: i64 = nums.iter().sum();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let back: Vec[i64] = r.iter().rev().cloned().collect();
+            let twice: Vec[i64] = r.iter().map(|d| 2 * d).collect();
+            let ends = r.len() == n and r[0] == sum - nums[0] and r[n - 1] == sum - nums[n - 1];
+            let parity = r.len() == n and (0..n).all(|i| (r[i] - (sum - nums[i])) % 2 == 0);
+            let verdicts = [
+                r == truth,
+                answer(arm, reversed) == back,
+                answer(arm, doubled) == twice,
+                ends,
+                parity,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
