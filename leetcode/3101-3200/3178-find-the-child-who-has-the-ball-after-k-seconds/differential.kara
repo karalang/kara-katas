@@ -1,0 +1,155 @@
+// LeetCode #3178: Find the Child Who Has the Ball After K Seconds -- the
+// differential. The five arms against the statement read literally: the
+// ball's path is written out child by child, to the far end and back
+// again, as many times as k seconds need, and the child at second k is
+// read off it. Every n from 2 to 50 with every k from 1 to 50, the whole
+// of the constraints.
+//
+// P1  the child is the literal reading's
+// P2  k one period, 2 (n - 1), later: the same child
+// P3  the time run backwards, k made 2 (n - 1) (k + 1) - k: the same
+//     child
+// P4  one second more: a neighbour
+// P5  a child in the line, as far from child 0 as k is from even
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, k: i64) -> i64 {
+    let mut path: Vec[i64] = [0];
+    while path.len() <= k {
+        for child in 1..n {
+            path.push(child);
+        }
+        for child in (0..n - 1).rev() {
+            path.push(child);
+        }
+    }
+    path[k]
+}
+
+fn answer(arm: i64, n: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_number_of_child(n, k),
+        1 => walk_number_of_child(n, k),
+        2 => fold_number_of_child(n, k),
+        3 => tent_number_of_child(n, k),
+        _ => solution_number_of_child(n, k),
+    }
+}
+
+
+// ---- star (a_child.kara) --------------------------------------------
+
+fn star_number_of_child(n: i64, k: i64) -> i64 {
+    let r = k % (2 * (n - 1));
+    if r < n { r } else { 2 * (n - 1) - r }
+}
+
+
+// ---- walk (a_child_walk.kara) ---------------------------------------
+
+fn walk_number_of_child(n: i64, k: i64) -> i64 {
+    let mut at = 0;
+    let mut step = 1;
+    for _ in 0..k {
+        if at + step < 0 or at + step >= n {
+            step = -step;
+        }
+        at += step;
+    }
+    at
+}
+
+
+// ---- fold (a_child_fold.kara) ---------------------------------------
+
+fn fold_number_of_child(n: i64, k: i64) -> i64 {
+    let (at, _) = (0..k).fold((0, 1), |(at, step), _| {
+        let next = at + step;
+        if next == 0 or next == n - 1 { (next, -step) } else { (next, step) }
+    });
+    at
+}
+
+
+// ---- tent (a_child_tent.kara) ---------------------------------------
+
+fn tent_number_of_child(n: i64, k: i64) -> i64 {
+    let r = k % (2 * (n - 1));
+    (n - 1) - (r - (n - 1)).abs()
+}
+
+
+// ---- solution (a_child_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_child(n: i32, k: i32) -> i32 {
+        let k = k % ((n - 1) * 2);
+        if k < n {
+            k
+        } else {
+            (n - 1) * 2 - k
+        }
+    }
+}
+
+fn solution_number_of_child(n: i64, k: i64) -> i64 {
+    Solution.number_of_child(n as i32, k as i32)
+}
+
+
+fn main() {
+    let names = ["star", "walk", "fold", "tent", "solution"];
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for n in 2..=50 {
+        for k in 1..=50 {
+            cases.push((n, k));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (n, k) in cases.iter() {
+        let want = literal(n, k);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let period = 2 * (n - 1);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, n, k + period) == g,
+                answer(arm, n, period * (k + 1) - k) == g,
+                (answer(arm, n, k + 1) - g).abs() == 1,
+                g >= 0 and g < n and (k - g) % 2 == 0,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, index sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
