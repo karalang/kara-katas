@@ -1,0 +1,374 @@
+// LeetCode #3086: Minimum Moves to Pick K Ones -- the differential. The
+// five arms against the statement read literally: the game played out
+// by a breadth-first search from every place Alice may stand, over the
+// array as a bit mask, the ones picked and the changes used, each move
+// one of the two the statement allows. 2000 random arrays of 2 to 7
+// places, ones with chance 1/4, 1/2 or 3/4, each with 0 to 3 changes and
+// k from 1 to the ones plus changes (at most 5), all drawn before any
+// arm answers.
+//
+// P1  the moves are the literal reading's
+// P2  the array reversed: the same moves
+// P3  a zero added at each end: the same moves
+// P4  one more change allowed: no more moves
+// P5  at least k - 1 moves, and one more one to pick (when there is
+//     one) takes no fewer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let n = nums.len();
+    let states = (1 << n) * (k + 1) * (max_changes + 1);
+    let mut best = -1;
+    for alice in 0..n {
+        // a state is (mask, picked, changes) folded into one index
+        let mut dist: Vec[i64] = Vec.filled(states, -1);
+        let mut mask = 0;
+        for i in 0..n {
+            if nums[i] == 1 {
+                mask |= 1 << i;
+            }
+        }
+        let mut picked = 0;
+        if nums[alice] == 1 {
+            picked = 1;
+            mask &= ~(1 << alice);
+        }
+        let start = (mask * (k + 1) + picked) * (max_changes + 1);
+        dist[start] = 0;
+        let mut queue: VecDeque[(i64, i64, i64)] = VecDeque.new();
+        queue.push_back((mask, picked, 0));
+        let mut found = -1;
+        while let Some((m, p, c)) = queue.pop_front() {
+            let d = dist[(m * (k + 1) + p) * (max_changes + 1) + c];
+            if p == k {
+                found = d;
+                break;
+            }
+            let mut next: Vec[(i64, i64, i64)] = Vec.new();
+            // move 1: a zero away from Alice made a one
+            if c < max_changes {
+                for j in 0..n {
+                    if j != alice and (m >> j) & 1 == 0 {
+                        next.push((m | (1 << j), p, c + 1));
+                    }
+                }
+            }
+            // move 2: a one swapped with a zero beside it, picked when
+            // the zero is Alice's place
+            for x in 0..n {
+                if (m >> x) & 1 == 1 {
+                    for y in [x - 1, x + 1] {
+                        if y >= 0 and y < n and (m >> y) & 1 == 0 {
+                            if y == alice {
+                                next.push((m & ~(1 << x), p + 1, c));
+                            } else {
+                                next.push(((m & ~(1 << x)) | (1 << y), p, c));
+                            }
+                        }
+                    }
+                }
+            }
+            for (m2, p2, c2) in next {
+                let at = (m2 * (k + 1) + p2) * (max_changes + 1) + c2;
+                if dist[at] < 0 {
+                    dist[at] = d + 1;
+                    queue.push_back((m2, p2, c2));
+                }
+            }
+        }
+        if found >= 0 and (best < 0 or found < best) {
+            best = found;
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    match arm {
+        0 => star_minimum_moves(nums, k, max_changes),
+        1 => running_minimum_moves(nums, k, max_changes),
+        2 => windows_minimum_moves(nums, k, max_changes),
+        3 => center_minimum_moves(nums, k, max_changes),
+        _ => solution_minimum_moves(nums, k, max_changes),
+    }
+}
+
+
+// ---- star (a_moves.kara) --------------------------------------------
+
+fn star_minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let mut run = 0;
+    let mut longest = 0;
+    let mut ones: Vec[i64] = Vec.new();
+    for (i, x) in nums.iter().enumerate() {
+        if x == 1 {
+            run += 1;
+            ones.push(i);
+        } else {
+            run = 0;
+        }
+        longest = longest.max(run);
+    }
+    let near = longest.min(3).min(k);
+    if near + max_changes >= k {
+        return (near - 1).max(0) + 2 * (k - near);
+    }
+    let need = k - max_changes;
+    let mut prefix = Vec.filled(ones.len() + 1, 0);
+    for i in 0..ones.len() {
+        prefix[i + 1] = prefix[i] + ones[i];
+    }
+    let mut best = i64.MAX;
+    for l in 0..ones.len() - need + 1 {
+        let r = l + need;
+        let m = l + need / 2;
+        let left = ones[m] * (m - l) - (prefix[m] - prefix[l]);
+        let right = (prefix[r] - prefix[m + 1]) - ones[m] * (r - m - 1);
+        best = best.min(left + right);
+    }
+    best + 2 * max_changes
+}
+
+
+// ---- running (a_moves_running.kara) ---------------------------------
+
+fn running_minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let mut run = 0;
+    let mut longest = 0;
+    let mut ones: Vec[i64] = Vec.new();
+    for (i, x) in nums.iter().enumerate() {
+        if x == 1 {
+            run += 1;
+            ones.push(i);
+        } else {
+            run = 0;
+        }
+        longest = longest.max(run);
+    }
+    let near = longest.min(3).min(k);
+    if near + max_changes >= k {
+        return (near - 1).max(0) + 2 * (k - near);
+    }
+    let w = k - max_changes;
+    let mut cost = 0;
+    for j in 0..w {
+        cost += (ones[j] - ones[w / 2]).abs();
+    }
+    let mut best = cost;
+    for l in 0..ones.len() - w {
+        let m = l + w / 2;
+        cost -= ones[m] - ones[l];
+        cost += ones[l + w] - ones[m];
+        if w % 2 == 1 {
+            cost -= ones[m + 1] - ones[m];
+        }
+        best = best.min(cost);
+    }
+    best + 2 * max_changes
+}
+
+
+// ---- windows (a_moves_windows.kara) ---------------------------------
+
+fn windows_minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let ones: Vec[i64] = (0..nums.len()).filter(|i| nums[i] == 1).collect();
+    let mut longest = 0;
+    let mut run = 0;
+    for x in nums.iter() {
+        run = if x == 1 { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let near = longest.min(3).min(k);
+    if near + max_changes >= k {
+        return (near - 1).max(0) + 2 * (k - near);
+    }
+    let need = k - max_changes;
+    let walked = ones
+        .windows(need)
+        .into_iter()
+        .map(|w| {
+            let middle = w[need / 2];
+            w.iter().map(|p| (p - middle).abs()).sum()
+        })
+        .min()
+        .unwrap();
+    walked + 2 * max_changes
+}
+
+
+// ---- center (a_moves_center.kara) -----------------------------------
+
+fn center_minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let n = nums.len();
+    let mut near = 0;
+    for i in 0..n {
+        if nums[i] == 1 {
+            let mut here = 1;
+            if i > 0 and nums[i - 1] == 1 {
+                here += 1;
+            }
+            if i + 1 < n and nums[i + 1] == 1 {
+                here += 1;
+            }
+            near = near.max(here);
+        }
+    }
+    near = near.min(k);
+    if near + max_changes >= k {
+        return (near - 1).max(0) + 2 * (k - near);
+    }
+    let need = k - max_changes;
+    let ones: Vec[i64] = (0..n).filter(|i| nums[i] == 1).collect();
+    let mut best = i64.MAX;
+    for c in 0..ones.len() {
+        let mut lo = c;
+        let mut hi = c;
+        let mut cost = 0;
+        for _ in 1..need {
+            let take_left = if lo == 0 {
+                false
+            } else if hi + 1 == ones.len() {
+                true
+            } else {
+                ones[c] - ones[lo - 1] <= ones[hi + 1] - ones[c]
+            };
+            if take_left {
+                lo -= 1;
+                cost += ones[c] - ones[lo];
+            } else {
+                hi += 1;
+                cost += ones[hi] - ones[c];
+            }
+        }
+        best = best.min(cost);
+    }
+    best + 2 * max_changes
+}
+
+
+// ---- solution (a_moves_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_moves(nums: Vec[i32], k: i32, max_changes: i32) -> i64 {
+        let n = nums.len();
+        let k = k as i64;
+        let mc = max_changes as i64;
+        let mut pos: Vec[i64] = Vec.new();
+        let mut c = 0;
+        for i in 0..n {
+            if nums[i] == 0 {
+                continue;
+            }
+            pos.push(i);
+            let mut cnt = 1;
+            if i > 0 and nums[i - 1] == 1 {
+                cnt += 1;
+            }
+            if i + 1 < n and nums[i + 1] == 1 {
+                cnt += 1;
+            }
+            c = c.max(cnt);
+        }
+        c = c.min(k);
+        if mc >= k - c {
+            return (c - 1).max(0) + (k - c) * 2;
+        }
+        let need = k - mc;
+        let m = pos.len();
+        let mut pre = Vec.filled(m + 1, 0);
+        for i in 0..m {
+            pre[i + 1] = pre[i] + pos[i];
+        }
+        let mut ans = i64.MAX;
+        for r in need..=m {
+            let l = r - need;
+            let mid = l + need / 2;
+            let x = pos[mid];
+            let s1 = x * (mid - l) - (pre[mid] - pre[l]);
+            let s2 = pre[r] - pre[mid] - x * (r - mid);
+            ans = ans.min(s1 + s2);
+        }
+        ans + mc * 2
+    }
+}
+
+fn solution_minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.minimum_moves(v, k as i32, max_changes as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "running", "windows", "center", "solution"];
+    let mut seed = 3086;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    while cases.len() < 2000 {
+        let n = 2 + next_random(mut seed) % 6;
+        let chance = 1 + next_random(mut seed) % 3;
+        let nums: Vec[i64] = (0..n).map(|_| if next_random(mut seed) % 4 < chance { 1 } else { 0 }).collect();
+        let changes = next_random(mut seed) % 4;
+        let ones = nums.iter().sum();
+        if ones + changes == 0 {
+            continue;
+        }
+        let k = 1 + next_random(mut seed) % (ones + changes).min(5);
+        cases.push((nums, k, changes));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k, changes)) in cases.iter().enumerate() {
+        let want = literal(nums, k, changes);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let ones = nums.iter().sum();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mut padded: Vec[i64] = [0];
+        padded.extend(nums.iter());
+        padded.push(0);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k, changes)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let more = k + 1 > ones + changes or answer(arm, nums, k + 1, changes) >= g;
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, k, changes) == g,
+                answer(arm, padded, k, changes) == g,
+                answer(arm, nums, k, changes + 1) <= g,
+                g >= k - 1 and more,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} k {k} changes {changes}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, moves sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,65 @@
+// LeetCode #3086 -- every window summed directly: the ones' places cut
+// by `windows(need)`, each window's distances to its middle summed by
+// `iter().map(..).sum()`, the least taken by `min`. O(n need)
+
+fn minimum_moves(nums: ref Vec[i64], k: i64, max_changes: i64) -> i64 {
+    let ones: Vec[i64] = (0..nums.len()).filter(|i| nums[i] == 1).collect();
+    let mut longest = 0;
+    let mut run = 0;
+    for x in nums.iter() {
+        run = if x == 1 { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let near = longest.min(3).min(k);
+    if near + max_changes >= k {
+        return (near - 1).max(0) + 2 * (k - near);
+    }
+    let need = k - max_changes;
+    let walked = ones
+        .windows(need)
+        .into_iter()
+        .map(|w| {
+            let middle = w[need / 2];
+            w.iter().map(|p| (p - middle).abs()).sum()
+        })
+        .min()
+        .unwrap();
+    walked + 2 * max_changes
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 100000 places with a one on every other,
+    // picking 40 ones with 10 changes and 1000 with 100000; then 20000
+    // random arrays of 2 to 40 places, ones with chance 1/4, 1/2 or 3/4,
+    // each with 0 to 5 changes and k from 1 to the ones plus changes
+    let first = minimum_moves([1, 1, 0, 0, 0, 1, 1, 0, 0, 1], 3, 1);
+    let second = minimum_moves([0, 0, 0, 0], 2, 3);
+    println(f"{first} {second}");
+    let every_other: Vec[i64] = (0..100000).map(|i| if i % 2 == 0 { 1 } else { 0 }).collect();
+    println(f"{minimum_moves(every_other, 40, 10)} {minimum_moves(every_other, 1000, 100000)}");
+    let mut seed = 3086;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let chance = 1 + next_random(mut seed) % 3;
+        let nums: Vec[i64] = (0..n).map(|_| if next_random(mut seed) % 4 < chance { 1 } else { 0 }).collect();
+        let changes = next_random(mut seed) % 6;
+        let ones = nums.iter().sum();
+        if ones + changes == 0 {
+            continue;
+        }
+        let k = 1 + next_random(mut seed) % (ones + changes);
+        let moves = minimum_moves(nums, k, changes);
+        total += moves;
+        check = (check * 31 + moves) % 1000000007;
+    }
+    println(f"20000 random arrays: moves sum {total}, checksum {check}");
+}
