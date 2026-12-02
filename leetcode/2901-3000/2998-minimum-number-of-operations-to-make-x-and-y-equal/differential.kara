@@ -1,0 +1,273 @@
+// LeetCode #2998: Minimum Number of Operations to Make X and Y Equal --
+// the differential. The five arms against the statement read literally:
+// every value one operation away, then two, and so on, with no bound on
+// how high a value may go, until y is among them. 2000 random pairs up
+// to 120, x a multiple of 5, of 11 or neither, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  x at or below y: y - x; and x == y: 0
+// P3  the answer is at most |x - y|
+// P4  x one more or one less (at least 1): an answer within one
+// P5  x a multiple of 5 or of 11: at most one more than the answer from
+//     the quotient
+// P6  each arm agrees with at least three of the other four
+
+fn literal(x: i64, y: i64) -> i64 {
+    let mut seen: Set[i64] = Set.new();
+    seen.insert(x);
+    let mut level: Vec[i64] = [x].to_vec();
+    let mut steps = 0;
+    loop {
+        if level.contains(y) {
+            return steps;
+        }
+        let mut next_level: Vec[i64] = Vec.new();
+        for v in level.iter() {
+            let mut reach = [v - 1, v + 1].to_vec();
+            if v % 11 == 0 {
+                reach.push(v / 11);
+            }
+            if v % 5 == 0 {
+                reach.push(v / 5);
+            }
+            for w in reach.iter() {
+                if w >= 1 and seen.insert(w) {
+                    next_level.push(w);
+                }
+            }
+        }
+        level = next_level;
+        steps += 1;
+    }
+}
+
+
+// ---- star (a_steps.kara) --------------------------------------------
+
+fn star_fewest(x: i64, y: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    if x <= y {
+        return y - x;
+    }
+    if let Some(known) = memo.get(x) {
+        return *known;
+    }
+    let mut best = x - y;
+    for d in [5, 11] {
+        let down = x % d;
+        best = best.min(down + 1 + star_fewest(x / d, y, mut memo));
+        best = best.min(d - down + 1 + star_fewest(x / d + 1, y, mut memo));
+    }
+    memo.insert(x, best);
+    best
+}
+
+fn star_minimum_operations_to_make_equal(x: i64, y: i64) -> i64 {
+    let mut memo: Map[i64, i64] = Map.new();
+    star_fewest(x, y, mut memo)
+}
+
+
+// ---- plain (a_steps_plain.kara) -------------------------------------
+
+fn plain_minimum_operations_to_make_equal(x: i64, y: i64) -> i64 {
+    if x <= y {
+        return y - x;
+    }
+    let by5 = x % 5 + 1 + plain_minimum_operations_to_make_equal(x / 5, y);
+    let up5 = 5 - x % 5 + 1 + plain_minimum_operations_to_make_equal(x / 5 + 1, y);
+    let by11 = x % 11 + 1 + plain_minimum_operations_to_make_equal(x / 11, y);
+    let up11 = 11 - x % 11 + 1 + plain_minimum_operations_to_make_equal(x / 11 + 1, y);
+    (x - y).min(by5).min(up5).min(by11).min(up11)
+}
+
+
+// ---- bfs (a_steps_bfs.kara) -----------------------------------------
+
+fn bfs_minimum_operations_to_make_equal(x: i64, y: i64) -> i64 {
+    let top = x.max(y) + 11;
+    let mut dist: Vec[i64] = Vec.filled(top + 1, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[x] = 0;
+    queue.push_back(x);
+    while let Some(v) = queue.pop_front() {
+        if v == y {
+            return dist[v];
+        }
+        let mut next: Vec[i64] = [v - 1, v + 1].to_vec();
+        if v % 5 == 0 {
+            next.push(v / 5);
+        }
+        if v % 11 == 0 {
+            next.push(v / 11);
+        }
+        for w in next.iter() {
+            if w >= 1 and w <= top and dist[w] < 0 {
+                dist[w] = dist[v] + 1;
+                queue.push_back(w);
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- relax (a_steps_relax.kara) -------------------------------------
+
+fn relax_minimum_operations_to_make_equal(x: i64, y: i64) -> i64 {
+    let top = x.max(y) + 11;
+    let mut dist: Vec[i64] = (0..top + 1).map(|v| (v - y).abs()).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for v in 1..top + 1 {
+            let mut best = dist[v];
+            if v > 1 {
+                best = best.min(dist[v - 1] + 1);
+            }
+            if v < top {
+                best = best.min(dist[v + 1] + 1);
+            }
+            if v % 5 == 0 {
+                best = best.min(dist[v / 5] + 1);
+            }
+            if v % 11 == 0 {
+                best = best.min(dist[v / 11] + 1);
+            }
+            if best < dist[v] {
+                dist[v] = best;
+                changed = true;
+            }
+        }
+    }
+    dist[x]
+}
+
+
+// ---- solution (a_steps_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations_to_make_equal(x: i32, y: i32) -> i32 {
+        if x <= y {
+            return y - x;
+        }
+        let mut seen = Vec.filled(20001, false);
+        let mut q = VecDeque.new();
+        q.push_back((x, 0));
+        seen[x as usize] = true;
+        while let Some((v, d)) = q.pop_front() {
+            if v == y {
+                return d;
+            }
+            let mut next = [v - 1, v + 1];
+            if v % 5 == 0 {
+                next.push(v / 5);
+            }
+            if v % 11 == 0 {
+                next.push(v / 11);
+            }
+            for w in next {
+                if w >= 1 and w <= 20000 and not seen[w as usize] {
+                    seen[w as usize] = true;
+                    q.push_back((w, d + 1));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn solution_minimum_operations_to_make_equal(x: i64, y: i64) -> i64 {
+    Solution.minimum_operations_to_make_equal(x as i32, y as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, x: i64, y: i64) -> i64 {
+    match arm {
+        0 => star_minimum_operations_to_make_equal(x, y),
+        1 => plain_minimum_operations_to_make_equal(x, y),
+        2 => bfs_minimum_operations_to_make_equal(x, y),
+        3 => relax_minimum_operations_to_make_equal(x, y),
+        _ => solution_minimum_operations_to_make_equal(x, y),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "plain", "bfs", "relax", "solution"];
+    let mut seed = 2998;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let mut x = 1 + next_random(mut seed) % 120;
+        let kind = next_random(mut seed) % 3;
+        if kind == 1 {
+            x = 5 * (1 + x % 24);
+        } else if kind == 2 {
+            x = 11 * (1 + x % 10);
+        }
+        cases.push((x, 1 + next_random(mut seed) % 120));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (x, y)) in cases.iter().enumerate() {
+        let want = literal(x, y);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, x, y)).collect();
+        for arm in 0..5 {
+            let steps = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == steps {
+                    same += 1;
+                }
+            }
+            let near = [x - 1, x + 1].to_vec().iter().all(|z| z < 1 or (answer(arm, z, y) - steps).abs() <= 1);
+            let mut divided = true;
+            for d in [5, 11] {
+                if x % d == 0 and steps > answer(arm, x / d, y) + 1 {
+                    divided = false;
+                }
+            }
+            let verdicts = [
+                steps == want,
+                (x > y or steps == y - x) and answer(arm, y, y) == 0,
+                steps <= (x - y).abs(),
+                near,
+                divided,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} x {x} y {y}, arm {names[arm]}: P{q + 1} fails, gave {steps}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, steps {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
