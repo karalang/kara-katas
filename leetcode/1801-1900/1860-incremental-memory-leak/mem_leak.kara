@@ -1,0 +1,71 @@
+// LeetCode #1860: Incremental Memory Leak --
+// the ★ arm: the leak followed second by second, `i` bits taken each
+// second from the stick with more free, the first on a tie, until even
+// that one has fewer than `i`. The sticks hold under 2^31 bits, so the
+// crash comes before second 92682.
+// O(sqrt(memory1 + memory2))
+
+fn mem_leak(memory1: i64, memory2: i64) -> Vec[i64] {
+    let mut first = memory1;
+    let mut second = memory2;
+    let mut i = 1;
+    loop {
+        // the stick with more free, the first on a tie, takes `i` bits,
+        // and when even it has fewer than `i`, the program crashes
+        if first >= second {
+            if first < i {
+                break;
+            }
+            first -= i;
+        } else {
+            if second < i {
+                break;
+            }
+            second -= i;
+        }
+        i += 1;
+    }
+    [i, first, second].to_vec()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn show(v: Vec[i64]) -> String {
+    f"[{v[0]},{v[1]},{v[2]}]"
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{show(mem_leak(2, 2))} {show(mem_leak(8, 11))}");
+    // the edges: both empty; one bit on either side; equal sticks of 3;
+    // a gap the first phase exactly closes; the second far larger
+    println(f"{show(mem_leak(0, 0))} {show(mem_leak(1, 0))} {show(mem_leak(0, 1))} {show(mem_leak(3, 3))} {show(mem_leak(6, 0))} {show(mem_leak(5, 1000))}");
+    // the constraints' most, 2^31 - 1 on both, on one, and on the other
+    let most = 2147483647;
+    println(f"the most: {show(mem_leak(most, most))} {show(mem_leak(most, 0))} {show(mem_leak(0, most))}");
+    // 3000 random cases: every third with both from 0 to 50, the rest with
+    // both up to 2^31 - 1
+    let mut seed = 1860;
+    let mut check = 0;
+    for case in 0..3000 {
+        let (a, b) = if case % 3 == 0 {
+            (next_random(mut seed) % 51, next_random(mut seed) % 51)
+        } else {
+            (wide_random(mut seed) % 2147483648, wide_random(mut seed) % 2147483648)
+        };
+        for x in mem_leak(a, b).iter() {
+            check = (check * 31 + x) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: checksum {check}");
+}

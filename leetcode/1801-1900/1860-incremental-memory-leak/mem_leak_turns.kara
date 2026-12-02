@@ -1,0 +1,97 @@
+// LeetCode #1860: Incremental Memory Leak --
+// in two phases, each counted rather than followed: while the gap is at
+// least the next `i`, the larger stick takes every step; after that the
+// sticks take turns, and the turns each can afford are found by halving.
+// O(log(memory1 + memory2))
+
+// the most `t` from 0 with `cost(t)` at most `budget`, by halving; the
+// cost only grows with `t`
+fn most_within(budget: i64, cost: Fn(i64) -> i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = 100000;
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if cost(mid) <= budget {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+fn mem_leak(memory1: i64, memory2: i64) -> Vec[i64] {
+    // first, while the gap is at least the next `i`, the larger stick
+    // takes every step: the most `k` with 1 + 2 + .. + k within the gap
+    let mut first_leads = memory1 >= memory2;
+    let mut (lead, other) = if first_leads { (memory1, memory2) } else { (memory2, memory1) };
+    let k = most_within(lead - other, |t| t * (t + 1) / 2);
+    lead -= k * (k + 1) / 2;
+    // a tie now goes to the first stick
+    if lead == other and not first_leads {
+        first_leads = true;
+    }
+    // then the sticks take turns, the larger (the first on a tie) taking
+    // k + 1, k + 3, .. and the other k + 2, k + 4, ..; `t` turns cost the
+    // one t(k + t) and the other t(k + 1 + t), and the first to run short
+    // crashes the program
+    let lead_turns = most_within(lead, |t| t * (k + t));
+    let other_turns = most_within(other, |t| t * (k + 1 + t));
+    let lead_fails = k + 1 + 2 * lead_turns;
+    let other_fails = k + 2 + 2 * other_turns;
+    let crash = lead_fails.min(other_fails);
+    let (lead_took, other_took) = if lead_fails < other_fails {
+        (lead_turns, lead_turns)
+    } else {
+        (other_turns + 1, other_turns)
+    };
+    lead -= lead_took * (k + lead_took);
+    other -= other_took * (k + 1 + other_took);
+    if first_leads {
+        [crash, lead, other].to_vec()
+    } else {
+        [crash, other, lead].to_vec()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn show(v: Vec[i64]) -> String {
+    f"[{v[0]},{v[1]},{v[2]}]"
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{show(mem_leak(2, 2))} {show(mem_leak(8, 11))}");
+    // the edges: both empty; one bit on either side; equal sticks of 3;
+    // a gap the first phase exactly closes; the second far larger
+    println(f"{show(mem_leak(0, 0))} {show(mem_leak(1, 0))} {show(mem_leak(0, 1))} {show(mem_leak(3, 3))} {show(mem_leak(6, 0))} {show(mem_leak(5, 1000))}");
+    // the constraints' most, 2^31 - 1 on both, on one, and on the other
+    let most = 2147483647;
+    println(f"the most: {show(mem_leak(most, most))} {show(mem_leak(most, 0))} {show(mem_leak(0, most))}");
+    // 3000 random cases: every third with both from 0 to 50, the rest with
+    // both up to 2^31 - 1
+    let mut seed = 1860;
+    let mut check = 0;
+    for case in 0..3000 {
+        let (a, b) = if case % 3 == 0 {
+            (next_random(mut seed) % 51, next_random(mut seed) % 51)
+        } else {
+            (wide_random(mut seed) % 2147483648, wide_random(mut seed) % 2147483648)
+        };
+        for x in mem_leak(a, b).iter() {
+            check = (check * 31 + x) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: checksum {check}");
+}
