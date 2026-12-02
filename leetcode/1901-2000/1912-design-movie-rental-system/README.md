@@ -157,9 +157,11 @@ BENCHTAB
 
 Measured by hand, best of three on a machine shared with a test run,
 Kāra takes 0.99 s against Rust's 0.64 s (0.65 s with overflow checks
-on), C's 0.82 s and Go's 1.8 s; Python takes 7.8 s. Kāra's gap to Rust
-is in its sorted sets of tuples: a `SortedSet` compares an `i64` key in
-place, but calls a tuple's compare through a pointer at every step, so
-removing and re-inserting 10^5 (`i64`, `i64`) keys 20 times takes about
-2.9x Rust's `BTreeSet`, and about 2x the same keys packed into one
-`i64`. This is ledger row B-2026-12-02-214.
+on), C's 0.82 s and Go's 1.8 s; Python takes 7.8 s. Most of Kāra's gap
+to Rust is in the rents and drops, which move tuples between sorted
+sets: with the searches and reports taken out, they cost 0.33 s against
+Rust's 0.10 s. Removing and re-inserting 10^5 (`i64`, `i64`) keys 20
+times takes a `SortedSet` about 2.9x Rust's `BTreeSet`, and about 2x the
+same keys packed into one `i64`; by its code, the set compares an `i64`
+key in place but calls a tuple's compare through a pointer at every
+step, which is the likely cause. This is ledger row B-2026-12-02-214.
