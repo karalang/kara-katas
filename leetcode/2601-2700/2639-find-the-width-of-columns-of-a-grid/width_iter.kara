@@ -1,0 +1,74 @@
+// LeetCode #2639: Find the Width of Columns of a Grid -- iterators: for
+// each column, `map` over the rows gives each number's length, its
+// digits counted by `successors` dividing by 10 and `count`, plus one for
+// a sign, and `max` takes the widest.
+
+fn find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    (0..grid[0].len())
+        .map(|j| {
+            grid.iter()
+                .map(|row| {
+                    let x = row[j];
+                    let digits = successors(Some(x.abs()), |r| if r >= 10 { Some(r / 10) } else { None }).count();
+                    if x < 0 { digits + 1 } else { digits }
+                })
+                .max()
+                .unwrap()
+        })
+        .collect()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: a 0, the two ends of the
+    // range, a negative one digit beside a positive two, and the four
+    // widths 1 to 3 in one row
+    let fixed = [
+        [[1].to_vec(), [22].to_vec(), [333].to_vec()].to_vec(),
+        [[-15, 1, 3].to_vec(), [15, 7, 12].to_vec(), [5, 6, -2].to_vec()].to_vec(),
+        [[0].to_vec()].to_vec(),
+        [[-1000000000, 1000000000].to_vec()].to_vec(),
+        [[-9].to_vec(), [10].to_vec()].to_vec(),
+        [[7, -7, 70, -70].to_vec()].to_vec(),
+    ];
+    for grid in fixed.iter() {
+        println(f"{grid} -> {find_column_width(grid)}");
+    }
+    // 2000 random grids of 1 to 5 rows and columns, and 3 of 100 by 100,
+    // each number of 1 to 9 digits and either sign: the total of the
+    // widths and a checksum
+    let mut seed = 2639;
+    for (count, most) in [(2000, 5), (3, 100)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let m = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut grid: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..m {
+                let mut row = Vec.new();
+                for _ in 0..n {
+                    let digits = next_random(mut seed) % 9 + 1;
+                    let mut bound = 1;
+                    for _ in 0..digits {
+                        bound *= 10;
+                    }
+                    let x = (next_random(mut seed) * 32768 + next_random(mut seed)) % bound;
+                    row.push(if next_random(mut seed) % 2 == 0 { x } else { -x });
+                }
+                grid.push(row);
+            }
+            for w in find_column_width(grid) {
+                total += w;
+                check = (check * 31 + w) % 1000000007;
+            }
+        }
+        println(f"{count} grids of up to {most} by {most}: total {total}, checksum {check}");
+    }
+}

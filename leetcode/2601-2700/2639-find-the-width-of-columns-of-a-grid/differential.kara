@@ -1,0 +1,275 @@
+// LeetCode #2639: Find the Width of Columns of a Grid -- the
+// differential. The six arms against the statement read literally: each
+// number written out a digit at a time, a minus sign before a negative
+// one, and each column's longest text. 400 random grids of 1 to 5 rows
+// and columns of numbers of 0 to 6 digits and either sign, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the rows in reverse order: the same answer
+// P3  the columns in reverse order: the answer reversed
+// P4  every number times 10: each column one wider, or 1 if all are 0
+// P5  each row's first number copied to its end: the answer with its
+//     first width copied to its end
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_text(x: i64) -> Vec[char] {
+    let mut text: Vec[char] = Vec.new();
+    let mut rest = x.abs();
+    loop {
+        text.insert(0, (b'0' + (rest % 10) as u8) as char);
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    if x < 0 {
+        text.insert(0, '-');
+    }
+    text
+}
+
+fn literal(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut widths = Vec.new();
+    for j in 0..grid[0].len() {
+        let mut widest = 0;
+        for i in 0..grid.len() {
+            widest = widest.max(literal_text(grid[i][j]).len());
+        }
+        widths.push(widest);
+    }
+    widths
+}
+
+// ---- star (width.kara) ---------------------------------------------------
+
+fn star_length(x: i64) -> i64 {
+    let mut digits = 1;
+    let mut rest = x.abs() / 10;
+    while rest > 0 {
+        digits += 1;
+        rest /= 10;
+    }
+    if x < 0 { digits + 1 } else { digits }
+}
+
+fn star_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut widths = Vec.filled(grid[0].len(), 0);
+    for row in grid.iter() {
+        for j in 0..row.len() {
+            widths[j] = widths[j].max(star_length(row[j]));
+        }
+    }
+    widths
+}
+
+// ---- text (width_text.kara) ----------------------------------------------
+
+fn text_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = grid[0].len();
+    let mut widths = Vec.filled(n, 0);
+    for j in 0..n {
+        for i in 0..grid.len() {
+            let text = grid[i][j].to_string();
+            if text.len() > widths[j] {
+                widths[j] = text.len();
+            }
+        }
+    }
+    widths
+}
+
+// ---- naive (width_naive.kara) --------------------------------------------
+
+fn naive_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = grid[0].len();
+    let mut widths = Vec.new();
+    for j in 0..n {
+        let mut w = 1;
+        let mut low = 1;
+        let mut high = 10;
+        loop {
+            let mut all_fit = true;
+            for row in grid.iter() {
+                if row[j] >= high or row[j] <= -low {
+                    all_fit = false;
+                }
+            }
+            if all_fit {
+                break;
+            }
+            w += 1;
+            low = high;
+            high *= 10;
+        }
+        widths.push(w);
+    }
+    widths
+}
+
+// ---- rec (width_rec.kara) ------------------------------------------------
+
+fn rec_digits(x: i64) -> i64 {
+    if x < 10 { 1 } else { 1 + rec_digits(x / 10) }
+}
+
+fn rec_length(x: i64) -> i64 {
+    if x < 0 { 1 + rec_digits(-x) } else { rec_digits(x) }
+}
+
+fn rec_column(grid: Slice[Vec[i64]], i: i64, j: i64) -> i64 {
+    if i == grid.len() {
+        0
+    } else {
+        rec_length(grid[i][j]).max(rec_column(grid, i + 1, j))
+    }
+}
+
+fn rec_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut widths = Vec.new();
+    for j in 0..grid[0].len() {
+        widths.push(rec_column(grid, 0, j));
+    }
+    widths
+}
+
+// ---- iter (width_iter.kara) ----------------------------------------------
+
+fn iter_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    (0..grid[0].len())
+        .map(|j| {
+            grid.iter()
+                .map(|row| {
+                    let x = row[j];
+                    let digits = successors(Some(x.abs()), |r| if r >= 10 { Some(r / 10) } else { None }).count();
+                    if x < 0 { digits + 1 } else { digits }
+                })
+                .max()
+                .unwrap()
+        })
+        .collect()
+}
+
+// ---- solution (width_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn find_column_width(grid: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = grid[0].len();
+        let mut ans = Vec.filled(n, 0);
+        for row in ref grid {
+            for (j, x) in row.iter().enumerate() {
+                let len = x.to_string().len() as i32;
+                if len > ans[j] {
+                    ans[j] = len;
+                }
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_find_column_width(grid: Slice[Vec[i64]]) -> Vec[i64] {
+    let rows: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_column_width(rows).iter().map(|w| w as i64).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, grid: Slice[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_find_column_width(grid),
+        1 => text_find_column_width(grid),
+        2 => naive_find_column_width(grid),
+        3 => rec_find_column_width(grid),
+        4 => iter_find_column_width(grid),
+        _ => solution_find_column_width(grid),
+    }
+}
+
+fn main() {
+    let names = ["star", "text", "naive", "rec", "iter", "solution"];
+    let mut seed = 2639;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 5 + 1;
+        let n = next_random(mut seed) % 5 + 1;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let mut row = Vec.new();
+            for _ in 0..n {
+                let digits = next_random(mut seed) % 7;
+                let mut bound = 1;
+                for _ in 0..digits {
+                    bound *= 10;
+                }
+                let x = (next_random(mut seed) * 32768 + next_random(mut seed)) % bound;
+                row.push(if next_random(mut seed) % 2 == 0 { x } else { -x });
+            }
+            grid.push(row);
+        }
+        problems.push(grid);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for grid in problems.iter() {
+        let truth = literal(grid);
+        for w in truth.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let n = grid[0].len();
+        let upside: Vec[Vec[i64]] = grid.iter().rev().cloned().collect();
+        let mirrored: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let scaled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|x| 10 * x).collect()).collect();
+        let widened: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().cloned().chain([row[0]].into_iter()).collect()).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let back: Vec[i64] = a.iter().rev().cloned().collect();
+            let wider: Vec[i64] = (0..n).map(|j| if grid.iter().all(|row| row[j] == 0) { 1 } else { a[j] + 1 }).collect();
+            let extended: Vec[i64] = a.iter().cloned().chain([a[0]].into_iter()).collect();
+            let verdicts = [
+                a == truth,
+                answer(arm, upside) == a,
+                answer(arm, mirrored) == back,
+                answer(arm, scaled) == wider,
+                answer(arm, widened) == extended,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {grid}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
