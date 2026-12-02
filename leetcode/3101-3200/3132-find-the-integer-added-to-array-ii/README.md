@@ -105,10 +105,23 @@ BENCHTAB
 All five arms print the same output as `added.py` under `karac
 __mir-run` (the v2 MIR interpreter), `karac __mir-llvm-run`, and `karac
 __mir-llvm-asan` (AddressSanitizer and LeakSanitizer) with no error.
-`karac run` and a `karac build` binary print the same output for them,
-the differential and the bench. `karac check` reports nothing on any of
-them, and `karac fix` has nothing left to change. Checked at kara
-`3ea6d677fa`.
+`karac run` prints the same output for them, the differential and the
+bench, and so does a `karac build` binary for the four arms of my own
+and the bench. `karac check` reports nothing on any of them, and `karac
+fix` has nothing left to change. Checked at kara `3ea6d677fa`.
+
+**Open: a `karac build` miscompile.** The `karac build` binaries of
+`added_solution.kara` and of `differential.kara`, which holds a copy of
+that arm, die with a segmentation fault before printing anything, at
+the default `-O2` and at `-O3`, with or without `KARAC_AUTO_PAR=0`; at
+`-O0` and `-O1` they print the right output. Under valgrind the `-O2`
+binary branches on an uninitialised value and then reads past the end
+of the 200-value pair's buffer: the two-pointer walk's bound is not the
+length it was given. The shape that sets it off is the one `karac fix`
+wrote for Rust's `mut nums1: Vec<i32>` parameter, an `own` parameter
+rebound by `let mut nums1 = nums1;` before the walk; without the
+rebinding the same program runs. This is a run/build divergence, so a
+compiler bug, and is left in the kata as written until karac is fixed.
 
 ## Writing it
 
