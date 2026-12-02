@@ -1,0 +1,239 @@
+// LeetCode #3069: Distribute Elements Into Two Arrays I -- the
+// differential. The five arms against the statement read literally, its
+// 1-indexed operations kept: nums[1] to arr1, nums[2] to arr2, and in
+// the i-th operation nums[i] to arr1 when arr1's last element is greater
+// than arr2's, otherwise to arr2; the result the two concatenated. 2000
+// random arrays of 3 to 10 distinct values from 1 up to 10, 20 or 100,
+// all drawn before any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  a rearrangement of nums, starting with nums[0]
+// P3  1000 added at the end: it lands at the end of arr1 when arr1's
+//     last value is the larger, otherwise at the very end
+// P4  every value doubled: the result doubled
+// P5  the last value dropped: the result without it
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let at = |i: i64| nums[i - 1];
+    let mut arr1: Vec[i64] = Vec.new();
+    let mut arr2: Vec[i64] = Vec.new();
+    arr1.push(at(1));
+    arr2.push(at(2));
+    for i in 3..=n {
+        if arr1[arr1.len() - 1] > arr2[arr2.len() - 1] {
+            arr1.push(at(i));
+        } else {
+            arr2.push(at(i));
+        }
+    }
+    let mut result = arr1.clone();
+    for v in arr2.iter() {
+        result.push(*v);
+    }
+    result
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_result_array(nums),
+        1 => sides_result_array(nums),
+        2 => fold_result_array(nums),
+        3 => recursive_result_array(nums),
+        _ => solution_result_array(nums),
+    }
+}
+
+
+// ---- star (a_split.kara) --------------------------------------------
+
+fn star_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    for v in nums.iter().skip(2) {
+        if arr1.last().unwrap() > arr2.last().unwrap() {
+            arr1.push(*v);
+        } else {
+            arr2.push(*v);
+        }
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- sides (a_split_sides.kara) -------------------------------------
+
+fn sides_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut side = Vec.filled(nums.len(), 2);
+    side[0] = 1;
+    let mut (last1, last2) = (nums[0], nums[1]);
+    for i in 2..nums.len() {
+        if last1 > last2 {
+            side[i] = 1;
+            last1 = nums[i];
+        } else {
+            last2 = nums[i];
+        }
+    }
+    (0..nums.len())
+        .filter(|i| side[i] == 1)
+        .chain((0..nums.len()).filter(|i| side[i] == 2))
+        .map(|i| nums[i])
+        .collect()
+}
+
+
+// ---- fold (a_split_fold.kara) ---------------------------------------
+
+fn fold_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let start: (Vec[i64], Vec[i64]) = ([nums[0]], [nums[1]]);
+    let mut (arr1, arr2) = nums.iter().skip(2).fold(start, |(a, b), v| {
+        let mut (a, b) = (a, b);
+        if a[a.len() - 1] > b[b.len() - 1] {
+            a.push(*v);
+        } else {
+            b.push(*v);
+        }
+        (a, b)
+    });
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- recursive (a_split_recursive.kara) -----------------------------
+
+fn recursive_deal(nums: ref Vec[i64], i: i64, arr1: mut ref Vec[i64], arr2: mut ref Vec[i64]) {
+    if i == nums.len() {
+        return;
+    }
+    if arr1[arr1.len() - 1] > arr2[arr2.len() - 1] {
+        arr1.push(nums[i]);
+    } else {
+        arr2.push(nums[i]);
+    }
+    recursive_deal(nums, i + 1, mut arr1, mut arr2);
+}
+
+fn recursive_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    recursive_deal(nums, 2, mut arr1, mut arr2);
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- solution (a_split_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn result_array(nums: Vec[i32]) -> Vec[i32] {
+        let mut arr1 = [nums[0]];
+        let mut arr2 = [nums[1]];
+        for x in nums.iter().skip(2) {
+            if arr1.last() > arr2.last() {
+                arr1.push(x);
+            } else {
+                arr2.push(x);
+            }
+        }
+        arr1.extend(arr2);
+        arr1
+    }
+}
+
+fn solution_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    Solution.result_array(nums.iter().map(|x| x as i32).collect()).into_iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn sorted(v: own Vec[i64]) -> Vec[i64] {
+    let mut v = v;
+    v.sort();
+    v
+}
+
+fn main() {
+    let names = ["star", "sides", "fold", "recursive", "solution"];
+    let mut seed = 3069;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let top = [10, 20, 100][next_random(mut seed) % 3];
+        let mut pool: Vec[i64] = (1..=top).collect();
+        for i in (1..top).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            pool.swap(i, j);
+        }
+        pool.truncate(n);
+        cases.push(pool);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut first_side = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        for (i, v) in want.iter().enumerate() {
+            check = (check * 31 + *v * (i + 1)) % 1000000007;
+        }
+        first_side += want.iter().position(|v| *v == nums[1]).unwrap();
+        let mut longer = nums.clone();
+        longer.push(1000);
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * *v).collect();
+        let shorter: Vec[i64] = nums.iter().take(n - 1).map(|v| *v).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let p = g.iter().position(|v| *v == nums[1]).unwrap_or(0);
+            let mut grown = g.clone();
+            if p > 0 and g[p - 1] > g[g.len() - 1] {
+                grown.insert(p, 1000);
+            } else {
+                grown.push(1000);
+            }
+            let without: Vec[i64] = g.iter().filter(|v| *v != nums[n - 1]).map(|v| *v).collect();
+            let verdicts = [
+                g == want,
+                sorted(g.clone()) == sorted(nums.clone()) and g[0] == nums[0],
+                answer(arm, longer) == grown,
+                answer(arm, doubled) == Vec[i64].from_iter(g.iter().map(|v| 2 * *v)),
+                answer(arm, shorter) == without,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, arr1 lengths {first_side}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
