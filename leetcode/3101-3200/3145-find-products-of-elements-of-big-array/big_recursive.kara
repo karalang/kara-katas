@@ -1,0 +1,103 @@
+// LeetCode #3145 -- recursive: the numbers below n split at its highest
+// bit: below 2^b every one of b positions is set in half the numbers,
+// and each number 2^b + x past it is x with one more bit at b, so the
+// count recurses on the rest r = n - 2^b. The n to stop at by binary
+// search, and the power by halving the exponent recursively.
+// O(q log^2 R)
+
+fn below(n: i64) -> (i64, i64) {
+    if n <= 1 {
+        return (0, 0);
+    }
+    let mut b = 0;
+    while (2 << b) <= n {
+        b += 1;
+    }
+    let half = if b == 0 { 0 } else { 1 << (b - 1) };
+    let rest = n - (1 << b);
+    let (bits, positions) = below(rest);
+    (b * half + rest + bits, half * (b * (b - 1) / 2) + b * rest + positions)
+}
+
+fn exponent_sum(k: i64) -> i64 {
+    let mut (low, high) = (0, 1 << 50);
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if below(mid).0 <= k { low = mid; } else { high = mid - 1; }
+    }
+    let (bits, positions) = below(low);
+    let mut sum = positions;
+    let mut left = k - bits;
+    let mut rest = low;
+    while left > 0 {
+        let lowest = rest & -rest;
+        sum += lowest.trailing_zeros();
+        rest -= lowest;
+        left -= 1;
+    }
+    sum
+}
+
+fn power_of_two(exponent: i64, modulus: i64) -> i64 {
+    if exponent == 0 {
+        return 1 % modulus;
+    }
+    let half = power_of_two(exponent / 2, modulus);
+    let square = half * half % modulus;
+    if exponent % 2 == 1 { square * 2 % modulus } else { square }
+}
+
+fn find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    queries.iter().map(|q| power_of_two(exponent_sum(q[1] + 1) - exponent_sum(q[0]), q[2])).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from four draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    let mut value = 0;
+    for _ in 0..4 {
+        value = value * 32768 + next_random(mut seed);
+    }
+    value % top
+}
+
+fn fold(check: i64, answers: ref Vec[i64]) -> i64 {
+    answers.iter().fold(check, |c, a| (c * 31 + a) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; four batches of 500 queries, the
+    // constraints' most, reaching to 10^15, the constraints' farthest,
+    // over ranges of 1 to 10^15 indices with moduli up to 10^5; then four
+    // batches of 500 queries within the first 250 indices, moduli up to
+    // 1000, the answers folded into checksums
+    println(f"{find_products_of_elements([[1, 3, 7]])} {find_products_of_elements([[2, 5, 3], [7, 7, 4]])}");
+    let mut seed = 3145;
+    let far = 1000000000000000;
+    let mut wide = 0;
+    let mut near = 0;
+    for _ in 0..4 {
+        let queries: Vec[Vec[i64]] = (0..500).map(|q| {
+            let from = draw(far + 1, mut seed);
+            let span = [1, 1000, 1000000000, far][q % 4];
+            let to = (from + draw(span, mut seed)).min(far);
+            [from, to, 1 + draw(100000, mut seed)]
+        }).collect();
+        wide = fold(wide, find_products_of_elements(queries));
+    }
+    for _ in 0..4 {
+        let queries: Vec[Vec[i64]] = (0..500).map(|_| {
+            let from = draw(200, mut seed);
+            [from, from + draw(50, mut seed), 1 + draw(1000, mut seed)]
+        }).collect();
+        near = fold(near, find_products_of_elements(queries));
+    }
+    println(f"2000 far queries: checksum {wide}");
+    println(f"2000 near queries: checksum {near}");
+}

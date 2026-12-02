@@ -1,0 +1,427 @@
+// LeetCode #3145: Find Products of Elements of Big Array -- the
+// differential. The five arms against the statement read literally:
+// big_nums is built out, each i from 1 on adding its powers of two
+// smallest first, and a query multiplies its elements one by one under
+// the modulus. 1000 near queries within the first 250 indices with
+// moduli up to 1000, and 1000 far queries reaching to 10^15 with moduli
+// up to 10^5, all drawn before any arm answers; P1 is asked of the near
+// ones, which the literal reading can reach.
+//
+// P1  the answer is the literal reading's (near queries)
+// P2  the range split in two: the product of the halves' answers
+// P3  the modulus tripled: the same answer under the modulus
+// P4  each end alone under 2^31: a power of two below it, or 0
+// P5  the answer lies below the modulus, and is not 0 when the modulus
+//     is odd and above 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(big: ref Vec[i64], from: i64, to: i64, modulus: i64) -> i64 {
+    let mut product = 1 % modulus;
+    for i in from..=to {
+        product = product * (big[i] % modulus) % modulus;
+    }
+    product
+}
+
+fn answer(arm: i64, from: i64, to: i64, modulus: i64) -> i64 {
+    let queries = [[from, to, modulus]];
+    let got = match arm {
+        0 => star_find_products_of_elements(queries),
+        1 => digits_find_products_of_elements(queries),
+        2 => recursive_find_products_of_elements(queries),
+        3 => descent_find_products_of_elements(queries),
+        _ => solution_find_products_of_elements(queries),
+    };
+    got[0]
+}
+
+
+// ---- star (a_big.kara) ----------------------------------------------
+
+// the set bits of the numbers below n, and the sum of their positions
+fn star_below(n: i64) -> (i64, i64) {
+    let mut bits = 0;
+    let mut positions = 0;
+    for b in 0..50 {
+        let run = 1 << b;
+        let set = (n >> (b + 1)) * run + ((n % (2 * run)) - run).max(0);
+        bits += set;
+        positions += set * b;
+    }
+    (bits, positions)
+}
+
+// the sum of the exponents of big_nums[0..k]
+fn star_exponent_sum(k: i64) -> i64 {
+    // the largest n whose numbers below hold at most k set bits
+    let mut (low, high) = (0, 1 << 50);
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if star_below(mid).0 <= k { low = mid; } else { high = mid - 1; }
+    }
+    let mut (bits, sum) = star_below(low);
+    let mut left = k - bits;
+    let mut b = 0;
+    while left > 0 {
+        if (low >> b) & 1 == 1 {
+            sum += b;
+            left -= 1;
+        }
+        b += 1;
+    }
+    sum
+}
+
+fn star_power_of_two(exponent: i64, modulus: i64) -> i64 {
+    let mut result = 1 % modulus;
+    let mut base = 2 % modulus;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * base % modulus;
+        }
+        base = base * base % modulus;
+        e /= 2;
+    }
+    result
+}
+
+fn star_find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    queries.iter().map(|q| star_power_of_two(star_exponent_sum(q[1] + 1) - star_exponent_sum(q[0]), q[2])).collect()
+}
+
+
+// ---- digits (a_big_digits.kara) -------------------------------------
+
+fn digits_below(n: i64) -> (i64, i64) {
+    let mut bits = 0;
+    let mut positions = 0;
+    let mut ones = 0;
+    let mut ones_at = 0;
+    for b in (0..50).rev() {
+        if (n >> b) & 1 == 1 {
+            let block = 1 << b;
+            let half = if b == 0 { 0 } else { 1 << (b - 1) };
+            bits += ones * block + b * half;
+            positions += ones_at * block + half * (b * (b - 1) / 2);
+            ones += 1;
+            ones_at += b;
+        }
+    }
+    (bits, positions)
+}
+
+fn digits_exponent_sum(k: i64) -> i64 {
+    let mut n = 0;
+    for b in (0..50).rev() {
+        if digits_below(n | (1 << b)).0 <= k {
+            n |= 1 << b;
+        }
+    }
+    let (bits, positions) = digits_below(n);
+    // the lowest k - bits set bits of n come next
+    let mut sum = positions;
+    let mut left = k - bits;
+    for b in 0..50 {
+        if left > 0 and (n >> b) & 1 == 1 {
+            sum += b;
+            left -= 1;
+        }
+    }
+    sum
+}
+
+fn digits_power_of_two(exponent: i64, modulus: i64) -> i64 {
+    let mut result = 1 % modulus;
+    let mut base = 2 % modulus;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * base % modulus;
+        }
+        base = base * base % modulus;
+        e /= 2;
+    }
+    result
+}
+
+fn digits_find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    queries.iter().map(|q| digits_power_of_two(digits_exponent_sum(q[1] + 1) - digits_exponent_sum(q[0]), q[2])).collect()
+}
+
+
+// ---- recursive (a_big_recursive.kara) -------------------------------
+
+fn recursive_below(n: i64) -> (i64, i64) {
+    if n <= 1 {
+        return (0, 0);
+    }
+    let mut b = 0;
+    while (2 << b) <= n {
+        b += 1;
+    }
+    let half = if b == 0 { 0 } else { 1 << (b - 1) };
+    let rest = n - (1 << b);
+    let (bits, positions) = recursive_below(rest);
+    (b * half + rest + bits, half * (b * (b - 1) / 2) + b * rest + positions)
+}
+
+fn recursive_exponent_sum(k: i64) -> i64 {
+    let mut (low, high) = (0, 1 << 50);
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if recursive_below(mid).0 <= k { low = mid; } else { high = mid - 1; }
+    }
+    let (bits, positions) = recursive_below(low);
+    let mut sum = positions;
+    let mut left = k - bits;
+    let mut rest = low;
+    while left > 0 {
+        let lowest = rest & -rest;
+        sum += lowest.trailing_zeros();
+        rest -= lowest;
+        left -= 1;
+    }
+    sum
+}
+
+fn recursive_power_of_two(exponent: i64, modulus: i64) -> i64 {
+    if exponent == 0 {
+        return 1 % modulus;
+    }
+    let half = recursive_power_of_two(exponent / 2, modulus);
+    let square = half * half % modulus;
+    if exponent % 2 == 1 { square * 2 % modulus } else { square }
+}
+
+fn recursive_find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    queries.iter().map(|q| recursive_power_of_two(recursive_exponent_sum(q[1] + 1) - recursive_exponent_sum(q[0]), q[2])).collect()
+}
+
+
+// ---- descent (a_big_descent.kara) -----------------------------------
+
+// the set bits of the numbers 0 to 2^h - 1, and the sum of positions
+fn descent_block(h: i64) -> (i64, i64) {
+    if h == 0 {
+        return (0, 0);
+    }
+    let half = 1 << (h - 1);
+    (h * half, half * (h * (h - 1) / 2))
+}
+
+fn descent_exponent_sum(k: i64) -> i64 {
+    let mut left = k;
+    let mut sum = 0;
+    // the bits fixed so far: their number and the sum of their positions
+    let mut fixed = 0;
+    let mut fixed_at = 0;
+    let mut chosen: Vec[i64] = Vec.new();
+    for h in (1..=50).rev() {
+        let (bits, positions) = descent_block(h - 1);
+        let size = 1 << (h - 1);
+        let left_bits = fixed * size + bits;
+        if left <= left_bits {
+            continue;
+        }
+        left -= left_bits;
+        sum += fixed_at * size + positions;
+        fixed += 1;
+        fixed_at += h - 1;
+        chosen.push(h - 1);
+    }
+    // the leaf: its set bits, lowest first
+    chosen.reverse();
+    for b in chosen.iter().take(left) {
+        sum += b;
+    }
+    sum
+}
+
+fn descent_power_of_two(exponent: i64, modulus: i64) -> i64 {
+    let mut result = 1 % modulus;
+    let mut base = 2 % modulus;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * base % modulus;
+        }
+        base = base * base % modulus;
+        e /= 2;
+    }
+    result
+}
+
+fn descent_find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    queries.iter().map(|q| descent_power_of_two(descent_exponent_sum(q[1] + 1) - descent_exponent_sum(q[0]), q[2])).collect()
+}
+
+
+// ---- solution (a_big_solution.kara) ---------------------------------
+
+fn solution_f(k: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let mut (lo, hi) = (1, 1 << 50);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if solution_count(mid).0 >= k {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    let mut (c, s) = solution_count(lo - 1);
+    let mut need = k - c;
+    let mut i = 0;
+    while need > 0 {
+        if lo >> i & 1 == 1 {
+            s += i;
+            need -= 1;
+        }
+        i += 1;
+    }
+    s
+}
+
+fn solution_count(n: i64) -> (i64, i64) {
+    let mut c = 0;
+    let mut s = 0;
+    for i in 0..50 {
+        let cycle = 1 << (i + 1);
+        let k = (n + 1) / cycle * (cycle / 2) + max(0, (n + 1) % cycle - cycle / 2);
+        c += k;
+        s += k * i;
+    }
+    (c, s)
+}
+
+fn solution_pow(b: i64, e: i64, m: i64) -> i64 {
+    let mut b = b;
+    let mut e = e;
+    let mut r = 1 % m;
+    b %= m;
+    while e > 0 {
+        if e & 1 == 1 {
+            r = r * b % m;
+        }
+        b = b * b % m;
+        e >>= 1;
+    }
+    r
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_products_of_elements(queries: Vec[Vec[i64]]) -> Vec[i32] {
+        queries.iter().map(|q| solution_pow(2, solution_f(q[1] + 1) - solution_f(q[0]), q[2]) as i32).collect()
+    }
+}
+
+fn solution_find_products_of_elements(queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.find_products_of_elements(queries).iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    let mut value = 0;
+    for _ in 0..4 {
+        value = value * 32768 + next_random(mut seed);
+    }
+    value % top
+}
+
+fn is_power_of_two(x: i64) -> bool {
+    x > 0 and x & (x - 1) == 0
+}
+
+fn main() {
+    let names = ["star", "digits", "recursive", "descent", "solution"];
+    let mut big: Vec[i64] = Vec.new();
+    let mut i = 1;
+    while big.len() < 400 {
+        for b in 0..50 {
+            if (i >> b) & 1 == 1 {
+                big.push(1 << b);
+            }
+        }
+        i += 1;
+    }
+    let mut seed = 3145;
+    let far = 1000000000000000;
+    // from, to, modulus, a split point (to + 1 when there is none), near
+    let cases: Vec[(i64, i64, i64, i64, bool)] = (0..2000).map(|c| {
+        let near = c % 2 == 0;
+        let from = if near { draw(250, mut seed) } else { draw(far + 1, mut seed) };
+        let span = if near { 50 } else { [1, 1000, 1000000000, far][c / 2 % 4] };
+        let to = (from + draw(span, mut seed)).min(far);
+        let modulus = 1 + if near { draw(1000, mut seed) } else { draw(100000, mut seed) };
+        let split = if to > from { from + draw(to - from, mut seed) } else { to + 1 };
+        (from, to, modulus, split, near)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (case, (from, to, modulus, split, near)) in cases.iter().enumerate() {
+        let want = if near { literal(big, from, to, modulus) } else { -1 };
+        if near {
+            check = (check * 31 + want) % 1000000007;
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, from, to, modulus)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let halves = if split <= to {
+                answer(arm, from, split, modulus) * answer(arm, split + 1, to, modulus) % modulus == g
+            } else {
+                true
+            };
+            let ends = [from, to].iter().all(|e| {
+                let single = answer(arm, e, e, 1 << 31);
+                single == 0 or is_power_of_two(single)
+            });
+            // (applies, holds) for each property
+            let verdicts = [
+                (near, g == want),
+                (split <= to, halves),
+                (true, answer(arm, from, to, 3 * modulus) % modulus == g),
+                (true, ends),
+                (true, 0 <= g and g < modulus and (modulus % 2 == 0 or modulus == 1 or g != 0)),
+                (true, same >= 3),
+            ];
+            for q in 0..6 {
+                let (applies, holds) = verdicts[q];
+                if not applies {
+                    continue;
+                }
+                checks += 1;
+                if not holds {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} [{from}, {to}, {modulus}], arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} queries, near checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
