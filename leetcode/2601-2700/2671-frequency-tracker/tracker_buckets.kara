@@ -1,0 +1,119 @@
+// LeetCode #2671: Frequency Tracker -- buckets. A `Map` holds each
+// number's count, and a `Vec` of `Set`s, one for each count, the numbers
+// that have it; adding or deleting moves the number from one set to the
+// next, and a frequency is present when its set is not empty. O(1)
+// expected each.
+
+struct FrequencyTracker {
+    count: Map[i64, i64],
+    with: Vec[Set[i64]],
+}
+
+impl FrequencyTracker {
+    fn new() -> FrequencyTracker {
+        let mut with: Vec[Set[i64]] = Vec.new();
+        with.push(Set.new());
+        FrequencyTracker { count: Map.new(), with: with }
+    }
+
+    fn add(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.with[c].remove(number);
+        }
+        if c + 1 == self.with.len() {
+            self.with.push(Set.new());
+        }
+        self.with[c + 1].insert(number);
+        self.count[number] = c + 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.with[c].remove(number);
+            if c > 1 {
+                self.with[c - 1].insert(number);
+            }
+            self.count[number] = c - 1;
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        frequency < self.with.len() and not self.with[frequency].is_empty()
+    }
+}
+
+// Runs the operations, 0 add, 1 deleteOne and 2 hasFrequency, and gives
+// the answers to the questions.
+fn answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = FrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // the operations: 0 is add, 1 deleteOne and 2 hasFrequency.
+    // LeetCode's three examples, then three more: a delete of a number
+    // never added, a frequency asked after it was left, and two numbers
+    // sharing a frequency until one of them leaves it
+    let fixed = [
+        [(0, 3), (0, 3), (2, 2)].to_vec(),
+        [(0, 1), (1, 1), (2, 1)].to_vec(),
+        [(2, 2), (0, 3), (2, 1)].to_vec(),
+        [(1, 7), (2, 1), (0, 7), (1, 8), (2, 1)].to_vec(),
+        [(0, 4), (0, 4), (2, 2), (0, 4), (2, 2), (2, 3)].to_vec(),
+        [(0, 1), (0, 2), (2, 1), (1, 1), (2, 1), (1, 2), (2, 1), (2, 2)].to_vec(),
+    ];
+    for ops in fixed.iter() {
+        println(f"{ops} -> {answers(ops)}");
+    }
+    // 2000 random runs of 1 to 20 operations on numbers from 1 to 5,
+    // frequencies asked from 1 to 4, and 3 runs of 2000 on numbers from
+    // 1 to 100000 drawn from 60 of them, frequencies from 1 to 60: the
+    // answers true and a checksum
+    let mut seed = 2671;
+    for (count, most) in [(2000, 20), (3, 2000)] {
+        let mut yes = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let pool: Vec[i64] = if count == 3 {
+                (0..60).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000 + 1).collect()
+            } else {
+                [1, 2, 3, 4, 5].to_vec()
+            };
+            let top = if count == 3 { 60 } else { 4 };
+            let mut ops: Vec[(i64, i64)] = Vec.new();
+            for _ in 0..n {
+                let kind = next_random(mut seed) % 3;
+                if kind == 2 {
+                    ops.push((2, next_random(mut seed) % top + 1));
+                } else {
+                    ops.push((kind, pool[next_random(mut seed) % pool.len()]));
+                }
+            }
+            for a in answers(ops).iter() {
+                if a {
+                    yes += 1;
+                }
+                check = (check * 1009 + if a { 2 } else { 1 }) % 1000000007;
+            }
+        }
+        println(f"{count} runs of up to {most} operations: {yes} true, checksum {check}");
+    }
+}

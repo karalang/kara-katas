@@ -1,0 +1,454 @@
+// LeetCode #2671: Frequency Tracker -- the differential. The six arms
+// against the statement read literally: at each question, the operations
+// before it replayed from the start on a count for each number, a delete
+// taking one away only from a number present, and the answer whether any
+// number's count is the frequency asked. 400 random runs of 1 to 16
+// operations on numbers from 1 to 4, frequencies asked from 1 to 4, every
+// one drawn before any arm answers.
+//
+// P1  the answers are the statement read literally
+// P2  every number x renamed 1000 + 7 x: the same answers
+// P3  a delete of a number never added before every operation: the same
+//     answers
+// P4  every operation done twice, each frequency asked doubled: the same
+//     answers
+// P5  a new number added first: the same answers, except that a question
+//     for frequency 1 is true
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut out: Vec[bool] = Vec.new();
+    for q in 0..ops.len() {
+        let (kind, f) = ops[q];
+        if kind != 2 {
+            continue;
+        }
+        let mut found = false;
+        for number in 1..5 {
+            let mut count = 0;
+            for p in 0..q {
+                let (k, v) = ops[p];
+                if v == number {
+                    if k == 0 {
+                        count += 1;
+                    } else if k == 1 and count > 0 {
+                        count -= 1;
+                    }
+                }
+            }
+            if count == f {
+                found = true;
+            }
+        }
+        out.push(found);
+    }
+    out
+}
+
+// ---- star (tracker.kara) -------------------------------------------------
+
+struct StarFrequencyTracker {
+    count: Map[i64, i64],
+    having: Vec[i64],
+}
+
+impl StarFrequencyTracker {
+    fn new() -> StarFrequencyTracker {
+        StarFrequencyTracker { count: Map.new(), having: [0].to_vec() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.having[c] -= 1;
+        }
+        if c + 1 == self.having.len() {
+            self.having.push(0);
+        }
+        self.having[c + 1] += 1;
+        self.count[number] = c + 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c == 0 {
+            return;
+        }
+        self.having[c] -= 1;
+        if c > 1 {
+            self.having[c - 1] += 1;
+        }
+        self.count[number] = c - 1;
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        frequency < self.having.len() and self.having[frequency] > 0
+    }
+}
+
+fn star_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = StarFrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- buckets (tracker_buckets.kara) --------------------------------------
+
+struct BucketsFrequencyTracker {
+    count: Map[i64, i64],
+    with: Vec[Set[i64]],
+}
+
+impl BucketsFrequencyTracker {
+    fn new() -> BucketsFrequencyTracker {
+        let mut with: Vec[Set[i64]] = Vec.new();
+        with.push(Set.new());
+        BucketsFrequencyTracker { count: Map.new(), with: with }
+    }
+
+    fn add(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.with[c].remove(number);
+        }
+        if c + 1 == self.with.len() {
+            self.with.push(Set.new());
+        }
+        self.with[c + 1].insert(number);
+        self.count[number] = c + 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.with[c].remove(number);
+            if c > 1 {
+                self.with[c - 1].insert(number);
+            }
+            self.count[number] = c - 1;
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        frequency < self.with.len() and not self.with[frequency].is_empty()
+    }
+}
+
+fn buckets_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = BucketsFrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- naive (tracker_naive.kara) ------------------------------------------
+
+struct NaiveFrequencyTracker {
+    numbers: Vec[i64],
+}
+
+impl NaiveFrequencyTracker {
+    fn new() -> NaiveFrequencyTracker {
+        NaiveFrequencyTracker { numbers: Vec.new() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        self.numbers.push(number);
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        for i in 0..self.numbers.len() {
+            if self.numbers[i] == number {
+                self.numbers.remove(i);
+                return;
+            }
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        for i in 0..self.numbers.len() {
+            let mut times = 0;
+            for j in 0..self.numbers.len() {
+                if self.numbers[j] == self.numbers[i] {
+                    times += 1;
+                }
+            }
+            if times == frequency {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn naive_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = NaiveFrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- rec (tracker_rec.kara) ----------------------------------------------
+
+struct RecFrequencyTracker {
+    numbers: Vec[i64],
+    counts: Vec[i64],
+}
+
+fn rec_place_of(numbers: Slice[i64], x: i64, lo: i64, hi: i64) -> i64 {
+    if lo == hi {
+        return lo;
+    }
+    let mid = (lo + hi) / 2;
+    if numbers[mid] < x { rec_place_of(numbers, x, mid + 1, hi) } else { rec_place_of(numbers, x, lo, mid) }
+}
+
+fn rec_holds(counts: Slice[i64], f: i64, lo: i64, hi: i64) -> bool {
+    if hi - lo == 0 {
+        return false;
+    }
+    if hi - lo == 1 {
+        return counts[lo] == f;
+    }
+    let mid = (lo + hi) / 2;
+    rec_holds(counts, f, lo, mid) or rec_holds(counts, f, mid, hi)
+}
+
+impl RecFrequencyTracker {
+    fn new() -> RecFrequencyTracker {
+        RecFrequencyTracker { numbers: Vec.new(), counts: Vec.new() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        let at = rec_place_of(self.numbers, number, 0, self.numbers.len());
+        if at < self.numbers.len() and self.numbers[at] == number {
+            self.counts[at] += 1;
+        } else {
+            self.numbers.insert(at, number);
+            self.counts.insert(at, 1);
+        }
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        let at = rec_place_of(self.numbers, number, 0, self.numbers.len());
+        if at < self.numbers.len() and self.numbers[at] == number and self.counts[at] > 0 {
+            self.counts[at] -= 1;
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        rec_holds(self.counts, frequency, 0, self.counts.len())
+    }
+}
+
+fn rec_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = RecFrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- iter (tracker_iter.kara) --------------------------------------------
+
+struct IterFrequencyTracker {
+    count: Map[i64, i64],
+}
+
+impl IterFrequencyTracker {
+    fn new() -> IterFrequencyTracker {
+        IterFrequencyTracker { count: Map.new() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        *self.count.entry(number).or_insert(0) += 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        if let Some(c) = self.count.get_mut(number) {
+            if *c > 0 {
+                *c -= 1;
+            }
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        self.count.values().any(|c| c == frequency)
+    }
+}
+
+fn iter_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = IterFrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- solution (tracker_solution.kara) ------------------------------------
+
+struct SolutionFrequencyTracker {
+    cnt: Map[i32, i32],
+    freq: Map[i32, i32],
+}
+
+impl SolutionFrequencyTracker {
+    fn new() -> Self {
+        SolutionFrequencyTracker { cnt: Map.new(), freq: Map.new() }
+    }
+
+    fn add(mut ref self, number: i32) {
+        let c = self.cnt.entry(number).or_insert(0);
+        if *c > 0 {
+            *self.freq.entry(*c).or_insert(0) -= 1;
+        }
+        *c += 1;
+        *self.freq.entry(*c).or_insert(0) += 1;
+    }
+
+    fn delete_one(mut ref self, number: i32) {
+        if let Some(c) = self.cnt.get_mut(number) {
+            if *c > 0 {
+                *self.freq.entry(*c).or_insert(0) -= 1;
+                *c -= 1;
+                *self.freq.entry(*c).or_insert(0) += 1;
+            }
+        }
+    }
+
+    fn has_frequency(self, frequency: i32) -> bool {
+        self.freq.get(frequency).map_or(false, |f| f > 0)
+    }
+}
+
+fn solution_answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = SolutionFrequencyTracker.new();
+    let mut out = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value as i32),
+            1 => tracker.delete_one(value as i32),
+            _ => out.push(tracker.has_frequency(value as i32)),
+        }
+    }
+    out
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, ops: Slice[(i64, i64)]) -> Vec[bool] {
+    match arm {
+        0 => star_answers(ops),
+        1 => buckets_answers(ops),
+        2 => naive_answers(ops),
+        3 => rec_answers(ops),
+        4 => iter_answers(ops),
+        _ => solution_answers(ops),
+    }
+}
+
+fn main() {
+    let names = ["star", "buckets", "naive", "rec", "iter", "solution"];
+    let mut seed = 2671;
+    let mut problems: Vec[Vec[(i64, i64)]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 16 + 1;
+        let mut ops: Vec[(i64, i64)] = Vec.new();
+        for _ in 0..n {
+            let kind = next_random(mut seed) % 3;
+            ops.push((kind, next_random(mut seed) % 4 + 1));
+        }
+        problems.push(ops);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut yes = 0;
+    let mut check = 0;
+    for ops in problems.iter() {
+        let truth = literal(ops);
+        for t in truth.iter() {
+            if t {
+                yes += 1;
+            }
+            check = (check * 1009 + if t { 2 } else { 1 }) % 1000000007;
+        }
+        let renamed: Vec[(i64, i64)] = ops.iter().map(|(k, v)| if k == 2 { (k, v) } else { (k, 1000 + 7 * v) }).collect();
+        let padded: Vec[(i64, i64)] = ops.iter().flat_map(|op| [(1, 99), op].into_iter()).collect();
+        let twice: Vec[(i64, i64)] = ops.iter().flat_map(|(k, v)| if k == 2 { [(2, 2 * v)].to_vec().into_iter() } else { [(k, v), (k, v)].to_vec().into_iter() }).collect();
+        let mut fresh = [(0, 77)].to_vec();
+        fresh.extend(ops.iter().cloned());
+        let asked: Vec[i64] = ops.iter().filter(|(k, _)| k == 2).map(|(_, v)| v).collect();
+        let got: Vec[Vec[bool]] = (0..6).map(|arm| answer(arm, ops)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let expect_fresh: Vec[bool] = (0..a.len()).map(|i| a[i] or asked[i] == 1).collect();
+            let verdicts = [
+                a == truth,
+                answer(arm, renamed) == a,
+                answer(arm, padded) == a,
+                answer(arm, twice) == a,
+                a.len() == asked.len() and answer(arm, fresh) == expect_fresh,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"ops {ops}, arm {names[arm]}: P{q + 1} fails, answers {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} runs, {yes} true: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

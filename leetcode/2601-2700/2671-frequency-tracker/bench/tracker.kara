@@ -1,0 +1,73 @@
+// LeetCode #2671: Frequency Tracker -- the ★ arm, benched: a `Map` of each
+// number's count and a `Vec` of how many numbers have each count.
+
+struct FrequencyTracker {
+    count: Map[i64, i64],
+    having: Vec[i64],
+}
+
+impl FrequencyTracker {
+    fn new() -> FrequencyTracker {
+        FrequencyTracker { count: Map.new(), having: [0].to_vec() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c > 0 {
+            self.having[c] -= 1;
+        }
+        if c + 1 == self.having.len() {
+            self.having.push(0);
+        }
+        self.having[c + 1] += 1;
+        self.count[number] = c + 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        let c = self.count.get(number) ?? 0;
+        if c == 0 {
+            return;
+        }
+        self.having[c] -= 1;
+        if c > 1 {
+            self.having[c - 1] += 1;
+        }
+        self.count[number] = c - 1;
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        frequency < self.having.len() and self.having[frequency] > 0
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 10000000 operations on one tracker: adds and deletes of numbers from
+    // a pool of 50000 drawn up to 100000, adds twice as often, and
+    // questions for frequencies from 1 to 40; every answer folded into
+    // the checksum
+    let mut seed = 2671;
+    let pool: Vec[i64] = (0..50000).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000 + 1).collect();
+    let mut tracker = FrequencyTracker.new();
+    let mut check = 0;
+    for step in 0..10000000 {
+        let kind = next_random(mut seed) % 4;
+        if kind == 3 {
+            let f = next_random(mut seed) % 40 + 1;
+            let answer = if tracker.has_frequency(f) { 2 } else { 1 };
+            check = (check * 1009 + answer + step % 7) % 1000000007;
+        } else {
+            let number = pool[(next_random(mut seed) * 32768 + next_random(mut seed)) % 50000];
+            if kind == 2 {
+                tracker.delete_one(number);
+            } else {
+                tracker.add(number);
+            }
+        }
+    }
+    println(f"10000000 operations on 50000 numbers: checksum {check}");
+}

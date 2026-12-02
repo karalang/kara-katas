@@ -1,0 +1,103 @@
+// LeetCode #2671: Frequency Tracker -- iterators. A `Map` holds each
+// number's count, kept with `entry`, and asking for a frequency is `any`
+// over the map's `values`. O(distinct numbers) a question.
+
+struct FrequencyTracker {
+    count: Map[i64, i64],
+}
+
+impl FrequencyTracker {
+    fn new() -> FrequencyTracker {
+        FrequencyTracker { count: Map.new() }
+    }
+
+    fn add(mut ref self, number: i64) {
+        *self.count.entry(number).or_insert(0) += 1;
+    }
+
+    fn delete_one(mut ref self, number: i64) {
+        if let Some(c) = self.count.get_mut(number) {
+            if *c > 0 {
+                *c -= 1;
+            }
+        }
+    }
+
+    fn has_frequency(self, frequency: i64) -> bool {
+        self.count.values().any(|c| c == frequency)
+    }
+}
+
+// Runs the operations, 0 add, 1 deleteOne and 2 hasFrequency, and gives
+// the answers to the questions.
+fn answers(ops: Slice[(i64, i64)]) -> Vec[bool] {
+    let mut tracker = FrequencyTracker.new();
+    let mut out: Vec[bool] = Vec.new();
+    for (kind, value) in ops.iter() {
+        match kind {
+            0 => tracker.add(value),
+            1 => tracker.delete_one(value),
+            _ => out.push(tracker.has_frequency(value)),
+        }
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // the operations: 0 is add, 1 deleteOne and 2 hasFrequency.
+    // LeetCode's three examples, then three more: a delete of a number
+    // never added, a frequency asked after it was left, and two numbers
+    // sharing a frequency until one of them leaves it
+    let fixed = [
+        [(0, 3), (0, 3), (2, 2)].to_vec(),
+        [(0, 1), (1, 1), (2, 1)].to_vec(),
+        [(2, 2), (0, 3), (2, 1)].to_vec(),
+        [(1, 7), (2, 1), (0, 7), (1, 8), (2, 1)].to_vec(),
+        [(0, 4), (0, 4), (2, 2), (0, 4), (2, 2), (2, 3)].to_vec(),
+        [(0, 1), (0, 2), (2, 1), (1, 1), (2, 1), (1, 2), (2, 1), (2, 2)].to_vec(),
+    ];
+    for ops in fixed.iter() {
+        println(f"{ops} -> {answers(ops)}");
+    }
+    // 2000 random runs of 1 to 20 operations on numbers from 1 to 5,
+    // frequencies asked from 1 to 4, and 3 runs of 2000 on numbers from
+    // 1 to 100000 drawn from 60 of them, frequencies from 1 to 60: the
+    // answers true and a checksum
+    let mut seed = 2671;
+    for (count, most) in [(2000, 20), (3, 2000)] {
+        let mut yes = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let pool: Vec[i64] = if count == 3 {
+                (0..60).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000 + 1).collect()
+            } else {
+                [1, 2, 3, 4, 5].to_vec()
+            };
+            let top = if count == 3 { 60 } else { 4 };
+            let mut ops: Vec[(i64, i64)] = Vec.new();
+            for _ in 0..n {
+                let kind = next_random(mut seed) % 3;
+                if kind == 2 {
+                    ops.push((2, next_random(mut seed) % top + 1));
+                } else {
+                    ops.push((kind, pool[next_random(mut seed) % pool.len()]));
+                }
+            }
+            for a in answers(ops).iter() {
+                if a {
+                    yes += 1;
+                }
+                check = (check * 1009 + if a { 2 } else { 1 }) % 1000000007;
+            }
+        }
+        println(f"{count} runs of up to {most} operations: {yes} true, checksum {check}");
+    }
+}
