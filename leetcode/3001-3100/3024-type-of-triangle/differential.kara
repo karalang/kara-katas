@@ -1,0 +1,227 @@
+// LeetCode #3024: Type of Triangle -- the differential. The five arms
+// against the statement read literally: a triangle when every side is
+// shorter than the other two together, and then the kind by the number
+// of sides of equal length, all three, exactly two, or none. 2000
+// random triples of sides up to 3, 6 or 100, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  the sides in each of the six orders: the same answer
+// P3  every side doubled: the same answer
+// P4  every side plus the longest: never "none", and the same answer
+//     when it was a triangle
+// P5  the answer is one of the four names, and "equilateral" only for
+//     three equal sides
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> String {
+    let mut triangle = true;
+    for i in 0..3 {
+        let mut others = 0;
+        for j in 0..3 {
+            if j != i {
+                others += nums[j];
+            }
+        }
+        if nums[i] >= others {
+            triangle = false;
+        }
+    }
+    if not triangle {
+        return "none".to_string();
+    }
+    let mut equal_sides = 0;
+    for i in 0..3 {
+        let mut same = false;
+        for j in 0..3 {
+            if j != i and nums[j] == nums[i] {
+                same = true;
+            }
+        }
+        if same {
+            equal_sides += 1;
+        }
+    }
+    match equal_sides {
+        3 => "equilateral".to_string(),
+        2 => "isosceles".to_string(),
+        _ => "scalene".to_string(),
+    }
+}
+
+
+// ---- star (a_triangle.kara) -----------------------------------------
+
+fn star_triangle_type(nums: ref Vec[i64]) -> String {
+    let mut sides = nums.clone();
+    sides.sort();
+    if sides[0] + sides[1] <= sides[2] {
+        return "none".to_string();
+    }
+    if sides[0] == sides[2] {
+        "equilateral".to_string()
+    } else if sides[0] == sides[1] or sides[1] == sides[2] {
+        "isosceles".to_string()
+    } else {
+        "scalene".to_string()
+    }
+}
+
+
+// ---- set (a_triangle_set.kara) --------------------------------------
+
+fn set_triangle_type(nums: ref Vec[i64]) -> String {
+    let longest = nums.iter().max().unwrap();
+    let total: i64 = nums.iter().sum();
+    if longest >= total - longest {
+        return "none".to_string();
+    }
+    let distinct: Set[i64] = nums.iter().cloned().collect();
+    match distinct.len() {
+        1 => "equilateral".to_string(),
+        2 => "isosceles".to_string(),
+        _ => "scalene".to_string(),
+    }
+}
+
+
+// ---- match (a_triangle_match.kara) ----------------------------------
+
+fn match_triangle_type(nums: ref Vec[i64]) -> String {
+    let (a, b, c) = (nums[0], nums[1], nums[2]);
+    if a >= b + c or b >= a + c or c >= a + b {
+        return "none".to_string();
+    }
+    let kind = match (a == b, b == c, a == c) {
+        (true, true, _) => "equilateral",
+        (false, false, false) => "scalene",
+        _ => "isosceles",
+    };
+    kind.to_string()
+}
+
+
+// ---- pairs (a_triangle_pairs.kara) ----------------------------------
+
+fn pairs_triangle_type(nums: ref Vec[i64]) -> String {
+    let pairs = [(0, 1), (1, 2), (0, 2)];
+    let equal = pairs.iter().filter(|(i, j)| nums[i] == nums[j]).count();
+    let fits = pairs.iter().all(|(i, j)| nums[i] + nums[j] > nums[3 - i - j]);
+    let names = ["scalene", "isosceles", "", "equilateral"];
+    if fits { names[equal].to_string() } else { "none".to_string() }
+}
+
+
+// ---- solution (a_triangle_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn triangle_type(nums: own Vec[i32]) -> String {
+        let mut nums = nums;
+        nums.sort();
+        if nums[0] + nums[1] <= nums[2] {
+            return "none".to_string();
+        }
+        let kind = if nums[0] == nums[2] {
+            "equilateral"
+        } else if nums[0] == nums[1] or nums[1] == nums[2] {
+            "isosceles"
+        } else {
+            "scalene"
+        };
+        kind.to_string()
+    }
+}
+
+fn solution_triangle_type(nums: ref Vec[i64]) -> String {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.triangle_type(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> String {
+    match arm {
+        0 => star_triangle_type(nums),
+        1 => set_triangle_type(nums),
+        2 => match_triangle_type(nums),
+        3 => pairs_triangle_type(nums),
+        _ => solution_triangle_type(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "set", "match", "pairs", "solution"];
+    let kinds = ["equilateral", "isosceles", "scalene", "none"];
+    let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let mut seed = 3024;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let top = [3, 6, 100][next_random(mut seed) % 3];
+        cases.push((0..3).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut triangles = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        let code = kinds.iter().position(|k| k == want.as_str()).unwrap();
+        if code < 3 {
+            triangles += 1;
+        }
+        check = (check * 31 + code + 1) % 1000000007;
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        let longest = nums.iter().max().unwrap();
+        let longer: Vec[i64] = nums.iter().map(|x| x + longest).collect();
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let kind = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == kind {
+                    same += 1;
+                }
+            }
+            let reordered = orders.iter().all(|order| answer(arm, (0..3).map(|i| nums[order[i]]).collect()) == kind);
+            let grown = answer(arm, longer);
+            let named = kinds.iter().any(|k| k == kind.as_str());
+            let verdicts = [
+                kind == want,
+                reordered,
+                answer(arm, doubled) == kind,
+                grown != "none" and (kind == "none" or grown == kind),
+                named and (kind != "equilateral" or (nums[0] == nums[1] and nums[1] == nums[2])),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {kind}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} triples, {triangles} triangles: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
