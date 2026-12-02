@@ -1,0 +1,214 @@
+// LeetCode #3185: Count Pairs That Form a Complete Day II -- the
+// differential. The five arms against the statement read literally:
+// every pair i < j is tried, and its sum counts when it is a whole
+// number of 24-hour days, the days found by division and multiplied
+// back. 2000 random arrays of 1 to 12 hours of 1 to 60, all drawn
+// before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the array reversed: the same count
+// P3  every hour raised by a day: the same count
+// P4  an hour of 24 appended: one more for every hour that is a whole
+//     number of days
+// P5  no more than the n (n - 1) / 2 pairs there are
+// P6  each arm agrees with at least three of the other four
+
+fn literal(hours: ref Vec[i64]) -> i64 {
+    let n = hours.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            let sum = hours[i] + hours[j];
+            if sum / 24 * 24 == sum {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, hours: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_count_complete_day_pairs(hours),
+        1 => groups_count_complete_day_pairs(hours),
+        2 => sorted_count_complete_day_pairs(hours),
+        3 => halves_count_complete_day_pairs(hours),
+        _ => solution_count_complete_day_pairs(hours),
+    }
+}
+
+
+// ---- star (a_day.kara) ----------------------------------------------
+
+fn star_count_complete_day_pairs(hours: ref Vec[i64]) -> i64 {
+    let mut seen: Array[i64, 24] = [0; 24];
+    let mut pairs = 0;
+    for h in hours.iter() {
+        let r = h % 24;
+        pairs += seen[(24 - r) % 24];
+        seen[r] += 1;
+    }
+    pairs
+}
+
+
+// ---- groups (a_day_groups.kara) -------------------------------------
+
+fn groups_count_complete_day_pairs(hours: ref Vec[i64]) -> i64 {
+    let mut groups: Map[i64, i64] = Map.new();
+    for h in hours.iter() {
+        let r = h % 24;
+        groups.insert(r, (groups.get(r) ?? 0) + 1);
+    }
+    let size = |r: i64| groups.get(r) ?? 0;
+    let mut pairs = 0;
+    for r in 1..12 {
+        pairs += size(r) * size(24 - r);
+    }
+    for r in [0, 12] {
+        pairs += size(r) * (size(r) - 1) / 2;
+    }
+    pairs
+}
+
+
+// ---- sorted (a_day_sorted.kara) -------------------------------------
+
+fn sorted_count_complete_day_pairs(hours: ref Vec[i64]) -> i64 {
+    let mut rest: Vec[i64] = hours.iter().map(|h| h % 24).collect();
+    rest.sort();
+    let zeros = rest.iter().filter(|r| r == 0).count();
+    let mut pairs = zeros * (zeros - 1) / 2;
+    let mut lo = zeros;
+    let mut hi = rest.len() - 1;
+    while lo < hi {
+        let sum = rest[lo] + rest[hi];
+        if sum < 24 {
+            lo += 1;
+        } else if sum > 24 {
+            hi -= 1;
+        } else if rest[lo] == rest[hi] {
+            let run = hi - lo + 1;
+            pairs += run * (run - 1) / 2;
+            break;
+        } else {
+            let low = rest[lo];
+            let high = rest[hi];
+            let mut low_run = 0;
+            while rest[lo] == low {
+                low_run += 1;
+                lo += 1;
+            }
+            let mut high_run = 0;
+            while rest[hi] == high {
+                high_run += 1;
+                hi -= 1;
+            }
+            pairs += low_run * high_run;
+        }
+    }
+    pairs
+}
+
+
+// ---- halves (a_day_halves.kara) -------------------------------------
+
+fn halves_count_complete_day_pairs(hours: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(24, 0);
+    for h in hours.iter() {
+        count[h % 24] += 1;
+    }
+    let both_ends: i64 = hours.iter().map(|h| {
+        let r = h % 24;
+        let partner = (24 - r) % 24;
+        if partner == r { count[partner] - 1 } else { count[partner] }
+    }).sum();
+    both_ends / 2
+}
+
+
+// ---- solution (a_day_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_complete_day_pairs(hours: Vec[i32]) -> i64 {
+        let mut cnt = [0; 24];
+        let mut ans = 0;
+        for x in hours {
+            ans += cnt[((24 - x % 24) % 24) as usize];
+            cnt[(x % 24) as usize] += 1;
+        }
+        ans
+    }
+}
+
+fn solution_count_complete_day_pairs(hours: ref Vec[i64]) -> i64 {
+    let h: Vec[i32] = hours.iter().map(|x| x as i32).collect();
+    Solution.count_complete_day_pairs(h)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "groups", "sorted", "halves", "solution"];
+    let mut seed = 3185;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 12;
+        (0..n).map(|_| 1 + next_random(mut seed) % 60).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, hours) in cases.iter().enumerate() {
+        let want = literal(hours);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = hours.len();
+        let reversed: Vec[i64] = hours.iter().rev().collect();
+        let later: Vec[i64] = hours.iter().map(|h| h + 24).collect();
+        let mut longer = hours.clone();
+        longer.push(24);
+        let whole_days = hours.iter().filter(|h| h % 24 == 0).count();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, hours)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, later) == g,
+                answer(arm, longer) == g + whole_days,
+                g >= 0 and g <= n * (n - 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {hours}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, pair sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
