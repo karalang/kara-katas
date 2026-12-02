@@ -1,0 +1,79 @@
+// LeetCode #3102 -- two multisets, of x + y and of x - y, as SortedMaps
+// from value to count: each point is taken out of both, the spreads
+// read off their first and last keys, and the point put back.
+// O(n log n)
+
+fn take(counts: mut ref SortedMap[i64, i64], value: i64) {
+    let left = counts[value] - 1;
+    if left == 0 {
+        counts.remove(value);
+    } else {
+        counts[value] = left;
+    }
+}
+
+fn put(counts: mut ref SortedMap[i64, i64], value: i64) {
+    counts[value] = counts.get(value).unwrap_or(0) + 1;
+}
+
+fn spread(counts: ref SortedMap[i64, i64]) -> i64 {
+    counts.last().unwrap().0 - counts.first().unwrap().0
+}
+
+fn minimum_distance(points: ref Vec[Vec[i64]]) -> i64 {
+    let mut sums: SortedMap[i64, i64] = SortedMap.new();
+    let mut diffs: SortedMap[i64, i64] = SortedMap.new();
+    for p in points.iter() {
+        put(mut sums, p[0] + p[1]);
+        put(mut diffs, p[0] - p[1]);
+    }
+    let mut best = i64.MAX;
+    for p in points.iter() {
+        take(mut sums, p[0] + p[1]);
+        take(mut diffs, p[0] - p[1]);
+        best = best.min(spread(sums).max(spread(diffs)));
+        put(mut sums, p[0] + p[1]);
+        put(mut diffs, p[0] - p[1]);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 2000 points with coordinates from 1 to
+    // 10^8, and the same with one point moved far out; then 5000 random
+    // sets of 3 to 30 points with coordinates from 1 to 100, the answers
+    // summed and a checksum
+    println(f"{minimum_distance([[3, 10], [5, 15], [10, 2], [4, 4]])} {minimum_distance([[1, 1], [1, 1], [1, 1]])}");
+    let mut seed = 3102;
+    let mut wide: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let x = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000000;
+        let y = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000000;
+        wide.push([x, y]);
+    }
+    let mut outlier = wide.clone();
+    outlier[777] = [100000000, 1];
+    println(f"{minimum_distance(wide)} {minimum_distance(outlier)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 3 + next_random(mut seed) % 28;
+        let mut points: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let x = 1 + next_random(mut seed) % 100;
+            let y = 1 + next_random(mut seed) % 100;
+            points.push([x, y]);
+        }
+        let distance = minimum_distance(points);
+        total += distance;
+        check = (check * 31 + distance) % 1000000007;
+    }
+    println(f"5000 random sets: distance sum {total}, checksum {check}");
+}
