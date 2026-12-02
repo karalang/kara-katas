@@ -1,0 +1,270 @@
+// LeetCode #1870: Minimum Speed to Arrive on Time --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_speed_on_time.kara ----
+fn a0_hours_at(dist: Vec[i64], speed: i64) -> f64 {
+    let n = dist.len();
+    let mut whole = 0;
+    for d in dist[..n - 1].iter() {
+        whole += (d + speed - 1) / speed;
+    }
+    whole as f64 + dist[n - 1] as f64 / speed as f64
+}
+
+fn a0_min_speed_on_time(dist: Vec[i64], hour: f64) -> i64 {
+    // the time only falls as the speed rises, so search the speeds for the
+    // first on time; 10^7 is enough for any hour the answer can meet
+    let mut lo = 1;
+    let mut hi = 10000000;
+    if a0_hours_at(dist, hi) > hour {
+        return -1;
+    }
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a0_hours_at(dist, mid) <= hour {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- min_speed_on_time_hundredths.kara ----
+fn a1_on_time(dist: Vec[i64], speed: i64, hundredths: i64) -> bool {
+    let n = dist.len();
+    let mut whole = 0;
+    for d in dist[..n - 1].iter() {
+        whole += (d + speed - 1) / speed;
+    }
+    100 * whole * speed + 100 * dist[n - 1] <= hundredths * speed
+}
+
+fn a1_min_speed_on_time(dist: Vec[i64], hour: f64) -> i64 {
+    let hundredths = (hour * 100.0).round() as i64;
+    // `n - 1` trains take at least an hour each
+    if 100 * (dist.len() - 1) >= hundredths {
+        return -1;
+    }
+    let mut lo = 1;
+    let mut hi = 10000000;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a1_on_time(dist, mid, hundredths) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if a1_on_time(dist, lo, hundredths) { lo } else { -1 }
+}
+
+// ---- min_speed_on_time_doubling.kara ----
+fn a2_hours_at(dist: Vec[i64], speed: i64) -> f64 {
+    let n = dist.len();
+    let mut whole = 0;
+    for d in dist[..n - 1].iter() {
+        whole += (d + speed - 1) / speed;
+    }
+    whole as f64 + dist[n - 1] as f64 / speed as f64
+}
+
+fn a2_min_speed_on_time(dist: Vec[i64], hour: f64) -> i64 {
+    // double the speed until it is on time, then search the last doubling;
+    // past 10^7 no speed helps
+    let mut hi = 1;
+    while a2_hours_at(dist, hi) > hour {
+        if hi >= 10000000 {
+            return -1;
+        }
+        hi = (2 * hi).min(10000000);
+    }
+    let mut lo = hi / 2 + 1;
+    if hi == 1 {
+        lo = 1;
+    }
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a2_hours_at(dist, mid) <= hour {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- min_speed_on_time_recursive.kara ----
+fn a3_hours_at(dist: Vec[i64], speed: i64) -> f64 {
+    let n = dist.len();
+    let mut whole = 0;
+    for d in dist[..n - 1].iter() {
+        whole += (d + speed - 1) / speed;
+    }
+    whole as f64 + dist[n - 1] as f64 / speed as f64
+}
+
+// the first speed in `lo..=hi` that is on time, `hi` being on time
+fn a3_first_on_time(dist: Vec[i64], hour: f64, lo: i64, hi: i64) -> i64 {
+    if lo == hi {
+        return lo;
+    }
+    let mid = (lo + hi) / 2;
+    if a3_hours_at(dist, mid) <= hour {
+        a3_first_on_time(dist, hour, lo, mid)
+    } else {
+        a3_first_on_time(dist, hour, mid + 1, hi)
+    }
+}
+
+fn a3_min_speed_on_time(dist: Vec[i64], hour: f64) -> i64 {
+    if a3_hours_at(dist, 10000000) > hour {
+        return -1;
+    }
+    a3_first_on_time(dist, hour, 1, 10000000)
+}
+
+// ---- min_speed_on_time_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_speed_on_time(dist: Vec[i32], hour: f64) -> i32 {
+        let n = dist.len();
+        if hour <= (n - 1) as f64 {
+            return -1;
+        }
+        let mut (lo, hi) = (1i32, 10_000_000i32);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let mut t = 0.0;
+            for i in 0..n - 1 {
+                t += ((dist[i] + mid - 1) / mid) as f64;
+            }
+            t += dist[n - 1] as f64 / mid as f64;
+            if t <= hour {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// on time at `speed`, in whole hundredths of an hour: every train but the
+// last waits for the next whole hour, and `100 * whole + 100 * last /
+// speed <= hundredths` is multiplied through by the speed
+fn exactly_on_time(dist: Vec[i64], speed: i64, hundredths: i64) -> bool {
+    let n = dist.len();
+    let mut whole = 0;
+    for d in dist[..n - 1].iter() {
+        whole += (d + speed - 1) / speed;
+    }
+    100 * whole * speed + 100 * dist[n - 1] <= hundredths * speed
+}
+
+// the statement read literally: the speeds tried from 1 up to 10^7, the
+// first on time taken, or -1 when none is
+fn literal(dist: Vec[i64], hundredths: i64) -> i64 {
+    for speed in 1..10000001 {
+        if exactly_on_time(dist, speed, hundredths) {
+            return speed;
+        }
+    }
+    -1
+}
+
+fn arm(i: i64, dist: Vec[i64], hour: f64) -> i64 {
+    match i {
+        0 => a0_min_speed_on_time(dist, hour),
+        1 => a1_min_speed_on_time(dist, hour),
+        2 => a2_min_speed_on_time(dist, hour),
+        3 => a3_min_speed_on_time(dist, hour),
+        _ => {
+            let narrow: Vec[i32] = dist.iter().map(|x| x as i32).collect();
+            A4Solution.min_speed_on_time(narrow, hour)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, dist: Vec[i64], hundredths: i64) {
+    t.cases += 1;
+    let n = dist.len();
+    let hour = hundredths as f64 / 100.0;
+    let star = arm(0, dist, hour);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(dist, hundredths);
+    let mut reordered: Vec[i64] = dist[..n - 1].iter().rev().collect();
+    reordered.push(dist[n - 1]);
+    let later = (hundredths + 100) as f64 / 100.0;
+    let mut one_more: Vec[i64] = [1].to_vec();
+    one_more.extend(dist.clone());
+    for i in 0..5 {
+        let what = f"arm {i} on {dist}, {hundredths} hundredths";
+        let got = arm(i, dist, hour);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the trains before the last in reverse order need the same speed
+        expect(mut t, 2, arm(i, reordered, hour) == got, f"P2 {what}");
+        // P3: an hour more never needs a faster speed
+        let relaxed = arm(i, dist, later);
+        expect(mut t, 3, relaxed != -1 and (got == -1 or relaxed <= got), f"P3 {what}");
+        // P4: on time at the speed found and late one slower, and late at
+        // every speed only when the hour leaves nothing past the first
+        // `n - 1` whole hours
+        let fits = if got == -1 { hundredths <= 100 * (n - 1) } else { exactly_on_time(dist, got, hundredths) and (got == 1 or not exactly_on_time(dist, got - 1, hundredths)) };
+        expect(mut t, 4, fits, f"P4 {what}");
+        // P5: a train of length 1 put first takes one whole hour at any
+        // speed, so with an hour more the speed is the same
+        expect(mut t, 5, arm(i, one_more, later) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 8 trains of 1 to 20, with an hour in
+    // hundredths from `n - 1` to `3 n`, at least 1
+    let mut seed = 1870;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut dist: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            dist.push(1 + next_random(mut seed) % 20);
+        }
+        let hundredths = (100 * (n - 1) + next_random(mut seed) % (200 * n + 101)).max(100);
+        check_case(mut t, dist, hundredths);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
