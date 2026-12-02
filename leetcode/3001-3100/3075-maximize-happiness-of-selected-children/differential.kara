@@ -1,0 +1,226 @@
+// LeetCode #3075: Maximize Happiness of Selected Children -- the
+// differential. The five arms against the statement read literally:
+// every order of choosing k of the children, each turn lowering every
+// child not yet chosen by one but not below 0, and the largest sum of
+// the happiness chosen. 2000 random cases of 1 to 7 children,
+// happiness from 1 up to 3, 8 or 50, and k from 1 to n, all drawn
+// before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  the children given in reverse order: the same sum
+// P3  one turn: the largest happiness
+// P4  a child of happiness 1 appended: the same sum
+// P5  one more turn, where there is a child for it: no smaller sum
+// P6  each arm agrees with at least three of the other four
+
+fn best_from(happiness: ref Vec[i64], chosen: mut ref Vec[bool], turn: i64, k: i64) -> i64 {
+    if turn == k {
+        return 0;
+    }
+    let mut best = 0;
+    for c in 0..happiness.len() {
+        if not chosen[c] {
+            chosen[c] = true;
+            let worth = (happiness[c] - turn).max(0);
+            best = best.max(worth + best_from(happiness, mut chosen, turn + 1, k));
+            chosen[c] = false;
+        }
+    }
+    best
+}
+
+fn literal(happiness: ref Vec[i64], k: i64) -> i64 {
+    let mut chosen = Vec.filled(happiness.len(), false);
+    best_from(happiness, mut chosen, 0, k)
+}
+
+fn answer(arm: i64, happiness: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_maximum_happiness_sum(happiness, k),
+        1 => heap_maximum_happiness_sum(happiness, k),
+        2 => take_maximum_happiness_sum(happiness, k),
+        3 => select_maximum_happiness_sum(happiness, k),
+        _ => solution_maximum_happiness_sum(happiness, k),
+    }
+}
+
+
+// ---- star (a_happiness.kara) ----------------------------------------
+
+fn star_maximum_happiness_sum(happiness: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = happiness.clone();
+    sorted.sort_by(|a, b| b.cmp(a));
+    let mut sum = 0;
+    for i in 0..k {
+        sum += (sorted[i] - i).max(0);
+    }
+    sum
+}
+
+
+// ---- heap (a_happiness_heap.kara) -----------------------------------
+
+fn heap_maximum_happiness_sum(happiness: ref Vec[i64], k: i64) -> i64 {
+    let mut heap = PriorityQueue.max_first_from(happiness.clone());
+    let mut sum = 0;
+    for turn in 0..k {
+        let worth = heap.pop().unwrap() - turn;
+        if worth <= 0 {
+            break;
+        }
+        sum += worth;
+    }
+    sum
+}
+
+
+// ---- take (a_happiness_take.kara) -----------------------------------
+
+fn take_maximum_happiness_sum(happiness: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = happiness.clone();
+    sorted.sort();
+    sorted
+        .iter()
+        .rev()
+        .take(k)
+        .enumerate()
+        .map(|(turn, h)| *h - turn)
+        .take_while(|worth| worth > 0)
+        .sum()
+}
+
+
+// ---- select (a_happiness_select.kara) -------------------------------
+
+fn select_maximum_happiness_sum(happiness: ref Vec[i64], k: i64) -> i64 {
+    let mut values = happiness.clone();
+    let mut lo = 0;
+    let mut hi = values.len();
+    while hi - lo > 1 {
+        let pivot = values[(lo + hi) / 2];
+        // [lo, above) happier, [above, at) as happy, [below, hi) less happy
+        let mut above = lo;
+        let mut at = lo;
+        let mut below = hi;
+        while at < below {
+            if values[at] > pivot {
+                values.swap(at, above);
+                above += 1;
+                at += 1;
+            } else if values[at] < pivot {
+                below -= 1;
+                values.swap(at, below);
+            } else {
+                at += 1;
+            }
+        }
+        if k <= above {
+            hi = above;
+        } else if k <= below {
+            break;
+        } else {
+            lo = below;
+        }
+    }
+    let mut chosen: Vec[i64] = values[0..k].to_vec();
+    chosen.sort_by(|a, b| b.cmp(a));
+    let mut sum = 0;
+    for (turn, h) in chosen.iter().enumerate() {
+        sum += (*h - turn).max(0);
+    }
+    sum
+}
+
+
+// ---- solution (a_happiness_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_happiness_sum(happiness: own Vec[i32], k: i32) -> i64 {
+        let mut happiness = happiness;
+        happiness.sort();
+        let n = happiness.len();
+        let mut ans: i64 = 0;
+        for i in 0..k as i64 {
+            let v = happiness[n - 1 - i] - i;
+            if v <= 0 {
+                break;
+            }
+            ans += v;
+        }
+        ans
+    }
+}
+
+fn solution_maximum_happiness_sum(happiness: ref Vec[i64], k: i64) -> i64 {
+    Solution.maximum_happiness_sum(happiness.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "take", "select", "solution"];
+    let mut seed = 3075;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let top = [3, 8, 50][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 7;
+        let happiness: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % n;
+        cases.push((happiness, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (happiness, k)) in cases.iter().enumerate() {
+        let want = literal(happiness, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mut reversed = happiness.clone();
+        reversed.reverse();
+        let mut longer = happiness.clone();
+        longer.push(1);
+        let largest = *happiness.iter().max().unwrap();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, happiness, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, k) == g,
+                answer(arm, happiness, 1) == largest,
+                answer(arm, longer, k) == g,
+                k == happiness.len() or answer(arm, happiness, k + 1) >= g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {happiness} k={k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, happiness sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
