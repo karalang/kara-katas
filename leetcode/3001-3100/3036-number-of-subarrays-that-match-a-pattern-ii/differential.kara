@@ -1,0 +1,271 @@
+// LeetCode #3036: Number of Subarrays That Match a Pattern II -- the
+// differential. The five arms against the statement read literally:
+// every subarray of m + 1 heights cut out as a slice of its own, and
+// counted when every k has pattern[k] == 1 with the next height
+// greater, or 0 with it equal, or -1 with it less. 2000 random cases of
+// 2 to 12 heights up to 2, 3 or 50, each with a pattern of 1 to 4 steps
+// drawn from -1, 0 and 1, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the heights and the pattern reversed, the pattern's signs
+//     flipped: the same answer
+// P3  every height h made 1000000001 - h, the pattern's signs flipped:
+//     the same answer
+// P4  every height doubled plus 5: the same answer
+// P5  0 <= the answer <= n - m, and with the last height and the last
+//     step dropped the answer is no smaller
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let mut count = 0;
+    for i in 0..nums.len() - m {
+        let sub: Vec[i64] = nums[i..i + m + 1].to_vec();
+        let mut ok = true;
+        for k in 0..m {
+            let up = pattern[k] == 1 and sub[k + 1] > sub[k];
+            let level = pattern[k] == 0 and sub[k + 1] == sub[k];
+            let down = pattern[k] == -1 and sub[k + 1] < sub[k];
+            if not (up or level or down) {
+                ok = false;
+            }
+        }
+        if ok {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- star (a_matching.kara) -----------------------------------------
+
+fn star_count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let mut fail = Vec.filled(m, 0);
+    let mut k = 0;
+    for i in 1..m {
+        while k > 0 and pattern[i] != pattern[k] {
+            k = fail[k - 1];
+        }
+        if pattern[i] == pattern[k] {
+            k += 1;
+        }
+        fail[i] = k;
+    }
+    let mut count = 0;
+    k = 0;
+    for i in 1..nums.len() {
+        let sign = (nums[i] - nums[i - 1]).signum();
+        while k > 0 and (k == m or sign != pattern[k]) {
+            k = fail[k - 1];
+        }
+        if sign == pattern[k] {
+            k += 1;
+        }
+        if k == m {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- z (a_matching_z.kara) ------------------------------------------
+
+fn z_count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let mut s = pattern.clone();
+    s.push(2);
+    s.extend(nums.windows(2).into_iter().map(|w| (w[1] - w[0]).signum()));
+    let (len, m) = (s.len(), pattern.len());
+    let mut z = Vec.filled(len, 0);
+    let mut (l, r) = (0, 0);
+    for i in 1..len {
+        if i < r {
+            z[i] = (r - i).min(z[i - l]);
+        }
+        while i + z[i] < len and s[z[i]] == s[i + z[i]] {
+            z[i] += 1;
+        }
+        if i + z[i] > r {
+            l = i;
+            r = i + z[i];
+        }
+    }
+    z[m + 1..].iter().filter(|v| *v == m).count()
+}
+
+
+// ---- hash (a_matching_hash.kara) ------------------------------------
+
+fn hash_count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let primes = [1000000007, 998244353];
+    let m = pattern.len();
+    let signs: Vec[i64] = (1..nums.len()).map(|i| (nums[i] - nums[i - 1]).signum() + 1).collect();
+    let mut want = [0, 0];
+    let mut have = [0, 0];
+    let mut top = [1, 1];
+    for q in 0..2 {
+        for k in 0..m {
+            want[q] = (want[q] * 3 + pattern[k] + 1) % primes[q];
+            have[q] = (have[q] * 3 + signs[k]) % primes[q];
+            if k > 0 {
+                top[q] = top[q] * 3 % primes[q];
+            }
+        }
+    }
+    let mut count = if have == want { 1 } else { 0 };
+    for i in m..signs.len() {
+        for q in 0..2 {
+            let p = primes[q];
+            let out = signs[i - m] * top[q] % p;
+            have[q] = ((have[q] - out + p) % p * 3 + signs[i]) % p;
+        }
+        if have == want {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- find (a_matching_find.kara) ------------------------------------
+
+fn find_count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let letter = |d: i64| ["a", "b", "c"][d + 1].clone();
+    let mut text = String.new();
+    for i in 1..nums.len() {
+        text.push_str(letter((nums[i] - nums[i - 1]).signum()));
+    }
+    let wanted: String = Vec[String].from_iter(pattern.iter().map(|p| letter(p))).join("");
+    let mut count = 0;
+    let mut from = 0;
+    while let Some(at) = text[from..].find(wanted.as_str()) {
+        count += 1;
+        from += at + 1;
+    }
+    count
+}
+
+
+// ---- solution (a_matching_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_matching_subarrays(nums: Vec[i32], pattern: Vec[i32]) -> i32 {
+        let m = pattern.len();
+        let mut s: Vec[i32] = pattern.clone();
+        s.push(2);
+        for w in nums.windows(2) {
+            s.push((w[1] - w[0]).signum());
+        }
+        let mut pi = Vec.filled(s.len(), 0);
+        let mut ans = 0;
+        for i in 1..s.len() {
+            let mut j = pi[i - 1];
+            while j > 0 and s[i] != s[j] {
+                j = pi[j - 1];
+            }
+            if s[i] == s[j] {
+                j += 1;
+            }
+            pi[i] = j;
+            if j == m {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let p: Vec[i32] = pattern.iter().map(|x| x as i32).collect();
+    Solution.count_matching_subarrays(a, p)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_count_matching_subarrays(nums, pattern),
+        1 => z_count_matching_subarrays(nums, pattern),
+        2 => hash_count_matching_subarrays(nums, pattern),
+        3 => find_count_matching_subarrays(nums, pattern),
+        _ => solution_count_matching_subarrays(nums, pattern),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "z", "hash", "find", "solution"];
+    let mut seed = 3036;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let top = [2, 3, 50][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 11;
+        let m = 1 + next_random(mut seed) % (n - 1).min(4);
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let pattern: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 3 - 1).collect();
+        cases.push((nums, pattern));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, pattern)) in cases.iter().enumerate() {
+        let (n, m) = (nums.len(), pattern.len());
+        let want = literal(nums, pattern);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let flipped: Vec[i64] = pattern.iter().map(|p| -p).collect();
+        let back_nums: Vec[i64] = nums.iter().rev().cloned().collect();
+        let back_pattern: Vec[i64] = flipped.iter().rev().cloned().collect();
+        let low: Vec[i64] = nums.iter().map(|h| 1000000001 - h).collect();
+        let doubled: Vec[i64] = nums.iter().map(|h| h * 2 + 5).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, pattern)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut bounded = g >= 0 and g <= n - m;
+            if m >= 2 {
+                let shorter = answer(arm, nums[0..n - 1].to_vec(), pattern[0..m - 1].to_vec());
+                bounded = bounded and shorter >= g;
+            }
+            let verdicts = [
+                g == want,
+                answer(arm, back_nums, back_pattern) == g,
+                answer(arm, low, flipped) == g,
+                answer(arm, doubled, pattern) == g,
+                bounded,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} {pattern}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} matches: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+// LeetCode #3036 -- Rabin-Karp: each sign taken as a digit 0, 1 or 2 in
+// base 3, the pattern hashed once and every window of m signs hashed as
+// it slides, under two primes at once, a window counted when both
+// hashes equal the pattern's. O(n + m)
+fn count_matching_subarrays(nums: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let primes = [1000000007, 998244353];
+    let m = pattern.len();
+    let signs: Vec[i64] = (1..nums.len()).map(|i| (nums[i] - nums[i - 1]).signum() + 1).collect();
+    let mut want = [0, 0];
+    let mut have = [0, 0];
+    let mut top = [1, 1];
+    for q in 0..2 {
+        for k in 0..m {
+            want[q] = (want[q] * 3 + pattern[k] + 1) % primes[q];
+            have[q] = (have[q] * 3 + signs[k]) % primes[q];
+            if k > 0 {
+                top[q] = top[q] * 3 % primes[q];
+            }
+        }
+    }
+    let mut count = if have == want { 1 } else { 0 };
+    for i in m..signs.len() {
+        for q in 0..2 {
+            let p = primes[q];
+            let out = signs[i - m] * top[q] % p;
+            have[q] = ((have[q] - out + p) % p * 3 + signs[i]) % p;
+        }
+        if have == want {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 1000000 heights, LeetCode's most, all
+    // equal with the pattern [0] and zigzagging with [1, -1], and
+    // 1000000 heights rising by 1 then falling by 1 in runs of 3 with
+    // [1, 1, -1, -1]; then 3000 random cases of 2 to 1000 heights up to
+    // 2, 3 or 1000000000, each with a pattern of 1 to 2, 4 or 8 steps
+    // drawn from -1, 0 and 1
+    let first = count_matching_subarrays([1, 2, 3, 4, 5, 6], [1, 1]);
+    let second = count_matching_subarrays([1, 4, 4, 1, 3, 5, 5, 3], [1, 0, -1]);
+    println(f"{first} {second}");
+    let flat = Vec.filled(1000000, 7);
+    let zig: Vec[i64] = (0..1000000).map(|i| 1 + i % 2).collect();
+    let hills: Vec[i64] = (0..1000000).map(|i| {
+        let r = i % 6;
+        if r <= 3 { 10 + r } else { 16 - r }
+    }).collect();
+    let a = count_matching_subarrays(flat, [0]);
+    let b = count_matching_subarrays(zig, [1, -1]);
+    let c = count_matching_subarrays(hills, [1, 1, -1, -1]);
+    println(f"{a} {b} {c}");
+    let mut seed = 3036;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let top = [2, 3, 1000000000][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 999;
+        let longest = [2, 4, 8][next_random(mut seed) % 3].min(n - 1);
+        let m = 1 + next_random(mut seed) % longest;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let pattern: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 3 - 1).collect();
+        let count = count_matching_subarrays(nums, pattern);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"3000 random cases: {total} matches, checksum {check}");
+}
