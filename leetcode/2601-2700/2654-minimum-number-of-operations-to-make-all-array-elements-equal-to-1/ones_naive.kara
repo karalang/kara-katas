@@ -1,0 +1,97 @@
+// LeetCode #2654: Minimum Number of Operations to Make All Array Elements
+// Equal to 1 -- the naive arm. Every stretch of every length, shortest
+// first, has its gcd taken from scratch, and the first whose gcd is 1
+// gives the answer; a 1 already there is a stretch of one, and costs one
+// step less for each other 1. O(n^3 log m).
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    for len in 1..n + 1 {
+        for i in 0..n - len + 1 {
+            let mut g = 0;
+            for j in i..i + len {
+                g = gcd(g, nums[j]);
+            }
+            if g == 1 {
+                if len == 1 {
+                    let mut ones = 0;
+                    for v in nums.iter() {
+                        if v == 1 {
+                            ones += 1;
+                        }
+                    }
+                    return n - ones;
+                }
+                return len - 1 + n - 1;
+            }
+        }
+    }
+    -1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then five more: a lone 1, ones already
+    // there, three numbers no two of which are coprime, one number above
+    // 1, and two coprime neighbours
+    let fixed = [
+        [2, 6, 3, 4].to_vec(),
+        [2, 10, 6, 14].to_vec(),
+        [1].to_vec(),
+        [1, 1, 4].to_vec(),
+        [6, 10, 15].to_vec(),
+        [7].to_vec(),
+        [3, 5].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {min_operations(nums)}");
+    }
+    // 2000 random arrays of 1 to 8 numbers from 1 to 30, and 3 of 50
+    // multiples of 30 up to 10^6 but for a stretch of five multiples of 6,
+    // 10, 15, 6 and 10, whose neighbours all share a factor: the total of
+    // the answers and a checksum
+    let mut seed = 2654;
+    for (count, most) in [(2000, 8), (3, 50)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut nums: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                nums.push(if count == 3 {
+                    30 * ((next_random(mut seed) * 32768 + next_random(mut seed)) % 33333 + 1)
+                } else {
+                    next_random(mut seed) % 30 + 1
+                });
+            }
+            if count == 3 {
+                let from = next_random(mut seed) % (n - 5);
+                for i in from..from + 5 {
+                    let d = [6, 10, 15, 6, 10][i - from];
+                    nums[i] = d * ((next_random(mut seed) * 32768 + next_random(mut seed)) % (1000000 / d) + 1);
+                }
+            }
+            let answer = min_operations(nums);
+            total += answer;
+            check = (check * 1009 + answer + 1) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers: total {total}, checksum {check}");
+    }
+}

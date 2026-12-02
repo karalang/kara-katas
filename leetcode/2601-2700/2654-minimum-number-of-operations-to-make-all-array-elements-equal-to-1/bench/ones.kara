@@ -1,0 +1,81 @@
+// LeetCode #2654: Minimum Number of Operations to Make All Array Elements
+// Equal to 1 -- the ★ arm, benched: with no 1 present, the gcd of the
+// stretch from each place carried forward until it reaches 1.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut ones = 0;
+    for v in nums.iter() {
+        if v == 1 {
+            ones += 1;
+        }
+    }
+    if ones > 0 {
+        return n - ones;
+    }
+    let mut best = n + 1;
+    for i in 0..n {
+        let mut g = nums[i];
+        for j in i + 1..n {
+            g = gcd(g, nums[j]);
+            if g == 1 {
+                if j - i + 1 < best {
+                    best = j - i + 1;
+                }
+                break;
+            }
+        }
+    }
+    if best > n {
+        return -1;
+    }
+    best - 1 + n - 1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn multiple(seed: mut ref i64, d: i64) -> i64 {
+    d * ((next_random(mut seed) * 32768 + next_random(mut seed)) % (1000000 / d) + 1)
+}
+
+fn main() {
+    // 3000 multiples of 30 up to 10^6 built once, then 40 passes: two
+    // places the generator picks given a multiple of 6, 10 or 15, two
+    // given a multiple of 30 again, and the answer asked; every answer plus one
+    // and the pass folded into the checksum
+    let n = 3000;
+    let mut seed = 2654;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(multiple(mut seed, 30));
+    }
+    let mut check = 0;
+    for pass in 0..40 {
+        for _ in 0..2 {
+            let i = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+            let d = [6, 10, 15][next_random(mut seed) % 3];
+            nums[i] = multiple(mut seed, d);
+        }
+        for _ in 0..2 {
+            let i = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+            nums[i] = multiple(mut seed, 30);
+        }
+        let answer = min_operations(nums);
+        check = (check * 1009 + answer + 1 + pass) % 1000000007;
+    }
+    println(f"40 passes over 3000 numbers: checksum {check}");
+}

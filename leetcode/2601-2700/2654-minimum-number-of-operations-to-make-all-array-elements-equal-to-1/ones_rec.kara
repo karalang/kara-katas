@@ -1,0 +1,103 @@
+// LeetCode #2654: Minimum Number of Operations to Make All Array Elements
+// Equal to 1 -- recursion. The ones are counted by a recursion over the
+// places; the gcd is Euclid's recursion; and the shortest stretch from
+// place i is a recursion that carries the gcd so far one place further
+// until it reaches 1 or the end. Depth: n, and log m.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn count_ones(nums: Slice[i64], i: i64) -> i64 {
+    if i == nums.len() {
+        return 0;
+    }
+    (if nums[i] == 1 { 1 } else { 0 }) + count_ones(nums, i + 1)
+}
+
+// The length of the shortest stretch from i whose gcd is 1, with the
+// gcd of nums[i..j] in g, or n + 1 when there is none.
+fn reach(nums: Slice[i64], i: i64, j: i64, g: i64) -> i64 {
+    if g == 1 {
+        return j - i;
+    }
+    if j == nums.len() {
+        return nums.len() + 1;
+    }
+    reach(nums, i, j + 1, gcd(g, nums[j]))
+}
+
+fn shortest(nums: Slice[i64], i: i64) -> i64 {
+    if i == nums.len() {
+        return nums.len() + 1;
+    }
+    let here = reach(nums, i, i + 1, nums[i]);
+    let rest = shortest(nums, i + 1);
+    if here < rest { here } else { rest }
+}
+
+fn min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let ones = count_ones(nums, 0);
+    if ones > 0 {
+        return n - ones;
+    }
+    let best = shortest(nums, 0);
+    if best > n { -1 } else { best - 1 + n - 1 }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then five more: a lone 1, ones already
+    // there, three numbers no two of which are coprime, one number above
+    // 1, and two coprime neighbours
+    let fixed = [
+        [2, 6, 3, 4].to_vec(),
+        [2, 10, 6, 14].to_vec(),
+        [1].to_vec(),
+        [1, 1, 4].to_vec(),
+        [6, 10, 15].to_vec(),
+        [7].to_vec(),
+        [3, 5].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {min_operations(nums)}");
+    }
+    // 2000 random arrays of 1 to 8 numbers from 1 to 30, and 3 of 50
+    // multiples of 30 up to 10^6 but for a stretch of five multiples of 6,
+    // 10, 15, 6 and 10, whose neighbours all share a factor: the total of
+    // the answers and a checksum
+    let mut seed = 2654;
+    for (count, most) in [(2000, 8), (3, 50)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut nums: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                nums.push(if count == 3 {
+                    30 * ((next_random(mut seed) * 32768 + next_random(mut seed)) % 33333 + 1)
+                } else {
+                    next_random(mut seed) % 30 + 1
+                });
+            }
+            if count == 3 {
+                let from = next_random(mut seed) % (n - 5);
+                for i in from..from + 5 {
+                    let d = [6, 10, 15, 6, 10][i - from];
+                    nums[i] = d * ((next_random(mut seed) * 32768 + next_random(mut seed)) % (1000000 / d) + 1);
+                }
+            }
+            let answer = min_operations(nums);
+            total += answer;
+            check = (check * 1009 + answer + 1) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers: total {total}, checksum {check}");
+    }
+}

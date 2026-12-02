@@ -1,0 +1,336 @@
+// LeetCode #2654: Minimum Number of Operations to Make All Array Elements
+// Equal to 1 -- the differential. The six arms against the statement read
+// literally: a breadth-first search over the arrays one operation apart,
+// an operation replacing either of two neighbours with their gcd, until
+// every number is 1. 400 random arrays of 1 to 5 numbers, each the product
+// of two drawn from 1, 2, 3, 5 and 7, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the same answer
+// P3  every number doubled: -1
+// P4  a 1 placed after the array: the count of its numbers other than 1
+// P5  every number squared: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { literal_gcd(b, a % b) }
+}
+
+// An array of numbers up to 49, as one number in base 50.
+fn encode(nums: Slice[i64]) -> i64 {
+    nums.iter().fold(0, |code, v| code * 50 + v)
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let start = nums.to_vec();
+    let goal = encode(Vec.filled(n, 1));
+    let mut seen: Set[i64] = Set.new();
+    seen.insert(encode(start));
+    let mut queue: VecDeque[(Vec[i64], i64)] = VecDeque.new();
+    queue.push_back((start, 0));
+    while let Some((s, steps)) = queue.pop_front() {
+        if encode(s) == goal {
+            return steps;
+        }
+        for i in 0..n - 1 {
+            let g = literal_gcd(s[i], s[i + 1]);
+            for j in [i, i + 1] {
+                let mut t = s.clone();
+                t[j] = g;
+                if seen.insert(encode(t)) {
+                    queue.push_back((t, steps + 1));
+                }
+            }
+        }
+    }
+    -1
+}
+
+// ---- star (ones.kara) ----------------------------------------------------
+
+fn star_gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn star_min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut ones = 0;
+    for v in nums.iter() {
+        if v == 1 {
+            ones += 1;
+        }
+    }
+    if ones > 0 {
+        return n - ones;
+    }
+    let mut best = n + 1;
+    for i in 0..n {
+        let mut g = nums[i];
+        for j in i + 1..n {
+            g = star_gcd(g, nums[j]);
+            if g == 1 {
+                if j - i + 1 < best {
+                    best = j - i + 1;
+                }
+                break;
+            }
+        }
+    }
+    if best > n {
+        return -1;
+    }
+    best - 1 + n - 1
+}
+
+// ---- levels (ones_levels.kara) -------------------------------------------
+
+fn levels_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { levels_gcd(b, a % b) }
+}
+
+fn levels_min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let ones = nums.iter().filter(|v| v == 1).count();
+    if ones > 0 {
+        return n - ones;
+    }
+    let mut level: Vec[i64] = nums.to_vec();
+    for len in 2..n + 1 {
+        let mut next = Vec.new();
+        for i in 0..n - len + 1 {
+            next.push(levels_gcd(level[i], nums[i + len - 1]));
+        }
+        if next.contains(1) {
+            return len - 1 + n - 1;
+        }
+        level = next;
+    }
+    -1
+}
+
+// ---- naive (ones_naive.kara) ---------------------------------------------
+
+fn naive_gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn naive_min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    for len in 1..n + 1 {
+        for i in 0..n - len + 1 {
+            let mut g = 0;
+            for j in i..i + len {
+                g = naive_gcd(g, nums[j]);
+            }
+            if g == 1 {
+                if len == 1 {
+                    let mut ones = 0;
+                    for v in nums.iter() {
+                        if v == 1 {
+                            ones += 1;
+                        }
+                    }
+                    return n - ones;
+                }
+                return len - 1 + n - 1;
+            }
+        }
+    }
+    -1
+}
+
+// ---- rec (ones_rec.kara) -------------------------------------------------
+
+fn rec_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { rec_gcd(b, a % b) }
+}
+
+fn rec_count_ones(nums: Slice[i64], i: i64) -> i64 {
+    if i == nums.len() {
+        return 0;
+    }
+    (if nums[i] == 1 { 1 } else { 0 }) + rec_count_ones(nums, i + 1)
+}
+
+fn rec_reach(nums: Slice[i64], i: i64, j: i64, g: i64) -> i64 {
+    if g == 1 {
+        return j - i;
+    }
+    if j == nums.len() {
+        return nums.len() + 1;
+    }
+    rec_reach(nums, i, j + 1, rec_gcd(g, nums[j]))
+}
+
+fn rec_shortest(nums: Slice[i64], i: i64) -> i64 {
+    if i == nums.len() {
+        return nums.len() + 1;
+    }
+    let here = rec_reach(nums, i, i + 1, nums[i]);
+    let rest = rec_shortest(nums, i + 1);
+    if here < rest { here } else { rest }
+}
+
+fn rec_min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let ones = rec_count_ones(nums, 0);
+    if ones > 0 {
+        return n - ones;
+    }
+    let best = rec_shortest(nums, 0);
+    if best > n { -1 } else { best - 1 + n - 1 }
+}
+
+// ---- iter (ones_iter.kara) -----------------------------------------------
+
+fn iter_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { iter_gcd(b, a % b) }
+}
+
+fn iter_min_operations(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let ones = nums.iter().filter(|v| v == 1).count();
+    if ones > 0 {
+        return n - ones;
+    }
+    (2..n + 1)
+        .find(|len| nums.windows(len).into_iter().any(|w| w.iter().fold(0, |g, v| iter_gcd(g, v)) == 1))
+        .map(|len| len - 1 + n - 1)
+        .unwrap_or(-1)
+}
+
+// ---- solution (ones_solution.kara) ---------------------------------------
+
+fn solution_gcd(a: i32, b: i32) -> i32 {
+    if b == 0 { a } else { solution_gcd(b, a % b) }
+}
+
+impl SolutionSolution {
+    pub fn min_operations(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let ones = nums.iter().filter(|x| x == 1).count();
+        if ones > 0 {
+            return (n - ones) as i32;
+        }
+        let mut best = i64.MAX;
+        for i in 0..n {
+            let mut g = nums[i];
+            for j in i + 1..n {
+                g = solution_gcd(g, nums[j]);
+                if g == 1 {
+                    best = best.min(j - i);
+                    break;
+                }
+            }
+        }
+        if best == i64.MAX {
+            -1
+        } else {
+            (best + n - 1) as i32
+        }
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_min_operations(nums: Slice[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|a| a as i32).collect();
+    SolutionSolution.min_operations(v)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_min_operations(nums),
+        1 => levels_min_operations(nums),
+        2 => naive_min_operations(nums),
+        3 => rec_min_operations(nums),
+        4 => iter_min_operations(nums),
+        _ => solution_min_operations(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "levels", "naive", "rec", "iter", "solution"];
+    let mut seed = 2654;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    let factors = [1, 2, 3, 5, 7];
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 5 + 1;
+        problems.push((0..n).map(|_| factors[next_random(mut seed) % 5] * factors[next_random(mut seed) % 5]).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut with_one = nums.to_vec();
+        with_one.push(1);
+        let others = nums.iter().filter(|x| x != 1).count();
+        let squared: Vec[i64] = nums.iter().map(|x| x * x).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed) == a,
+                answer(arm, doubled) == -1,
+                answer(arm, with_one) == others,
+                answer(arm, squared) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
