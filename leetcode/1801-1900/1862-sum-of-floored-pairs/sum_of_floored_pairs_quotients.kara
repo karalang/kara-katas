@@ -1,0 +1,75 @@
+// LeetCode #1862: Sum of Floored Pairs --
+// for each distinct numerator, the divisors grouped into runs sharing one
+// quotient, each run counted from prefix counts.
+// O(M sqrt M)
+
+fn sum_of_floored_pairs(nums: Vec[i64]) -> i64 {
+    // for each distinct numerator `x`, the divisors fall into runs that
+    // share one quotient q = x / d: every `d` from x / (q + 1) + 1 to x / q,
+    // counted from prefix sums, so about 2 sqrt(x) runs
+    let top = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut upto: Vec[i64] = Vec.filled(top + 1, 0);
+    for v in 1..top + 1 {
+        upto[v] = upto[v - 1] + count[v];
+    }
+    let mut total = 0;
+    for x in 1..top + 1 {
+        if count[x] == 0 {
+            continue;
+        }
+        let mut d = 1;
+        while d <= x {
+            let q = x / d;
+            let last = x / q;
+            let divisors = upto[last] - upto[d - 1];
+            total = (total + count[x] * (q * divisors % 1000000007)) % 1000000007;
+            d = last + 1;
+        }
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{sum_of_floored_pairs([2, 5, 9].to_vec())} {sum_of_floored_pairs([7, 7, 7, 7, 7, 7, 7].to_vec())}");
+    // the edges: one number; one and the most; every number 1 to 10; ones
+    // and a large number
+    println(f"{sum_of_floored_pairs([1].to_vec())} {sum_of_floored_pairs([1, 100000].to_vec())} {sum_of_floored_pairs((1..11).collect())} {sum_of_floored_pairs([1, 1, 1, 99999].to_vec())}");
+    // the constraints' most: 10^5 ones, whose sum is 10^10 before the
+    // modulo; 10^5 random numbers up to 10^5; and 1 to 10^5
+    let ones: Vec[i64] = Vec.filled(100000, 1);
+    let mut seed = 1862;
+    let mut wide: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        wide.push(1 + wide_random(mut seed) % 100000);
+    }
+    let rising: Vec[i64] = (1..100001).collect();
+    println(f"the most: {sum_of_floored_pairs(ones)} {sum_of_floored_pairs(wide)} {sum_of_floored_pairs(rising)}");
+    // 3000 random cases of 1 to 10 numbers from 1 to 30
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed) % 30);
+        }
+        check = (check * 31 + sum_of_floored_pairs(nums)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

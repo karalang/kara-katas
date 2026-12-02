@@ -1,0 +1,59 @@
+// LeetCode #1862: Sum of Floored Pairs -- the bench: the ★ arm over 60
+// calls on 10 lists of 10^5 numbers up to 10^5, built once, each call's
+// list drawn from the checksum so far. Each call is handed the list
+// itself, not a copy.
+
+fn sum_of_floored_pairs(nums: Vec[i64]) -> i64 {
+    let top = nums.iter().max().unwrap();
+    // below[v]: how many numbers are below `v`
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut below: Vec[i64] = Vec.filled(top + 2, 0);
+    for v in 0..top + 1 {
+        below[v + 1] = below[v] + count[v];
+    }
+    // each divisor `d` present floors every number from k*d up to the next
+    // multiple to `k`, once for each copy of `d`
+    let mut total = 0;
+    for d in 1..top + 1 {
+        if count[d] == 0 {
+            continue;
+        }
+        let mut k = 1;
+        while k * d <= top {
+            let hi = (k * d + d).min(top + 1);
+            total = (total + count[d] * k % 1000000007 * (below[hi] - below[k * d])) % 1000000007;
+            k += 1;
+        }
+    }
+    total
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    let mut seed = 1862;
+    let mut lists: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..10 {
+        let mut v: Vec[i64] = Vec.new();
+        for _ in 0..100000 {
+            v.push(1 + wide_random(mut seed) % 100000);
+        }
+        lists.push(v);
+    }
+    let mut check = 0;
+    for call in 0..60 {
+        check = (check * 31 + sum_of_floored_pairs(lists[(check * 7 + call) % 10])) % 1000000007;
+    }
+    println(f"60 calls: checksum {check}");
+}
