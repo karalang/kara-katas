@@ -1,0 +1,281 @@
+// LeetCode #2968: Apply Operations to Maximize Frequency Score -- the
+// differential. The five arms against the statement read literally:
+// every value from the least number to the largest tried as the one to
+// make common, the moves each number needs to reach it sorted, and the
+// cheapest taken while k lasts. 2000 random cases of 1 to 12 numbers up
+// to 5, 12 or 30 with k up to 3, 12 or 60, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed: the same score
+// P3  every number plus 9: the same score
+// P4  every number and k doubled: the same score
+// P5  from the commonest number's count to n, and n when k covers
+//     moving everything to the median
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut best = 0;
+    let low = nums.iter().min() ?? 0;
+    let high = nums.iter().max() ?? 0;
+    for target in low..high + 1 {
+        let mut moves: Vec[i64] = nums.iter().map(|x| (x - target).abs()).collect();
+        moves.sort();
+        let mut left = k;
+        let mut count = 0;
+        for m in moves.iter() {
+            if m <= left {
+                left -= m;
+                count += 1;
+            } else {
+                break;
+            }
+        }
+        best = best.max(count);
+    }
+    best
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    // moving sorted[l..=r] to its median
+    let cost = |l: i64, r: i64| {
+        let m = (l + r) / 2;
+        sorted[m] * (m - l) - (prefix[m] - prefix[l]) + (prefix[r + 1] - prefix[m + 1]) - sorted[m] * (r - m)
+    };
+    let mut best = 0;
+    let mut left = 0;
+    for right in 0..sorted.len() {
+        while cost(left, right) > k {
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    best
+}
+
+
+// ---- length (a_score_length.kara) -----------------------------------
+
+fn length_fits(sorted: ref Vec[i64], prefix: ref Vec[i64], length: i64, k: i64) -> bool {
+    for l in 0..sorted.len() - length + 1 {
+        let r = l + length - 1;
+        let m = (l + r) / 2;
+        let below = sorted[m] * (m - l) - (prefix[m] - prefix[l]);
+        let above = (prefix[r + 1] - prefix[m + 1]) - sorted[m] * (r - m);
+        if below + above <= k {
+            return true;
+        }
+    }
+    false
+}
+
+fn length_max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    // a run of `lo` always fits; one of `hi + 1` never does
+    let mut lo = 1;
+    let mut hi = sorted.len();
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if length_fits(sorted, prefix, mid, k) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+
+// ---- reach (a_score_reach.kara) -------------------------------------
+
+fn reach_max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    // the run sorted[l..r], r exclusive: each of the top half pays its
+    // distance down to the bottom half's partner
+    let cost = |l: i64, r: i64| {
+        let half = (r - l) / 2;
+        (prefix[r] - prefix[r - half]) - (prefix[l + half] - prefix[l])
+    };
+    let mut best = 0;
+    for l in 0..n {
+        let mut lo = l + 1;
+        let mut hi = n;
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if cost(l, mid) <= k {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        best = best.max(lo - l);
+    }
+    best
+}
+
+
+// ---- grow (a_score_grow.kara) ---------------------------------------
+
+fn grow_max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    let mut left = 0;
+    for right in 0..sorted.len() {
+        let m = (left + right) / 2;
+        let spent = sorted[m] * (m - left) - (prefix[m] - prefix[left])
+            + (prefix[right + 1] - prefix[m + 1]) - sorted[m] * (right - m);
+        if spent > k {
+            left += 1;
+        }
+    }
+    sorted.len() - left
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_frequency_score(nums: own Vec[i32], k: i64) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        let mut s = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            s[i + 1] = s[i] + nums[i];
+        }
+        let mut (ans, l) = (0, 0);
+        for r in 0..n {
+            loop {
+                let m = (l + r) / 2;
+                let x = nums[m] as i64;
+                let left = x * (m - l) - (s[m] - s[l]);
+                let right = (s[r + 1] - s[m + 1]) - x * (r - m);
+                if left + right <= k {
+                    break;
+                }
+                l += 1;
+            }
+            ans = ans.max(r - l + 1);
+        }
+        ans as i32
+    }
+}
+
+fn solution_max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_frequency_score(v, k)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_max_frequency_score(nums, k),
+        1 => length_max_frequency_score(nums, k),
+        2 => reach_max_frequency_score(nums, k),
+        3 => grow_max_frequency_score(nums, k),
+        _ => solution_max_frequency_score(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "length", "reach", "grow", "solution"];
+    let mut seed = 2968;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [5, 12, 30][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = next_random(mut seed) % [4, 13, 61][next_random(mut seed) % 3];
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 9).collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        let commonest = nums.iter().map(|x| nums.iter().filter(|y| *y == x).count()).max() ?? 0;
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let median = sorted[n / 2];
+        let to_median = nums.iter().map(|x| (x - median).abs()).sum();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed, k) == found,
+                answer(arm, raised, k) == found,
+                answer(arm, doubled, k * 2) == found,
+                found >= commonest and found <= n and (to_median > k or found == n),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

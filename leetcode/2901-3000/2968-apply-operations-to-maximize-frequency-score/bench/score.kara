@@ -1,0 +1,55 @@
+// LeetCode #2968: Apply Operations to Maximize Frequency Score -- ★:
+// the numbers sorted, since the elements made equal are best a run of
+// neighbours, and the cheapest value to make a run equal to is its
+// median. Two pointers over the sorted numbers, the left one moving in
+// while the run costs more than k, each cost read from prefix sums.
+// O(n log n).
+fn max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    // moving sorted[l..=r] to its median
+    let cost = |l: i64, r: i64| {
+        let m = (l + r) / 2;
+        sorted[m] * (m - l) - (prefix[m] - prefix[l]) + (prefix[r + 1] - prefix[m + 1]) - sorted[m] * (r - m)
+    };
+    let mut best = 0;
+    let mut left = 0;
+    for right in 0..sorted.len() {
+        while cost(left, right) > k {
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    best
+}
+
+
+// ---- the bench: 2000 arrays of 1000 numbers, 5 rounds ------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 2000;
+    let rounds = 5;
+    let mut seed = 2968;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..count {
+        let nums: Vec[i64] = (0..1000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000000;
+        cases.push((nums, k));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (nums, k) in cases.iter() {
+            check = (check * 31 + max_frequency_score(nums, k) + round) % 1000000007;
+        }
+    }
+    println(f"{count} arrays of 1000 numbers, {rounds} rounds: checksum {check}");
+}

@@ -1,0 +1,68 @@
+// LeetCode #2968: Apply Operations to Maximize Frequency Score -- binary
+// search on the score: if some run of L sorted neighbours can be made
+// equal within k, so can a run of L - 1, so the largest L that works is
+// found by bisection, each L checked by sliding a window of that length
+// and reading its cost from prefix sums. O(n log n).
+fn fits(sorted: ref Vec[i64], prefix: ref Vec[i64], length: i64, k: i64) -> bool {
+    for l in 0..sorted.len() - length + 1 {
+        let r = l + length - 1;
+        let m = (l + r) / 2;
+        let below = sorted[m] * (m - l) - (prefix[m] - prefix[l]);
+        let above = (prefix[r + 1] - prefix[m + 1]) - sorted[m] * (r - m);
+        if below + above <= k {
+            return true;
+        }
+    }
+    false
+}
+
+fn max_frequency_score(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut prefix: Vec[i64] = [0].to_vec();
+    for x in sorted.iter() {
+        prefix.push(prefix[prefix.len() - 1] + x);
+    }
+    // a run of `lo` always fits; one of `hi + 1` never does
+    let mut lo = 1;
+    let mut hi = sorted.len();
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if fits(sorted, prefix, mid, k) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 numbers, LeetCode's most, up to 10^9
+    // with k = 10^14, LeetCode's most, and k = 10^9; then 20000 random
+    // cases of 1 to 60 numbers up to 10, 1000 or 10^9 with k up to 10,
+    // 1000 or 10^10
+    println(f"{max_frequency_score([1, 2, 6, 4], 3)} {max_frequency_score([1, 4, 4, 2, 4], 0)}");
+    let mut seed = 2968;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    println(f"{max_frequency_score(big, 100000000000000)} {max_frequency_score(big, 1000000000)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = [10, 1000, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) * 8 % [11, 1001, 10000000001][next_random(mut seed) % 3];
+        let found = max_frequency_score(nums, k);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random cases: {total} in all, checksum {check}");
+}
