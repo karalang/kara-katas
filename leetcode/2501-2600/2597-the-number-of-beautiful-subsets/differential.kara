@@ -1,0 +1,277 @@
+// LeetCode #2597: The Number of Beautiful Subsets -- the differential.
+// The six arms against the statement read literally: every subset built
+// as a list, one number at a time taken or not, and the non-empty ones
+// with no two numbers k apart counted. 400 random arrays of 1 to 8
+// numbers from 1 to 10 with k from 1 to 4, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  every number 3 larger: the same answer
+// P4  a number put on further than k from every other: twice the answer
+//     and one more
+// P5  every number and k doubled: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn every_subset(nums: Slice[i64], i: i64, chosen: own Vec[i64], out: mut ref Vec[Vec[i64]]) {
+    if i == nums.len() {
+        out.push(chosen);
+        return;
+    }
+    every_subset(nums, i + 1, chosen.clone(), mut out);
+    let mut with = chosen;
+    with.push(nums[i]);
+    every_subset(nums, i + 1, with, mut out);
+}
+
+fn literal(nums: Slice[i64], k: i64) -> i64 {
+    let mut subsets: Vec[Vec[i64]] = Vec.new();
+    every_subset(nums, 0, Vec.new(), mut subsets);
+    let mut count = 0;
+    for subset in subsets.iter() {
+        let mut beautiful = subset.len() > 0;
+        for a in subset.iter() {
+            for b in subset.iter() {
+                if a - b == k {
+                    beautiful = false;
+                }
+            }
+        }
+        if beautiful {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- star (beautiful.kara) -----------------------------------------------
+
+fn star_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    // remainder -> value -> copies, both in order
+    let mut groups: SortedMap[i64, SortedMap[i64, i64]] = SortedMap.new();
+    for x in nums.iter() {
+        let group = groups.entry(x % k).or_insert(SortedMap.new());
+        *group.entry(x).or_insert(0) += 1;
+    }
+    let mut product = 1;
+    for (_, group) in groups.iter() {
+        // ways with the last value left out, and with it taken
+        let mut left = 1;
+        let mut taken = 0;
+        let mut last = -1;
+        for (value, copies) in group.iter() {
+            let ways = (1 << copies) - 1;
+            let (new_left, new_taken) = if last >= 0 and value - last == k {
+                (left + taken, left * ways)
+            } else {
+                (left + taken, (left + taken) * ways)
+            };
+            left = new_left;
+            taken = new_taken;
+            last = value;
+        }
+        product *= left + taken;
+    }
+    product - 1
+}
+
+// ---- back (beautiful_back.kara) ------------------------------------------
+
+fn back_grow(nums: Slice[i64], k: i64, i: i64, taken: mut ref Vec[i64]) -> i64 {
+    if i == nums.len() {
+        return 1;
+    }
+    let mut ways = back_grow(nums, k, i + 1, mut taken);
+    let x = nums[i];
+    let below = x - k >= 1 and taken[x - k] > 0;
+    let above = x + k <= 1000 and taken[x + k] > 0;
+    if not below and not above {
+        taken[x] += 1;
+        ways += back_grow(nums, k, i + 1, mut taken);
+        taken[x] -= 1;
+    }
+    ways
+}
+
+fn back_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    let mut taken = Vec.filled(1001, 0);
+    back_grow(nums, k, 0, mut taken) - 1
+}
+
+// ---- naive (beautiful_naive.kara) ----------------------------------------
+
+fn naive_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for mask in 1..(1 << n) {
+        let mut beautiful = true;
+        for i in 0..n {
+            if (mask >> i) & 1 == 0 {
+                continue;
+            }
+            for j in i + 1..n {
+                if (mask >> j) & 1 == 1 and (nums[i] - nums[j]).abs() == k {
+                    beautiful = false;
+                }
+            }
+        }
+        if beautiful {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- rec (beautiful_rec.kara) --------------------------------------------
+
+fn rec_subsets(values: Slice[(i64, i64)], k: i64, i: i64, barred: SortedSet[i64]) -> i64 {
+    if i == values.len() {
+        return 1;
+    }
+    let (value, copies) = values[i];
+    let mut ways = rec_subsets(values, k, i + 1, barred);
+    if not barred.contains(value) {
+        let mut more = barred.clone();
+        more.insert(value + k);
+        ways += ((1 << copies) - 1) * rec_subsets(values, k, i + 1, more);
+    }
+    ways
+}
+
+fn rec_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut values: Vec[(i64, i64)] = Vec.new();
+    for x in sorted.iter() {
+        if values.len() > 0 and values[values.len() - 1].0 == x {
+            values[values.len() - 1].1 += 1;
+        } else {
+            values.push((x, 1));
+        }
+    }
+    rec_subsets(values, k, 0, SortedSet.new()) - 1
+}
+
+// ---- iter (beautiful_iter.kara) ------------------------------------------
+
+fn iter_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let clashes: Vec[i64] = (0..n).map(|i| (0..n).filter(|j| (nums[i] - nums[j]).abs() == k).map(|j| 1 << j).sum()).collect();
+    let subsets = (0..n).fold([0].to_vec(), |subsets, i| {
+        let grown: Vec[i64] = subsets.iter().filter(|s| s & clashes[i] == 0).map(|s| s | (1 << i)).collect();
+        subsets.iter().chain(grown.iter()).cloned().collect()
+    });
+    subsets.len() - 1
+}
+
+// ---- solution (beautiful_solution.kara) ----------------------------------
+
+fn solution_dfs(i: i64, nums: ref Vec[i32], k: i32, cnt: mut ref Vec[i32]) -> i32 {
+    if i == nums.len() {
+        return 1;
+    }
+    let mut res = solution_dfs(i + 1, nums, k, mut cnt);
+    let x = nums[i];
+    let ok_low = x - k < 0 or cnt[x - k] == 0;
+    let ok_high = x + k > 1000 or cnt[x + k] == 0;
+    if ok_low and ok_high {
+        cnt[x] += 1;
+        res += solution_dfs(i + 1, nums, k, mut cnt);
+        cnt[x] -= 1;
+    }
+    res
+}
+
+impl Solution {
+    pub fn beautiful_subsets(nums: Vec[i32], k: i32) -> i32 {
+        let mut cnt = Vec.filled(1001, 0);
+        solution_dfs(0, nums, k, mut cnt) - 1
+    }
+}
+
+struct Solution {}
+
+fn solution_beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    Solution.beautiful_subsets(nums.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_beautiful_subsets(nums, k),
+        1 => back_beautiful_subsets(nums, k),
+        2 => naive_beautiful_subsets(nums, k),
+        3 => rec_beautiful_subsets(nums, k),
+        4 => iter_beautiful_subsets(nums, k),
+        _ => solution_beautiful_subsets(nums, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "back", "naive", "rec", "iter", "solution"];
+    let mut seed = 2597;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 10 + 1).collect();
+        problems.push((nums, next_random(mut seed) % 4 + 1));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, k) in problems.iter() {
+        let truth = literal(nums, k);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let backward: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 3).collect();
+        let mut apart = nums.to_vec();
+        apart.push(10 + k + 1);
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, backward, k) == a,
+                answer(arm, raised, k) == a,
+                answer(arm, apart, k) == 2 * a + 1,
+                answer(arm, doubled, 2 * k) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

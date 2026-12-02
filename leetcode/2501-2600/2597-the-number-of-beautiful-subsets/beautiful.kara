@@ -1,0 +1,75 @@
+// LeetCode #2597: The Number of Beautiful Subsets -- the ★ arm. Two
+// numbers can only clash when they leave the same remainder mod k, so
+// the numbers fall into groups by remainder that never clash with one
+// another, and the answer is the product of each group's count of
+// subsets, less the empty one. Within a group, walked in order of value,
+// a value can be taken (in 2^c - 1 ways, for its c copies) unless the
+// value k below it was taken, which is the house-robber recurrence.
+// O(n log n).
+
+fn beautiful_subsets(nums: Slice[i64], k: i64) -> i64 {
+    // remainder -> value -> copies, both in order
+    let mut groups: SortedMap[i64, SortedMap[i64, i64]] = SortedMap.new();
+    for x in nums.iter() {
+        let group = groups.entry(x % k).or_insert(SortedMap.new());
+        *group.entry(x).or_insert(0) += 1;
+    }
+    let mut product = 1;
+    for (_, group) in groups.iter() {
+        // ways with the last value left out, and with it taken
+        let mut left = 1;
+        let mut taken = 0;
+        let mut last = -1;
+        for (value, copies) in group.iter() {
+            let ways = (1 << copies) - 1;
+            let (new_left, new_taken) = if last >= 0 and value - last == k {
+                (left + taken, left * ways)
+            } else {
+                (left + taken, (left + taken) * ways)
+            };
+            left = new_left;
+            taken = new_taken;
+            last = value;
+        }
+        product *= left + taken;
+    }
+    product - 1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: 1 to 18 one apart (every
+    // neighbour clashes), 18 copies of one number (nothing clashes), the
+    // largest k, and the smallest and largest numbers k apart
+    let mut fixed = [([2, 4, 6].to_vec(), 2), ([1].to_vec(), 1)].to_vec();
+    fixed.push(((1..19).collect(), 1));
+    fixed.push((Vec.filled(18, 5), 1));
+    fixed.push(([1, 500, 1000, 1000].to_vec(), 1000));
+    fixed.push(([1, 1000, 1, 1000].to_vec(), 999));
+    for (nums, k) in fixed.iter() {
+        println(f"{nums}, k {k} -> {beautiful_subsets(nums, k)}");
+    }
+    // 300 random arrays of 1 to 10 numbers up to 10 with k from 1 to 4,
+    // and 3 of 18 numbers up to 30 with k from 1 to 5: the total of the
+    // answers and a checksum
+    let mut seed = 2597;
+    for (count, most, top, widest) in [(300, 10, 10, 4), (3, 18, 30, 5)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if most == 18 { 18 } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top + 1).collect();
+            let k = next_random(mut seed) % widest + 1;
+            let answer = beautiful_subsets(nums, k);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers to {top}, k up to {widest}: total {total}, checksum {check}");
+    }
+}
