@@ -1,0 +1,56 @@
+// LeetCode #3026 -- the ★'s walk as one `fold`: the state is the `Map`
+// of least prefixes, the running prefix and the best so far, and each
+// value's candidates are its two starts filtered through the map and
+// folded into the best with `max`. O(n)
+fn maximum_subarray_sum(nums: ref Vec[i64], k: i64) -> i64 {
+    let start: (Map[i64, i64], i64, Option[i64]) = (Map.new(), 0, None);
+    let (_, _, best) = nums.iter().fold(start, |(least, prefix, best), x| {
+        let mut least = least;
+        let kept = least.get(x).cloned().unwrap_or(prefix).min(prefix);
+        least.insert(x, kept);
+        let prefix = prefix + x;
+        let here = [x - k, x + k].iter().filter_map(|s| least.get(s).cloned()).map(|p| prefix - p).max();
+        let best = match (best, here) {
+            (Some(b), Some(h)) => Some(b.max(h)),
+            (b, None) => b,
+            (None, h) => h,
+        };
+        (least, prefix, best)
+    });
+    best.unwrap_or(0)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 values, LeetCode's most, as far
+    // apart as LeetCode lets them be, twice; then 20000 random arrays of
+    // 1 to 30 values within 3, 20 or 5 * 10^8 of 0, k the gap between
+    // two of them, or 1
+    let first = maximum_subarray_sum([1, 2, 3, 4, 5, 6], 1);
+    let second = maximum_subarray_sum([-1, 3, 2, 4, 5], 3);
+    let third = maximum_subarray_sum([-1, -2, -3, -4], 2);
+    println(f"{first} {second} {third}");
+    let wide: Vec[i64] = (0..100000).map(|i| ((i * 7919) % 2001 - 1000) * 1000000).collect();
+    let mut seed = 3026;
+    let mixed: Vec[i64] = (0..100000).map(|_| (next_random(mut seed) % 2001 - 1000) * 999999).collect();
+    println(f"{maximum_subarray_sum(wide, 1000000000)} {maximum_subarray_sum(mixed, 999999)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let reach = [3, 20, 500000000][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 30;
+        let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) << 15 | next_random(mut seed)) % (2 * reach + 1) - reach).collect();
+        let gap = (nums[next_random(mut seed) % n] - nums[next_random(mut seed) % n]).abs();
+        let k = if gap == 0 { 1 } else { gap };
+        let best = maximum_subarray_sum(nums, k);
+        total += best;
+        check = ((check * 31 + best) % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"20000 random arrays: sum of answers {total}, checksum {check}");
+}
