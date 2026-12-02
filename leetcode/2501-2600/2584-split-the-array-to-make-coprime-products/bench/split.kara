@@ -1,0 +1,82 @@
+// LeetCode #2584: Split the Array to Make Coprime Products -- the ★ arm, benched.
+// The two products are coprime exactly when no prime divides a number on
+// each side. Each number is factored by trial division and the last
+// place each prime appears is kept in a `Map`; then a sweep from the left
+// carries the furthest last place of any prime seen so far, and the
+// first place the sweep stands on that furthest place is the split.
+// O(n sqrt(max)).
+
+fn find_valid_split(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut factors: Vec[Vec[i64]] = Vec.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let mut x = nums[i];
+        let mut primes: Vec[i64] = Vec.new();
+        let mut p = 2;
+        while p * p <= x {
+            if x % p == 0 {
+                primes.push(p);
+                while x % p == 0 {
+                    x /= p;
+                }
+            }
+            p += 1;
+        }
+        if x > 1 {
+            primes.push(x);
+        }
+        for q in primes.iter() {
+            last[q] = i;
+        }
+        factors.push(primes);
+    }
+    let mut reach = 0;
+    for i in 0..n - 1 {
+        for q in factors[i].iter() {
+            reach = reach.max(last[q]);
+        }
+        if reach == i {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 4 arrays of 10000 values to 10^6, built once; then 20 passes, each
+    // setting one value of every array (picked by the generator) to a new
+    // one, then asking every array, from an offset the checksum picks,
+    // and folding each answer plus the pass into the checksum
+    let mut seed = 2584;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..4 {
+        let nums: Vec[i64] = (0..10000).map(|_| wide(mut seed) % 1000000 + 1).collect();
+        arrays.push(nums);
+    }
+    let count = arrays.len();
+    let mut check = 0;
+    for pass in 0..20 {
+        for a in 0..count {
+            let at = wide(mut seed) % 10000;
+            arrays[a][at] = wide(mut seed) % 1000000 + 1;
+        }
+        let start = check % count;
+        for i in 0..count {
+            check = (check * 31 + find_valid_split(arrays[(start + i) % count]) + 1 + pass) % 1000000007;
+        }
+    }
+    println(f"20 passes over 4 arrays of 10000 values to 10^6: checksum {check}");
+}

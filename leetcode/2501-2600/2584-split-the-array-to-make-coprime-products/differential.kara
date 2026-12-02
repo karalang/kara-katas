@@ -1,0 +1,358 @@
+// LeetCode #2584: Split the Array to Make Coprime Products -- the
+// differential. The six arms against the statement read literally: at
+// each cut from the left, the product of the values up to it and the
+// product of the rest multiplied out, and the first cut whose two
+// products have a gcd of 1. 400 random arrays of 2 to 8 values to 30,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  every value squared: the same answer
+// P3  a 1 put on at the end: the same answer, or the cut before the 1
+//     when there was none
+// P4  every value times 31: -1
+// P5  the values after the answer reversed, or all of them when there
+//     is none: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { literal_gcd(b, a % b) }
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    for i in 0..n - 1 {
+        let mut left = 1;
+        for j in 0..i + 1 {
+            left *= nums[j];
+        }
+        let mut right = 1;
+        for j in i + 1..n {
+            right *= nums[j];
+        }
+        if literal_gcd(left, right) == 1 {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- star (split.kara) ---------------------------------------------------
+
+fn star_find_valid_split(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut factors: Vec[Vec[i64]] = Vec.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let mut x = nums[i];
+        let mut primes: Vec[i64] = Vec.new();
+        let mut p = 2;
+        while p * p <= x {
+            if x % p == 0 {
+                primes.push(p);
+                while x % p == 0 {
+                    x /= p;
+                }
+            }
+            p += 1;
+        }
+        if x > 1 {
+            primes.push(x);
+        }
+        for q in primes.iter() {
+            last[q] = i;
+        }
+        factors.push(primes);
+    }
+    let mut reach = 0;
+    for i in 0..n - 1 {
+        for q in factors[i].iter() {
+            reach = reach.max(last[q]);
+        }
+        if reach == i {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- sieve (split_sieve.kara) --------------------------------------------
+
+fn sieve_find_valid_split(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let top = nums.iter().max().unwrap();
+    let mut smallest: Vec[i64] = (0..top + 1).collect();
+    let mut p = 2;
+    while p * p <= top {
+        if smallest[p] == p {
+            let mut m = p * p;
+            while m <= top {
+                if smallest[m] == m {
+                    smallest[m] = p;
+                }
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let mut first: Map[i64, i64] = Map.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let mut x = nums[i];
+        while x > 1 {
+            let q = smallest[x];
+            if not first.contains_key(q) {
+                first[q] = i;
+            }
+            last[q] = i;
+            while x % q == 0 {
+                x /= q;
+            }
+        }
+    }
+    let mut covered: Vec[i64] = Vec.filled(n + 1, 0);
+    for (q, f) in first.iter() {
+        covered[f] += 1;
+        covered[last[q]] -= 1;
+    }
+    let mut open = 0;
+    for i in 0..n - 1 {
+        open += covered[i];
+        if open == 0 {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- naive (split_naive.kara) --------------------------------------------
+
+fn naive_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { naive_gcd(b, a % b) }
+}
+
+fn naive_find_valid_split(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut ruled: Vec[i64] = Vec.filled(n + 1, 0);
+    for j in 0..n {
+        for l in j + 1..n {
+            if naive_gcd(nums[j], nums[l]) > 1 {
+                ruled[j] += 1;
+                ruled[l] -= 1;
+            }
+        }
+    }
+    let mut open = 0;
+    for i in 0..n - 1 {
+        open += ruled[i];
+        if open == 0 {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- rec (split_rec.kara) ------------------------------------------------
+
+fn rec_factor_from(x: i64, p: i64, primes: mut ref Vec[i64]) {
+    if x == 1 {
+        return;
+    }
+    if p * p > x {
+        primes.push(x);
+        return;
+    }
+    if x % p != 0 {
+        rec_factor_from(x, p + 1, mut primes);
+        return;
+    }
+    primes.push(p);
+    let mut rest = x;
+    while rest % p == 0 {
+        rest /= p;
+    }
+    rec_factor_from(rest, p + 1, mut primes);
+}
+
+fn rec_cut_from(factors: Slice[Vec[i64]], last: Map[i64, i64], i: i64, reach: i64) -> i64 {
+    if i == factors.len() - 1 {
+        return -1;
+    }
+    let reach = factors[i].iter().fold(reach, |r, q| r.max(last[q]));
+    if reach == i { i } else { rec_cut_from(factors, last, i + 1, reach) }
+}
+
+fn rec_find_valid_split(nums: Slice[i64]) -> i64 {
+    let mut factors: Vec[Vec[i64]] = Vec.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..nums.len() {
+        let mut primes: Vec[i64] = Vec.new();
+        rec_factor_from(nums[i], 2, mut primes);
+        for q in primes.iter() {
+            last[q] = i;
+        }
+        factors.push(primes);
+    }
+    rec_cut_from(factors, last, 0, 0)
+}
+
+// ---- iter (split_iter.kara) ----------------------------------------------
+
+fn iter_prime_factors(x: i64) -> Vec[i64] {
+    let mut rest = x;
+    let mut primes: Vec[i64] = (2..).take_while(|p| p * p <= x).filter(|p| {
+        if rest % p != 0 {
+            return false;
+        }
+        while rest % p == 0 {
+            rest /= p;
+        }
+        true
+    }).collect();
+    if rest > 1 {
+        primes.push(rest);
+    }
+    primes
+}
+
+fn iter_find_valid_split(nums: Slice[i64]) -> i64 {
+    let factors: Vec[Vec[i64]] = nums.iter().map(|x| iter_prime_factors(x)).collect();
+    let last: Map[i64, i64] = factors.iter().enumerate().fold(Map.new(), |m, (i, primes)| {
+        let mut m = m;
+        for q in primes.iter() {
+            m[q] = i;
+        }
+        m
+    });
+    let mut reach = 0;
+    (0..nums.len() - 1).position(|i| {
+        reach = factors[i].iter().map(|q| last[q]).fold(reach, |a, b| a.max(b));
+        reach == i
+    }).unwrap_or(-1)
+}
+
+// ---- solution (split_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn find_valid_split(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut last: Map[i32, i64] = Map.new();
+        let mut fs: Vec[Vec[i32]] = Vec.filled(n, Vec.new());
+        for (i, v) in nums.iter().enumerate() {
+            let mut x = v;
+            let mut d: i32 = 2;
+            while d * d <= x {
+                if x % d == 0 {
+                    fs[i].push(d);
+                    while x % d == 0 {
+                        x /= d;
+                    }
+                }
+                d += 1;
+            }
+            if x > 1 {
+                fs[i].push(x);
+            }
+            for p in ref fs[i] {
+                last.insert(p, i);
+            }
+        }
+        let mut reach = 0;
+        for i in 0..n - 1 {
+            for p in ref fs[i] {
+                reach = reach.max(last[p]);
+            }
+            if reach == i {
+                return i as i32;
+            }
+        }
+        -1
+    }
+}
+
+struct Solution {}
+
+fn solution_find_valid_split(nums: Slice[i64]) -> i64 {
+    Solution.find_valid_split(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_find_valid_split(nums),
+        1 => sieve_find_valid_split(nums),
+        2 => naive_find_valid_split(nums),
+        3 => rec_find_valid_split(nums),
+        4 => iter_find_valid_split(nums),
+        _ => solution_find_valid_split(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "sieve", "naive", "rec", "iter", "solution"];
+    let mut seed = 2584;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 7 + 2;
+        problems.push((0..n).map(|_| next_random(mut seed) % 30 + 1).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        let n = nums.len();
+        let squared: Vec[i64] = nums.iter().map(|v| v * v).collect();
+        let mut longer = nums.to_vec();
+        longer.push(1);
+        let shared: Vec[i64] = nums.iter().map(|v| v * 31).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let mut turned = nums.to_vec();
+            let from = if a >= 0 and a < n { a + 1 } else { 0 };
+            turned[from..].reverse();
+            let verdicts = [
+                a == truth,
+                answer(arm, squared) == a,
+                answer(arm, longer) == if a == -1 { n - 1 } else { a },
+                answer(arm, shared) == -1,
+                answer(arm, turned) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

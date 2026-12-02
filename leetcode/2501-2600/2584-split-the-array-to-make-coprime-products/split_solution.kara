@@ -1,0 +1,107 @@
+// LeetCode #2584: Split the Array to Make Coprime Products -- LeetCode's
+// Rust template, carried by `karac fix`: `Vec<i32>` in, `i32` out; each
+// number's primes found by trial division into a `vec![vec![]; n]`, the
+// last place of each kept in a `HashMap<i32, usize>`, and the sweep over
+// `usize` cuts.
+
+impl Solution {
+    pub fn find_valid_split(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut last: Map[i32, i64] = Map.new();
+        let mut fs: Vec[Vec[i32]] = Vec.filled(n, Vec.new());
+        for (i, v) in nums.iter().enumerate() {
+            let mut x = v;
+            let mut d: i32 = 2;
+            while d * d <= x {
+                if x % d == 0 {
+                    fs[i].push(d);
+                    while x % d == 0 {
+                        x /= d;
+                    }
+                }
+                d += 1;
+            }
+            if x > 1 {
+                fs[i].push(x);
+            }
+            for p in ref fs[i] {
+                last.insert(p, i);
+            }
+        }
+        let mut reach = 0;
+        for i in 0..n - 1 {
+            for p in ref fs[i] {
+                reach = reach.max(last[p]);
+            }
+            if reach == i {
+                return i as i32;
+            }
+        }
+        -1
+    }
+}
+
+struct Solution {}
+
+fn find_valid_split(nums: Slice[i64]) -> i64 {
+    Solution.find_valid_split(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn primes_below(limit: i64) -> Vec[i64] {
+    (2..limit).filter(|p| (2..p).take_while(|d| d * d <= p).all(|d| p % d != 0)).collect()
+}
+
+fn main() {
+    // LeetCode's two examples, then five more
+    let fixed = [
+        [4, 7, 8, 15, 3, 5].to_vec(),
+        [4, 7, 15, 8, 3, 5].to_vec(),
+        [1, 1].to_vec(),
+        [2, 2].to_vec(),
+        [2, 3].to_vec(),
+        [6, 35, 77, 11].to_vec(),
+        [999983, 1000000, 999983].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {find_valid_split(nums)}");
+    }
+    // 2000 arrays of 2 to 12 values to 30, then 20 arrays of 2 to 300
+    // values, the value at place j the product of two primes drawn from
+    // the three below 1000 that start at the (j / 3)-th, so that only
+    // nearby values share a factor: the total of the answers and a
+    // checksum
+    let mut seed = 2584;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = next_random(mut seed) % 11 + 2;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 30 + 1).collect();
+        let at = find_valid_split(nums);
+        total += at;
+        check = (check * 31 + at + 1) % 1000000007;
+    }
+    println(f"2000 arrays of up to 12 values to 30: total {total}, checksum {check}");
+    let primes = primes_below(1000);
+    total = 0;
+    check = 0;
+    for _ in 0..20 {
+        let n = next_random(mut seed) % 299 + 2;
+        let mut nums: Vec[i64] = Vec.new();
+        for j in 0..n {
+            let a = primes[j / 3 + next_random(mut seed) % 3];
+            let b = primes[j / 3 + next_random(mut seed) % 3];
+            nums.push(a * b);
+        }
+        let at = find_valid_split(nums);
+        total += at;
+        check = (check * 31 + at + 1) % 1000000007;
+    }
+    println(f"20 arrays of up to 300 products of nearby primes: total {total}, checksum {check}");
+}
