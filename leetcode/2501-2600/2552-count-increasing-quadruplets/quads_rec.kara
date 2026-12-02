@@ -1,0 +1,78 @@
+// LeetCode #2552: Count Increasing Quadruplets -- recursion: the four
+// indices chosen one at a time from left to right, each choice kept only
+// while it can still fit the pattern `1 3 2 4` (the second above the
+// first, the third between them, the fourth above the second).
+
+fn extend(nums: Slice[i64], from: i64, chosen: mut ref Vec[i64]) -> i64 {
+    if chosen.len() == 4 {
+        return 1;
+    }
+    let mut count = 0;
+    for x in from..nums.len() {
+        let v = nums[x];
+        let fits = match chosen.len() {
+            0 => true,
+            1 => v > nums[chosen[0]],
+            2 => v > nums[chosen[0]] and v < nums[chosen[1]],
+            _ => v > nums[chosen[1]],
+        };
+        if fits {
+            chosen.push(x);
+            count += extend(nums, x + 1, mut chosen);
+            chosen.pop();
+        }
+    }
+    count
+}
+
+fn count_quadruplets(nums: Slice[i64]) -> i64 {
+    let mut chosen: Vec[i64] = Vec.new();
+    extend(nums, 0, mut chosen)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a permutation of 1 to `n`, shuffled
+fn permutation(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = (1..=n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        p.swap(i, j);
+    }
+    p
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[Vec[i64]] = [
+        [1, 3, 2, 4, 5].to_vec(),
+        [1, 2, 3, 4].to_vec(),
+        [1, 3, 2, 4].to_vec(),
+        [4, 3, 2, 1].to_vec(),
+        [2, 5, 3, 1, 4, 6, 8, 7].to_vec(),
+        [1, 4, 2, 5, 3, 6, 7, 8].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {count_quadruplets(nums)}");
+    }
+    // 2000 permutations of 4 to 8 values and 20 of 4 to 60: the total and
+    // a checksum
+    let mut seed = 2552;
+    for (count, most) in [(2000, 8), (20, 60)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % (most - 3) + 4;
+            let nums = permutation(mut seed, n);
+            let answer = count_quadruplets(nums);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} permutations of up to {most} values: total {total}, checksum {check}");
+    }
+}
