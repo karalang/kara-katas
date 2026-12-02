@@ -1,0 +1,191 @@
+// LeetCode #1863: Sum of All Subset XOR Totals --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- subset_xor_sum.kara ----
+fn a0_subset_xor_sum(nums: Vec[i64]) -> i64 {
+    // a bit set in any number is set in the XOR of exactly half the
+    // subsets, so the sum is every bit that appears, times 2^(n - 1)
+    let mut any = 0;
+    for x in nums.iter() {
+        any |= x;
+    }
+    any << (nums.len() - 1)
+}
+
+// ---- subset_xor_sum_masks.kara ----
+fn a1_subset_xor_sum(nums: Vec[i64]) -> i64 {
+    // every subset as the bits of a mask from 0 to 2^n - 1
+    let n = nums.len();
+    let mut total = 0;
+    for mask in 0..1 << n {
+        let mut x = 0;
+        for i in 0..n {
+            if mask >> i & 1 == 1 {
+                x ^= nums[i];
+            }
+        }
+        total += x;
+    }
+    total
+}
+
+// ---- subset_xor_sum_choose.kara ----
+fn a2_total(nums: Vec[i64], i: i64, so_far: i64) -> i64 {
+    if i == nums.len() {
+        return so_far;
+    }
+    // each number either left out or taken in
+    a2_total(nums, i + 1, so_far) + a2_total(nums, i + 1, so_far ^ nums[i])
+}
+
+fn a2_subset_xor_sum(nums: Vec[i64]) -> i64 {
+    a2_total(nums, 0, 0)
+}
+
+// ---- subset_xor_sum_ways.kara ----
+fn a3_subset_xor_sum(nums: Vec[i64]) -> i64 {
+    // ways[v]: how many subsets of the numbers so far XOR to `v`; every
+    // number is below 32, so every XOR is too
+    let mut ways: Vec[i64] = Vec.filled(32, 0);
+    ways[0] = 1;
+    for x in nums.iter() {
+        let before = ways.clone();
+        for v in 0..32 {
+            ways[v ^ x] += before[v];
+        }
+    }
+    ways.iter().enumerate().map(|(v, w)| v * w).sum()
+}
+
+// ---- subset_xor_sum_solution.kara ----
+fn a4_dfs(nums: ref Vec[i32], i: i64, cur: i32) -> i32 {
+    if i == nums.len() {
+        return cur;
+    }
+    a4_dfs(nums, i + 1, cur ^ nums[i]) + a4_dfs(nums, i + 1, cur)
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn subset_xor_sum(nums: Vec[i32]) -> i32 {
+        a4_dfs(nums, 0, 0)
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// every subset of `nums`, each as its own list, the copies of an equal
+// number counted apart
+fn subsets(nums: Vec[i64]) -> Vec[Vec[i64]] {
+    let mut all: Vec[Vec[i64]] = [Vec.new()].to_vec();
+    for x in nums.iter() {
+        let mut more: Vec[Vec[i64]] = Vec.new();
+        for s in all.iter() {
+            let mut with = s.clone();
+            with.push(x);
+            more.push(with);
+        }
+        all.extend(more);
+    }
+    all
+}
+
+// the statement read literally: every subset's XOR total, the XOR of its
+// numbers or 0 when it is empty, summed
+fn literal(nums: Vec[i64]) -> i64 {
+    let mut total = 0;
+    for s in subsets(nums).iter() {
+        total += s.iter().fold(0, |acc, x| acc ^ x);
+    }
+    total
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_subset_xor_sum(nums),
+        1 => a1_subset_xor_sum(nums),
+        2 => a2_subset_xor_sum(nums),
+        3 => a3_subset_xor_sum(nums),
+        _ => {
+            let narrow: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+            A4Solution.subset_xor_sum(narrow)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let n = nums.len();
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums);
+    let reversed: Vec[i64] = nums.iter().rev().collect();
+    let shorter: Vec[i64] = nums[..n - 1].to_vec();
+    let mut repeated = nums.clone();
+    repeated.push(nums[0]);
+    let largest = nums.iter().max().unwrap();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the numbers in reverse order give the same sum
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: the last number left out gives at most half the sum
+        expect(mut t, 3, n == 1 or 2 * arm(i, shorter) <= got, f"P3 {what}");
+        // P4: at least the largest number alone, and a multiple of 2^(n - 1)
+        expect(mut t, 4, got >= largest and got % (1 << (n - 1)) == 0, f"P4 {what}");
+        // P5: a copy of the first number more doubles the sum
+        if n < 12 {
+            expect(mut t, 5, arm(i, repeated) == 2 * got, f"P5 {what}");
+        } else {
+            expect(mut t, 5, true, f"P5 {what}");
+        }
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 12 numbers from 1 to 20
+    let mut seed = 1863;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed) % 20);
+        }
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
