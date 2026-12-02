@@ -1,0 +1,242 @@
+// LeetCode #3121: Count the Number of Special Characters II -- the
+// differential. The five arms against the statement read literally:
+// a letter is special when it is in the word in both cases and every
+// pair of a lower-case place and an upper-case place of it has the
+// lower-case place first; every pair of places is looked at. 2000
+// random words of 1 to 20 letters over the first 1 to 8 letters of the
+// alphabet, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the word followed by its lower-case copy: none is special
+// P3  no fewer than none, nor more than half the letters, nor more
+//     than 26
+// P4  the lower-case letters moved in front of the upper-case ones:
+//     every letter in both cases is special
+// P5  the word read backwards with every case swapped: the same count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: ref String) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let n = letters.len();
+    let mut count = 0;
+    for c in "abcdefghijklmnopqrstuvwxyz".chars() {
+        let mut both = false;
+        let mut in_order = true;
+        for i in 0..n {
+            for j in 0..n {
+                if letters[i] == c and letters[j] == c.to_uppercase() {
+                    both = true;
+                    if i > j {
+                        in_order = false;
+                    }
+                }
+            }
+        }
+        if both and in_order {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, word: ref String) -> i64 {
+    match arm {
+        0 => star_number_of_special_chars(word),
+        1 => state_number_of_special_chars(word),
+        2 => mask_number_of_special_chars(word),
+        3 => find_number_of_special_chars(word),
+        _ => solution_number_of_special_chars(word),
+    }
+}
+
+
+// ---- star (a_special.kara) ------------------------------------------
+
+fn star_number_of_special_chars(word: ref String) -> i64 {
+    let none = -1;
+    let mut last_lower = [none; 26];
+    let mut first_upper = [none; 26];
+    for (i, c) in word.chars().enumerate() {
+        if c.is_lowercase() {
+            last_lower[c as i64 - 'a' as i64] = i;
+        } else if first_upper[c as i64 - 'A' as i64] == none {
+            first_upper[c as i64 - 'A' as i64] = i;
+        }
+    }
+    (0..26).filter(|i| last_lower[i] != none and first_upper[i] != none and last_lower[i] < first_upper[i]).count()
+}
+
+
+// ---- state (a_special_state.kara) -----------------------------------
+
+#[derive(Copy, Clone)]
+enum Seen {
+    Unseen,
+    Lower,
+    Special,
+    Spoiled,
+}
+
+fn state_number_of_special_chars(word: ref String) -> i64 {
+    let mut state: Vec[Seen] = (0..26).map(|_| Seen.Unseen).collect();
+    for c in word.chars() {
+        let lower = c.is_lowercase();
+        let at = c.to_lowercase() as i64 - 'a' as i64;
+        state[at] = match (state[at], lower) {
+            (Seen.Unseen, true) => Seen.Lower,
+            (Seen.Unseen, false) => Seen.Spoiled,
+            (Seen.Lower, true) => Seen.Lower,
+            (Seen.Lower, false) => Seen.Special,
+            (Seen.Special, true) => Seen.Spoiled,
+            (Seen.Special, false) => Seen.Special,
+            (Seen.Spoiled, _) => Seen.Spoiled,
+        };
+    }
+    state.iter().filter(|s| match s { Seen.Special => true, _ => false }).count()
+}
+
+
+// ---- mask (a_special_mask.kara) -------------------------------------
+
+fn mask_number_of_special_chars(word: ref String) -> i64 {
+    let mut lower = 0;
+    let mut upper = 0;
+    let mut spoiled = 0;
+    for b in word.bytes() {
+        if b >= b'a' {
+            let bit = 1 << (b - b'a');
+            lower |= bit;
+            if upper & bit != 0 {
+                spoiled |= bit;
+            }
+        } else {
+            upper |= 1 << (b - b'A');
+        }
+    }
+    (lower & upper & ~spoiled).count_ones()
+}
+
+
+// ---- find (a_special_find.kara) -------------------------------------
+
+fn find_number_of_special_chars(word: ref String) -> i64 {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    letters.chars().filter(|c| {
+        match (word.rfind(c.to_string()), word.find(c.to_uppercase().to_string())) {
+            (Some(last), Some(first)) => last < first,
+            _ => false,
+        }
+    }).count()
+}
+
+
+// ---- solution (a_special_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_special_chars(word: String) -> i32 {
+        let mut last = [-1i32; 26];
+        let mut first = [-1i32; 26];
+        for (i, c) in word.bytes().iter().enumerate() {
+            if c.is_ascii_lowercase() {
+                last[(c - b'a') as usize] = i as i32;
+            } else {
+                let j = (c - b'A') as usize;
+                if first[j] == -1 {
+                    first[j] = i as i32;
+                }
+            }
+        }
+        let mut ans = 0;
+        for i in 0..26 {
+            if last[i] != -1 and first[i] != -1 and last[i] < first[i] {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_special_chars(word: ref String) -> i64 {
+    Solution.number_of_special_chars(word)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "state", "mask", "find", "solution"];
+    let mut seed = 3121;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let span = 1 + next_random(mut seed) % 8;
+        let upper = next_random(mut seed) % 11;
+        let word: String = (0..n).map(|_| {
+            let letter = next_random(mut seed) % span;
+            let base = if next_random(mut seed) % 10 < upper { 65 } else { 97 };
+            char.try_from(base + letter).ok().unwrap()
+        }).collect();
+        cases.push(word);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, word) in cases.iter().enumerate() {
+        let want = literal(word);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = word.len();
+        let then_lower = f"{word}{word.to_lowercase()}";
+        let lowers: String = word.chars().filter(|c| c.is_lowercase()).collect();
+        let uppers: String = word.chars().filter(|c| c.is_uppercase()).collect();
+        let parted = f"{lowers}{uppers}";
+        let mut in_both = 0;
+        for c in "abcdefghijklmnopqrstuvwxyz".chars() {
+            if lowers.contains(c.to_string()) and uppers.contains(c.to_uppercase().to_string()) {
+                in_both += 1;
+            }
+        }
+        let mirrored: String = word.chars().rev().map(|c| if c.is_lowercase() { c.to_uppercase() } else { c.to_lowercase() }).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, then_lower) == 0,
+                g >= 0 and 2 * g <= n and g <= 26,
+                answer(arm, parted) == in_both,
+                answer(arm, mirrored) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {word}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, special sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+// LeetCode #3121 -- one pass with a state per letter: unseen, seen in
+// lower case, special (upper case after lower), or spoiled (upper case
+// first, or lower case again after upper). O(n)
+
+#[derive(Copy, Clone)]
+enum Seen {
+    Unseen,
+    Lower,
+    Special,
+    Spoiled,
+}
+
+fn number_of_special_chars(word: ref String) -> i64 {
+    let mut state: Vec[Seen] = (0..26).map(|_| Seen.Unseen).collect();
+    for c in word.chars() {
+        let lower = c.is_lowercase();
+        let at = c.to_lowercase() as i64 - 'a' as i64;
+        state[at] = match (state[at], lower) {
+            (Seen.Unseen, true) => Seen.Lower,
+            (Seen.Unseen, false) => Seen.Spoiled,
+            (Seen.Lower, true) => Seen.Lower,
+            (Seen.Lower, false) => Seen.Special,
+            (Seen.Special, true) => Seen.Spoiled,
+            (Seen.Special, false) => Seen.Special,
+            (Seen.Spoiled, _) => Seen.Spoiled,
+        };
+    }
+    state.iter().filter(|s| match s { Seen.Special => true, _ => false }).count()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters drawn from the first `span` letters of the alphabet, each
+// upper case with chance `upper` in 10
+fn word(n: i64, span: i64, upper: i64, seed: mut ref i64) -> String {
+    (0..n).map(|_| {
+        let letter = next_random(mut seed) % span;
+        let base = if next_random(mut seed) % 10 < upper { 65 } else { 97 };
+        char.try_from(base + letter).ok().unwrap()
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; a word of 100000 letters, 50000 lower
+    // case over the whole alphabet then 50000 upper case over its first
+    // half; then 20000 random words of 1 to 50
+    // letters over the first 1 to 26 letters, the special letters
+    // summed and a checksum
+    println(f"{number_of_special_chars("aaAbcBC")} {number_of_special_chars("abc")} {number_of_special_chars("AbBCab")}");
+    let mut seed = 3121;
+    let wide = f"{word(50000, 26, 0, mut seed)}{word(50000, 13, 10, mut seed)}";
+    println(f"{number_of_special_chars(wide)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let span = 1 + next_random(mut seed) % 26;
+        let upper = next_random(mut seed) % 11;
+        let w = word(n, span, upper, mut seed);
+        let special = number_of_special_chars(w);
+        total += special;
+        check = (check * 31 + special) % 1000000007;
+    }
+    println(f"20000 random words: special sum {total}, checksum {check}");
+}
