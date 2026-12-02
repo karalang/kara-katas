@@ -1,0 +1,79 @@
+// LeetCode #3109 -- a Rust solution as LeetCode's Rust users write it:
+// a Fenwick tree in a `Vec<i64>` with `usize` indices and the lowest
+// set bit taken as `i & i.wrapping_neg()`, the factorials built first
+// and the index summed place by place; carried to Kāra by `karac fix`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_permutation_index(perm: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = perm.len();
+        let mut fact = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            fact[i] = fact[i - 1] * i % MOD;
+        }
+        let mut bit = Vec.filled(n + 1, 0);
+        let mut ans = 0;
+        for (i, v) in perm.iter().enumerate() {
+            let v = v as i64;
+            let mut cnt = 0;
+            let mut j = v - 1;
+            while j > 0 {
+                cnt += bit[j];
+                j -= j & j.wrapping_neg();
+            }
+            ans = (ans + (v - 1 - cnt) * fact[n - 1 - i]) % MOD;
+            let mut j = v;
+            while j <= n {
+                bit[j] += 1;
+                j += j & j.wrapping_neg();
+            }
+        }
+        ans as i32
+    }
+}
+
+fn get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let p: Vec[i32] = perm.iter().map(|x| x as i32).collect();
+    Solution.get_permutation_index(p)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1..=n in a random order, Fisher-Yates from the back
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut perm: Vec[i64] = (1..=n).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        perm.swap(i, j);
+        i -= 1;
+    }
+    perm
+}
+
+fn main() {
+    // LeetCode's two examples; 2000 values shuffled, and 2000 values
+    // from n down to 1, the last permutation of all; then 20000 random
+    // permutations of 1 to 12 values, the indices summed and a checksum
+    println(f"{get_permutation_index([1, 2])} {get_permutation_index([3, 1, 2])}");
+    let mut seed = 3109;
+    let wide = shuffled(2000, mut seed);
+    let last: Vec[i64] = (1..=2000).rev().collect();
+    println(f"{get_permutation_index(wide)} {get_permutation_index(last)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let index = get_permutation_index(shuffled(n, mut seed));
+        total += index;
+        check = (check * 31 + index) % 1000000007;
+    }
+    println(f"20000 random permutations: index sum {total}, checksum {check}");
+}

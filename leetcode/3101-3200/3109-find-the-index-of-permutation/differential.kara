@@ -1,0 +1,269 @@
+// LeetCode #3109: Find the Index of Permutation -- the differential.
+// The five arms against the statement read literally: every
+// permutation of 1..=n is walked in lexicographic order with the
+// next-permutation step, counting, until it equals perm. 2000 random
+// permutations of 1 to 6 values, all drawn before any arm answers.
+//
+// P1  the index is the literal reading's
+// P2  every value v turned into n + 1 - v: the index n! - 1 - index
+// P3  1 put in front and every other value raised by one: the same index
+// P4  n + 1 put in front: n * n! more
+// P5  the last two values swapped: one more if they were rising, one
+//     less if falling
+// P6  each arm agrees with at least three of the other four
+
+fn literal(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut walk: Vec[i64] = (1..=n).collect();
+    let mut index = 0;
+    while walk != *perm {
+        let mut i = n - 2;
+        while walk[i] > walk[i + 1] {
+            i -= 1;
+        }
+        let mut j = n - 1;
+        while walk[j] < walk[i] {
+            j -= 1;
+        }
+        walk.swap(i, j);
+        walk[i + 1..].reverse();
+        index += 1;
+    }
+    index
+}
+
+fn answer(arm: i64, perm: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_get_permutation_index(perm),
+        1 => merge_get_permutation_index(perm),
+        2 => insert_get_permutation_index(perm),
+        3 => brute_get_permutation_index(perm),
+        _ => solution_get_permutation_index(perm),
+    }
+}
+
+
+// ---- star (a_perm.kara) ---------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut factorial: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..=n {
+        factorial[i] = factorial[i - 1] * i % STAR_MOD;
+    }
+    let mut tree: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut index = 0;
+    for (i, value) in perm.iter().enumerate() {
+        let mut used = 0;
+        let mut at = value - 1;
+        while at > 0 {
+            used += tree[at];
+            at -= at & -at;
+        }
+        let smaller = value - 1 - used;
+        index = (index + smaller * factorial[n - 1 - i]) % STAR_MOD;
+        let mut at = value;
+        while at <= n {
+            tree[at] += 1;
+            at += at & -at;
+        }
+    }
+    index
+}
+
+
+// ---- merge (a_perm_merge.kara) --------------------------------------
+
+const MERGE_MOD: i64 = 1000000007;
+
+fn merge_count_smaller(perm: ref Vec[i64], order: mut ref Vec[i64], low: i64, high: i64, smaller: mut ref Vec[i64]) {
+    if high - low < 2 {
+        return;
+    }
+    let middle = (low + high) / 2;
+    merge_count_smaller(perm, mut order, low, middle, mut smaller);
+    merge_count_smaller(perm, mut order, middle, high, mut smaller);
+    let mut merged: Vec[i64] = Vec.new();
+    let mut (l, r) = (low, middle);
+    while l < middle or r < high {
+        if r == high or (l < middle and perm[order[l]] < perm[order[r]]) {
+            smaller[order[l]] += r - middle;
+            merged.push(order[l]);
+            l += 1;
+        } else {
+            merged.push(order[r]);
+            r += 1;
+        }
+    }
+    for (k, at) in merged.iter().enumerate() {
+        order[low + k] = at;
+    }
+}
+
+fn merge_get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    let mut smaller: Vec[i64] = Vec.filled(n, 0);
+    merge_count_smaller(perm, mut order, 0, n, mut smaller);
+    let mut index = 0;
+    let mut weight = 1;
+    for i in (0..n).rev() {
+        index = (index + smaller[i] * weight) % MERGE_MOD;
+        weight = weight * (n - i) % MERGE_MOD;
+    }
+    index
+}
+
+
+// ---- insert (a_perm_insert.kara) ------------------------------------
+
+const INSERT_MOD: i64 = 1000000007;
+
+fn insert_get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut seen: Vec[i64] = Vec.new();
+    let mut index = 0;
+    let mut weight = 1;
+    for i in (0..n).rev() {
+        let at = seen.partition_point(|x| x < perm[i]);
+        seen.insert(at, perm[i]);
+        index = (index + at * weight) % INSERT_MOD;
+        weight = weight * (n - i) % INSERT_MOD;
+    }
+    index
+}
+
+
+// ---- brute (a_perm_brute.kara) --------------------------------------
+
+const BRUTE_MOD: i64 = 1000000007;
+
+fn brute_get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut index = 0;
+    for i in 0..n {
+        let smaller = perm[i + 1..].iter().filter(|x| x < perm[i]).count();
+        index = (index * (n - i) + smaller) % BRUTE_MOD;
+    }
+    index
+}
+
+
+// ---- solution (a_perm_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_permutation_index(perm: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = perm.len();
+        let mut fact = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            fact[i] = fact[i - 1] * i % MOD;
+        }
+        let mut bit = Vec.filled(n + 1, 0);
+        let mut ans = 0;
+        for (i, v) in perm.iter().enumerate() {
+            let v = v as i64;
+            let mut cnt = 0;
+            let mut j = v - 1;
+            while j > 0 {
+                cnt += bit[j];
+                j -= j & j.wrapping_neg();
+            }
+            ans = (ans + (v - 1 - cnt) * fact[n - 1 - i]) % MOD;
+            let mut j = v;
+            while j <= n {
+                bit[j] += 1;
+                j += j & j.wrapping_neg();
+            }
+        }
+        ans as i32
+    }
+}
+
+fn solution_get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let p: Vec[i32] = perm.iter().map(|x| x as i32).collect();
+    Solution.get_permutation_index(p)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut perm: Vec[i64] = (1..=n).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        perm.swap(i, j);
+        i -= 1;
+    }
+    perm
+}
+
+fn main() {
+    let names = ["star", "merge", "insert", "brute", "solution"];
+    let mut seed = 3109;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| shuffled(1 + next_random(mut seed) % 6, mut seed)).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, perm) in cases.iter().enumerate() {
+        let n = perm.len();
+        let factorial = (1..=n).product();
+        let want = literal(perm);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let turned: Vec[i64] = perm.iter().map(|v| n + 1 - v).collect();
+        let mut low: Vec[i64] = [1];
+        low.extend(perm.iter().map(|v| v + 1));
+        let mut high: Vec[i64] = [n + 1];
+        high.extend(perm.iter());
+        let mut swapped = perm.clone();
+        if n >= 2 {
+            swapped.swap(n - 2, n - 1);
+        }
+        let step = if n < 2 { 0 } else if perm[n - 2] < perm[n - 1] { 1 } else { -1 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, perm)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, turned) == factorial - 1 - g,
+                answer(arm, low) == g,
+                answer(arm, high) == g + n * factorial,
+                answer(arm, swapped) == g + step,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {perm}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} permutations, index sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,85 @@
+// LeetCode #3109 -- the smaller values to the right of each place,
+// counted by merge sort: when the right half's head is taken before a
+// left value, nothing; when a left value is taken, every right value
+// already taken is smaller and lies to its right. Those counts are the
+// unused smaller values at each place, each weighted by (n - 1 - i)!.
+// O(n log n)
+
+const MOD: i64 = 1000000007;
+
+fn count_smaller(perm: ref Vec[i64], order: mut ref Vec[i64], low: i64, high: i64, smaller: mut ref Vec[i64]) {
+    if high - low < 2 {
+        return;
+    }
+    let middle = (low + high) / 2;
+    count_smaller(perm, mut order, low, middle, mut smaller);
+    count_smaller(perm, mut order, middle, high, mut smaller);
+    let mut merged: Vec[i64] = Vec.new();
+    let mut (l, r) = (low, middle);
+    while l < middle or r < high {
+        if r == high or (l < middle and perm[order[l]] < perm[order[r]]) {
+            smaller[order[l]] += r - middle;
+            merged.push(order[l]);
+            l += 1;
+        } else {
+            merged.push(order[r]);
+            r += 1;
+        }
+    }
+    for (k, at) in merged.iter().enumerate() {
+        order[low + k] = at;
+    }
+}
+
+fn get_permutation_index(perm: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    let mut smaller: Vec[i64] = Vec.filled(n, 0);
+    count_smaller(perm, mut order, 0, n, mut smaller);
+    let mut index = 0;
+    let mut weight = 1;
+    for i in (0..n).rev() {
+        index = (index + smaller[i] * weight) % MOD;
+        weight = weight * (n - i) % MOD;
+    }
+    index
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1..=n in a random order, Fisher-Yates from the back
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut perm: Vec[i64] = (1..=n).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        perm.swap(i, j);
+        i -= 1;
+    }
+    perm
+}
+
+fn main() {
+    // LeetCode's two examples; 2000 values shuffled, and 2000 values
+    // from n down to 1, the last permutation of all; then 20000 random
+    // permutations of 1 to 12 values, the indices summed and a checksum
+    println(f"{get_permutation_index([1, 2])} {get_permutation_index([3, 1, 2])}");
+    let mut seed = 3109;
+    let wide = shuffled(2000, mut seed);
+    let last: Vec[i64] = (1..=2000).rev().collect();
+    println(f"{get_permutation_index(wide)} {get_permutation_index(last)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let index = get_permutation_index(shuffled(n, mut seed));
+        total += index;
+        check = (check * 31 + index) % 1000000007;
+    }
+    println(f"20000 random permutations: index sum {total}, checksum {check}");
+}
