@@ -1,0 +1,65 @@
+// LeetCode #2681: Power of Heroes -- pairs. With the strengths sorted,
+// every pair j <= i is the weakest and the strongest of 2^(i - j - 1)
+// groups, those between free to join, or of the one group {i} when
+// j == i; each pair adds nums[i]^2 nums[j] that many times. O(n^2)
+
+const MOD: i64 = 1000000007;
+
+fn sum_of_power(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    // twos[e] = 2^e mod MOD
+    let mut twos = Vec.filled(n + 1, 1);
+    for e in 1..n + 1 {
+        twos[e] = twos[e - 1] * 2 % MOD;
+    }
+    let mut total = 0;
+    for i in 0..n {
+        let strongest = sorted[i] * sorted[i] % MOD;
+        for j in 0..i + 1 {
+            let ways = if j == i { 1 } else { twos[i - j - 1] };
+            total = (total + strongest * sorted[j] % MOD * ways) % MOD;
+        }
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one hero, one hero as
+    // strong as can be, ties in pairs, and the strongest and weakest
+    // together
+    let fixed = [
+        [2, 1, 4],
+        [1, 1, 1],
+        [5],
+        [1000000000],
+        [3, 3, 2, 2],
+        [1000000000, 999999999, 1, 2],
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {sum_of_power(nums)}");
+    }
+    // 2000 random arrays of 1 to 10 strengths from 1 to 50, and 3 of 16
+    // strengths up to 10^9: the total of the answers and a checksum
+    let mut seed = 2681;
+    for (count, most, top) in [(2000, 10, 50), (3, 16, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % top + 1).collect();
+            let a = sum_of_power(nums);
+            total += a;
+            check = (check * 1009 + a) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} heroes: total {total}, checksum {check}");
+    }
+}
