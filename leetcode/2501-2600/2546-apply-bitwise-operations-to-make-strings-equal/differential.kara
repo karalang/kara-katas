@@ -1,0 +1,225 @@
+// LeetCode #2546: Apply Bitwise Operations to Make Strings Equal -- the
+// differential. The six arms against the statement read literally: a
+// breadth-first search over every string one operation apart. 300 random
+// pairs of 1 to 5 characters, 50 whose first string is all 0s, and 50
+// whose target is; every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the two strings swapped: the same answer
+// P3  both reversed: the same answer
+// P4  a 1 written after both: possible
+// P5  a 0 written after both: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: Str, target: Str) -> bool {
+    let start = s.to_string();
+    let mut seen: Set[String] = Set.new();
+    seen.insert(start.clone());
+    let mut queue: VecDeque[String] = VecDeque.new();
+    queue.push_back(start);
+    while let Some(x) = queue.pop_front() {
+        if x == target {
+            return true;
+        }
+        let b = x.bytes();
+        for i in 0..b.len() {
+            for j in 0..b.len() {
+                if i == j {
+                    continue;
+                }
+                let mut next: Vec[u8] = b.to_vec();
+                let (si, sj) = (b[i] - b'0', b[j] - b'0');
+                next[i] = (si | sj) + b'0';
+                next[j] = (si ^ sj) + b'0';
+                let y = String.from_utf8(next).unwrap();
+                if not seen.contains(y) {
+                    seen.insert(y.clone());
+                    queue.push_back(y);
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---- star (equal.kara) ---------------------------------------------------
+
+fn star_make_strings_equal(s: Str, target: Str) -> bool {
+    s.contains("1") == target.contains("1")
+}
+
+// ---- count (equal_count.kara) --------------------------------------------
+
+fn count_make_strings_equal(s: Str, target: Str) -> bool {
+    let ones_s = s.chars().filter(|c| c == '1').count();
+    let ones_t = target.chars().filter(|c| c == '1').count();
+    (ones_s == 0) == (ones_t == 0)
+}
+
+// ---- naive (equal_naive.kara) --------------------------------------------
+
+fn naive_apply(bits: mut ref Vec[u8], i: i64, j: i64) {
+    let (a, b) = (bits[i], bits[j]);
+    bits[i] = a | b;
+    bits[j] = a ^ b;
+}
+
+fn naive_make_strings_equal(s: Str, target: Str) -> bool {
+    let mut bits: Vec[u8] = s.bytes().iter().map(|b| b - b'0').collect();
+    let goal: Vec[u8] = target.bytes().iter().map(|b| b - b'0').collect();
+    let n = bits.len();
+    if let Some(p) = bits.iter().position(|b| b == 1) {
+        for q in 0..n {
+            if q == p or bits[q] == goal[q] {
+                continue;
+            }
+            if goal[q] == 1 {
+                naive_apply(mut bits, q, p);
+            } else {
+                naive_apply(mut bits, p, q);
+            }
+        }
+        if goal[p] == 0 {
+            if let Some(q) = (0..n).find(|q| q != p and goal[q] == 1) {
+                naive_apply(mut bits, q, p);
+            }
+        }
+    }
+    bits == goal
+}
+
+// ---- rec (equal_rec.kara) ------------------------------------------------
+
+fn rec_has_one(bytes: Slice[u8], i: i64) -> bool {
+    if i == bytes.len() {
+        false
+    } else if bytes[i] == b'1' {
+        true
+    } else {
+        rec_has_one(bytes, i + 1)
+    }
+}
+
+fn rec_make_strings_equal(s: Str, target: Str) -> bool {
+    rec_has_one(s.bytes(), 0) == rec_has_one(target.bytes(), 0)
+}
+
+// ---- iter (equal_iter.kara) ----------------------------------------------
+
+fn iter_make_strings_equal(s: Str, target: Str) -> bool {
+    let (a, b) = s.chars().zip(target.chars()).fold((false, false), |(a, b), (x, y)| (a or x == '1', b or y == '1'));
+    a == b
+}
+
+// ---- solution (equal_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn make_strings_equal(s: String, target: String) -> bool {
+        s.bytes().iter().any(|b| b == b'1') == target.bytes().iter().any(|b| b == b'1')
+    }
+}
+
+fn solution_make_strings_equal(s: Str, target: Str) -> bool {
+    Solution.make_strings_equal(s.to_string(), target.to_string())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: Str, t: Str) -> bool {
+    match arm {
+        0 => star_make_strings_equal(s, t),
+        1 => count_make_strings_equal(s, t),
+        2 => naive_make_strings_equal(s, t),
+        3 => rec_make_strings_equal(s, t),
+        4 => iter_make_strings_equal(s, t),
+        _ => solution_make_strings_equal(s, t),
+    }
+}
+
+fn bits(seed: mut ref i64, n: i64, ones: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(if next_random(mut seed) % 4 < ones { '1' } else { '0' });
+    }
+    s
+}
+
+fn main() {
+    let names = ["star", "count", "naive", "rec", "iter", "solution"];
+    let mut seed = 2546;
+    let mut problems: Vec[(String, String)] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 5 + 1;
+        let ones_s = if t >= 300 and t < 350 { 0 } else { next_random(mut seed) % 4 };
+        let ones_t = if t >= 350 { 0 } else { next_random(mut seed) % 4 };
+        let s = bits(mut seed, n, ones_s);
+        let target = bits(mut seed, n, ones_t);
+        problems.push((s, target));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut yes = 0;
+    for (s, t) in problems.iter() {
+        let truth = literal(s, t);
+        if truth {
+            yes += 1;
+        }
+        check = (check * 3 + if truth { 1 } else { 0 }) % 1000000007;
+        let back_s: String = s.chars().rev().collect();
+        let back_t: String = t.chars().rev().collect();
+        let one_s = f"{s}1";
+        let one_t = f"{t}1";
+        let zero_s = f"{s}0";
+        let zero_t = f"{t}0";
+        let got: Vec[bool] = (0..6).map(|arm| answer(arm, s, t)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, t, s) == r,
+                answer(arm, back_s, back_t) == r,
+                answer(arm, one_s, one_t),
+                answer(arm, zero_s, zero_t) == r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{s} to {t}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, {yes} possible: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
