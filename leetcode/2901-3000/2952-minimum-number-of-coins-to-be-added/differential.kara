@@ -1,0 +1,258 @@
+// LeetCode #2952: Minimum Number of Coins to be Added -- the
+// differential. The five arms against the statement read literally:
+// every multiset of 0, 1, 2, ... coins of value 1 to target tried in
+// turn, the first whose subsequence sums, with the given coins, reach
+// every amount 1 to target. 1000 random cases of 1 to 4 coins up to 3,
+// 8 or 20 with a target up to 12, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the coins reversed: the same answer
+// P3  one more coin of any value: no more coins needed
+// P4  the target one higher: no fewer coins needed
+// P5  never more than the target's bit length (1, 2, 4, ... always do)
+// P6  each arm agrees with at least three of the other four
+
+fn makes_all(coins: ref Vec[i64], target: i64) -> bool {
+    let full = (1 << (target + 1)) - 1;
+    let mut sums = 1;
+    for c in coins.iter() {
+        sums = (sums | (sums << c)) & full;
+    }
+    sums == full
+}
+
+fn some_added(coins: ref Vec[i64], target: i64, left: i64, from: i64) -> bool {
+    if left == 0 {
+        return makes_all(coins, target);
+    }
+    for v in from..target + 1 {
+        let mut more = coins.clone();
+        more.push(v);
+        if some_added(more, target, left - 1, v) {
+            return true;
+        }
+    }
+    false
+}
+
+fn literal(coins: ref Vec[i64], target: i64) -> i64 {
+    let mut k = 0;
+    while not some_added(coins, target, k, 1) {
+        k += 1;
+    }
+    k
+}
+
+
+// ---- star (a_coins.kara) --------------------------------------------
+
+fn star_minimum_added_coins(coins: ref Vec[i64], target: i64) -> i64 {
+    let mut sorted = coins.clone();
+    sorted.sort();
+    let mut reach = 0;
+    let mut added = 0;
+    let mut i = 0;
+    while reach < target {
+        if i < sorted.len() and sorted[i] <= reach + 1 {
+            reach += sorted[i];
+            i += 1;
+        } else {
+            reach += reach + 1;
+            added += 1;
+        }
+    }
+    added
+}
+
+
+// ---- heap (a_coins_heap.kara) ---------------------------------------
+
+fn heap_minimum_added_coins(coins: ref Vec[i64], target: i64) -> i64 {
+    let mut heap: PriorityQueue[i64] = coins.iter().cloned().collect();
+    let mut reach = 0;
+    let mut added = 0;
+    while reach < target {
+        match heap.peek() {
+            Some(c) if *c <= reach + 1 => {
+                reach += *c;
+                heap.pop();
+            }
+            _ => {
+                reach += reach + 1;
+                added += 1;
+            }
+        }
+    }
+    added
+}
+
+
+// ---- counted (a_coins_counted.kara) ---------------------------------
+
+fn counted_minimum_added_coins(coins: ref Vec[i64], target: i64) -> i64 {
+    let mut tally: SortedMap[i64, i64] = SortedMap.new();
+    for c in coins.iter() {
+        *tally.entry(c).or_insert(0) += 1;
+    }
+    let mut reach = 0;
+    let mut added = 0;
+    for (value, count) in tally.iter() {
+        if reach >= target {
+            break;
+        }
+        while value > reach + 1 and reach < target {
+            reach += reach + 1;
+            added += 1;
+        }
+        reach += value * count;
+    }
+    while reach < target {
+        reach += reach + 1;
+        added += 1;
+    }
+    added
+}
+
+
+// ---- fold (a_coins_fold.kara) ---------------------------------------
+
+fn fold_doubled_until(reach: i64, added: i64, limit: i64) -> (i64, i64) {
+    if reach >= limit {
+        (reach, added)
+    } else {
+        fold_doubled_until(2 * reach + 1, added + 1, limit)
+    }
+}
+
+fn fold_minimum_added_coins(coins: ref Vec[i64], target: i64) -> i64 {
+    let mut sorted = coins.clone();
+    sorted.sort();
+    let (reach, added) = sorted.iter().fold((0, 0), |(reach, added), c| {
+        if reach >= target {
+            (reach, added)
+        } else {
+            let (reach, added) = fold_doubled_until(reach, added, (c - 1).min(target));
+            (reach + c, added)
+        }
+    });
+    fold_doubled_until(reach, added, target).1
+}
+
+
+// ---- solution (a_coins_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_added_coins(coins: own Vec[i32], target: i32) -> i32 {
+        let mut coins = coins;
+        coins.sort();
+        let mut (ans, x, i) = (0, 1, 0);
+        while x <= target as i64 {
+            if i < coins.len() and coins[i] as i64 <= x {
+                x += coins[i];
+                i += 1;
+            } else {
+                x *= 2;
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_minimum_added_coins(coins: ref Vec[i64], target: i64) -> i64 {
+    let v: Vec[i32] = coins.iter().map(|x| x as i32).collect();
+    Solution.minimum_added_coins(v, target as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, coins: ref Vec[i64], target: i64) -> i64 {
+    match arm {
+        0 => star_minimum_added_coins(coins, target),
+        1 => heap_minimum_added_coins(coins, target),
+        2 => counted_minimum_added_coins(coins, target),
+        3 => fold_minimum_added_coins(coins, target),
+        _ => solution_minimum_added_coins(coins, target),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn bit_length(t: i64) -> i64 {
+    let mut b = 0;
+    while (1 << b) <= t {
+        b += 1;
+    }
+    b
+}
+
+fn main() {
+    let names = ["star", "heap", "counted", "fold", "solution"];
+    let mut seed = 2952;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let top = [3, 8, 20][next_random(mut seed) % 3];
+        let coins: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let target = 1 + next_random(mut seed) % 12;
+        let extra = 1 + next_random(mut seed) % 20;
+        cases.push((coins, target, extra));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (coins, target, extra)) in cases.iter().enumerate() {
+        let want = literal(coins, target);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, coins, target)).collect();
+        let reversed: Vec[i64] = coins.iter().rev().cloned().collect();
+        let mut more = coins.clone();
+        more.push(extra);
+        for arm in 0..5 {
+            let added = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == added {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                added == want,
+                answer(arm, reversed, target) == added,
+                answer(arm, more, target) <= added,
+                answer(arm, coins, target + 1) >= added,
+                added >= 0 and added <= bit_length(target),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {coins} target {target}, arm {names[arm]}: P{q + 1} fails, gave {added}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} coins added: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
