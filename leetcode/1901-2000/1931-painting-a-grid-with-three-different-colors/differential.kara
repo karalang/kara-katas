@@ -1,0 +1,381 @@
+// LeetCode #1931: Painting a Grid With Three Different Colors --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- color_the_grid.kara ----
+const A0_MOD: i64 = 1000000007;
+
+// every column of `m` cells with no two neighbours the same colour, as
+// lists of colours 0, 1 and 2
+fn a0_columns(m: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut total = 1;
+    for _ in 0..m {
+        total *= 3;
+    }
+    for code in 0..total {
+        let mut cells: Vec[i64] = Vec.new();
+        let mut rest = code;
+        for _ in 0..m {
+            cells.push(rest % 3);
+            rest /= 3;
+        }
+        if (1..m).all(|r| cells[r] != cells[r - 1]) {
+            out.push(cells);
+        }
+    }
+    out
+}
+
+fn a0_color_the_grid(m: i64, n: i64) -> i64 {
+    // a column at a time: the ways to paint the columns so far ending in
+    // each valid column, and a column may follow another when no row keeps
+    // its colour
+    let cols = a0_columns(m);
+    let k = cols.len();
+    let fits: Vec[Vec[bool]] = (0..k).map(|a| (0..k).map(|b| (0..m).all(|r| cols[a][r] != cols[b][r])).collect()).collect();
+    let mut ways: Vec[i64] = Vec.filled(k, 1);
+    for _ in 1..n {
+        let mut next: Vec[i64] = Vec.filled(k, 0);
+        for a in 0..k {
+            for b in 0..k {
+                if fits[a][b] {
+                    next[b] = (next[b] + ways[a]) % A0_MOD;
+                }
+            }
+        }
+        ways = next;
+    }
+    ways.iter().fold(0, |s, w| (s + w) % A0_MOD)
+}
+
+// ---- color_the_grid_cells.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_color_the_grid(m: i64, n: i64) -> i64 {
+    // a cell at a time, down each column and then across: the state is the
+    // last `m` cells painted, as a number in base 3 whose lowest digit is
+    // the cell just above and whose highest is the cell to the left
+    let mut size = 1;
+    for _ in 0..m {
+        size *= 3;
+    }
+    let top = size / 3;
+    let mut ways: Vec[i64] = Vec.filled(size, 0);
+    // the first column, every valid column a state
+    for code in 0..size {
+        let mut ok = true;
+        let mut rest = code;
+        for _ in 1..m {
+            if rest % 3 == rest / 3 % 3 {
+                ok = false;
+            }
+            rest /= 3;
+        }
+        if ok {
+            ways[code] = 1;
+        }
+    }
+    for _ in 1..n {
+        for r in 0..m {
+            let mut next: Vec[i64] = Vec.filled(size, 0);
+            for code in 0..size {
+                if ways[code] == 0 {
+                    continue;
+                }
+                let above = code % 3;
+                let left = code / top;
+                for c in 0..3 {
+                    if c == left or (r > 0 and c == above) {
+                        continue;
+                    }
+                    let to = (code % top) * 3 + c;
+                    next[to] = (next[to] + ways[code]) % A1_MOD;
+                }
+            }
+            ways = next;
+        }
+    }
+    ways.iter().fold(0, |s, w| (s + w) % A1_MOD)
+}
+
+// ---- color_the_grid_matrix.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_times(a: Vec[Vec[i64]], b: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let k = a.len();
+    let mut c: Vec[Vec[i64]] = Vec.filled(k, Vec.filled(k, 0));
+    for i in 0..k {
+        for l in 0..k {
+            if a[i][l] != 0 {
+                for j in 0..k {
+                    c[i][j] = (c[i][j] + a[i][l] * b[l][j]) % A2_MOD;
+                }
+            }
+        }
+    }
+    c
+}
+
+fn a2_color_the_grid(m: i64, n: i64) -> i64 {
+    // the columns that may follow one another as a matrix, raised to the
+    // power `n - 1` by squaring; every entry of the power counts the ways
+    // from one first column to one last
+    let mut cols: Vec[Vec[i64]] = [Vec.new()].to_vec();
+    for _ in 0..m {
+        let mut longer: Vec[Vec[i64]] = Vec.new();
+        for col in cols.iter() {
+            for c in 0..3 {
+                if col.is_empty() or col[col.len() - 1] != c {
+                    let mut next = col.clone();
+                    next.push(c);
+                    longer.push(next);
+                }
+            }
+        }
+        cols = longer;
+    }
+    let k = cols.len();
+    let step: Vec[Vec[i64]] = (0..k).map(|a| (0..k).map(|b| if (0..m).all(|r| cols[a][r] != cols[b][r]) { 1 } else { 0 }).collect()).collect();
+    let mut power: Vec[Vec[i64]] = (0..k).map(|i| (0..k).map(|j| if i == j { 1 } else { 0 }).collect()).collect();
+    let mut base = step;
+    let mut e = n - 1;
+    while e > 0 {
+        if e % 2 == 1 {
+            power = a2_times(power, base);
+        }
+        base = a2_times(base, base);
+        e /= 2;
+    }
+    let mut total = 0;
+    for row in power.iter() {
+        for x in row.iter() {
+            total = (total + x) % A2_MOD;
+        }
+    }
+    total
+}
+
+// ---- color_the_grid_memo.kara ----
+const A3_MOD: i64 = 1000000007;
+
+// the ways to paint columns `col` to `n - 1` when column `col - 1` was
+// `prev`, remembered in `memo`, -1 for not yet worked out
+fn a3_paint(col: i64, prev: i64, after: Vec[Vec[i64]], n: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if col == n {
+        return 1;
+    }
+    if memo[col][prev] != -1 {
+        return memo[col][prev];
+    }
+    let mut total = 0;
+    for next in after[prev].iter() {
+        total = (total + a3_paint(col + 1, next, after, n, mut memo)) % A3_MOD;
+    }
+    memo[col][prev] = total;
+    total
+}
+
+fn a3_color_the_grid(m: i64, n: i64) -> i64 {
+    // top down, column by column: the valid columns listed by a recursion
+    // over their cells, the columns that may follow each listed once, and
+    // the ways onward from each column at each place remembered
+    let mut cols: Vec[Vec[i64]] = Vec.new();
+    let mut cell: Vec[i64] = Vec.new();
+    a3_list_columns(m, mut cell, mut cols);
+    let k = cols.len();
+    let after: Vec[Vec[i64]] = (0..k).map(|a| (0..k).filter(|b| cols[a].iter().zip(cols[b].iter()).all(|(x, y)| x != y)).collect()).collect();
+    let mut memo: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(k, -1));
+    let mut total = 0;
+    for first in 0..k {
+        total = (total + a3_paint(1, first, after, n, mut memo)) % A3_MOD;
+    }
+    total
+}
+
+// every column of `m` cells with no two neighbours the same colour, each
+// cell tried in turn
+fn a3_list_columns(m: i64, cell: mut ref Vec[i64], out: mut ref Vec[Vec[i64]]) {
+    if cell.len() == m {
+        out.push(cell.clone());
+        return;
+    }
+    for c in 0..3 {
+        if cell.is_empty() or cell[cell.len() - 1] != c {
+            cell.push(c);
+            a3_list_columns(m, mut cell, mut out);
+            cell.pop();
+        }
+    }
+}
+
+// ---- color_the_grid_solution.kara ----
+fn a4_gen_(m: i64, cur: mut ref Vec[u8], out: mut ref Vec[Vec[u8]]) {
+    if cur.len() == m {
+        out.push(cur.clone());
+        return;
+    }
+    for c in 0..3u8 {
+        if cur.last() != Some(ref c) {
+            cur.push(c);
+            a4_gen_(m, mut cur, mut out);
+            cur.pop();
+        }
+    }
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn color_the_grid(m: i32, n: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let m = m as i64;
+        let mut states: Vec[Vec[u8]] = Vec.new();
+        a4_gen_(m, mut Vec.new(), mut states);
+        let k = states.len();
+        let mut adj = Vec.filled(k, Vec.new());
+        for i in 0..k {
+            for j in 0..k {
+                if (0..m).all(|r| states[i][r] != states[j][r]) {
+                    adj[i].push(j);
+                }
+            }
+        }
+        let mut dp = Vec.filled(k, 1);
+        for _ in 1..n {
+            let mut ndp = Vec.filled(k, 0);
+            for i in 0..k {
+                for j in ref adj[i] {
+                    ndp[j] = (ndp[j] + dp[i]) % MOD;
+                }
+            }
+            dp = ndp;
+        }
+        (dp.iter().sum() % MOD) as i32
+    }
+}
+
+fn a4_color_the_grid(m: i64, n: i64) -> i64 {
+    A4Solution.color_the_grid(m as i32, n as i32)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every colouring tried a cell at a time, row by row, each cell any of the
+// three colours that differs from the cell above it and the cell to its
+// left; the colourings that reach the last cell counted
+fn paint_all(cell: i64, m: i64, n: i64, grid: mut ref Vec[i64]) -> i64 {
+    if cell == m * n {
+        return 1;
+    }
+    let (r, c) = (cell / n, cell % n);
+    let mut total = 0;
+    for colour in 0..3 {
+        let above_ok = r == 0 or grid[cell - n] != colour;
+        let left_ok = c == 0 or grid[cell - 1] != colour;
+        if above_ok and left_ok {
+            grid[cell] = colour;
+            total += paint_all(cell + 1, m, n, mut grid);
+        }
+    }
+    total
+}
+
+fn literal(m: i64, n: i64) -> i64 {
+    let mut grid: Vec[i64] = Vec.filled(m * n, -1);
+    paint_all(0, m, n, mut grid)
+}
+
+fn arm(i: i64, m: i64, n: i64) -> i64 {
+    match i {
+        0 => a0_color_the_grid(m, n),
+        1 => a1_color_the_grid(m, n),
+        2 => a2_color_the_grid(m, n),
+        3 => a3_color_the_grid(m, n),
+        _ => a4_color_the_grid(m, n),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+
+fn check_case(t: mut ref Tally, m: i64, n: i64) {
+    t.cases += 1;
+    let star = arm(0, m, n);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(m, n);
+    let mut least = 3;
+    for _ in 0..m + n - 2 {
+        least *= 2;
+    }
+    let mut exact = 0;
+    if m == 1 {
+        exact = 3;
+        for _ in 1..n {
+            exact *= 2;
+        }
+    } else if m == 2 {
+        exact = 6;
+        for _ in 1..n {
+            exact *= 3;
+        }
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {m} by {n}";
+        let got = arm(i, m, n);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the grid turned on its side
+        expect(mut t, 2, n > 5 or arm(i, n, m) == got, f"P2 {what}");
+        // P3: the three colours swapped among themselves give six
+        // colourings for each, but for a single cell, three
+        expect(mut t, 3, if m * n == 1 { got == 3 } else { got % 6 == 0 }, f"P3 {what}");
+        // P4: each colouring goes on to at least two with one column more,
+        // its last column with every colour moved one on or two on
+        expect(mut t, 4, arm(i, m, n + 1) >= 2 * got, f"P4 {what}");
+        // P5: at least 3 * 2^(m + n - 2); exactly 3 * 2^(n - 1) for one row
+        // and 6 * 3^(n - 1) for two
+        expect(mut t, 5, got >= least and (exact == 0 or got == exact), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 5 rows, and as many columns as keep the grid
+    // to 12 cells
+    let mut seed = 1931;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % (12 / m);
+        check_case(mut t, m, n);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

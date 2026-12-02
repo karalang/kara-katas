@@ -1,0 +1,75 @@
+// LeetCode #1931: Painting a Grid With Three Different Colors --
+// the ★ arm: the valid columns listed, and the ways ending in each
+// carried a column at a time. O(n * 4^m)
+
+const MOD: i64 = 1000000007;
+
+// every column of `m` cells with no two neighbours the same colour, as
+// lists of colours 0, 1 and 2
+fn columns(m: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut total = 1;
+    for _ in 0..m {
+        total *= 3;
+    }
+    for code in 0..total {
+        let mut cells: Vec[i64] = Vec.new();
+        let mut rest = code;
+        for _ in 0..m {
+            cells.push(rest % 3);
+            rest /= 3;
+        }
+        if (1..m).all(|r| cells[r] != cells[r - 1]) {
+            out.push(cells);
+        }
+    }
+    out
+}
+
+fn color_the_grid(m: i64, n: i64) -> i64 {
+    // a column at a time: the ways to paint the columns so far ending in
+    // each valid column, and a column may follow another when no row keeps
+    // its colour
+    let cols = columns(m);
+    let k = cols.len();
+    let fits: Vec[Vec[bool]] = (0..k).map(|a| (0..k).map(|b| (0..m).all(|r| cols[a][r] != cols[b][r])).collect()).collect();
+    let mut ways: Vec[i64] = Vec.filled(k, 1);
+    for _ in 1..n {
+        let mut next: Vec[i64] = Vec.filled(k, 0);
+        for a in 0..k {
+            for b in 0..k {
+                if fits[a][b] {
+                    next[b] = (next[b] + ways[a]) % MOD;
+                }
+            }
+        }
+        ways = next;
+    }
+    ways.iter().fold(0, |s, w| (s + w) % MOD)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{color_the_grid(1, 1)} {color_the_grid(1, 2)} {color_the_grid(5, 5)}");
+    // the edges: one row of 3, two rows of 2, three rows of 1, the tallest
+    // single column, and five rows of 2
+    println(f"{color_the_grid(1, 3)} {color_the_grid(2, 2)} {color_the_grid(3, 1)} {color_the_grid(5, 1)} {color_the_grid(5, 2)}");
+    // the constraints' most, 1000 columns: one row, three rows and five
+    println(f"the most: {color_the_grid(1, 1000)} {color_the_grid(3, 1000)} {color_the_grid(5, 1000)}");
+    // 100 random cases: 1 to 5 rows of 1 to 1000 columns
+    let mut seed = 1931;
+    let mut check = 0;
+    for _ in 0..100 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % 1000;
+        check = (check * 31 + color_the_grid(m, n)) % 1000000007;
+    }
+    println(f"100 random cases: checksum {check}");
+}

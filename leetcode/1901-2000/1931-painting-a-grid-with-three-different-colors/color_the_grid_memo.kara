@@ -1,0 +1,81 @@
+// LeetCode #1931: Painting a Grid With Three Different Colors --
+// top down, the ways onward from each column remembered for each place.
+// O(n * 4^m)
+
+const MOD: i64 = 1000000007;
+
+// the ways to paint columns `col` to `n - 1` when column `col - 1` was
+// `prev`, remembered in `memo`, -1 for not yet worked out
+fn paint(col: i64, prev: i64, after: Vec[Vec[i64]], n: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if col == n {
+        return 1;
+    }
+    if memo[col][prev] != -1 {
+        return memo[col][prev];
+    }
+    let mut total = 0;
+    for next in after[prev].iter() {
+        total = (total + paint(col + 1, next, after, n, mut memo)) % MOD;
+    }
+    memo[col][prev] = total;
+    total
+}
+
+fn color_the_grid(m: i64, n: i64) -> i64 {
+    // top down, column by column: the valid columns listed by a recursion
+    // over their cells, the columns that may follow each listed once, and
+    // the ways onward from each column at each place remembered
+    let mut cols: Vec[Vec[i64]] = Vec.new();
+    let mut cell: Vec[i64] = Vec.new();
+    list_columns(m, mut cell, mut cols);
+    let k = cols.len();
+    let after: Vec[Vec[i64]] = (0..k).map(|a| (0..k).filter(|b| cols[a].iter().zip(cols[b].iter()).all(|(x, y)| x != y)).collect()).collect();
+    let mut memo: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(k, -1));
+    let mut total = 0;
+    for first in 0..k {
+        total = (total + paint(1, first, after, n, mut memo)) % MOD;
+    }
+    total
+}
+
+// every column of `m` cells with no two neighbours the same colour, each
+// cell tried in turn
+fn list_columns(m: i64, cell: mut ref Vec[i64], out: mut ref Vec[Vec[i64]]) {
+    if cell.len() == m {
+        out.push(cell.clone());
+        return;
+    }
+    for c in 0..3 {
+        if cell.is_empty() or cell[cell.len() - 1] != c {
+            cell.push(c);
+            list_columns(m, mut cell, mut out);
+            cell.pop();
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{color_the_grid(1, 1)} {color_the_grid(1, 2)} {color_the_grid(5, 5)}");
+    // the edges: one row of 3, two rows of 2, three rows of 1, the tallest
+    // single column, and five rows of 2
+    println(f"{color_the_grid(1, 3)} {color_the_grid(2, 2)} {color_the_grid(3, 1)} {color_the_grid(5, 1)} {color_the_grid(5, 2)}");
+    // the constraints' most, 1000 columns: one row, three rows and five
+    println(f"the most: {color_the_grid(1, 1000)} {color_the_grid(3, 1000)} {color_the_grid(5, 1000)}");
+    // 100 random cases: 1 to 5 rows of 1 to 1000 columns
+    let mut seed = 1931;
+    let mut check = 0;
+    for _ in 0..100 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % 1000;
+        check = (check * 31 + color_the_grid(m, n)) % 1000000007;
+    }
+    println(f"100 random cases: checksum {check}");
+}
