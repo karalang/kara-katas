@@ -1,0 +1,263 @@
+// LeetCode #2585: Number of Ways to Earn Points -- the differential. The
+// six arms against the statement read literally: every choice of how
+// many questions of each type to answer, counted through like the digits
+// of an odometer, and the choices whose marks add up to the target
+// counted. 400 random sets of 1 to 4 types with counts to 4, marks to 6
+// and targets to 30, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the types in reverse order: the same answer
+// P3  a type worth more than the target put on: the same answer
+// P4  every mark and the target doubled: the same answer
+// P5  one more type of a single 1-mark question: the ways to the target
+//     plus the ways to one mark less
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let n = types.len();
+    let mut taken: Vec[i64] = Vec.filled(n, 0);
+    let mut found = 0;
+    loop {
+        let mut marks = 0;
+        for i in 0..n {
+            marks += taken[i] * types[i].1;
+        }
+        if marks == target {
+            found += 1;
+        }
+        let mut i = 0;
+        while i < n and taken[i] == types[i].0 {
+            taken[i] = 0;
+            i += 1;
+        }
+        if i == n {
+            return found;
+        }
+        taken[i] += 1;
+    }
+}
+
+// ---- star (ways.kara) ----------------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(target + 1, 0);
+    ways[0] = 1;
+    for (count, marks) in types.iter() {
+        for t in (1..target + 1).rev() {
+            let mut j = 1;
+            while j <= count and j * marks <= t {
+                ways[t] = (ways[t] + ways[t - j * marks]) % STAR_MOD;
+                j += 1;
+            }
+        }
+    }
+    ways[target]
+}
+
+// ---- window (ways_window.kara) -------------------------------------------
+
+const WINDOW_MOD: i64 = 1000000007;
+
+fn window_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(target + 1, 0);
+    ways[0] = 1;
+    for (count, marks) in types.iter() {
+        let mut next: Vec[i64] = Vec.filled(target + 1, 0);
+        for start in 0..marks.min(target + 1) {
+            let mut window = 0;
+            let mut t = start;
+            let mut steps = 0;
+            while t <= target {
+                window = (window + ways[t]) % WINDOW_MOD;
+                if steps > count {
+                    window = (window - ways[t - (count + 1) * marks] + WINDOW_MOD) % WINDOW_MOD;
+                }
+                next[t] = window;
+                t += marks;
+                steps += 1;
+            }
+        }
+        ways = next;
+    }
+    ways[target]
+}
+
+// ---- naive (ways_naive.kara) ---------------------------------------------
+
+const NAIVE_MOD: i64 = 1000000007;
+
+fn naive_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let n = types.len();
+    let mut table: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(target + 1, 0));
+    table[0][0] = 1;
+    for i in 0..n {
+        let (count, marks) = types[i];
+        for t in 0..target + 1 {
+            for j in 0..count + 1 {
+                if j * marks > t {
+                    break;
+                }
+                table[i + 1][t] = (table[i + 1][t] + table[i][t - j * marks]) % NAIVE_MOD;
+            }
+        }
+    }
+    table[n][target]
+}
+
+// ---- rec (ways_rec.kara) -------------------------------------------------
+
+const REC_MOD: i64 = 1000000007;
+
+fn rec_ways_from(types: Slice[(i64, i64)], i: i64, left: i64, memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if left == 0 {
+        return 1;
+    }
+    if i == types.len() {
+        return 0;
+    }
+    if let Some(w) = memo.get((i, left)) {
+        return w;
+    }
+    let (count, marks) = types[i];
+    let mut total = 0;
+    for j in 0..count + 1 {
+        if j * marks > left {
+            break;
+        }
+        total = (total + rec_ways_from(types, i + 1, left - j * marks, mut memo)) % REC_MOD;
+    }
+    memo[(i, left)] = total;
+    total
+}
+
+fn rec_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    rec_ways_from(types, 0, target, mut memo)
+}
+
+// ---- iter (ways_iter.kara) -----------------------------------------------
+
+const ITER_MOD: i64 = 1000000007;
+
+fn iter_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let start: Vec[i64] = (0..target + 1).map(|t| if t == 0 { 1 } else { 0 }).collect();
+    let ways = types.iter().fold(start, |ways, (count, marks)| {
+        (0..target + 1).map(|t| (0..count + 1).take_while(|j| j * marks <= t).map(|j| ways[t - j * marks]).fold(0, |a, b| (a + b) % ITER_MOD)).collect()
+    });
+    ways[target]
+}
+
+// ---- solution (ways_solution.kara) ---------------------------------------
+
+impl Solution {
+    pub fn ways_to_reach_target(target: i32, types: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let t = target as i64;
+        let mut dp = Vec.filled(t + 1, 0);
+        dp[0] = 1;
+        for ty in types.iter() {
+            let (c, m) = (ty[0] as i64, ty[1] as i64);
+            let mut ndp = Vec.filled(t + 1, 0);
+            for s in 0..=t {
+                let mut k = 0;
+                while k <= c and k * m <= s {
+                    ndp[s] = (ndp[s] + dp[s - k * m]) % MOD;
+                    k += 1;
+                }
+            }
+            dp = ndp;
+        }
+        dp[t] as i32
+    }
+}
+
+struct Solution {}
+
+fn solution_ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let rows: Vec[Vec[i32]] = types.iter().map(|(c, m)| [c as i32, m as i32].to_vec()).collect();
+    Solution.ways_to_reach_target(target as i32, rows)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, target: i64, types: Slice[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_ways_to_reach_target(target, types),
+        1 => window_ways_to_reach_target(target, types),
+        2 => naive_ways_to_reach_target(target, types),
+        3 => rec_ways_to_reach_target(target, types),
+        4 => iter_ways_to_reach_target(target, types),
+        _ => solution_ways_to_reach_target(target, types),
+    }
+}
+
+fn main() {
+    let names = ["star", "window", "naive", "rec", "iter", "solution"];
+    let mut seed = 2585;
+    let mut problems: Vec[(i64, Vec[(i64, i64)])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let types: Vec[(i64, i64)] = (0..n).map(|_| (next_random(mut seed) % 4 + 1, next_random(mut seed) % 6 + 1)).collect();
+        let target = next_random(mut seed) % 30 + 1;
+        problems.push((target, types));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (target, types) in problems.iter() {
+        let truth = literal(target, types);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let backward: Vec[(i64, i64)] = types.iter().rev().cloned().collect();
+        let mut heavier = types.to_vec();
+        heavier.push((3, target + 1));
+        let doubled: Vec[(i64, i64)] = types.iter().map(|(c, m)| (c, 2 * m)).collect();
+        let mut single = types.to_vec();
+        single.push((1, 1));
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, target, types)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, target, backward) == a,
+                answer(arm, target, heavier) == a,
+                answer(arm, 2 * target, doubled) == a,
+                answer(arm, target, single) == (a + answer(arm, target - 1, types)) % 1000000007,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"target {target}, types {types}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} sets, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,69 @@
+// LeetCode #2585: Number of Ways to Earn Points -- the ★ arm. A bounded
+// knapsack over the marks: `ways[t]` counts the ways to score t with the
+// types taken so far; each type is folded in by walking t downward and
+// adding the ways to score t less 1, 2, ... up to `count` of its
+// questions, so every type is used at most once per walk. O(target *
+// total count).
+
+const MOD: i64 = 1000000007;
+
+fn ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(target + 1, 0);
+    ways[0] = 1;
+    for (count, marks) in types.iter() {
+        for t in (1..target + 1).rev() {
+            let mut j = 1;
+            while j <= count and j * marks <= t {
+                ways[t] = (ways[t] + ways[t - j * marks]) % MOD;
+                j += 1;
+            }
+        }
+    }
+    ways[target]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then three more: a target no type can
+    // reach, one type that lands exactly, and three types of every mark
+    let fixed: Vec[(i64, Vec[(i64, i64)])] = [
+        (6, [(6, 1), (3, 2), (2, 3)].to_vec()),
+        (5, [(50, 1), (50, 2), (50, 5)].to_vec()),
+        (18, [(6, 1), (3, 2), (2, 3)].to_vec()),
+        (1, [(1, 2)].to_vec()),
+        (50, [(1, 50)].to_vec()),
+        (10, [(10, 1), (5, 2), (3, 3)].to_vec()),
+    ];
+    for (target, types) in fixed.iter() {
+        println(f"target = {target}, types = {types} -> {ways_to_reach_target(target, types)}");
+    }
+    // the largest case: 50 types of 50 questions worth 1 mark to 50, and
+    // 50 of 50 questions worth 1 mark each, both for 1000 marks
+    let every: Vec[(i64, i64)] = (1..51).map(|m| (50, m)).collect();
+    let ones: Vec[(i64, i64)] = (0..50).map(|_| (50, 1)).collect();
+    println(f"50 types of every mark, 1000 marks -> {ways_to_reach_target(1000, every)}");
+    println(f"50 types of 1 mark, 1000 marks -> {ways_to_reach_target(1000, ones)}");
+    // 2000 random sets of 1 to 6 types with counts to 5, marks to 10 and
+    // targets to 40, and 20 of 1 to 12 types with counts to 30, marks to
+    // 50 and targets to 1000: the total of the answers and a checksum
+    let mut seed = 2585;
+    for (count, most_types, most_count, most_marks, most_target) in [(2000, 6, 5, 10, 40), (20, 12, 30, 50, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most_types + 1;
+            let types: Vec[(i64, i64)] = (0..n).map(|_| (next_random(mut seed) % most_count + 1, next_random(mut seed) % most_marks + 1)).collect();
+            let target = next_random(mut seed) % most_target + 1;
+            let ways = ways_to_reach_target(target, types);
+            total += ways;
+            check = (check * 31 + ways) % 1000000007;
+        }
+        println(f"{count} sets of up to {most_types} types, targets to {most_target}: total {total}, checksum {check}");
+    }
+}

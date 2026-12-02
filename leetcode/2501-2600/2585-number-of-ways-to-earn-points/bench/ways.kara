@@ -1,0 +1,58 @@
+// LeetCode #2585: Number of Ways to Earn Points -- the ★ arm, benched. A bounded
+// knapsack over the marks: `ways[t]` counts the ways to score t with the
+// types taken so far; each type is folded in by walking t downward and
+// adding the ways to score t less 1, 2, ... up to `count` of its
+// questions, so every type is used at most once per walk. O(target *
+// total count).
+
+const MOD: i64 = 1000000007;
+
+fn ways_to_reach_target(target: i64, types: Slice[(i64, i64)]) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(target + 1, 0);
+    ways[0] = 1;
+    for (count, marks) in types.iter() {
+        for t in (1..target + 1).rev() {
+            let mut j = 1;
+            while j <= count and j * marks <= t {
+                ways[t] = (ways[t] + ways[t - j * marks]) % MOD;
+                j += 1;
+            }
+        }
+    }
+    ways[target]
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 4 sets of 50 types, counts and marks from 1 to 50, built once; then
+    // 10 passes, each setting one type of every set (picked by the
+    // generator) to a new one, then asking every set, from an offset the
+    // checksum picks, for a target from 500 to 1000, and folding each
+    // answer plus the pass into the checksum
+    let mut seed = 2585;
+    let mut sets: Vec[Vec[(i64, i64)]] = Vec.new();
+    for _ in 0..4 {
+        let types: Vec[(i64, i64)] = (0..50).map(|_| (next_random(mut seed) % 50 + 1, next_random(mut seed) % 50 + 1)).collect();
+        sets.push(types);
+    }
+    let count = sets.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for s in 0..count {
+            let at = next_random(mut seed) % 50;
+            sets[s][at] = (next_random(mut seed) % 50 + 1, next_random(mut seed) % 50 + 1);
+        }
+        let start = check % count;
+        for i in 0..count {
+            let target = next_random(mut seed) % 501 + 500;
+            check = (check * 31 + ways_to_reach_target(target, sets[(start + i) % count]) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 4 sets of 50 types, targets to 1000: checksum {check}");
+}
