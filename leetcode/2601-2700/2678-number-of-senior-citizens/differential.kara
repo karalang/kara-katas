@@ -1,0 +1,213 @@
+// LeetCode #2678: Number of Senior Citizens -- the differential. The six
+// arms against the statement read literally: the age of a passenger is
+// the number the two characters after the gender, the 12th and 13th of
+// the record, are as digits, and the passengers strictly over 60 are
+// counted. 400 random flights of 1 to 12 passengers, half of the ages
+// from 0 to 99 and half from 55 to 65, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the records in reverse order: the same answer
+// P3  every phone number and seat written backwards and every gender
+//     changed: the same answer
+// P4  the records listed twice: the answer doubled
+// P5  a passenger of 60 and one of 61 added: the answer plus one
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(details: Slice[String]) -> i64 {
+    let mut seniors = 0;
+    for d in details.iter() {
+        let chars: Vec[char] = d.chars().collect();
+        let age = chars[11].to_digit(10).unwrap() * 10 + chars[12].to_digit(10).unwrap();
+        if age > 60 {
+            seniors += 1;
+        }
+    }
+    seniors
+}
+
+
+// ---- star (seniors.kara) -------------------------------------------------
+
+fn star_count_seniors(details: Slice[String]) -> i64 {
+    let mut count = 0;
+    for d in details.iter() {
+        let b = d.bytes();
+        let age = (b[11] - b'0') as i64 * 10 + (b[12] - b'0');
+        if age > 60 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- parse (seniors_parse.kara) ------------------------------------------
+
+fn parse_count_seniors(details: Slice[String]) -> i64 {
+    let mut count = 0;
+    for d in details.iter() {
+        let age = i64.parse(d[11..13]).unwrap();
+        if age > 60 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- naive (seniors_naive.kara) ------------------------------------------
+
+fn naive_count_seniors(details: Slice[String]) -> i64 {
+    let mut count = 0;
+    for d in details.iter() {
+        let b = d.bytes();
+        for age in 61..100 {
+            let tens = (age / 10) as u8 + b'0';
+            let ones = (age % 10) as u8 + b'0';
+            if b[11] == tens and b[12] == ones {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+// ---- rec (seniors_rec.kara) ----------------------------------------------
+
+fn rec_seniors_from(details: Slice[String], i: i64) -> i64 {
+    if i == details.len() {
+        return 0;
+    }
+    let b = details[i].bytes();
+    let age = (b[11] - b'0') * 10 + (b[12] - b'0');
+    let here = if age > 60 { 1 } else { 0 };
+    here + rec_seniors_from(details, i + 1)
+}
+
+fn rec_count_seniors(details: Slice[String]) -> i64 {
+    rec_seniors_from(details, 0)
+}
+
+// ---- iter (seniors_iter.kara) --------------------------------------------
+
+fn iter_count_seniors(details: Slice[String]) -> i64 {
+    details.iter()
+        .map(|d| d.chars().skip(11).take(2).fold(0, |age, c| age * 10 + c.to_digit(10).unwrap()))
+        .filter(|age| age > 60)
+        .count()
+}
+
+// ---- solution (seniors_solution.kara) ------------------------------------
+
+impl SolutionSolution {
+    pub fn count_seniors(details: Vec[String]) -> i32 {
+        details
+            .iter()
+            .filter(|d| i32.parse(d[11..13]).unwrap() > 60)
+            .count() as i32
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_count_seniors(details: Slice[String]) -> i64 {
+    SolutionSolution.count_seniors(details.to_vec())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, details: Slice[String]) -> i64 {
+    match arm {
+        0 => star_count_seniors(details),
+        1 => parse_count_seniors(details),
+        2 => naive_count_seniors(details),
+        3 => rec_count_seniors(details),
+        4 => iter_count_seniors(details),
+        _ => solution_count_seniors(details),
+    }
+}
+
+// the record d with its phone number and seat written backwards and its
+// gender changed, its age kept
+fn disguised(d: Str) -> String {
+    let phone: String = d[0..10].chars().rev().collect();
+    let gender = match d[10..11] {
+        "M" => "F",
+        "F" => "O",
+        _ => "M",
+    };
+    let seat: String = d[13..15].chars().rev().collect();
+    f"{phone}{gender}{d[11..13]}{seat}"
+}
+
+fn main() {
+    let names = ["star", "parse", "naive", "rec", "iter", "solution"];
+    let mut seed = 2678;
+    let mut problems: Vec[Vec[String]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 12 + 1;
+        let mut details: Vec[String] = Vec.new();
+        for i in 0..n {
+            let age = if next_random(mut seed) % 2 == 0 { next_random(mut seed) % 100 } else { next_random(mut seed) % 11 + 55 };
+            let gender = ["M", "F", "O"][next_random(mut seed) % 3].clone();
+            details.push(f"{next_random(mut seed) % 100000:05}{i:05}{gender}{age:02}{(i * 37 + 11) % 100:02}");
+        }
+        problems.push(details);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for details in problems.iter() {
+        let truth = literal(details);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let reversed: Vec[String] = details.iter().rev().map(|d| d.clone()).collect();
+        let changed: Vec[String] = details.iter().map(|d| disguised(d)).collect();
+        let twice: Vec[String] = details.iter().chain(details.iter()).map(|d| d.clone()).collect();
+        let mut older = details.clone();
+        older.push("1212121212M6077".to_string());
+        older.push("3434343434F6178".to_string());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, details)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed) == a,
+                answer(arm, changed) == a,
+                answer(arm, twice) == 2 * a,
+                answer(arm, older) == a + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"details {details}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} flights, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
