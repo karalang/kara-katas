@@ -1,0 +1,64 @@
+// LeetCode #3180 -- reachable: a value can be taken only while the total
+// is below it, so taken values rise and every total stays below twice
+// the largest. The values sorted, a table of reachable totals is grown:
+// value v is added to every reachable total below v. The best total
+// reachable is the answer. O(n log n + n max)
+
+fn max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    let largest = values[values.len() - 1];
+    let mut reachable: Vec[bool] = Vec.filled(2 * largest, false);
+    reachable[0] = true;
+    for v in values.iter() {
+        for total in (0..v).rev() {
+            if reachable[total] {
+                reachable[total + v] = true;
+            }
+        }
+    }
+    (0..2 * largest).rev().filter(|t| reachable[t]).next().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one value; equal values,
+    // only one of which can be taken; and powers of two, all of which
+    // can
+    let examples: Vec[Vec[i64]] = [
+        [1, 1, 3, 3],
+        [1, 6, 4, 3, 2],
+        [5],
+        [7, 7, 7, 7],
+        [1, 2, 4, 8, 16, 32],
+    ];
+    let answers: Vec[i64] = examples.iter().map(|values| max_total_reward(values.clone())).collect();
+    println(f"{answers}");
+    // three arrays of 2000 values, the constraints' longest, of 1 to
+    // 2000, 1 to 100 and 1900 to 2000
+    let mut seed = 3180;
+    let mut big: Vec[i64] = Vec.new();
+    for (low, high) in [(1, 2000), (1, 100), (1900, 2000)] {
+        let values: Vec[i64] = (0..2000).map(|_| low + next_random(mut seed) % (high - low + 1)).collect();
+        big.push(max_total_reward(values));
+    }
+    println(f"{big}");
+    // 3000 random arrays of 1 to 12 values of 1 to 30, folded into a
+    // checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let values: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let reward = max_total_reward(values);
+        total += reward;
+        check = (check * 31 + reward) % 1000000007;
+    }
+    println(f"3000 random arrays: reward sum {total}, checksum {check}");
+}
