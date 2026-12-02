@@ -1,0 +1,61 @@
+// LeetCode #3134 -- ★: of the n(n + 1)/2 subarrays, the median is the
+// distinct count at sorted place (total - 1)/2, the least k with more
+// than (total - 1)/2 subarrays of at most k distinct values. Those are
+// counted with a sliding window over a Map of counts, and k is found by
+// binary search. O(n log n)
+
+// the subarrays with at most k distinct values
+fn at_most(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut count = 0;
+    let mut start = 0;
+    for (end, v) in nums.iter().enumerate() {
+        *counts.entry(v).or_insert(0) += 1;
+        while counts.len() > k {
+            let gone = nums[start];
+            let left = counts[gone] - 1;
+            if left == 0 {
+                counts.remove(gone);
+            } else {
+                counts[gone] = left;
+            }
+            start += 1;
+        }
+        count += end - start + 1;
+    }
+    count
+}
+
+fn median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut (low, high) = (1, n);
+    while low < high {
+        let mid = (low + high) / 2;
+        if at_most(nums, mid) > place {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // ten arrays of 100000 values, the constraints' longest, of 1 to 10, to
+    // 30, 100, ..., 100000 (twice), all drawn before any is answered
+    let tops = [10, 30, 100, 300, 1000, 3000, 10000, 30000, 100000, 100000];
+    let n = 100000;
+    let mut seed = 3134;
+    let arrays: Vec[Vec[i64]] = tops.iter().map(|top| (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()).collect();
+    let mut check = 0;
+    for nums in arrays.iter() {
+        check = (check * 31 + median_of_uniqueness_array(nums)) % 1000000007;
+    }
+    println(f"10 arrays of {n} values: checksum {check}");
+}

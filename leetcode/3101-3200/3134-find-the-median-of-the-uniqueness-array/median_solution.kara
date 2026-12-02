@@ -1,0 +1,76 @@
+// LeetCode #3134 -- a Rust solution as LeetCode's Rust users write it:
+// binary search on the answer with a `check` closure that slides a
+// window over a `HashMap<i32, i32>`, `usize` indices and `i64` counts;
+// carried to Kāra by `karac fix`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn median_of_uniqueness_array(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let total = n * (n + 1) / 2;
+        let need = (total + 1) / 2;
+        let check = |k: i64| {
+            let mut cnt: Map[i32, i32] = Map.new();
+            let mut res: i64 = 0;
+            let mut l = 0;
+            for r in 0..n {
+                *cnt.entry(nums[r]).or_insert(0) += 1;
+                while cnt.len() > k {
+                    let e = cnt.get_mut(nums[l]).unwrap();
+                    *e -= 1;
+                    if *e == 0 {
+                        cnt.remove(nums[l]);
+                    }
+                    l += 1;
+                }
+                res += r - l + 1;
+            }
+            res >= need
+        };
+        let mut (lo, hi) = (1, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if check(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+fn median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.median_of_uniqueness_array(v)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 2000 values of 1 to 300; then 2000
+    // random arrays of 1 to 30 values of 1 to 1, 2, 5 or 30, the medians
+    // summed and a checksum
+    println(f"{median_of_uniqueness_array([1, 2, 3])} {median_of_uniqueness_array([3, 4, 3, 4, 5])} {median_of_uniqueness_array([4, 3, 5, 4])}");
+    let mut seed = 3134;
+    let long: Vec[i64] = (0..2000).map(|_| 1 + next_random(mut seed) % 300).collect();
+    println(f"{median_of_uniqueness_array(long)}");
+    let tops = [1, 2, 5, 30];
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = tops[next_random(mut seed) % 4];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let median = median_of_uniqueness_array(nums);
+        total += median;
+        check = (check * 31 + median) % 1000000007;
+    }
+    println(f"2000 random arrays: median sum {total}, checksum {check}");
+}

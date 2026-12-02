@@ -1,0 +1,307 @@
+// LeetCode #3134: Find the Median of the Uniqueness Array -- the
+// differential. The five arms against the statement read literally:
+// every subarray's distinct values are put in a Set, the counts listed
+// and sorted, and the middle one (the smaller of two middles) is the
+// answer. 2000 random arrays of 1 to 12 values of 1 to 1, 2, 4 or 12,
+// all drawn before any arm answers.
+//
+// P1  the median is the literal reading's
+// P2  the array reversed: the same median
+// P3  every value v renamed 7 v + 3: the same median
+// P4  the median is at least 1 and at most the number of distinct values
+// P5  n different values: the median of the subarrays' lengths, the
+//     least k with more than (total - 1)/2 subarrays of length at most k
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut counts: Vec[i64] = Vec.new();
+    for i in 0..n {
+        for j in i..n {
+            let seen: Set[i64] = nums[i..=j].iter().collect();
+            counts.push(seen.len());
+        }
+    }
+    counts.sort();
+    counts[(counts.len() - 1) / 2]
+}
+
+// the median of the lengths of all subarrays of n values
+fn lengths_median(n: i64) -> i64 {
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut passed = 0;
+    for k in 1..=n {
+        passed += n - k + 1;
+        if passed > place {
+            return k;
+        }
+    }
+    n
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_median_of_uniqueness_array(nums),
+        1 => array_median_of_uniqueness_array(nums),
+        2 => tally_median_of_uniqueness_array(nums),
+        3 => climb_median_of_uniqueness_array(nums),
+        _ => solution_median_of_uniqueness_array(nums),
+    }
+}
+
+
+// ---- star (a_median.kara) -------------------------------------------
+
+// the subarrays with at most k distinct values
+fn star_at_most(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut count = 0;
+    let mut start = 0;
+    for (end, v) in nums.iter().enumerate() {
+        *counts.entry(v).or_insert(0) += 1;
+        while counts.len() > k {
+            let gone = nums[start];
+            let left = counts[gone] - 1;
+            if left == 0 {
+                counts.remove(gone);
+            } else {
+                counts[gone] = left;
+            }
+            start += 1;
+        }
+        count += end - start + 1;
+    }
+    count
+}
+
+fn star_median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut (low, high) = (1, n);
+    while low < high {
+        let mid = (low + high) / 2;
+        if star_at_most(nums, mid) > place {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+
+// ---- array (a_median_array.kara) ------------------------------------
+
+fn array_at_most(ids: ref Vec[i64], m: i64, k: i64) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(m, 0);
+    let mut distinct = 0;
+    let mut count = 0;
+    let mut start = 0;
+    for end in 0..ids.len() {
+        if counts[ids[end]] == 0 {
+            distinct += 1;
+        }
+        counts[ids[end]] += 1;
+        while distinct > k {
+            counts[ids[start]] -= 1;
+            if counts[ids[start]] == 0 {
+                distinct -= 1;
+            }
+            start += 1;
+        }
+        count += end - start + 1;
+    }
+    count
+}
+
+fn array_median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let mut order: SortedMap[i64, i64] = SortedMap.new();
+    for v in nums.iter() {
+        order.insert(v, 0);
+    }
+    let mut next = 0;
+    for (_, id) in order.iter_mut() {
+        *id = next;
+        next += 1;
+    }
+    let ids: Vec[i64] = nums.iter().map(|v| order[v]).collect();
+    let n = nums.len();
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut (low, high) = (1, next);
+    while low < high {
+        let mid = (low + high) / 2;
+        if array_at_most(ids, next, mid) > place {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+
+// ---- tally (a_median_tally.kara) ------------------------------------
+
+fn tally_median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut tally: Vec[i64] = Vec.filled(n + 1, 0);
+    for start in 0..n {
+        let mut seen: Set[i64] = Set.new();
+        for end in start..n {
+            seen.insert(nums[end]);
+            tally[seen.len()] += 1;
+        }
+    }
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut passed = 0;
+    for k in 1..=n {
+        passed += tally[k];
+        if passed > place {
+            return k;
+        }
+    }
+    panic("the tally never reaches the median place")
+}
+
+
+// ---- climb (a_median_climb.kara) ------------------------------------
+
+fn climb_at_most(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut last: Map[i64, i64] = Map.new();
+    let mut count = 0;
+    let mut start = 0;
+    for end in 0..nums.len() {
+        last.insert(nums[end], end);
+        while last.len() > k {
+            // the value whose last place is the window's start drops out
+            if last[nums[start]] == start {
+                last.remove(nums[start]);
+            }
+            start += 1;
+        }
+        count += end - start + 1;
+    }
+    count
+}
+
+fn climb_median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let place = (n * (n + 1) / 2 - 1) / 2;
+    let mut k = 1;
+    while climb_at_most(nums, k) <= place {
+        k += 1;
+    }
+    k
+}
+
+
+// ---- solution (a_median_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn median_of_uniqueness_array(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let total = n * (n + 1) / 2;
+        let need = (total + 1) / 2;
+        let check = |k: i64| {
+            let mut cnt: Map[i32, i32] = Map.new();
+            let mut res: i64 = 0;
+            let mut l = 0;
+            for r in 0..n {
+                *cnt.entry(nums[r]).or_insert(0) += 1;
+                while cnt.len() > k {
+                    let e = cnt.get_mut(nums[l]).unwrap();
+                    *e -= 1;
+                    if *e == 0 {
+                        cnt.remove(nums[l]);
+                    }
+                    l += 1;
+                }
+                res += r - l + 1;
+            }
+            res >= need
+        };
+        let mut (lo, hi) = (1, n);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if check(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+fn solution_median_of_uniqueness_array(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.median_of_uniqueness_array(v)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "array", "tally", "climb", "solution"];
+    let tops = [1, 2, 4, 12];
+    let mut seed = 3134;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = tops[next_random(mut seed) % 4];
+        (0..n).map(|_| 1 + next_random(mut seed) % top).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        let renamed: Vec[i64] = nums.iter().map(|v| 7 * v + 3).collect();
+        let distinct: Set[i64] = nums.iter().collect();
+        let different: Vec[i64] = (0..nums.len()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, renamed) == g,
+                1 <= g and g <= distinct.len(),
+                answer(arm, different) == lengths_median(nums.len()),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, median sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
