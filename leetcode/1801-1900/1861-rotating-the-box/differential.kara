@@ -1,0 +1,283 @@
+// LeetCode #1861: Rotating the Box --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- rotate_the_box.kara ----
+fn a0_rotate_the_box(grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[char]] = Vec.filled(n, Vec.filled(m, '.'));
+    for i in 0..m {
+        // the stones of row `i` fall right, each to the place just left of
+        // the last obstacle or stone it meets; `land` is where the next one
+        // comes to rest
+        let mut land = n - 1;
+        for j in (0..n).rev() {
+            let c = grid[i][j];
+            if c == '*' {
+                out[j][m - 1 - i] = '*';
+                land = j - 1;
+            } else if c == '#' {
+                out[land][m - 1 - i] = '#';
+                land -= 1;
+            }
+        }
+    }
+    out
+}
+
+// ---- rotate_the_box_count.kara ----
+fn a1_rotate_the_box(grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    // each row cut at its obstacles; the stones of a stretch are counted
+    // and laid at its right end, the rest of it empty; the rows so settled
+    // are then turned, row `i` becoming column `m - 1 - i`
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut settled: Vec[Vec[char]] = Vec.new();
+    for row in grid.iter() {
+        let mut out: Vec[char] = Vec.filled(n, '.');
+        let mut stones = 0;
+        for j in 0..n + 1 {
+            if j == n or row[j] == '*' {
+                for k in j - stones..j {
+                    out[k] = '#';
+                }
+                if j < n {
+                    out[j] = '*';
+                }
+                stones = 0;
+            } else if row[j] == '#' {
+                stones += 1;
+            }
+        }
+        settled.push(out);
+    }
+    (0..n).map(|j| (0..m).map(|i| settled[m - 1 - i][j]).collect()).collect()
+}
+
+// ---- rotate_the_box_turn.kara ----
+fn a2_rotate_the_box(grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    // the box turned first, then gravity pulls each column's stones down,
+    // the lowest free place filled from the bottom up
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut turned: Vec[Vec[char]] = Vec.filled(n, Vec.filled(m, '.'));
+    for i in 0..m {
+        for j in 0..n {
+            turned[j][m - 1 - i] = grid[i][j];
+        }
+    }
+    for c in 0..m {
+        let mut floor = n - 1;
+        for r in (0..n).rev() {
+            match turned[r][c] {
+                '*' => floor = r - 1,
+                '#' => {
+                    turned[r][c] = '.';
+                    turned[floor][c] = '#';
+                    floor -= 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    turned
+}
+
+// ---- rotate_the_box_sort.kara ----
+fn a3_rotate_the_box(grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    // each stretch between obstacles sorted in place so its empty places,
+    // `.`, come before its stones, `#`, which in character order is
+    // descending; then the rows turned
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut rows: Vec[Vec[char]] = grid.clone();
+    for row in rows.iter_mut() {
+        let mut start = 0;
+        for j in 0..n + 1 {
+            if j == n or row[j] == '*' {
+                row[start..j].sort_by(|a, b| b.cmp(a));
+                start = j + 1;
+            }
+        }
+    }
+    let mut out: Vec[Vec[char]] = Vec.new();
+    for j in 0..n {
+        let mut column: Vec[char] = Vec.new();
+        for i in (0..m).rev() {
+            column.push(rows[i][j]);
+        }
+        out.push(column);
+    }
+    out
+}
+
+// ---- rotate_the_box_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn rotate_the_box(box_grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+        let m = box_grid.len();
+        let n = box_grid[0].len();
+        let mut res = Vec.filled(n, Vec.filled(m, '.'));
+        for i in 0..m {
+            let mut empty = n as i32 - 1;
+            for j in (0..n).rev() {
+                match box_grid[i][j] {
+                    '*' => {
+                        res[j][m - 1 - i] = '*';
+                        empty = j as i32 - 1;
+                    }
+                    '#' => {
+                        res[empty as usize][m - 1 - i] = '#';
+                        empty -= 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        res
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: the box turned a quarter clockwise, then
+// any stone with an empty place under it falls one place, over and over,
+// until none can
+fn literal(grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut turned: Vec[Vec[char]] = Vec.filled(n, Vec.filled(m, '.'));
+    for i in 0..m {
+        for j in 0..n {
+            turned[j][m - 1 - i] = grid[i][j];
+        }
+    }
+    let mut moved = true;
+    while moved {
+        moved = false;
+        for r in 0..n - 1 {
+            for c in 0..m {
+                if turned[r][c] == '#' and turned[r + 1][c] == '.' {
+                    turned[r][c] = '.';
+                    turned[r + 1][c] = '#';
+                    moved = true;
+                }
+            }
+        }
+    }
+    turned
+}
+
+fn arm(i: i64, grid: Vec[Vec[char]]) -> Vec[Vec[char]] {
+    match i {
+        0 => a0_rotate_the_box(grid),
+        1 => a1_rotate_the_box(grid),
+        2 => a2_rotate_the_box(grid),
+        3 => a3_rotate_the_box(grid),
+        _ => A4Solution.rotate_the_box(grid),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, grid: Vec[Vec[char]]) {
+    t.cases += 1;
+    let m = grid.len();
+    let n = grid[0].len();
+    let star = arm(0, grid);
+    for row in star.iter() {
+        for c in row.iter() {
+            t.check = (t.check * 31 + (c as i64)) % 1000000007;
+        }
+    }
+    t.check = (t.check * 31 + 1) % 1000000007;
+    let want = literal(grid);
+    let flipped: Vec[Vec[char]] = grid.iter().rev().cloned().collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {grid}";
+        let got = arm(i, grid);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: n rows of m places
+        expect(mut t, 2, got.len() == n and got.iter().all(|r| r.len() == m), f"P2 {what}");
+        let shaped = got.len() == n and got.iter().all(|r| r.len() == m);
+        // P3: each row of the box, now a column, keeps its stones' count and
+        // its obstacles where they were
+        let mut kept = shaped;
+        if shaped {
+            for r in 0..m {
+                let stones_before = grid[r].iter().filter(|c| *c == '#').count();
+                let stones_after = (0..n).filter(|j| got[j][m - 1 - r] == '#').count();
+                let walls = (0..n).all(|j| (grid[r][j] == '*') == (got[j][m - 1 - r] == '*'));
+                kept = kept and stones_before == stones_after and walls;
+            }
+        }
+        expect(mut t, 3, kept, f"P3 {what}");
+        // P4: no stone has an empty place under it
+        let mut settled = shaped;
+        if shaped {
+            for r in 0..n - 1 {
+                for c in 0..m {
+                    if got[r][c] == '#' and got[r + 1][c] == '.' {
+                        settled = false;
+                    }
+                }
+            }
+        }
+        expect(mut t, 4, settled, f"P4 {what}");
+        // P5: the box's rows in reverse order give each row reversed
+        let mirrored: Vec[Vec[char]] = got.iter().map(|r| r.iter().rev().cloned().collect()).collect();
+        expect(mut t, 5, arm(i, flipped) == mirrored, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 rows of 1 to 6 places, each a stone, an
+    // obstacle or empty
+    let mut seed = 1861;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut g: Vec[Vec[char]] = Vec.new();
+        for _ in 0..m {
+            let mut row: Vec[char] = Vec.new();
+            for _ in 0..n {
+                let r = next_random(mut seed) % 3;
+                row.push(if r == 0 { '#' } else if r == 1 { '*' } else { '.' });
+            }
+            g.push(row);
+        }
+        check_case(mut t, g);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
