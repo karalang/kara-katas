@@ -1,0 +1,426 @@
+// LeetCode #3187: Peaks in Array -- the differential. The five arms
+// against the statement read literally: the queries are replayed on a
+// copy of the array, and each count looks at every index strictly
+// inside [l, r] for one greater than both its neighbours. 2000 random
+// arrays of 3 to 12 values of 1 to 6, with 1 to 10 queries each, all
+// drawn before any arm answers.
+//
+// P1  the counts are the literal reading's
+// P2  the array and every query mirrored end to end: the same counts
+// P3  every value, and every update's value, doubled: the same counts
+// P4  every update made twice in a row: the same counts
+// P5  each count is at least 0 and at most (r - l) / 2, as no two
+//     peaks are neighbours
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut a = nums.clone();
+    let mut counts: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            counts.push(((query[1] + 1)..query[2]).filter(|i| a[i] > a[i - 1] and a[i] > a[i + 1]).count());
+        } else {
+            a[query[1]] = query[2];
+        }
+    }
+    counts
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_count_of_peaks(nums.clone(), queries),
+        1 => segment_count_of_peaks(nums.clone(), queries),
+        2 => blocks_count_of_peaks(nums.clone(), queries),
+        3 => tree_count_of_peaks(nums.clone(), queries),
+        _ => solution_count_of_peaks(nums.clone(), queries),
+    }
+}
+
+
+// ---- star (a_peaks.kara) --------------------------------------------
+
+struct Fenwick {
+    tree: Vec[i64],
+}
+
+impl Fenwick {
+    fn new(n: i64) -> Fenwick {
+        Fenwick { tree: Vec.filled(n + 1, 0) }
+    }
+
+    fn add(mut ref self, i: i64, delta: i64) {
+        let mut k = i + 1;
+        while k < self.tree.len() {
+            self.tree[k] += delta;
+            k += k & -k;
+        }
+    }
+
+    // the sum of the flags at 0 .. i - 1
+    fn prefix(ref self, i: i64) -> i64 {
+        let mut k = i;
+        let mut sum = 0;
+        while k > 0 {
+            sum += self.tree[k];
+            k -= k & -k;
+        }
+        sum
+    }
+}
+
+fn star_is_peak(nums: ref Vec[i64], i: i64) -> i64 {
+    if i > 0 and i < nums.len() - 1 and nums[i] > nums[i - 1] and nums[i] > nums[i + 1] { 1 } else { 0 }
+}
+
+fn star_count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut flags = Fenwick.new(n);
+    for i in 0..n {
+        flags.add(i, star_is_peak(nums, i));
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            let (l, r) = (query[1], query[2]);
+            answers.push(if r - l < 2 { 0 } else { flags.prefix(r) - flags.prefix(l + 1) });
+        } else {
+            let i = query[1];
+            for j in (i - 1).max(0)..=(i + 1).min(n - 1) {
+                flags.add(j, -star_is_peak(nums, j));
+            }
+            nums[i] = query[2];
+            for j in (i - 1).max(0)..=(i + 1).min(n - 1) {
+                flags.add(j, star_is_peak(nums, j));
+            }
+        }
+    }
+    answers
+}
+
+
+// ---- segment (a_peaks_segment.kara) ---------------------------------
+
+fn segment_flag(nums: ref Vec[i64], i: i64) -> i64 {
+    let n = nums.len();
+    if i >= 1 and i + 1 < n and nums[i - 1] < nums[i] and nums[i] > nums[i + 1] { 1 } else { 0 }
+}
+
+fn segment_count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    for i in 0..n {
+        tree[size + i] = segment_flag(nums, i);
+    }
+    for k in (1..size).rev() {
+        tree[k] = tree[2 * k] + tree[2 * k + 1];
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            // the leaves l + 1 .. r - 1, as the half-open [lo, hi)
+            let mut lo = size + query[1] + 1;
+            let mut hi = size + query[2];
+            let mut sum = 0;
+            while lo < hi {
+                if lo % 2 == 1 {
+                    sum += tree[lo];
+                    lo += 1;
+                }
+                if hi % 2 == 1 {
+                    hi -= 1;
+                    sum += tree[hi];
+                }
+                lo /= 2;
+                hi /= 2;
+            }
+            answers.push(sum);
+        } else {
+            let i = query[1];
+            nums[i] = query[2];
+            for j in [i - 1, i, i + 1] {
+                if j >= 0 and j < n {
+                    let mut k = size + j;
+                    tree[k] = segment_flag(nums, j);
+                    while k > 1 {
+                        k /= 2;
+                        tree[k] = tree[2 * k] + tree[2 * k + 1];
+                    }
+                }
+            }
+        }
+    }
+    answers
+}
+
+
+// ---- blocks (a_peaks_blocks.kara) -----------------------------------
+
+fn blocks_count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut width = 1;
+    while width * width < n {
+        width += 1;
+    }
+    let peak = |v: ref Vec[i64], i: i64| i > 0 and i < n - 1 and v[i] > v[i - 1] and v[i] > v[i + 1];
+    let mut flags: Vec[i64] = (0..n).map(|i| if peak(nums, i) { 1 } else { 0 }).collect();
+    let mut blocks: Vec[i64] = Vec.filled(n / width + 1, 0);
+    for i in 0..n {
+        blocks[i / width] += flags[i];
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            let lo = query[1] + 1;
+            let hi = query[2] - 1;
+            let mut sum = 0;
+            let mut i = lo;
+            while i <= hi {
+                if i % width == 0 and i + width - 1 <= hi {
+                    sum += blocks[i / width];
+                    i += width;
+                } else {
+                    sum += flags[i];
+                    i += 1;
+                }
+            }
+            answers.push(sum);
+        } else {
+            let i = query[1];
+            nums[i] = query[2];
+            for j in (i - 1).max(0)..=(i + 1).min(n - 1) {
+                let now = if peak(nums, j) { 1 } else { 0 };
+                blocks[j / width] += now - flags[j];
+                flags[j] = now;
+            }
+        }
+    }
+    answers
+}
+
+
+// ---- tree (a_peaks_tree.kara) ---------------------------------------
+
+struct Tree {
+    sums: Vec[i64],
+    n: i64,
+}
+
+impl Tree {
+    fn set(mut ref self, k: i64, lo: i64, hi: i64, at: i64, value: i64) {
+        if lo == hi {
+            self.sums[k] = value;
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        if at <= mid {
+            self.set(2 * k, lo, mid, at, value);
+        } else {
+            self.set(2 * k + 1, mid + 1, hi, at, value);
+        }
+        self.sums[k] = self.sums[2 * k] + self.sums[2 * k + 1];
+    }
+
+    fn sum(ref self, k: i64, lo: i64, hi: i64, from: i64, to: i64) -> i64 {
+        if to < lo or hi < from {
+            return 0;
+        }
+        if from <= lo and hi <= to {
+            return self.sums[k];
+        }
+        let mid = (lo + hi) / 2;
+        self.sum(2 * k, lo, mid, from, to) + self.sum(2 * k + 1, mid + 1, hi, from, to)
+    }
+}
+
+fn tree_peak_at(nums: ref Vec[i64], i: i64) -> i64 {
+    if i <= 0 or i >= nums.len() - 1 {
+        return 0;
+    }
+    if nums[i] > nums[i - 1] and nums[i] > nums[i + 1] { 1 } else { 0 }
+}
+
+fn tree_count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut tree = Tree { sums: Vec.filled(4 * n, 0), n: n };
+    for i in 0..n {
+        tree.set(1, 0, n - 1, i, tree_peak_at(nums, i));
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            answers.push(tree.sum(1, 0, tree.n - 1, query[1] + 1, query[2] - 1));
+        } else {
+            let i = query[1];
+            nums[i] = query[2];
+            for j in i - 1..=i + 1 {
+                if j >= 0 and j < n {
+                    tree.set(1, 0, n - 1, j, tree_peak_at(nums, j));
+                }
+            }
+        }
+    }
+    answers
+}
+
+
+// ---- solution (a_peaks_solution.kara) -------------------------------
+
+fn solution_peak(nums: ref Vec[i32], i: i64) -> i32 {
+    if i > 0 and i + 1 < nums.len() and nums[i] > nums[i - 1] and nums[i] > nums[i + 1] { 1 } else { 0 }
+}
+
+fn solution_query(bit: ref Vec[i32], i: i64) -> i32 {
+    let mut k = i;
+    let mut s: i32 = 0;
+    while k > 0 {
+        s += bit[k];
+        k -= k & k.wrapping_neg();
+    }
+    s
+}
+
+fn solution_update(bit: mut ref Vec[i32], i: i64, delta: i32) {
+    let mut k = i + 1;
+    while k < bit.len() {
+        bit[k] += delta;
+        k += k & k.wrapping_neg();
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_of_peaks(nums: own Vec[i32], queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut nums = nums;
+        let n = nums.len();
+        let mut bit = Vec.filled(n + 1, 0i32);
+        for i in 0..n {
+            solution_update(mut bit, i, solution_peak(nums, i));
+        }
+        let mut ans = Vec.new();
+        for q in queries.iter() {
+            if q[0] == 1 {
+                let l = q[1] as i64;
+                let r = q[2] as i64;
+                if r - l < 2 {
+                    ans.push(0);
+                } else {
+                    ans.push(solution_query(bit, r) - solution_query(bit, l + 1));
+                }
+            } else {
+                let i = q[1] as i64;
+                let lo = if i > 0 { i - 1 } else { 0 };
+                let hi = if i + 1 < n { i + 1 } else { n - 1 };
+                for j in lo..=hi {
+                    let p = solution_peak(nums, j);
+                    solution_update(mut bit, j, -p);
+                }
+                nums[i] = q[2];
+                for j in lo..=hi {
+                    let p = solution_peak(nums, j);
+                    solution_update(mut bit, j, p);
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let q: Vec[Vec[i32]] = queries.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.count_of_peaks(n, q).iter().map(|x| x as i64).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "segment", "blocks", "tree", "solution"];
+    let mut seed = 3187;
+    let cases: Vec[(Vec[i64], Vec[Vec[i64]])] = (0..2000).map(|_| {
+        let n = 3 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        let q = 1 + next_random(mut seed) % 10;
+        let queries: Vec[Vec[i64]] = (0..q).map(|_| {
+            if next_random(mut seed) % 3 == 0 {
+                [2, next_random(mut seed) % n, 1 + next_random(mut seed) % 6]
+            } else {
+                let a = next_random(mut seed) % n;
+                let b = next_random(mut seed) % n;
+                [1, a.min(b), a.max(b)]
+            }
+        }).collect();
+        (nums, queries)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, queries)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums, queries);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w + 1) % 1000000007;
+        }
+        let mirrored: Vec[i64] = nums.iter().rev().collect();
+        let mirrored_queries: Vec[Vec[i64]] = queries.iter().map(|q| if q[0] == 1 { [1, n - 1 - q[2], n - 1 - q[1]] } else { [2, n - 1 - q[1], q[2]] }).collect();
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * v).collect();
+        let doubled_queries: Vec[Vec[i64]] = queries.iter().map(|q| if q[0] == 1 { q.clone() } else { [2, q[1], 2 * q[2]] }).collect();
+        let mut repeated: Vec[Vec[i64]] = Vec.new();
+        for q in queries.iter() {
+            repeated.push(q.clone());
+            if q[0] == 2 {
+                repeated.push(q.clone());
+            }
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, queries)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let ranges: Vec[Vec[i64]] = queries.iter().filter(|q| q[0] == 1).cloned().collect();
+            let bounded = g.len() == ranges.len() and (0..g.len()).all(|k| g[k] >= 0 and g[k] <= (ranges[k][2] - ranges[k][1]) / 2);
+            let verdicts = [
+                g == want,
+                answer(arm, mirrored, mirrored_queries) == g,
+                answer(arm, doubled, doubled_queries) == g,
+                answer(arm, nums, repeated) == g,
+                bounded,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, count sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

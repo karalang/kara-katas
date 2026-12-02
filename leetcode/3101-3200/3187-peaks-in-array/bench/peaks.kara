@@ -1,0 +1,102 @@
+// LeetCode #3187 -- fenwick: a 0/1 flag per index for being a peak,
+// summed by a Fenwick tree; a count over [l, r] asks for the flags
+// strictly inside, and an update recomputes the flags of the index and
+// its two neighbours, the only ones it can change. O((n + q) log n)
+
+struct Fenwick {
+    tree: Vec[i64],
+}
+
+impl Fenwick {
+    fn new(n: i64) -> Fenwick {
+        Fenwick { tree: Vec.filled(n + 1, 0) }
+    }
+
+    fn add(mut ref self, i: i64, delta: i64) {
+        let mut k = i + 1;
+        while k < self.tree.len() {
+            self.tree[k] += delta;
+            k += k & -k;
+        }
+    }
+
+    // the sum of the flags at 0 .. i - 1
+    fn prefix(ref self, i: i64) -> i64 {
+        let mut k = i;
+        let mut sum = 0;
+        while k > 0 {
+            sum += self.tree[k];
+            k -= k & -k;
+        }
+        sum
+    }
+}
+
+fn is_peak(nums: ref Vec[i64], i: i64) -> i64 {
+    if i > 0 and i < nums.len() - 1 and nums[i] > nums[i - 1] and nums[i] > nums[i + 1] { 1 } else { 0 }
+}
+
+fn count_of_peaks(nums: own Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut flags = Fenwick.new(n);
+    for i in 0..n {
+        flags.add(i, is_peak(nums, i));
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        if query[0] == 1 {
+            let (l, r) = (query[1], query[2]);
+            answers.push(if r - l < 2 { 0 } else { flags.prefix(r) - flags.prefix(l + 1) });
+        } else {
+            let i = query[1];
+            for j in (i - 1).max(0)..=(i + 1).min(n - 1) {
+                flags.add(j, -is_peak(nums, j));
+            }
+            nums[i] = query[2];
+            for j in (i - 1).max(0)..=(i + 1).min(n - 1) {
+                flags.add(j, is_peak(nums, j));
+            }
+        }
+    }
+    answers
+}
+
+// ---- the bench: 4 arrays of 100000 values and 100000 queries, 3 rounds ---
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 4 arrays of 100000 values of 1 to 100000 with 100000 queries each,
+    // the constraints' largest, a third of them updates; all drawn before
+    // any is answered, each answered 3 rounds over
+    let mut seed = 3187;
+    let mut cases: Vec[(Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..4 {
+        let nums: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000).collect();
+        let queries: Vec[Vec[i64]] = (0..100000).map(|_| {
+            if next_random(mut seed) % 3 == 0 {
+                [2, next_random(mut seed) % 100000, 1 + next_random(mut seed) % 100000]
+            } else {
+                let a = next_random(mut seed) % 100000;
+                let b = next_random(mut seed) % 100000;
+                [1, a.min(b), a.max(b)]
+            }
+        }).collect();
+        cases.push((nums, queries));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3 {
+        for (nums, queries) in cases.iter() {
+            for a in count_of_peaks(nums.clone(), queries).iter() {
+                total += a;
+                check = (check * 31 + a + 1) % 1000000007;
+            }
+        }
+    }
+    println(f"4 arrays of 100000 values and 100000 queries, 3 rounds: count sum {total}, checksum {check}");
+}
