@@ -1,0 +1,55 @@
+fn are_occurrences_equal(s: String) -> bool {
+    // each letter counted in an array of 26, and every count that is not
+    // zero the same as the first such
+    let mut counts: Vec[i64] = Vec.filled(26, 0);
+    for b in s.bytes() {
+        counts[b - b'a'] += 1;
+    }
+    let mut seen = 0;
+    for c in counts.iter() {
+        if c == 0 {
+            continue;
+        }
+        if seen != 0 and c != seen {
+            return false;
+        }
+        seen = c;
+    }
+    true
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // ten strings of up to 1000 letters built once: the even ones each of
+    // `k` letters `1000 / k` times over, shuffled, and each odd one the
+    // string before it with one letter changed; then 10^5 calls, each on
+    // the string the checksum so far picks
+    let mut seed = 1941;
+    let mut strings: Vec[String] = Vec.new();
+    for i in 0..5 {
+        let k = 2 + 5 * i;
+        let mut chars: Vec[u8] = Vec.new();
+        for _ in 0..1000 / k {
+            for c in 0..k {
+                chars.push(b'a' + c as u8);
+            }
+        }
+        for j in (1..chars.len()).rev() {
+            let r = next_random(mut seed) % (j + 1);
+            chars.swap(j, r);
+        }
+        strings.push(chars.iter().map(|c| c as char).collect());
+        chars[0] = if chars[0] == b'a' { b'b' } else { b'a' };
+        strings.push(chars.iter().map(|c| c as char).collect());
+    }
+    let mut check = 0;
+    for _ in 0..100000 {
+        let got = are_occurrences_equal(strings[check % 10]);
+        check = (check * 31 + if got { 2 } else { 1 }) % 1000000007;
+    }
+    println(f"100000 calls: checksum {check}");
+}
