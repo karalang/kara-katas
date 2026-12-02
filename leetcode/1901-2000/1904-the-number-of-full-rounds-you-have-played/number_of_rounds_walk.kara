@@ -1,0 +1,79 @@
+// LeetCode #1904: The Number of Full Rounds You Have Played --
+// each round's start walked in steps of 15, counted when the round lies
+// wholly between the login and the logout. O(rounds in two days)
+
+fn minutes(t: String) -> i64 {
+    let b = t.bytes();
+    let digit = |i: i64| b[i] as i64 - 48;
+    (digit(0) * 10 + digit(1)) * 60 + digit(3) * 10 + digit(4)
+}
+
+fn number_of_rounds(login_time: String, logout_time: String) -> i64 {
+    let start = minutes(login_time);
+    let mut end = minutes(logout_time);
+    if end < start {
+        end += 24 * 60;
+    }
+    let mut rounds = 0;
+    for begin in (0..end).step_by(15) {
+        if begin >= start and begin + 15 <= end {
+            rounds += 1;
+        }
+    }
+    rounds
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the time `m` minutes after midnight, as `hh:mm`
+fn clock(m: i64) -> String {
+    f"{m / 60:02}:{m % 60:02}"
+}
+
+fn rounds(login: i64, logout: i64) -> i64 {
+    number_of_rounds(clock(login), clock(logout))
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{number_of_rounds("09:31", "10:14")} {number_of_rounds("21:30", "03:00")}");
+    // the edges: one round exactly; a minute late for it; the whole day but
+    // its last minute; the last minute to midnight; midnight's first round
+    // to midnight; noon to a minute before it; a minute short either side;
+    // a quarter before midnight to a quarter after
+    let pairs = [("00:00", "00:15"), ("00:01", "00:15"), ("00:00", "23:59"), ("23:59", "00:00"), ("00:15", "00:00"), ("12:00", "11:59"), ("00:14", "00:16"), ("23:45", "00:15")];
+    let line: Vec[String] = pairs.iter().map(|(a, b)| f"{number_of_rounds(a.to_string(), b.to_string())}").collect();
+    println(line.join(" "));
+    // the constraints' most: every login with the logout a minute before it,
+    // the longest play, and a minute after it, the shortest, each summed
+    let mut longest = 0;
+    let mut shortest = 0;
+    for m in 0..1440 {
+        longest += rounds(m, (m + 1439) % 1440);
+        shortest += rounds(m, (m + 1) % 1440);
+    }
+    println(f"the most: {longest} {shortest}");
+    // 3000 random cases: two different times at random, every third one
+    // within an hour of the first
+    let mut seed = 1904;
+    let mut none = 0;
+    let mut check = 0;
+    for c in 0..3000 {
+        let login = next_random(mut seed) % 1440;
+        let mut logout = if c % 3 == 0 { (login + 1 + next_random(mut seed) % 60) % 1440 } else { next_random(mut seed) % 1440 };
+        while logout == login {
+            logout = next_random(mut seed) % 1440;
+        }
+        let r = rounds(login, logout);
+        if r == 0 {
+            none += 1;
+        }
+        check = (check * 31 + r) % 1000000007;
+    }
+    println(f"3000 random cases: {none} with no full round, checksum {check}");
+}

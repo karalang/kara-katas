@@ -1,0 +1,233 @@
+// LeetCode #1904: The Number of Full Rounds You Have Played --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- number_of_rounds.kara ----
+fn a0_minutes(t: String) -> i64 {
+    let (h, m) = t.split_once(":").unwrap();
+    i64.parse(h).unwrap() * 60 + i64.parse(m).unwrap()
+}
+
+fn a0_number_of_rounds(login_time: String, logout_time: String) -> i64 {
+    let start = a0_minutes(login_time);
+    let mut end = a0_minutes(logout_time);
+    if end < start {
+        end += 24 * 60;
+    }
+    (end / 15 - (start + 14) / 15).max(0)
+}
+
+// ---- number_of_rounds_walk.kara ----
+fn a1_minutes(t: String) -> i64 {
+    let b = t.bytes();
+    let digit = |i: i64| b[i] as i64 - 48;
+    (digit(0) * 10 + digit(1)) * 60 + digit(3) * 10 + digit(4)
+}
+
+fn a1_number_of_rounds(login_time: String, logout_time: String) -> i64 {
+    let start = a1_minutes(login_time);
+    let mut end = a1_minutes(logout_time);
+    if end < start {
+        end += 24 * 60;
+    }
+    let mut rounds = 0;
+    for begin in (0..end).step_by(15) {
+        if begin >= start and begin + 15 <= end {
+            rounds += 1;
+        }
+    }
+    rounds
+}
+
+// ---- number_of_rounds_midnight.kara ----
+fn a2_minutes(t: String) -> i64 {
+    let parts: Vec[i64] = t.split(":").map(|p| i64.parse(p).unwrap()).collect();
+    parts[0] * 60 + parts[1]
+}
+
+// the rounds wholly inside `[start, end)` of one day: `start` moved up to
+// the first quarter, and the whole quarters after it
+fn a2_whole_rounds(start: i64, end: i64) -> i64 {
+    let mut at = start;
+    while at % 15 != 0 {
+        at += 1;
+    }
+    if at >= end { 0 } else { (end - at) / 15 }
+}
+
+fn a2_number_of_rounds(login_time: String, logout_time: String) -> i64 {
+    let start = a2_minutes(login_time);
+    let end = a2_minutes(logout_time);
+    if end < start {
+        a2_whole_rounds(start, 24 * 60) + a2_whole_rounds(0, end)
+    } else {
+        a2_whole_rounds(start, end)
+    }
+}
+
+// ---- number_of_rounds_minutes.kara ----
+fn a3_minutes(t: String) -> i64 {
+    let hhmm = t.chars().filter(|c| c.is_ascii_digit()).fold(0, |n, c| n * 10 + (c as i64 - 48));
+    hhmm / 100 * 60 + hhmm % 100
+}
+
+fn a3_number_of_rounds(login_time: String, logout_time: String) -> i64 {
+    let start = a3_minutes(login_time);
+    let mut end = a3_minutes(logout_time);
+    if end < start {
+        end += 24 * 60;
+    }
+    let mut rounds = 0;
+    let mut started = false;
+    for t in start..end + 1 {
+        if t % 15 == 0 {
+            if started {
+                rounds += 1;
+            }
+            started = true;
+        }
+    }
+    rounds
+}
+
+// ---- number_of_rounds_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn number_of_rounds(login_time: String, logout_time: String) -> i32 {
+        let to_min = |s: Str| {
+            let h: i32 = i32.parse(s[0..2]).unwrap();
+            let m: i32 = i32.parse(s[3..5]).unwrap();
+            h * 60 + m
+        };
+        let start = to_min(login_time);
+        let mut end = to_min(logout_time);
+        if end < start {
+            end += 24 * 60;
+        }
+        let start = (start + 14) / 15;
+        let end = end / 15;
+        max(0, end - start)
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the time `m` minutes after midnight as `hh:mm`, midnight at the end of
+// the day written `24:00`
+fn clock(m: i64) -> String {
+    f"{m / 60:02}:{m % 60:02}"
+}
+
+// the rounds of the day by their clock text, each played when the login
+// comes no later than its start and the logout no earlier than its end;
+// past midnight, the play is the login to `24:00` and `00:00` to the
+// logout, and a round is played when it lies in either
+fn literal(login: String, logout: String) -> i64 {
+    let mut played = 0;
+    for q in 0..96 {
+        let start = clock(q * 15);
+        let end = clock(q * 15 + 15);
+        let whole = if login < logout {
+            login <= start and end <= logout
+        } else {
+            login <= start or end <= logout
+        };
+        if whole {
+            played += 1;
+        }
+    }
+    played
+}
+
+fn arm(i: i64, login: String, logout: String) -> i64 {
+    match i {
+        0 => a0_number_of_rounds(login, logout),
+        1 => a1_number_of_rounds(login, logout),
+        2 => a2_number_of_rounds(login, logout),
+        3 => a3_number_of_rounds(login, logout),
+        _ => A4Solution.number_of_rounds(login, logout),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, a: i64, b: i64) {
+    t.cases += 1;
+    let login = clock(a);
+    let logout = clock(b);
+    let star = arm(0, login, logout);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let played = (b - a + 1440) % 1440;
+    let cut = |m: i64| if m % 15 == 0 { 0 } else { 1 };
+    for i in 0..5 {
+        let what = f"arm {i} on {login} {logout}";
+        let got = arm(i, login, logout);
+        // P1: the statement read literally
+        expect(mut t, 1, got == literal(login, logout), f"P1 {what}");
+        // P2: both times a quarter later, past midnight if need be, play
+        // the same rounds
+        expect(mut t, 2, arm(i, clock((a + 15) % 1440), clock((b + 15) % 1440)) == got, f"P2 {what}");
+        // P3: this play and the rest of the day hold every round of the day
+        // but the ones the two times cut, one when both cut the same round
+        let cuts = if cut(a) + cut(b) == 2 and a / 15 == b / 15 { 1 } else { cut(a) + cut(b) };
+        expect(mut t, 3, got + arm(i, logout, login) == 96 - cuts, f"P3 {what}");
+        // P4: a logout a minute later, short of the login, finishes no fewer
+        // rounds and at most one more
+        if (b + 1) % 1440 != a {
+            let later = arm(i, login, clock((b + 1) % 1440));
+            expect(mut t, 4, later == got or later == got + 1, f"P4 {what}");
+        }
+        // P5: the rounds fit in the minutes played, with less than two
+        // rounds' worth left over
+        expect(mut t, 5, got >= 0 and got * 15 <= played and played < (got + 2) * 15, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: two different times, every third one within an
+    // hour of the first and every fourth one both on a quarter
+    let mut seed = 1904;
+    for c in 0..2000 {
+        let mut a = next_random(mut seed) % 1440;
+        let mut b = if c % 3 == 0 { (a + 1 + next_random(mut seed) % 60) % 1440 } else { next_random(mut seed) % 1440 };
+        if c % 4 == 0 {
+            a = a / 15 * 15;
+            b = b / 15 * 15;
+        }
+        while b == a {
+            b = next_random(mut seed) % 1440;
+        }
+        check_case(mut t, a, b);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
