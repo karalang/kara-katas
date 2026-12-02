@@ -1,0 +1,91 @@
+// LeetCode #1947: Maximum Compatibility Score Sum --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn max_compatibility_sum(students: Vec[Vec[i32]], mentors: Vec[Vec[i32]]) -> i32 {
+        let m = students.len();
+        let mut scores = Vec.filled(m, Vec.filled(m, 0));
+        for i in 0..m {
+            for j in 0..m {
+                scores[i][j] = students[i].iter().zip(mentors[j].iter()).filter(|(a, b)| a == b).count() as i32;
+            }
+        }
+        let mut used = Vec.filled(m, false);
+        let mut ans = 0;
+        Solution.dfs(0, 0, scores, mut used, mut ans);
+        ans
+    }
+
+    fn dfs(i: i64, cur: i32, scores: ref Vec[Vec[i32]], used: mut ref Vec[bool], ans: mut ref i32) {
+        if i == scores.len() {
+            *ans = (*ans).max(cur);
+            return;
+        }
+        for j in 0..scores.len() {
+            if not used[j] {
+                used[j] = true;
+                Solution.dfs(i + 1, cur + scores[i][j], scores, mut used, mut ans);
+                used[j] = false;
+            }
+        }
+    }
+}
+
+fn max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    let s: Vec[Vec[i32]] = students.iter().map(|row| row.iter().map(|x| *x as i32).collect()).collect();
+    let t: Vec[Vec[i32]] = mentors.iter().map(|row| row.iter().map(|x| *x as i32).collect()).collect();
+    Solution.max_compatibility_sum(s, t)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_answers(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % 2).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    let a = max_compatibility_sum([[1, 1, 0], [1, 0, 1], [0, 0, 1]], [[1, 0, 0], [0, 0, 1], [1, 1, 0]]);
+    let b = max_compatibility_sum([[0, 0], [0, 0], [0, 0]], [[1, 1], [1, 1], [1, 1]]);
+    println(f"{a} {b}");
+    // the edges: one pair that agrees, and one that does not; eight
+    // students who are the eight mentors reversed; and eight students who
+    // each say yes to one question against eight mentors who each say no
+    // to one, so that every pair but a student and the mentor of the same
+    // question agrees on two
+    let mut seed = 1947;
+    let some = random_answers(mut seed, 8, 8);
+    let reversed: Vec[Vec[i64]] = some.iter().rev().cloned().collect();
+    let eye: Vec[Vec[i64]] = (0..8).map(|i| (0..8).map(|k| if i == k { 1 } else { 0 }).collect()).collect();
+    let anti: Vec[Vec[i64]] = (0..8).map(|i| (0..8).map(|k| if i == k { 0 } else { 1 }).collect()).collect();
+    let one = max_compatibility_sum([[1]], [[1]]);
+    let none = max_compatibility_sum([[1]], [[0]]);
+    println(f"{one} {none} {max_compatibility_sum(some, reversed)} {max_compatibility_sum(eye, anti)}");
+    // the constraints' most: 20 random surveys of 8 students, 8 mentors
+    // and 8 questions, folded to a checksum
+    let mut most = 0;
+    for _ in 0..20 {
+        let s = random_answers(mut seed, 8, 8);
+        let t = random_answers(mut seed, 8, 8);
+        most = most * 100 + max_compatibility_sum(s, t);
+        most %= 1000000007;
+    }
+    println(f"the most: 20 surveys of 8, checksum {most}");
+    // 3000 random cases: 1 to 6 students and mentors, 1 to 6 questions
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let s = random_answers(mut seed, m, n);
+        let t = random_answers(mut seed, m, n);
+        check = (check * 31 + max_compatibility_sum(s, t)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

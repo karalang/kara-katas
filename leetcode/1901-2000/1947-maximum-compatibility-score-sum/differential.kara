@@ -1,0 +1,320 @@
+// LeetCode #1947: Maximum Compatibility Score Sum --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- max_compatibility_sum.kara ----
+fn a0_max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    // every pair's score counted once; then `best[mask]` is the most the
+    // first `mask.count_ones()` students can score with the mentors in
+    // `mask`, each mask extended by the next student's mentor
+    let m = students.len();
+    let n = students[0].len();
+    let mut score = Vec.filled(m, Vec.filled(m, 0));
+    for i in 0..m {
+        for j in 0..m {
+            for k in 0..n {
+                if students[i][k] == mentors[j][k] {
+                    score[i][j] += 1;
+                }
+            }
+        }
+    }
+    let full = 1 << m;
+    let mut best = Vec.filled(full, 0);
+    for mask in 0..full {
+        let i = mask.count_ones();
+        if i == m {
+            continue;
+        }
+        for j in 0..m {
+            if mask & (1 << j) == 0 {
+                let next = mask | (1 << j);
+                best[next] = best[next].max(best[mask] + score[i][j]);
+            }
+        }
+    }
+    best[full - 1]
+}
+
+// ---- max_compatibility_sum_backtrack.kara ----
+fn a1_assign(i: i64, score: Vec[Vec[i64]], used: mut ref Vec[bool], sum: i64, best: mut ref i64) {
+    // student `i` tried with each free mentor in turn; at the end of the
+    // students, the sum so far is one assignment's score
+    let m = score.len();
+    if i == m {
+        *best = (*best).max(sum);
+        return;
+    }
+    for j in 0..m {
+        if not used[j] {
+            used[j] = true;
+            a1_assign(i + 1, score, mut used, sum + score[i][j], mut best);
+            used[j] = false;
+        }
+    }
+}
+
+fn a1_max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    // every assignment tried by backtracking over the students, the mentors
+    // still free marked in `used`
+    let m = students.len();
+    let score: Vec[Vec[i64]] = (0..m)
+        .map(|i| (0..m).map(|j| students[i].iter().zip(mentors[j].iter()).filter(|(a, b)| a == b).count()).collect())
+        .collect();
+    let mut used = Vec.filled(m, false);
+    let mut best = 0;
+    a1_assign(0, score, mut used, 0, mut best);
+    best
+}
+
+// ---- max_compatibility_sum_bits.kara ----
+fn a2_as_bits(answers: Vec[i64]) -> i64 {
+    answers.iter().fold(0, |bits, a| bits * 2 + a)
+}
+
+fn a2_most(i: i64, mask: i64, students: Vec[i64], mentors: Vec[i64], n: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    // the most students `i..` can score with the mentors not in `mask`,
+    // remembered by `mask`, which fixes `i`
+    if i == students.len() {
+        return 0;
+    }
+    if let Some(v) = memo.get(mask) {
+        return v;
+    }
+    let mut best = 0;
+    for j in 0..mentors.len() {
+        if mask & (1 << j) == 0 {
+            let same = n - (students[i] ^ mentors[j]).count_ones();
+            best = best.max(same + a2_most(i + 1, mask | (1 << j), students, mentors, n, mut memo));
+        }
+    }
+    memo.insert(mask, best);
+    best
+}
+
+fn a2_max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    // each one's answers packed into the bits of one integer, so a pair's
+    // score is `n` less the ones of their `^`; the assignment searched top
+    // down with the mentors used as a memoized mask
+    let n = students[0].len();
+    let s: Vec[i64] = students.iter().map(|a| a2_as_bits(a)).collect();
+    let t: Vec[i64] = mentors.iter().map(|a| a2_as_bits(a)).collect();
+    let mut memo: Map[i64, i64] = Map.new();
+    a2_most(0, 0, s, t, n, mut memo)
+}
+
+// ---- max_compatibility_sum_permute.kara ----
+fn a3_next_permutation(p: mut ref Vec[i64]) -> bool {
+    // the next order in lexicographic order, or false after the last
+    let n = p.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 1;
+    while i > 0 and p[i - 1] >= p[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while p[j] <= p[i - 1] {
+        j -= 1;
+    }
+    p.swap(i - 1, j);
+    p[i..].reverse();
+    true
+}
+
+fn a3_max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    // every order of the mentors walked with `next_permutation`, student
+    // `i` given mentor `order[i]`, and each order's score summed afresh
+    let m = students.len();
+    let n = students[0].len();
+    let mut order: Vec[i64] = (0..m).collect();
+    let mut best = 0;
+    loop {
+        let mut sum = 0;
+        for i in 0..m {
+            for k in 0..n {
+                if students[i][k] == mentors[order[i]][k] {
+                    sum += 1;
+                }
+            }
+        }
+        best = best.max(sum);
+        if not a3_next_permutation(mut order) {
+            break;
+        }
+    }
+    best
+}
+
+// ---- max_compatibility_sum_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn max_compatibility_sum(students: Vec[Vec[i32]], mentors: Vec[Vec[i32]]) -> i32 {
+        let m = students.len();
+        let mut scores = Vec.filled(m, Vec.filled(m, 0));
+        for i in 0..m {
+            for j in 0..m {
+                scores[i][j] = students[i].iter().zip(mentors[j].iter()).filter(|(a, b)| a == b).count() as i32;
+            }
+        }
+        let mut used = Vec.filled(m, false);
+        let mut ans = 0;
+        A4Solution.dfs(0, 0, scores, mut used, mut ans);
+        ans
+    }
+
+    fn dfs(i: i64, cur: i32, scores: ref Vec[Vec[i32]], used: mut ref Vec[bool], ans: mut ref i32) {
+        if i == scores.len() {
+            *ans = (*ans).max(cur);
+            return;
+        }
+        for j in 0..scores.len() {
+            if not used[j] {
+                used[j] = true;
+                A4Solution.dfs(i + 1, cur + scores[i][j], scores, mut used, mut ans);
+                used[j] = false;
+            }
+        }
+    }
+}
+
+fn a4_max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    let s: Vec[Vec[i32]] = students.iter().map(|row| row.iter().map(|x| *x as i32).collect()).collect();
+    let t: Vec[Vec[i32]] = mentors.iter().map(|row| row.iter().map(|x| *x as i32).collect()).collect();
+    A4Solution.max_compatibility_sum(s, t)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every order of `0..m` built as a list, the student at each place given
+// the mentor the order names there
+fn every_order(rest: Vec[i64], so_far: Vec[i64], out: mut ref Vec[Vec[i64]]) {
+    if rest.is_empty() {
+        out.push(so_far.clone());
+        return;
+    }
+    for k in 0..rest.len() {
+        let mut fewer = rest.clone();
+        let x = fewer.remove(k);
+        let mut longer = so_far.clone();
+        longer.push(x);
+        every_order(fewer, longer, mut out);
+    }
+}
+
+// every way of giving each student one mentor and each mentor one student,
+// each pair scoring the answers they share, and the largest sum
+fn literal(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    let m = students.len();
+    let mut orders: Vec[Vec[i64]] = Vec.new();
+    every_order((0..m).collect(), Vec.new(), mut orders);
+    let mut best = 0;
+    for order in orders.iter() {
+        let mut sum = 0;
+        for i in 0..m {
+            for k in 0..students[i].len() {
+                if students[i][k] == mentors[order[i]][k] {
+                    sum += 1;
+                }
+            }
+        }
+        best = best.max(sum);
+    }
+    best
+}
+
+fn arm(i: i64, students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_max_compatibility_sum(students, mentors),
+        1 => a1_max_compatibility_sum(students, mentors),
+        2 => a2_max_compatibility_sum(students, mentors),
+        3 => a3_max_compatibility_sum(students, mentors),
+        _ => a4_max_compatibility_sum(students, mentors),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_answers(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % 2).collect()).collect()
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, students, mentors);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(students, mentors);
+    let students_reversed: Vec[Vec[i64]] = students.iter().rev().cloned().collect();
+    let mentors_turned: Vec[Vec[i64]] = mentors[1..].iter().chain(mentors[..1].iter()).cloned().collect();
+    let flip: Fn(ref Vec[Vec[i64]]) -> Vec[Vec[i64]] = |rows: Vec[Vec[i64]]| { rows.iter().map(|r| r.iter().map(|a| 1 - a).collect()).collect() };
+    let agree: Fn(ref Vec[Vec[i64]]) -> Vec[Vec[i64]] = |rows: Vec[Vec[i64]]| {
+        rows.iter().map(|r| {
+            let mut longer = r.clone();
+            longer.push(1);
+            longer
+        }).collect()
+    };
+    let m = students.len();
+    for i in 0..5 {
+        let what = f"arm {i} on {students} and {mentors}";
+        let got = arm(i, students, mentors);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the students and the mentors trading places
+        expect(mut t, 2, arm(i, mentors, students) == got, f"P2 {what}");
+        // P3: the students in reverse order, the mentors turned by one
+        expect(mut t, 3, arm(i, students_reversed, mentors_turned) == got, f"P3 {what}");
+        // P4: every answer flipped, which keeps every pair's agreements
+        expect(mut t, 4, arm(i, flip(students), flip(mentors)) == got, f"P4 {what}");
+        // P5: one more question, which everyone answers yes, adds `m`
+        expect(mut t, 5, arm(i, agree(students), agree(mentors)) == got + m, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 6 students and mentors, 1 to 6 questions
+    let mut seed = 1947;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let students = random_answers(mut seed, m, n);
+        let mentors = random_answers(mut seed, m, n);
+        check_case(mut t, students, mentors);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

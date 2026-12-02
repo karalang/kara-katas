@@ -1,0 +1,61 @@
+// LeetCode #1947 bench: ten surveys of 8 students, 8 mentors and 8
+// questions built once, then 50000 calls of the ★ arm, each on the survey
+// the checksum so far picks.
+
+fn max_compatibility_sum(students: Vec[Vec[i64]], mentors: Vec[Vec[i64]]) -> i64 {
+    // every pair's score counted once; then `best[mask]` is the most the
+    // first `mask.count_ones()` students can score with the mentors in
+    // `mask`, each mask extended by the next student's mentor
+    let m = students.len();
+    let n = students[0].len();
+    let mut score = Vec.filled(m, Vec.filled(m, 0));
+    for i in 0..m {
+        for j in 0..m {
+            for k in 0..n {
+                if students[i][k] == mentors[j][k] {
+                    score[i][j] += 1;
+                }
+            }
+        }
+    }
+    let full = 1 << m;
+    let mut best = Vec.filled(full, 0);
+    for mask in 0..full {
+        let i = mask.count_ones();
+        if i == m {
+            continue;
+        }
+        for j in 0..m {
+            if mask & (1 << j) == 0 {
+                let next = mask | (1 << j);
+                best[next] = best[next].max(best[mask] + score[i][j]);
+            }
+        }
+    }
+    best[full - 1]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_answers(seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..8).map(|_| (0..8).map(|_| next_random(mut seed) % 2).collect()).collect()
+}
+
+fn main() {
+    let mut seed = 1947;
+    let mut students: Vec[Vec[Vec[i64]]] = Vec.new();
+    let mut mentors: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        students.push(random_answers(mut seed));
+        mentors.push(random_answers(mut seed));
+    }
+    let mut check = 0;
+    for _ in 0..50000 {
+        let k = check % 10;
+        check = (check * 31 + max_compatibility_sum(students[k], mentors[k]) + 1) % 1000000007;
+    }
+    println(f"50000 calls: checksum {check}");
+}
