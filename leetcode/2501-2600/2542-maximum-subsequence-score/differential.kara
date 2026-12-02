@@ -1,0 +1,269 @@
+// LeetCode #2542: Maximum Subsequence Score -- the differential. The six
+// arms against the statement read literally: every choice of `k`
+// indices, its sum times its minimum. 300 random cases of 1 to 7 values
+// to 9 with `k` from 1 to n, 50 whose `nums2` holds only 1 and 2, and 50
+// whose `nums1` holds only 0 and 1; every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  both arrays reversed: the same answer
+// P3  `k` = n: the whole sum times the whole minimum
+// P4  `k` = 1: the largest product of a pair
+// P5  a pair (0, 0) appended: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut best = 0;
+    for mask in 0..(1 << n) {
+        if mask.count_ones() != k {
+            continue;
+        }
+        let mut sum = 0;
+        let mut least = i64.MAX;
+        for i in 0..n {
+            if mask & (1 << i) != 0 {
+                sum += nums1[i];
+                least = least.min(nums2[i]);
+            }
+        }
+        best = best.max(sum * least);
+    }
+    best
+}
+
+// ---- star (score.kara) ---------------------------------------------------
+
+fn star_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| -nums2[i]);
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    let mut sum = 0;
+    let mut best = 0;
+    for i in order.iter() {
+        heap.push(nums1[i]);
+        sum += nums1[i];
+        if heap.len() > k {
+            sum -= heap.pop().unwrap();
+        }
+        if heap.len() == k {
+            best = best.max(sum * nums2[i]);
+        }
+    }
+    best
+}
+
+// ---- sorted (score_sorted.kara) ------------------------------------------
+
+fn sorted_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let mut order: Vec[i64] = (0..nums1.len()).collect();
+    order.sort_by(|i, j| nums2[j].cmp(nums2[i]));
+    let mut kept: Vec[i64] = Vec.new();
+    let mut sum = 0;
+    let mut best = 0;
+    for i in order.iter() {
+        let x = nums1[i];
+        let at = kept.partition_point(|y| y < x);
+        kept.insert(at, x);
+        sum += x;
+        if kept.len() > k {
+            sum -= kept.remove(0);
+        }
+        if kept.len() == k {
+            best = best.max(sum * nums2[i]);
+        }
+    }
+    best
+}
+
+// ---- naive (score_naive.kara) --------------------------------------------
+
+fn naive_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut best = 0;
+    for i in 0..n {
+        let mut others: Vec[i64] = Vec.new();
+        for j in 0..n {
+            if j != i and nums2[j] >= nums2[i] {
+                others.push(nums1[j]);
+            }
+        }
+        if others.len() < k - 1 {
+            continue;
+        }
+        others.sort();
+        others.reverse();
+        let sum: i64 = others[..k - 1].iter().sum();
+        best = best.max((sum + nums1[i]) * nums2[i]);
+    }
+    best
+}
+
+// ---- rec (score_rec.kara) ------------------------------------------------
+
+fn rec_walk(nums1: Slice[i64], nums2: Slice[i64], k: i64, order: Slice[i64], at: i64, heap: mut ref PriorityQueue[i64], sum: i64, best: i64) -> i64 {
+    if at == order.len() {
+        return best;
+    }
+    let i = order[at];
+    heap.push(nums1[i]);
+    let mut sum = sum + nums1[i];
+    if heap.len() > k {
+        sum -= heap.pop().unwrap();
+    }
+    let best = if heap.len() == k { best.max(sum * nums2[i]) } else { best };
+    rec_walk(nums1, nums2, k, order, at + 1, mut heap, sum, best)
+}
+
+fn rec_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let mut order: Vec[i64] = (0..nums1.len()).collect();
+    order.sort_by_key(|i| -nums2[i]);
+    let mut heap = PriorityQueue.new();
+    rec_walk(nums1, nums2, k, order, 0, mut heap, 0, 0)
+}
+
+// ---- iter (score_iter.kara) ----------------------------------------------
+
+fn iter_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let mut pairs: Vec[(i64, i64)] = nums1.iter().zip(nums2.iter()).collect();
+    pairs.sort_by_key(|(_, b)| -b);
+    let (_, _, best) = pairs.iter().fold((PriorityQueue.new(), 0, 0), |(heap, sum, best), (a, b)| {
+        let mut heap = heap;
+        heap.push(a);
+        let mut sum = sum + a;
+        if heap.len() > k {
+            sum -= heap.pop().unwrap();
+        }
+        let best = if heap.len() == k { best.max(sum * b) } else { best };
+        (heap, sum, best)
+    });
+    best
+}
+
+// ---- solution (score_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_score(nums1: own Vec[i32], nums2: own Vec[i32], k: i32) -> i64 {
+        let k = k as i64;
+        let mut pairs: Vec[(i32, i32)] = nums1.into_iter().zip(nums2.into_iter()).collect();
+        pairs.sort_by(|a, b| b.1.cmp(a.1));
+        let mut heap = PriorityQueue.new();
+        let mut sum: i64 = 0;
+        let mut best: i64 = 0;
+        for (a, b) in pairs {
+            heap.push(a);
+            sum += a;
+            if heap.len() > k {
+                if let Some(x) = heap.pop() {
+                    sum -= x;
+                }
+            }
+            if heap.len() == k {
+                best = best.max(sum * b);
+            }
+        }
+        best
+    }
+}
+
+fn solution_max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| *x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| *x as i32).collect();
+    Solution.max_score(a, b, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_max_score(nums1, nums2, k),
+        1 => sorted_max_score(nums1, nums2, k),
+        2 => naive_max_score(nums1, nums2, k),
+        3 => rec_max_score(nums1, nums2, k),
+        4 => iter_max_score(nums1, nums2, k),
+        _ => solution_max_score(nums1, nums2, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "sorted", "naive", "rec", "iter", "solution"];
+    let mut seed = 2542;
+    let mut problems: Vec[(Vec[i64], Vec[i64], i64)] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 7 + 1;
+        let k = next_random(mut seed) % n + 1;
+        let top1 = if t < 350 { 10 } else { 2 };
+        let a: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top1).collect();
+        let b: Vec[i64] = (0..n).map(|_| if t < 300 or t >= 350 { next_random(mut seed) % 10 } else { next_random(mut seed) % 2 + 1 }).collect();
+        problems.push((a, b, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (a, b, k) in problems.iter() {
+        let truth = literal(a, b, k);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        let n = a.len();
+        let back_a: Vec[i64] = a.iter().rev().cloned().collect();
+        let back_b: Vec[i64] = b.iter().rev().cloned().collect();
+        let sum_a: i64 = a.iter().sum();
+        let whole = sum_a * b.iter().min().unwrap();
+        let single = (0..n).map(|i| a[i] * b[i]).max().unwrap();
+        let mut zero_a = a.to_vec();
+        zero_a.push(0);
+        let mut zero_b = b.to_vec();
+        zero_b.push(0);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, a, b, k)).collect();
+        for arm in 0..6 {
+            let x = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == x {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                x == truth,
+                answer(arm, back_a, back_b, k) == x,
+                answer(arm, a, b, n) == whole,
+                answer(arm, a, b, 1) == single,
+                answer(arm, zero_a, zero_b, k) == x,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{a} and {b}, k = {k}, arm {names[arm]}: P{q + 1} fails, answer {x}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

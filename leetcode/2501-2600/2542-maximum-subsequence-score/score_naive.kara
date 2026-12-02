@@ -1,0 +1,69 @@
+// LeetCode #2542: Maximum Subsequence Score -- each index tried as the
+// minimum: with `nums2[i]` the minimum, the other `k - 1` indices come
+// from those whose `nums2` is at least as large, and the best are the
+// largest `nums1` among them. O(n^2 log n).
+
+fn max_score(nums1: Slice[i64], nums2: Slice[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut best = 0;
+    for i in 0..n {
+        let mut others: Vec[i64] = Vec.new();
+        for j in 0..n {
+            if j != i and nums2[j] >= nums2[i] {
+                others.push(nums1[j]);
+            }
+        }
+        if others.len() < k - 1 {
+            continue;
+        }
+        others.sort();
+        others.reverse();
+        let sum: i64 = others[..k - 1].iter().sum();
+        best = best.max((sum + nums1[i]) * nums2[i]);
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then five more
+    let fixed: Vec[(Vec[i64], Vec[i64], i64)] = [
+        ([1, 3, 3, 2].to_vec(), [2, 1, 3, 4].to_vec(), 3),
+        ([4, 2, 3, 1, 1].to_vec(), [7, 5, 10, 9, 6].to_vec(), 1),
+        ([5].to_vec(), [0].to_vec(), 1),
+        ([0, 0, 0].to_vec(), [4, 5, 6].to_vec(), 2),
+        ([2, 2, 2].to_vec(), [3, 3, 3].to_vec(), 3),
+        ([100000, 100000].to_vec(), [100000, 100000].to_vec(), 2),
+        ([10, 1, 1, 1].to_vec(), [1, 9, 9, 9].to_vec(), 3),
+    ];
+    for (a, b, k) in fixed.iter() {
+        println(f"{a} and {b}, k = {k} -> {max_score(a, b, k)}");
+    }
+    // 2000 cases of 1 to 8 values to 9, and 20 of 1 to 1000 values to
+    // 10^5, each with a k from 1 to n: the total and a checksum
+    let mut seed = 2542;
+    for (count, most, top) in [(2000, 8, 10), (20, 1000, 100001)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let k = next_random(mut seed) % n + 1;
+            let a: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % top).collect();
+            let b: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % top).collect();
+            let answer = max_score(a, b, k);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} cases of up to {most} values: total {total}, checksum {check}");
+    }
+}
