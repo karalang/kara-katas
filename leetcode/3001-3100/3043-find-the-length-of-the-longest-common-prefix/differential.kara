@@ -1,0 +1,306 @@
+// LeetCode #3043: Find the Length of the Longest Common Prefix -- the
+// differential. The five arms against the statement read literally:
+// every pair of a number from arr1 and one from arr2 written out in
+// digits, the digits compared from the front until they differ, and the
+// longest such run kept. 2000 random pairs of lists of 1 to 8 numbers of
+// 1 to 5 digits from the first 1, 2 or 3 of 1 to 9, all drawn before any
+// arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the two arrays swapped: the same answer
+// P3  a 9 written in front of every number: the answer plus one
+// P4  arr2's first number added to arr1: the larger of the answer and
+//     that number's digit count
+// P5  0 <= the answer <= the most digits of a number on either side,
+//     and 0 exactly when no first digit is on both sides
+// P6  each arm agrees with at least three of the other four
+
+fn literal(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    for x in arr1 {
+        for y in arr2 {
+            let a = x.to_string();
+            let b = y.to_string();
+            let mut k = 0;
+            while k < a.len() and k < b.len() and a[k..k + 1] == b[k..k + 1] {
+                k += 1;
+            }
+            best = best.max(k);
+        }
+    }
+    best
+}
+
+
+// ---- star (a_prefix.kara) -------------------------------------------
+
+fn star_digit_count(x: i64) -> i64 {
+    let mut count = 0;
+    let mut rest = x;
+    while rest > 0 {
+        rest /= 10;
+        count += 1;
+    }
+    count
+}
+
+fn star_longest_common_prefix(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let mut prefixes: Set[i64] = Set.new();
+    for x in arr1 {
+        let mut p = *x;
+        while p > 0 {
+            prefixes.insert(p);
+            p /= 10;
+        }
+    }
+    let mut best = 0;
+    for y in arr2 {
+        let mut p = *y;
+        while p > 0 and not prefixes.contains(p) {
+            p /= 10;
+        }
+        best = best.max(star_digit_count(p));
+    }
+    best
+}
+
+
+// ---- trie (a_prefix_trie.kara) --------------------------------------
+
+struct Trie {
+    children: Vec[Array[i64, 10]],
+}
+
+impl Trie {
+    fn new() -> Trie {
+        Trie { children: [[0; 10]] }
+    }
+
+    fn insert(mut ref self, digits: ref Vec[i64]) {
+        let mut node = 0;
+        for d in digits {
+            if self.children[node][*d] == 0 {
+                self.children.push([0; 10]);
+                self.children[node][*d] = self.children.len() - 1;
+            }
+            node = self.children[node][*d];
+        }
+    }
+
+    fn depth(self, digits: ref Vec[i64]) -> i64 {
+        let mut node = 0;
+        let mut depth = 0;
+        for d in digits {
+            let next = self.children[node][*d];
+            if next == 0 {
+                break;
+            }
+            node = next;
+            depth += 1;
+        }
+        depth
+    }
+}
+
+fn trie_digits_of(x: i64) -> Vec[i64] {
+    let mut digits: Vec[i64] = Vec.new();
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    digits
+}
+
+fn trie_longest_common_prefix(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let mut trie = Trie.new();
+    for x in arr1 {
+        trie.insert(trie_digits_of(*x));
+    }
+    arr2.iter().map(|y| trie.depth(trie_digits_of(*y))).max().unwrap_or(0)
+}
+
+
+// ---- text (a_prefix_text.kara) --------------------------------------
+
+fn text_longest_common_prefix(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let mut prefixes: Set[String] = Set.new();
+    for x in arr1 {
+        let text = x.to_string();
+        for len in 1..=text.len() {
+            prefixes.insert(text[0..len].to_string());
+        }
+    }
+    let mut best = 0;
+    for y in arr2 {
+        let text = y.to_string();
+        let mut len = text.len();
+        while len > best and not prefixes.contains(text[0..len].to_string()) {
+            len -= 1;
+        }
+        best = best.max(len);
+    }
+    best
+}
+
+
+// ---- sorted (a_prefix_sorted.kara) ----------------------------------
+
+fn sorted_common_length(a: ref String, b: ref String) -> i64 {
+    a.bytes().iter().zip(b.bytes().iter()).take_while(|(x, y)| x == y).count()
+}
+
+fn sorted_longest_common_prefix(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let mut all: Vec[(String, i64)] = arr1.iter().map(|x| (x.to_string(), 1)).collect();
+    all.extend(arr2.iter().map(|y| (y.to_string(), 2)));
+    all.sort();
+    all.windows(2).into_iter()
+        .filter(|w| w[0].1 != w[1].1)
+        .map(|w| sorted_common_length(w[0].0, w[1].0))
+        .max()
+        .unwrap_or(0)
+}
+
+
+// ---- solution (a_prefix_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn longest_common_prefix(arr1: Vec[i32], arr2: Vec[i32]) -> i32 {
+        let mut set = Set.new();
+        for x in arr1 {
+            let mut x = x;
+            while x > 0 {
+                set.insert(x);
+                x /= 10;
+            }
+        }
+        let mut ans: i32 = 0;
+        for y in arr2 {
+            let mut y = y;
+            while y > 0 and not set.contains(y) {
+                y /= 10;
+            }
+            if y > 0 {
+                ans = ans.max(y.to_string().len() as i32);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_longest_common_prefix(arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = arr1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = arr2.iter().map(|y| y as i32).collect();
+    Solution.longest_common_prefix(a, b)
+}
+
+
+fn answer(arm: i64, arr1: ref Vec[i64], arr2: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_longest_common_prefix(arr1, arr2),
+        1 => trie_longest_common_prefix(arr1, arr2),
+        2 => text_longest_common_prefix(arr1, arr2),
+        3 => sorted_longest_common_prefix(arr1, arr2),
+        _ => solution_longest_common_prefix(arr1, arr2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_list(seed: mut ref i64, digits: i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut list: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let len = 1 + next_random(mut seed) % 5;
+        let mut x = 0;
+        for _ in 0..len {
+            x = x * 10 + 1 + next_random(mut seed) % digits;
+        }
+        list.push(x);
+    }
+    list
+}
+
+fn digits_in(x: i64) -> i64 {
+    x.to_string().len()
+}
+
+fn first_digit(x: i64) -> i64 {
+    let mut rest = x;
+    while rest >= 10 {
+        rest /= 10;
+    }
+    rest
+}
+
+fn nine_in_front(list: ref Vec[i64]) -> Vec[i64] {
+    list.iter().map(|x| 9 * 10.pow(digits_in(*x) as u32) + *x).collect()
+}
+
+fn main() {
+    let names = ["star", "trie", "text", "sorted", "solution"];
+    let mut seed = 3043;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let digits = [1, 2, 3][next_random(mut seed) % 3];
+        let arr1 = random_list(mut seed, digits);
+        let arr2 = random_list(mut seed, digits);
+        cases.push((arr1, arr2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (arr1, arr2)) in cases.iter().enumerate() {
+        let want = literal(arr1, arr2);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let nine1 = nine_in_front(arr1);
+        let nine2 = nine_in_front(arr2);
+        let mut more = arr1.clone();
+        more.push(arr2[0]);
+        let most = arr1.iter().chain(arr2.iter()).map(|x| digits_in(*x)).max().unwrap();
+        let shared_first = arr1.iter().any(|x| arr2.iter().any(|y| first_digit(*x) == first_digit(*y)));
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, arr1, arr2)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, arr2, arr1) == g,
+                answer(arm, nine1, nine2) == g + 1,
+                answer(arm, more, arr2) == g.max(digits_in(arr2[0])),
+                g >= 0 and g <= most and (g == 0) == not shared_first,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {arr1} {arr2}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
