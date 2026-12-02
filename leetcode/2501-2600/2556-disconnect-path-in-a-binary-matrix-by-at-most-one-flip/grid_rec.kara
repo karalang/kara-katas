@@ -1,0 +1,115 @@
+// LeetCode #2556: Disconnect Path in a Binary Matrix by at Most One Flip
+// -- by counting paths. A memoized recursion counts the paths from the
+// top left to each cell and from each cell to the bottom right, modulo a
+// large prime. A cell is on every path when the paths through it are all
+// the paths; one flip cuts the grid when there are none, or when such a
+// cell lies strictly between the ends. O(m n), and a wrong `true` only
+// if two counts meet by chance modulo the prime.
+
+const PRIME: i64 = 1000000007;
+
+fn paths_in(grid: Slice[Vec[i64]], i: i64, j: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if grid[i][j] == 0 {
+        return 0;
+    }
+    if i == 0 and j == 0 {
+        return 1;
+    }
+    if memo[i][j] >= 0 {
+        return memo[i][j];
+    }
+    let mut count = 0;
+    if i > 0 {
+        count += paths_in(grid, i - 1, j, mut memo);
+    }
+    if j > 0 {
+        count += paths_in(grid, i, j - 1, mut memo);
+    }
+    memo[i][j] = count % PRIME;
+    memo[i][j]
+}
+
+fn paths_out(grid: Slice[Vec[i64]], i: i64, j: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    let (m, n) = (grid.len(), grid[0].len());
+    if grid[i][j] == 0 {
+        return 0;
+    }
+    if i == m - 1 and j == n - 1 {
+        return 1;
+    }
+    if memo[i][j] >= 0 {
+        return memo[i][j];
+    }
+    let mut count = 0;
+    if i + 1 < m {
+        count += paths_out(grid, i + 1, j, mut memo);
+    }
+    if j + 1 < n {
+        count += paths_out(grid, i, j + 1, mut memo);
+    }
+    memo[i][j] = count % PRIME;
+    memo[i][j]
+}
+
+fn is_possible_to_cut_path(grid: Slice[Vec[i64]]) -> bool {
+    let (m, n) = (grid.len(), grid[0].len());
+    let mut into = Vec.filled(m, Vec.filled(n, -1));
+    let mut out = Vec.filled(m, Vec.filled(n, -1));
+    let total = paths_out(grid, 0, 0, mut out);
+    if total == 0 {
+        return true;
+    }
+    for i in 0..m {
+        for j in 0..n {
+            let end = (i == 0 and j == 0) or (i == m - 1 and j == n - 1);
+            if not end and paths_in(grid, i, j, mut into) * paths_out(grid, i, j, mut out) % PRIME == total {
+                return true;
+            }
+        }
+    }
+    false
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then six more
+    let fixed: Vec[Vec[Vec[i64]]] = [
+        [[1, 1, 1].to_vec(), [1, 0, 0].to_vec(), [1, 1, 1].to_vec()].to_vec(),
+        [[1, 1, 1].to_vec(), [1, 0, 1].to_vec(), [1, 1, 1].to_vec()].to_vec(),
+        [[1].to_vec()].to_vec(),
+        [[1, 1].to_vec()].to_vec(),
+        [[1].to_vec(), [1].to_vec(), [1].to_vec()].to_vec(),
+        [[1, 0].to_vec(), [0, 1].to_vec()].to_vec(),
+        [[1, 1].to_vec(), [1, 1].to_vec()].to_vec(),
+        [[1, 1, 0].to_vec(), [0, 1, 1].to_vec()].to_vec(),
+    ];
+    for grid in fixed.iter() {
+        println(f"{grid} -> {is_possible_to_cut_path(grid)}");
+    }
+    // 3000 grids of 1 to 5 by 1 to 5 with each cell 1 at 85%, and 30 of
+    // 1 to 40 by 1 to 40 at 92%, both ends 1: the count of true and a
+    // checksum
+    let mut seed = 2556;
+    for (count, most, percent) in [(3000, 5, 85), (30, 40, 92)] {
+        let mut cut = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let m = next_random(mut seed) % most + 1;
+            let n = next_random(mut seed) % most + 1;
+            let mut grid: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| if next_random(mut seed) % 100 < percent { 1 } else { 0 }).collect()).collect();
+            grid[0][0] = 1;
+            grid[m - 1][n - 1] = 1;
+            let answer = is_possible_to_cut_path(grid);
+            if answer {
+                cut += 1;
+            }
+            check = (check * 31 + if answer { 2 } else { 1 }) % 1000000007;
+        }
+        println(f"{count} grids of up to {most} by {most}: {cut} can be cut, checksum {check}");
+    }
+}

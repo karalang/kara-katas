@@ -1,0 +1,62 @@
+// LeetCode #2556: Disconnect Path in a Binary Matrix by at Most One Flip
+// -- the ★ arm. Two greedy walks: the first finds a path trying down
+// before right and zeroes every cell it visits; the second looks for
+// another. O(m n).
+
+fn walk(grid: mut ref Vec[Vec[i64]], i: i64, j: i64) -> bool {
+    let (m, n) = (grid.len(), grid[0].len());
+    if i == m - 1 and j == n - 1 {
+        return true;
+    }
+    grid[i][j] = 0;
+    (i + 1 < m and grid[i + 1][j] == 1 and walk(mut grid, i + 1, j))
+        or (j + 1 < n and grid[i][j + 1] == 1 and walk(mut grid, i, j + 1))
+}
+
+fn is_possible_to_cut_path(grid: Slice[Vec[i64]]) -> bool {
+    let mut grid = grid.to_vec();
+    not walk(mut grid, 0, 0) or not walk(mut grid, 0, 0)
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+const SIZE: i64 = 300;
+
+fn main() {
+    // 30 grids of 300 by 300 with each cell 1 at 92%, built once; then
+    // 40 passes, each zeroing 75 cells of every grid the generator picks
+    // (never an end), then asking every grid from an offset the checksum
+    // picks and folding each answer into the checksum
+    let mut seed = 2556;
+    let mut grids: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..30 {
+        let mut grid: Vec[Vec[i64]] = (0..SIZE).map(|_| (0..SIZE).map(|_| if next_random(mut seed) % 100 < 92 { 1 } else { 0 }).collect()).collect();
+        grid[0][0] = 1;
+        grid[SIZE - 1][SIZE - 1] = 1;
+        grids.push(grid);
+    }
+    let n = grids.len();
+    let mut check = 0;
+    for pass in 0..40 {
+        for g in 0..n {
+            for _ in 0..SIZE / 4 {
+                let i = next_random(mut seed) % SIZE;
+                let j = next_random(mut seed) % SIZE;
+                if 0 < i + j and i + j < 2 * SIZE - 2 {
+                    grids[g][i][j] = 0;
+                }
+            }
+        }
+        let start = check % n;
+        for i in 0..n {
+            let a = is_possible_to_cut_path(grids[(start + i) % n]);
+            check = (check * 31 + if a { 2 } else { 1 } + pass) % 1000000007;
+        }
+    }
+    println(f"40 passes over 30 grids of 300 by 300: checksum {check}");
+}
