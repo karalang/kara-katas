@@ -1,0 +1,82 @@
+// LeetCode #1938: Maximum Genetic Difference Query --
+// each query walking from its node up to the root. O(q * depth)
+
+fn max_genetic_difference(parents: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    // each query walks from its node up to the root, the most of `val ^ p`
+    // over the nodes it passes. O(q * depth)
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let val = q[1];
+        let mut node = q[0];
+        let mut best = 0;
+        while node != -1 {
+            best = best.max(val ^ node);
+            node = parents[node];
+        }
+        answers.push(best);
+    }
+    answers
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a tree of `n` nodes on shuffled labels, each node after the first hung
+// under one of those before it, and `q` queries at random nodes with
+// values below `top`
+fn draw(seed: mut ref i64, n: i64, q: i64, top: i64) -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        label.swap(i, j);
+    }
+    let mut parents: Vec[i64] = Vec.filled(n, -1);
+    for i in 1..n {
+        parents[label[i]] = label[(next_random(mut seed) * 32768 + next_random(mut seed)) % i];
+    }
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..q {
+        let node = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        queries.push([node, (next_random(mut seed) * 32768 + next_random(mut seed)) % top].to_vec());
+    }
+    (parents, queries)
+}
+
+fn fold(answers: Vec[i64]) -> i64 {
+    let mut check = 0;
+    for a in answers.iter() {
+        check = (check * 31 + a + 1) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{max_genetic_difference([-1, 0, 1, 1].to_vec(), [[0, 2].to_vec(), [3, 2].to_vec(), [2, 5].to_vec()].to_vec())} {max_genetic_difference([3, 7, -1, 2, 0, 7, 0, 2].to_vec(), [[4, 6].to_vec(), [1, 15].to_vec(), [0, 5].to_vec()].to_vec())}");
+    // the edges: two nodes, asked at each with the value 0; the root alone
+    // asked with the largest value; a path whose root is its last node,
+    // asked at its other end; and a star asked at a leaf
+    println(f"{max_genetic_difference([-1, 0].to_vec(), [[0, 0].to_vec(), [1, 0].to_vec()].to_vec())} {max_genetic_difference([-1, 0].to_vec(), [[0, 200000].to_vec()].to_vec())} {max_genetic_difference([1, 2, 3, -1].to_vec(), [[0, 3].to_vec()].to_vec())} {max_genetic_difference([-1, 0, 0, 0, 0].to_vec(), [[3, 4].to_vec(), [0, 4].to_vec()].to_vec())}");
+    // the constraints' most: 10^5 nodes and values up to 2 * 10^5, with
+    // 3 * 10^4 queries on a random tree and 300 on a path 10^5 nodes deep
+    let mut seed = 1938;
+    let (parents, queries) = draw(mut seed, 100000, 30000, 200001);
+    let tree = fold(max_genetic_difference(parents, queries));
+    let path: Vec[i64] = (0..100000).map(|i| i - 1).collect();
+    let (_, deep) = draw(mut seed, 100000, 300, 200001);
+    let down = fold(max_genetic_difference(path, deep));
+    println(f"the most: tree {tree}, path {down}");
+    // 3000 random cases: 2 to 10 nodes, 1 to 4 queries, values below 32
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let q = 1 + next_random(mut seed) % 4;
+        let (parents, queries) = draw(mut seed, n, q, 32);
+        check = (check * 31 + fold(max_genetic_difference(parents, queries))) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

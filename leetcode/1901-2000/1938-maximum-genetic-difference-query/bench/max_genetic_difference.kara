@@ -1,0 +1,111 @@
+const BITS: i64 = 18;
+
+fn max_genetic_difference(parents: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    // the queries gathered at their nodes, and the tree walked once from the
+    // root with an explicit stack: a binary trie of the values on the path
+    // down, each trie node counting the path values under it, a value put
+    // in on the way down and taken out on the way back up. A query asks
+    // the trie for the opposite bit at each level, high to low
+    let n = parents.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut root = 0;
+    for i in 0..n {
+        if parents[i] == -1 {
+            root = i;
+        } else {
+            children[parents[i]].push(i);
+        }
+    }
+    let mut at: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for q in 0..queries.len() {
+        at[queries[q][0]].push(q);
+    }
+    let mut answers: Vec[i64] = Vec.filled(queries.len(), 0);
+    // trie node `t` has children `next[2 t]` and `next[2 t + 1]`, 0 for none
+    let mut next: Vec[i64] = [0, 0].to_vec();
+    let mut count: Vec[i64] = [0].to_vec();
+    // (node, entering)
+    let mut stack: Vec[(i64, bool)] = [(root, true)].to_vec();
+    while let Some((node, entering)) = stack.pop() {
+        let delta = if entering { 1 } else { -1 };
+        let mut t = 0;
+        count[0] += delta;
+        for b in (0..BITS).rev() {
+            let bit = (node >> b) & 1;
+            if next[2 * t + bit] == 0 {
+                next[2 * t + bit] = count.len();
+                count.push(0);
+                next.push(0);
+                next.push(0);
+            }
+            t = next[2 * t + bit];
+            count[t] += delta;
+        }
+        if not entering {
+            continue;
+        }
+        for q in at[node].iter() {
+            let val = queries[q][1];
+            let mut t = 0;
+            let mut best = 0;
+            for b in (0..BITS).rev() {
+                let want = 1 - ((val >> b) & 1);
+                let other = next[2 * t + want];
+                if other != 0 and count[other] > 0 {
+                    best |= 1 << b;
+                    t = other;
+                } else {
+                    t = next[2 * t + 1 - want];
+                }
+            }
+            answers[q] = best;
+        }
+        stack.push((node, false));
+        for c in children[node].iter() {
+            stack.push((c, true));
+        }
+    }
+    answers
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn two(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // one random tree of 10^5 nodes on shuffled labels and ten sets of
+    // 3 * 10^4 queries with values up to 2 * 10^5, built once, then 20
+    // calls, each with the query set the checksum so far picks
+    let mut seed = 1938;
+    let n = 100000;
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = two(mut seed) % (i + 1);
+        label.swap(i, j);
+    }
+    let mut parents: Vec[i64] = Vec.filled(n, -1);
+    for i in 1..n {
+        parents[label[i]] = label[two(mut seed) % i];
+    }
+    let mut sets: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        let mut queries: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..30000 {
+            let node = two(mut seed) % n;
+            queries.push([node, two(mut seed) % 200001].to_vec());
+        }
+        sets.push(queries);
+    }
+    let mut check = 0;
+    for _ in 0..20 {
+        for a in max_genetic_difference(parents, sets[check % 10]).iter() {
+            check = (check * 31 + a + 1) % 1000000007;
+        }
+    }
+    println(f"20 calls: checksum {check}");
+}
