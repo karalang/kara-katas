@@ -1,0 +1,288 @@
+// LeetCode #1964: Find the Longest Valid Obstacle Course at Each Position --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- longest_obstacle_course_at_each_position.kara ----
+fn a0_longest_obstacle_course_at_each_position(obstacles: Vec[i64]) -> Vec[i64] {
+    // `tails[k]` is the smallest last height of a course of `k + 1`
+    // obstacles so far; each obstacle goes after the courses whose last
+    // height is at most its own, found by a binary search for the first
+    // tail above it, which it replaces or which it adds
+    let mut tails: Vec[i64] = Vec.new();
+    let mut answer: Vec[i64] = Vec.new();
+    for x in obstacles.iter() {
+        let mut lo = 0;
+        let mut hi = tails.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if tails[mid] <= x {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if lo == tails.len() {
+            tails.push(x);
+        } else {
+            tails[lo] = x;
+        }
+        answer.push(lo + 1);
+    }
+    answer
+}
+
+// ---- longest_obstacle_course_at_each_position_partition.kara ----
+fn a1_longest_obstacle_course_at_each_position_partition(obstacles: Vec[i64]) -> Vec[i64] {
+    // the ★ arm's tails, the place of each obstacle found by
+    // `partition_point`
+    let mut tails: Vec[i64] = Vec.new();
+    let mut answer: Vec[i64] = Vec.new();
+    for x in obstacles.iter() {
+        let at = tails.partition_point(|t| t <= x);
+        if at == tails.len() {
+            tails.push(x);
+        } else {
+            tails[at] = x;
+        }
+        answer.push(at + 1);
+    }
+    answer
+}
+
+// ---- longest_obstacle_course_at_each_position_fenwick.kara ----
+fn a2_longest_obstacle_course_at_each_position_fenwick(obstacles: Vec[i64]) -> Vec[i64] {
+    // the heights ranked among the distinct ones, and a Fenwick tree of
+    // the longest course ending at each rank, read as a prefix maximum: the
+    // longest course an obstacle ends is one more than the longest ending
+    // at any rank up to its own
+    let mut heights = obstacles.clone();
+    heights.sort();
+    heights.dedup();
+    let m = heights.len();
+    let mut tree: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    for x in obstacles.iter() {
+        let rank = heights.partition_point(|h| h < x) + 1;
+        let mut best = 0;
+        let mut i = rank;
+        while i > 0 {
+            best = best.max(tree[i]);
+            i -= i & -i;
+        }
+        best += 1;
+        let mut j = rank;
+        while j <= m {
+            tree[j] = tree[j].max(best);
+            j += j & -j;
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- longest_obstacle_course_at_each_position_segment.kara ----
+fn a3_longest_obstacle_course_at_each_position_segment(obstacles: Vec[i64]) -> Vec[i64] {
+    // the heights ranked among the distinct ones, and a segment tree, kept
+    // bottom-up in one list, of the longest course ending at each rank; an
+    // obstacle reads the maximum over the ranks up to its own and writes one
+    // more at its rank
+    let mut heights = obstacles.clone();
+    heights.sort();
+    heights.dedup();
+    let mut size = 1;
+    while size < heights.len() {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    for x in obstacles.iter() {
+        let rank = heights.binary_search(x).unwrap();
+        // the maximum over the leaves `0..=rank`
+        let mut best = 0;
+        let mut lo = size;
+        let mut hi = size + rank + 1;
+        while lo < hi {
+            if lo % 2 == 1 {
+                best = best.max(tree[lo]);
+                lo += 1;
+            }
+            if hi % 2 == 1 {
+                hi -= 1;
+                best = best.max(tree[hi]);
+            }
+            lo /= 2;
+            hi /= 2;
+        }
+        best += 1;
+        let mut i = size + rank;
+        tree[i] = best;
+        while i > 1 {
+            i /= 2;
+            tree[i] = tree[2 * i].max(tree[2 * i + 1]);
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- longest_obstacle_course_at_each_position_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn longest_obstacle_course_at_each_position(obstacles: Vec[i32]) -> Vec[i32] {
+        let mut tails: Vec[i32] = Vec.new();
+        let mut ans = Vec.with_capacity(obstacles.len());
+        for x in obstacles.iter() {
+            let idx = tails.partition_point(|t| t <= x);
+            if idx == tails.len() {
+                tails.push(x);
+            } else {
+                tails[idx] = x;
+            }
+            ans.push((idx + 1) as i32);
+        }
+        ans
+    }
+}
+
+fn a4_longest_obstacle_course_at_each_position(obstacles: Vec[i64]) -> Vec[i64] {
+    let o: Vec[i32] = obstacles.iter().map(|x| x as i32).collect();
+    A4Solution.longest_obstacle_course_at_each_position(o).iter().map(|x| x as i64).collect()
+}
+// ---- the statement read literally ----------------------------------------
+
+// for each `i`, every choice of obstacles among `0..i` tried with `i`
+// itself, in their order, and the most in a choice whose heights never fall
+fn literal(obstacles: Vec[i64]) -> Vec[i64] {
+    let n = obstacles.len();
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut best = 0;
+        for mask in 0..(1 << i) {
+            let mut chosen: Vec[i64] = Vec.new();
+            for j in 0..i {
+                if (mask >> j) & 1 == 1 {
+                    chosen.push(obstacles[j]);
+                }
+            }
+            chosen.push(obstacles[i]);
+            let mut rises = true;
+            for k in 1..chosen.len() {
+                if chosen[k - 1] > chosen[k] {
+                    rises = false;
+                }
+            }
+            if rises {
+                best = best.max(chosen.len());
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+fn arm(i: i64, obstacles: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_longest_obstacle_course_at_each_position(obstacles),
+        1 => a1_longest_obstacle_course_at_each_position_partition(obstacles),
+        2 => a2_longest_obstacle_course_at_each_position_fenwick(obstacles),
+        3 => a3_longest_obstacle_course_at_each_position_segment(obstacles),
+        _ => a4_longest_obstacle_course_at_each_position(obstacles),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// each answer one more than the longest of the earlier obstacles no
+// higher, or 1 when there are none
+fn recurrence_holds(o: Vec[i64], a: Vec[i64]) -> bool {
+    if a.len() != o.len() {
+        return false;
+    }
+    for i in 0..o.len() {
+        let mut best = 0;
+        for j in 0..i {
+            if o[j] <= o[i] {
+                best = best.max(a[j]);
+            }
+        }
+        if a[i] != best + 1 {
+            return false;
+        }
+    }
+    true
+}
+
+fn check_case(t: mut ref Tally, o: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, o);
+    for x in star.iter() {
+        t.check = (t.check * 31 + x) % 1000000007;
+    }
+    let want = literal(o);
+    let n = o.len();
+    let scaled: Vec[i64] = o.iter().map(|h| h * 3 + 7).collect();
+    let shorter = o[0..n - 1].to_vec();
+    let mut taller = o.clone();
+    taller.push(100);
+    for i in 0..5 {
+        let what = f"arm {i} on {o}";
+        let got = arm(i, o);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the heights moved by an increasing map give the same
+        expect(mut t, 2, arm(i, scaled) == got, f"P2 {what}");
+        // P3: the last obstacle dropped drops the last answer
+        expect(mut t, 3, arm(i, shorter) == got[0..n - 1].to_vec(), f"P3 {what}");
+        // P4: each answer is one more than the longest of the earlier
+        // obstacles no higher
+        expect(mut t, 4, recurrence_holds(o, got), f"P4 {what}");
+        // P5: an obstacle above every other added at the end ends the
+        // longest course yet, one longer
+        let more = arm(i, taller);
+        let top = got.iter().max().unwrap();
+        expect(mut t, 5, more[n] == top + 1 and more[0..n].to_vec() == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 8 obstacles of heights 1 to 5
+    let mut seed = 1964;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let o: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        check_case(mut t, o);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

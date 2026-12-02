@@ -1,0 +1,3 @@
+module longest_obstacle_course_at_each_position_bench
+
+go 1.24

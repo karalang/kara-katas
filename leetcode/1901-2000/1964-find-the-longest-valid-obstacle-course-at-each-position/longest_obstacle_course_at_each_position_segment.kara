@@ -1,0 +1,99 @@
+// LeetCode #1964: Find the Longest Valid Obstacle Course at Each Position --
+// the heights ranked by `binary_search`, and a segment tree kept
+// bottom-up in one list, of the longest course ending at each rank, read
+// over the ranks up to an obstacle's own. O(n log n)
+
+fn longest_obstacle_course_at_each_position_segment(obstacles: Vec[i64]) -> Vec[i64] {
+    // the heights ranked among the distinct ones, and a segment tree, kept
+    // bottom-up in one list, of the longest course ending at each rank; an
+    // obstacle reads the maximum over the ranks up to its own and writes one
+    // more at its rank
+    let mut heights = obstacles.clone();
+    heights.sort();
+    heights.dedup();
+    let mut size = 1;
+    while size < heights.len() {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    for x in obstacles.iter() {
+        let rank = heights.binary_search(x).unwrap();
+        // the maximum over the leaves `0..=rank`
+        let mut best = 0;
+        let mut lo = size;
+        let mut hi = size + rank + 1;
+        while lo < hi {
+            if lo % 2 == 1 {
+                best = best.max(tree[lo]);
+                lo += 1;
+            }
+            if hi % 2 == 1 {
+                hi -= 1;
+                best = best.max(tree[hi]);
+            }
+            lo /= 2;
+            hi /= 2;
+        }
+        best += 1;
+        let mut i = size + rank;
+        tree[i] = best;
+        while i > 1 {
+            i /= 2;
+            tree[i] = tree[2 * i].max(tree[2 * i + 1]);
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(v: Vec[i64]) -> i64 {
+    let mut check = 0;
+    for x in v.iter() {
+        check = (check * 31 + x) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's three examples
+    let examples: Vec[Vec[i64]] = [[1, 2, 3, 2], [2, 2, 1], [3, 1, 5, 6, 4, 2]];
+    let shown: Vec[String] = examples.iter().map(|e| f"{longest_obstacle_course_at_each_position_segment(e)}").collect();
+    println(shown.join(" "));
+    // the edges: one obstacle; all the same height; falling; and a repeat
+    // that extends a course
+    let edges: Vec[Vec[i64]] = [[5], [1, 1, 1, 1], [4, 3, 2, 1], [1, 3, 2, 2]];
+    let shown: Vec[String] = edges.iter().map(|e| f"{longest_obstacle_course_at_each_position_segment(e)}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 10^5 obstacles of heights up to 10^7: rising;
+    // falling; and random, each answer's last length and its fold
+    let mut seed = 1964;
+    let n = 100000;
+    let rising: Vec[i64] = (0..n).map(|i| 1 + i * 100).collect();
+    let falling: Vec[i64] = (0..n).map(|i| 10000000 - i * 100).collect();
+    let random: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 10000000).collect();
+    let mut parts: Vec[String] = Vec.new();
+    for o in [rising, falling, random].iter() {
+        let a = longest_obstacle_course_at_each_position_segment(o);
+        parts.push(f"{a[a.len() - 1]}/{fold(a)}");
+    }
+    println(f"the most: {parts.join(" ")}");
+    // 3000 random cases of 1 to 12 obstacles of heights 1 to 5
+    let mut check = 0;
+    let mut longest = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let o: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let a = longest_obstacle_course_at_each_position_segment(o);
+        longest = longest.max(a.iter().max().unwrap());
+        check = (check * 31 + fold(a)) % 1000000007;
+    }
+    println(f"3000 random cases: longest {longest}, checksum {check}");
+}
