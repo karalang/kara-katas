@@ -1,0 +1,301 @@
+// LeetCode #3020: Find the Maximum Number of Elements in Subset -- the
+// differential. The five arms against the statement read literally:
+// every subset of nums, by bitmask, laid out sorted and checked against
+// the pattern [x, x^2, x^4, .., x^k, .., x^4, x^2, x] its smallest value
+// and its size call for, and the largest that fits kept. 2000 random
+// arrays of 2 to 10 values from a pool of squares, powers and strays,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  nums reversed: the same answer
+// P3  every value squared, when all are below 31623: the same answer
+// P4  a 7 added, which nothing squares to or from: the same answer
+// P5  1 <= the answer <= n, and odd
+// P6  each arm agrees with at least three of the other four
+
+fn fits(chosen: ref Vec[i64]) -> bool {
+    let m = chosen.len();
+    if m % 2 == 0 {
+        return false;
+    }
+    let mut want: Vec[i64] = Vec.new();
+    let mut v = chosen[0];
+    for i in 0..(m - 1) / 2 {
+        want.push(v);
+        want.push(v);
+        if v > 1000000000 / v {
+            return false;
+        }
+        v = v * v;
+    }
+    want.push(v);
+    want.sort();
+    want == *chosen
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for mask in 1..1 << n {
+        let mut chosen: Vec[i64] = (0..n).filter(|i| mask >> i & 1 == 1).map(|i| nums[i]).collect();
+        chosen.sort();
+        if fits(chosen) {
+            best = best.max(chosen.len());
+        }
+    }
+    best
+}
+
+
+// ---- star (a_subset.kara) -------------------------------------------
+
+fn star_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        counts[x] = counts.get(x).cloned().unwrap_or(0) + 1;
+    }
+    let ones = counts.get(1).cloned().unwrap_or(0);
+    let mut best = if ones % 2 == 1 { ones } else { ones - 1 }.max(1);
+    for (x, _) in counts.iter() {
+        if x == 1 {
+            continue;
+        }
+        let mut size = 0;
+        let mut v = x;
+        loop {
+            let c = counts.get(v).cloned().unwrap_or(0);
+            if c == 0 {
+                size -= 1;
+                break;
+            }
+            if c == 1 or v > 1000000000 / v {
+                size += 1;
+                break;
+            }
+            size += 2;
+            v = v * v;
+        }
+        best = best.max(size);
+    }
+    best
+}
+
+
+// ---- sorted (a_subset_sorted.kara) ----------------------------------
+
+fn sorted_count_of(sorted: ref Vec[i64], v: i64) -> i64 {
+    sorted.partition_point(|x| x <= v) - sorted.partition_point(|x| x < v)
+}
+
+fn sorted_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let ones = sorted_count_of(sorted, 1);
+    let mut best = (ones - 1 + ones % 2).max(1);
+    for i in 0..sorted.len() {
+        let x = sorted[i];
+        if x == 1 or (i > 0 and sorted[i - 1] == x) {
+            continue;
+        }
+        let mut size = 0;
+        let mut v = x;
+        while sorted_count_of(sorted, v) >= 2 and v <= 1000000000 / v {
+            size += 2;
+            v = v * v;
+        }
+        size += if sorted_count_of(sorted, v) >= 1 { 1 } else { -1 };
+        best = best.max(size);
+    }
+    best
+}
+
+
+// ---- down (a_subset_down.kara) --------------------------------------
+
+fn down_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        counts[x] = counts.get(x).cloned().unwrap_or(0) + 1;
+    }
+    let mut longest: Map[i64, i64] = Map.new();
+    let mut best = 1;
+    for (x, c) in counts.iter().rev() {
+        let size = if x == 1 {
+            c - 1 + c % 2
+        } else if c >= 2 and x <= 1000000000 / x and longest.contains_key(x * x) {
+            2 + longest[x * x]
+        } else {
+            1
+        };
+        longest.insert(x, size);
+        best = best.max(size);
+    }
+    best
+}
+
+
+// ---- roots (a_subset_roots.kara) ------------------------------------
+
+fn roots_root_of(x: i64, present: ref Set[i64]) -> bool {
+    let r = x.isqrt();
+    x == 1 or r * r != x or not present.contains(r)
+}
+
+fn roots_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    let present: Set[i64] = counts.keys().cloned().collect();
+    let mut best = 1;
+    for (x, c) in counts.iter() {
+        if x == 1 {
+            best = best.max(c - 1 + c % 2);
+            continue;
+        }
+        if not roots_root_of(x, present) {
+            continue;
+        }
+        let mut chain: Vec[i64] = [c].to_vec();
+        let mut v = x;
+        while v <= 1000000000 / v and counts.contains_key(v * v) {
+            v = v * v;
+            chain.push(counts[v]);
+        }
+        for start in 0..chain.len() {
+            let pairs = chain[start..].iter().take_while(|k| k >= 2).count();
+            let size = if start + pairs < chain.len() { 2 * pairs + 1 } else { 2 * pairs - 1 };
+            best = best.max(size);
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_subset_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_length(nums: Vec[i32]) -> i32 {
+        let mut cnt: Map[i64, i32] = Map.new();
+        for x in ref nums {
+            *cnt.entry(x).or_insert(0) += 1;
+        }
+        let mut ans = match cnt.get(1) {
+            Some(c) => if c % 2 == 1 { c } else { c - 1 },
+            None => 0,
+        };
+        ans = ans.max(1);
+        for (x, _) in cnt.iter() {
+            if x == 1 {
+                continue;
+            }
+            let mut t: i32 = 0;
+            let mut v = x;
+            while let Some(c) = cnt.get(v).cloned() {
+                if c >= 2 {
+                    t += 2;
+                    v = v * v;
+                } else {
+                    t += 1;
+                    break;
+                }
+            }
+            if not cnt.contains_key(v) {
+                t -= 1;
+            }
+            ans = ans.max(t);
+        }
+        ans
+    }
+}
+
+fn solution_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.maximum_length(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_length(nums),
+        1 => sorted_maximum_length(nums),
+        2 => down_maximum_length(nums),
+        3 => roots_maximum_length(nums),
+        _ => solution_maximum_length(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "down", "roots", "solution"];
+    let pool = [1, 2, 3, 4, 5, 9, 16, 25, 81, 256, 625, 6561, 65536, 390625, 43046721];
+    let mut seed = 3020;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let span = [4, 8, 15][next_random(mut seed) % 3];
+        cases.push((0..n).map(|_| pool[next_random(mut seed) % span]).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let small = nums.iter().all(|x| x < 31623);
+        let squared: Vec[i64] = nums.iter().map(|x| if small { x * x } else { x }).collect();
+        let mut stray = nums.clone();
+        stray.push(7);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let size = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == size {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                size == want,
+                answer(arm, reversed) == size,
+                not small or answer(arm, squared) == size,
+                answer(arm, stray) == size,
+                size >= 1 and size <= n and size % 2 == 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {size}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, elements {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

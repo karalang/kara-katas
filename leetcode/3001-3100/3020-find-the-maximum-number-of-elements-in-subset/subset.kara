@@ -1,0 +1,72 @@
+// LeetCode #3020: Find the Maximum Number of Elements in Subset -- ★:
+// the pattern is x, x^2, x^4, .., the top once, .., x^2, x, so every
+// value but the top is used twice. Counts in a `Map`; from each value
+// above 1, squaring while two copies are there, the top taken from one
+// copy, or, when the next square is missing, the last pair given up to
+// one. The 1s square to themselves: any odd number of them. O(n log log M)
+fn maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        counts[x] = counts.get(x).cloned().unwrap_or(0) + 1;
+    }
+    let ones = counts.get(1).cloned().unwrap_or(0);
+    let mut best = if ones % 2 == 1 { ones } else { ones - 1 }.max(1);
+    for (x, _) in counts.iter() {
+        if x == 1 {
+            continue;
+        }
+        let mut size = 0;
+        let mut v = x;
+        loop {
+            let c = counts.get(v).cloned().unwrap_or(0);
+            if c == 0 {
+                size -= 1;
+                break;
+            }
+            if c == 1 or v > 1000000000 / v {
+                size += 1;
+                break;
+            }
+            size += 2;
+            v = v * v;
+        }
+        best = best.max(size);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 values, LeetCode's most: all 1, and
+    // the longest chain under 10^9, 2 4 16 256 65536, each twice but the
+    // last, among 10^9s; then 20000 random arrays of 2 to 30 values from
+    // a pool of squares, powers and strays
+    let first = maximum_length([5, 4, 1, 2, 2]);
+    let second = maximum_length([1, 3, 2, 4]);
+    println(f"{first} {second}");
+    let ones: Vec[i64] = (0..100000).map(|_| 1).collect();
+    let mut chain: Vec[i64] = [2, 2, 4, 4, 16, 16, 256, 256, 65536].to_vec();
+    while chain.len() < 100000 {
+        chain.push(1000000000);
+    }
+    println(f"{maximum_length(ones)} {maximum_length(chain)}");
+    let pool = [1, 2, 3, 4, 5, 9, 16, 25, 81, 256, 625, 6561, 65536, 390625, 43046721];
+    let mut seed = 3020;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let span = [4, 8, 15][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| pool[next_random(mut seed) % span]).collect();
+        let size = maximum_length(nums);
+        total += size;
+        check = (check * 31 + size) % 1000000007;
+    }
+    println(f"20000 random arrays: {total} elements, checksum {check}");
+}
