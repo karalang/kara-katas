@@ -1,0 +1,275 @@
+// LeetCode #2934: Minimum Operations to Maximize Last Elements in Arrays
+// -- the differential. The five arms against the statement read
+// literally: every set of indices to swap tried, kept when both arrays
+// then end in their largest number, and the smallest set's size kept, -1
+// when none works. 1800 random pairs of arrays of 1 to 10 numbers up to
+// 6, the last numbers often raised, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the two arrays exchanged: the same answer
+// P3  every index but the last in reverse order: the same answer
+// P4  every number doubled: the same answer
+// P5  the answer is -1, or from 0 to half the length
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut best = -1;
+    for mask in 0..(1 << n) {
+        let mut first: Vec[i64] = nums1.clone();
+        let mut second: Vec[i64] = nums2.clone();
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                first[i] = nums2[i];
+                second[i] = nums1[i];
+            }
+        }
+        let ends_high = first[n - 1] == (first.iter().max() ?? 0) and second[n - 1] == (second.iter().max() ?? 0);
+        let size = mask.count_ones();
+        if ends_high and (best < 0 or size < best) {
+            best = size;
+        }
+    }
+    best
+}
+
+
+// ---- star (ops.kara) ------------------------------------------------
+
+fn star_swaps_under(nums1: ref Vec[i64], nums2: ref Vec[i64], a: i64, b: i64) -> Option[i64] {
+    let mut swaps = 0;
+    for i in 0..nums1.len() - 1 {
+        if nums1[i] <= a and nums2[i] <= b {
+            continue;
+        }
+        if nums2[i] <= a and nums1[i] <= b {
+            swaps += 1;
+        } else {
+            return None;
+        }
+    }
+    Some(swaps)
+}
+
+fn star_min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let kept = star_swaps_under(nums1, nums2, nums1[n - 1], nums2[n - 1]);
+    let swapped = star_swaps_under(nums1, nums2, nums2[n - 1], nums1[n - 1]).map(|s| s + 1);
+    match (kept, swapped) {
+        (Some(k), Some(s)) => k.min(s),
+        (Some(k), None) => k,
+        (None, Some(s)) => s,
+        (None, None) => -1,
+    }
+}
+
+
+// ---- classes (ops_classes.kara) -------------------------------------
+
+fn classes_min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let a = nums1[n - 1];
+    let b = nums2[n - 1];
+    let mut only_as_is = 0;
+    let mut only_swapped = 0;
+    for i in 0..n - 1 {
+        let as_is = nums1[i] <= a and nums2[i] <= b;
+        let swapped = nums2[i] <= a and nums1[i] <= b;
+        if not as_is and not swapped {
+            return -1;
+        }
+        if as_is and not swapped {
+            only_as_is += 1;
+        }
+        if swapped and not as_is {
+            only_swapped += 1;
+        }
+    }
+    only_swapped.min(only_as_is + 1)
+}
+
+
+// ---- dp (ops_dp.kara) -----------------------------------------------
+
+const DP_NONE: i64 = 1000000000;
+
+fn dp_cost(nums1: ref Vec[i64], nums2: ref Vec[i64], a: i64, b: i64, last_swapped: i64) -> i64 {
+    let n = nums1.len();
+    let mut best = [0, DP_NONE];
+    for i in 0..n - 1 {
+        let before = best[0].min(best[1]);
+        let mut next = [DP_NONE, DP_NONE];
+        if before < DP_NONE {
+            if nums1[i] <= a and nums2[i] <= b {
+                next[0] = before;
+            }
+            if nums2[i] <= a and nums1[i] <= b {
+                next[1] = before + 1;
+            }
+        }
+        best = next;
+    }
+    let total = best[0].min(best[1]);
+    if total >= DP_NONE { DP_NONE } else { total + last_swapped }
+}
+
+fn dp_min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let best = dp_cost(nums1, nums2, nums1[n - 1], nums2[n - 1], 0).min(dp_cost(nums1, nums2, nums2[n - 1], nums1[n - 1], 1));
+    if best >= DP_NONE { -1 } else { best }
+}
+
+
+// ---- chain (ops_chain.kara) -----------------------------------------
+
+fn chain_case_cost(nums1: ref Vec[i64], nums2: ref Vec[i64], a: i64, b: i64) -> Option[i64] {
+    let n = nums1.len();
+    let costs: Option[Vec[i64]] = (0..n - 1).map(|i| {
+        if nums1[i] <= a and nums2[i] <= b {
+            Some(0)
+        } else if nums2[i] <= a and nums1[i] <= b {
+            Some(1)
+        } else {
+            None
+        }
+    }).collect();
+    costs.map(|c| c.iter().sum())
+}
+
+fn chain_min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let none = 1000000000;
+    let kept = chain_case_cost(nums1, nums2, nums1[n - 1], nums2[n - 1]) ?? none;
+    let swapped = chain_case_cost(nums1, nums2, nums2[n - 1], nums1[n - 1]).map(|s| s + 1) ?? none;
+    let best = kept.min(swapped);
+    if best >= none { -1 } else { best }
+}
+
+
+// ---- solution (ops_solution.kara) -----------------------------------
+
+fn solution_count(a: Slice[i32], b: Slice[i32], x: i32, y: i32) -> i32 {
+    let mut res = 0;
+    for i in 0..a.len() - 1 {
+        if a[i] <= x and b[i] <= y {
+            continue;
+        } else if b[i] <= x and a[i] <= y {
+            res += 1;
+        } else {
+            return i32.MAX;
+        }
+    }
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let n = nums1.len();
+        let c1 = solution_count(nums1, nums2, nums1[n - 1], nums2[n - 1]);
+        let c2 = solution_count(nums1, nums2, nums2[n - 1], nums1[n - 1]);
+        let c2 = if c2 == i32.MAX { c2 } else { c2 + 1 };
+        let ans = c1.min(c2);
+        if ans == i32.MAX { -1 } else { ans }
+    }
+}
+
+fn solution_min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    Solution.min_operations(a, b)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_operations(nums1, nums2),
+        1 => classes_min_operations(nums1, nums2),
+        2 => dp_min_operations(nums1, nums2),
+        3 => chain_min_operations(nums1, nums2),
+        _ => solution_min_operations(nums1, nums2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "classes", "dp", "chain", "solution"];
+    let mut seed = 2934;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..1800 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums1: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        let mut nums2: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        if next_random(mut seed) % 2 == 0 {
+            nums1[n - 1] = 6;
+        }
+        if next_random(mut seed) % 2 == 0 {
+            nums2[n - 1] = 6;
+        }
+        cases.push((nums1, nums2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (nums1, nums2)) in cases.iter().enumerate() {
+        let n = nums1.len();
+        let want = literal(nums1, nums2);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums1, nums2)).collect();
+        let mut turned1: Vec[i64] = nums1[0..n - 1].iter().rev().cloned().collect();
+        turned1.push(nums1[n - 1]);
+        let mut turned2: Vec[i64] = nums2[0..n - 1].iter().rev().cloned().collect();
+        turned2.push(nums2[n - 1]);
+        let doubled1: Vec[i64] = nums1.iter().map(|x| 2 * x).collect();
+        let doubled2: Vec[i64] = nums2.iter().map(|x| 2 * x).collect();
+        for arm in 0..5 {
+            let ops = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == ops {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                ops == want,
+                answer(arm, nums2, nums1) == ops,
+                answer(arm, turned1, turned2) == ops,
+                answer(arm, doubled1, doubled2) == ops,
+                ops == -1 or (ops >= 0 and ops <= n / 2),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums1} {nums2}, arm {names[arm]}: P{q + 1} fails, gave {ops}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, {none} with no way: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

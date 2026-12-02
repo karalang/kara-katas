@@ -1,0 +1,68 @@
+// LeetCode #2934: Minimum Operations to Maximize Last Elements in Arrays
+// -- one pass of classes: with `a`, `b` the last pair, each other index
+// fits as it is (A), swapped (B), both, or neither. Keeping the last
+// pair swaps the indices that fit only swapped; swapping it reads every
+// index the other way round, so it swaps those that fit only as they
+// are, plus the last. Any index that fits neither way rules out both.
+// O(n).
+fn min_operations(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let a = nums1[n - 1];
+    let b = nums2[n - 1];
+    let mut only_as_is = 0;
+    let mut only_swapped = 0;
+    for i in 0..n - 1 {
+        let as_is = nums1[i] <= a and nums2[i] <= b;
+        let swapped = nums2[i] <= a and nums1[i] <= b;
+        if not as_is and not swapped {
+            return -1;
+        }
+        if as_is and not swapped {
+            only_as_is += 1;
+        }
+        if swapped and not as_is {
+            only_swapped += 1;
+        }
+    }
+    only_swapped.min(only_as_is + 1)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 pairs rising to 10^9 in each array,
+    // LeetCode's most; then 20000 random pairs of arrays of 1 to 30
+    // numbers and 3 of 1000, each number up to a bound of 5, 100 or 10^9,
+    // the last two numbers often raised so that an answer exists; the
+    // count with none and a checksum over every answer
+    println(f"{min_operations([1, 2, 7], [4, 5, 3])} {min_operations([2, 3, 4, 5, 9], [8, 8, 4, 4, 4])} {min_operations([1, 5, 4], [2, 5, 3])}");
+    let up: Vec[i64] = (0..1000).map(|i| 1000000000 - 999 + i).collect();
+    let down: Vec[i64] = (0..1000).map(|i| 1000000000 - i).collect();
+    println(f"{min_operations(up, up)} {min_operations(up, down)}");
+    let mut seed = 2934;
+    let mut none = 0;
+    let mut check = 0;
+    for c in 0..20003 {
+        let n = if c < 20000 { 1 + next_random(mut seed) % 30 } else { 1000 };
+        let top = [5, 100, 1000000000][next_random(mut seed) % 3];
+        let mut nums1: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let mut nums2: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        if next_random(mut seed) % 2 == 0 {
+            nums1[n - 1] = top;
+        }
+        if next_random(mut seed) % 2 == 0 {
+            nums2[n - 1] = top;
+        }
+        let ops = min_operations(nums1, nums2);
+        if ops < 0 {
+            none += 1;
+        }
+        check = (check * 31 + ops + 1) % 1000000007;
+    }
+    println(f"20003 random pairs: {none} with no way, checksum {check}");
+}
