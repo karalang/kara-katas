@@ -1,0 +1,72 @@
+// LeetCode #2965: Find Missing and Repeated Values -- xor: every grid
+// value and every number from 1 to n^2 xored together leaves a ^ b, the
+// pairs cancelling. Its lowest set bit splits all of them in two, a in
+// one half and b in the other; xoring each half alone gives a and b, and
+// whichever of them the grid holds is the repeated one. O(n^2).
+fn find_missing_and_repeated_values(grid: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len() * grid.len();
+    let values: Vec[i64] = grid.iter().flat_map(|row| row.iter().cloned()).collect();
+    let mut both = 0;
+    for x in values.iter() {
+        both ^= x;
+    }
+    for v in 1..m + 1 {
+        both ^= v;
+    }
+    let bit = both & -both;
+    let mut half = 0;
+    for x in values.iter() {
+        if x & bit != 0 {
+            half ^= x;
+        }
+    }
+    for v in 1..m + 1 {
+        if v & bit != 0 {
+            half ^= v;
+        }
+    }
+    let other = both ^ half;
+    if values.contains(half) {
+        [half, other].to_vec()
+    } else {
+        [other, half].to_vec()
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1 to n^2 shuffled, the number at one place overwritten by the number
+// at another, and cut into n rows
+fn draw(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut values: Vec[i64] = (1..n * n + 1).collect();
+    for i in (1..n * n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        values.swap(i, j);
+    }
+    let gone = next_random(mut seed) % (n * n);
+    let twice = (gone + 1 + next_random(mut seed) % (n * n - 1)) % (n * n);
+    values[gone] = values[twice];
+    (0..n).map(|r| values[r * n..r * n + n].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; a 50 x 50 grid, LeetCode's most; then
+    // 20000 random grids of 2 x 2 to 10 x 10
+    println(f"{find_missing_and_repeated_values([[1, 3], [2, 2]])} {find_missing_and_repeated_values([[9, 1, 7], [8, 9, 2], [3, 4, 6]])}");
+    let mut seed = 2965;
+    println(f"{find_missing_and_repeated_values(draw(50, mut seed))}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let found = find_missing_and_repeated_values(draw(n, mut seed));
+        total += found[0] + found[1];
+        check = (check * 31 + found[0] * 101 + found[1]) % 1000000007;
+    }
+    println(f"20000 random grids: {total} summed, checksum {check}");
+}
