@@ -1,0 +1,406 @@
+// LeetCode #1977: Number of Ways to Separate Numbers --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- number_of_combinations.kara ----
+const A0_MOD: i64 = 1000000007;
+
+fn a0_number_of_combinations(num: String) -> i64 {
+    // `lcp[i][j]`, the longest common prefix of the suffixes at `i` and `j`,
+    // compares two pieces of one length in one step; `upto[j][len]` counts
+    // the splits of the first `j` digits whose last piece has `len` digits
+    // or fewer. A piece of `len` digits ending at `j` follows any shorter
+    // piece, and one of the same length that is no larger
+    let s: Vec[u8] = num.bytes().iter().collect();
+    let n = s.len();
+    let mut lcp: Vec[Vec[i32]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for i in (0..n).rev() {
+        for j in (i + 1..n).rev() {
+            if s[i] == s[j] {
+                lcp[i][j] = lcp[i + 1][j + 1] + 1;
+            }
+        }
+    }
+    let mut upto: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for j in 1..n + 1 {
+        for len in 1..j + 1 {
+            let i = j - len;
+            let mut ways = 0;
+            if s[i] != b'0' {
+                if i == 0 {
+                    ways = 1;
+                } else {
+                    ways = upto[i][(len - 1).min(i)];
+                    if len <= i {
+                        let k = i - len;
+                        let same = lcp[k][i] as i64;
+                        if same >= len or s[k + same] < s[i + same] {
+                            ways = (ways + upto[i][len] - upto[i][len - 1] + A0_MOD) % A0_MOD;
+                        }
+                    }
+                }
+            }
+            upto[j][len] = (upto[j][len - 1] + ways) % A0_MOD;
+        }
+    }
+    upto[n][n]
+}
+
+// ---- number_of_combinations_hash.kara ----
+const A1_MOD: i64 = 1000000007;
+const A1_MOD_A: i64 = 1000000007;
+const A1_MOD_B: i64 = 998244353;
+const A1_BASE: i64 = 131;
+
+// prefix hashes of the digits under two moduli, and the powers of the base
+struct A1Hashes {
+    a: Vec[i64],
+    b: Vec[i64],
+    pow_a: Vec[i64],
+    pow_b: Vec[i64],
+}
+
+// whether the `len` digits at `x` and at `y` hash the same under both moduli
+fn a1_same(h: A1Hashes, x: i64, y: i64, len: i64) -> bool {
+    let xa = (h.a[x + len] - h.a[x] * h.pow_a[len] % A1_MOD_A + A1_MOD_A) % A1_MOD_A;
+    let ya = (h.a[y + len] - h.a[y] * h.pow_a[len] % A1_MOD_A + A1_MOD_A) % A1_MOD_A;
+    let xb = (h.b[x + len] - h.b[x] * h.pow_b[len] % A1_MOD_B + A1_MOD_B) % A1_MOD_B;
+    let yb = (h.b[y + len] - h.b[y] * h.pow_b[len] % A1_MOD_B + A1_MOD_B) % A1_MOD_B;
+    xa == ya and xb == yb
+}
+
+fn a1_number_of_combinations_hash(num: String) -> i64 {
+    // the ★ arm's count, each pair of pieces of one length compared by a
+    // binary search for their longest common prefix over the hashes, with
+    // no table of common prefixes
+    let s = num.bytes();
+    let n = s.len();
+    let mut h = A1Hashes { a: Vec.filled(n + 1, 0), b: Vec.filled(n + 1, 0), pow_a: Vec.filled(n + 1, 1), pow_b: Vec.filled(n + 1, 1) };
+    for i in 0..n {
+        let d = s[i] as i64;
+        h.a[i + 1] = (h.a[i] * A1_BASE + d) % A1_MOD_A;
+        h.b[i + 1] = (h.b[i] * A1_BASE + d) % A1_MOD_B;
+        h.pow_a[i + 1] = h.pow_a[i] * A1_BASE % A1_MOD_A;
+        h.pow_b[i + 1] = h.pow_b[i] * A1_BASE % A1_MOD_B;
+    }
+    let mut upto: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for j in 1..n + 1 {
+        for len in 1..j + 1 {
+            let i = j - len;
+            let mut ways = 0;
+            if s[i] != b'0' {
+                if i == 0 {
+                    ways = 1;
+                } else {
+                    ways = upto[i][(len - 1).min(i)];
+                    if len <= i {
+                        let k = i - len;
+                        let mut lo = 0;
+                        let mut hi = len;
+                        while lo < hi {
+                            let mid = (lo + hi + 1) / 2;
+                            if a1_same(h, k, i, mid) {
+                                lo = mid;
+                            } else {
+                                hi = mid - 1;
+                            }
+                        }
+                        if lo == len or s[k + lo] < s[i + lo] {
+                            ways = (ways + upto[i][len] - upto[i][len - 1] + A1_MOD) % A1_MOD;
+                        }
+                    }
+                }
+            }
+            upto[j][len] = (upto[j][len - 1] + ways) % A1_MOD;
+        }
+    }
+    upto[n][n]
+}
+
+// ---- number_of_combinations_diag.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_number_of_combinations_diag(num: String) -> i64 {
+    // whether the piece of `len` digits before `i` is no larger than the
+    // `len` digits at `i`, worked out for every `len` as a table of `bool`s
+    // by walking the diagonal of pairs `len` apart from the right, the run
+    // of equal digits counted as it goes; then the ★ arm's count over one
+    // flat list, `upto[j * (n + 1) + len]`
+    let s = num.bytes();
+    let n = s.len();
+    let mut fits: Vec[Vec[bool]] = Vec.filled(n + 1, Vec.filled(n + 1, false));
+    for len in 1..n / 2 + 1 {
+        let mut run = 0;
+        for k in (0..n - len).rev() {
+            run = if s[k] == s[k + len] { run + 1 } else { 0 };
+            let i = k + len;
+            if i + len <= n {
+                fits[i][len] = run >= len or s[k + run] < s[i + run];
+            }
+        }
+    }
+    let w = n + 1;
+    let mut upto: Vec[i64] = Vec.filled(w * w, 0);
+    for j in 1..n + 1 {
+        for len in 1..j + 1 {
+            let i = j - len;
+            let mut ways = 0;
+            if s[i] != b'0' {
+                if i == 0 {
+                    ways = 1;
+                } else {
+                    ways = upto[i * w + (len - 1).min(i)];
+                    if len <= i and fits[i][len] {
+                        ways = (ways + upto[i * w + len] - upto[i * w + len - 1] + A2_MOD) % A2_MOD;
+                    }
+                }
+            }
+            upto[j * w + len] = (upto[j * w + len - 1] + ways) % A2_MOD;
+        }
+    }
+    upto[n * w + n]
+}
+
+// ---- number_of_combinations_forward.kara ----
+const A3_MOD: i64 = 1000000007;
+
+fn a3_number_of_combinations_forward(num: String) -> i64 {
+    // the count pushed forwards: the splits whose last piece starts at `i`
+    // with `len` digits pass on to every longer piece that starts where it
+    // ends, and to the one of the same length when that is no smaller,
+    // through a row of differences for each start, summed as the start is
+    // reached; the common prefixes in one flat list
+    let s = num.bytes();
+    let n = s.len();
+    let w = n + 1;
+    let mut lcp: Vec[i32] = Vec.filled(w * w, 0);
+    for i in (0..n).rev() {
+        for j in (i + 1..n).rev() {
+            if s[i] == s[j] {
+                lcp[i * w + j] = lcp[(i + 1) * w + j + 1] + 1;
+            }
+        }
+    }
+    let row = n + 2;
+    let mut diff: Vec[i64] = Vec.filled(w * row, 0);
+    diff[1] = 1;
+    diff[n + 1] = A3_MOD - 1;
+    let mut answer = 0;
+    for i in 0..n {
+        if s[i] == b'0' {
+            continue;
+        }
+        let mut count = 0;
+        for len in 1..n - i + 1 {
+            count = (count + diff[i * row + len]) % A3_MOD;
+            if count == 0 {
+                continue;
+            }
+            let j = i + len;
+            if j == n {
+                answer = (answer + count) % A3_MOD;
+                continue;
+            }
+            if s[j] == b'0' {
+                continue;
+            }
+            let mut from = len + 1;
+            if j + len <= n {
+                let same = lcp[i * w + j] as i64;
+                if same >= len or s[i + same] < s[j + same] {
+                    from = len;
+                }
+            }
+            if from <= n - j {
+                diff[j * row + from] = (diff[j * row + from] + count) % A3_MOD;
+                diff[j * row + n - j + 1] = (diff[j * row + n - j + 1] + A3_MOD - count) % A3_MOD;
+            }
+        }
+    }
+    answer
+}
+
+// ---- number_of_combinations_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn number_of_combinations(num: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let s = num.bytes();
+        let n = s.len();
+        if s[0] == b'0' {
+            return 0;
+        }
+        let mut lcp = Vec.filled(n + 1, Vec.filled(n + 1, 0i32));
+        for i in (0..n).rev() {
+            for j in (i + 1..n).rev() {
+                if s[i] == s[j] {
+                    lcp[i][j] = lcp[i + 1][j + 1] + 1;
+                }
+            }
+        }
+        // dp[i][j]: splits of num[..j] whose last number is num[i..j]
+        // pre[j][i]: dp[i][j] + dp[i + 1][j] + ... + dp[j - 1][j]
+        let mut dp = Vec.filled(n + 1, Vec.filled(n + 1, 0i32));
+        let mut pre = Vec.filled(n + 1, Vec.filled(n + 2, 0i32));
+        for j in 1..=n {
+            for i in (0..j).rev() {
+                if s[i] != b'0' {
+                    if i == 0 {
+                        dp[i][j] = 1;
+                    } else {
+                        let len = j - i;
+                        let start = if i + 1 > len { i + 1 - len } else { 0 };
+                        let mut cur = pre[i][start] as i64;
+                        if i >= len {
+                            let k = i - len;
+                            let l = lcp[k][i] as i64;
+                            if l >= len or s[k + l] < s[i + l] {
+                                cur += dp[k][i];
+                            }
+                        }
+                        dp[i][j] = (cur % MOD) as i32;
+                    }
+                }
+                pre[j][i] = ((pre[j][i + 1] as i64 + dp[i][j] as i64) % MOD) as i32;
+            }
+        }
+        pre[n][0]
+    }
+}
+
+fn a4_number_of_combinations_solution(num: String) -> i64 {
+    A4Solution.number_of_combinations(num)
+}
+// ---- the statement read literally ----------------------------------------
+
+// whether the piece at `a` of `la` digits is no larger than the piece at `b`
+// of `lb` digits, neither with a leading zero: the shorter is the smaller,
+// and of one length the first digit that differs decides
+fn no_larger(s: Slice[u8], a: i64, la: i64, b: i64, lb: i64) -> bool {
+    if la != lb {
+        return la < lb;
+    }
+    for k in 0..la {
+        if s[a + k] != s[b + k] {
+            return s[a + k] < s[b + k];
+        }
+    }
+    true
+}
+
+// every way to cut the digits, a bit for each gap, kept when no piece
+// starts with a zero and no piece is larger than the one after it
+fn literal(num: String) -> i64 {
+    let s = num.bytes();
+    let n = s.len();
+    let mut count = 0;
+    for mask in 0..(1 << (n - 1)) {
+        let mut starts: Vec[i64] = [0];
+        for g in 0..n - 1 {
+            if (mask >> g) & 1 == 1 {
+                starts.push(g + 1);
+            }
+        }
+        starts.push(n);
+        let mut ok = true;
+        for p in 0..starts.len() - 1 {
+            if s[starts[p]] == b'0' {
+                ok = false;
+            }
+            if p + 2 < starts.len() {
+                let (a, b, c) = (starts[p], starts[p + 1], starts[p + 2]);
+                if not no_larger(s, a, b - a, b, c - b) {
+                    ok = false;
+                }
+            }
+        }
+        if ok {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn arm(i: i64, num: String) -> i64 {
+    match i {
+        0 => a0_number_of_combinations(num),
+        1 => a1_number_of_combinations_hash(num),
+        2 => a2_number_of_combinations_diag(num),
+        3 => a3_number_of_combinations_forward(num),
+        _ => a4_number_of_combinations_solution(num),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, num: String) {
+    t.cases += 1;
+    let star = arm(0, num);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(num);
+    let zero_first = f"0{num}";
+    let doubled: String = num.chars().map(|c| (b'0' + 2 * (c as u32 as u8 - b'0')) as char).collect();
+    let nine_after = f"{num}9";
+    let one_before = f"1{num}";
+    for i in 0..5 {
+        let what = f"arm {i} on {num}";
+        let got = arm(i, num);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a zero put in front leaves no split
+        expect(mut t, 2, arm(i, zero_first) == 0, f"P2 {what}");
+        // P3: every digit doubled, which keeps their order, gives the same
+        expect(mut t, 3, arm(i, doubled) == got, f"P3 {what}");
+        // P4: a 9 put after loses no split, as it joins the last piece
+        expect(mut t, 4, arm(i, nine_after) >= got, f"P4 {what}");
+        // P5: a 1 put in front loses no split, as it is a piece of its own
+        // no larger than any first piece
+        expect(mut t, 5, arm(i, one_before) >= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 digits from 0 to 4, the first possibly 0
+    let mut seed = 1977;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut num = String.new();
+        for _ in 0..n {
+            num.push((b'0' + (next_random(mut seed) % 5) as u8) as char);
+        }
+        check_case(mut t, num);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

@@ -1,0 +1,105 @@
+// LeetCode #1977: Number of Ways to Separate Numbers --
+// the ★ arm: `lcp[i][j]`, the longest common prefix of the suffixes at
+// `i` and `j`, compares two pieces of one length in one step, and
+// `upto[j][len]` counts the splits of the first `j` digits whose last
+// piece has `len` digits or fewer. O(n^2)
+
+const MOD: i64 = 1000000007;
+
+fn number_of_combinations(num: String) -> i64 {
+    // `lcp[i][j]`, the longest common prefix of the suffixes at `i` and `j`,
+    // compares two pieces of one length in one step; `upto[j][len]` counts
+    // the splits of the first `j` digits whose last piece has `len` digits
+    // or fewer. A piece of `len` digits ending at `j` follows any shorter
+    // piece, and one of the same length that is no larger
+    let s: Vec[u8] = num.bytes().iter().collect();
+    let n = s.len();
+    let mut lcp: Vec[Vec[i32]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for i in (0..n).rev() {
+        for j in (i + 1..n).rev() {
+            if s[i] == s[j] {
+                lcp[i][j] = lcp[i + 1][j + 1] + 1;
+            }
+        }
+    }
+    let mut upto: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for j in 1..n + 1 {
+        for len in 1..j + 1 {
+            let i = j - len;
+            let mut ways = 0;
+            if s[i] != b'0' {
+                if i == 0 {
+                    ways = 1;
+                } else {
+                    ways = upto[i][(len - 1).min(i)];
+                    if len <= i {
+                        let k = i - len;
+                        let same = lcp[k][i] as i64;
+                        if same >= len or s[k + same] < s[i + same] {
+                            ways = (ways + upto[i][len] - upto[i][len - 1] + MOD) % MOD;
+                        }
+                    }
+                }
+            }
+            upto[j][len] = (upto[j][len - 1] + ways) % MOD;
+        }
+    }
+    upto[n][n]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random digits from `0` to `top`, the first of them from `first` up
+fn random_digits(seed: mut ref i64, n: i64, first: i64, top: i64) -> String {
+    let mut s = String.new();
+    for i in 0..n {
+        let low = if i == 0 { first } else { 0 };
+        let d = low + next_random(mut seed) % (top - low + 1);
+        s.push((b'0' + d as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = number_of_combinations("327");
+    let two = number_of_combinations("094");
+    let three = number_of_combinations("0");
+    println(f"{one} {two} {three}");
+    // the edges: one digit; two equal digits; a falling pair; a one and two
+    // zeros; ten ones, the partitions of 10; and a run that rises
+    let edges = [
+        number_of_combinations("1"),
+        number_of_combinations("11"),
+        number_of_combinations("21"),
+        number_of_combinations("100"),
+        number_of_combinations("1111111111"),
+        number_of_combinations("123456789"),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 3500 digits: every digit a one, the partitions
+    // of 3500; a one and 3499 zeros; and random digits
+    let mut seed = 1977;
+    let ones = "1".repeat(3500);
+    let zeros = f"1{"0".repeat(3499)}";
+    let random = random_digits(mut seed, 3500, 1, 9);
+    println(f"the most: {number_of_combinations(ones)} {number_of_combinations(zeros)} {number_of_combinations(random)}");
+    // 3000 random cases of 1 to 12 digits from 0 to 2, the first possibly 0
+    let mut check = 0;
+    let mut none = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let got = number_of_combinations(random_digits(mut seed, n, 0, 2));
+        if got == 0 {
+            none += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {none} with no split, checksum {check}");
+}

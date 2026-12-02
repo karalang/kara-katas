@@ -1,0 +1,120 @@
+// LeetCode #1977: Number of Ways to Separate Numbers --
+// the count pushed forwards: the splits whose last piece starts at `i`
+// pass on to every longer piece that starts where it ends, and to the one
+// of the same length when no smaller, through a row of differences for
+// each start. O(n^2)
+
+const MOD: i64 = 1000000007;
+
+fn number_of_combinations_forward(num: String) -> i64 {
+    // the count pushed forwards: the splits whose last piece starts at `i`
+    // with `len` digits pass on to every longer piece that starts where it
+    // ends, and to the one of the same length when that is no smaller,
+    // through a row of differences for each start, summed as the start is
+    // reached; the common prefixes in one flat list
+    let s = num.bytes();
+    let n = s.len();
+    let w = n + 1;
+    let mut lcp: Vec[i32] = Vec.filled(w * w, 0);
+    for i in (0..n).rev() {
+        for j in (i + 1..n).rev() {
+            if s[i] == s[j] {
+                lcp[i * w + j] = lcp[(i + 1) * w + j + 1] + 1;
+            }
+        }
+    }
+    let row = n + 2;
+    let mut diff: Vec[i64] = Vec.filled(w * row, 0);
+    diff[1] = 1;
+    diff[n + 1] = MOD - 1;
+    let mut answer = 0;
+    for i in 0..n {
+        if s[i] == b'0' {
+            continue;
+        }
+        let mut count = 0;
+        for len in 1..n - i + 1 {
+            count = (count + diff[i * row + len]) % MOD;
+            if count == 0 {
+                continue;
+            }
+            let j = i + len;
+            if j == n {
+                answer = (answer + count) % MOD;
+                continue;
+            }
+            if s[j] == b'0' {
+                continue;
+            }
+            let mut from = len + 1;
+            if j + len <= n {
+                let same = lcp[i * w + j] as i64;
+                if same >= len or s[i + same] < s[j + same] {
+                    from = len;
+                }
+            }
+            if from <= n - j {
+                diff[j * row + from] = (diff[j * row + from] + count) % MOD;
+                diff[j * row + n - j + 1] = (diff[j * row + n - j + 1] + MOD - count) % MOD;
+            }
+        }
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random digits from `0` to `top`, the first of them from `first` up
+fn random_digits(seed: mut ref i64, n: i64, first: i64, top: i64) -> String {
+    let mut s = String.new();
+    for i in 0..n {
+        let low = if i == 0 { first } else { 0 };
+        let d = low + next_random(mut seed) % (top - low + 1);
+        s.push((b'0' + d as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = number_of_combinations_forward("327");
+    let two = number_of_combinations_forward("094");
+    let three = number_of_combinations_forward("0");
+    println(f"{one} {two} {three}");
+    // the edges: one digit; two equal digits; a falling pair; a one and two
+    // zeros; ten ones, the partitions of 10; and a run that rises
+    let edges = [
+        number_of_combinations_forward("1"),
+        number_of_combinations_forward("11"),
+        number_of_combinations_forward("21"),
+        number_of_combinations_forward("100"),
+        number_of_combinations_forward("1111111111"),
+        number_of_combinations_forward("123456789"),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 3500 digits: every digit a one, the partitions
+    // of 3500; a one and 3499 zeros; and random digits
+    let mut seed = 1977;
+    let ones = "1".repeat(3500);
+    let zeros = f"1{"0".repeat(3499)}";
+    let random = random_digits(mut seed, 3500, 1, 9);
+    println(f"the most: {number_of_combinations_forward(ones)} {number_of_combinations_forward(zeros)} {number_of_combinations_forward(random)}");
+    // 3000 random cases of 1 to 12 digits from 0 to 2, the first possibly 0
+    let mut check = 0;
+    let mut none = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let got = number_of_combinations_forward(random_digits(mut seed, n, 0, 2));
+        if got == 0 {
+            none += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {none} with no split, checksum {check}");
+}
