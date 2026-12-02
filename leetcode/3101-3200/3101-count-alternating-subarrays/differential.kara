@@ -1,0 +1,185 @@
+// LeetCode #3101: Count Alternating Subarrays -- the differential. The
+// five arms against the statement read literally: every subarray
+// nums[i..=j] taken and checked from scratch for two equal neighbours,
+// the ones with none counted. 2000 random arrays of 1 to 12 values,
+// each 0 or 1 at even odds, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the array reversed: the same count
+// P3  every value flipped: the same count
+// P4  between n and n(n + 1)/2
+// P5  the last value appended again: one more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i..n {
+            if (i + 1..j + 1).all(|t| nums[t] != nums[t - 1]) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_count_alternating_subarrays(nums),
+        1 => brute_count_alternating_subarrays(nums),
+        2 => runs_count_alternating_subarrays(nums),
+        3 => fold_count_alternating_subarrays(nums),
+        _ => solution_count_alternating_subarrays(nums),
+    }
+}
+
+
+// ---- star (a_alternating.kara) --------------------------------------
+
+fn star_count_alternating_subarrays(nums: ref Vec[i64]) -> i64 {
+    let mut run = 0;
+    let mut total = 0;
+    for i in 0..nums.len() {
+        if i > 0 and nums[i] != nums[i - 1] {
+            run += 1;
+        } else {
+            run = 1;
+        }
+        total += run;
+    }
+    total
+}
+
+
+// ---- brute (a_alternating_brute.kara) -------------------------------
+
+fn brute_count_alternating_subarrays(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for start in 0..n {
+        let mut end = start;
+        while end < n and (end == start or nums[end] != nums[end - 1]) {
+            total += 1;
+            end += 1;
+        }
+    }
+    total
+}
+
+
+// ---- runs (a_alternating_runs.kara) ---------------------------------
+
+fn runs_count_alternating_subarrays(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut cuts: Vec[i64] = [0];
+    for i in 1..n {
+        if nums[i] == nums[i - 1] {
+            cuts.push(i);
+        }
+    }
+    cuts.push(n);
+    cuts.windows(2).into_iter().map(|w| (w[1] - w[0]) * (w[1] - w[0] + 1) / 2).sum()
+}
+
+
+// ---- fold (a_alternating_fold.kara) ---------------------------------
+
+fn fold_count_alternating_subarrays(nums: ref Vec[i64]) -> i64 {
+    let (_, total) = nums.windows(2).into_iter().fold((1, 1), |(run, total), pair| {
+        let run = if pair[0] != pair[1] { run + 1 } else { 1 };
+        (run, total + run)
+    });
+    total
+}
+
+
+// ---- solution (a_alternating_solution.kara) -------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_alternating_subarrays(nums: Vec[i32]) -> i64 {
+        let mut ans: i64 = 1;
+        let mut cur: i64 = 1;
+        for w in nums.windows(2) {
+            if w[0] != w[1] {
+                cur += 1;
+            } else {
+                cur = 1;
+            }
+            ans += cur;
+        }
+        ans
+    }
+}
+
+fn solution_count_alternating_subarrays(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.count_alternating_subarrays(v)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "runs", "fold", "solution"];
+    let mut seed = 3101;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        cases.push((0..n).map(|_| next_random(mut seed) % 2).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let flipped: Vec[i64] = nums.iter().map(|x| 1 - x).collect();
+        let mut repeated = nums.clone();
+        repeated.push(nums[n - 1]);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, flipped) == g,
+                g >= n and g <= n * (n + 1) / 2,
+                answer(arm, repeated) == g + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, count sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
