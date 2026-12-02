@@ -1,0 +1,77 @@
+// LeetCode #2970: Count the Number of Incremovable Subarrays I -- two
+// pointers: the longest rising prefix ends at a, and taking out i..=j
+// works exactly when i - 1 <= a, what follows j rises to the end, and
+// nums[i - 1] < nums[j + 1]. For each prefix kept, 0..i, the first j + 1
+// past it in the rising suffix that clears nums[i - 1] only moves right
+// as i grows. O(n).
+fn incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut a = 0;
+    while a + 1 < n and nums[a] < nums[a + 1] {
+        a += 1;
+    }
+    if a == n - 1 {
+        // every subarray: n(n + 1)/2
+        return n * (n + 1) / 2;
+    }
+    let mut b = n - 1;
+    while nums[b - 1] < nums[b] {
+        b -= 1;
+    }
+    // b is where the rising suffix starts; a kept suffix starts at some k >= b, or is empty
+    let mut count = 0;
+    let mut k = b;
+    for i in 0..a + 2 {
+        // the prefix 0..i is kept; its last number must stay below nums[k]
+        while i > 0 and k < n and nums[k] <= nums[i - 1] {
+            k += 1;
+        }
+        // j + 1 runs over k..n, and the empty suffix j = n - 1 counts too
+        count += n - k + 1;
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 50 numbers, LeetCode's most, rising,
+    // falling, and drawn up to 50; then 2000 random cases of 1 to 50
+    // numbers up to 5, 20 or 50, a third of them rising with one dent
+    println(f"{incremovable_subarray_count([1, 2, 3, 4])} {incremovable_subarray_count([6, 5, 7, 8])} {incremovable_subarray_count([8, 7, 6, 6])}");
+    let mut seed = 2970;
+    let rising: Vec[i64] = (1..51).collect();
+    let falling: Vec[i64] = (1..51).rev().collect();
+    let drawn: Vec[i64] = (0..50).map(|_| 1 + next_random(mut seed) % 50).collect();
+    println(f"{incremovable_subarray_count(rising)} {incremovable_subarray_count(falling)} {incremovable_subarray_count(drawn)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let kind = next_random(mut seed) % 3;
+        let nums: Vec[i64] = if kind == 2 {
+            // rising by 1 or 2, then one place pushed down
+            let mut v: Vec[i64] = Vec.new();
+            let mut x = 0;
+            for _ in 0..n {
+                x += 1 + next_random(mut seed) % 2;
+                v.push(x);
+            }
+            let at = next_random(mut seed) % n;
+            v[at] = (v[at] - 3).max(1);
+            v
+        } else {
+            let top = [5, 20, 50][next_random(mut seed) % 3];
+            (0..n).map(|_| 1 + next_random(mut seed) % top).collect()
+        };
+        let found = incremovable_subarray_count(nums);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"2000 random cases: {total} subarrays, checksum {check}");
+}
