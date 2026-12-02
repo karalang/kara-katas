@@ -1,0 +1,102 @@
+// LeetCode #3149 -- a Rust solution as LeetCode's Rust users write it:
+// a `dfs` nested inside the method, memoising into a `&mut Vec<Vec<i32>>`
+// of `i32::MAX`, `mask >> cur & 1` tests, then the answer read off by
+// matching each step plus the stored finish; carried to Kāra by
+// `karac fix`.
+
+fn dfs(mask: i64, pre: i64, nums: ref Vec[i32], f: mut ref Vec[Vec[i32]]) -> i32 {
+    let n = nums.len();
+    if mask == (1 << n) - 1 {
+        return (pre as i32 - nums[0]).abs();
+    }
+    if f[mask][pre] != i32.MAX {
+        return f[mask][pre];
+    }
+    let mut res = i32.MAX;
+    for cur in 0..n {
+        if mask >> cur & 1 == 0 {
+            res = res.min((pre as i32 - nums[cur]).abs() + dfs(mask | 1 << cur, cur, nums, mut f));
+        }
+    }
+    f[mask][pre] = res;
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_permutation(nums: Vec[i32]) -> Vec[i32] {
+        let n = nums.len();
+        let mut f = Vec.filled(1 << n, Vec.filled(n, i32.MAX));
+        dfs(1, 0, nums, mut f);
+        let mut ans = [0];
+        let mut mask = 1;
+        let mut pre = 0;
+        while ans.len() < n {
+            for cur in 0..n {
+                if mask >> cur & 1 == 0 {
+                    let next = if mask | 1 << cur == (1 << n) - 1 {
+                        (cur as i32 - nums[0]).abs()
+                    } else {
+                        f[mask | 1 << cur][cur]
+                    };
+                    if (pre as i32 - nums[cur]).abs() + next == f[mask][pre] {
+                        ans.push(cur as i32);
+                        mask |= 1 << cur;
+                        pre = cur;
+                        break;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.find_permutation(v).iter().map(|x| x as i64).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to n - 1 shuffled, Fisher-Yates
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut out: Vec[i64] = (0..n).collect();
+    let mut i = n;
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn fold(check: i64, values: ref Vec[i64]) -> i64 {
+    values.iter().fold(check, |c, v| (c * 31 + v) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; three permutations of 14, the constraints'
+    // longest, and 14 in reverse; then 1000 random permutations of 2 to
+    // 9, the answers folded into a checksum
+    println(f"{find_permutation([1, 0, 2])} {find_permutation([0, 2, 1])}");
+    let mut seed = 3149;
+    let mut wide = 0;
+    for _ in 0..3 {
+        wide = fold(wide, find_permutation(shuffled(14, mut seed)));
+    }
+    let reversed: Vec[i64] = (0..14).rev().collect();
+    println(f"14 values: checksum {wide}, reversed {find_permutation(reversed)}");
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 2 + next_random(mut seed) % 8;
+        check = fold(check, find_permutation(shuffled(n, mut seed)));
+    }
+    println(f"1000 random permutations: checksum {check}");
+}

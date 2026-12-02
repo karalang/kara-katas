@@ -1,0 +1,78 @@
+// LeetCode #3149 -- ★: the score is a cycle, so rotating a permutation
+// keeps its score, and the smallest best permutation starts at 0. A
+// table over (the set placed, the last placed), filled from the full set
+// down, holds the least cost of finishing the cycle back to 0; the
+// answer is then read off from 0, each time taking the smallest next
+// value whose step plus finish keeps the least. O(2^n n^2)
+
+fn find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let none = i64.MAX;
+    let mut finish: Vec[i64] = Vec.filled((1 << n) * n, none);
+    for last in 0..n {
+        finish[full * n + last] = (last - nums[0]).abs();
+    }
+    for mask in (1..full).rev() {
+        if mask & 1 == 0 {
+            continue;
+        }
+        for last in 0..n {
+            if (mask >> last) & 1 == 0 {
+                continue;
+            }
+            let mut least = none;
+            for next in 0..n {
+                if (mask >> next) & 1 == 0 {
+                    least = least.min((last - nums[next]).abs() + finish[(mask | (1 << next)) * n + next]);
+                }
+            }
+            finish[mask * n + last] = least;
+        }
+    }
+    let mut perm: Vec[i64] = [0];
+    let mut mask = 1;
+    let mut last = 0;
+    while mask != full {
+        for next in 0..n {
+            if (mask >> next) & 1 == 0 and (last - nums[next]).abs() + finish[(mask | (1 << next)) * n + next] == finish[mask * n + last] {
+                perm.push(next);
+                mask |= 1 << next;
+                last = next;
+                break;
+            }
+        }
+    }
+    perm
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to n - 1 shuffled, Fisher-Yates
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut out: Vec[i64] = (0..n).collect();
+    let mut i = n;
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn main() {
+    // 40 random permutations of 14, the constraints' longest, all drawn
+    // before any is answered
+    let mut seed = 3149;
+    let cases: Vec[Vec[i64]] = (0..40).map(|_| shuffled(14, mut seed)).collect();
+    let mut check = 0;
+    for nums in cases.iter() {
+        for v in find_permutation(nums).iter() {
+            check = (check * 31 + v) % 1000000007;
+        }
+    }
+    println(f"40 permutations of 14: checksum {check}");
+}

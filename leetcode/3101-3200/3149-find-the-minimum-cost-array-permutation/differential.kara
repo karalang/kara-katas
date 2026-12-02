@@ -1,0 +1,382 @@
+// LeetCode #3149: Find the Minimum Cost Array Permutation -- the
+// differential. The five arms against the statement read literally:
+// every permutation of 0 to n - 1 is walked in lexicographic order
+// (the next permutation each time), its score summed around the cycle,
+// and the first with the least score kept. 2000 random permutations of
+// 2 to 7, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer is a permutation of 0 to n - 1 that starts at 0
+// P3  the answer's score is the least score
+// P4  nums inverted: an answer of the same score (each cycle maps to
+//     one of the inverse, read backwards, with the same terms)
+// P5  the answer scores no more than 0, 1, ..., n - 1 or nums itself
+// P6  each arm agrees with at least three of the other four
+
+fn score(perm: ref Vec[i64], nums: ref Vec[i64]) -> i64 {
+    let n = perm.len();
+    (0..n).map(|i| (perm[i] - nums[perm[(i + 1) % n]]).abs()).sum()
+}
+
+// the next permutation in lexicographic order, false after the last
+fn advance(p: mut ref Vec[i64]) -> bool {
+    let n = p.len();
+    let mut i = n - 1;
+    while i > 0 and p[i - 1] >= p[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while p[j] <= p[i - 1] {
+        j -= 1;
+    }
+    p.swap(i - 1, j);
+    p[i..].reverse();
+    true
+}
+
+fn literal(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut p: Vec[i64] = (0..nums.len()).collect();
+    let mut best = p.clone();
+    let mut least = score(p, nums);
+    while advance(mut p) {
+        let s = score(p, nums);
+        if s < least {
+            least = s;
+            best = p.clone();
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_find_permutation(nums),
+        1 => paths_find_permutation(nums),
+        2 => memo_find_permutation(nums),
+        3 => dijkstra_find_permutation(nums),
+        _ => solution_find_permutation(nums),
+    }
+}
+
+
+// ---- star (a_perm.kara) ---------------------------------------------
+
+fn star_find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let none = i64.MAX;
+    let mut finish: Vec[i64] = Vec.filled((1 << n) * n, none);
+    for last in 0..n {
+        finish[full * n + last] = (last - nums[0]).abs();
+    }
+    for mask in (1..full).rev() {
+        if mask & 1 == 0 {
+            continue;
+        }
+        for last in 0..n {
+            if (mask >> last) & 1 == 0 {
+                continue;
+            }
+            let mut least = none;
+            for next in 0..n {
+                if (mask >> next) & 1 == 0 {
+                    least = least.min((last - nums[next]).abs() + finish[(mask | (1 << next)) * n + next]);
+                }
+            }
+            finish[mask * n + last] = least;
+        }
+    }
+    let mut perm: Vec[i64] = [0];
+    let mut mask = 1;
+    let mut last = 0;
+    while mask != full {
+        for next in 0..n {
+            if (mask >> next) & 1 == 0 and (last - nums[next]).abs() + finish[(mask | (1 << next)) * n + next] == finish[mask * n + last] {
+                perm.push(next);
+                mask |= 1 << next;
+                last = next;
+                break;
+            }
+        }
+    }
+    perm
+}
+
+
+// ---- paths (a_perm_paths.kara) --------------------------------------
+
+fn paths_find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let mut best: Vec[Option[(i64, Vec[i64])]] = Vec.filled((1 << n) * n, None);
+    best[n] = Some((0, [0]));
+    for mask in 1..=full {
+        if mask & 1 == 0 {
+            continue;
+        }
+        for last in 0..n {
+            let state = best[mask * n + last].clone();
+            if let Some((cost, prefix)) = state {
+                for next in 0..n {
+                    if (mask >> next) & 1 == 1 {
+                        continue;
+                    }
+                    let to = (mask | (1 << next)) * n + next;
+                    let step = cost + (last - nums[next]).abs();
+                    let mut longer = prefix.clone();
+                    longer.push(next);
+                    let better = match best[to].clone() {
+                        None => true,
+                        Some((c, p)) => step < c or (step == c and longer < p),
+                    };
+                    if better {
+                        best[to] = Some((step, longer));
+                    }
+                }
+            }
+        }
+    }
+    let mut answer: Option[(i64, Vec[i64])] = None;
+    for last in 0..n {
+        if let Some((cost, perm)) = best[full * n + last].clone() {
+            let total = cost + (last - nums[0]).abs();
+            let better = match answer.clone() {
+                None => true,
+                Some((c, p)) => total < c or (total == c and perm < p),
+            };
+            if better {
+                answer = Some((total, perm));
+            }
+        }
+    }
+    answer.unwrap().1
+}
+
+
+// ---- memo (a_perm_memo.kara) ----------------------------------------
+
+fn memo_finish(mask: i64, last: i64, nums: ref Vec[i64], memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    let n = nums.len();
+    if mask == (1 << n) - 1 {
+        return (last - nums[0]).abs();
+    }
+    if let Some(known) = memo.get((mask, last)) {
+        return known;
+    }
+    let mut least = i64.MAX;
+    for next in 0..n {
+        if (mask >> next) & 1 == 0 {
+            least = least.min((last - nums[next]).abs() + memo_finish(mask | (1 << next), next, nums, mut memo));
+        }
+    }
+    memo.insert((mask, last), least);
+    least
+}
+
+fn memo_find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    let mut perm: Vec[i64] = [0];
+    let mut mask = 1;
+    let mut last = 0;
+    while perm.len() < n {
+        let target = memo_finish(mask, last, nums, mut memo);
+        let mut next = 0;
+        while (mask >> next) & 1 == 1 or (last - nums[next]).abs() + memo_finish(mask | (1 << next), next, nums, mut memo) != target {
+            next += 1;
+        }
+        perm.push(next);
+        mask |= 1 << next;
+        last = next;
+    }
+    perm
+}
+
+
+// ---- dijkstra (a_perm_dijkstra.kara) --------------------------------
+
+fn dijkstra_find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let none = i64.MAX;
+    let mut finish: Vec[i64] = Vec.filled((1 << n) * n, none);
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    for last in 0..n {
+        let cost = (last - nums[0]).abs();
+        finish[full * n + last] = cost;
+        queue.push((cost, full, last));
+    }
+    while let Some((cost, mask, last)) = queue.pop() {
+        if cost > finish[mask * n + last] {
+            continue;
+        }
+        // the states that step into (mask, last): last was just placed
+        let before = mask ^ (1 << last);
+        if before & 1 == 0 {
+            continue;
+        }
+        for prior in 0..n {
+            if (before >> prior) & 1 == 0 {
+                continue;
+            }
+            let through = cost + (prior - nums[last]).abs();
+            if through < finish[before * n + prior] {
+                finish[before * n + prior] = through;
+                queue.push((through, before, prior));
+            }
+        }
+    }
+    let mut perm: Vec[i64] = [0];
+    let mut mask = 1;
+    let mut last = 0;
+    while mask != full {
+        let next = (0..n).filter(|v| (mask >> v) & 1 == 0 and (last - nums[v]).abs() + finish[(mask | (1 << v)) * n + v] == finish[mask * n + last]).min().unwrap();
+        perm.push(next);
+        mask |= 1 << next;
+        last = next;
+    }
+    perm
+}
+
+
+// ---- solution (a_perm_solution.kara) --------------------------------
+
+fn solution_dfs(mask: i64, pre: i64, nums: ref Vec[i32], f: mut ref Vec[Vec[i32]]) -> i32 {
+    let n = nums.len();
+    if mask == (1 << n) - 1 {
+        return (pre as i32 - nums[0]).abs();
+    }
+    if f[mask][pre] != i32.MAX {
+        return f[mask][pre];
+    }
+    let mut res = i32.MAX;
+    for cur in 0..n {
+        if mask >> cur & 1 == 0 {
+            res = res.min((pre as i32 - nums[cur]).abs() + solution_dfs(mask | 1 << cur, cur, nums, mut f));
+        }
+    }
+    f[mask][pre] = res;
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_permutation(nums: Vec[i32]) -> Vec[i32] {
+        let n = nums.len();
+        let mut f = Vec.filled(1 << n, Vec.filled(n, i32.MAX));
+        solution_dfs(1, 0, nums, mut f);
+        let mut ans = [0];
+        let mut mask = 1;
+        let mut pre = 0;
+        while ans.len() < n {
+            for cur in 0..n {
+                if mask >> cur & 1 == 0 {
+                    let next = if mask | 1 << cur == (1 << n) - 1 {
+                        (cur as i32 - nums[0]).abs()
+                    } else {
+                        f[mask | 1 << cur][cur]
+                    };
+                    if (pre as i32 - nums[cur]).abs() + next == f[mask][pre] {
+                        ans.push(cur as i32);
+                        mask |= 1 << cur;
+                        pre = cur;
+                        break;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.find_permutation(v).iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut out: Vec[i64] = (0..n).collect();
+    let mut i = n;
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "paths", "memo", "dijkstra", "solution"];
+    let mut seed = 3149;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 6;
+        shuffled(n, mut seed)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        let least = score(want, nums);
+        total += least;
+        for v in want.iter() {
+            check = (check * 31 + v) % 1000000007;
+        }
+        let n = nums.len();
+        let mut inverse: Vec[i64] = Vec.filled(n, 0);
+        for i in 0..n {
+            inverse[nums[i]] = i;
+        }
+        let identity: Vec[i64] = (0..n).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut sorted = g.clone();
+            sorted.sort();
+            let is_permutation = sorted == identity and g[0] == 0;
+            let s = if is_permutation { score(g, nums) } else { -1 };
+            let verdicts = [
+                g == want,
+                is_permutation,
+                s == least,
+                is_permutation and score(answer(arm, inverse), inverse) == s,
+                is_permutation and s <= score(identity, nums) and s <= score(nums, nums),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} permutations, least score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

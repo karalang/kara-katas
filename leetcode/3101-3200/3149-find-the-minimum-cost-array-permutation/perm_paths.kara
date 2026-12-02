@@ -1,0 +1,96 @@
+// LeetCode #3149 -- by paths: forward from 0, each state (the set
+// placed, the last placed) keeps its least cost so far and, among the
+// prefixes reaching it at that cost, the smallest; two prefixes of one
+// state share every completion, so the smaller is all that is needed.
+// The cycle is closed at the end and the least, then smallest, wins.
+// O(2^n n^2) steps, each carrying a prefix of up to n values
+
+fn find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let mut best: Vec[Option[(i64, Vec[i64])]] = Vec.filled((1 << n) * n, None);
+    best[n] = Some((0, [0]));
+    for mask in 1..=full {
+        if mask & 1 == 0 {
+            continue;
+        }
+        for last in 0..n {
+            let state = best[mask * n + last].clone();
+            if let Some((cost, prefix)) = state {
+                for next in 0..n {
+                    if (mask >> next) & 1 == 1 {
+                        continue;
+                    }
+                    let to = (mask | (1 << next)) * n + next;
+                    let step = cost + (last - nums[next]).abs();
+                    let mut longer = prefix.clone();
+                    longer.push(next);
+                    let better = match best[to].clone() {
+                        None => true,
+                        Some((c, p)) => step < c or (step == c and longer < p),
+                    };
+                    if better {
+                        best[to] = Some((step, longer));
+                    }
+                }
+            }
+        }
+    }
+    let mut answer: Option[(i64, Vec[i64])] = None;
+    for last in 0..n {
+        if let Some((cost, perm)) = best[full * n + last].clone() {
+            let total = cost + (last - nums[0]).abs();
+            let better = match answer.clone() {
+                None => true,
+                Some((c, p)) => total < c or (total == c and perm < p),
+            };
+            if better {
+                answer = Some((total, perm));
+            }
+        }
+    }
+    answer.unwrap().1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to n - 1 shuffled, Fisher-Yates
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut out: Vec[i64] = (0..n).collect();
+    let mut i = n;
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn fold(check: i64, values: ref Vec[i64]) -> i64 {
+    values.iter().fold(check, |c, v| (c * 31 + v) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; three permutations of 14, the constraints'
+    // longest, and 14 in reverse; then 1000 random permutations of 2 to
+    // 9, the answers folded into a checksum
+    println(f"{find_permutation([1, 0, 2])} {find_permutation([0, 2, 1])}");
+    let mut seed = 3149;
+    let mut wide = 0;
+    for _ in 0..3 {
+        wide = fold(wide, find_permutation(shuffled(14, mut seed)));
+    }
+    let reversed: Vec[i64] = (0..14).rev().collect();
+    println(f"14 values: checksum {wide}, reversed {find_permutation(reversed)}");
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 2 + next_random(mut seed) % 8;
+        check = fold(check, find_permutation(shuffled(n, mut seed)));
+    }
+    println(f"1000 random permutations: checksum {check}");
+}

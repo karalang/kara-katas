@@ -1,0 +1,91 @@
+// LeetCode #3149 -- by Dijkstra: the states (the set placed, the last
+// placed) as a graph searched backwards from the full states, each
+// starting at its cost of closing the cycle to 0, a PriorityQueue
+// settling every state's least cost to finish; the answer read off from
+// 0 as the smallest next value on a least path. O(2^n n^2 log)
+
+fn find_permutation(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let none = i64.MAX;
+    let mut finish: Vec[i64] = Vec.filled((1 << n) * n, none);
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    for last in 0..n {
+        let cost = (last - nums[0]).abs();
+        finish[full * n + last] = cost;
+        queue.push((cost, full, last));
+    }
+    while let Some((cost, mask, last)) = queue.pop() {
+        if cost > finish[mask * n + last] {
+            continue;
+        }
+        // the states that step into (mask, last): last was just placed
+        let before = mask ^ (1 << last);
+        if before & 1 == 0 {
+            continue;
+        }
+        for prior in 0..n {
+            if (before >> prior) & 1 == 0 {
+                continue;
+            }
+            let through = cost + (prior - nums[last]).abs();
+            if through < finish[before * n + prior] {
+                finish[before * n + prior] = through;
+                queue.push((through, before, prior));
+            }
+        }
+    }
+    let mut perm: Vec[i64] = [0];
+    let mut mask = 1;
+    let mut last = 0;
+    while mask != full {
+        let next = (0..n).filter(|v| (mask >> v) & 1 == 0 and (last - nums[v]).abs() + finish[(mask | (1 << v)) * n + v] == finish[mask * n + last]).min().unwrap();
+        perm.push(next);
+        mask |= 1 << next;
+        last = next;
+    }
+    perm
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to n - 1 shuffled, Fisher-Yates
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut out: Vec[i64] = (0..n).collect();
+    let mut i = n;
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn fold(check: i64, values: ref Vec[i64]) -> i64 {
+    values.iter().fold(check, |c, v| (c * 31 + v) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; three permutations of 14, the constraints'
+    // longest, and 14 in reverse; then 1000 random permutations of 2 to
+    // 9, the answers folded into a checksum
+    println(f"{find_permutation([1, 0, 2])} {find_permutation([0, 2, 1])}");
+    let mut seed = 3149;
+    let mut wide = 0;
+    for _ in 0..3 {
+        wide = fold(wide, find_permutation(shuffled(14, mut seed)));
+    }
+    let reversed: Vec[i64] = (0..14).rev().collect();
+    println(f"14 values: checksum {wide}, reversed {find_permutation(reversed)}");
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 2 + next_random(mut seed) % 8;
+        check = fold(check, find_permutation(shuffled(n, mut seed)));
+    }
+    println(f"1000 random permutations: checksum {check}");
+}
