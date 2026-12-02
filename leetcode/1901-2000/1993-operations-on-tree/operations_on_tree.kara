@@ -1,0 +1,165 @@
+// LeetCode #1993: Operations on Tree --
+// the ★ arm: each node's children listed from the parent array and each
+// node's lock holder kept in a `Vec`; an upgrade walks the parents up for
+// a locked ancestor and the children down, on a stack, unlocking each
+// locked descendant it meets. O(1) a lock or unlock, O(n) an upgrade
+
+struct LockingTree {
+    parent: Vec[i64],
+    children: Vec[Vec[i64]],
+    // the user holding each node's lock, 0 for none, as users start at 1
+    locked: Vec[i64],
+}
+
+impl LockingTree {
+    // each node's children listed from the parent array
+    fn new(parent: Vec[i64]) -> LockingTree {
+        let n = parent.len();
+        let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            children[parent[i]].push(i);
+        }
+        LockingTree { parent: parent.clone(), children: children, locked: Vec.filled(n, 0) }
+    }
+
+    fn lock(mut ref self, num: i64, user: i64) -> bool {
+        if self.locked[num] != 0 {
+            return false;
+        }
+        self.locked[num] = user;
+        true
+    }
+
+    fn unlock(mut ref self, num: i64, user: i64) -> bool {
+        if self.locked[num] != user {
+            return false;
+        }
+        self.locked[num] = 0;
+        true
+    }
+
+    // the node unlocked, no ancestor locked, found by walking the parents,
+    // and some descendant locked, found by a stack walk of the children
+    // that unlocks each locked one it meets; only then is the node locked
+    fn upgrade(mut ref self, num: i64, user: i64) -> bool {
+        if self.locked[num] != 0 {
+            return false;
+        }
+        let mut p = self.parent[num];
+        while p != -1 {
+            if self.locked[p] != 0 {
+                return false;
+            }
+            p = self.parent[p];
+        }
+        let mut found = false;
+        let mut stack: Vec[i64] = [num];
+        while let Some(x) = stack.pop() {
+            for c in self.children[x].iter() {
+                if self.locked[c] != 0 {
+                    self.locked[c] = 0;
+                    found = true;
+                }
+                stack.push(c);
+            }
+        }
+        if not found {
+            return false;
+        }
+        self.locked[num] = user;
+        true
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// the operations run on a new tree, each answer a letter: `t` or `f`. An
+// operation is a kind, 0 lock, 1 unlock, 2 upgrade, a node and a user
+fn run(parent: Vec[i64], ops: Vec[(i64, i64, i64)]) -> String {
+    let mut tree = LockingTree.new(parent);
+    let mut out = String.new();
+    for (kind, num, user) in ops.iter() {
+        let ok = match kind {
+            0 => tree.lock(num, user),
+            1 => tree.unlock(num, user),
+            _ => tree.upgrade(num, user),
+        };
+        out.push_str(if ok { "t" } else { "f" });
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree of `n` nodes, each node's parent an earlier node
+fn random_tree(seed: mut ref i64, n: i64) -> Vec[i64] {
+    (0..n).map(|i| if i == 0 { -1 } else { next_random(mut seed) % i }).collect()
+}
+
+// `count` random operations on `n` nodes by users 1 to `users`, upgrades
+// and locks more often than unlocks
+fn random_ops(seed: mut ref i64, n: i64, count: i64, users: i64) -> Vec[(i64, i64, i64)] {
+    (0..count).map(|_| {
+        let k = next_random(mut seed) % 5;
+        let kind = if k < 2 { 0 } else if k < 3 { 1 } else { 2 };
+        (kind, next_random(mut seed) % n, 1 + next_random(mut seed) % users)
+    }).collect()
+}
+
+// a string of answers folded to one number
+fn fold(s: String) -> i64 {
+    let mut check = 0;
+    for b in s.bytes().iter() {
+        check = (check * 31 + (if b == b't' { 2 } else { 1 })) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's example: lock 2 by 2, unlock 2 by 3, unlock 2 by 2, lock
+    // 4 by 5, upgrade 0 by 1, lock 0 by 1
+    let parent = [-1, 0, 0, 1, 1, 2, 2];
+    println(run(parent, [(0, 2, 2), (1, 2, 3), (1, 2, 2), (0, 4, 5), (2, 0, 1), (0, 0, 1)]));
+    // the edges: one node, which can never be upgraded; an upgrade with a
+    // locked ancestor; an upgrade with nothing below locked; an upgrade
+    // that frees two locks held by different users, who then cannot
+    // unlock; and a lock taken by one user and freed by another refused
+    let edges = [
+        run([-1], [(2, 0, 1), (0, 0, 1), (2, 0, 1), (1, 0, 1)]),
+        run([-1, 0, 1], [(0, 0, 1), (0, 2, 2), (2, 1, 3)]),
+        run([-1, 0, 1], [(2, 0, 1), (0, 0, 1), (1, 0, 1)]),
+        run([-1, 0, 0], [(0, 1, 1), (0, 2, 2), (2, 0, 3), (1, 1, 1), (1, 2, 2), (1, 0, 3)]),
+        run([-1, 0], [(0, 1, 1), (1, 1, 2), (1, 1, 1)]),
+    ];
+    println(edges.join(" "));
+    // the constraints' most, 2000 nodes and 2000 calls: a path, a star, and
+    // a random tree, each answer string folded to one number with its
+    // count of successes
+    let mut seed = 1993;
+    let path: Vec[i64] = (0..2000).map(|i| i - 1).collect();
+    let star: Vec[i64] = (0..2000).map(|i| if i == 0 { -1 } else { 0 }).collect();
+    let random = random_tree(mut seed, 2000);
+    let mut most: Vec[String] = Vec.new();
+    for tree in [path, star, random].iter() {
+        let ops = random_ops(mut seed, 2000, 2000, 10);
+        let got = run(tree, ops);
+        let yes = got.bytes().iter().filter(|b| b == b't').count();
+        most.push(f"{yes}:{fold(got)}");
+    }
+    println(f"the most: {most.join(" ")}");
+    // 3000 random cases of 1 to 10 nodes and 1 to 20 calls by users 1 to 3
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let tree = random_tree(mut seed, n);
+        let ops = random_ops(mut seed, n, 1 + next_random(mut seed) % 20, 3);
+        let got = run(tree, ops);
+        yes += got.bytes().iter().filter(|b| b == b't').count();
+        check = (check * 31 + fold(got)) % 1000000007;
+    }
+    println(f"3000 random cases: {yes} calls answered true, checksum {check}");
+}
