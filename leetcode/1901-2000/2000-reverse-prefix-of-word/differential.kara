@@ -1,0 +1,201 @@
+// LeetCode #2000: Reverse Prefix of Word -- differential test of the five
+// arms against the statement read literally, with five more properties.
+
+// ---- reverse_prefix.kara ----
+fn a0_reverse_prefix(word: String, ch: char) -> String {
+    let mut letters: Vec[char] = word.chars().collect();
+    if let Some(found) = letters.iter().position(|c| c == ch) {
+        let mut i = 0;
+        let mut j = found;
+        while i < j {
+            letters.swap(i, j);
+            i += 1;
+            j -= 1;
+        }
+    }
+    String.from_iter(letters.into_iter())
+}
+
+// ---- reverse_prefix_find.kara ----
+fn a1_reverse_prefix_find(word: String, ch: char) -> String {
+    match word.find(ch.to_string()) {
+        Some(at) => {
+            let mut out: String = word[0..at + 1].chars().rev().collect();
+            out.push_str(word[at + 1..word.len()]);
+            out
+        }
+        None => word.clone(),
+    }
+}
+
+// ---- reverse_prefix_stack.kara ----
+fn a2_reverse_prefix_stack(word: String, ch: char) -> String {
+    let mut stack: Vec[char] = Vec.new();
+    let mut out = String.new();
+    let mut found = false;
+    for c in word.chars() {
+        if found {
+            out.push(c);
+        } else {
+            stack.push(c);
+            if c == ch {
+                found = true;
+                while let Some(top) = stack.pop() {
+                    out.push(top);
+                }
+            }
+        }
+    }
+    if found { out } else { word.clone() }
+}
+
+// ---- reverse_prefix_split.kara ----
+fn a3_reverse_prefix_split(word: String, ch: char) -> String {
+    let at = word.char_indices().find(|(_, c)| c == ch).map(|(i, c)| i + c.len_utf8());
+    match at {
+        Some(cut) => {
+            let (head, tail) = word.split_at(cut);
+            head.chars().rev().chain(tail.chars()).collect()
+        }
+        None => word.clone(),
+    }
+}
+
+// ---- reverse_prefix_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn reverse_prefix(word: own String, ch: char) -> String {
+        match word.find(ch.to_string()) {
+            Some(i) => {
+                let mut bytes = word.bytes().to_vec();
+                bytes[..=i].reverse();
+                String.from_utf8(bytes).unwrap()
+            }
+            None => word,
+        }
+    }
+}
+
+fn a4_reverse_prefix_solution(word: String, ch: char) -> String {
+    A4Solution.reverse_prefix(word.clone(), ch)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the index of the first `ch`, by a walk over the letters, then each place
+// of the answer filled in turn: a place up to that index takes the letter
+// as far before the index as the place is after the start, every other
+// place its own letter; with no `ch` the index is -1 and nothing moves
+fn literal(word: String, ch: char) -> String {
+    let letters: Vec[char] = word.chars().collect();
+    let mut first = -1;
+    for k in 0..letters.len() {
+        if letters[k] == ch {
+            first = k;
+            break;
+        }
+    }
+    let mut out = String.new();
+    for k in 0..letters.len() {
+        out.push(if k <= first { letters[first - k] } else { letters[k] });
+    }
+    out
+}
+
+fn arm(i: i64, word: String, ch: char) -> String {
+    match i {
+        0 => a0_reverse_prefix(word, ch),
+        1 => a1_reverse_prefix_find(word, ch),
+        2 => a2_reverse_prefix_stack(word, ch),
+        3 => a3_reverse_prefix_split(word, ch),
+        _ => a4_reverse_prefix_solution(word, ch),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64, alphabet: String) -> String {
+    let letters: Vec[char] = alphabet.chars().collect();
+    String.from_iter((0..n).map(|_| letters[next_random(mut seed) % letters.len()]))
+}
+
+fn fold(word: String) -> i64 {
+    word.chars().fold(0, |h, c| (h * 31 + (c as i64)) % 1000000007)
+}
+
+fn sorted_letters(word: String) -> Vec[char] {
+    let mut letters: Vec[char] = word.chars().collect();
+    letters.sort();
+    letters
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, word: String, ch: char) {
+    t.cases += 1;
+    let want = literal(word, ch);
+    let star = arm(0, word, ch);
+    t.check = (t.check * 7 + fold(star)) % 1000000007;
+    let tail = random_word(mut seed, 1 + next_random(mut seed) % 3, "xy");
+    let longer = word + tail;
+    for i in 0..5 {
+        let what = f"arm {i} on {word} {ch}";
+        let got = arm(i, word, ch);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the answer holds the word's letters, each as often
+        expect(mut t, 2, sorted_letters(got) == sorted_letters(word), f"P2 {what}");
+        // P3: asked again with the same `ch`, the answer comes back as it
+        // is, as a `ch` it holds now comes first
+        expect(mut t, 3, arm(i, got, ch) == got, f"P3 {what}");
+        // P4: a letter the word lacks gives the word back
+        expect(mut t, 4, arm(i, word, 'z') == word, f"P4 {what}");
+        // P5: letters other than `ch` put after the word come after the
+        // answer, untouched
+        expect(mut t, 5, arm(i, longer, ch) == got + tail, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 letters from a to e, `ch` from a to f,
+    // so that it is sometimes missing
+    let mut seed = 2000;
+    let chars: Vec[char] = "abcdef".chars().collect();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let word = random_word(mut seed, n, "abcde");
+        let ch = chars[next_random(mut seed) % 6];
+        check_case(mut t, mut seed, word, ch);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
