@@ -1,0 +1,104 @@
+// LeetCode #2921: Maximum Profitable Triplets With Increasing Prices II
+// -- a Rust solution as LeetCode's Rust users write it: a `struct Bit`
+// of prefix maxima over `usize` prices with `impl` methods taking
+// `&mut self` and `&self`, two of them, `i32` profits, carried to Kāra
+// by `karac fix`.
+
+struct Bit {
+    n: i64,
+    t: Vec[i32],
+}
+
+impl Bit {
+    fn new(n: i64) -> Self {
+        Bit { n, t: Vec.filled(n + 1, 0) }
+    }
+
+    fn update(mut ref self, i: i64, v: i32) {
+        let mut i = i;
+        while i <= self.n {
+            self.t[i] = self.t[i].max(v);
+            i += i & i.wrapping_neg();
+        }
+    }
+
+    fn query(self, i: i64) -> i32 {
+        let mut i = i;
+        let mut r: i32 = 0;
+        while i > 0 {
+            r = r.max(self.t[i]);
+            i -= i & i.wrapping_neg();
+        }
+        r
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_profit(prices: Vec[i32], profits: Vec[i32]) -> i32 {
+        let n = prices.len();
+        let m = 5000;
+        let mut left = Vec.filled(n, 0);
+        let mut right = Vec.filled(n, 0);
+        let mut b1 = Bit.new(m);
+        let mut b2 = Bit.new(m);
+        for i in 0..n {
+            let p = prices[i] as i64;
+            left[i] = b1.query(p - 1);
+            b1.update(p, profits[i]);
+        }
+        for i in (0..n).rev() {
+            let p = m + 1 - prices[i];
+            right[i] = b2.query(p - 1);
+            b2.update(p, profits[i]);
+        }
+        let mut ans: i32 = -1;
+        for i in 0..n {
+            if left[i] > 0 and right[i] > 0 {
+                ans = ans.max(left[i] + profits[i] + right[i]);
+            }
+        }
+        ans
+    }
+}
+
+fn max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let a: Vec[i32] = prices.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = profits.iter().map(|x| x as i32).collect();
+    Solution.max_profit(a, b)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; then 2000 random cases of 3 to 300
+    // items and 3 of 50000, LeetCode's most, with prices up to a bound of
+    // 5, 100 or 5000 (a small one makes ties) and profits up to 10^6;
+    // every answer folded into a checksum
+    println(f"{max_profit([10, 2, 3, 4], [100, 2, 7, 10])} {max_profit([1, 2, 3, 4, 5], [1, 5, 3, 4, 6])} {max_profit([4, 3, 2, 1], [33, 20, 19, 87])}");
+    let bounds = [5, 100, 5000];
+    let mut seed = 2921;
+    let mut none = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..2003 {
+        let n = if c < 2000 { 3 + next_random(mut seed) % 298 } else { 50000 };
+        let top = bounds[next_random(mut seed) % 3];
+        let prices: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let profits: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+        let best = max_profit(prices, profits);
+        if best < 0 {
+            none += 1;
+        } else {
+            total += best;
+        }
+        check = (check * 31 + best + 1) % 1000000007;
+    }
+    println(f"2003 random cases: {none} with no triplet, profits total {total}, checksum {check}");
+}
