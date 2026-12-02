@@ -1,0 +1,62 @@
+// LeetCode #3092 bench -- the ★ arm: counts in a `Map`, every new
+// (count, id) on a largest-first `PriorityQueue`, stale tops popped.
+
+fn most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.max_first();
+    let mut ans: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let id = nums[i];
+        let count = counts.get(id).unwrap_or(0) + freq[i];
+        counts.insert(id, count);
+        heap.push((count, id));
+        while let Some((top, top_id)) = heap.peek() {
+            if counts[top_id] == top {
+                break;
+            }
+            heap.pop();
+        }
+        ans.push(heap.peek().map(|(top, _)| top).unwrap_or(0));
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+// steps over ids 1..=ids: a fresh id gains, a held one gains or loses up
+// to all its copies, never reaching below zero
+fn steps(seed: mut ref i64, n: i64, ids: i64, most: i64) -> (Vec[i64], Vec[i64]) {
+    let mut held: Vec[i64] = Vec.filled(ids + 1, 0);
+    let mut nums: Vec[i64] = Vec.new();
+    let mut freq: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let id = 1 + next_random(mut seed) % ids;
+        let f = if held[id] > 0 and next_random(mut seed) % 2 == 0 {
+            -(1 + next_random(mut seed) % held[id])
+        } else {
+            1 + next_random(mut seed) % most
+        };
+        held[id] += f;
+        nums.push(id);
+        freq.push(f);
+    }
+    (nums, freq)
+}
+
+fn main() {
+    let (runs, n, ids) = (10, 200000, 50000);
+    let mut seed = 3092;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..runs {
+        cases.push(steps(mut seed, n, ids, 100000));
+    }
+    let mut check = 0;
+    for (nums, freq) in cases.iter() {
+        for a in most_frequent_i_ds(nums, freq).iter() {
+            check = (check * 31 + a) % 1000000007;
+        }
+    }
+    println(f"{runs} runs of {n} steps over {ids} ids: checksum {check}");
+}

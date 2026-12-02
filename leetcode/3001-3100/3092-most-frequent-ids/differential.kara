@@ -1,0 +1,246 @@
+// LeetCode #3092: Most Frequent IDs -- the differential. The five arms
+// against the statement read literally: after each step, every id's
+// count summed afresh over the steps so far, and the largest taken (0
+// when the collection is empty). 2000 random runs of 1 to 12 steps over
+// 1 to 5 ids, gains up to 10 and losses up to all of an id's copies, all
+// drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  every id moved up by 7: the same answers
+// P3  every gain and loss doubled: every answer doubled
+// P4  the first half of the steps alone: the first half of the answers
+// P5  a step giving a new id one more than the last answer: that answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let mut ans: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let mut most = 0;
+        for id in nums[..i + 1].iter() {
+            let mut count = 0;
+            for j in 0..i + 1 {
+                if nums[j] == id {
+                    count += freq[j];
+                }
+            }
+            most = most.max(count);
+        }
+        ans.push(most);
+    }
+    ans
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_most_frequent_i_ds(nums, freq),
+        1 => sorted_most_frequent_i_ds(nums, freq),
+        2 => scan_most_frequent_i_ds(nums, freq),
+        3 => tree_most_frequent_i_ds(nums, freq),
+        _ => solution_most_frequent_i_ds(nums, freq),
+    }
+}
+
+
+// ---- star (a_ids.kara) ----------------------------------------------
+
+fn star_most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.max_first();
+    let mut ans: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let id = nums[i];
+        let count = counts.get(id).unwrap_or(0) + freq[i];
+        counts.insert(id, count);
+        heap.push((count, id));
+        while let Some((top, top_id)) = heap.peek() {
+            if counts[top_id] == top {
+                break;
+            }
+            heap.pop();
+        }
+        ans.push(heap.peek().map(|(top, _)| top).unwrap_or(0));
+    }
+    ans
+}
+
+
+// ---- sorted (a_ids_sorted.kara) -------------------------------------
+
+fn sorted_most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut holders: SortedMap[i64, i64] = SortedMap.new();
+    let mut ans: Vec[i64] = Vec.new();
+    for (id, f) in nums.iter().zip(freq.iter()) {
+        let old = counts.get(id).unwrap_or(0);
+        if old > 0 {
+            holders[old] -= 1;
+            if holders[old] == 0 {
+                holders.remove(old);
+            }
+        }
+        let new = old + f;
+        counts.insert(id, new);
+        if new > 0 {
+            *holders.entry(new).or_insert(0) += 1;
+        }
+        ans.push(holders.last().map(|(count, _)| count).unwrap_or(0));
+    }
+    ans
+}
+
+
+// ---- scan (a_ids_scan.kara) -----------------------------------------
+
+fn scan_most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let top = nums.iter().max().unwrap();
+    let mut counts: Vec[i64] = Vec.filled(top + 1, 0);
+    let mut ans: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        counts[nums[i]] += freq[i];
+        ans.push(counts.iter().max().unwrap());
+    }
+    ans
+}
+
+
+// ---- tree (a_ids_tree.kara) -----------------------------------------
+
+fn tree_most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let ids = nums.iter().max().unwrap() + 1;
+    let mut size = 1;
+    while size < ids {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    let mut ans: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let mut at = size + nums[i];
+        tree[at] += freq[i];
+        while at > 1 {
+            at /= 2;
+            tree[at] = tree[2 * at].max(tree[2 * at + 1]);
+        }
+        ans.push(tree[1]);
+    }
+    ans
+}
+
+
+// ---- solution (a_ids_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn most_frequent_i_ds(nums: Vec[i32], freq: Vec[i32]) -> Vec[i64] {
+        let mut cnt: Map[i32, i64] = Map.new();
+        let mut heap: PriorityQueue[(i64, i32)] = PriorityQueue.max_first();
+        let mut ans = Vec.with_capacity(nums.len());
+        for (x, f) in nums.iter().zip(freq.iter()) {
+            let e = cnt.entry(x).or_insert(0);
+            *e += f;
+            heap.push((*e, x));
+            while let Some((c, id)) = heap.peek().cloned() {
+                if cnt[id] == c {
+                    break;
+                }
+                heap.pop();
+            }
+            ans.push(heap.peek().map_or(0, |(c, _)| c));
+        }
+        ans
+    }
+}
+
+fn solution_most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = freq.iter().map(|x| x as i32).collect();
+    Solution.most_frequent_i_ds(a, b)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "scan", "tree", "solution"];
+    let mut seed = 3092;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let ids = 1 + next_random(mut seed) % 5;
+        let mut held: Vec[i64] = Vec.filled(ids + 1, 0);
+        let mut nums: Vec[i64] = Vec.new();
+        let mut freq: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            let id = 1 + next_random(mut seed) % ids;
+            let f = if held[id] > 0 and next_random(mut seed) % 2 == 0 {
+                -(1 + next_random(mut seed) % held[id])
+            } else {
+                1 + next_random(mut seed) % 10
+            };
+            held[id] += f;
+            nums.push(id);
+            freq.push(f);
+        }
+        cases.push((nums, freq));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, freq)) in cases.iter().enumerate() {
+        let want = literal(nums, freq);
+        total += want[want.len() - 1];
+        for a in want.iter() {
+            check = (check * 31 + a) % 1000000007;
+        }
+        let n = nums.len();
+        let moved: Vec[i64] = nums.iter().map(|id| id + 7).collect();
+        let doubled: Vec[i64] = freq.iter().map(|f| 2 * f).collect();
+        let half = (n + 1) / 2;
+        let first_nums: Vec[i64] = nums[..half].to_vec();
+        let first_freq: Vec[i64] = freq[..half].to_vec();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, freq)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let twice: Vec[i64] = g.iter().map(|a| 2 * a).collect();
+            let mut more_nums = nums.clone();
+            more_nums.push(9);
+            let mut more_freq = freq.clone();
+            more_freq.push(g[n - 1] + 1);
+            let verdicts = [
+                g == want,
+                answer(arm, moved, freq) == g,
+                answer(arm, nums, doubled) == twice,
+                answer(arm, first_nums, first_freq)[..] == g[..half],
+                answer(arm, more_nums, more_freq)[n] == g[n - 1] + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} {freq}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} runs, last answers sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

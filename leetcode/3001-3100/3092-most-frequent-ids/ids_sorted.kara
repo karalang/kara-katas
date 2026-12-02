@@ -1,0 +1,81 @@
+// LeetCode #3092 -- a count of counts: each id's count in a `Map`, and
+// how many ids hold each count in a `SortedMap`; a step moves its id
+// from the old count to the new one, dropping a count no id holds, and
+// the answer is the largest key left. O(n log n)
+
+fn most_frequent_i_ds(nums: ref Vec[i64], freq: ref Vec[i64]) -> Vec[i64] {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut holders: SortedMap[i64, i64] = SortedMap.new();
+    let mut ans: Vec[i64] = Vec.new();
+    for (id, f) in nums.iter().zip(freq.iter()) {
+        let old = counts.get(id).unwrap_or(0);
+        if old > 0 {
+            holders[old] -= 1;
+            if holders[old] == 0 {
+                holders.remove(old);
+            }
+        }
+        let new = old + f;
+        counts.insert(id, new);
+        if new > 0 {
+            *holders.entry(new).or_insert(0) += 1;
+        }
+        ans.push(holders.last().map(|(count, _)| count).unwrap_or(0));
+    }
+    ans
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// steps over ids 1..=ids: a fresh id gains, a held one gains or loses up
+// to all its copies, never reaching below zero
+fn steps(seed: mut ref i64, n: i64, ids: i64, most: i64) -> (Vec[i64], Vec[i64]) {
+    let mut held: Vec[i64] = Vec.filled(ids + 1, 0);
+    let mut nums: Vec[i64] = Vec.new();
+    let mut freq: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let id = 1 + next_random(mut seed) % ids;
+        let f = if held[id] > 0 and next_random(mut seed) % 2 == 0 {
+            -(1 + next_random(mut seed) % held[id])
+        } else {
+            1 + next_random(mut seed) % most
+        };
+        held[id] += f;
+        nums.push(id);
+        freq.push(f);
+    }
+    (nums, freq)
+}
+
+fn digest(ans: ref Vec[i64]) -> i64 {
+    ans.iter().fold(0, |h, a| (h * 31 + a) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; 20000 steps over 1000 ids and 100000 over 10
+    // ids, by digest; then 2000 random runs of 1 to 50 steps over 1 to 8
+    // ids, the last answers summed and a checksum of the digests
+    println(f"{most_frequent_i_ds([2, 3, 2, 1], [3, 2, -3, 1])} {most_frequent_i_ds([5, 5, 3], [2, -2, 1])}");
+    let mut seed = 3092;
+    let (nums, freq) = steps(mut seed, 20000, 1000, 100000);
+    let wide = most_frequent_i_ds(nums, freq);
+    let (nums, freq) = steps(mut seed, 100000, 10, 1000);
+    let narrow = most_frequent_i_ds(nums, freq);
+    println(f"{wide[19999]} {digest(wide)} {narrow[99999]} {digest(narrow)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let ids = 1 + next_random(mut seed) % 8;
+        let (nums, freq) = steps(mut seed, n, ids, 20);
+        let ans = most_frequent_i_ds(nums, freq);
+        total += ans[ans.len() - 1];
+        check = (check * 31 + digest(ans)) % 1000000007;
+    }
+    println(f"2000 random runs: last answers sum {total}, checksum {check}");
+}
