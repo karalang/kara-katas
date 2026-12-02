@@ -1,0 +1,104 @@
+// LeetCode #1896: Minimum Cost to Change the Final Value of Expression --
+// the bench: the ★ arm over 1000 calls on 20 expressions of 25000 operands,
+// about 10^5 characters each, built once, each call's expression drawn
+// from the checksum so far. Each call is handed the string itself, not a
+// copy.
+
+// a subexpression `v1 op v2`, each operand's value and the least flips
+// that change it: the value, and the least flips that change it
+fn combine(v1: i64, c1: i64, op: u8, v2: i64, c2: i64) -> (i64, i64) {
+    if op == b'&' {
+        if v1 == 1 and v2 == 1 {
+            (1, c1.min(c2))
+        } else if v1 == 0 and v2 == 0 {
+            // one operand flipped and the `&` made `|`
+            (0, c1.min(c2) + 1)
+        } else {
+            (0, 1)
+        }
+    } else {
+        if v1 == 0 and v2 == 0 {
+            (0, c1.min(c2))
+        } else if v1 == 1 and v2 == 1 {
+            (1, c1.min(c2) + 1)
+        } else {
+            (1, 1)
+        }
+    }
+}
+
+fn min_operations_to_flip(expression: String) -> i64 {
+    let mut vals: Vec[i64] = [-1].to_vec();
+    let mut costs: Vec[i64] = [0].to_vec();
+    let mut ops: Vec[u8] = [b' '].to_vec();
+    for b in expression.bytes() {
+        let (v, c) = match b {
+            b'(' => {
+                vals.push(-1);
+                costs.push(0);
+                ops.push(b' ');
+                continue;
+            }
+            b'&' | b'|' => {
+                let top = ops.len() - 1;
+                ops[top] = b;
+                continue;
+            }
+            b')' => {
+                ops.pop();
+                (vals.pop().unwrap(), costs.pop().unwrap())
+            }
+            _ => (if b == b'1' { 1 } else { 0 }, 1),
+        };
+        let top = vals.len() - 1;
+        if vals[top] < 0 {
+            vals[top] = v;
+            costs[top] = c;
+        } else {
+            let (nv, nc) = combine(vals[top], costs[top], ops[top], v, c);
+            vals[top] = nv;
+            costs[top] = nc;
+        }
+    }
+    costs[0]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1896;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..20 {
+        // operands in turn, a parenthesis opened before one at random and
+        // closed after one at random, every operator drawn at random
+        let mut e = String.new();
+        let mut depth = 0;
+        for i in 0..25000 {
+            if next_random(mut seed) % 3 == 0 {
+                e.push('(');
+                depth += 1;
+            }
+            e.push(if next_random(mut seed) % 2 == 0 { '0' } else { '1' });
+            while depth > 0 and next_random(mut seed) % 3 == 0 {
+                e.push(')');
+                depth -= 1;
+            }
+            if i < 24999 {
+                e.push(if next_random(mut seed) % 2 == 0 { '&' } else { '|' });
+            }
+        }
+        for _ in 0..depth {
+            e.push(')');
+        }
+        cases.push(e);
+    }
+    let mut check = 0;
+    for call in 0..1000 {
+        let e = ref cases[(check * 7 + call) % 20];
+        check = (check * 31 + min_operations_to_flip(e)) % 1000000007;
+    }
+    println(f"1000 calls: checksum {check}");
+}

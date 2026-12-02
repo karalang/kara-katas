@@ -1,0 +1,118 @@
+// LeetCode #1896: Minimum Cost to Change the Final Value of Expression --
+// recursive descent keeping the least flips that make each subexpression
+// 0 and that make it 1. O(n)
+
+// the least flips that make `x op y` 0 and that make it 1, from each
+// side's: `&` is 0 when either side is, `|` is 1 when either side is, and
+// one more flip turns the operator into the other
+fn join(x: (i64, i64), op: u8, y: (i64, i64)) -> (i64, i64) {
+    let (x0, x1) = x;
+    let (y0, y1) = y;
+    let and0 = x0.min(y0);
+    let and1 = x1 + y1;
+    let or0 = x0 + y0;
+    let or1 = x1.min(y1);
+    if op == b'&' {
+        (and0.min(or0 + 1), and1.min(or1 + 1))
+    } else {
+        (or0.min(and0 + 1), or1.min(and1 + 1))
+    }
+}
+
+fn expr(s: Slice[u8], at: mut ref i64) -> (i64, i64) {
+    let mut acc = operand(s, mut at);
+    while *at < s.len() and s[*at] != b')' {
+        let op = s[*at];
+        *at += 1;
+        let next = operand(s, mut at);
+        acc = join(acc, op, next);
+    }
+    acc
+}
+
+fn operand(s: Slice[u8], at: mut ref i64) -> (i64, i64) {
+    let b = s[*at];
+    *at += 1;
+    if b == b'(' {
+        let inner = expr(s, mut at);
+        // past the `)`
+        *at += 1;
+        inner
+    } else if b == b'1' {
+        (1, 0)
+    } else {
+        (0, 1)
+    }
+}
+
+fn min_operations_to_flip(expression: String) -> i64 {
+    // for every subexpression, the least flips that make it 0 and that
+    // make it 1; one of the two is none, the other the answer
+    let bytes = expression.bytes();
+    let mut at = 0;
+    let (zero, one) = expr(bytes[..], mut at);
+    zero.max(one)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random expression of `n` operands, grouped at random
+fn random_expression(n: i64, seed: mut ref i64) -> String {
+    if n == 1 {
+        return if next_random(mut seed) % 2 == 0 { "0".to_string() } else { "1".to_string() };
+    }
+    let left = 1 + next_random(mut seed) % (n - 1);
+    let a = random_expression(left, mut seed);
+    let b = random_expression(n - left, mut seed);
+    let op = if next_random(mut seed) % 2 == 0 { "&" } else { "|" };
+    // the right side in parentheses unless it is one operand, so the
+    // grouping is the one drawn
+    let b = if n - left > 1 { f"({b})" } else { b };
+    f"{a}{op}{b}"
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_operations_to_flip("1&(0|1)")} {min_operations_to_flip("(0&0)&(0&0&0)")} {min_operations_to_flip("(0|(1|0&1))")}");
+    // the edges: one operand of each; one in parentheses; 1|1 and 1&1; a
+    // mixed pair; one operand deep in parentheses; left to right with no
+    // precedence, 1|1&0 read as (1|1)&0
+    let edges: Vec[String] = ["1", "0", "(1)", "1|1", "1&1", "0&1", "((((0))))", "1|1&0"].iter().map(|e| f"{min_operations_to_flip(e)}").collect();
+    println(edges.join(" "));
+    // the constraints' most: 1&1&...&1 of 50000 ones; 33333 parentheses
+    // around one operand; and 12500 pairs (1|0) joined by &
+    let mut ones = String.new();
+    for i in 0..50000 {
+        if i > 0 {
+            ones.push('&');
+        }
+        ones.push('1');
+    }
+    let deep = f"{"(".repeat(33333)}0{")".repeat(33333)}";
+    let mut pairs = String.new();
+    for i in 0..12500 {
+        if i > 0 {
+            pairs.push('&');
+        }
+        pairs.push_str("(1|0)");
+    }
+    println(f"the most: {min_operations_to_flip(ones)} {min_operations_to_flip(deep)} {min_operations_to_flip(pairs)}");
+    // 3000 random expressions of 1 to 8 operands, grouped at random
+    let mut seed = 1896;
+    let mut one = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let k = min_operations_to_flip(random_expression(n, mut seed));
+        if k == 1 {
+            one += 1;
+        }
+        check = (check * 31 + k) % 1000000007;
+    }
+    println(f"3000 random cases: {one} needing one flip, checksum {check}");
+}

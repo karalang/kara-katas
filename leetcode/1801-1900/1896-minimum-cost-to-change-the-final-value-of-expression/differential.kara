@@ -1,0 +1,428 @@
+// LeetCode #1896: Minimum Cost to Change the Final Value of Expression --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_operations_to_flip.kara ----
+fn a0_combine(v1: i64, c1: i64, op: u8, v2: i64, c2: i64) -> (i64, i64) {
+    if op == b'&' {
+        if v1 == 1 and v2 == 1 {
+            (1, c1.min(c2))
+        } else if v1 == 0 and v2 == 0 {
+            // one operand flipped and the `&` made `|`
+            (0, c1.min(c2) + 1)
+        } else {
+            (0, 1)
+        }
+    } else {
+        if v1 == 0 and v2 == 0 {
+            (0, c1.min(c2))
+        } else if v1 == 1 and v2 == 1 {
+            (1, c1.min(c2) + 1)
+        } else {
+            (1, 1)
+        }
+    }
+}
+
+fn a0_min_operations_to_flip(expression: String) -> i64 {
+    // a frame for each open parenthesis, and one for the whole: the value
+    // so far of its subexpression (-1 before its first operand), the least
+    // flips that change it, and the operator waiting for the next operand
+    let mut vals: Vec[i64] = [-1].to_vec();
+    let mut costs: Vec[i64] = [0].to_vec();
+    let mut ops: Vec[u8] = [b' '].to_vec();
+    for b in expression.bytes() {
+        let (v, c) = match b {
+            b'(' => {
+                vals.push(-1);
+                costs.push(0);
+                ops.push(b' ');
+                continue;
+            }
+            b'&' | b'|' => {
+                let top = ops.len() - 1;
+                ops[top] = b;
+                continue;
+            }
+            b')' => {
+                ops.pop();
+                (vals.pop().unwrap(), costs.pop().unwrap())
+            }
+            _ => (if b == b'1' { 1 } else { 0 }, 1),
+        };
+        let top = vals.len() - 1;
+        if vals[top] < 0 {
+            vals[top] = v;
+            costs[top] = c;
+        } else {
+            let (nv, nc) = a0_combine(vals[top], costs[top], ops[top], v, c);
+            vals[top] = nv;
+            costs[top] = nc;
+        }
+    }
+    costs[0]
+}
+
+// ---- min_operations_to_flip_recursive.kara ----
+fn a1_combine(v1: i64, c1: i64, op: u8, v2: i64, c2: i64) -> (i64, i64) {
+    match (op, v1, v2) {
+        (b'&', 1, 1) => (1, c1.min(c2)),
+        (b'&', 0, 0) => (0, c1.min(c2) + 1),
+        (b'&', _, _) => (0, 1),
+        (_, 0, 0) => (0, c1.min(c2)),
+        (_, 1, 1) => (1, c1.min(c2) + 1),
+        _ => (1, 1),
+    }
+}
+
+// the expression from `at` to its end or to the `)` closing it, read left
+// to right; gives its value, its least flips, and where it stopped
+fn a1_parse(s: Slice[u8], at: i64) -> (i64, i64, i64) {
+    let mut i = at;
+    let mut have = false;
+    let mut v = 0;
+    let mut c = 0;
+    let mut op = b' ';
+    while i < s.len() and s[i] != b')' {
+        let b = s[i];
+        if b == b'&' or b == b'|' {
+            op = b;
+            i += 1;
+            continue;
+        }
+        let (ov, oc, next) = if b == b'(' {
+            let (iv, ic, close) = a1_parse(s, i + 1);
+            (iv, ic, close + 1)
+        } else {
+            (if b == b'1' { 1 } else { 0 }, 1, i + 1)
+        };
+        if have {
+            let (nv, nc) = a1_combine(v, c, op, ov, oc);
+            v = nv;
+            c = nc;
+        } else {
+            v = ov;
+            c = oc;
+            have = true;
+        }
+        i = next;
+    }
+    (v, c, i)
+}
+
+fn a1_min_operations_to_flip(expression: String) -> i64 {
+    // recursive descent: each parenthesis read by a call of its own
+    let bytes = expression.bytes();
+    let (_, c, _) = a1_parse(bytes[..], 0);
+    c
+}
+
+// ---- min_operations_to_flip_both.kara ----
+fn a2_join(x: (i64, i64), op: u8, y: (i64, i64)) -> (i64, i64) {
+    let (x0, x1) = x;
+    let (y0, y1) = y;
+    let and0 = x0.min(y0);
+    let and1 = x1 + y1;
+    let or0 = x0 + y0;
+    let or1 = x1.min(y1);
+    if op == b'&' {
+        (and0.min(or0 + 1), and1.min(or1 + 1))
+    } else {
+        (or0.min(and0 + 1), or1.min(and1 + 1))
+    }
+}
+
+fn a2_expr(s: Slice[u8], at: mut ref i64) -> (i64, i64) {
+    let mut acc = a2_operand(s, mut at);
+    while *at < s.len() and s[*at] != b')' {
+        let op = s[*at];
+        *at += 1;
+        let next = a2_operand(s, mut at);
+        acc = a2_join(acc, op, next);
+    }
+    acc
+}
+
+fn a2_operand(s: Slice[u8], at: mut ref i64) -> (i64, i64) {
+    let b = s[*at];
+    *at += 1;
+    if b == b'(' {
+        let inner = a2_expr(s, mut at);
+        // past the `)`
+        *at += 1;
+        inner
+    } else if b == b'1' {
+        (1, 0)
+    } else {
+        (0, 1)
+    }
+}
+
+fn a2_min_operations_to_flip(expression: String) -> i64 {
+    // for every subexpression, the least flips that make it 0 and that
+    // make it 1; one of the two is none, the other the answer
+    let bytes = expression.bytes();
+    let mut at = 0;
+    let (zero, one) = a2_expr(bytes[..], mut at);
+    zero.max(one)
+}
+
+// ---- min_operations_to_flip_postfix.kara ----
+fn a3_combine(v1: i64, c1: i64, op: u8, v2: i64, c2: i64) -> (i64, i64) {
+    let both = if op == b'&' { 1 } else { 0 };
+    if v1 == both and v2 == both {
+        // the operator's own result both ways round: one side flipped
+        (both, c1.min(c2))
+    } else if v1 != both and v2 != both {
+        (v1, c1.min(c2) + 1)
+    } else {
+        (1 - both, 1)
+    }
+}
+
+fn a3_min_operations_to_flip(expression: String) -> i64 {
+    // the expression turned into postfix by the shunting yard, every
+    // operator of one precedence and left associative, then evaluated on
+    // a stack of (value, least flips)
+    let mut out: Vec[u8] = Vec.new();
+    let mut held: Vec[u8] = Vec.new();
+    for b in expression.bytes() {
+        if b == b'0' or b == b'1' {
+            out.push(b);
+        } else if b == b'(' {
+            held.push(b);
+        } else if b == b')' {
+            while held[held.len() - 1] != b'(' {
+                out.push(held.pop().unwrap());
+            }
+            held.pop();
+        } else {
+            while held.len() > 0 and held[held.len() - 1] != b'(' {
+                out.push(held.pop().unwrap());
+            }
+            held.push(b);
+        }
+    }
+    while held.len() > 0 {
+        out.push(held.pop().unwrap());
+    }
+    let mut stack: Vec[(i64, i64)] = Vec.new();
+    for b in out.iter() {
+        if b == b'0' or b == b'1' {
+            stack.push((if b == b'1' { 1 } else { 0 }, 1));
+        } else {
+            let (v2, c2) = stack.pop().unwrap();
+            let (v1, c1) = stack.pop().unwrap();
+            stack.push(a3_combine(v1, c1, b, v2, c2));
+        }
+    }
+    stack[0].1
+}
+
+// ---- min_operations_to_flip_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_operations_to_flip(expression: String) -> i32 {
+        let mut st: Vec[(i32, i32)] = Vec.new();
+        let mut ops: Vec[u8] = Vec.new();
+        for c in expression.bytes() {
+            match c {
+                b'0' | b'1' | b')' => {
+                    if c == b'0' {
+                        st.push((0, 1));
+                    } else if c == b'1' {
+                        st.push((1, 0));
+                    } else {
+                        ops.pop();
+                    }
+                    if not ops.is_empty() and *ops.last().unwrap() != b'(' {
+                        let op = ops.pop().unwrap();
+                        let (b0, b1) = st.pop().unwrap();
+                        let (a0, a1) = st.pop().unwrap();
+                        if op == b'&' {
+                            st.push((a0.min(b0), (a1 + b1).min(1 + a1.min(b1))));
+                        } else {
+                            st.push(((a0 + b0).min(1 + a0.min(b0)), a1.min(b1)));
+                        }
+                    }
+                }
+                _ => ops.push(c),
+            }
+        }
+        let (p0, p1) = st[0];
+        p0.max(p1)
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the expression's value, left to right, parentheses first
+fn value(s: Vec[u8]) -> i64 {
+    let mut vals: Vec[i64] = [-1].to_vec();
+    let mut ops: Vec[u8] = [b' '].to_vec();
+    for b in s.iter() {
+        let v = if b == b'(' {
+            vals.push(-1);
+            ops.push(b' ');
+            -1
+        } else if b == b'&' or b == b'|' {
+            let top = ops.len() - 1;
+            ops[top] = b;
+            -1
+        } else if b == b')' {
+            ops.pop();
+            vals.pop().unwrap()
+        } else if b == b'1' {
+            1
+        } else {
+            0
+        };
+        if v >= 0 {
+            let top = vals.len() - 1;
+            if vals[top] < 0 {
+                vals[top] = v;
+            } else if ops[top] == b'&' {
+                vals[top] = vals[top] * v;
+            } else {
+                vals[top] = vals[top].max(v);
+            }
+        }
+    }
+    vals[0]
+}
+
+// every set of operands and operators flipped, fewest first, until the
+// value changes
+fn literal(e: Str) -> i64 {
+    let s: Vec[u8] = e.bytes().to_vec();
+    let places: Vec[i64] = (0..s.len()).filter(|i| s[i] != b'(' and s[i] != b')').collect();
+    let p = places.len();
+    let base = value(s);
+    for r in 1..p + 1 {
+        for mask in 1..(1 << p) {
+            let mut count = 0;
+            for q in 0..p {
+                count += (mask >> q) & 1;
+            }
+            if count != r {
+                continue;
+            }
+            let mut t = s.clone();
+            for q in 0..p {
+                if (mask >> q) & 1 == 1 {
+                    let at = places[q];
+                    t[at] = match t[at] {
+                        b'0' => b'1',
+                        b'1' => b'0',
+                        b'&' => b'|',
+                        _ => b'&',
+                    };
+                }
+            }
+            if value(t) != base {
+                return r;
+            }
+        }
+    }
+    -1
+}
+
+fn arm(i: i64, e: Str) -> i64 {
+    match i {
+        0 => a0_min_operations_to_flip(e.to_string()),
+        1 => a1_min_operations_to_flip(e.to_string()),
+        2 => a2_min_operations_to_flip(e.to_string()),
+        3 => a3_min_operations_to_flip(e.to_string()),
+        _ => A4Solution.min_operations_to_flip(e.to_string()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random expression of `n` operands, grouped at random
+fn random_expression(n: i64, seed: mut ref i64) -> String {
+    if n == 1 {
+        return if next_random(mut seed) % 2 == 0 { "0".to_string() } else { "1".to_string() };
+    }
+    let left = 1 + next_random(mut seed) % (n - 1);
+    let a = random_expression(left, mut seed);
+    let b = random_expression(n - left, mut seed);
+    let op = if next_random(mut seed) % 2 == 0 { "&" } else { "|" };
+    let b = if n - left > 1 { f"({b})" } else { b };
+    f"{a}{op}{b}"
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, e: String) {
+    t.cases += 1;
+    let star = arm(0, e);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(e);
+    let v = value(e.bytes().to_vec());
+    let wrapped = f"({e})";
+    let dual: String = e.chars().map(|c| match c {
+        '0' => '1',
+        '1' => '0',
+        '&' => '|',
+        '|' => '&',
+        _ => c,
+    }).collect();
+    let and_zero = f"({e})&0";
+    let or_one = f"({e})|1";
+    for i in 0..5 {
+        let what = f"arm {i} on {e}";
+        let got = arm(i, e);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the whole in parentheses needs as many flips
+        expect(mut t, 2, arm(i, wrapped) == got, f"P2 {what}");
+        // P3: every operand and operator flipped gives the other value, by
+        // De Morgan, and needs as many flips
+        expect(mut t, 3, arm(i, dual) == got, f"P3 {what}");
+        // P4: `(e)&0` is 0; one flip of the 0 changes it when `e` is 1, and
+        // two are needed when `e` is 0
+        expect(mut t, 4, arm(i, and_zero) == if v == 1 { 1 } else { 2 }, f"P4 {what}");
+        // P5: `(e)|1` is 1; one flip of the 1 changes it when `e` is 0, and
+        // two are needed when `e` is 1
+        expect(mut t, 5, arm(i, or_one) == if v == 0 { 1 } else { 2 }, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random expressions of 1 to 6 operands, grouped at random
+    let mut seed = 1896;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        check_case(mut t, random_expression(n, mut seed));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

@@ -1,0 +1,119 @@
+// LeetCode #1896: Minimum Cost to Change the Final Value of Expression --
+// the shunting yard into postfix, then a stack of value and least flips.
+// O(n)
+
+// a subexpression `v1 op v2`, each operand's value and the least flips
+// that change it: the value, and the least flips that change it
+fn combine(v1: i64, c1: i64, op: u8, v2: i64, c2: i64) -> (i64, i64) {
+    let both = if op == b'&' { 1 } else { 0 };
+    if v1 == both and v2 == both {
+        // the operator's own result both ways round: one side flipped
+        (both, c1.min(c2))
+    } else if v1 != both and v2 != both {
+        (v1, c1.min(c2) + 1)
+    } else {
+        (1 - both, 1)
+    }
+}
+
+fn min_operations_to_flip(expression: String) -> i64 {
+    // the expression turned into postfix by the shunting yard, every
+    // operator of one precedence and left associative, then evaluated on
+    // a stack of (value, least flips)
+    let mut out: Vec[u8] = Vec.new();
+    let mut held: Vec[u8] = Vec.new();
+    for b in expression.bytes() {
+        if b == b'0' or b == b'1' {
+            out.push(b);
+        } else if b == b'(' {
+            held.push(b);
+        } else if b == b')' {
+            while held[held.len() - 1] != b'(' {
+                out.push(held.pop().unwrap());
+            }
+            held.pop();
+        } else {
+            while held.len() > 0 and held[held.len() - 1] != b'(' {
+                out.push(held.pop().unwrap());
+            }
+            held.push(b);
+        }
+    }
+    while held.len() > 0 {
+        out.push(held.pop().unwrap());
+    }
+    let mut stack: Vec[(i64, i64)] = Vec.new();
+    for b in out.iter() {
+        if b == b'0' or b == b'1' {
+            stack.push((if b == b'1' { 1 } else { 0 }, 1));
+        } else {
+            let (v2, c2) = stack.pop().unwrap();
+            let (v1, c1) = stack.pop().unwrap();
+            stack.push(combine(v1, c1, b, v2, c2));
+        }
+    }
+    stack[0].1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random expression of `n` operands, grouped at random
+fn random_expression(n: i64, seed: mut ref i64) -> String {
+    if n == 1 {
+        return if next_random(mut seed) % 2 == 0 { "0".to_string() } else { "1".to_string() };
+    }
+    let left = 1 + next_random(mut seed) % (n - 1);
+    let a = random_expression(left, mut seed);
+    let b = random_expression(n - left, mut seed);
+    let op = if next_random(mut seed) % 2 == 0 { "&" } else { "|" };
+    // the right side in parentheses unless it is one operand, so the
+    // grouping is the one drawn
+    let b = if n - left > 1 { f"({b})" } else { b };
+    f"{a}{op}{b}"
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_operations_to_flip("1&(0|1)")} {min_operations_to_flip("(0&0)&(0&0&0)")} {min_operations_to_flip("(0|(1|0&1))")}");
+    // the edges: one operand of each; one in parentheses; 1|1 and 1&1; a
+    // mixed pair; one operand deep in parentheses; left to right with no
+    // precedence, 1|1&0 read as (1|1)&0
+    let edges: Vec[String] = ["1", "0", "(1)", "1|1", "1&1", "0&1", "((((0))))", "1|1&0"].iter().map(|e| f"{min_operations_to_flip(e)}").collect();
+    println(edges.join(" "));
+    // the constraints' most: 1&1&...&1 of 50000 ones; 33333 parentheses
+    // around one operand; and 12500 pairs (1|0) joined by &
+    let mut ones = String.new();
+    for i in 0..50000 {
+        if i > 0 {
+            ones.push('&');
+        }
+        ones.push('1');
+    }
+    let deep = f"{"(".repeat(33333)}0{")".repeat(33333)}";
+    let mut pairs = String.new();
+    for i in 0..12500 {
+        if i > 0 {
+            pairs.push('&');
+        }
+        pairs.push_str("(1|0)");
+    }
+    println(f"the most: {min_operations_to_flip(ones)} {min_operations_to_flip(deep)} {min_operations_to_flip(pairs)}");
+    // 3000 random expressions of 1 to 8 operands, grouped at random
+    let mut seed = 1896;
+    let mut one = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let k = min_operations_to_flip(random_expression(n, mut seed));
+        if k == 1 {
+            one += 1;
+        }
+        check = (check * 31 + k) % 1000000007;
+    }
+    println(f"3000 random cases: {one} needing one flip, checksum {check}");
+}
