@@ -1,0 +1,269 @@
+// LeetCode #2605: Form Smallest Number From Two Digit Arrays -- the
+// differential. The six arms against the statement read literally: every
+// digit in both lists, and every number written with a digit of each list
+// in either order, and the least of them. 400 random pairs of lists of 1
+// to 9 distinct digits in a random order, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the two lists swapped: the same answer
+// P3  each list in reverse order: the same answer
+// P4  the answer's digits put in both lists: its first digit
+// P5  the second list replaced by the first: the first list's smallest
+//     digit
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut best = 100;
+    for a in nums1.iter() {
+        for b in nums2.iter() {
+            if a == b {
+                best = best.min(a);
+            }
+            best = best.min(a * 10 + b).min(b * 10 + a);
+        }
+    }
+    best
+}
+
+
+// ---- star (digits.kara) --------------------------------------------------
+
+fn star_mask_of(digits: Slice[i64]) -> i64 {
+    let mut mask = 0;
+    for d in digits.iter() {
+        mask |= 1 << d;
+    }
+    mask
+}
+
+fn star_lowest_digit(mask: i64) -> i64 {
+    let mut d = 1;
+    while (mask >> d) & 1 == 0 {
+        d += 1;
+    }
+    d
+}
+
+fn star_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let (a, b) = (star_mask_of(nums1), star_mask_of(nums2));
+    if a & b != 0 {
+        return star_lowest_digit(a & b);
+    }
+    let (x, y) = (star_lowest_digit(a), star_lowest_digit(b));
+    x.min(y) * 10 + x.max(y)
+}
+
+// ---- sets (digits_sets.kara) ---------------------------------------------
+
+fn sets_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut first: SortedSet[i64] = SortedSet.new();
+    let mut second: SortedSet[i64] = SortedSet.new();
+    for d in nums1.iter() {
+        first.insert(d);
+    }
+    for d in nums2.iter() {
+        second.insert(d);
+    }
+    for d in first.iter() {
+        if second.contains(d) {
+            return d;
+        }
+    }
+    let x = first.iter().next().unwrap();
+    let y = second.iter().next().unwrap();
+    if x < y { x * 10 + y } else { y * 10 + x }
+}
+
+// ---- naive (digits_naive.kara) -------------------------------------------
+
+fn naive_has_digit_from(n: i64, digits: Slice[i64]) -> bool {
+    let mut rest = n;
+    while rest > 0 {
+        let last = rest % 10;
+        for d in digits.iter() {
+            if d == last {
+                return true;
+            }
+        }
+        rest /= 10;
+    }
+    false
+}
+
+fn naive_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut n = 1;
+    while not (naive_has_digit_from(n, nums1) and naive_has_digit_from(n, nums2)) {
+        n += 1;
+    }
+    n
+}
+
+// ---- rec (digits_rec.kara) -----------------------------------------------
+
+fn rec_smallest(digits: Slice[i64], i: i64) -> i64 {
+    if i == digits.len() {
+        return 10;
+    }
+    digits[i].min(rec_smallest(digits, i + 1))
+}
+
+fn rec_smallest_shared(nums1: Slice[i64], nums2: Slice[i64], i: i64) -> i64 {
+    if i == nums1.len() {
+        return 10;
+    }
+    let rest = rec_smallest_shared(nums1, nums2, i + 1);
+    if nums2.contains(nums1[i]) { nums1[i].min(rest) } else { rest }
+}
+
+fn rec_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let shared = rec_smallest_shared(nums1, nums2, 0);
+    if shared < 10 {
+        return shared;
+    }
+    let (x, y) = (rec_smallest(nums1, 0), rec_smallest(nums2, 0));
+    x.min(y) * 10 + x.max(y)
+}
+
+// ---- iter (digits_iter.kara) ---------------------------------------------
+
+fn iter_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    (1..10).find(|d| nums1.contains(d) and nums2.contains(d)).unwrap_or_else(|| {
+        let x = nums1.iter().min().unwrap();
+        let y = nums2.iter().min().unwrap();
+        x.min(y) * 10 + x.max(y)
+    })
+}
+
+// ---- solution (digits_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn min_number(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let mut seen = [false; 10];
+        for x in ref nums1 {
+            seen[x as usize] = true;
+        }
+        let mut common = 10;
+        for y in ref nums2 {
+            if seen[y as usize] and y < common {
+                common = y;
+            }
+        }
+        if common < 10 {
+            return common;
+        }
+        let a = *nums1.iter().min().unwrap();
+        let b = *nums2.iter().min().unwrap();
+        if a < b { a * 10 + b } else { b * 10 + a }
+    }
+}
+
+struct Solution {}
+
+fn solution_min_number(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    Solution.min_number(nums1.iter().map(|x| x as i32).collect(), nums2.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_min_number(nums1, nums2),
+        1 => sets_min_number(nums1, nums2),
+        2 => naive_min_number(nums1, nums2),
+        3 => rec_min_number(nums1, nums2),
+        4 => iter_min_number(nums1, nums2),
+        _ => solution_min_number(nums1, nums2),
+    }
+}
+
+fn random_list(seed: mut ref i64) -> Vec[i64] {
+    let mut list: Vec[i64] = Vec.new();
+    for d in 1..10 {
+        if next_random(mut seed) % 2 == 0 {
+            list.insert(next_random(mut seed) % (list.len() + 1), d);
+        }
+    }
+    if list.len() == 0 {
+        list.push(next_random(mut seed) % 9 + 1);
+    }
+    list
+}
+
+fn main() {
+    let names = ["star", "sets", "naive", "rec", "iter", "solution"];
+    let mut seed = 2605;
+    let mut problems: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let first = random_list(mut seed);
+        problems.push((first, random_list(mut seed)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums1, nums2) in problems.iter() {
+        let truth = literal(nums1, nums2);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let back1: Vec[i64] = nums1.iter().rev().cloned().collect();
+        let back2: Vec[i64] = nums2.iter().rev().cloned().collect();
+        let least = nums1.iter().min().unwrap();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums1, nums2)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let mut with1 = nums1.to_vec();
+            let mut with2 = nums2.to_vec();
+            let mut rest = a;
+            while rest > 0 {
+                let d = rest % 10;
+                if d > 0 and not with1.contains(d) {
+                    with1.push(d);
+                }
+                if d > 0 and not with2.contains(d) {
+                    with2.push(d);
+                }
+                rest /= 10;
+            }
+            let lead = if a >= 10 { a / 10 } else { a };
+            let verdicts = [
+                a == truth,
+                answer(arm, nums2, nums1) == a,
+                answer(arm, back1, back2) == a,
+                answer(arm, with1, with2) == lead,
+                answer(arm, nums1, nums1) == least,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums1 {nums1}, nums2 {nums2}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} pairs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
