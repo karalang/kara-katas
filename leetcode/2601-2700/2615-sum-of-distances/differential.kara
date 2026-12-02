@@ -1,0 +1,248 @@
+// LeetCode #2615: Sum of Distances -- the differential. The six arms
+// against the statement read literally: every pair of places holding the
+// same number, its distance added to both. 400 random arrays of 1 to 10
+// numbers up to 4, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the answer reversed
+// P3  every number x renamed 3x + 1: the same answer
+// P4  a copy with every number raised by 100 placed after it: the answer
+//     twice over
+// P5  a new number of its own placed after each one: twice the answer at
+//     the old places, 0 at the new
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer = Vec.filled(n, 0);
+    for i in 0..n {
+        for j in i + 1..n {
+            if nums[i] == nums[j] {
+                answer[i] += j - i;
+                answer[j] += j - i;
+            }
+        }
+    }
+    answer
+}
+
+// ---- star (dist.kara) ----------------------------------------------------
+
+fn star_distance(nums: Slice[i64]) -> Vec[i64] {
+    let mut groups: Map[i64, Vec[i64]] = Map.new();
+    for i in 0..nums.len() {
+        groups.entry(nums[i]).or_insert(Vec.new()).push(i);
+    }
+    let mut answer = Vec.filled(nums.len(), 0);
+    for (_, places) in groups.iter() {
+        let mut after: i64 = places.iter().sum();
+        let mut before = 0;
+        let m = places.len();
+        for k in 0..places.len() {
+            let p = places[k];
+            after -= p;
+            answer[p] = p * k - before + after - p * (m - k - 1);
+            before += p;
+        }
+    }
+    answer
+}
+
+// ---- sweep (dist_sweep.kara) ---------------------------------------------
+
+fn sweep_distance(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer = Vec.filled(n, 0);
+    let mut seen: Map[i64, (i64, i64)] = Map.new();
+    for i in 0..n {
+        let (count, sum) = *seen.entry(nums[i]).or_insert((0, 0));
+        answer[i] += count * i - sum;
+        seen.insert(nums[i], (count + 1, sum + i));
+    }
+    seen.clear();
+    for i in (0..n).rev() {
+        let (count, sum) = *seen.entry(nums[i]).or_insert((0, 0));
+        answer[i] += sum - count * i;
+        seen.insert(nums[i], (count + 1, sum + i));
+    }
+    answer
+}
+
+// ---- naive (dist_naive.kara) ---------------------------------------------
+
+fn naive_distance(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer = Vec.filled(n, 0);
+    for i in 0..n {
+        for j in 0..n {
+            if j != i and nums[j] == nums[i] {
+                answer[i] += (i - j).abs();
+            }
+        }
+    }
+    answer
+}
+
+// ---- rec (dist_rec.kara) -------------------------------------------------
+
+fn rec_spread(nums: Slice[i64], lo: i64, hi: i64, answer: mut ref Vec[i64]) {
+    if hi - lo < 2 {
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    rec_spread(nums, lo, mid, mut answer);
+    rec_spread(nums, mid, hi, mut answer);
+    let mut left: Map[i64, (i64, i64)] = Map.new();
+    let mut right: Map[i64, (i64, i64)] = Map.new();
+    for i in lo..mid {
+        let (count, sum) = *left.entry(nums[i]).or_insert((0, 0));
+        left.insert(nums[i], (count + 1, sum + i));
+    }
+    for j in mid..hi {
+        let (count, sum) = *right.entry(nums[j]).or_insert((0, 0));
+        right.insert(nums[j], (count + 1, sum + j));
+    }
+    for i in lo..mid {
+        if let Some((count, sum)) = right.get(nums[i]) {
+            answer[i] += sum - count * i;
+        }
+    }
+    for j in mid..hi {
+        if let Some((count, sum)) = left.get(nums[j]) {
+            answer[j] += count * j - sum;
+        }
+    }
+}
+
+fn rec_distance(nums: Slice[i64]) -> Vec[i64] {
+    let mut answer = Vec.filled(nums.len(), 0);
+    rec_spread(nums, 0, nums.len(), mut answer);
+    answer
+}
+
+// ---- iter (dist_iter.kara) -----------------------------------------------
+
+fn iter_distance(nums: Slice[i64]) -> Vec[i64] {
+    let groups: Map[i64, Vec[i64]] = (0..nums.len()).fold(Map.new(), |groups, i| {
+        let mut groups = groups;
+        groups.entry(nums[i]).or_insert(Vec.new()).push(i);
+        groups
+    });
+    (0..nums.len())
+        .map(|i| groups[nums[i]].iter().map(|j| (i - j).abs()).sum())
+        .collect()
+}
+
+// ---- solution (dist_solution.kara) ---------------------------------------
+
+impl Solution {
+    pub fn distance(nums: Vec[i32]) -> Vec[i64] {
+        let mut groups: Map[i32, Vec[i64]] = Map.new();
+        for (i, x) in nums.iter().enumerate() {
+            groups.entry(x).or_insert_with(Vec.new).push(i);
+        }
+        let mut ans = Vec.filled(nums.len(), 0);
+        for places in groups.values() {
+            let mut after: i64 = places.iter().map(|p| p).sum();
+            let mut before: i64 = 0;
+            let m = places.len();
+            for (k, p) in places.iter().enumerate() {
+                let q = p;
+                after -= q;
+                ans[p] = q * k - before + after - q * (m - k - 1);
+                before += q;
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_distance(nums: Slice[i64]) -> Vec[i64] {
+    Solution.distance(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_distance(nums),
+        1 => sweep_distance(nums),
+        2 => naive_distance(nums),
+        3 => rec_distance(nums),
+        4 => iter_distance(nums),
+        _ => solution_distance(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "sweep", "naive", "rec", "iter", "solution"];
+    let mut seed = 2615;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        problems.push((0..n).map(|_| next_random(mut seed) % 4 + 1).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        for x in truth.iter() {
+            total += x;
+            check = (check * 31 + x) % 1000000007;
+        }
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let renamed: Vec[i64] = nums.iter().map(|x| 3 * x + 1).collect();
+        let doubled: Vec[i64] = nums.iter().cloned().chain(nums.iter().map(|x| x + 100)).collect();
+        let spread: Vec[i64] = (0..2 * n).map(|k| if k % 2 == 0 { nums[k / 2] } else { -k }).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let back: Vec[i64] = a.iter().rev().cloned().collect();
+            let twice: Vec[i64] = a.iter().cloned().chain(a.iter().cloned()).collect();
+            let wide: Vec[i64] = (0..2 * n).map(|k| if k % 2 == 0 { 2 * a[k / 2] } else { 0 }).collect();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed) == back,
+                answer(arm, renamed) == a,
+                answer(arm, doubled) == twice,
+                answer(arm, spread) == wide,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
