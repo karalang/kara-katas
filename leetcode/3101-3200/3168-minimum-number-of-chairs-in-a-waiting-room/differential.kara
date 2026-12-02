@@ -1,0 +1,214 @@
+// LeetCode #3168: Minimum Number of Chairs in a Waiting Room -- the
+// differential. The five arms against the statement read literally: the
+// room is tried with 0 chairs, then 1, and so on, each time simulated
+// event by event, and the first number with a chair free for everyone
+// who enters is the answer. 2000 random strings of 1 to 14 events, all
+// drawn before any arm answers.
+//
+// P1  the chairs are the literal reading's
+// P2  one more person in first and out last: one more chair
+// P3  the string twice: as many more chairs as people left inside
+// P4  someone in and out first: the same chairs
+// P5  everyone still inside leaving at the end: the same chairs
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let mut chairs = 0;
+    loop {
+        let mut free = chairs;
+        let mut enough = true;
+        for c in s.chars() {
+            if c == 'E' {
+                if free == 0 {
+                    enough = false;
+                }
+                free -= 1;
+            } else {
+                free += 1;
+            }
+        }
+        if enough {
+            return chairs;
+        }
+        chairs += 1;
+    }
+}
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_minimum_chairs(s.clone()),
+        1 => free_minimum_chairs(s.clone()),
+        2 => scan_minimum_chairs(s.clone()),
+        3 => fold_minimum_chairs(s.clone()),
+        _ => solution_minimum_chairs(s.clone()),
+    }
+}
+
+
+// ---- star (a_chairs.kara) -------------------------------------------
+
+fn star_minimum_chairs(s: own String) -> i64 {
+    let mut inside = 0;
+    let mut most = 0;
+    for c in s.chars() {
+        if c == 'E' {
+            inside += 1;
+            most = most.max(inside);
+        } else {
+            inside -= 1;
+        }
+    }
+    most
+}
+
+
+// ---- free (a_chairs_free.kara) --------------------------------------
+
+fn free_minimum_chairs(s: own String) -> i64 {
+    let mut chairs = 0;
+    let mut free = 0;
+    for b in s.bytes().iter() {
+        match b {
+            b'E' => {
+                if free > 0 {
+                    free -= 1;
+                } else {
+                    chairs += 1;
+                }
+            }
+            _ => free += 1,
+        }
+    }
+    chairs
+}
+
+
+// ---- scan (a_chairs_scan.kara) --------------------------------------
+
+fn scan_minimum_chairs(s: own String) -> i64 {
+    s.chars()
+        .map(|c| if c == 'E' { 1 } else { -1 })
+        .scan(0, |inside, step| {
+            let inside = inside + step;
+            Some((inside, inside))
+        })
+        .max()
+        .unwrap_or(0)
+        .max(0)
+}
+
+
+// ---- fold (a_chairs_fold.kara) --------------------------------------
+
+fn fold_minimum_chairs(s: own String) -> i64 {
+    let (_, most) = s.chars().fold((0, 0), |state, c| {
+        let (inside, most) = state;
+        let now = if c == 'E' { inside + 1 } else { inside - 1 };
+        (now, most.max(now))
+    });
+    most
+}
+
+
+// ---- solution (a_chairs_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_chairs(s: String) -> i32 {
+        let mut cnt = 0;
+        let mut left = 0;
+        for c in s.chars() {
+            if c == 'E' {
+                if left > 0 {
+                    left -= 1;
+                } else {
+                    cnt += 1;
+                }
+            } else {
+                left += 1;
+            }
+        }
+        cnt
+    }
+}
+
+fn solution_minimum_chairs(s: own String) -> i64 {
+    Solution.minimum_chairs(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "free", "scan", "fold", "solution"];
+    let mut seed = 3168;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 14;
+        let leave = next_random(mut seed) % 100;
+        let mut s = String.new();
+        let mut inside = 0;
+        for _ in 0..n {
+            if inside > 0 and next_random(mut seed) % 100 < leave {
+                s.push('L');
+                inside -= 1;
+            } else {
+                s.push('E');
+                inside += 1;
+            }
+        }
+        s
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let left = s.chars().filter(|c| c == 'E').count() - s.chars().filter(|c| c == 'L').count();
+        let wrapped = f"E{s}L";
+        let twice = f"{s}{s}";
+        let first = f"EL{s}";
+        let emptied = f"{s}{"L".repeat(left)}";
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, wrapped) == g + 1,
+                answer(arm, twice) == g + left,
+                answer(arm, first) == g,
+                answer(arm, emptied) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {total} chairs: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
