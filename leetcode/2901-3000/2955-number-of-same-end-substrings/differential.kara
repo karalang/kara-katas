@@ -1,0 +1,243 @@
+// LeetCode #2955: Number of Same-End Substrings -- the differential. The
+// five arms against the statement read literally: every substring of
+// each range taken in turn, its first and last letters compared. 1500
+// random cases of 1 to 12 letters from the first 1, 3 or 26 of the
+// alphabet with 1 to 6 queries, all drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  the text reversed, each range mirrored: the same answers
+// P3  every letter one along the alphabet, z to a: the same answers
+// P4  each range one letter longer on the right: more by the count of
+//     that letter in the longer range
+// P5  each answer at least the range's length, at most len(len + 1)/2
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let letters: Vec[char] = s.chars().collect();
+    queries.iter().map(|q| {
+        let mut found = 0;
+        for i in q[0]..q[1] + 1 {
+            for j in i..q[1] + 1 {
+                if letters[i] == letters[j] {
+                    found += 1;
+                }
+            }
+        }
+        found
+    }).collect()
+}
+
+
+// ---- star (a_same.kara) ---------------------------------------------
+
+fn star_same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut before: Vec[Array[i64, 26]] = Vec.filled(n + 1, [0; 26]);
+    for p in 0..n {
+        before[p + 1] = before[p];
+        before[p + 1][bytes[p] - b'a'] += 1;
+    }
+    queries.iter().map(|q| {
+        let mut count = 0;
+        for c in 0..26 {
+            let seen = before[q[1] + 1][c] - before[q[0]][c];
+            count += seen * (seen + 1) / 2;
+        }
+        count
+    }).collect()
+}
+
+
+// ---- walk (a_same_walk.kara) ----------------------------------------
+
+fn walk_same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let bytes = s.bytes();
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut seen: Vec[i64] = Vec.filled(26, 0);
+        let mut count = 0;
+        for p in q[0]..q[1] + 1 {
+            let c = bytes[p] - b'a';
+            seen[c] += 1;
+            count += seen[c];
+        }
+        answers.push(count);
+    }
+    answers
+}
+
+
+// ---- places (a_same_places.kara) ------------------------------------
+
+fn places_same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut places: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+    for (p, b) in s.bytes().iter().enumerate() {
+        places[b - b'a'].push(p);
+    }
+    queries.iter().map(|q| {
+        places.iter().map(|at| {
+            let seen = at.partition_point(|p| *p <= q[1]) - at.partition_point(|p| *p < q[0]);
+            seen * (seen + 1) / 2
+        }).sum()
+    }).collect()
+}
+
+
+// ---- tally (a_same_tally.kara) --------------------------------------
+
+fn tally_same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let letters: Vec[char] = s.chars().collect();
+    queries.iter().map(|q| {
+        let mut tally: Map[char, i64] = Map.new();
+        for c in letters[q[0]..q[1] + 1].iter() {
+            *tally.entry(c).or_insert(0) += 1;
+        }
+        tally.values().map(|c| c * (c + 1) / 2).sum()
+    }).collect()
+}
+
+
+// ---- solution (a_same_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn same_end_substring_count(s: String, queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = s.len();
+        let mut cnt = Vec.filled(26, Vec.filled(n + 1, 0));
+        for (i, c) in s.bytes().iter().enumerate() {
+            for j in 0..26 {
+                cnt[j][i + 1] = cnt[j][i];
+            }
+            cnt[(c - b'a') as usize][i + 1] += 1;
+        }
+        queries
+            .iter()
+            .map(|q| {
+                let (l, r) = (q[0] as usize, q[1] as usize);
+                (0..26)
+                    .map(|j| {
+                        let x = cnt[j][r + 1] - cnt[j][l];
+                        x * (x + 1) / 2
+                    })
+                    .sum()
+            })
+            .collect()
+    }
+}
+
+fn solution_same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.same_end_substring_count(s.to_string(), q).iter().map(|x| x as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_same_end_substring_count(s, queries),
+        1 => walk_same_end_substring_count(s, queries),
+        2 => places_same_end_substring_count(s, queries),
+        3 => tally_same_end_substring_count(s, queries),
+        _ => solution_same_end_substring_count(s, queries),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "walk", "places", "tally", "solution"];
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 2955;
+    let mut cases: Vec[(String, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let kinds = [1, 3, 26][next_random(mut seed) % 3];
+        let text: String = (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect();
+        let count = 1 + next_random(mut seed) % 6;
+        let queries: Vec[Vec[i64]] = (0..count).map(|_| {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            [a.min(b), a.max(b)].to_vec()
+        }).collect();
+        cases.push((text, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (text, queries)) in cases.iter().enumerate() {
+        let want = literal(text, queries);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let n = text.len();
+        let letters: Vec[char] = text.chars().collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, text, queries)).collect();
+        let reversed: String = text.chars().rev().collect();
+        let mirrored: Vec[Vec[i64]] = queries.iter().map(|q| [n - 1 - q[1], n - 1 - q[0]].to_vec()).collect();
+        let shifted: String = text.bytes().iter().map(|b| alphabet[(b - b'a' + 1) % 26]).collect();
+        let longer: Vec[Vec[i64]] = queries.iter().filter(|q| q[1] + 1 < n).map(|q| [q[0], q[1] + 1].to_vec()).collect();
+        for arm in 0..5 {
+            let answers = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == answers {
+                    same += 1;
+                }
+            }
+            let grown = answer(arm, text, longer);
+            let mut t = 0;
+            let mut grows = true;
+            let mut bounded = true;
+            for (k, q) in queries.iter().enumerate() {
+                let len = q[1] - q[0] + 1;
+                if answers[k] < len or answers[k] > len * (len + 1) / 2 {
+                    bounded = false;
+                }
+                if q[1] + 1 < n {
+                    let added = letters[q[0]..q[1] + 2].iter().filter(|x| *x == letters[q[1] + 1]).count();
+                    if grown[t] != answers[k] + added {
+                        grows = false;
+                    }
+                    t += 1;
+                }
+            }
+            let verdicts = [
+                answers == want,
+                answer(arm, reversed, mirrored) == answers,
+                answer(arm, shifted, queries) == answers,
+                grows,
+                bounded,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {text} {queries}, arm {names[arm]}: P{q + 1} fails, gave {answers}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} substrings: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

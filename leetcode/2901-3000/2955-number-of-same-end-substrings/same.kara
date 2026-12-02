@@ -1,0 +1,75 @@
+// LeetCode #2955: Number of Same-End Substrings -- ★: prefix counts. A
+// letter seen c times in the range starts and ends c * (c + 1) / 2
+// same-end substrings (a pair of its places, or one place twice), so a
+// table of every letter's count before every position answers each
+// query in 26 subtractions. O(26 (n + q)).
+fn same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut before: Vec[Array[i64, 26]] = Vec.filled(n + 1, [0; 26]);
+    for p in 0..n {
+        before[p + 1] = before[p];
+        before[p + 1][bytes[p] - b'a'] += 1;
+    }
+    queries.iter().map(|q| {
+        let mut count = 0;
+        for c in 0..26 {
+            let seen = before[q[1] + 1][c] - before[q[0]][c];
+            count += seen * (seen + 1) / 2;
+        }
+        count
+    }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters from the first `kinds` of the alphabet
+fn random_text(seed: mut ref i64, n: i64, kinds: i64) -> String {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect()
+}
+
+fn random_queries(seed: mut ref i64, n: i64, count: i64) -> Vec[Vec[i64]] {
+    (0..count).map(|_| {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        [a.min(b), a.max(b)].to_vec()
+    }).collect()
+}
+
+fn fold(answers: ref Vec[i64], check: i64) -> i64 {
+    answers.iter().fold(check, |c, x| (c * 31 + x) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; 3 * 10^4 letters, LeetCode's most, from
+    // the whole alphabet and from "ab", 1000 random queries each; then
+    // 3000 random cases of 1 to 50 letters from the first 1, 3 or 26
+    // with 1 to 20 queries
+    println(f"{same_end_substring_count("abcaab", [[0, 0].to_vec(), [1, 4].to_vec(), [2, 5].to_vec(), [0, 5].to_vec()].to_vec())} {same_end_substring_count("abcd", [[0, 3].to_vec()].to_vec())}");
+    let mut seed = 2955;
+    for kinds in [26, 2] {
+        let text = random_text(mut seed, 30000, kinds);
+        let queries = random_queries(mut seed, 30000, 1000);
+        let answers = same_end_substring_count(text, queries);
+        println(f"{kinds} letters: sum {answers.iter().sum()}, checksum {fold(answers, 0)}");
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let kinds = [1, 3, 26][next_random(mut seed) % 3];
+        let text = random_text(mut seed, n, kinds);
+        let count = 1 + next_random(mut seed) % 20;
+        let queries = random_queries(mut seed, n, count);
+        let answers = same_end_substring_count(text, queries);
+        total += answers.iter().sum();
+        check = fold(answers, check);
+    }
+    println(f"3000 random cases: {total} substrings, checksum {check}");
+}

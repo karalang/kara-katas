@@ -1,0 +1,56 @@
+// LeetCode #2955: Number of Same-End Substrings -- ★: prefix counts. A
+// letter seen c times in the range starts and ends c * (c + 1) / 2
+// same-end substrings (a pair of its places, or one place twice), so a
+// table of every letter's count before every position answers each
+// query in 26 subtractions. O(26 (n + q)).
+fn same_end_substring_count(s: Str, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut before: Vec[Array[i64, 26]] = Vec.filled(n + 1, [0; 26]);
+    for p in 0..n {
+        before[p + 1] = before[p];
+        before[p + 1][bytes[p] - b'a'] += 1;
+    }
+    queries.iter().map(|q| {
+        let mut count = 0;
+        for c in 0..26 {
+            let seen = before[q[1] + 1][c] - before[q[0]][c];
+            count += seen * (seen + 1) / 2;
+        }
+        count
+    }).collect()
+}
+
+// ---- the bench: 10 texts of 30000 letters, 30000 queries, 2 rounds -----
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 10;
+    let rounds = 2;
+    let n = 30000;
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 2955;
+    let mut cases: Vec[(String, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..count {
+        let text: String = (0..n).map(|_| alphabet[next_random(mut seed) % 26]).collect();
+        let queries: Vec[Vec[i64]] = (0..n).map(|_| {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            [a.min(b), a.max(b)].to_vec()
+        }).collect();
+        cases.push((text, queries));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (text, queries) in cases.iter() {
+            for x in same_end_substring_count(text, queries).iter() {
+                check = (check * 31 + x + round) % 1000000007;
+            }
+        }
+    }
+    println(f"{count} texts of {n} letters and queries, {rounds} rounds: checksum {check}");
+}
