@@ -1,0 +1,254 @@
+// LeetCode #2594: Minimum Time to Repair Cars -- the differential. The
+// six arms against the statement read literally: every way of splitting
+// the cars among the mechanics tried, each split's time the longest any
+// one mechanic works (r n^2 for n cars), and the least such time kept.
+// 400 random teams of 1 to 4 mechanics of rank up to 6 with 1 to 8
+// cars, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  twice the cars: no less than the answer, and at most four times it
+// P3  every rank doubled: twice the answer
+// P4  one more car: no less than the answer
+// P5  the team written twice over with twice the cars: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn split_from(ranks: Slice[i64], i: i64, left: i64, worst: i64) -> i64 {
+    if i == ranks.len() - 1 {
+        return worst.max(ranks[i] * left * left);
+    }
+    let mut best = i64.MAX;
+    for k in 0..left + 1 {
+        best = best.min(split_from(ranks, i + 1, left - k, worst.max(ranks[i] * k * k)));
+    }
+    best
+}
+
+fn literal(ranks: Slice[i64], cars: i64) -> i64 {
+    split_from(ranks, 0, cars, 0)
+}
+
+// ---- star (repair.kara) --------------------------------------------------
+
+fn star_repairable(ranks: Slice[i64], t: i64) -> i64 {
+    let mut done = 0;
+    for r in ranks.iter() {
+        done += (t / r).isqrt();
+    }
+    done
+}
+
+fn star_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    let best = ranks.iter().min().unwrap();
+    let mut lo = 1;
+    let mut hi = best * cars * cars;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if star_repairable(ranks, mid) >= cars {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- count (repair_count.kara) -------------------------------------------
+
+fn count_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    let mut count: Array[i64, 101] = [0; 101];
+    for r in ranks.iter() {
+        count[r] += 1;
+    }
+    let mut best = 1;
+    while count[best] == 0 {
+        best += 1;
+    }
+    let mut lo = 1;
+    let mut hi = best * cars * cars;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let mut done = 0;
+        for r in best..101 {
+            if count[r] > 0 {
+                done += count[r] * (mid / r).isqrt();
+            }
+        }
+        if done >= cars {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- heap (repair_heap.kara) ---------------------------------------------
+
+fn heap_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    // (finishing time with one more car, rank, cars so far)
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    for r in ranks.iter() {
+        queue.push((r, r, 0));
+    }
+    let mut last = 0;
+    for _ in 0..cars {
+        let (time, rank, done) = queue.pop().unwrap();
+        last = time;
+        queue.push((rank * (done + 2) * (done + 2), rank, done + 1));
+    }
+    last
+}
+
+// ---- rec (repair_rec.kara) -----------------------------------------------
+
+fn rec_repairable(ranks: Slice[i64], t: i64) -> i64 {
+    let mut done = 0;
+    for r in ranks.iter() {
+        done += (t / r).isqrt();
+    }
+    done
+}
+
+fn rec_least_time(ranks: Slice[i64], cars: i64, lo: i64, hi: i64) -> i64 {
+    if lo == hi {
+        return lo;
+    }
+    let mid = lo + (hi - lo) / 2;
+    if rec_repairable(ranks, mid) >= cars {
+        rec_least_time(ranks, cars, lo, mid)
+    } else {
+        rec_least_time(ranks, cars, mid + 1, hi)
+    }
+}
+
+fn rec_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    let best = ranks.iter().min().unwrap();
+    rec_least_time(ranks, cars, 1, best * cars * cars)
+}
+
+// ---- iter (repair_iter.kara) ---------------------------------------------
+
+fn iter_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    let mut (lo, hi) = (1, ranks.iter().min().unwrap() * cars * cars);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let done: i64 = ranks.iter().map(|r| (mid / r).isqrt()).sum();
+        if done >= cars {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- solution (repair_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn repair_cars(ranks: Vec[i32], cars: i32) -> i64 {
+        let cars = cars as i64;
+        let mut lo: i64 = 1;
+        let mut hi: i64 = *ranks.iter().min().unwrap() * cars * cars;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let mut done: i64 = 0;
+            for r in ranks.iter() {
+                done += ((mid / r) as f64).sqrt() as i64;
+            }
+            if done >= cars {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    }
+}
+
+struct Solution {}
+
+fn solution_repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    Solution.repair_cars(ranks.iter().map(|x| x as i32).collect(), cars as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, ranks: Slice[i64], cars: i64) -> i64 {
+    match arm {
+        0 => star_repair_cars(ranks, cars),
+        1 => count_repair_cars(ranks, cars),
+        2 => heap_repair_cars(ranks, cars),
+        3 => rec_repair_cars(ranks, cars),
+        4 => iter_repair_cars(ranks, cars),
+        _ => solution_repair_cars(ranks, cars),
+    }
+}
+
+fn main() {
+    let names = ["star", "count", "heap", "rec", "iter", "solution"];
+    let mut seed = 2594;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let ranks: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 6 + 1).collect();
+        let cars = next_random(mut seed) % 8 + 1;
+        problems.push((ranks, cars));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (ranks, cars) in problems.iter() {
+        let truth = literal(ranks, cars);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let doubled: Vec[i64] = ranks.iter().map(|r| 2 * r).collect();
+        let mut twice = ranks.to_vec();
+        twice.extend(ranks.iter().cloned());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, ranks, cars)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                {
+                    let b = answer(arm, ranks, 2 * cars);
+                    b >= a and b <= 4 * a
+                },
+                answer(arm, doubled, cars) == 2 * a,
+                answer(arm, ranks, cars + 1) >= a,
+                answer(arm, twice, 2 * cars) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"ranks {ranks}, cars {cars}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} teams, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

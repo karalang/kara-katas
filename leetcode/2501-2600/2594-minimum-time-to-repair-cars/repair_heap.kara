@@ -1,0 +1,64 @@
+// LeetCode #2594: Minimum Time to Repair Cars -- no search: hand out the
+// cars one at a time, each to the mechanic who would finish it soonest.
+// A `PriorityQueue` keeps each mechanic's finishing time for one more
+// car, r (k + 1)^2 after k cars; the last car handed out finishes at the
+// answer. O(cars log n).
+
+fn repair_cars(ranks: Slice[i64], cars: i64) -> i64 {
+    // (finishing time with one more car, rank, cars so far)
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    for r in ranks.iter() {
+        queue.push((r, r, 0));
+    }
+    let mut last = 0;
+    for _ in 0..cars {
+        let (time, rank, done) = queue.pop().unwrap();
+        last = time;
+        queue.push((rank * (done + 2) * (done + 2), rank, done + 1));
+    }
+    last
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one mechanic and one car,
+    // the slowest mechanic alone, two equal mechanics sharing ten cars,
+    // and one mechanic of rank 100 with 10^6 cars (10^14 minutes)
+    let fixed = [
+        ([4, 2, 3, 1].to_vec(), 10),
+        ([5, 1, 8].to_vec(), 6),
+        ([1].to_vec(), 1),
+        ([100].to_vec(), 1),
+        ([1, 1].to_vec(), 10),
+        ([100].to_vec(), 1000000),
+    ];
+    for (ranks, cars) in fixed.iter() {
+        println(f"{ranks}, {cars} cars -> {repair_cars(ranks, cars)}");
+    }
+    // a mechanic of every rank from 1 to 100 sharing 100000 cars
+    let every: Vec[i64] = (1..101).collect();
+    println(f"ranks 1 to 100, 100000 cars -> {repair_cars(every, 100000)}");
+    // 2000 random teams of 1 to 6 mechanics of rank up to 10 with 1 to 20
+    // cars, and 20 of 1 to 100 mechanics of rank up to 100 with 1 to
+    // 10000 cars: the total of the answers and a checksum
+    let mut seed = 2594;
+    for (count, most, top, fleet) in [(2000, 6, 10, 20), (20, 100, 100, 10000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let ranks: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top + 1).collect();
+            let cars = next_random(mut seed) % fleet + 1;
+            let answer = repair_cars(ranks, cars);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} teams of up to {most} ranked to {top}, up to {fleet} cars: total {total}, checksum {check}");
+    }
+}
