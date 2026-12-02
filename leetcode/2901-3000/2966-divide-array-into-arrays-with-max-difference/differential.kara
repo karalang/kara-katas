@@ -1,0 +1,252 @@
+// LeetCode #2966: Divide Array Into Arrays With Max Difference -- the
+// differential. The five arms against the statement read literally:
+// every way of sharing the numbers into arrays of three searched, the
+// first number left always going with two of the others, and the
+// numbers divide when some way keeps every pair in every array within
+// k. 2000 random cases of 3, 6 or 9 numbers up to 6, 20 or 100 with k
+// up to 3, 10 or 40, all drawn before any arm answers.
+//
+// P1  an answer exactly when the literal reading finds a way
+// P2  the numbers reversed: the same answer
+// P3  every number plus 7: every number of the answer plus 7
+// P4  k one higher: still an answer when there was one
+// P5  an answer is n/3 arrays of three, each within k, that read in
+//     order are the numbers sorted
+// P6  each arm agrees with at least three of the other four
+
+fn shares(nums: ref Vec[i64], used: mut ref Vec[bool], k: i64) -> bool {
+    let n = nums.len();
+    let Some(first) = (0..n).find(|i| not used[i]) else {
+        return true;
+    };
+    used[first] = true;
+    for a in 0..n {
+        for b in a + 1..n {
+            let fits = not used[a] and not used[b]
+                and (nums[first] - nums[a]).abs() <= k
+                and (nums[first] - nums[b]).abs() <= k
+                and (nums[a] - nums[b]).abs() <= k;
+            if fits {
+                used[a] = true;
+                used[b] = true;
+                let done = shares(nums, mut used, k);
+                used[a] = false;
+                used[b] = false;
+                if done {
+                    used[first] = false;
+                    return true;
+                }
+            }
+        }
+    }
+    used[first] = false;
+    false
+}
+
+fn literal(nums: ref Vec[i64], k: i64) -> bool {
+    let mut used: Vec[bool] = Vec.filled(nums.len(), false);
+    shares(nums, mut used, k)
+}
+
+
+// ---- star (a_divide.kara) -------------------------------------------
+
+fn star_divide_array(nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    let mut i = 0;
+    while i < sorted.len() {
+        if sorted[i + 2] - sorted[i] > k {
+            return Vec.new();
+        }
+        arrays.push(sorted[i..i + 3].to_vec());
+        i += 3;
+    }
+    arrays
+}
+
+
+// ---- counts (a_divide_counts.kara) ----------------------------------
+
+fn counts_divide_array(nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    let top = nums.iter().max() ?? 0;
+    let mut counts: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        counts[x] += 1;
+    }
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    let mut open: Vec[i64] = Vec.new();
+    for v in 0..top + 1 {
+        for _ in 0..counts[v] {
+            open.push(v);
+            if open.len() == 3 {
+                if open[2] - open[0] > k {
+                    return Vec.new();
+                }
+                arrays.push(open);
+                open = Vec.new();
+            }
+        }
+    }
+    arrays
+}
+
+
+// ---- heap (a_divide_heap.kara) --------------------------------------
+
+fn heap_divide_array(nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    for x in nums.iter() {
+        heap.push(x);
+    }
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    while let Some(low) = heap.pop() {
+        let mid = heap.pop() ?? low;
+        let high = heap.pop() ?? mid;
+        if high - low > k {
+            return Vec.new();
+        }
+        arrays.push([low, mid, high].to_vec());
+    }
+    arrays
+}
+
+
+// ---- tree (a_divide_tree.kara) --------------------------------------
+
+fn tree_divide_array(nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    let mut flat: Vec[i64] = Vec.new();
+    for (v, c) in counts.iter() {
+        for _ in 0..c {
+            flat.push(v);
+        }
+    }
+    let arrays: Vec[Vec[i64]] = (0..flat.len() / 3).map(|t| flat[3 * t..3 * t + 3].to_vec()).collect();
+    if arrays.iter().any(|a| a[2] - a[0] > k) {
+        return Vec.new();
+    }
+    arrays
+}
+
+
+// ---- solution (a_divide_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn divide_array(nums: own Vec[i32], k: i32) -> Vec[Vec[i32]] {
+        let mut nums = nums;
+        nums.sort();
+        let mut ans = Vec.new();
+        for c in nums.chunks(3) {
+            if c[2] - c[0] > k {
+                return Vec.new();
+            }
+            ans.push(c.to_vec());
+        }
+        ans
+    }
+}
+
+fn solution_divide_array(nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.divide_array(v, k as i32)
+        .iter()
+        .map(|a| a.iter().map(|x| x as i64).collect())
+        .collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_divide_array(nums, k),
+        1 => counts_divide_array(nums, k),
+        2 => heap_divide_array(nums, k),
+        3 => tree_divide_array(nums, k),
+        _ => solution_divide_array(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "counts", "heap", "tree", "solution"];
+    let mut seed = 2966;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 * (1 + next_random(mut seed) % 3);
+        let top = [6, 20, 100][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = next_random(mut seed) % [4, 11, 41][next_random(mut seed) % 3];
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut divided = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        if want {
+            divided += 1;
+        }
+        check = (check * 31 + if want { 1 } else { 0 }) % 1000000007;
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let got: Vec[Vec[Vec[i64]]] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        for arm in 0..5 {
+            let found = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let lifted: Vec[Vec[i64]] = found.iter().map(|a| a.iter().map(|x| x + 7).collect()).collect();
+            let flat: Vec[i64] = found.iter().flat_map(|a| a.iter().cloned()).collect();
+            let fits = found.len() == 0
+                or (found.len() * 3 == nums.len() and flat == sorted
+                    and found.iter().all(|a| a.len() == 3 and a[2] - a[0] <= k));
+            let verdicts = [
+                (found.len() > 0) == want,
+                answer(arm, reversed, k) == found,
+                answer(arm, raised, k) == lifted,
+                found.len() == 0 or answer(arm, nums, k + 1).len() > 0,
+                fits,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {divided} divided: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
