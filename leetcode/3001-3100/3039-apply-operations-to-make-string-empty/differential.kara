@@ -1,0 +1,222 @@
+// LeetCode #3039: Apply Operations to Make String Empty -- the
+// differential. The five arms against the statement read literally:
+// the operation done over and over on a `Vec[char]`, for every letter
+// from 'a' to 'z' the first one there removed, the string kept before
+// each operation, until nothing is left; the answer is the last string
+// kept. 2000 random strings of 1 to 12 letters from the first 2, 3 or
+// 26, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every letter moved one along the alphabet: the answer moved
+//     the same way
+// P3  every letter written twice where it stands: the same answer
+// P4  the string written twice over: the same answer
+// P5  the answer is not empty, and the answer's own answer is itself
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> String {
+    let mut left: Vec[char] = s.chars().collect();
+    let mut before: Vec[char] = left.clone();
+    while left.len() > 0 {
+        before = left.clone();
+        for c in "abcdefghijklmnopqrstuvwxyz".chars() {
+            if let Some(at) = left.iter().position(|x| x == c) {
+                left.remove(at);
+            }
+        }
+    }
+    before.iter().collect()
+}
+
+
+// ---- star (a_empty.kara) --------------------------------------------
+
+fn star_last_non_empty_string(s: ref String) -> String {
+    let bytes = s.bytes();
+    let mut count = [0; 26];
+    let mut last = [0; 26];
+    for (i, b) in bytes.iter().enumerate() {
+        count[b - b'a'] += 1;
+        last[b - b'a'] = i;
+    }
+    let most = count.iter().max().unwrap();
+    let mut answer = String.new();
+    for (i, b) in bytes.iter().enumerate() {
+        let k = b - b'a';
+        if count[k] == most and last[k] == i {
+            answer.push(b as char);
+        }
+    }
+    answer
+}
+
+
+// ---- rank (a_empty_rank.kara) ---------------------------------------
+
+fn rank_last_non_empty_string(s: ref String) -> String {
+    let mut seen: Map[char, i64] = Map.new();
+    let ranks: Vec[(char, i64)] = s.chars().map(|c| {
+        let r = *seen.get(c).unwrap_or(0);
+        seen.insert(c, r + 1);
+        (c, r)
+    }).collect();
+    let top = ranks.iter().map(|(_, r)| r).max().unwrap();
+    ranks.iter().filter(|(_, r)| r == top).map(|(c, _)| c).collect()
+}
+
+
+// ---- sorted (a_empty_sorted.kara) -----------------------------------
+
+fn sorted_last_non_empty_string(s: ref String) -> String {
+    let mut count: Map[char, i64] = Map.new();
+    let mut last: Map[char, i64] = Map.new();
+    for (i, c) in s.chars().enumerate() {
+        *count.entry(c).or_insert(0) += 1;
+        last.insert(c, i);
+    }
+    let most = count.values().max().unwrap();
+    let mut keep: Vec[(i64, char)] = count.iter().filter(|(_, n)| n == most).map(|(c, _)| (last[c], c)).collect();
+    keep.sort_by_key(|(at, _)| at);
+    keep.iter().map(|(_, c)| c).collect()
+}
+
+
+// ---- backward (a_empty_backward.kara) -------------------------------
+
+fn backward_last_non_empty_string(s: ref String) -> String {
+    let mut count = Vec.filled(26, 0);
+    for c in s.chars() {
+        count[c as i64 - 'a' as i64] += 1;
+    }
+    let most = *count.iter().max().unwrap();
+    let mut taken = Vec.filled(26, false);
+    let mut kept: Vec[char] = Vec.new();
+    for c in s.chars().rev() {
+        let k = c as i64 - 'a' as i64;
+        if count[k] == most and not taken[k] {
+            taken[k] = true;
+            kept.push(c);
+        }
+    }
+    kept.iter().rev().collect()
+}
+
+
+// ---- solution (a_empty_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn last_non_empty_string(s: String) -> String {
+        let mut cnt = [0; 26];
+        let mut last = [0; 26];
+        for (i, c) in s.bytes().iter().enumerate() {
+            cnt[c - b'a'] += 1;
+            last[c - b'a'] = i;
+        }
+        let mx = *cnt.iter().max().unwrap();
+        let mut v: Vec[(i64, u8)] = (0..26).filter(|i| cnt[i] == mx).map(|i| (last[i], b'a' + i as u8)).collect();
+        v.sort();
+        v.into_iter().map(|(_, c)| c as char).collect()
+    }
+}
+
+fn solution_last_non_empty_string(s: ref String) -> String {
+    Solution.last_non_empty_string(s)
+}
+
+
+fn answer(arm: i64, s: ref String) -> String {
+    match arm {
+        0 => star_last_non_empty_string(s),
+        1 => rank_last_non_empty_string(s),
+        2 => sorted_last_non_empty_string(s),
+        3 => backward_last_non_empty_string(s),
+        _ => solution_last_non_empty_string(s),
+    }
+}
+
+fn shifted(s: ref String) -> String {
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut t = String.new();
+    for b in s.bytes() {
+        let k = (b - b'a' + 1) % 26;
+        t.push_str(alphabet[k..k + 1]);
+    }
+    t
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "rank", "sorted", "backward", "solution"];
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut seed = 3039;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let letters = [2, 3, 26][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        for _ in 0..n {
+            let k = next_random(mut seed) % letters;
+            s.push_str(alphabet[k..k + 1]);
+        }
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want.len();
+        for b in want.bytes() {
+            check = (check * 31 + b) % 1000000007;
+        }
+        check = (check * 31 + want.len()) % 1000000007;
+        let mut doubled = String.new();
+        for ch in s.chars() {
+            doubled.push(ch);
+            doubled.push(ch);
+        }
+        let twice = s.clone() + s;
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, shifted(s)) == shifted(g),
+                answer(arm, doubled) == g,
+                answer(arm, twice) == g,
+                g.len() > 0 and answer(arm, g) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {total} letters left: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
