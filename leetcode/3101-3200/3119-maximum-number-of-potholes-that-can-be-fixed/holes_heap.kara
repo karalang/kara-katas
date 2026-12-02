@@ -1,0 +1,69 @@
+// LeetCode #3119 -- the runs in a largest-first PriorityQueue, popped
+// while money is left; a run that does not fit is cut to what the money
+// buys. O(n + r log r) for r runs
+
+fn max_potholes(road: ref String, budget: i64) -> i64 {
+    let mut queue: PriorityQueue[i64] = PriorityQueue.max_first();
+    let mut length = 0;
+    for c in road.chars() {
+        if c == 'x' {
+            length += 1;
+        } else {
+            if length > 0 {
+                queue.push(length);
+            }
+            length = 0;
+        }
+    }
+    if length > 0 {
+        queue.push(length);
+    }
+    let mut left = budget;
+    let mut fixed = 0;
+    while left > 1 {
+        match queue.pop() {
+            Some(k) => {
+                let take = k.min(left - 1);
+                fixed += take;
+                left -= take + 1;
+            }
+            None => break,
+        }
+    }
+    fixed
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n places, a pothole where a draw falls below `holes` out of 10
+fn road(n: i64, holes: i64, seed: mut ref i64) -> String {
+    (0..n).map(|_| if next_random(mut seed) % 10 < holes { 'x' } else { '.' }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; 100000 places, two thirds potholes, for
+    // budgets 1000, 30000 and 100001; then 20000 random roads of 1 to 40
+    // places with budgets 1 to 30, the potholes fixed summed and a
+    // checksum
+    println(f"{max_potholes("..", 5)} {max_potholes("..xxxxx", 4)} {max_potholes("x.x.xxx...x", 14)}");
+    let mut seed = 3119;
+    let wide = road(100000, 7, mut seed);
+    println(f"{max_potholes(wide, 1000)} {max_potholes(wide, 30000)} {max_potholes(wide, 100001)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let holes = next_random(mut seed) % 11;
+        let r = road(n, holes, mut seed);
+        let budget = 1 + next_random(mut seed) % 30;
+        let fixed = max_potholes(r, budget);
+        total += fixed;
+        check = (check * 31 + fixed) % 1000000007;
+    }
+    println(f"20000 random roads: pothole sum {total}, checksum {check}");
+}
