@@ -1,0 +1,70 @@
+// LeetCode #2672: Number of Adjacent Elements With the Same Color --
+// recursion. A recursion over the queries carries the colours and the
+// count, each step taking away the pairs the place made and adding the
+// ones it makes, then recursing on the next query. Depth: the queries.
+
+fn same(colors: Slice[i64], a: i64, b: i64) -> i64 {
+    if a >= 0 and b < colors.len() and colors[a] != 0 and colors[a] == colors[b] { 1 } else { 0 }
+}
+
+fn paint(queries: Slice[(i64, i64)], q: i64, colors: mut ref Vec[i64], pairs: i64, answer: mut ref Vec[i64]) {
+    if q == queries.len() {
+        return;
+    }
+    let (i, c) = queries[q];
+    let before = same(colors, i - 1, i) + same(colors, i, i + 1);
+    colors[i] = c;
+    let after = same(colors, i - 1, i) + same(colors, i, i + 1);
+    let now = pairs - before + after;
+    answer.push(now);
+    paint(queries, q + 1, mut colors, now, mut answer);
+}
+
+fn color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    paint(queries, 0, mut colors, 0, mut answer);
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: a place painted its own
+    // colour again, a pair broken and mended, the two ends of a short
+    // array, and a run joined in the middle
+    let fixed = [
+        (4, [(0, 2), (1, 2), (3, 1), (1, 1), (2, 1)].to_vec()),
+        (1, [(0, 100000)].to_vec()),
+        (3, [(0, 5), (1, 5), (1, 5), (0, 5)].to_vec()),
+        (3, [(0, 1), (1, 1), (2, 1), (1, 2), (1, 1)].to_vec()),
+        (2, [(1, 3), (0, 4), (0, 3), (1, 4)].to_vec()),
+        (5, [(0, 7), (1, 7), (3, 7), (4, 7), (2, 7), (2, 6)].to_vec()),
+    ];
+    for (n, queries) in fixed.iter() {
+        println(f"{n} {queries} -> {color_the_array(n, queries)}");
+    }
+    // 2000 random runs of 1 to 12 queries on arrays of 1 to 8 places with
+    // colours from 1 to 3, and 3 runs of 2000 queries on 1000 places with
+    // colours from 1 to 5: the total of the answers and a checksum
+    let mut seed = 2672;
+    for (count, most, colours) in [(2000, 8, 3), (3, 1000, 5)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let q = if count == 3 { 2000 } else { next_random(mut seed) % 12 + 1 };
+            let queries: Vec[(i64, i64)] = (0..q).map(|_| ((next_random(mut seed) * 32768 + next_random(mut seed)) % n, next_random(mut seed) % colours + 1)).collect();
+            for a in color_the_array(n, queries).iter() {
+                total += a;
+                check = (check * 1009 + a + 1) % 1000000007;
+            }
+        }
+        println(f"{count} runs on up to {most} places: total {total}, checksum {check}");
+    }
+}

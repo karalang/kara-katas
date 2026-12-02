@@ -1,0 +1,271 @@
+// LeetCode #2672: Number of Adjacent Elements With the Same Color -- the
+// differential. The six arms against the statement read literally: after
+// each query, every place's colour found afresh as the colour of the last
+// query to it so far, or 0, and the indices j with 0 <= j < n - 1 and
+// colors[j] == colors[j + 1] != 0 counted. 400 random runs of 1 to 10
+// queries on arrays of 1 to 6 places with colours from 1 to 3, every one
+// drawn before any arm answers.
+//
+// P1  the answers are the statement read literally
+// P2  every colour c renamed 10 + 3 c: the same answers
+// P3  every place i mirrored to n - 1 - i: the same answers
+// P4  one more place at the end, never painted: the same answers
+// P5  every query made twice in a row: each answer twice
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for q in 0..queries.len() {
+        let mut colors: Vec[i64] = Vec.new();
+        for place in 0..n {
+            let mut colour = 0;
+            for p in 0..q + 1 {
+                let (i, c) = queries[p];
+                if i == place {
+                    colour = c;
+                }
+            }
+            colors.push(colour);
+        }
+        let mut count = 0;
+        for j in 0..n - 1 {
+            if colors[j] == colors[j + 1] and colors[j] != 0 {
+                count += 1;
+            }
+        }
+        answer.push(count);
+    }
+    answer
+}
+
+// ---- star (adjacent.kara) ------------------------------------------------
+
+fn star_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    let mut pairs = 0;
+    let mut answer: Vec[i64] = Vec.new();
+    for (i, c) in queries.iter() {
+        if colors[i] != 0 {
+            if i > 0 and colors[i - 1] == colors[i] {
+                pairs -= 1;
+            }
+            if i + 1 < n and colors[i + 1] == colors[i] {
+                pairs -= 1;
+            }
+        }
+        colors[i] = c;
+        if i > 0 and colors[i - 1] == c {
+            pairs += 1;
+        }
+        if i + 1 < n and colors[i + 1] == c {
+            pairs += 1;
+        }
+        answer.push(pairs);
+    }
+    answer
+}
+
+// ---- links (adjacent_links.kara) -----------------------------------------
+
+fn links_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    // linked[g]: whether places g and g + 1 share a colour
+    let mut linked = Vec.filled(n, false);
+    let mut pairs = 0;
+    let mut answer: Vec[i64] = Vec.new();
+    for (i, c) in queries.iter() {
+        colors[i] = c;
+        for g in [i - 1, i] {
+            if g >= 0 and g + 1 < n {
+                let now = colors[g] != 0 and colors[g] == colors[g + 1];
+                if now != linked[g] {
+                    pairs += if now { 1 } else { -1 };
+                    linked[g] = now;
+                }
+            }
+        }
+        answer.push(pairs);
+    }
+    answer
+}
+
+// ---- naive (adjacent_naive.kara) -----------------------------------------
+
+fn naive_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    for (i, c) in queries.iter() {
+        colors[i] = c;
+        let mut pairs = 0;
+        for j in 0..n - 1 {
+            if colors[j] != 0 and colors[j] == colors[j + 1] {
+                pairs += 1;
+            }
+        }
+        answer.push(pairs);
+    }
+    answer
+}
+
+// ---- rec (adjacent_rec.kara) ---------------------------------------------
+
+fn rec_same(colors: Slice[i64], a: i64, b: i64) -> i64 {
+    if a >= 0 and b < colors.len() and colors[a] != 0 and colors[a] == colors[b] { 1 } else { 0 }
+}
+
+fn rec_paint(queries: Slice[(i64, i64)], q: i64, colors: mut ref Vec[i64], pairs: i64, answer: mut ref Vec[i64]) {
+    if q == queries.len() {
+        return;
+    }
+    let (i, c) = queries[q];
+    let before = rec_same(colors, i - 1, i) + rec_same(colors, i, i + 1);
+    colors[i] = c;
+    let after = rec_same(colors, i - 1, i) + rec_same(colors, i, i + 1);
+    let now = pairs - before + after;
+    answer.push(now);
+    rec_paint(queries, q + 1, mut colors, now, mut answer);
+}
+
+fn rec_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    let mut answer: Vec[i64] = Vec.new();
+    rec_paint(queries, 0, mut colors, 0, mut answer);
+    answer
+}
+
+// ---- iter (adjacent_iter.kara) -------------------------------------------
+
+fn iter_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let mut colors = Vec.filled(n, 0);
+    let mut changes: Vec[i64] = Vec.new();
+    for (i, c) in queries.iter() {
+        let neighbours: Vec[i64] = [i - 1, i + 1].iter().cloned().filter(|j| j >= 0 and j < n).collect();
+        let before = neighbours.iter().filter(|j| colors[i] != 0 and colors[j] == colors[i]).count();
+        colors[i] = c;
+        let after = neighbours.iter().filter(|j| colors[j] == c).count();
+        changes.push(after - before);
+    }
+    changes.iter().scan(0, |pairs, d| {
+        let pairs = pairs + d;
+        Some((pairs, pairs))
+    }).collect()
+}
+
+// ---- solution (adjacent_solution.kara) -----------------------------------
+
+impl SolutionSolution {
+    pub fn color_the_array(n: i32, queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut nums = Vec.filled(n, 0);
+        let mut cnt = 0;
+        let mut ans = Vec.with_capacity(queries.len());
+        for q in queries.iter() {
+            let (i, c) = (q[0] as usize, q[1]);
+            if nums[i] != 0 {
+                if i > 0 and nums[i - 1] == nums[i] {
+                    cnt -= 1;
+                }
+                if i + 1 < n as usize and nums[i + 1] == nums[i] {
+                    cnt -= 1;
+                }
+            }
+            nums[i] = c;
+            if i > 0 and nums[i - 1] == c {
+                cnt += 1;
+            }
+            if i + 1 < n as usize and nums[i + 1] == c {
+                cnt += 1;
+            }
+            ans.push(cnt);
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_color_the_array(n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|(i, c)| [i as i32, c as i32]).collect();
+    SolutionSolution.color_the_array(n as i32, q).iter().map(|x| x as i64).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, queries: Slice[(i64, i64)]) -> Vec[i64] {
+    match arm {
+        0 => star_color_the_array(n, queries),
+        1 => links_color_the_array(n, queries),
+        2 => naive_color_the_array(n, queries),
+        3 => rec_color_the_array(n, queries),
+        4 => iter_color_the_array(n, queries),
+        _ => solution_color_the_array(n, queries),
+    }
+}
+
+fn main() {
+    let names = ["star", "links", "naive", "rec", "iter", "solution"];
+    let mut seed = 2672;
+    let mut problems: Vec[(i64, Vec[(i64, i64)])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let q = next_random(mut seed) % 10 + 1;
+        let queries: Vec[(i64, i64)] = (0..q).map(|_| (next_random(mut seed) % n, next_random(mut seed) % 3 + 1)).collect();
+        problems.push((n, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, queries) in problems.iter() {
+        let truth = literal(n, queries);
+        for t in truth.iter() {
+            total += t;
+            check = (check * 1009 + t + 1) % 1000000007;
+        }
+        let renamed: Vec[(i64, i64)] = queries.iter().map(|(i, c)| (i, 10 + 3 * c)).collect();
+        let mirrored: Vec[(i64, i64)] = queries.iter().map(|(i, c)| (n - 1 - i, c)).collect();
+        let twice: Vec[(i64, i64)] = queries.iter().flat_map(|op| [op, op].into_iter()).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, n, queries)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let doubled: Vec[i64] = a.iter().flat_map(|x| [x, x].into_iter()).collect();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, renamed) == a,
+                answer(arm, n, mirrored) == a,
+                answer(arm, n + 1, queries) == a,
+                answer(arm, n, twice) == doubled,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n} queries {queries}, arm {names[arm]}: P{q + 1} fails, answers {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} runs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
