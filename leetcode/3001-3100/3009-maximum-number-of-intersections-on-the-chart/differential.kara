@@ -1,0 +1,286 @@
+// LeetCode #3009: Maximum Number of Intersections on the Chart -- the
+// differential. The five arms against the statement read literally:
+// every horizontal line at a whole or half height from the lowest point
+// to the highest, its meetings with the chart counted as the points on
+// it plus the segments crossing it strictly between their ends, and the
+// most. 2000 random charts of 2 to 10 points with heights up to 2, 3, 5
+// or 100, neighbours never equal, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the chart read right to left: the same count
+// P3  the chart turned upside down, each height h made 101 - h: the same
+// P4  every height h made 3h + 1: the same count
+// P5  1 <= the count <= the points less one, since each meeting has a
+//     segment of its own
+// P6  each arm agrees with at least three of the other four
+
+fn literal(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let low = 2 * y.iter().min().unwrap();
+    let high = 2 * y.iter().max().unwrap();
+    let mut best = 0;
+    for h in low..high + 1 {
+        let mut meetings = 0;
+        for i in 0..n {
+            if 2 * y[i] == h {
+                meetings += 1;
+            }
+        }
+        for i in 0..n - 1 {
+            let (a, b) = (2 * y[i], 2 * y[i + 1]);
+            if (a < h and h < b) or (b < h and h < a) {
+                meetings += 1;
+            }
+        }
+        best = best.max(meetings);
+    }
+    best
+}
+
+
+// ---- star (a_chart.kara) --------------------------------------------
+
+fn star_max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let mut events: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n - 1 {
+        let (a, b) = (2 * y[i], 2 * y[i + 1]);
+        let last = if i == n - 2 { 1 } else { 0 };
+        if a < b {
+            events.push((a, 1));
+            events.push((b + last, -1));
+        } else {
+            events.push((b + 1 - last, 1));
+            events.push((a + 1, -1));
+        }
+    }
+    events.sort();
+    let mut running = 0;
+    let mut best = 0;
+    for (_, step) in events.iter() {
+        running += step;
+        best = best.max(running);
+    }
+    best
+}
+
+
+// ---- sorted_map (a_chart_sorted_map.kara) ---------------------------
+
+fn sorted_map_max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let mut change: SortedMap[i64, i64] = SortedMap.new();
+    for i in 0..n - 1 {
+        let lo = 2 * y[i].min(y[i + 1]);
+        let hi = 2 * y[i].max(y[i + 1]);
+        // the segment keeps its start and drops its end, but the last keeps both
+        let (from, to) = if i == n - 2 {
+            (lo, hi + 1)
+        } else if y[i] < y[i + 1] {
+            (lo, hi)
+        } else {
+            (lo + 1, hi + 1)
+        };
+        *change.entry(from).or_insert(0) += 1;
+        *change.entry(to).or_insert(0) -= 1;
+    }
+    let mut running = 0;
+    let mut best = 0;
+    for (_, d) in change.iter() {
+        running += d;
+        best = best.max(running);
+    }
+    best
+}
+
+
+// ---- compressed (a_chart_compressed.kara) ---------------------------
+
+fn compressed_max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let mut spans: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n - 1 {
+        let up = y[i] < y[i + 1];
+        let last = i == n - 2;
+        let (a, b) = (2 * y[i], 2 * y[i + 1]);
+        spans.push(match (up, last) {
+            (true, false) => (a, b),
+            (true, true) => (a, b + 1),
+            (false, false) => (b + 1, a + 1),
+            (false, true) => (b, a + 1),
+        });
+    }
+    let mut heights: Vec[i64] = Vec.new();
+    for (from, to) in spans.iter() {
+        heights.push(from);
+        heights.push(to);
+    }
+    heights.sort();
+    heights.dedup();
+    let mut diff: Vec[i64] = Vec.filled(heights.len() + 1, 0);
+    for (from, to) in spans.iter() {
+        diff[heights.binary_search(from).unwrap()] += 1;
+        diff[heights.binary_search(to).unwrap()] -= 1;
+    }
+    let mut running = 0;
+    let mut best = 0;
+    for d in diff.iter() {
+        running += d;
+        best = best.max(running);
+    }
+    best
+}
+
+
+// ---- two_lists (a_chart_two_lists.kara) -----------------------------
+
+fn two_lists_max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let mut opens: Vec[i64] = Vec.new();
+    let mut closes: Vec[i64] = Vec.new();
+    for i in 0..n - 1 {
+        let (a, b) = (2 * y[i], 2 * y[i + 1]);
+        let extra = if i == n - 2 { 1 } else { 0 };
+        if a < b {
+            opens.push(a);
+            closes.push(b + extra);
+        } else {
+            opens.push(b + 1 - extra);
+            closes.push(a + 1);
+        }
+    }
+    opens.sort();
+    closes.sort();
+    let mut best = 0;
+    let mut closed = 0;
+    let mut i = 0;
+    while i < opens.len() {
+        let h = opens[i];
+        while i < opens.len() and opens[i] == h {
+            i += 1;
+        }
+        while closed < closes.len() and closes[closed] <= h {
+            closed += 1;
+        }
+        best = best.max(i - closed);
+    }
+    best
+}
+
+
+// ---- solution (a_chart_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_intersection_count(y: Vec[i32]) -> i32 {
+        let n = y.len();
+        let mut mp: SortedMap[i64, i32] = SortedMap.new();
+        for i in 1..n {
+            let start = 2 * y[i - 1] as i64;
+            let end = 2 * y[i] as i64 + if i == n - 1 { 0 } else if y[i] > y[i - 1] { -1 } else { 1 };
+            let (lo, hi) = (start.min(end), start.max(end));
+            *mp.entry(lo).or_insert(0) += 1;
+            *mp.entry(hi + 1).or_insert(0) -= 1;
+        }
+        let mut ans: i32 = 0;
+        let mut cur: i32 = 0;
+        for (_, v) in mp.iter() {
+            cur += v;
+            ans = ans.max(cur);
+        }
+        ans
+    }
+}
+
+fn solution_max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = y.iter().map(|x| x as i32).collect();
+    Solution.max_intersection_count(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, y: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_intersection_count(y),
+        1 => sorted_map_max_intersection_count(y),
+        2 => compressed_max_intersection_count(y),
+        3 => two_lists_max_intersection_count(y),
+        _ => solution_max_intersection_count(y),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted_map", "compressed", "two_lists", "solution"];
+    let mut seed = 3009;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let top = [2, 3, 5, 100][next_random(mut seed) % 4];
+        let mut y: Vec[i64] = Vec.new();
+        while y.len() < n {
+            let h = 1 + next_random(mut seed) % top;
+            if y.len() == 0 or y[y.len() - 1] != h {
+                y.push(h);
+            }
+        }
+        cases.push(y);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, y) in cases.iter().enumerate() {
+        let want = literal(y);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = y.iter().rev().cloned().collect();
+        let flipped: Vec[i64] = y.iter().map(|h| 101 - h).collect();
+        let stretched: Vec[i64] = y.iter().map(|h| 3 * h + 1).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, y)).collect();
+        for arm in 0..5 {
+            let most = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == most {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                most == want,
+                answer(arm, reversed) == most,
+                answer(arm, flipped) == most,
+                answer(arm, stretched) == most,
+                most >= 1 and most <= y.len() - 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {y}, arm {names[arm]}: P{q + 1} fails, gave {most}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} charts, {total} points: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

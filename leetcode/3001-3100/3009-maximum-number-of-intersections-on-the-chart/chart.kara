@@ -1,0 +1,71 @@
+// LeetCode #3009: Maximum Number of Intersections on the Chart -- ★:
+// heights doubled, so a line between two neighbouring heights has a
+// whole height too. Each segment covers its heights from its start up
+// to, not including, its end, the last segment its end as well, so a
+// point shared by two segments counts once. Each coverage is a +1 where
+// it opens and a -1 where it closes; the events sorted, closings first
+// at each height, and the running count's largest value is the answer.
+// O(n log n)
+fn max_intersection_count(y: ref Vec[i64]) -> i64 {
+    let n = y.len();
+    let mut events: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n - 1 {
+        let (a, b) = (2 * y[i], 2 * y[i + 1]);
+        let last = if i == n - 2 { 1 } else { 0 };
+        if a < b {
+            events.push((a, 1));
+            events.push((b + last, -1));
+        } else {
+            events.push((b + 1 - last, 1));
+            events.push((a + 1, -1));
+        }
+    }
+    events.sort();
+    let mut running = 0;
+    let mut best = 0;
+    for (_, step) in events.iter() {
+        running += step;
+        best = best.max(running);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 points, LeetCode's most, zigzagging
+    // between 1 and 2, climbing 1 to 10^5, and climbing 1 to 5 * 10^4 then
+    // falling back; then 2000 random charts of 2 to 100 points with heights
+    // up to 3, 10 or 10^9, neighbours never equal
+    let first = max_intersection_count([1, 2, 1, 2, 1, 3, 2].to_vec());
+    let second = max_intersection_count([2, 1, 3, 4, 5].to_vec());
+    println(f"{first} {second}");
+    let n = 100000;
+    let zigzag: Vec[i64] = (0..n).map(|i| 1 + i % 2).collect();
+    let climb: Vec[i64] = (1..n + 1).collect();
+    let peak: Vec[i64] = (0..n).map(|i| if i < n / 2 { i + 1 } else { n - i }).collect();
+    println(f"{max_intersection_count(zigzag)} {max_intersection_count(climb)} {max_intersection_count(peak)}");
+    let mut seed = 3009;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 99;
+        let top = [3, 10, 1000000000][next_random(mut seed) % 3];
+        let mut y: Vec[i64] = Vec.new();
+        while y.len() < n {
+            let h = 1 + (next_random(mut seed) * 65536 + next_random(mut seed)) % top;
+            if y.len() == 0 or y[y.len() - 1] != h {
+                y.push(h);
+            }
+        }
+        let most = max_intersection_count(y);
+        total += most;
+        check = (check * 31 + most) % 1000000007;
+    }
+    println(f"2000 random charts: {total} points, checksum {check}");
+}
