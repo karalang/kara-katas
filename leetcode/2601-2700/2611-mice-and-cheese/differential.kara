@@ -1,0 +1,225 @@
+// LeetCode #2611: Mice and Cheese -- the differential. The six arms
+// against the statement read literally: every way to hand each cheese to
+// one mouse or the other, kept when the first mouse eats exactly k, and
+// the most points of those. 400 random pairs of 1 to 8 rewards from 1 to
+// 9 with k from 0 to the length, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the cheeses in reverse order: the same answer
+// P3  every reward 5 larger: the answer and 5 for each cheese
+// P4  the mice swapped and k written n - k: the same answer
+// P5  every reward doubled: twice the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let n = reward1.len();
+    let mut best = -1;
+    for mask in 0..(1 << n) {
+        let mut eaten = 0;
+        let mut points = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                eaten += 1;
+                points += reward1[i];
+            } else {
+                points += reward2[i];
+            }
+        }
+        if eaten == k and points > best {
+            best = points;
+        }
+    }
+    best
+}
+
+
+// ---- star (cheese.kara) --------------------------------------------------
+
+fn star_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let mut gains: Vec[i64] = Vec.new();
+    let mut total = 0;
+    for i in 0..reward1.len() {
+        total += reward2[i];
+        gains.push(reward1[i] - reward2[i]);
+    }
+    gains.sort();
+    for gain in gains.iter().rev().take(k) {
+        total += gain;
+    }
+    total
+}
+
+// ---- heap (cheese_heap.kara) ---------------------------------------------
+
+fn heap_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let mut best: PriorityQueue[i64] = PriorityQueue.new();
+    let mut total = 0;
+    for i in 0..reward1.len() {
+        total += reward2[i];
+        best.push(reward1[i] - reward2[i]);
+        if best.len() > k {
+            best.pop();
+        }
+    }
+    while let Some(gain) = best.pop() {
+        total += gain;
+    }
+    total
+}
+
+// ---- naive (cheese_naive.kara) -------------------------------------------
+
+fn naive_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let unreachable = -1;
+    let mut best = Vec.filled(k + 1, unreachable);
+    best[0] = 0;
+    for i in 0..reward1.len() {
+        let mut next = Vec.filled(k + 1, unreachable);
+        for j in 0..k + 1 {
+            if best[j] == unreachable {
+                continue;
+            }
+            next[j] = next[j].max(best[j] + reward2[i]);
+            if j < k {
+                next[j + 1] = next[j + 1].max(best[j] + reward1[i]);
+            }
+        }
+        best = next;
+    }
+    best[k]
+}
+
+// ---- rec (cheese_rec.kara) -----------------------------------------------
+
+fn rec_most(reward1: Slice[i64], reward2: Slice[i64], i: i64, left: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    let n = reward1.len();
+    if i == n {
+        return 0;
+    }
+    if memo[i][left] >= 0 {
+        return memo[i][left];
+    }
+    let mut value = -1;
+    if n - i > left {
+        value = reward2[i] + rec_most(reward1, reward2, i + 1, left, mut memo);
+    }
+    if left > 0 {
+        value = value.max(reward1[i] + rec_most(reward1, reward2, i + 1, left - 1, mut memo));
+    }
+    memo[i][left] = value;
+    value
+}
+
+fn rec_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let mut memo: Vec[Vec[i64]] = Vec.filled(reward1.len(), Vec.filled(k + 1, -1));
+    rec_most(reward1, reward2, 0, k, mut memo)
+}
+
+// ---- iter (cheese_iter.kara) ---------------------------------------------
+
+fn iter_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let mut gains: Vec[i64] = reward1.iter().zip(reward2.iter()).map(|(a, b)| a - b).collect();
+    gains.sort_by(|a, b| b.cmp(a));
+    reward2.iter().sum() + gains.iter().take(k).sum()
+}
+
+// ---- solution (cheese_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn mice_and_cheese(reward1: Vec[i32], reward2: Vec[i32], k: i32) -> i32 {
+        let mut diff: Vec[i32] = reward1.iter().zip(reward2.iter()).map(|(a, b)| a - b).collect();
+        diff.sort_by(|a, b| b.cmp(a));
+        reward2.iter().sum() + diff.iter().take(k).sum()
+    }
+}
+
+struct Solution {}
+
+fn solution_mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let r1: Vec[i32] = reward1.iter().map(|x| x as i32).collect();
+    let r2: Vec[i32] = reward2.iter().map(|x| x as i32).collect();
+    Solution.mice_and_cheese(r1, r2, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_mice_and_cheese(reward1, reward2, k),
+        1 => heap_mice_and_cheese(reward1, reward2, k),
+        2 => naive_mice_and_cheese(reward1, reward2, k),
+        3 => rec_mice_and_cheese(reward1, reward2, k),
+        4 => iter_mice_and_cheese(reward1, reward2, k),
+        _ => solution_mice_and_cheese(reward1, reward2, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "heap", "naive", "rec", "iter", "solution"];
+    let mut seed = 2611;
+    let mut problems: Vec[(Vec[i64], Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let reward1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 9 + 1).collect();
+        let reward2: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 9 + 1).collect();
+        problems.push((reward1, reward2, next_random(mut seed) % (n + 1)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (reward1, reward2, k) in problems.iter() {
+        let truth = literal(reward1, reward2, k);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let n = reward1.len();
+        let back1: Vec[i64] = reward1.iter().rev().cloned().collect();
+        let back2: Vec[i64] = reward2.iter().rev().cloned().collect();
+        let up1: Vec[i64] = reward1.iter().map(|x| x + 5).collect();
+        let up2: Vec[i64] = reward2.iter().map(|x| x + 5).collect();
+        let twice1: Vec[i64] = reward1.iter().map(|x| 2 * x).collect();
+        let twice2: Vec[i64] = reward2.iter().map(|x| 2 * x).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, reward1, reward2, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, back1, back2, k) == a,
+                answer(arm, up1, up2, k) == a + 5 * n,
+                answer(arm, reward2, reward1, n - k) == a,
+                answer(arm, twice1, twice2, k) == 2 * a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"reward1 {reward1}, reward2 {reward2}, k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} pairs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

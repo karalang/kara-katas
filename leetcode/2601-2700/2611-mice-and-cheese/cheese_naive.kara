@@ -1,0 +1,66 @@
+// LeetCode #2611: Mice and Cheese -- naive. A table over the cheeses:
+// best[j] is the most the cheeses so far can give with j of them eaten by
+// the first mouse, each cheese going to one mouse or the other. No gains
+// and no sorting. O(n k).
+
+fn mice_and_cheese(reward1: Slice[i64], reward2: Slice[i64], k: i64) -> i64 {
+    let unreachable = -1;
+    let mut best = Vec.filled(k + 1, unreachable);
+    best[0] = 0;
+    for i in 0..reward1.len() {
+        let mut next = Vec.filled(k + 1, unreachable);
+        for j in 0..k + 1 {
+            if best[j] == unreachable {
+                continue;
+            }
+            next[j] = next[j].max(best[j] + reward2[i]);
+            if j < k {
+                next[j + 1] = next[j + 1].max(best[j] + reward1[i]);
+            }
+        }
+        best = next;
+    }
+    best[k]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one cheese to each mouse,
+    // every cheese to the second mouse, the first mouse better at every
+    // cheese, and ties
+    let fixed = [
+        ([1, 1, 3, 4].to_vec(), [4, 4, 1, 1].to_vec(), 2),
+        ([1, 1].to_vec(), [1, 1].to_vec(), 2),
+        ([5].to_vec(), [7].to_vec(), 1),
+        ([5, 9, 2].to_vec(), [6, 1, 8].to_vec(), 0),
+        ([10, 20, 30].to_vec(), [1, 2, 3].to_vec(), 1),
+        ([3, 3, 3, 3].to_vec(), [3, 3, 3, 3].to_vec(), 2),
+    ];
+    for (reward1, reward2, k) in fixed.iter() {
+        println(f"{reward1}, {reward2}, k {k} -> {mice_and_cheese(reward1, reward2, k)}");
+    }
+    // 2000 random pairs of 1 to 10 rewards from 1 to 20, and 3 of 1000
+    // rewards to 1000, each with a random k from 0 to the length: the
+    // total of the answers and a checksum
+    let mut seed = 2611;
+    for (count, longest, top) in [(2000, 10, 20), (3, 1000, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { longest } else { next_random(mut seed) % longest + 1 };
+            let reward1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top + 1).collect();
+            let reward2: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top + 1).collect();
+            let k = next_random(mut seed) % (n + 1);
+            let answer = mice_and_cheese(reward1, reward2, k);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} pairs of up to {longest} rewards to {top}: total {total}, checksum {check}");
+    }
+}
