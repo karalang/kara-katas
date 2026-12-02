@@ -1,0 +1,58 @@
+// LeetCode #3107 -- a SortedMap from value to count: the median found by
+// walking the counts to rank n / 2, then each value's moves, times its
+// count, summed on the side that needs them. O(n log n)
+
+fn min_operations_to_make_median_k(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        counts[x] = counts.get(x).unwrap_or(0) + 1;
+    }
+    let middle = nums.len() / 2;
+    let mut seen = 0;
+    let mut ops = 0;
+    for (value, count) in counts.iter() {
+        // the values hold ranks seen .. seen + count - 1
+        let below_median = (middle + 1 - seen).max(0).min(count);
+        let from_median = (seen + count - middle).max(0).min(count);
+        if value > k {
+            ops += below_median * (value - k);
+        }
+        if value < k {
+            ops += from_median * (k - value);
+        }
+        seen += count;
+    }
+    ops
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 100000 values from 1 to 10^9 for a k
+    // far below, at and far above their median; then 20000 random arrays
+    // of 1 to 40 values from 1 to 100, each with k from 1 to 100, the
+    // answers summed and a checksum
+    println(f"{min_operations_to_make_median_k([2, 5, 6, 8, 5], 4)} {min_operations_to_make_median_k([2, 5, 6, 8, 5], 7)} {min_operations_to_make_median_k([1, 2, 3, 4, 5, 6], 4)}");
+    let mut seed = 3107;
+    let wide: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let low = min_operations_to_make_median_k(wide, 1);
+    let middle = min_operations_to_make_median_k(wide, 500000000);
+    let high = min_operations_to_make_median_k(wide, 1000000000);
+    println(f"{low} {middle} {high}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 100).collect();
+        let k = 1 + next_random(mut seed) % 100;
+        let ops = min_operations_to_make_median_k(nums, k);
+        total += ops;
+        check = (check * 31 + ops) % 1000000007;
+    }
+    println(f"20000 random arrays: operation sum {total}, checksum {check}");
+}
