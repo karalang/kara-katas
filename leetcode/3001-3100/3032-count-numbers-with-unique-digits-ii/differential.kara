@@ -1,0 +1,238 @@
+// LeetCode #3032: Count Numbers With Unique Digits II -- the
+// differential. The five arms against the statement read literally:
+// every number from a to b written out, and every two places in it
+// compared, the number counted when no two hold the same digit. 2000
+// random ranges within 1 to 10, 100 or 1000, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  the range cut at its middle: the two halves' answers add up to it
+// P3  the answer is the answer from 1 to b less the answer from 1 to
+//     a - 1
+// P4  a alone: the literal reading's answer for a alone
+// P5  0 <= the answer <= b - a + 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(a: i64, b: i64) -> i64 {
+    let mut count = 0;
+    for x in a..b + 1 {
+        let text: Vec[char] = x.to_string().chars().collect();
+        let mut unique = true;
+        for i in 0..text.len() {
+            for j in 0..text.len() {
+                if i != j and text[i] == text[j] {
+                    unique = false;
+                }
+            }
+        }
+        if unique {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- star (a_unique.kara) -------------------------------------------
+
+fn star_number_count(a: i64, b: i64) -> i64 {
+    let mut count = 0;
+    for x in a..b + 1 {
+        let mut seen = 0;
+        let mut rest = x;
+        let mut unique = true;
+        while rest > 0 {
+            let bit = 1 << (rest % 10);
+            if seen & bit != 0 {
+                unique = false;
+                break;
+            }
+            seen |= bit;
+            rest /= 10;
+        }
+        if unique {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- set (a_unique_set.kara) ----------------------------------------
+
+fn set_number_count(a: i64, b: i64) -> i64 {
+    (a..b + 1)
+        .filter(|x| {
+            let text = x.to_string();
+            let digits: Set[char] = text.chars().collect();
+            digits.len() == text.len()
+        })
+        .count()
+}
+
+
+// ---- sorted (a_unique_sorted.kara) ----------------------------------
+
+fn sorted_number_count(a: i64, b: i64) -> i64 {
+    let mut count = 0;
+    for x in a..b + 1 {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut rest = x;
+        while rest > 0 {
+            digits.push(rest % 10);
+            rest /= 10;
+        }
+        digits.sort();
+        if digits.windows(2).into_iter().all(|w| w[0] != w[1]) {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- digits (a_unique_digits.kara) ----------------------------------
+
+fn digits_count_upto(n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let digits: Vec[i64] = n.to_string().chars().map(|c| c as i64 - '0' as i64).collect();
+    let len = digits.len();
+    let arrange = |free: i64, places: i64| {
+        let mut ways = 1;
+        for i in 0..places {
+            ways *= free - i;
+        }
+        ways
+    };
+    let mut count = 0;
+    for shorter in 1..len {
+        count += 9 * arrange(9, shorter - 1);
+    }
+    let mut used = Vec.filled(10, false);
+    for i in 0..len {
+        let low = if i == 0 { 1 } else { 0 };
+        for d in low..digits[i] {
+            if not used[d] {
+                count += arrange(9 - i, len - i - 1);
+            }
+        }
+        if used[digits[i]] {
+            return count;
+        }
+        used[digits[i]] = true;
+    }
+    count + 1
+}
+
+fn digits_number_count(a: i64, b: i64) -> i64 {
+    digits_count_upto(b) - digits_count_upto(a - 1)
+}
+
+
+// ---- solution (a_unique_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_count(a: i32, b: i32) -> i32 {
+        (a..=b)
+            .filter(|x| {
+                let mut seen = [false; 10];
+                x.to_string().bytes().iter().all(|c| {
+                    let d = (c - b'0') as usize;
+                    let fresh = not seen[d];
+                    seen[d] = true;
+                    fresh
+                })
+            })
+            .count() as i32
+    }
+}
+
+fn solution_number_count(a: i64, b: i64) -> i64 {
+    Solution.number_count(a as i32, b as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, a: i64, b: i64) -> i64 {
+    match arm {
+        0 => star_number_count(a, b),
+        1 => set_number_count(a, b),
+        2 => sorted_number_count(a, b),
+        3 => digits_number_count(a, b),
+        _ => solution_number_count(a, b),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "set", "sorted", "digits", "solution"];
+    let mut seed = 3032;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let top = [10, 100, 1000][next_random(mut seed) % 3];
+        let x = 1 + next_random(mut seed) % top;
+        let y = 1 + next_random(mut seed) % top;
+        cases.push((x.min(y), x.max(y)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (a, b)) in cases.iter().enumerate() {
+        let want = literal(a, b);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let middle = (a + b) / 2;
+        let alone = literal(a, a);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, a, b)).collect();
+        for arm in 0..5 {
+            let count = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == count {
+                    same += 1;
+                }
+            }
+            let halves = if a < b { answer(arm, a, middle) + answer(arm, middle + 1, b) } else { count };
+            let from_one = answer(arm, 1, b) - if a > 1 { answer(arm, 1, a - 1) } else { 0 };
+            let verdicts = [
+                count == want,
+                halves == count,
+                from_one == count,
+                answer(arm, a, a) == alone,
+                count >= 0 and count <= b - a + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} [{a}, {b}], arm {names[arm]}: P{q + 1} fails, gave {count}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} ranges, {total} numbers: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
