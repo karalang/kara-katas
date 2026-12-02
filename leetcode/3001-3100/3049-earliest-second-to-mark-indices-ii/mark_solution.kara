@@ -1,0 +1,97 @@
+// LeetCode #3049 -- a Rust solution as LeetCode's Rust users write it:
+// a `BinaryHeap<Reverse<i64>>` as the min-heap of zeroed values, the
+// check a nested `fn` taking `&[i32]` slices, binary searched over
+// `usize`, carried to Kāra by `karac fix`.
+import std.cmp.Reverse;
+
+fn check(t: i64, nums: Slice[i32], ci: Slice[i32], first: Slice[i64], total: i64) -> bool {
+    let mut pq: PriorityQueue[Reverse[i64]] = PriorityQueue.max_first();
+    let mut cnt = 0;
+    for s in (0..t).rev() {
+        let i = ci[s] as i64 - 1;
+        if nums[i] > 1 and first[i] == s {
+            pq.push(Reverse { value: nums[i] });
+            if cnt > 0 {
+                cnt -= 1;
+            } else {
+                pq.pop();
+                cnt += 1;
+            }
+        } else {
+            cnt += 1;
+        }
+    }
+    let mut need = total;
+    for Reverse { value: v } in pq.iter() {
+        need -= v - 1;
+    }
+    need <= t
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn earliest_second_to_mark_indices(nums: Vec[i32], change_indices: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let m = change_indices.len();
+        let total: i64 = nums.iter().map(|x| x as i64).sum() + n;
+        let mut first = Vec.filled(n, i64.MAX);
+        for (t, c) in change_indices.iter().enumerate() {
+            let i = c as i64 - 1;
+            if first[i] == i64.MAX {
+                first[i] = t;
+            }
+        }
+        let mut (lo, hi) = (1, m + 1);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if check(mid, nums, change_indices, first, total) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        if lo > m { -1 } else { lo as i32 }
+    }
+}
+
+fn earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = change_indices.iter().map(|x| x as i32).collect();
+    Solution.earliest_second_to_mark_indices(a, b)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 2500 indices holding 10^9 and 5000
+    // seconds, LeetCode's most, each index named twice in turn, and the
+    // same with 1000 of them holding 0; then 5000 random cases of 1 to 8
+    // indices holding 0 to 5 and 1 to 40 seconds
+    let ex1 = earliest_second_to_mark_indices([3, 2, 3], [1, 3, 2, 2, 2, 2, 3]);
+    let ex2 = earliest_second_to_mark_indices([0, 0, 1, 2], [1, 2, 1, 2, 1, 2, 1, 2]);
+    let ex3 = earliest_second_to_mark_indices([1, 2, 3], [1, 2, 3]);
+    println(f"{ex1} {ex2} {ex3}");
+    let big: Vec[i64] = Vec.filled(2500, 1000000000);
+    let twice: Vec[i64] = (0..5000).map(|s| 1 + s % 2500).collect();
+    let mixed: Vec[i64] = (0..2500).map(|i| if i % 5 < 2 { 0 } else { 1000000000 }).collect();
+    println(f"{earliest_second_to_mark_indices(big, twice)} {earliest_second_to_mark_indices(mixed, twice)}");
+    let mut seed = 3049;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 40;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 6).collect();
+        let change_indices: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % n).collect();
+        let second = earliest_second_to_mark_indices(nums, change_indices);
+        total += second;
+        check = (check * 31 + second + 1) % 1000000007;
+    }
+    println(f"5000 random cases: second sum {total}, checksum {check}");
+}

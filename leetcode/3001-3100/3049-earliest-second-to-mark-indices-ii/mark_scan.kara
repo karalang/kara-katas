@@ -1,0 +1,77 @@
+// LeetCode #3049 -- every second tried in turn, by `find` on the range,
+// the check the ★ arm's walk with the zeroed values kept in a `Vec`
+// sorted by insertion at `binary_search`'s place, the smallest at the
+// front. O(m (m + n) + m n) at worst
+fn can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], first: ref Vec[i64], s: i64) -> bool {
+    let mut zeroed: Vec[i64] = Vec.new();
+    let mut free = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if nums[i] <= 1 or first[i] != t {
+            free += 1;
+            continue;
+        }
+        let at = {
+            let k = zeroed.partition_point(|y| y <= nums[i]);
+            if k > 0 and zeroed[k - 1] == nums[i] {
+                k - 1
+            } else {
+                k
+            }
+        };
+        zeroed.insert(at, nums[i]);
+        if free > 0 {
+            free -= 1;
+        } else {
+            zeroed.remove(0);
+            free += 1;
+        }
+    }
+    let kept: i64 = nums.iter().sum();
+    kept + nums.len() - zeroed.iter().sum() + zeroed.len() <= s
+}
+
+fn earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let mut first: Vec[i64] = Vec.filled(nums.len(), -1);
+    for (t, c) in change_indices.iter().enumerate() {
+        if first[*c - 1] < 0 {
+            first[*c - 1] = t;
+        }
+    }
+    (1..=change_indices.len()).find(|s| can_mark_by(nums, change_indices, first, s)).unwrap_or(-1)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 2500 indices holding 10^9 and 5000
+    // seconds, LeetCode's most, each index named twice in turn, and the
+    // same with 1000 of them holding 0; then 5000 random cases of 1 to 8
+    // indices holding 0 to 5 and 1 to 40 seconds
+    let ex1 = earliest_second_to_mark_indices([3, 2, 3], [1, 3, 2, 2, 2, 2, 3]);
+    let ex2 = earliest_second_to_mark_indices([0, 0, 1, 2], [1, 2, 1, 2, 1, 2, 1, 2]);
+    let ex3 = earliest_second_to_mark_indices([1, 2, 3], [1, 2, 3]);
+    println(f"{ex1} {ex2} {ex3}");
+    let big: Vec[i64] = Vec.filled(2500, 1000000000);
+    let twice: Vec[i64] = (0..5000).map(|s| 1 + s % 2500).collect();
+    let mixed: Vec[i64] = (0..2500).map(|i| if i % 5 < 2 { 0 } else { 1000000000 }).collect();
+    println(f"{earliest_second_to_mark_indices(big, twice)} {earliest_second_to_mark_indices(mixed, twice)}");
+    let mut seed = 3049;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 40;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 6).collect();
+        let change_indices: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % n).collect();
+        let second = earliest_second_to_mark_indices(nums, change_indices);
+        total += second;
+        check = (check * 31 + second + 1) % 1000000007;
+    }
+    println(f"5000 random cases: second sum {total}, checksum {check}");
+}

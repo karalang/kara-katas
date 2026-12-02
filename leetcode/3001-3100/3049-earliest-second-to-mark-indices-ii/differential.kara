@@ -1,0 +1,408 @@
+// LeetCode #3049: Earliest Second to Mark Indices II -- the
+// differential. The five arms against the statement read literally:
+// every state the game can be in, each index's value (0 to 7) and
+// whether it is marked, carried forward a second at a time through
+// every move the statement allows (decrement any index, set the named
+// one to any value the state can hold, mark any index at 0, or do
+// nothing), until a state with every index marked is reached. 2000
+// random cases of indices holding 0 to 6, all drawn before any arm
+// answers: half of 1 to 3 indices and 1 to 12 seconds naming any, half
+// of 2 or 3 indices where index 1 is named for up to 8 seconds, then
+// the others for the first time in a shuffled run, then up to 3 more.
+//
+// P1  the answer is the literal reading's
+// P2  the indices numbered from the other end: the same answer
+// P3  one more second naming index 1: the same answer, or m + 1 where
+//     it was -1
+// P4  every value raised by one: no earlier, and -1 if it was
+// P5  -1 only when n plus the values' sum passes m; otherwise at least
+//     n and at most n plus the sum
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    // a state: each index's value (0 to 7) and its mark, 4 bits an index
+    let mut states: SortedSet[i64] = SortedSet.new();
+    let mut start = 0;
+    for i in 0..n {
+        start += nums[i] << (4 * i);
+    }
+    states.insert(start);
+    let all_marked = (0..n).map(|i| 8 << (4 * i)).sum();
+    for s in 0..change_indices.len() {
+        let named = change_indices[s] - 1;
+        let mut next: SortedSet[i64] = SortedSet.new();
+        for state in states.iter() {
+            next.insert(*state);
+            for i in 0..n {
+                let field = (*state >> (4 * i)) & 15;
+                if field & 7 > 0 {
+                    next.insert(*state - (1 << (4 * i)));
+                }
+                if field == 0 {
+                    next.insert(*state | (8 << (4 * i)));
+                }
+            }
+            let kept = *state & ~(7 << (4 * named));
+            for value in 0..8 {
+                next.insert(kept | (value << (4 * named)));
+            }
+        }
+        states = next;
+        if states.contains(all_marked) {
+            return s + 1;
+        }
+    }
+    -1
+}
+
+
+// ---- star (a_mark.kara) ---------------------------------------------
+
+fn star_can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], first: ref Vec[i64], s: i64) -> bool {
+    let mut zeroed: PriorityQueue[i64] = PriorityQueue.new();
+    let mut free = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if nums[i] > 1 and first[i] == t {
+            zeroed.push(nums[i]);
+            if free > 0 {
+                free -= 1;
+            } else {
+                zeroed.pop();
+                free += 1;
+            }
+        } else {
+            free += 1;
+        }
+    }
+    let saved: i64 = zeroed.iter().sum();
+    let cost = nums.iter().sum() + nums.len() - saved + zeroed.len();
+    cost <= s
+}
+
+fn star_earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let mut first: Vec[i64] = Vec.filled(nums.len(), -1);
+    for t in 0..change_indices.len() {
+        let i = change_indices[t] - 1;
+        if first[i] < 0 {
+            first[i] = t;
+        }
+    }
+    let mut lo = 1;
+    let mut hi = change_indices.len() + 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if star_can_mark_by(nums, change_indices, first, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo > change_indices.len() { -1 } else { lo }
+}
+
+
+// ---- scan (a_mark_scan.kara) ----------------------------------------
+
+fn scan_can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], first: ref Vec[i64], s: i64) -> bool {
+    let mut zeroed: Vec[i64] = Vec.new();
+    let mut free = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if nums[i] <= 1 or first[i] != t {
+            free += 1;
+            continue;
+        }
+        let at = {
+            let k = zeroed.partition_point(|y| y <= nums[i]);
+            if k > 0 and zeroed[k - 1] == nums[i] {
+                k - 1
+            } else {
+                k
+            }
+        };
+        zeroed.insert(at, nums[i]);
+        if free > 0 {
+            free -= 1;
+        } else {
+            zeroed.remove(0);
+            free += 1;
+        }
+    }
+    let kept: i64 = nums.iter().sum();
+    kept + nums.len() - zeroed.iter().sum() + zeroed.len() <= s
+}
+
+fn scan_earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let mut first: Vec[i64] = Vec.filled(nums.len(), -1);
+    for (t, c) in change_indices.iter().enumerate() {
+        if first[*c - 1] < 0 {
+            first[*c - 1] = t;
+        }
+    }
+    (1..=change_indices.len()).find(|s| scan_can_mark_by(nums, change_indices, first, s)).unwrap_or(-1)
+}
+
+
+// ---- multiset (a_mark_multiset.kara) --------------------------------
+
+fn multiset_can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], first: ref Vec[i64], s: i64) -> bool {
+    let mut zeroed: SortedMap[i64, i64] = SortedMap.new();
+    let mut count = 0;
+    let mut saved = 0;
+    let mut free = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if nums[i] > 1 and first[i] == t {
+            *zeroed.entry(nums[i]).or_insert(0) += 1;
+            count += 1;
+            saved += nums[i];
+            if free > 0 {
+                free -= 1;
+            } else {
+                let (smallest, copies) = zeroed.first().map(|(k, v)| (*k, *v)).unwrap();
+                if copies == 1 {
+                    zeroed.remove(smallest);
+                } else {
+                    zeroed.insert(smallest, copies - 1);
+                }
+                count -= 1;
+                saved -= smallest;
+                free += 1;
+            }
+        } else {
+            free += 1;
+        }
+    }
+    nums.iter().sum() + nums.len() - saved + count <= s
+}
+
+fn multiset_earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let m = change_indices.len();
+    let mut first: Vec[i64] = Vec.filled(nums.len(), -1);
+    for t in (0..m).rev() {
+        first[change_indices[t] - 1] = t;
+    }
+    let seconds: Vec[i64] = (1..=m).collect();
+    let at = seconds.partition_point(|s| not multiset_can_mark_by(nums, change_indices, first, *s));
+    if at == m { -1 } else { seconds[at] }
+}
+
+
+// ---- plain (a_mark_plain.kara) --------------------------------------
+
+fn plain_can_mark_by(nums: ref Vec[i64], change_indices: ref Vec[i64], first: ref Vec[i64], s: i64) -> bool {
+    let mut zeroed: Vec[i64] = Vec.new();
+    let mut free = 0;
+    for t in (0..s).rev() {
+        let i = change_indices[t] - 1;
+        if nums[i] > 1 and first[i] == t {
+            zeroed.push(nums[i]);
+            if free > 0 {
+                free -= 1;
+            } else {
+                let mut smallest = 0;
+                for k in 1..zeroed.len() {
+                    if zeroed[k] < zeroed[smallest] {
+                        smallest = k;
+                    }
+                }
+                zeroed.swap_remove(smallest);
+                free += 1;
+            }
+        } else {
+            free += 1;
+        }
+    }
+    let mut cost = nums.len();
+    for x in nums {
+        cost += *x;
+    }
+    for z in zeroed.iter() {
+        cost -= *z - 1;
+    }
+    cost <= s
+}
+
+fn plain_earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let mut first: Vec[i64] = Vec.filled(nums.len(), -1);
+    for t in 0..change_indices.len() {
+        if first[change_indices[t] - 1] == -1 {
+            first[change_indices[t] - 1] = t;
+        }
+    }
+    let mut lo = 1;
+    let mut hi = change_indices.len() + 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if plain_can_mark_by(nums, change_indices, first, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo == change_indices.len() + 1 { -1 } else { lo }
+}
+
+
+// ---- solution (a_mark_solution.kara) --------------------------------
+
+import std.cmp.Reverse;
+
+fn solution_check(t: i64, nums: Slice[i32], ci: Slice[i32], first: Slice[i64], total: i64) -> bool {
+    let mut pq: PriorityQueue[Reverse[i64]] = PriorityQueue.max_first();
+    let mut cnt = 0;
+    for s in (0..t).rev() {
+        let i = ci[s] as i64 - 1;
+        if nums[i] > 1 and first[i] == s {
+            pq.push(Reverse { value: nums[i] });
+            if cnt > 0 {
+                cnt -= 1;
+            } else {
+                pq.pop();
+                cnt += 1;
+            }
+        } else {
+            cnt += 1;
+        }
+    }
+    let mut need = total;
+    for Reverse { value: v } in pq.iter() {
+        need -= v - 1;
+    }
+    need <= t
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn earliest_second_to_mark_indices(nums: Vec[i32], change_indices: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let m = change_indices.len();
+        let total: i64 = nums.iter().map(|x| x as i64).sum() + n;
+        let mut first = Vec.filled(n, i64.MAX);
+        for (t, c) in change_indices.iter().enumerate() {
+            let i = c as i64 - 1;
+            if first[i] == i64.MAX {
+                first[i] = t;
+            }
+        }
+        let mut (lo, hi) = (1, m + 1);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if solution_check(mid, nums, change_indices, first, total) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        if lo > m { -1 } else { lo as i32 }
+    }
+}
+
+fn solution_earliest_second_to_mark_indices(nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = change_indices.iter().map(|x| x as i32).collect();
+    Solution.earliest_second_to_mark_indices(a, b)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], change_indices: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_earliest_second_to_mark_indices(nums, change_indices),
+        1 => scan_earliest_second_to_mark_indices(nums, change_indices),
+        2 => multiset_earliest_second_to_mark_indices(nums, change_indices),
+        3 => plain_earliest_second_to_mark_indices(nums, change_indices),
+        _ => solution_earliest_second_to_mark_indices(nums, change_indices),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "scan", "multiset", "plain", "solution"];
+    let mut seed = 3049;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        if next_random(mut seed) % 2 == 0 {
+            let n = 1 + next_random(mut seed) % 3;
+            let m = 1 + next_random(mut seed) % 12;
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 7).collect();
+            let change_indices: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % n).collect();
+            cases.push((nums, change_indices));
+        } else {
+            // index 1 named for a while, then the others named for the
+            // first time together at the end, where free seconds are few
+            let n = 2 + next_random(mut seed) % 2;
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 7).collect();
+            let mut change_indices: Vec[i64] = Vec.filled(next_random(mut seed) % 9, 1);
+            let mut tail: Vec[i64] = (2..=n).collect();
+            for k in (1..tail.len()).rev() {
+                tail.swap(k, next_random(mut seed) % (k + 1));
+            }
+            change_indices.extend(tail);
+            for _ in 0..next_random(mut seed) % 4 {
+                change_indices.push(1 + next_random(mut seed) % n);
+            }
+            cases.push((nums, change_indices));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, change_indices)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let m = change_indices.len();
+        let want = literal(nums, change_indices);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let flipped_nums: Vec[i64] = nums.iter().rev().map(|x| *x).collect();
+        let flipped_change: Vec[i64] = change_indices.iter().map(|i| n + 1 - *i).collect();
+        let mut longer = change_indices.clone();
+        longer.push(1);
+        let raised: Vec[i64] = nums.iter().map(|x| *x + 1).collect();
+        let work = n + nums.iter().sum();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, change_indices)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let extended = answer(arm, nums, longer);
+            let up = answer(arm, raised, change_indices);
+            let verdicts = [
+                g == want,
+                answer(arm, flipped_nums, flipped_change) == g,
+                extended == g or (g == -1 and extended == m + 1),
+                if g == -1 { up == -1 } else { up == -1 or up >= g },
+                if g == -1 { work > m } else { g >= n and g <= work },
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} {change_indices}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, second sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
