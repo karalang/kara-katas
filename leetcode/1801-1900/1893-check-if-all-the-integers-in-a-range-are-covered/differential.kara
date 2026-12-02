@@ -1,0 +1,186 @@
+// LeetCode #1893: Check if All the Integers in a Range Are Covered --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- is_covered.kara ----
+fn a0_is_covered(ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    // a difference array over the values: each range adds one where it
+    // starts and takes it back past where it ends, so the running sum at a
+    // value counts the ranges that hold it
+    let mut diff: Vec[i64] = Vec.filled(52, 0);
+    for r in ranges.iter() {
+        diff[r[0]] += 1;
+        diff[r[1] + 1] -= 1;
+    }
+    let mut held = 0;
+    for x in 1..51 {
+        held += diff[x];
+        if x >= left and x <= right and held == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- is_covered_each.kara ----
+fn a1_is_covered(ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    // every value in turn, held by some range
+    (left..right + 1).all(|x| ranges.iter().any(|r| r[0] <= x and x <= r[1]))
+}
+
+// ---- is_covered_sweep.kara ----
+fn a2_is_covered(ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    // the ranges by their starts, and the first value not yet held pushed
+    // past the end of each range that starts at or before it
+    let mut sorted = ranges.clone();
+    sorted.sort_by_key(|r| r[0]);
+    let mut need = left;
+    for r in sorted.iter() {
+        if r[0] > need {
+            break;
+        }
+        need = need.max(r[1] + 1);
+    }
+    need > right
+}
+
+// ---- is_covered_bits.kara ----
+fn a3_is_covered(ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    // a bit for each value: every range's bits set in one mask, and the
+    // mask holding every bit from left to right
+    let span = |lo: i64, hi: i64| ((1 << (hi + 1)) - 1) ^ ((1 << lo) - 1);
+    let mut held = 0;
+    for r in ranges.iter() {
+        held = held | span(r[0], r[1]);
+    }
+    let want = span(left, right);
+    held & want == want
+}
+
+// ---- is_covered_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn is_covered(ranges: Vec[Vec[i32]], left: i32, right: i32) -> bool {
+        let mut covered = [false; 51];
+        for r in ranges.iter() {
+            for x in r[0]..=r[1] {
+                covered[x as usize] = true;
+            }
+        }
+        (left..=right).all(|x| covered[x as usize])
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every integer from left to right, each lying in some range
+fn literal(ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    let mut x = left;
+    while x <= right {
+        let mut held = false;
+        for r in ranges.iter() {
+            if r[0] <= x and x <= r[1] {
+                held = true;
+            }
+        }
+        if not held {
+            return false;
+        }
+        x += 1;
+    }
+    true
+}
+
+fn arm(i: i64, ranges: Vec[Vec[i64]], left: i64, right: i64) -> bool {
+    match i {
+        0 => a0_is_covered(ranges, left, right),
+        1 => a1_is_covered(ranges, left, right),
+        2 => a2_is_covered(ranges, left, right),
+        3 => a3_is_covered(ranges, left, right),
+        _ => {
+            let narrow: Vec[Vec[i32]] = ranges.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.is_covered(narrow, left as i32, right as i32)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, ranges: Vec[Vec[i64]], left: i64, right: i64) {
+    t.cases += 1;
+    let star = arm(0, ranges, left, right);
+    t.check = (t.check * 31 + if star { 2 } else { 1 }) % 1000000007;
+    let want = literal(ranges, left, right);
+    let reversed: Vec[Vec[i64]] = ranges.iter().rev().cloned().collect();
+    let mut whole = ranges.clone();
+    whole.push([left, right].to_vec());
+    let (in_left, in_right) = if left < right { (left + 1, right) } else { (left, right) };
+    let (out_left, out_right) = ((left - 1).max(1), (right + 1).min(50));
+    let shifted: Vec[Vec[i64]] = ranges.iter().map(|r| [r[0] + 10, r[1] + 10].to_vec()).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {ranges} {left} {right}";
+        let got = arm(i, ranges, left, right);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the ranges in reverse order cover as much
+        expect(mut t, 2, arm(i, reversed, left, right) == got, f"P2 {what}");
+        // P3: the range asked for, given as a range, covers it
+        expect(mut t, 3, arm(i, whole, left, right), f"P3 {what}");
+        // P4: a narrower range is covered when this one is, and a wider one
+        // is not when this one is not
+        let narrower = arm(i, ranges, in_left, in_right);
+        let wider = arm(i, ranges, out_left, out_right);
+        expect(mut t, 4, (not got or narrower) and (got or not wider), f"P4 {what}");
+        // P5: everything ten higher covers as much
+        expect(mut t, 5, arm(i, shifted, left + 10, right + 10) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 ranges over values 1 to 20, and a range
+    // asked for within 1 to 20
+    let mut seed = 1893;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let mut ranges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let a = 1 + next_random(mut seed) % 20;
+            let b = 1 + next_random(mut seed) % 20;
+            ranges.push([a.min(b), a.max(b)].to_vec());
+        }
+        let a = 1 + next_random(mut seed) % 20;
+        let b = 1 + next_random(mut seed) % 20;
+        check_case(mut t, ranges, a.min(b), a.max(b));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
