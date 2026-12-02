@@ -1,0 +1,61 @@
+// LeetCode #3152 -- ★: a subarray is special when no adjacent pair in it
+// shares a parity, so the pairs that do are counted by prefix, and a
+// query from..=to asks whether the count over its pairs, prefix[to]
+// less prefix[from], is 0. O(n + q)
+
+fn is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = nums.len();
+    // bad[i]: the pairs (j - 1, j) with j <= i that share a parity
+    let mut bad: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        bad[i] = bad[i - 1] + if nums[i] % 2 == nums[i - 1] % 2 { 1 } else { 0 };
+    }
+    queries.iter().map(|q| bad[q[1]] == bad[q[0]]).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn main() {
+    // four arrays of 100000 values, the constraints' most, alternating in
+    // parity with 1 pair in 10, 100, 1000 and 10000 broken, each with
+    // 100000 queries of up to 1000 values; all drawn before any is
+    // answered, each answered 25 rounds over
+    let mut seed = 3152;
+    let mut cases: Vec[(Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for breaks in [10, 100, 1000, 10000].iter() {
+        let mut nums: Vec[i64] = Vec.new();
+        for i in 0..100000 {
+            let mut v = 1 + draw(100000, mut seed);
+            if i > 0 and (v % 2 != nums[i - 1] % 2) != (draw(breaks, mut seed) != 0) {
+                v = if v > 1 { v - 1 } else { 2 };
+            }
+            nums.push(v);
+        }
+        let queries: Vec[Vec[i64]] = (0..100000).map(|_| {
+            let from = draw(100000, mut seed);
+            [from, (from + draw(1000, mut seed)).min(99999)]
+        }).collect();
+        cases.push((nums, queries));
+    }
+    let mut special = 0;
+    let mut check = 0;
+    for _ in 0..25 {
+        for (nums, queries) in cases.iter() {
+            for (i, a) in is_array_special(nums, queries).iter().enumerate() {
+                if a {
+                    special += 1;
+                    check = (check * 31 + i) % 1000000007;
+                }
+            }
+        }
+    }
+    println(f"4 arrays of 100000 values with 100000 queries, 25 rounds: {special} special, checksum {check}");
+}

@@ -1,0 +1,205 @@
+// LeetCode #3152: Special Array II -- the differential. The five arms
+// against the statement read literally: for each query every adjacent
+// pair of nums[from..=to] is looked at, and one of the two must be even
+// and the other odd. 2000 random arrays of 1 to 12 values, 1 pair in 4
+// broken, with 1 to 10 queries each, all drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  the array reversed and every query mirrored: the same answers
+// P3  every value raised by 1: the same answers
+// P4  each query with its start moved one in (when it can be): special
+//     whenever the query is
+// P5  every single index asked alone: all special
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let mut special = true;
+        for i in q[0]..q[1] {
+            let (a, b) = (nums[i], nums[i + 1]);
+            if not ((a % 2 == 0 and b % 2 == 1) or (a % 2 == 1 and b % 2 == 0)) {
+                special = false;
+            }
+        }
+        answers.push(special);
+    }
+    answers
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    match arm {
+        0 => star_is_array_special(nums, queries),
+        1 => runs_is_array_special(nums, queries),
+        2 => reach_is_array_special(nums, queries),
+        3 => search_is_array_special(nums, queries),
+        _ => solution_is_array_special(nums, queries),
+    }
+}
+
+
+// ---- star (a_ranges.kara) -------------------------------------------
+
+fn star_is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = nums.len();
+    // bad[i]: the pairs (j - 1, j) with j <= i that share a parity
+    let mut bad: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        bad[i] = bad[i - 1] + if nums[i] % 2 == nums[i - 1] % 2 { 1 } else { 0 };
+    }
+    queries.iter().map(|q| bad[q[1]] == bad[q[0]]).collect()
+}
+
+
+// ---- runs (a_ranges_runs.kara) --------------------------------------
+
+fn runs_is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = nums.len();
+    let mut start: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        start[i] = if nums[i] % 2 != nums[i - 1] % 2 { start[i - 1] } else { i };
+    }
+    queries.iter().map(|q| start[q[1]] <= q[0]).collect()
+}
+
+
+// ---- reach (a_ranges_reach.kara) ------------------------------------
+
+fn reach_is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let n = nums.len();
+    let mut reach: Vec[i64] = (0..n).collect();
+    for i in (0..n - 1).rev() {
+        if (nums[i] + nums[i + 1]) % 2 == 1 {
+            reach[i] = reach[i + 1];
+        }
+    }
+    queries.iter().map(|q| reach[q[0]] >= q[1]).collect()
+}
+
+
+// ---- search (a_ranges_search.kara) ----------------------------------
+
+fn search_is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let breaks: Vec[i64] = (1..nums.len()).filter(|j| nums[j] % 2 == nums[j - 1] % 2).collect();
+    let mut answers: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        // the first break after q[0]
+        let mut (low, high) = (0, breaks.len());
+        while low < high {
+            let mid = (low + high) / 2;
+            if breaks[mid] <= q[0] { low = mid + 1; } else { high = mid; }
+        }
+        answers.push(low == breaks.len() or breaks[low] > q[1]);
+    }
+    answers
+}
+
+
+// ---- solution (a_ranges_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn is_array_special(nums: Vec[i32], queries: Vec[Vec[i32]]) -> Vec[bool] {
+        let n = nums.len();
+        let mut s = Vec.filled(n, 0);
+        for i in 1..n {
+            s[i] = s[i - 1];
+            if nums[i] % 2 == nums[i - 1] % 2 {
+                s[i] += 1;
+            }
+        }
+        queries.iter().map(|q| s[q[0] as usize] == s[q[1] as usize]).collect()
+    }
+}
+
+fn solution_is_array_special(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let q: Vec[Vec[i32]] = queries.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.is_array_special(v, q)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "runs", "reach", "search", "solution"];
+    let mut seed = 3152;
+    let cases: Vec[(Vec[i64], Vec[Vec[i64]])] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        for i in 0..n {
+            let mut v = 1 + next_random(mut seed) % 100;
+            if i > 0 and (v % 2 != nums[i - 1] % 2) != (next_random(mut seed) % 4 != 0) {
+                v = if v > 1 { v - 1 } else { 2 };
+            }
+            nums.push(v);
+        }
+        let count = 1 + next_random(mut seed) % 10;
+        let queries: Vec[Vec[i64]] = (0..count).map(|_| {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            [a.min(b), a.max(b)]
+        }).collect();
+        (nums, queries)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut special = 0;
+    for (case, (nums, queries)) in cases.iter().enumerate() {
+        let want = literal(nums, queries);
+        for (i, w) in want.iter().enumerate() {
+            if w {
+                special += 1;
+                check = (check * 31 + i) % 1000000007;
+            }
+        }
+        let n = nums.len();
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        let mirrored: Vec[Vec[i64]] = queries.iter().map(|q| [n - 1 - q[1], n - 1 - q[0]]).collect();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 1).collect();
+        let inward: Vec[Vec[i64]] = queries.iter().map(|q| [(q[0] + 1).min(q[1]), q[1]]).collect();
+        let singles: Vec[Vec[i64]] = (0..n).map(|i| [i, i]).collect();
+        let got: Vec[Vec[bool]] = (0..5).map(|arm| answer(arm, nums, queries)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let moved = answer(arm, nums, inward);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, mirrored) == g,
+                answer(arm, raised, queries) == g,
+                (0..g.len()).all(|i| not g[i] or moved[i]),
+                answer(arm, nums, singles).iter().all(|a| a),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({nums}, {queries}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {special} special answers: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
