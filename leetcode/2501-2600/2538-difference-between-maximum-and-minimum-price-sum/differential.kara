@@ -1,0 +1,401 @@
+// LeetCode #2538: Difference Between Maximum and Minimum Price Sum -- the
+// differential. The six arms against the statement read literally: every
+// node tried as the root, and every path from it walked. 300 random trees
+// of 1 to 9 nodes with prices to 10, then 50 paths and 50 stars; every
+// one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the nodes renumbered: the same answer
+// P3  each edge written backwards, and the edges in reverse order: the same answer
+// P4  a leaf dearer than the whole tree hung on node 0: its price, plus the
+//     dearest path that ends at node 0 less the price of its start
+// P5  one node: 0; more: at least the dearest price, at most the sum less the cheapest
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+// The dearest path sum from `v`, not coming back through `from`.
+fn dearest_from(adj: Slice[Vec[i64]], price: Slice[i64], v: i64, from: i64) -> i64 {
+    let mut best = 0;
+    for u in adj[v].iter() {
+        if u != from {
+            best = best.max(dearest_from(adj, price, u, v));
+        }
+    }
+    price[v] + best
+}
+
+// The dearest sum of a path from some node to node 0, less that node's
+// price: node 0 alone gives 0.
+fn into_zero(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut most = 0;
+    let mut stack = [(0, -1, price[0])].to_vec();
+    while let Some((v, from, sum)) = stack.pop() {
+        most = most.max(sum - price[v]);
+        for u in adj[v].iter() {
+            if u != from {
+                stack.push((u, v, sum + price[u]));
+            }
+        }
+    }
+    most
+}
+
+fn literal(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut most = 0;
+    for root in 0..n {
+        // the cheapest path is the root alone, since every price is positive
+        most = most.max(dearest_from(adj, price, root, -1) - price[root]);
+    }
+    most
+}
+
+// ---- star (price.kara) ---------------------------------------------------
+
+fn star_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for [a, b] in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    // a breadth-first order from node 0, with each node's parent
+    let mut order = [0].to_vec();
+    let mut parent = Vec.filled(n, -1);
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                parent[c] = v;
+                order.push(c);
+            }
+        }
+        i += 1;
+    }
+    let mut with_end = Vec.filled(n, 0);
+    let mut without_end = Vec.filled(n, 0);
+    let mut best = 0;
+    for v in order.iter().rev() {
+        let mut with_v = price[v];
+        let mut without_v = 0;
+        for c in adj[v].iter() {
+            if c == parent[v] {
+                continue;
+            }
+            best = best.max(with_v + without_end[c]).max(without_v + with_end[c]);
+            with_v = with_v.max(with_end[c] + price[v]);
+            without_v = without_v.max(without_end[c] + price[v]);
+        }
+        with_end[v] = with_v;
+        without_end[v] = without_v;
+    }
+    best
+}
+
+// ---- reroot (price_reroot.kara) ------------------------------------------
+
+fn reroot_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for [a, b] in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut order = [0].to_vec();
+    let mut parent = Vec.filled(n, -1);
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                parent[c] = v;
+                order.push(c);
+            }
+        }
+        i += 1;
+    }
+    // down[v]: the dearest path from v into its subtree, v's price included
+    let mut down = Vec.filled(n, 0);
+    for v in order.iter().rev() {
+        let mut deepest = 0;
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                deepest = deepest.max(down[c]);
+            }
+        }
+        down[v] = price[v] + deepest;
+    }
+    // up[v]: the dearest path from v that leaves through its parent, v's
+    // price included
+    let mut up = Vec.filled(n, 0);
+    up[0] = price[0];
+    for v in order.iter() {
+        let mut first = 0;
+        let mut second = 0;
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                if down[c] > first {
+                    second = first;
+                    first = down[c];
+                } else if down[c] > second {
+                    second = down[c];
+                }
+            }
+        }
+        let above = if parent[v] >= 0 { up[v] - price[v] } else { 0 };
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                let other = if down[c] == first { second } else { first };
+                up[c] = price[c] + price[v] + above.max(other);
+            }
+        }
+    }
+    (0..n).map(|v| down[v].max(up[v]) - price[v]).max().unwrap()
+}
+
+// ---- naive (price_naive.kara) --------------------------------------------
+
+fn naive_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for [a, b] in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut best = 0;
+    for root in 0..n {
+        // a depth-first walk with the price sum of the path to each node
+        let mut stack = [(root, -1, price[root])].to_vec();
+        let mut dearest = 0;
+        while let Some((v, from, sum)) = stack.pop() {
+            dearest = dearest.max(sum);
+            for c in adj[v].iter() {
+                if c != from {
+                    stack.push((c, v, sum + price[c]));
+                }
+            }
+        }
+        best = best.max(dearest - price[root]);
+    }
+    best
+}
+
+// ---- rec (price_rec.kara) ------------------------------------------------
+
+fn rec_walk(adj: Slice[Vec[i64]], price: Slice[i64], v: i64, from: i64, best: mut ref i64) -> (i64, i64) {
+    let mut with_v = price[v];
+    let mut without_v = 0;
+    for c in adj[v].iter() {
+        if c == from {
+            continue;
+        }
+        let (with_c, without_c) = rec_walk(adj, price, c, v, mut best);
+        *best = (*best).max(with_v + without_c).max(without_v + with_c);
+        with_v = with_v.max(with_c + price[v]);
+        without_v = without_v.max(without_c + price[v]);
+    }
+    (with_v, without_v)
+}
+
+fn rec_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for [a, b] in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut best = 0;
+    rec_walk(adj, price, 0, -1, mut best);
+    best
+}
+
+// ---- iter (price_iter.kara) ----------------------------------------------
+
+fn iter_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let adj = edges.iter().fold(Vec.filled(n, Vec.new()), |adj: own Vec[Vec[i64]], e| {
+        let mut adj = adj;
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+        adj
+    });
+    let mut parent = Vec.filled(n, -1);
+    let mut order = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        let children: Vec[i64] = adj[v].iter().filter(|c| c != parent[v]).collect();
+        for c in children.iter() {
+            parent[c] = v;
+        }
+        order.extend(children.iter());
+        i += 1;
+    }
+    let mut paths = Vec.filled(n, (0, 0));
+    order.iter().rev().fold(0, |best, v| {
+        let start = (price[v], 0, best);
+        let (with_v, without_v, best) = adj[v].iter().filter(|c| c != parent[v]).fold(start, |(w, wo, b), c| {
+            let (wc, woc) = paths[c];
+            (w.max(wc + price[v]), wo.max(woc + price[v]), b.max(w + woc).max(wo + wc))
+        });
+        paths[v] = (with_v, without_v);
+        best
+    })
+}
+
+// ---- solution (price_solution.kara) --------------------------------------
+
+struct Solution {}
+
+fn solution_dfs(adj: ref Vec[Vec[i64]], price: ref Vec[i32], v: i64, from: i64, best: mut ref i64) -> (i64, i64) {
+    let mut with_v = price[v] as i64;
+    let mut without_v = 0;
+    for c in ref adj[v] {
+        if c == from {
+            continue;
+        }
+        let (with_c, without_c) = solution_dfs(adj, price, c, v, mut best);
+        *best = (*best).max(with_v + without_c).max(without_v + with_c);
+        with_v = with_v.max(with_c + price[v]);
+        without_v = without_v.max(without_c + price[v]);
+    }
+    (with_v, without_v)
+}
+
+impl Solution {
+    pub fn max_output(n: i32, edges: Vec[Vec[i32]], price: Vec[i32]) -> i64 {
+        let n = n as i64;
+        let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for e in edges.iter() {
+            let (a, b) = (e[0] as i64, e[1] as i64);
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+        let mut best = 0;
+        solution_dfs(adj, price, 0, i64.MAX, mut best);
+        best
+    }
+}
+
+fn solution_max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let es: Vec[Vec[i32]] = edges.iter().map(|e| [e[0] as i32, e[1] as i32]).collect();
+    let ps: Vec[i32] = price.iter().map(|p| *p as i32).collect();
+    Solution.max_output(n as i32, es, ps)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_max_output(n, edges, price),
+        1 => reroot_max_output(n, edges, price),
+        2 => naive_max_output(n, edges, price),
+        3 => rec_max_output(n, edges, price),
+        4 => iter_max_output(n, edges, price),
+        _ => solution_max_output(n, edges, price),
+    }
+}
+
+fn main() {
+    let names = ["star", "reroot", "naive", "rec", "iter", "solution"];
+    let mut seed = 2538;
+    let mut problems: Vec[(i64, Vec[Array[i64, 2]], Vec[i64])] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 9 + 1;
+        let mut edges: Vec[Array[i64, 2]] = Vec.new();
+        for i in 1..n {
+            // a random tree, then a path, then a star
+            let p = if t < 300 {
+                next_random(mut seed) % i
+            } else if t < 350 {
+                i - 1
+            } else {
+                0
+            };
+            if next_random(mut seed) % 2 == 0 {
+                edges.push([p, i]);
+            } else {
+                edges.push([i, p]);
+            }
+        }
+        let price: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 10 + 1).collect();
+        problems.push((n, edges, price));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (n, edges, price) in problems.iter() {
+        let truth = literal(n, edges, price);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        // node v renamed (v * 5 + 3) % n when n is not a multiple of 5,
+        // else reversed: a permutation either way
+        let rename = |v: i64| if n % 5 != 0 { (v * 5 + 3) % n } else { n - 1 - v };
+        let mut renamed_price = Vec.filled(n, 0);
+        for v in 0..n {
+            renamed_price[rename(v)] = price[v];
+        }
+        let renamed_edges: Vec[Array[i64, 2]] = edges.iter().map(|e| [rename(e[0]), rename(e[1])]).collect();
+        let backwards: Vec[Array[i64, 2]] = edges.iter().rev().map(|e| [e[1], e[0]]).collect();
+        let sum: i64 = price.iter().sum();
+        let mut hung = edges.to_vec();
+        hung.push([0, n]);
+        let mut hung_price = price.to_vec();
+        hung_price.push(sum + 1);
+        let hung_answer = sum + 1 + into_zero(n, edges, price);
+        let dearest = price.iter().max().unwrap_or(0);
+        let cheapest = price.iter().min().unwrap_or(0);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, edges, price)).collect();
+        for arm in 0..6 {
+            let x = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == x {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                x == truth,
+                answer(arm, n, renamed_edges, renamed_price) == x,
+                answer(arm, n, backwards, price) == x,
+                answer(arm, n + 1, hung, hung_price) == hung_answer,
+                if n == 1 { x == 0 } else { x >= dearest and x <= sum - cheapest },
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n = {n}, edges = {edges}, price = {price}, arm {names[arm]}: P{q + 1} fails, answer {x}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

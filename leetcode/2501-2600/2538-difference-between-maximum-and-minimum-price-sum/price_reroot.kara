@@ -1,0 +1,113 @@
+// LeetCode #2538: Difference Between Maximum and Minimum Price Sum --
+// rerooting. One pass up the tree gives each node its dearest path down;
+// one pass down gives the dearest path that leaves it through its parent,
+// from the parent's own best two branches. A root's cost is the dearer
+// of the two less its price, and the answer the largest cost. O(n).
+
+fn max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for [a, b] in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut order = [0].to_vec();
+    let mut parent = Vec.filled(n, -1);
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                parent[c] = v;
+                order.push(c);
+            }
+        }
+        i += 1;
+    }
+    // down[v]: the dearest path from v into its subtree, v's price included
+    let mut down = Vec.filled(n, 0);
+    for v in order.iter().rev() {
+        let mut deepest = 0;
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                deepest = deepest.max(down[c]);
+            }
+        }
+        down[v] = price[v] + deepest;
+    }
+    // up[v]: the dearest path from v that leaves through its parent, v's
+    // price included
+    let mut up = Vec.filled(n, 0);
+    up[0] = price[0];
+    for v in order.iter() {
+        let mut first = 0;
+        let mut second = 0;
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                if down[c] > first {
+                    second = first;
+                    first = down[c];
+                } else if down[c] > second {
+                    second = down[c];
+                }
+            }
+        }
+        let above = if parent[v] >= 0 { up[v] - price[v] } else { 0 };
+        for c in adj[v].iter() {
+            if c != parent[v] {
+                let other = if down[c] == first { second } else { first };
+                up[c] = price[c] + price[v] + above.max(other);
+            }
+        }
+    }
+    (0..n).map(|v| down[v].max(up[v]) - price[v]).max().unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[(i64, Vec[Array[i64, 2]], Vec[i64])] = [
+        (6, [[0, 1], [1, 2], [1, 3], [3, 4], [3, 5]], [9, 8, 7, 6, 10, 5]),
+        (3, [[0, 1], [1, 2]], [1, 1, 1]),
+        (1, [], [7]),
+        (2, [[1, 0]], [5, 3]),
+        (5, [[0, 1], [0, 2], [0, 3], [0, 4]], [1, 10, 20, 30, 40]),
+        (4, [[0, 1], [1, 2], [2, 3]], [100000, 1, 1, 100000]),
+    ];
+    for (n, edges, price) in fixed.iter() {
+        println(f"n = {n}, price = {price} -> {max_output(n, edges, price)}");
+    }
+    // 2000 random trees of 1 to 8 nodes with prices to 10, and 20 of 1 to
+    // 1000 nodes with prices to 10^5: the total and a checksum
+    let mut seed = 2538;
+    for (count, most, top) in [(2000, 8, 10), (20, 1000, 100000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let mut edges: Vec[Array[i64, 2]] = Vec.new();
+            for i in 1..n {
+                let p = wide_random(mut seed) % i;
+                if next_random(mut seed) % 2 == 0 {
+                    edges.push([p, i]);
+                } else {
+                    edges.push([i, p]);
+                }
+            }
+            let price: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % top + 1).collect();
+            let answer = max_output(n, edges, price);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} random trees of up to {most} nodes: total {total}, checksum {check}");
+    }
+}

@@ -1,0 +1,86 @@
+// LeetCode #2538: Difference Between Maximum and Minimum Price Sum --
+// iterators. The adjacency lists from a `fold` over the edges, the
+// breadth-first order grown by `extend` with a `filter` of the
+// children, and each node's pair of dearest paths a `fold` over its
+// children that carries the best join with it. O(n).
+
+fn max_output(n: i64, edges: Slice[Array[i64, 2]], price: Slice[i64]) -> i64 {
+    let adj = edges.iter().fold(Vec.filled(n, Vec.new()), |adj: own Vec[Vec[i64]], e| {
+        let mut adj = adj;
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+        adj
+    });
+    let mut parent = Vec.filled(n, -1);
+    let mut order = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        let children: Vec[i64] = adj[v].iter().filter(|c| c != parent[v]).collect();
+        for c in children.iter() {
+            parent[c] = v;
+        }
+        order.extend(children.iter());
+        i += 1;
+    }
+    let mut paths = Vec.filled(n, (0, 0));
+    order.iter().rev().fold(0, |best, v| {
+        let start = (price[v], 0, best);
+        let (with_v, without_v, best) = adj[v].iter().filter(|c| c != parent[v]).fold(start, |(w, wo, b), c| {
+            let (wc, woc) = paths[c];
+            (w.max(wc + price[v]), wo.max(woc + price[v]), b.max(w + woc).max(wo + wc))
+        });
+        paths[v] = (with_v, without_v);
+        best
+    })
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[(i64, Vec[Array[i64, 2]], Vec[i64])] = [
+        (6, [[0, 1], [1, 2], [1, 3], [3, 4], [3, 5]], [9, 8, 7, 6, 10, 5]),
+        (3, [[0, 1], [1, 2]], [1, 1, 1]),
+        (1, [], [7]),
+        (2, [[1, 0]], [5, 3]),
+        (5, [[0, 1], [0, 2], [0, 3], [0, 4]], [1, 10, 20, 30, 40]),
+        (4, [[0, 1], [1, 2], [2, 3]], [100000, 1, 1, 100000]),
+    ];
+    for (n, edges, price) in fixed.iter() {
+        println(f"n = {n}, price = {price} -> {max_output(n, edges, price)}");
+    }
+    // 2000 random trees of 1 to 8 nodes with prices to 10, and 20 of 1 to
+    // 1000 nodes with prices to 10^5: the total and a checksum
+    let mut seed = 2538;
+    for (count, most, top) in [(2000, 8, 10), (20, 1000, 100000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let mut edges: Vec[Array[i64, 2]] = Vec.new();
+            for i in 1..n {
+                let p = wide_random(mut seed) % i;
+                if next_random(mut seed) % 2 == 0 {
+                    edges.push([p, i]);
+                } else {
+                    edges.push([i, p]);
+                }
+            }
+            let price: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % top + 1).collect();
+            let answer = max_output(n, edges, price);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} random trees of up to {most} nodes: total {total}, checksum {check}");
+    }
+}
