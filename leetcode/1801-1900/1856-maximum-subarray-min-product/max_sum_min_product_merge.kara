@@ -1,0 +1,88 @@
+// LeetCode #1856: Maximum Subarray Min-Product --
+// the numbers taken largest first, each joining the runs already taken on
+// either side with a union-find that keeps each run's sum; every number in
+// a run is at least the one just taken, so it is the run's least.
+// O(n log n)
+
+fn root(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut r = x;
+    while parent[r] != r {
+        r = parent[r];
+    }
+    let mut at = x;
+    while parent[at] != r {
+        let up = parent[at];
+        parent[at] = r;
+        at = up;
+    }
+    r
+}
+
+fn max_sum_min_product(nums: Vec[i64]) -> i64 {
+    // the numbers taken largest first, each joining the runs already taken
+    // on either side; every number in a run is at least the one just taken,
+    // so it is the run's least, and the run's sum times it is a candidate
+    let n = nums.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| -nums[i]);
+    let mut parent: Vec[i64] = (0..n).collect();
+    let mut sum: Vec[i64] = nums.clone();
+    let mut taken: Vec[bool] = Vec.filled(n, false);
+    let mut best = 0;
+    for i in order.iter() {
+        taken[i] = true;
+        for j in [i - 1, i + 1] {
+            if j >= 0 and j < n and taken[j] {
+                let a = root(mut parent, i);
+                let b = root(mut parent, j);
+                parent[b] = a;
+                sum[a] += sum[b];
+            }
+        }
+        let r = root(mut parent, i);
+        best = best.max(nums[i] * sum[r]);
+    }
+    best % 1000000007
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{max_sum_min_product([1, 2, 3, 2].to_vec())} {max_sum_min_product([2, 3, 3, 1, 2].to_vec())} {max_sum_min_product([3, 1, 5, 6, 4, 2].to_vec())}");
+    // the edges: one number; all equal; rising; falling; a valley between
+    // two peaks; one large number among ones
+    println(f"{max_sum_min_product([7].to_vec())} {max_sum_min_product([4, 4, 4, 4].to_vec())} {max_sum_min_product([1, 2, 3, 4, 5].to_vec())} {max_sum_min_product([5, 4, 3, 2, 1].to_vec())} {max_sum_min_product([9, 9, 1, 9, 9].to_vec())} {max_sum_min_product([1, 1, 100, 1, 1].to_vec())}");
+    // the constraints' most: 92000 numbers of 10^7, whose min-product,
+    // 9.2 * 10^18, is the most a 64-bit signed integer holds near it; 10^5
+    // random numbers up to 10^7; and 1 to 10^5 rising
+    let top: Vec[i64] = Vec.filled(92000, 10000000);
+    let mut seed = 1856;
+    let mut wide: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        wide.push(1 + wide_random(mut seed) % 10000000);
+    }
+    let rising: Vec[i64] = (1..100001).collect();
+    println(f"the most: {max_sum_min_product(top)} {max_sum_min_product(wide)} {max_sum_min_product(rising)}");
+    // 3000 random cases of 1 to 12 numbers from 1 to 10
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed) % 10);
+        }
+        check = (check * 31 + max_sum_min_product(nums)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
