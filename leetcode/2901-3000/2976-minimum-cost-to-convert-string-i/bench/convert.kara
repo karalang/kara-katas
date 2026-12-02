@@ -1,0 +1,83 @@
+// LeetCode #2976: Minimum Cost to Convert String I -- ★: the rules are
+// edges of a graph on the 26 letters, so Floyd-Warshall gives the
+// cheapest change from every letter to every other, and the answer sums
+// it over the places where the words differ, -1 when one cannot be made.
+// O(26^3 + rules + n).
+fn minimum_cost(source: ref String, target: ref String, original: ref Vec[char], changed: ref Vec[char], cost: ref Vec[i64]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut dist: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, far));
+    for x in 0..26 {
+        dist[x][x] = 0;
+    }
+    for i in 0..cost.len() {
+        let from = original[i] as i64 - 'a' as i64;
+        let to = changed[i] as i64 - 'a' as i64;
+        dist[from][to] = dist[from][to].min(cost[i]);
+    }
+    for k in 0..26 {
+        for x in 0..26 {
+            for y in 0..26 {
+                if dist[x][k] + dist[k][y] < dist[x][y] {
+                    dist[x][y] = dist[x][k] + dist[k][y];
+                }
+            }
+        }
+    }
+    let s = source.bytes();
+    let t = target.bytes();
+    let mut total = 0;
+    for p in 0..s.len() {
+        let step = dist[s[p] - b'a'][t[p] - b'a'];
+        if step == far {
+            return -1;
+        }
+        total += step;
+    }
+    total
+}
+
+// ---- the bench: 100 cases of 10^5 letters and 2000 rules, 3 rounds -------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn letter(k: i64) -> char {
+    (b'a' + k as u8) as char
+}
+
+// a random case: words of len letters from the first `alphabet`, and
+// `rules` changes between two different letters costing 1 to top
+fn case(len: i64, alphabet: i64, rules: i64, top: i64, seed: mut ref i64) -> (String, String, Vec[char], Vec[char], Vec[i64]) {
+    let source: String = (0..len).map(|_| letter(next_random(mut seed) % alphabet)).collect();
+    let target: String = (0..len).map(|_| letter(next_random(mut seed) % alphabet)).collect();
+    let mut original: Vec[char] = Vec.new();
+    let mut changed: Vec[char] = Vec.new();
+    let mut cost: Vec[i64] = Vec.new();
+    for _ in 0..rules {
+        let from = next_random(mut seed) % alphabet;
+        let to = (from + 1 + next_random(mut seed) % (alphabet - 1)) % alphabet;
+        original.push(letter(from));
+        changed.push(letter(to));
+        cost.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top);
+    }
+    (source, target, original, changed, cost)
+}
+
+fn main() {
+    let count = 100;
+    let rounds = 3;
+    let mut seed = 2976;
+    let mut cases: Vec[(String, String, Vec[char], Vec[char], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        cases.push(case(100000, 26, 2000, 1000000, mut seed));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (source, target, original, changed, cost) in cases.iter() {
+            check = (check * 31 + minimum_cost(source, target, original, changed, cost) % 1000000007 + round) % 1000000007;
+        }
+    }
+    println(f"{count} cases of 100000 letters and 2000 rules, {rounds} rounds: checksum {check}");
+}

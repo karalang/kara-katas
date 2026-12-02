@@ -1,0 +1,106 @@
+// LeetCode #2976 -- a Rust solution as LeetCode's Rust users write it:
+// Floyd-Warshall on `vec![vec![i64::MAX; 26]; 26]`, guarding each
+// relaxation against `i64::MAX`, and the letters read with
+// `(c as u8 - b'a') as usize`, carried to Kāra by `karac fix`.
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_cost(source: String, target: String, original: Vec[char], changed: Vec[char], cost: Vec[i32]) -> i64 {
+        let mut d = Vec.filled(26, Vec.filled(26, i64.MAX));
+        for i in 0..26 {
+            d[i][i] = 0;
+        }
+        for i in 0..original.len() {
+            let u = (original[i] as u32 as u8 - b'a') as usize;
+            let v = (changed[i] as u32 as u8 - b'a') as usize;
+            d[u][v] = d[u][v].min(cost[i] as i64);
+        }
+        for k in 0..26 {
+            for i in 0..26 {
+                if d[i][k] == i64.MAX {
+                    continue;
+                }
+                for j in 0..26 {
+                    if d[k][j] != i64.MAX and d[i][k] + d[k][j] < d[i][j] {
+                        d[i][j] = d[i][k] + d[k][j];
+                    }
+                }
+            }
+        }
+        let mut ans = 0;
+        for (a, b) in source.bytes().iter().zip(target.bytes().iter()) {
+            let x = d[(a - b'a') as usize][(b - b'a') as usize];
+            if x == i64.MAX {
+                return -1;
+            }
+            ans += x;
+        }
+        ans
+    }
+}
+
+fn minimum_cost(source: ref String, target: ref String, original: ref Vec[char], changed: ref Vec[char], cost: ref Vec[i64]) -> i64 {
+    let c: Vec[i32] = cost.iter().map(|x| x as i32).collect();
+    Solution.minimum_cost(source, target, original, changed, c)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn letter(k: i64) -> char {
+    (b'a' + k as u8) as char
+}
+
+// a random case: words of len letters from the first `alphabet`, and
+// `rules` changes between two different letters costing 1 to top
+fn case(len: i64, alphabet: i64, rules: i64, top: i64, seed: mut ref i64) -> (String, String, Vec[char], Vec[char], Vec[i64]) {
+    let source: String = (0..len).map(|_| letter(next_random(mut seed) % alphabet)).collect();
+    let target: String = (0..len).map(|_| letter(next_random(mut seed) % alphabet)).collect();
+    let mut original: Vec[char] = Vec.new();
+    let mut changed: Vec[char] = Vec.new();
+    let mut cost: Vec[i64] = Vec.new();
+    for _ in 0..rules {
+        let from = next_random(mut seed) % alphabet;
+        let to = (from + 1 + next_random(mut seed) % (alphabet - 1)) % alphabet;
+        original.push(letter(from));
+        changed.push(letter(to));
+        cost.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top);
+    }
+    (source, target, original, changed, cost)
+}
+
+fn main() {
+    // LeetCode's three examples; words of 10^5 letters with 2000 rules,
+    // LeetCode's most, costing up to 10^6; then 20000 random cases of 1
+    // to 30 letters from the first 2, 5 or 26 with 0 to 20 rules costing
+    // up to 3, 100 or 10^6
+    let a = minimum_cost("abcd", "acbe", ['a', 'b', 'c', 'c', 'e', 'd'].to_vec(), ['b', 'c', 'b', 'e', 'b', 'e'].to_vec(), [2, 5, 5, 1, 2, 20].to_vec());
+    let b = minimum_cost("aaaa", "bbbb", ['a', 'c'].to_vec(), ['c', 'b'].to_vec(), [1, 2].to_vec());
+    let c = minimum_cost("abcd", "abce", ['a'].to_vec(), ['e'].to_vec(), [10000].to_vec());
+    println(f"{a} {b} {c}");
+    let mut seed = 2976;
+    let (source, target, original, changed, cost) = case(100000, 26, 2000, 1000000, mut seed);
+    println(f"{minimum_cost(source, target, original, changed, cost)}");
+    let mut total = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let len = 1 + next_random(mut seed) % 30;
+        let alphabet = [2, 5, 26][next_random(mut seed) % 3];
+        let rules = next_random(mut seed) % 21;
+        let top = [3, 100, 1000000][next_random(mut seed) % 3];
+        let (source, target, original, changed, cost) = case(len, alphabet, rules, top, mut seed);
+        let paid = minimum_cost(source, target, original, changed, cost);
+        if paid < 0 {
+            none += 1;
+        } else {
+            total += paid;
+        }
+        check = (check * 31 + paid + 1) % 1000000007;
+    }
+    println(f"20000 random cases: {none} impossible, cost {total}, checksum {check}");
+}
