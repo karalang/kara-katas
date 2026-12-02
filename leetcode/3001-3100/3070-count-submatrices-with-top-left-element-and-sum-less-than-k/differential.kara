@@ -1,0 +1,235 @@
+// LeetCode #3070: Count Submatrices with Top-Left Element and Sum Less
+// Than k -- the differential. The five arms against the statement read
+// literally: every submatrix, by its top, left, bottom and right, kept
+// when it contains the grid's top-left element and its cells, summed one
+// by one, come to at most k. 2000 random grids of 1 to 5 rows and
+// columns, values from 0 up to 1, 4 or 29, k from 1 to the grid's sum
+// plus 1, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the grid transposed: the same count
+// P3  k at the grid's sum: every one of the rows x columns prefixes
+// P4  every value and k doubled: the same count
+// P5  no fewer with k + 1, no more with k - 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut count = 0;
+    for top in 0..rows {
+        for left in 0..cols {
+            for bottom in top..rows {
+                for right in left..cols {
+                    if top != 0 or left != 0 {
+                        continue;
+                    }
+                    let mut sum = 0;
+                    for i in top..=bottom {
+                        for j in left..=right {
+                            sum += grid[i][j];
+                        }
+                    }
+                    if sum <= k {
+                        count += 1;
+                    }
+                }
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    match arm {
+        0 => star_count_submatrices(grid, k),
+        1 => columns_count_submatrices(grid, k),
+        2 => staircase_count_submatrices(grid, k),
+        3 => search_count_submatrices(grid, k),
+        _ => solution_count_submatrices(grid, k),
+    }
+}
+
+
+// ---- star (a_corner.kara) -------------------------------------------
+
+fn star_count_submatrices(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut prefix: Vec[Vec[i64]] = Vec.filled(rows + 1, Vec.filled(cols + 1, 0));
+    let mut count = 0;
+    for i in 0..rows {
+        for j in 0..cols {
+            prefix[i + 1][j + 1] = prefix[i][j + 1] + prefix[i + 1][j] - prefix[i][j] + grid[i][j];
+            if prefix[i + 1][j + 1] <= k {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- columns (a_corner_columns.kara) --------------------------------
+
+fn columns_count_submatrices(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let mut columns = Vec.filled(grid[0].len(), 0);
+    let mut count = 0;
+    for row in grid.iter() {
+        let mut across = 0;
+        for (j, v) in row.iter().enumerate() {
+            columns[j] += *v;
+            across += columns[j];
+            if across <= k {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- staircase (a_corner_staircase.kara) ----------------------------
+
+fn staircase_count_submatrices(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut prefix: Vec[Vec[i64]] = Vec.new();
+    for i in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        let mut across = 0;
+        for j in 0..cols {
+            across += grid[i][j];
+            row.push(across + if i > 0 { prefix[i - 1][j] } else { 0 });
+        }
+        prefix.push(row);
+    }
+    let mut width = cols;
+    let mut count = 0;
+    for i in 0..rows {
+        while width > 0 and prefix[i][width - 1] > k {
+            width -= 1;
+        }
+        count += width;
+    }
+    count
+}
+
+
+// ---- search (a_corner_search.kara) ----------------------------------
+
+fn search_count_submatrices(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let cols = grid[0].len();
+    let mut above = Vec.filled(cols, 0);
+    let mut count = 0;
+    for row in grid.iter() {
+        let mut across = 0;
+        let sums: Vec[i64] = (0..cols)
+            .map(|j| {
+                across += row[j];
+                above[j] + across
+            })
+            .collect();
+        count += sums.partition_point(|s| *s <= k);
+        above = sums;
+    }
+    count
+}
+
+
+// ---- solution (a_corner_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_submatrices(grid: Vec[Vec[i32]], k: i32) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut s = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+        let mut ans = 0;
+        for i in 1..=m {
+            for j in 1..=n {
+                s[i][j] = s[i - 1][j] + s[i][j - 1] - s[i - 1][j - 1] + grid[i - 1][j - 1];
+                if s[i][j] <= k {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_submatrices(grid: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let grid: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.count_submatrices(grid, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "columns", "staircase", "search", "solution"];
+    let mut seed = 3070;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 5;
+        let top = [2, 5, 30][next_random(mut seed) % 3];
+        let grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| next_random(mut seed) % top).collect()).collect();
+        let sum: i64 = grid.iter().map(|row| row.iter().sum()).sum();
+        let k = 1 + next_random(mut seed) % (sum + 1);
+        cases.push((grid, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (grid, k)) in cases.iter().enumerate() {
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let want = literal(grid, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let transposed: Vec[Vec[i64]] = (0..cols).map(|j| (0..rows).map(|i| grid[i][j]).collect()).collect();
+        let doubled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| 2 * *v).collect()).collect();
+        let sum: i64 = grid.iter().map(|row| row.iter().sum()).sum();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed, k) == g,
+                answer(arm, grid, sum) == rows * cols,
+                answer(arm, doubled, 2 * k) == g,
+                answer(arm, grid, k + 1) >= g and answer(arm, grid, k - 1) <= g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {grid} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, {total} submatrices: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
