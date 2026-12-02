@@ -1,0 +1,91 @@
+// LeetCode #3093: Longest Common Suffix Queries -- ★: a trie of the
+// container words read back to front, each node holding the best word
+// through it (shortest, then earliest); a query walks its letters back
+// to front as far as the trie goes and takes that node's best. O(total
+// letters)
+
+fn string_indices(words_container: ref Vec[String], words_query: ref Vec[String]) -> Vec[i64] {
+    let mut children: Vec[Array[i64, 26]] = [[-1; 26]];
+    let mut best: Vec[i64] = [0];
+    let lengths: Vec[i64] = words_container.iter().map(|w| w.len()).collect();
+    for (index, word) in words_container.iter().enumerate() {
+        let mut node = 0;
+        if lengths[index] < lengths[best[0]] {
+            best[0] = index;
+        }
+        for b in word.bytes().iter().rev() {
+            let c = (b - b'a') as usize;
+            if children[node][c] < 0 {
+                children[node][c] = children.len();
+                children.push([-1; 26]);
+                best.push(index);
+            }
+            node = children[node][c];
+            if lengths[index] < lengths[best[node]] {
+                best[node] = index;
+            }
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for query in words_query.iter() {
+        let mut node = 0;
+        for b in query.bytes().iter().rev() {
+            let next = children[node][(b - b'a') as usize];
+            if next < 0 {
+                break;
+            }
+            node = next;
+        }
+        ans.push(best[node]);
+    }
+    ans
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn words(seed: mut ref i64, count: i64, longest: i64, size: i64) -> Vec[String] {
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut out: Vec[String] = Vec.new();
+    for _ in 0..count {
+        let n = 1 + next_random(mut seed) % longest;
+        out.push((0..n).map(|_| letters[next_random(mut seed) % size]).collect());
+    }
+    out
+}
+
+fn digest(ans: ref Vec[i64]) -> i64 {
+    ans.iter().fold(0, |h, a| (h * 31 + a) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; 1000 words against 1000 queries of 1 to
+    // 12 letters from a to b, by digest; then 2000 random cases of 1 to 8
+    // words and 1 to 8 queries of 1 to 6 letters from a to b, c or z, the
+    // indices summed and a checksum of the digests
+    let first = string_indices(["abcd", "bcd", "xbcd"], ["cd", "bcd", "xyz"]);
+    let second = string_indices(["abcdefgh", "poiuygh", "ghghgh"], ["gh", "acbfgh", "acbfegh"]);
+    println(f"{first} {second}");
+    let mut seed = 3093;
+    let container = words(mut seed, 1000, 12, 2);
+    let queries = words(mut seed, 1000, 12, 2);
+    let long = string_indices(container, queries);
+    println(f"{long.iter().sum()} {digest(long)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let size = [2, 3, 26][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 8;
+        let q = 1 + next_random(mut seed) % 8;
+        let container = words(mut seed, n, 6, size);
+        let queries = words(mut seed, q, 6, size);
+        let ans = string_indices(container, queries);
+        total += ans.iter().sum();
+        check = (check * 31 + digest(ans)) % 1000000007;
+    }
+    println(f"2000 random cases: index sum {total}, checksum {check}");
+}
