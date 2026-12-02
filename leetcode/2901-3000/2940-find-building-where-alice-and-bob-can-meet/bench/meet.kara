@@ -1,0 +1,76 @@
+// LeetCode #2940: Find Building Where Alice and Bob Can Meet -- ★, offline
+// with a monotonic stack. With `l <= r` the two meet at `r` when `l == r`
+// or the building at `l` is lower than the one at `r`; otherwise the
+// meeting is the leftmost building right of `r` taller than both, that
+// is taller than `heights[l]`. Those queries wait at `r`, and the
+// buildings are walked from the right keeping a stack of the ones no
+// building nearer is as tall as: farthest and tallest at the bottom.
+// The buildings taller than the needed height are a run from the
+// bottom, and the meeting is the last of them, found by binary search.
+// O((n + q) log n).
+fn leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = heights.len();
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut waiting: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for (q, pair) in queries.iter().enumerate() {
+        let l = pair[0].min(pair[1]);
+        let r = pair[0].max(pair[1]);
+        if l == r or heights[l] < heights[r] {
+            answer[q] = r;
+        } else {
+            waiting[r].push((heights[l], q));
+        }
+    }
+    let mut stack: Vec[i64] = Vec.new();
+    for r in (0..n).rev() {
+        for (needed, q) in waiting[r].iter() {
+            // the last place in the stack still taller than `needed`
+            let mut lo = 0;
+            let mut hi = stack.len();
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if heights[stack[mid]] > needed {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            if lo > 0 {
+                answer[q] = stack[lo - 1];
+            }
+        }
+        while stack.len() > 0 and heights[stack[stack.len() - 1]] <= heights[r] {
+            stack.pop();
+        }
+        stack.push(r);
+    }
+    answer
+}
+
+// ---- the bench: 10 cases of 5 * 10^4 buildings and queries, 8 rounds --
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 10;
+    let rounds = 8;
+    let mut seed = 2940;
+    let mut cases: Vec[(Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..count {
+        let heights: Vec[i64] = (0..50000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+        let queries: Vec[Vec[i64]] = (0..50000).map(|_| [next_random(mut seed) % 50000, next_random(mut seed) % 50000].to_vec()).collect();
+        cases.push((heights, queries));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (heights, queries) in cases.iter() {
+            for x in leftmost_building_queries(heights, queries).iter() {
+                check = (check * 31 + x + 2 + round) % 1000000007;
+            }
+        }
+    }
+    println(f"{count} cases of 50000, {rounds} rounds: checksum {check}");
+}

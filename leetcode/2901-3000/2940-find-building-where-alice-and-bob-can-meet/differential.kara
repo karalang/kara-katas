@@ -1,0 +1,357 @@
+// LeetCode #2940: Find Building Where Alice and Bob Can Meet -- the
+// differential. The five arms against the statement read literally: for
+// each query every building tried from the left, kept when each person
+// is either already on it or can move to it, being left of it and lower,
+// and the first kept is the answer, or -1. 1000 random cases of 1 to 12
+// buildings up to 4 or 10^9 tall with 1 to 12 queries, all drawn before
+// any arm answers.
+//
+// P1  every answer is the literal reading's
+// P2  each query's two people swapped: the same answers
+// P3  every height doubled: the same answers
+// P4  a building taller than all put at the end: every -1 becomes it,
+//     every other answer stays
+// P5  each answer is -1, or right of both people and either one of
+//     their own buildings or taller than both
+// P6  each arm agrees with at least three of the other four
+
+fn literal(heights: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let reaches = |from: i64, to: i64| from == to or (from < to and heights[from] < heights[to]);
+    queries.iter().map(|pair| {
+        let mut meet = -1;
+        for k in 0..heights.len() {
+            if reaches(pair[0], k) and reaches(pair[1], k) {
+                meet = k;
+                break;
+            }
+        }
+        meet
+    }).collect()
+}
+
+
+// ---- star (meet.kara) -----------------------------------------------
+
+fn star_leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = heights.len();
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut waiting: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for (q, pair) in queries.iter().enumerate() {
+        let l = pair[0].min(pair[1]);
+        let r = pair[0].max(pair[1]);
+        if l == r or heights[l] < heights[r] {
+            answer[q] = r;
+        } else {
+            waiting[r].push((heights[l], q));
+        }
+    }
+    let mut stack: Vec[i64] = Vec.new();
+    for r in (0..n).rev() {
+        for (needed, q) in waiting[r].iter() {
+            // the last place in the stack still taller than `needed`
+            let mut lo = 0;
+            let mut hi = stack.len();
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if heights[stack[mid]] > needed {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            if lo > 0 {
+                answer[q] = stack[lo - 1];
+            }
+        }
+        while stack.len() > 0 and heights[stack[stack.len() - 1]] <= heights[r] {
+            stack.pop();
+        }
+        stack.push(r);
+    }
+    answer
+}
+
+
+// ---- tree (meet_tree.kara) ------------------------------------------
+
+struct MaxTree {
+    size: i64,
+    best: Vec[i64],
+}
+
+impl MaxTree {
+    fn new(heights: ref Vec[i64]) -> MaxTree {
+        let size = heights.len();
+        let mut tree = MaxTree { size: size, best: Vec.filled(4 * size, 0) };
+        tree.build(heights, 1, 0, size - 1);
+        tree
+    }
+
+    fn build(mut ref self, heights: ref Vec[i64], node: i64, lo: i64, hi: i64) {
+        if lo == hi {
+            self.best[node] = heights[lo];
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        self.build(heights, 2 * node, lo, mid);
+        self.build(heights, 2 * node + 1, mid + 1, hi);
+        self.best[node] = self.best[2 * node].max(self.best[2 * node + 1]);
+    }
+
+    // the leftmost index in `from..` of the node's range taller than
+    // `needed`, or -1
+    fn first_above(self, node: i64, lo: i64, hi: i64, from: i64, needed: i64) -> i64 {
+        if hi < from or self.best[node] <= needed {
+            return -1;
+        }
+        if lo == hi {
+            return lo;
+        }
+        let mid = (lo + hi) / 2;
+        let left = self.first_above(2 * node, lo, mid, from, needed);
+        if left >= 0 {
+            return left;
+        }
+        self.first_above(2 * node + 1, mid + 1, hi, from, needed)
+    }
+}
+
+fn tree_leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let tree = MaxTree.new(heights);
+    queries.iter().map(|pair| {
+        let l = pair[0].min(pair[1]);
+        let r = pair[0].max(pair[1]);
+        if l == r or heights[l] < heights[r] {
+            r
+        } else {
+            tree.first_above(1, 0, tree.size - 1, r + 1, heights[l])
+        }
+    }).collect()
+}
+
+
+// ---- sparse (meet_sparse.kara) --------------------------------------
+
+fn sparse_leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = heights.len();
+    let mut level: Vec[Vec[i64]] = [heights.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let below = level[level.len() - 1].clone();
+        let next: Vec[i64] = (0..n - 2 * width + 1).map(|i| below[i].max(below[i + width])).collect();
+        level.push(next);
+        width *= 2;
+    }
+    let tallest = |from: i64, to: i64| {
+        let mut k = 0;
+        while (1 << (k + 1)) <= to - from + 1 {
+            k += 1;
+        }
+        level[k][from].max(level[k][to - (1 << k) + 1])
+    };
+    let mut answer: Vec[i64] = Vec.new();
+    for pair in queries.iter() {
+        let l = pair[0].min(pair[1]);
+        let r = pair[0].max(pair[1]);
+        if l == r or heights[l] < heights[r] {
+            answer.push(r);
+            continue;
+        }
+        if r + 1 >= n or tallest(r + 1, n - 1) <= heights[l] {
+            answer.push(-1);
+            continue;
+        }
+        let mut lo = r + 1;
+        let mut hi = n - 1;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if tallest(r + 1, mid) > heights[l] {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        answer.push(lo);
+    }
+    answer
+}
+
+
+// ---- chain (meet_chain.kara) ----------------------------------------
+
+fn chain_leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = heights.len();
+    let mut taller: Vec[i64] = Vec.filled(n, -1);
+    let mut stack: Vec[i64] = Vec.new();
+    for i in 0..n {
+        while let Some(top) = stack.last() {
+            if heights[top] < heights[i] {
+                taller[top] = i;
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        stack.push(i);
+    }
+    queries.iter().map(|pair| {
+        let l = pair[0].min(pair[1]);
+        let r = pair[0].max(pair[1]);
+        if l == r or heights[l] < heights[r] {
+            return r;
+        }
+        let mut j = if r + 1 < n { r + 1 } else { -1 };
+        while j >= 0 and heights[j] <= heights[l] {
+            j = taller[j];
+        }
+        j
+    }).collect()
+}
+
+
+// ---- solution (meet_solution.kara) ----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn leftmost_building_queries(heights: Vec[i32], queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = heights.len();
+        let mut ans = Vec.filled(queries.len(), -1);
+        let mut g: Vec[Vec[(i32, i64)]] = Vec.filled(n, Vec.new());
+        for (i, q) in queries.iter().enumerate() {
+            let mut (a, b) = (q[0] as i64, q[1] as i64);
+            if a > b {
+                swap(mut a, mut b);
+            }
+            if a == b or heights[a] < heights[b] {
+                ans[i] = b as i32;
+            } else {
+                g[b].push((heights[a], i));
+            }
+        }
+        let mut pq = PriorityQueue.new();
+        for (i, h) in heights.iter().enumerate() {
+            while let Some((v, qi)) = pq.peek().cloned() {
+                if v < h {
+                    pq.pop();
+                    ans[qi] = i as i32;
+                } else {
+                    break;
+                }
+            }
+            for (v, qi) in ref g[i] {
+                pq.push((v, qi));
+            }
+        }
+        ans
+    }
+}
+
+fn solution_leftmost_building_queries(heights: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let h: Vec[i32] = heights.iter().map(|x| x as i32).collect();
+    let q: Vec[Vec[i32]] = queries.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    Solution.leftmost_building_queries(h, q).iter().map(|x| x as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, heights: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_leftmost_building_queries(heights, queries),
+        1 => tree_leftmost_building_queries(heights, queries),
+        2 => sparse_leftmost_building_queries(heights, queries),
+        3 => chain_leftmost_building_queries(heights, queries),
+        _ => solution_leftmost_building_queries(heights, queries),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "tree", "sparse", "chain", "solution"];
+    let mut seed = 2940;
+    let mut cases: Vec[(Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [4, 1000000000][next_random(mut seed) % 2];
+        let q = 1 + next_random(mut seed) % 12;
+        let heights: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let queries: Vec[Vec[i64]] = (0..q).map(|_| [next_random(mut seed) % n, next_random(mut seed) % n].to_vec()).collect();
+        cases.push((heights, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (heights, queries)) in cases.iter().enumerate() {
+        let want = literal(heights, queries);
+        for x in want.iter() {
+            if x == -1 {
+                none += 1;
+            }
+            check = (check * 31 + x + 2) % 1000000007;
+        }
+        let n = heights.len();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, heights, queries)).collect();
+        let swapped: Vec[Vec[i64]] = queries.iter().map(|p| [p[1], p[0]].to_vec()).collect();
+        let doubled: Vec[i64] = heights.iter().map(|h| 2 * h).collect();
+        let mut capped = heights.clone();
+        capped.push(2000000000);
+        let capped_want: Vec[i64] = want.iter().map(|x| if x == -1 { n } else { x }).collect();
+        for arm in 0..5 {
+            let meets = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == meets {
+                    same += 1;
+                }
+            }
+            let mut sound = meets.len() == queries.len();
+            if sound {
+                for (i, pair) in queries.iter().enumerate() {
+                    let m = meets[i];
+                    if m == -1 {
+                        continue;
+                    }
+                    let fits = |p: i64| m == p or (p < m and heights[p] < heights[m]);
+                    if m < 0 or m >= n or not fits(pair[0]) or not fits(pair[1]) {
+                        sound = false;
+                    }
+                }
+            }
+            let verdicts = [
+                meets == want,
+                answer(arm, heights, swapped) == meets,
+                answer(arm, doubled, queries) == meets,
+                answer(arm, capped, queries) == capped_want,
+                sound,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {heights} {queries}, arm {names[arm]}: P{q + 1} fails, gave {meets}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {none} queries with no meeting: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
