@@ -1,0 +1,56 @@
+// LeetCode #2566: Maximum Difference by Remapping a Digit -- the ★ arm.
+// The largest remap turns the first digit that is not 9 into 9 wherever
+// it appears; the smallest turns the first digit into 0 wherever it
+// appears. Both read off the decimal text. O(digits).
+
+fn remapped(text: String, from: char, to: char) -> i64 {
+    let mut value = 0;
+    for c in text.chars() {
+        let d = if c == from { to } else { c };
+        value = value * 10 + d.to_digit(10).unwrap();
+    }
+    value
+}
+
+fn min_max_difference(num: i64) -> i64 {
+    let text = num.to_string();
+    let first = text.chars().next().unwrap();
+    let high = match text.chars().find(|c| c != '9') {
+        Some(c) => remapped(text, c, '9'),
+        None => num,
+    };
+    high - remapped(text, first, '0')
+}
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 300000 numbers from 1 to 10^8, built once; then 10 passes, each
+    // redrawing 3000 of them (picked by the generator), then asking every
+    // number from an offset the checksum picks and folding each answer
+    // into the checksum
+    let mut seed = 2566;
+    let mut nums: Vec[i64] = (0..300000).map(|_| wide_random(mut seed) % 100000000 + 1).collect();
+    let n = nums.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for _ in 0..3000 {
+            let at = wide_random(mut seed) % n;
+            nums[at] = wide_random(mut seed) % 100000000 + 1;
+        }
+        let start = check % n;
+        for i in 0..n {
+            let v = min_max_difference(nums[(start + i) % n]);
+            check = (check * 31 + v + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 300000 numbers: checksum {check}");
+}
