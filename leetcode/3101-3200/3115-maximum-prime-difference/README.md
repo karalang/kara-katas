@@ -104,7 +104,7 @@ __mir-llvm-asan` (AddressSanitizer and LeakSanitizer) with no error.
 `karac run` and a `karac build` binary print the same output for them,
 the differential and the bench. `karac check` reports nothing on any of
 them, and `karac fix` has nothing left to change. Checked at kara
-`a57395b39`.
+`3ea6d677fa`.
 
 ## Writing it
 
