@@ -1,0 +1,58 @@
+// LeetCode #2568: Minimum Impossible OR -- the ★ arm. An OR of numbers
+// has a bit only if one of them has it, so a power of two is expressible
+// only if it is in `nums` itself; and if every power below `2^k` is, every
+// number below `2^k` is their OR. The answer is the least power of two
+// missing, found in a `Set`. O(n).
+
+fn min_impossible_or(nums: Slice[i64]) -> i64 {
+    let present: Set[i64] = nums.iter().collect();
+    let mut p = 1;
+    while present.contains(p) {
+        p *= 2;
+    }
+    p
+}
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 100 arrays of 10000 numbers, each a power of two below 2^20 or (one
+    // time in two) any number to 10^9, built once; then 10 passes, each
+    // setting one number of every array to a power of two, then asking
+    // every array from an offset the checksum picks and folding each
+    // answer into the checksum
+    let mut seed = 2568;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..100 {
+        let nums: Vec[i64] = (0..10000).map(|_| {
+            if next_random(mut seed) % 2 == 0 {
+                1 << (next_random(mut seed) % 20)
+            } else {
+                wide_random(mut seed) % 1000000000 + 1
+            }
+        }).collect();
+        arrays.push(nums);
+    }
+    let n = arrays.len();
+    let mut check = 0;
+    for pass in 0..10 {
+        for a in 0..n {
+            let at = next_random(mut seed) % 10000;
+            arrays[a][at] = 1 << (next_random(mut seed) % 20);
+        }
+        let start = check % n;
+        for i in 0..n {
+            let v = min_impossible_or(arrays[(start + i) % n]);
+            check = (check * 31 + v + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 100 arrays of 10000 numbers: checksum {check}");
+}

@@ -1,0 +1,204 @@
+// LeetCode #2568: Minimum Impossible OR -- the differential. The six arms
+// against the statement read literally: the OR of every non-empty
+// subsequence, as a bit mask over the positions, put in a `Set`, and the
+// least positive number not in it. 400 random arrays of 1 to 10 numbers,
+// each a power of two below 32 or any number from 1 to 32, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  every number doubled and a 1 added: twice the answer
+// P3  the answer put into the array: a larger power of two
+// P4  a 3 added: the same answer
+// P5  every number put in twice: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut made: Set[i64] = Set.new();
+    for mask in 1..1 << n {
+        let mut v = 0;
+        for i in 0..n {
+            if mask >> i & 1 == 1 {
+                v |= nums[i];
+            }
+        }
+        made.insert(v);
+    }
+    let mut k = 1;
+    while made.contains(k) {
+        k += 1;
+    }
+    k
+}
+
+// ---- star (or.kara) ------------------------------------------------------
+
+fn star_min_impossible_or(nums: Slice[i64]) -> i64 {
+    let present: Set[i64] = nums.iter().collect();
+    let mut p = 1;
+    while present.contains(p) {
+        p *= 2;
+    }
+    p
+}
+
+// ---- bits (or_bits.kara) -------------------------------------------------
+
+fn bits_min_impossible_or(nums: Slice[i64]) -> i64 {
+    let mut mask = 0;
+    for x in nums.iter() {
+        if x & (x - 1) == 0 {
+            mask |= x;
+        }
+    }
+    ~mask & (mask + 1)
+}
+
+// ---- naive (or_naive.kara) -----------------------------------------------
+
+fn naive_min_impossible_or(nums: Slice[i64]) -> i64 {
+    let mut v = 1;
+    loop {
+        let mut made = 0;
+        for x in nums.iter() {
+            if x & v == x {
+                made |= x;
+            }
+        }
+        if made != v {
+            return v;
+        }
+        v += 1;
+    }
+}
+
+// ---- rec (or_rec.kara) ---------------------------------------------------
+
+fn rec_first_missing(nums: Slice[i64], p: i64) -> i64 {
+    if nums.contains(p) { rec_first_missing(nums, p * 2) } else { p }
+}
+
+fn rec_min_impossible_or(nums: Slice[i64]) -> i64 {
+    rec_first_missing(nums, 1)
+}
+
+// ---- iter (or_iter.kara) -------------------------------------------------
+
+fn iter_min_impossible_or(nums: Slice[i64]) -> i64 {
+    let present: Set[i64] = nums.iter().collect();
+    (0..32).map(|k| 1 << k).find(|p| not present.contains(p)).unwrap()
+}
+
+// ---- solution (or_solution.kara) -----------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_impossible_or(nums: own Vec[i32]) -> i32 {
+        let set: Set[i32] = nums.into_iter().collect();
+        let mut x = 1;
+        while set.contains(x) {
+            x <<= 1;
+        }
+        x
+    }
+}
+
+fn solution_min_impossible_or(nums: Slice[i64]) -> i64 {
+    Solution.min_impossible_or(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_min_impossible_or(nums),
+        1 => bits_min_impossible_or(nums),
+        2 => naive_min_impossible_or(nums),
+        3 => rec_min_impossible_or(nums),
+        4 => iter_min_impossible_or(nums),
+        _ => solution_min_impossible_or(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "bits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2568;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| {
+            if next_random(mut seed) % 2 == 0 {
+                1 << (next_random(mut seed) % 5)
+            } else {
+                next_random(mut seed) % 32 + 1
+            }
+        }).collect();
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let mut doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        doubled.push(1);
+        let mut three = nums.to_vec();
+        three.push(3);
+        let mut twice = nums.to_vec();
+        twice.extend_from_slice(nums);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let mut with_answer = nums.to_vec();
+            with_answer.push(r);
+            let next = answer(arm, with_answer);
+            let verdicts = [
+                r == truth,
+                answer(arm, doubled) == 2 * r,
+                next > r and next & (next - 1) == 0,
+                answer(arm, three) == r,
+                answer(arm, twice) == r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
