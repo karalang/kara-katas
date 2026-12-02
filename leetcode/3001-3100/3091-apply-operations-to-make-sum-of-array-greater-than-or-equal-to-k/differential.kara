@@ -1,0 +1,215 @@
+// LeetCode #3091: Apply Operations to Make Sum of Array Greater Than or
+// Equal to k -- the differential. The five arms against the statement
+// read literally: for k up to 40, the arrays reachable from [1] searched
+// breadth first, each a sorted `Vec` in a `Set`, every operation tried
+// on every value, the first level holding an array whose sum reaches k;
+// past 40, every count a of increases with the fewest duplicates d that
+// make (1 + a)(1 + d) reach k, counted up one at a time. Every k from 1
+// to 40, then 1960 random k up to 1000, all drawn before any arm answers.
+//
+// P1  the operations are the literal reading's
+// P2  k + 1: the same or one more
+// P3  at most k - 1 (increases alone), and 0 exactly when k is 1
+// P4  t = the answer: t operations can reach k, t - 1 cannot
+// P5  s * s for s = 1 + k % 300: exactly 2s - 2
+// P6  each arm agrees with at least three of the other four
+
+fn searched(limit: i64) -> Vec[i64] {
+    // answers[k] for k up to limit, by levels of a breadth-first search
+    let mut answers: Vec[i64] = Vec.filled(limit + 1, -1);
+    let mut seen: Set[Vec[i64]] = Set.new();
+    let mut level: Vec[Vec[i64]] = [[1]];
+    seen.insert([1]);
+    let mut t = 0;
+    while answers.iter().skip(1).any(|a| a < 0) {
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for array in level.iter() {
+            let sum = array.iter().sum();
+            for k in 1..limit + 1 {
+                if k <= sum and answers[k] < 0 {
+                    answers[k] = t;
+                }
+            }
+            if sum >= limit {
+                continue;
+            }
+            for i in 0..array.len() {
+                let mut raised = array.clone();
+                raised[i] += 1;
+                raised.sort();
+                let mut doubled = array.clone();
+                doubled.push(array[i]);
+                doubled.sort();
+                for made in [raised, doubled] {
+                    if not seen.contains(made) {
+                        seen.insert(made.clone());
+                        next.push(made.clone());
+                    }
+                }
+            }
+        }
+        level = next;
+        t += 1;
+    }
+    answers
+}
+
+fn planned(k: i64) -> i64 {
+    let mut best = k;
+    for a in 0..k {
+        let mut d = 0;
+        while (1 + a) * (1 + d) < k {
+            d += 1;
+        }
+        best = best.min(a + d);
+    }
+    best
+}
+
+fn answer(arm: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_min_operations(k),
+        1 => sqrt_min_operations(k),
+        2 => search_min_operations(k),
+        3 => walk_min_operations(k),
+        _ => solution_min_operations(k),
+    }
+}
+
+
+// ---- star (a_operations.kara) ---------------------------------------
+
+fn star_min_operations(k: i64) -> i64 {
+    (1..k + 1).map(|x| (x - 1) + (k + x - 1) / x - 1).min().unwrap()
+}
+
+
+// ---- sqrt (a_operations_sqrt.kara) ----------------------------------
+
+fn sqrt_min_operations(k: i64) -> i64 {
+    // the integer square root by Newton's method
+    let mut r = k;
+    while r * r > k {
+        r = (r + k / r) / 2;
+    }
+    let mut best = k - 1;
+    for x in [r, r + 1] {
+        best = best.min((x - 1) + (k + x - 1) / x - 1);
+    }
+    best
+}
+
+
+// ---- search (a_operations_search.kara) ------------------------------
+
+fn search_reach(t: i64) -> i64 {
+    let a = t / 2;
+    (1 + a) * (1 + t - a)
+}
+
+fn search_min_operations(k: i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = k - 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if search_reach(mid) >= k {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+
+// ---- walk (a_operations_walk.kara) ----------------------------------
+
+fn walk_min_operations(k: i64) -> i64 {
+    let mut t = 0;
+    loop {
+        if (0..t + 1).any(|a| (1 + a) * (1 + t - a) >= k) {
+            return t;
+        }
+        t += 1;
+    }
+}
+
+
+// ---- solution (a_operations_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(k: i32) -> i32 {
+        let x = (k as f64).sqrt().ceil() as i32;
+        x - 1 + (k - 1) / x
+    }
+}
+
+fn solution_min_operations(k: i64) -> i64 {
+    Solution.min_operations(k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sqrt", "search", "walk", "solution"];
+    let mut seed = 3091;
+    let mut cases: Vec[i64] = (1..41).collect();
+    while cases.len() < 2000 {
+        cases.push(1 + next_random(mut seed) % 1000);
+    }
+    let table = searched(40);
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, k) in cases.iter().enumerate() {
+        let want = if k <= 40 { table[k] } else { planned(k) };
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let s = 1 + k % 300;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let next = answer(arm, k + 1);
+            let reaches = (0..g + 1).any(|a| (1 + a) * (1 + g - a) >= k);
+            let short = g == 0 or not (0..g).any(|a| (1 + a) * (g - a) >= k);
+            let verdicts = [
+                g == want,
+                next == g or next == g + 1,
+                g <= k - 1 and (g == 0) == (k == 1),
+                reaches and short,
+                answer(arm, s * s) == 2 * s - 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} values of k, operations sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
