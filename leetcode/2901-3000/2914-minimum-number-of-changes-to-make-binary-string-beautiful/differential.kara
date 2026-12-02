@@ -1,0 +1,222 @@
+// LeetCode #2914: Minimum Number of Changes to Make Binary String
+// Beautiful -- the differential. The five arms against the statement
+// read literally: every binary string of the same length tried, kept
+// when it splits into even-length blocks of one character (every
+// maximal run even), and the fewest differing positions taken. 1500
+// random strings of 2 to 10 characters, then 300 of up to 400 that the
+// literal reading is not asked, all drawn before any arm answers.
+//
+// P1  up to 10 characters, the answer is the literal reading's
+// P2  every character flipped: the same answer
+// P3  the string reversed: the same answer
+// P4  "00" appended: the same answer
+// P5  the answer is at most half the length, and 0 exactly when every
+//     maximal run already has even length
+// P6  each arm agrees with at least three of the other four
+
+fn runs_even(b: Vec[u8]) -> bool {
+    let mut start = 0;
+    while start < b.len() {
+        let mut end = start;
+        while end < b.len() and b[end] == b[start] {
+            end += 1;
+        }
+        if (end - start) % 2 == 1 {
+            return false;
+        }
+        start = end;
+    }
+    true
+}
+
+fn literal(s: String) -> i64 {
+    let b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut best = n;
+    for mask in 0..(1 << n) {
+        let t: Vec[u8] = (0..n).map(|i| if (mask >> i) & 1 == 1 { b'1' } else { b'0' }).collect();
+        if runs_even(t) {
+            let differ = (0..n).filter(|i| t[i] != b[i]).count();
+            best = best.min(differ);
+        }
+    }
+    best
+}
+
+
+// ---- star (beautiful.kara) ------------------------------------------
+
+fn star_min_changes(s: String) -> i64 {
+    let b = s.bytes();
+    let mut changes = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b[i + 1] {
+            changes += 1;
+        }
+        i += 2;
+    }
+    changes
+}
+
+
+// ---- chunks (beautiful_chunks.kara) ---------------------------------
+
+fn chunks_min_changes(s: String) -> i64 {
+    s.bytes().chunks(2).into_iter().filter(|pair| pair[0] != pair[1]).count()
+}
+
+
+// ---- runs (beautiful_runs.kara) -------------------------------------
+
+fn runs_min_changes(s: String) -> i64 {
+    let mut b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut changes = 0;
+    let mut start = 0;
+    while start < n {
+        let mut end = start;
+        while end < n and b[end] == b[start] {
+            end += 1;
+        }
+        if (end - start) % 2 == 1 {
+            b[end] = b[start];
+            changes += 1;
+            end += 1;
+        }
+        start = end;
+    }
+    changes
+}
+
+
+// ---- dp (beautiful_dp.kara) -----------------------------------------
+
+fn dp_min_changes(s: String) -> i64 {
+    let none = i64.MAX / 2;
+    // cost[c][odd]: fewest changes so far, the run made of `c` with odd
+    // length if `odd` is 1
+    let mut cost: Vec[Vec[i64]] = [[0, none], [0, none]];
+    for ch in s.bytes().iter() {
+        let have = (ch - b'0') as i64;
+        let mut next: Vec[Vec[i64]] = [[none, none], [none, none]];
+        for c in 0..2 {
+            let pay = if c == have { 0 } else { 1 };
+            // grow a run of `c`: odd becomes even and even odd
+            next[c][1] = next[c][1].min(cost[c][0] + pay);
+            next[c][0] = next[c][0].min(cost[c][1] + pay);
+            // start a new run of `c` after an even run of the other
+            next[c][1] = next[c][1].min(cost[1 - c][0] + pay);
+        }
+        cost = next;
+    }
+    cost[0][0].min(cost[1][0])
+}
+
+
+// ---- solution (beautiful_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_changes(s: String) -> i32 {
+        s.bytes().chunks(2).into_iter().filter(|p| p[0] != p[1]).count() as i32
+    }
+}
+
+fn solution_min_changes(s: String) -> i64 {
+    Solution.min_changes(s)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: String) -> i64 {
+    match arm {
+        0 => star_min_changes(s),
+        1 => chunks_min_changes(s),
+        2 => runs_min_changes(s),
+        3 => dp_min_changes(s),
+        _ => solution_min_changes(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "chunks", "runs", "dp", "solution"];
+    let mut seed = 2914;
+    let mut cases: Vec[String] = Vec.new();
+    for c in 0..1800 {
+        let n = if c < 1500 { 2 * (1 + next_random(mut seed) % 5) } else { 2 * (1 + next_random(mut seed) % 200) };
+        let mean = 1 + next_random(mut seed) % 6;
+        let mut s = String.new();
+        let mut bit = next_random(mut seed) % 2;
+        for _ in 0..n {
+            if next_random(mut seed) % mean == 0 {
+                bit = 1 - bit;
+            }
+            s.push(if bit == 0 { '0' } else { '1' });
+        }
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, s) in cases.iter().enumerate() {
+        let n = s.len();
+        let small = c < 1500;
+        let want = if small { literal(s) } else { -1 };
+        if small {
+            total += want;
+            check = (check * 31 + want) % 1000000007;
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        let flipped: String = s.chars().map(|ch| if ch == '0' { '1' } else { '0' }).collect();
+        let reversed: String = s.chars().rev().collect();
+        let longer = f"{s}00";
+        let even = runs_even(s.bytes().to_vec());
+        for arm in 0..5 {
+            let changes = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == changes {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                not small or changes == want,
+                answer(arm, flipped) == changes,
+                answer(arm, reversed) == changes,
+                answer(arm, longer) == changes,
+                changes >= 0 and changes <= n / 2 and (changes == 0) == even,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} \"{s}\", arm {names[arm]}: P{q + 1} fails, gave {changes}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, changes total {total} over the first 1500: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

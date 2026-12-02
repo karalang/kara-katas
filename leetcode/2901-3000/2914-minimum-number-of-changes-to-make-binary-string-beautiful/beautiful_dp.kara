@@ -1,0 +1,65 @@
+// LeetCode #2914: Minimum Number of Changes to Make Binary String
+// Beautiful -- a dynamic program over the characters that knows nothing
+// of pairs: the state is the character the current run is made of and
+// whether the run's length so far is odd; a change costs one, a run may
+// end only at an even length, and the string must end on one. O(n), four
+// states.
+fn min_changes(s: String) -> i64 {
+    let none = i64.MAX / 2;
+    // cost[c][odd]: fewest changes so far, the run made of `c` with odd
+    // length if `odd` is 1
+    let mut cost: Vec[Vec[i64]] = [[0, none], [0, none]];
+    for ch in s.bytes().iter() {
+        let have = (ch - b'0') as i64;
+        let mut next: Vec[Vec[i64]] = [[none, none], [none, none]];
+        for c in 0..2 {
+            let pay = if c == have { 0 } else { 1 };
+            // grow a run of `c`: odd becomes even and even odd
+            next[c][1] = next[c][1].min(cost[c][0] + pay);
+            next[c][0] = next[c][0].min(cost[c][1] + pay);
+            // start a new run of `c` after an even run of the other
+            next[c][1] = next[c][1].min(cost[1 - c][0] + pay);
+        }
+        cost = next;
+    }
+    cost[0][0].min(cost[1][0])
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 alternating characters, LeetCode's
+    // most; then 3000 random strings of 2 to 1000 characters and 5 of
+    // 10^5, even lengths, each made of runs of a random mean length so
+    // that some are nearly beautiful; every answer folded into a checksum
+    println(f"{min_changes("1001")} {min_changes("10")} {min_changes("0000")}");
+    let mut alternating = String.new();
+    for i in 0..100000 {
+        alternating.push(if i % 2 == 0 { '0' } else { '1' });
+    }
+    println(f"{min_changes(alternating)}");
+    let mut seed = 2914;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..3005 {
+        let n = if c < 3000 { 2 * (1 + next_random(mut seed) % 500) } else { 100000 };
+        let mean = 1 + next_random(mut seed) % 20;
+        let mut s = String.new();
+        let mut bit = next_random(mut seed) % 2;
+        for _ in 0..n {
+            if next_random(mut seed) % mean == 0 {
+                bit = 1 - bit;
+            }
+            s.push(if bit == 0 { '0' } else { '1' });
+        }
+        let changes = min_changes(s);
+        total += changes;
+        check = (check * 31 + changes) % 1000000007;
+    }
+    println(f"3005 random strings: changes total {total}, checksum {check}");
+}
