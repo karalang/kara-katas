@@ -123,7 +123,8 @@ edits move the answer by a whole amount, which no monotone check sees.
 Five of the thirty-one first edits were replaced. The sorted arm's
 repeats kept was equivalent (a binary search over sorted amounts lands
 on the same one with or without repeats). Four did not finish: the rec
-arm's last house never reached overflowed `i64` adding to its sentinel,
+arm's last house never reached answered its `i64::MAX` sentinel, which
+P3's doubling overflowed,
 the iter arm's flag never cleared and its amounts left unsorted ran off
 the end of the amounts when no amount was enough, and the template's
 mid rounded up never ended its search. Two of the iter arm's next tries
