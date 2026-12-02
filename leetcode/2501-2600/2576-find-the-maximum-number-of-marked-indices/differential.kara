@@ -1,0 +1,246 @@
+// LeetCode #2576: Find the Maximum Number of Marked Indices -- the
+// differential. The six arms against the statement read literally: a
+// search over which indices are marked so far, the first unmarked index
+// either left alone or marked with any other that it pairs with, every
+// set answered once. 400 random arrays of 1 to 10 numbers from 1 to 20,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the same answer
+// P3  every number doubled: the same answer
+// P4  the last number taken off: the answer, or 2 fewer
+// P5  every number's double put on: every index marked
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_from(nums: Slice[i64], mask: i64, memo: mut ref Vec[i64]) -> i64 {
+    if memo[mask] >= 0 {
+        return memo[mask];
+    }
+    let n = nums.len();
+    let mut i = 0;
+    while i < n and (mask >> i) & 1 == 1 {
+        i += 1;
+    }
+    let mut best = 0;
+    if i < n {
+        best = literal_from(nums, mask | (1 << i), mut memo);
+        for j in 0..n {
+            if j != i and (mask >> j) & 1 == 0 and (2 * nums[i] <= nums[j] or 2 * nums[j] <= nums[i]) {
+                best = best.max(2 + literal_from(nums, mask | (1 << i) | (1 << j), mut memo));
+            }
+        }
+    }
+    memo[mask] = best;
+    best
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let mut memo: Vec[i64] = Vec.filled(1 << nums.len(), -1);
+    literal_from(nums, 0, mut memo)
+}
+
+// ---- star (marked.kara) --------------------------------------------------
+
+fn star_max_marked(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut j = n - n / 2;
+    let mut pairs = 0;
+    for i in 0..n / 2 {
+        while j < n and 2 * sorted[i] > sorted[j] {
+            j += 1;
+        }
+        if j == n {
+            break;
+        }
+        pairs += 1;
+        j += 1;
+    }
+    2 * pairs
+}
+
+// ---- binary (marked_binary.kara) -----------------------------------------
+
+fn binary_fits(sorted: Slice[i64], k: i64) -> bool {
+    let n = sorted.len();
+    (0..k).all(|i| 2 * sorted[i] <= sorted[n - k + i])
+}
+
+fn binary_max_marked(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut low = 0;
+    let mut high = sorted.len() / 2;
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if binary_fits(sorted, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    2 * low
+}
+
+// ---- naive (marked_naive.kara) -------------------------------------------
+
+fn naive_max_marked(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut k = n / 2;
+    while k > 0 {
+        let mut fits = true;
+        for i in 0..k {
+            if 2 * sorted[i] > sorted[n - k + i] {
+                fits = false;
+            }
+        }
+        if fits {
+            return 2 * k;
+        }
+        k -= 1;
+    }
+    0
+}
+
+// ---- rec (marked_rec.kara) -----------------------------------------------
+
+fn rec_pairs_from(sorted: Slice[i64], i: i64, j: i64) -> i64 {
+    if i == sorted.len() / 2 or j == sorted.len() {
+        return 0;
+    }
+    if 2 * sorted[i] <= sorted[j] {
+        1 + rec_pairs_from(sorted, i + 1, j + 1)
+    } else {
+        rec_pairs_from(sorted, i, j + 1)
+    }
+}
+
+fn rec_max_marked(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    2 * rec_pairs_from(sorted, 0, n - n / 2)
+}
+
+// ---- iter (marked_iter.kara) ---------------------------------------------
+
+fn iter_max_marked(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let half = n / 2;
+    let matched = sorted[n - half..].iter().fold(0, |i, x| {
+        if i < half and 2 * sorted[i] <= x { i + 1 } else { i }
+    });
+    2 * matched
+}
+
+// ---- solution (marked_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_num_of_marked_indices(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        let mut i = 0;
+        for j in (n - n / 2)..n {
+            if i < n / 2 and nums[i] as i64 * 2 <= nums[j] {
+                i += 1;
+            }
+        }
+        (i * 2) as i32
+    }
+}
+
+fn solution_max_marked(nums: Slice[i64]) -> i64 {
+    Solution.max_num_of_marked_indices(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_max_marked(nums),
+        1 => binary_max_marked(nums),
+        2 => naive_max_marked(nums),
+        3 => rec_max_marked(nums),
+        4 => iter_max_marked(nums),
+        _ => solution_max_marked(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "binary", "naive", "rec", "iter", "solution"];
+    let mut seed = 2576;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 20 + 1).collect();
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let shorter: Vec[i64] = nums[0..n - 1].to_vec();
+        let mut longer = nums.to_vec();
+        for x in nums.iter() {
+            longer.push(2 * x);
+        }
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == r).count();
+            let less = answer(arm, shorter);
+            let verdicts = [
+                r == truth,
+                answer(arm, reversed) == r,
+                answer(arm, doubled) == r,
+                less == r or less == r - 2,
+                answer(arm, longer) == 2 * n,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
