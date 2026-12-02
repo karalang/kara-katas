@@ -1,0 +1,73 @@
+// LeetCode #1881: Maximum Value after Insertion --
+// how many digits keep their place ahead of `x`, counted by `take_while`
+// over the bytes, and the number cut there and joined around it by a format
+// string. O(n)
+
+fn max_value(n: String, x: i64) -> String {
+    // how many digits keep their place ahead of `x`, counted by
+    // `take_while`, then the number cut there and joined around it
+    let negative = n.starts_with("-");
+    let sign = if negative { 1 } else { 0 };
+    let digits = n[sign..];
+    let keep = digits.bytes().iter().take_while(|b| {
+        let d = (b - b'0') as i64;
+        if negative { d <= x } else { d >= x }
+    }).count();
+    let cut = sign + keep;
+    f"{n[..cut]}{x}{n[cut..]}"
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{max_value("99", 9)} {max_value("-13", 2)}");
+    // the edges: one digit, larger and smaller; a negative digit, larger
+    // and smaller; ties all through; x before every digit
+    println(f"{max_value("5", 7)} {max_value("5", 3)} {max_value("-5", 7)} {max_value("-5", 3)} {max_value("4444", 4)} {max_value("-4444", 4)} {max_value("1111", 9)} {max_value("-9999", 1)}");
+    // the constraints' most: 10^5 nines with 9 and with 1, and 10^5 random
+    // digits, positive and negative, with 5; each printed by its length
+    // and a checksum of its digits
+    let nines = "9".repeat(100000);
+    let mut digits = String.new();
+    let mut seed = 1881;
+    digits.push((b'1' + (next_random(mut seed) % 9) as u8) as char);
+    for _ in 1..100000 {
+        digits.push((b'0' + (next_random(mut seed) % 10) as u8) as char);
+    }
+    let negative = "-".to_string() + digits;
+    let mut parts: Vec[String] = Vec.new();
+    for (s, x) in [(nines.clone(), 9), (nines, 1), (digits, 5), (negative, 5)] {
+        let out = max_value(s, x);
+        let mut h = 0;
+        for b in out.bytes() {
+            h = (h * 31 + b) % 1000000007;
+        }
+        parts.push(f"{out.len()}:{h}");
+    }
+    println(f"the most: {parts.join(" ")}");
+    // 3000 random cases of 1 to 12 digits, a sign half of the time, and a
+    // digit from 1 to 9
+    let mut check = 0;
+    for _ in 0..3000 {
+        let len = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        if next_random(mut seed) % 2 == 0 {
+            s.push('-');
+        }
+        s.push((b'1' + (next_random(mut seed) % 9) as u8) as char);
+        for _ in 1..len {
+            s.push((b'0' + (next_random(mut seed) % 10) as u8) as char);
+        }
+        let x = 1 + next_random(mut seed) % 9;
+        for b in max_value(s, x).bytes() {
+            check = (check * 31 + b) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: checksum {check}");
+}
