@@ -1,0 +1,235 @@
+// LeetCode #3148: Maximum Difference Score in a Grid -- the
+// differential. The five arms against the statement read literally:
+// every path of moves to any cell strictly to the right in the same row
+// or strictly below in the same column, each move scoring the new cell
+// less the old, its best score kept for each cell it ends at; a path
+// either begins with its last move or extends the best path into the
+// cell it moves from. 2000 random grids of 2 to 6 by 2 to 6 values of
+// 1 to 20, all drawn before any arm answers.
+//
+// P1  the score is the literal reading's
+// P2  the grid transposed: the same score
+// P3  every value raised by 7: the same score
+// P4  the grid turned half a turn with every value v made 21 - v: the
+//     same score (each path, run backwards)
+// P5  every value doubled: twice the score
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ending: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MIN));
+    let mut best = i64.MIN;
+    for i in 0..m {
+        for j in 0..n {
+            // from any cell to the left in the row, or above in the column
+            let mut from: Vec[(i64, i64)] = Vec.new();
+            for c in 0..j {
+                from.push((i, c));
+            }
+            for r in 0..i {
+                from.push((r, j));
+            }
+            for (r, c) in from.iter() {
+                let move_score = grid[i][j] - grid[r][c];
+                ending[i][j] = ending[i][j].max(move_score + ending[r][c].max(0));
+            }
+            best = best.max(ending[i][j]);
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_score(grid),
+        1 => moves_max_score(grid),
+        2 => rows_max_score(grid),
+        3 => suffix_max_score(grid),
+        _ => solution_max_score(grid),
+    }
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let none = i64.MAX;
+    let mut least: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, none));
+    let mut best = i64.MIN;
+    for i in 0..m {
+        for j in 0..n {
+            let above = if i > 0 { least[i - 1][j] } else { none };
+            let beside = if j > 0 { least[i][j - 1] } else { none };
+            let before = above.min(beside);
+            if before != none {
+                best = best.max(grid[i][j] - before);
+            }
+            least[i][j] = before.min(grid[i][j]);
+        }
+    }
+    best
+}
+
+
+// ---- moves (a_score_moves.kara) -------------------------------------
+
+fn moves_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ending: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, i64.MIN));
+    let mut best = i64.MIN;
+    for i in 0..m {
+        for j in 0..n {
+            if i > 0 {
+                let step = grid[i][j] - grid[i - 1][j];
+                ending[i][j] = ending[i][j].max(step + ending[i - 1][j].max(0));
+            }
+            if j > 0 {
+                let step = grid[i][j] - grid[i][j - 1];
+                ending[i][j] = ending[i][j].max(step + ending[i][j - 1].max(0));
+            }
+            best = best.max(ending[i][j]);
+        }
+    }
+    best
+}
+
+
+// ---- rows (a_score_rows.kara) ---------------------------------------
+
+fn rows_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid[0].len();
+    let none = i64.MAX;
+    let mut carried: Vec[i64] = Vec.filled(n, none);
+    let mut best = i64.MIN;
+    for row in grid.iter() {
+        let mut running = none;
+        for j in 0..n {
+            let before = carried[j].min(running);
+            if before != none {
+                best = best.max(row[j] - before);
+            }
+            running = running.min(row[j]);
+            carried[j] = before.min(row[j]);
+        }
+    }
+    best
+}
+
+
+// ---- suffix (a_score_suffix.kara) -----------------------------------
+
+fn suffix_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let none = i64.MIN;
+    let mut most: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, none));
+    let mut best = i64.MIN;
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            let below = if i + 1 < m { most[i + 1][j] } else { none };
+            let right = if j + 1 < n { most[i][j + 1] } else { none };
+            let after = below.max(right);
+            if after != none {
+                best = best.max(after - grid[i][j]);
+            }
+            most[i][j] = after.max(grid[i][j]);
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_score(grid: Vec[Vec[i32]]) -> i32 {
+        let (m, n) = (grid.len(), grid[0].len());
+        let mut f = Vec.filled(m + 1, Vec.filled(n + 1, i32.MAX));
+        let mut ans = i32.MIN;
+        for i in 0..m {
+            for j in 0..n {
+                let mn = f[i][j + 1].min(f[i + 1][j]);
+                ans = ans.max(grid[i][j] - mn);
+                f[i + 1][j + 1] = mn.min(grid[i][j]);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_score(g)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "moves", "rows", "suffix", "solution"];
+    let mut seed = 3148;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let m = 2 + next_random(mut seed) % 5;
+        let n = 2 + next_random(mut seed) % 5;
+        (0..m).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % 20).collect()).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want + 100) % 1000000007;
+        let m = grid.len();
+        let n = grid[0].len();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| grid[i][j]).collect()).collect();
+        let raised: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| v + 7).collect()).collect();
+        let turned: Vec[Vec[i64]] = (0..m).map(|i| (0..n).map(|j| 21 - grid[m - 1 - i][n - 1 - j]).collect()).collect();
+        let doubled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| 2 * v).collect()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, raised) == g,
+                answer(arm, turned) == g,
+                answer(arm, doubled) == 2 * g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {grid}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

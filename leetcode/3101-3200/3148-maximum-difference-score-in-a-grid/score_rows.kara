@@ -1,0 +1,60 @@
+// LeetCode #3148 -- by rows: one row of "least so far" values carried
+// down the grid, each the least of every cell above and to the left of
+// that column; a row is walked left to right with a running least of
+// its own cells, so a cell sees the rows above (through the carried
+// row) and its own row before it. O(m n) time, O(n) space
+
+fn max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid[0].len();
+    let none = i64.MAX;
+    let mut carried: Vec[i64] = Vec.filled(n, none);
+    let mut best = i64.MIN;
+    for row in grid.iter() {
+        let mut running = none;
+        for j in 0..n {
+            let before = carried[j].min(running);
+            if before != none {
+                best = best.max(row[j] - before);
+            }
+            running = running.min(row[j]);
+            carried[j] = before.min(row[j]);
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw_grid(m: i64, n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; grids of 316 by 316, 2 by 50000 and 50000
+    // by 2, the constraints' largest, of values up to 10^5; then 3000
+    // random grids of 2 to 6 by 2 to 6 values of 1 to 20, the answers
+    // folded into a checksum
+    let first = max_score([[9, 5, 7, 3], [8, 9, 6, 1], [6, 7, 14, 3], [2, 5, 3, 1]]);
+    let second = max_score([[4, 3, 2], [3, 2, 1]]);
+    println(f"{first} {second}");
+    let mut seed = 3148;
+    let square = draw_grid(316, 316, 100000, mut seed);
+    let wide = draw_grid(2, 50000, 100000, mut seed);
+    let tall = draw_grid(50000, 2, 100000, mut seed);
+    println(f"large grids: {max_score(square)} {max_score(wide)} {max_score(tall)}");
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..3000 {
+        let m = 2 + next_random(mut seed) % 5;
+        let n = 2 + next_random(mut seed) % 5;
+        let got = max_score(draw_grid(m, n, 20, mut seed));
+        total += got;
+        check = (check * 31 + got + 100) % 1000000007;
+    }
+    println(f"3000 random grids: score sum {total}, checksum {check}");
+}
