@@ -1,0 +1,59 @@
+// LeetCode #1962: Remove Stones to Minimize the Total --
+// the piles sorted largest first and the halved piles in a queue, which
+// stays sorted too; each turn takes the larger front. O(n log n + k)
+
+fn min_stone_sum_queues(piles: Vec[i64], k: i64) -> i64 {
+    // the piles sorted largest first, and the halved piles in a queue: as
+    // each pile taken is no larger than the one before, so is what is left
+    // of it, and the queue stays sorted too; each turn takes the larger of
+    // the two fronts
+    let mut sorted = piles.clone();
+    sorted.sort();
+    sorted.reverse();
+    let mut halved: VecDeque[i64] = VecDeque.new();
+    let mut next = 0;
+    for _ in 0..k {
+        let from_sorted = next < sorted.len() and (halved.is_empty() or sorted[next] >= *halved.front().unwrap());
+        let top = if from_sorted {
+            next += 1;
+            sorted[next - 1]
+        } else {
+            halved.pop_front().unwrap()
+        };
+        halved.push_back(top - top / 2);
+    }
+    let rest: i64 = sorted[next..sorted.len()].iter().sum();
+    rest + halved.iter().sum()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{min_stone_sum_queues([5, 4, 9], 2)} {min_stone_sum_queues([4, 3, 6, 7], 3)}");
+    // the edges: one stone, halved five times; one pile of 10^4 halved
+    // 10^5 times; equal piles; odd piles; and two piles where the larger is
+    // halved twice
+    println(f"{min_stone_sum_queues([1], 5)} {min_stone_sum_queues([10000], 100000)} {min_stone_sum_queues([8, 8, 8], 3)} {min_stone_sum_queues([3, 5, 7], 4)} {min_stone_sum_queues([100, 10], 2)}");
+    // the constraints' most: 10^5 piles of 10^4 and 10^5 operations; 10^5
+    // random piles and 10^5 operations; and 10^5 piles of one stone
+    let mut seed = 1962;
+    let full: Vec[i64] = Vec.filled(100000, 10000);
+    let random: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 10000).collect();
+    let ones: Vec[i64] = Vec.filled(100000, 1);
+    println(f"the most: {min_stone_sum_queues(full, 100000)} {min_stone_sum_queues(random, 100000)} {min_stone_sum_queues(ones, 100000)}");
+    // 3000 random cases: 1 to 8 piles of 1 to 30 stones, 1 to 10 operations
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let piles: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let k = 1 + next_random(mut seed) % 10;
+        check = (check * 31 + min_stone_sum_queues(piles, k)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
