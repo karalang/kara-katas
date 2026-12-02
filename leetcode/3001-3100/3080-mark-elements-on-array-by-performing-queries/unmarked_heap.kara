@@ -1,0 +1,75 @@
+// LeetCode #3080 -- a heap: every (value, place) in a smallest-first
+// `PriorityQueue`, popped k times per query, a pop of a place already
+// marked thrown away and not counted. O(n log n + m log n)
+
+fn unmarked_sum_array(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (i, v) in nums.iter().enumerate() {
+        heap.push((*v, i));
+    }
+    let mut marked = Vec.filled(nums.len(), false);
+    let mut left: i64 = nums.iter().sum();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        if not marked[q[0]] {
+            marked[q[0]] = true;
+            left -= nums[q[0]];
+        }
+        let mut more = q[1];
+        while more > 0 {
+            match heap.pop() {
+                Some((v, i)) => {
+                    if not marked[i] {
+                        marked[i] = true;
+                        left -= v;
+                        more -= 1;
+                    }
+                }
+                None => break,
+            }
+        }
+        answer.push(left);
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 100000 values up to 10^5 and 100000
+    // queries each marking 0 to 3 more, the last answer and a checksum
+    // over all; then 3000 random cases of 1 to 12 values from 1 up to 3,
+    // 20 or 10^5, and 1 to n queries each marking 0 to n - 1 more
+    let first = unmarked_sum_array([1, 2, 2, 1, 2, 3, 1], [[1, 2], [3, 3], [4, 2]]);
+    let second = unmarked_sum_array([1, 4, 2, 3], [[0, 1]]);
+    println(f"{first} {second}");
+    let mut seed = 3080;
+    let n = 100000;
+    let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000).collect();
+    let queries: Vec[Vec[i64]] = (0..n).map(|_| [(next_random(mut seed) * 32768 + next_random(mut seed)) % n, next_random(mut seed) % 4]).collect();
+    let answers = unmarked_sum_array(nums, queries);
+    let mut check = 0;
+    for a in answers.iter() {
+        check = (check * 31 + *a) % 1000000007;
+    }
+    println(f"{answers[0]} {answers[999]} {answers[n - 1]}, checksum {check}");
+    let mut total = 0;
+    check = 0;
+    for _ in 0..3000 {
+        let top = [3, 20, 100000][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let m = 1 + next_random(mut seed) % n;
+        let queries: Vec[Vec[i64]] = (0..m).map(|_| [next_random(mut seed) % n, next_random(mut seed) % n]).collect();
+        for a in unmarked_sum_array(nums, queries).iter() {
+            total += *a;
+            check = (check * 31 + *a) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: answer sum {total}, checksum {check}");
+}
