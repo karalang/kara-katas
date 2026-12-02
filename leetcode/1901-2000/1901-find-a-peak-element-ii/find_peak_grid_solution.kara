@@ -1,0 +1,108 @@
+// LeetCode #1901: Find a Peak Element II --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn find_peak_grid(mat: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut (lo, hi) = (0, mat.len() - 1);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let j = (0..mat[mid].len()).max_by_key(|j| mat[mid][j]).unwrap();
+            if mat[mid][j] < mat[mid + 1][j] {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let j = (0..mat[lo].len()).max_by_key(|j| mat[lo][j]).unwrap();
+        [lo as i32, j as i32]
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a grid of `m` by `n`, each cell drawn from 1 to `top` until it differs
+// from the cells above it and to its left
+fn random_grid(m: i64, n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut mat: Vec[Vec[i64]] = Vec.new();
+    for i in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..n {
+            let mut v = 1 + next_random(mut seed) % top;
+            while (i > 0 and mat[i - 1][j] == v) or (j > 0 and row[j - 1] == v) {
+                v = 1 + next_random(mut seed) % top;
+            }
+            row.push(v);
+        }
+        mat.push(row);
+    }
+    mat
+}
+
+// a grid with one peak, at `(ci, cj)`: each cell 10^5 less its distance
+// from it, so every other cell has a neighbour one nearer and larger
+fn one_peak(m: i64, n: i64, ci: i64, cj: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|i| (0..n).map(|j| 100000 - (i - ci).abs() - (j - cj).abs()).collect()).collect()
+}
+
+fn is_peak(mat: Vec[Vec[i64]], p: Vec[i64]) -> bool {
+    let (i, j) = (p[0], p[1]);
+    let v = mat[i][j];
+    (i == 0 or mat[i - 1][j] < v) and (i == mat.len() - 1 or mat[i + 1][j] < v) and (j == 0 or mat[i][j - 1] < v) and (j == mat[0].len() - 1 or mat[i][j + 1] < v)
+}
+
+fn find_peak_grid(mat: Vec[Vec[i64]]) -> Vec[i64] {
+    let narrow: Vec[Vec[i32]] = mat.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_peak_grid(narrow).iter().map(|x| x as i64).collect()
+}
+
+fn main() {
+    // LeetCode's two examples, each with two peaks: is the answer one
+    let first: Vec[Vec[i64]] = [[1, 4].to_vec(), [3, 2].to_vec()].to_vec();
+    let second: Vec[Vec[i64]] = [[10, 20, 15].to_vec(), [21, 30, 14].to_vec(), [7, 16, 32].to_vec()].to_vec();
+    println(f"{is_peak(first, find_peak_grid(first))} {is_peak(second, find_peak_grid(second))}");
+    // the edges, each with one peak: one cell; one row rising; one column
+    // falling; a row with its peak inside; two by two; one peak in the
+    // middle of three by three and at the bottom left of four by five
+    let edges = [[[7].to_vec()].to_vec(), [[1, 2, 3, 4].to_vec()].to_vec(), [[4].to_vec(), [3].to_vec(), [2].to_vec(), [1].to_vec()].to_vec(), [[1, 3, 1].to_vec()].to_vec(), [[1, 2].to_vec(), [4, 3].to_vec()].to_vec(), one_peak(3, 3, 1, 1), one_peak(4, 5, 3, 0)];
+    let line: Vec[String] = edges.iter().map(|g| f"{find_peak_grid(g)}").collect();
+    println(line.join(" "));
+    // the constraints' most: 500 by 500 with one peak; 500 by 500 at random
+    // up to 10^5, is the answer a peak; one row and one column of 500 with
+    // one peak
+    let mut seed = 1901;
+    let big = one_peak(500, 500, 317, 123);
+    let wild = random_grid(500, 500, 100000, mut seed);
+    let row = one_peak(1, 500, 0, 499);
+    let column = one_peak(500, 1, 250, 0);
+    println(f"the most: {find_peak_grid(big)} {is_peak(wild, find_peak_grid(wild))} {find_peak_grid(row)} {find_peak_grid(column)}");
+    // 3000 random cases of 1 to 8 rows and columns: every second a grid of
+    // 1 to 4 at random, its answer checked to be a peak, and the rest a
+    // grid with one peak somewhere, its answer checked to be that peak
+    let mut good = 0;
+    let mut check = 0;
+    for c in 0..3000 {
+        let m = 1 + next_random(mut seed) % 8;
+        let n = 1 + next_random(mut seed) % 8;
+        let v = if c % 2 == 0 {
+            let mat = random_grid(m, n, 4, mut seed);
+            if is_peak(mat, find_peak_grid(mat)) { 1 } else { 0 }
+        } else {
+            let ci = next_random(mut seed) % m;
+            let cj = next_random(mut seed) % n;
+            let p = find_peak_grid(one_peak(m, n, ci, cj));
+            if p[0] == ci and p[1] == cj { 2 + p[0] * 8 + p[1] } else { 0 }
+        };
+        if v > 0 {
+            good += 1;
+        }
+        check = (check * 31 + v) % 1000000007;
+    }
+    println(f"3000 random cases: {good} answered with a peak, checksum {check}");
+}

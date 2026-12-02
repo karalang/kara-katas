@@ -1,0 +1,232 @@
+// LeetCode #1901: Find a Peak Element II --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- find_peak_grid.kara ----
+fn a0_find_peak_grid(mat: Vec[Vec[i64]]) -> Vec[i64] {
+    // halving over the rows: a row's largest cell beats its row neighbours,
+    // so it is a peak unless the row above or below holds more there, and
+    // then a peak lies on that side, as climbing from the larger cell can
+    // never come back across a row whose cells are all smaller
+    let mut lo = 0;
+    let mut hi = mat.len() - 1;
+    loop {
+        let mid = (lo + hi) / 2;
+        let row = ref mat[mid];
+        let mut j = 0;
+        for k in 1..row.len() {
+            if row[k] > row[j] {
+                j = k;
+            }
+        }
+        if mid > lo and mat[mid - 1][j] > row[j] {
+            hi = mid - 1;
+        } else if mid < hi and mat[mid + 1][j] > row[j] {
+            lo = mid + 1;
+        } else {
+            return [mid, j].to_vec();
+        }
+    }
+}
+
+// ---- find_peak_grid_columns.kara ----
+fn a1_find_peak_grid(mat: Vec[Vec[i64]]) -> Vec[i64] {
+    // halving over the columns: a column's largest cell beats its column
+    // neighbours, and a peak lies on the side of a larger cell beside it
+    let mut lo = 0;
+    let mut hi = mat[0].len() - 1;
+    loop {
+        let mid = (lo + hi) / 2;
+        let mut i = 0;
+        for k in 1..mat.len() {
+            if mat[k][mid] > mat[i][mid] {
+                i = k;
+            }
+        }
+        let here = mat[i][mid];
+        if mid > lo and mat[i][mid - 1] > here {
+            hi = mid - 1;
+        } else if mid < hi and mat[i][mid + 1] > here {
+            lo = mid + 1;
+        } else {
+            return [i, mid].to_vec();
+        }
+    }
+}
+
+// ---- find_peak_grid_climb.kara ----
+fn a2_find_peak_grid(mat: Vec[Vec[i64]]) -> Vec[i64] {
+    // climbing from the corner to the largest neighbour while one is
+    // larger: every step goes up, so the walk ends, and it ends on a peak
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut (i, j) = (0, 0);
+    loop {
+        let mut best = (i, j);
+        for (di, dj) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            let (r, c) = (i + di, j + dj);
+            if r >= 0 and r < m and c >= 0 and c < n and mat[r][c] > mat[best.0][best.1] {
+                best = (r, c);
+            }
+        }
+        if best == (i, j) {
+            return [i, j].to_vec();
+        }
+        i, j = best;
+    }
+}
+
+// ---- find_peak_grid_max.kara ----
+fn a3_find_peak_grid(mat: Vec[Vec[i64]]) -> Vec[i64] {
+    // the largest cell of all beats every neighbour. O(m n)
+    let mut best = [0, 0].to_vec();
+    for i in 0..mat.len() {
+        for j in 0..mat[i].len() {
+            if mat[i][j] > mat[best[0]][best[1]] {
+                best = [i, j].to_vec();
+            }
+        }
+    }
+    best
+}
+
+// ---- find_peak_grid_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn find_peak_grid(mat: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut (lo, hi) = (0, mat.len() - 1);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let j = (0..mat[mid].len()).max_by_key(|j| mat[mid][j]).unwrap();
+            if mat[mid][j] < mat[mid + 1][j] {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let j = (0..mat[lo].len()).max_by_key(|j| mat[lo][j]).unwrap();
+        [lo as i32, j as i32]
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// a peak is strictly greater than each of its four neighbours, a cell
+// outside the grid counting as -1
+fn literal_peak(mat: Vec[Vec[i64]], p: Vec[i64]) -> bool {
+    let m = mat.len();
+    let n = mat[0].len();
+    if p.len() != 2 or p[0] < 0 or p[0] >= m or p[1] < 0 or p[1] >= n {
+        return false;
+    }
+    let at = |i: i64, j: i64| if i < 0 or i >= m or j < 0 or j >= n { -1 } else { mat[i][j] };
+    let (i, j) = (p[0], p[1]);
+    let v = mat[i][j];
+    at(i - 1, j) < v and at(i + 1, j) < v and at(i, j - 1) < v and at(i, j + 1) < v
+}
+
+fn arm(i: i64, mat: Vec[Vec[i64]]) -> Vec[i64] {
+    match i {
+        0 => a0_find_peak_grid(mat),
+        1 => a1_find_peak_grid(mat),
+        2 => a2_find_peak_grid(mat),
+        3 => a3_find_peak_grid(mat),
+        _ => {
+            let narrow: Vec[Vec[i32]] = mat.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.find_peak_grid(narrow).iter().map(|x| x as i64).collect()
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(m: i64, n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut mat: Vec[Vec[i64]] = Vec.new();
+    for i in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..n {
+            let mut v = 1 + next_random(mut seed) % top;
+            while (i > 0 and mat[i - 1][j] == v) or (j > 0 and row[j - 1] == v) {
+                v = 1 + next_random(mut seed) % top;
+            }
+            row.push(v);
+        }
+        mat.push(row);
+    }
+    mat
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, mat: Vec[Vec[i64]], ci: i64, cj: i64) {
+    t.cases += 1;
+    let m = mat.len();
+    let n = mat[0].len();
+    let star = arm(0, mat);
+    t.check = (t.check * 31 + star[0] * 8 + star[1]) % 1000000007;
+    let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| mat[i][j]).collect()).collect();
+    let flipped: Vec[Vec[i64]] = mat.iter().rev().map(|r| r.clone()).collect();
+    let diamond: Vec[Vec[i64]] = (0..m).map(|i| (0..n).map(|j| 100000 - (i - ci).abs() - (j - cj).abs()).collect()).collect();
+    let raised: Vec[Vec[i64]] = mat.iter().map(|r| r.iter().map(|v| v + 1000).collect()).collect();
+    let snake: Vec[Vec[i64]] = (0..m).map(|i| (0..n).map(|j| 1 + i * n + if i % 2 == 0 { j } else { n - 1 - j }).collect()).collect();
+    let snake_end = [m - 1, if (m - 1) % 2 == 0 { n - 1 } else { 0 }].to_vec();
+    for i in 0..5 {
+        let what = f"arm {i} on {mat}";
+        let got = arm(i, mat);
+        // P1: the statement read literally: the answer is a peak
+        expect(mut t, 1, literal_peak(mat, got), f"P1 {what}");
+        // P2: the grid transposed, its answer a peak of it
+        expect(mut t, 2, literal_peak(transposed, arm(i, transposed)), f"P2 {what}");
+        // P3: the grid upside down, its answer a peak of it
+        expect(mut t, 3, literal_peak(flipped, arm(i, flipped)), f"P3 {what}");
+        // P4: a grid of the same shape with one peak, at a random place,
+        // each cell 10^5 less its distance from it: that peak
+        expect(mut t, 4, arm(i, diamond) == [ci, cj].to_vec(), f"P4 {what}");
+        // P5: every cell raised by 1000 changes no comparison, and so not
+        // the answer
+        expect(mut t, 5, arm(i, raised) == got, f"P5 {what}");
+        // P6: a grid numbered back and forth along its rows, whose one peak
+        // is the snake's end
+        expect(mut t, 6, arm(i, snake) == snake_end, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random grids of 1 to 6 rows and columns, each cell from 1 to 4
+    let mut seed = 1901;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mat = random_grid(m, n, 4, mut seed);
+        let ci = next_random(mut seed) % m;
+        let cj = next_random(mut seed) % n;
+        check_case(mut t, mat, ci, cj);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
