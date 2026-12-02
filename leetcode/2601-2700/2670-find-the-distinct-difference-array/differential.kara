@@ -1,0 +1,251 @@
+// LeetCode #2670: Find the Distinct Difference Array -- the differential.
+// The six arms against the statement read literally: for each place i,
+// every value from 1 to 50 looked for in nums[0..=i] and in
+// nums[i + 1..], and the values found in the first counted less those
+// found in the second. 400 random arrays of 1 to 8 numbers from 1 to 5,
+// with one in four allowed up to 50, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  nums reversed: its entry at n - 1 - i the negated entry at i - 1,
+//     for i from 1, and its last entry the count of distinct numbers
+// P3  every number x renamed 51 - x: the same answer
+// P4  every number written twice in place: the entry at 2 i + 1 the
+//     entry at i
+// P5  the entries never fall, and the last is the count of distinct
+//     numbers
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn appears(nums: Slice[i64], from: i64, to: i64, v: i64) -> bool {
+    (from..to).any(|j| nums[j] == v)
+}
+
+fn literal(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut diff: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let before = (1..51).filter(|v| appears(nums, 0, i + 1, v)).count();
+        let after = (1..51).filter(|v| appears(nums, i + 1, n, v)).count();
+        diff.push(before - after);
+    }
+    diff
+}
+
+// ---- star (diff.kara) ----------------------------------------------------
+
+fn star_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let mut left = Vec.filled(51, 0);
+    for x in nums.iter() {
+        left[x] += 1;
+    }
+    let mut suffix = left.iter().filter(|c| c > 0).count();
+    let mut seen = Vec.filled(51, false);
+    let mut prefix = 0;
+    let mut diff: Vec[i64] = Vec.new();
+    for x in nums.iter() {
+        if not seen[x] {
+            seen[x] = true;
+            prefix += 1;
+        }
+        left[x] -= 1;
+        if left[x] == 0 {
+            suffix -= 1;
+        }
+        diff.push(prefix - suffix);
+    }
+    diff
+}
+
+// ---- sets (diff_sets.kara) -----------------------------------------------
+
+fn sets_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    // after[i]: the distinct numbers from i + 1 to the end
+    let mut after = Vec.filled(n, 0);
+    let mut behind: Set[i64] = Set.new();
+    for i in (0..n).rev() {
+        after[i] = behind.len();
+        behind.insert(nums[i]);
+    }
+    let mut ahead: Set[i64] = Set.new();
+    let mut diff: Vec[i64] = Vec.new();
+    for i in 0..n {
+        ahead.insert(nums[i]);
+        diff.push(ahead.len() - after[i]);
+    }
+    diff
+}
+
+// ---- naive (diff_naive.kara) ---------------------------------------------
+
+fn naive_distinct_in(nums: Slice[i64], from: i64, to: i64) -> i64 {
+    let mut count = 0;
+    for j in from..to {
+        let mut first = true;
+        for p in from..j {
+            if nums[p] == nums[j] {
+                first = false;
+            }
+        }
+        if first {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn naive_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut diff: Vec[i64] = Vec.new();
+    for i in 0..n {
+        diff.push(naive_distinct_in(nums, 0, i + 1) - naive_distinct_in(nums, i + 1, n));
+    }
+    diff
+}
+
+// ---- rec (diff_rec.kara) -------------------------------------------------
+
+fn rec_walk(nums: Slice[i64], i: i64, seen: mut ref Vec[bool], prefix: i64, after_seen: mut ref Vec[bool], diff: mut ref Vec[i64]) -> i64 {
+    // returns the distinct numbers from i to the end
+    if i == nums.len() {
+        return 0;
+    }
+    let x = nums[i];
+    let fresh = not seen[x];
+    seen[x] = true;
+    let here = if fresh { prefix + 1 } else { prefix };
+    let suffix = rec_walk(nums, i + 1, mut seen, here, mut after_seen, mut diff);
+    diff[i] = here - suffix;
+    if after_seen[x] {
+        suffix
+    } else {
+        after_seen[x] = true;
+        suffix + 1
+    }
+}
+
+fn rec_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let mut seen = Vec.filled(51, false);
+    let mut after_seen = Vec.filled(51, false);
+    let mut diff = Vec.filled(nums.len(), 0);
+    rec_walk(nums, 0, mut seen, 0, mut after_seen, mut diff);
+    diff
+}
+
+// ---- iter (diff_iter.kara) -----------------------------------------------
+
+fn iter_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    (0..nums.len()).map(|i| {
+        let prefix: Set[i64] = nums.iter().take(i + 1).cloned().collect();
+        let suffix: Set[i64] = nums.iter().skip(i + 1).cloned().collect();
+        prefix.len() - suffix.len()
+    }).collect()
+}
+
+// ---- solution (diff_solution.kara) ---------------------------------------
+
+impl SolutionSolution {
+    pub fn distinct_difference_array(nums: Vec[i32]) -> Vec[i32] {
+        let n = nums.len();
+        let mut suf = Vec.filled(n + 1, 0);
+        let mut set = Set.new();
+        for i in (0..n).rev() {
+            set.insert(nums[i]);
+            suf[i] = set.len() as i32;
+        }
+        set.clear();
+        let mut ans = Vec.with_capacity(n);
+        for (i, x) in nums.iter().enumerate() {
+            set.insert(x);
+            ans.push(set.len() as i32 - suf[i + 1]);
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    SolutionSolution.distinct_difference_array(a).iter().map(|x| x as i64).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_distinct_difference_array(nums),
+        1 => sets_distinct_difference_array(nums),
+        2 => naive_distinct_difference_array(nums),
+        3 => rec_distinct_difference_array(nums),
+        4 => iter_distinct_difference_array(nums),
+        _ => solution_distinct_difference_array(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "sets", "naive", "rec", "iter", "solution"];
+    let mut seed = 2670;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let top = if next_random(mut seed) % 4 == 0 { 50 } else { 5 };
+        problems.push((0..n).map(|_| next_random(mut seed) % top + 1).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        for d in truth.iter() {
+            total += d;
+            check = (check * 1009 + d + 100) % 1000000007;
+        }
+        let n = nums.len();
+        let distinct = (1..51).filter(|v| nums.iter().any(|x| x == v)).count();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let renamed: Vec[i64] = nums.iter().map(|x| 51 - x).collect();
+        let twice: Vec[i64] = nums.iter().flat_map(|x| [x, x].into_iter()).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let back = answer(arm, reversed);
+            let p2 = back.len() == n and back[n - 1] == distinct and (1..n).all(|i| back[n - 1 - i] == -a[i - 1]);
+            let doubled = answer(arm, twice);
+            let p4 = doubled.len() == 2 * n and (0..n).all(|i| doubled[2 * i + 1] == a[i]);
+            let p5 = a.len() == n and a[n - 1] == distinct and (1..n).all(|i| a[i] >= a[i - 1]);
+            let verdicts = [a == truth, p2, answer(arm, renamed) == a, p4, p5, same >= 3];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

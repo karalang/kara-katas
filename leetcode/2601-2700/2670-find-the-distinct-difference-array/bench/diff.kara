@@ -1,0 +1,59 @@
+// LeetCode #2670: Find the Distinct Difference Array -- the ★ arm,
+// benched: every count taken first, then a walk forward adding to the
+// prefix at a first sight and taking from the suffix at a last.
+
+fn distinct_difference_array(nums: Slice[i64]) -> Vec[i64] {
+    let mut left = Vec.filled(51, 0);
+    for x in nums.iter() {
+        left[x] += 1;
+    }
+    let mut suffix = left.iter().filter(|c| c > 0).count();
+    let mut seen = Vec.filled(51, false);
+    let mut prefix = 0;
+    let mut diff: Vec[i64] = Vec.new();
+    for x in nums.iter() {
+        if not seen[x] {
+            seen[x] = true;
+            prefix += 1;
+        }
+        left[x] -= 1;
+        if left[x] == 0 {
+            suffix -= 1;
+        }
+        diff.push(prefix - suffix);
+    }
+    diff
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn place(seed: mut ref i64, n: i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % n
+}
+
+fn main() {
+    // 200000 numbers from 1 to 50, built once; then 600 passes, each
+    // giving 100 places the generator picks a new number and asking for
+    // the array; its total and its entries at every 1000th place folded
+    // into the checksum with the pass
+    let n = 200000;
+    let mut seed = 2670;
+    let mut nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 50 + 1).collect();
+    let mut check = 0;
+    for pass in 0..600 {
+        for _ in 0..100 {
+            let i = place(mut seed, n);
+            nums[i] = next_random(mut seed) % 50 + 1;
+        }
+        let diff = distinct_difference_array(nums);
+        let total: i64 = diff.iter().sum();
+        check = (check * 1009 + total + 10000000 + pass) % 1000000007;
+        for j in (0..n).step_by(1000) {
+            check = (check * 31 + diff[j] + 100) % 1000000007;
+        }
+    }
+    println(f"600 passes over 200000 numbers: checksum {check}");
+}
