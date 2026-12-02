@@ -1,0 +1,138 @@
+struct SegTree {
+    n: i64,
+    t: Vec[i32],
+}
+
+impl SegTree {
+    fn new(n: i64) -> Self {
+        SegTree { n, t: Vec.filled(4 * n, 0) }
+    }
+
+    fn update(mut ref self, node: i64, l: i64, r: i64, i: i64, v: i32) {
+        if l == r {
+            self.t[node] = v;
+            return;
+        }
+        let m = (l + r) / 2;
+        if i <= m {
+            self.update(2 * node, l, m, i, v);
+        } else {
+            self.update(2 * node + 1, m + 1, r, i, v);
+        }
+        self.t[node] = self.t[2 * node].max(self.t[2 * node + 1]);
+    }
+
+    fn query(self, node: i64, l: i64, r: i64, ql: i64, qr: i64) -> i32 {
+        if qr < l or r < ql {
+            return 0;
+        }
+        if ql <= l and r <= qr {
+            return self.t[node];
+        }
+        let m = (l + r) / 2;
+        self.query(2 * node, l, m, ql, qr).max(self.query(2 * node + 1, m + 1, r, ql, qr))
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_results(queries: Vec[Vec[i32]]) -> Vec[bool] with receives(Channel) suspends {
+        let n = queries.iter().map(|q| q[1] as i64).max().unwrap() + 1;
+        let mut obstacles = SortedSet.new();
+        obstacles.insert(0);
+        let mut seg = SegTree.new(n);
+        let mut ans = Vec.new();
+        for q in queries.iter() {
+            let x = q[1] as i64;
+            let prev = *obstacles.range(i64.MIN, x).next_back().unwrap();
+            if q[0] == 1 {
+                if let Some(next) = obstacles.range_inclusive(x + 1, i64.MAX).next().cloned() {
+                    seg.update(1, 0, n - 1, next, (next - x) as i32);
+                }
+                seg.update(1, 0, n - 1, x, (x - prev) as i32);
+                obstacles.insert(x);
+            } else {
+                let sz = q[2];
+                let best = seg.query(1, 0, n - 1, 0, prev).max((x - prev) as i32);
+                ans.push(best >= sz);
+            }
+        }
+        ans
+    }
+}
+
+fn get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect();
+    Solution.get_results(q)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+// q queries on the line up to `reach`, one in `builds` an obstacle at a
+// place not yet taken (the places come off a shuffled list), the rest
+// asking for a block of 1 to `widest` within a random end, at least one
+// of them a question
+fn queries_for(q: i64, reach: i64, builds: i64, widest: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut free: Vec[i64] = (1..=reach).collect();
+    for i in (1..free.len()).rev() {
+        free.swap(i, draw(i + 1, mut seed));
+    }
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for k in 0..q {
+        if k > 0 and not free.is_empty() and draw(builds, mut seed) == 0 {
+            queries.push([1, free.pop().unwrap()]);
+        } else {
+            queries.push([2, 1 + draw(reach, mut seed), 1 + draw(widest, mut seed)]);
+        }
+    }
+    queries
+}
+
+fn summary(answer: ref Vec[bool], check: i64) -> (i64, i64) {
+    let mut yes = 0;
+    let mut c = check;
+    for (i, a) in answer.iter().enumerate() {
+        if a {
+            yes += 1;
+            c = (c * 31 + i + 1) % 1000000007;
+        }
+    }
+    (yes, c)
+}
+
+fn main() {
+    // LeetCode's two examples; three runs of 150000 queries, the
+    // constraints' most, on the line to 5 * 10^4 (the most), one in 3, 1
+    // in 4 and 1 in 40 building, with blocks up to 5 * 10^4, 100 and 10;
+    // then 3000 random runs of 1 to 12 queries on the line to 1 to 12,
+    // the blocks that fit counted and folded into a checksum
+    println(f"{get_results([[1, 2], [2, 3, 3], [2, 3, 1], [2, 2, 2]])} {get_results([[1, 7], [2, 7, 6], [1, 2], [2, 7, 5], [2, 7, 6]])}");
+    let mut seed = 3161;
+    let mut line: Vec[String] = Vec.new();
+    for (builds, widest) in [(3, 50000), (4, 100), (40, 10)].iter() {
+        let (yes, check) = summary(get_results(queries_for(150000, 50000, builds, widest, mut seed)), 0);
+        line.push(f"{yes} ({check})");
+    }
+    println(line.join(" "));
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let q = 1 + next_random(mut seed) % 12;
+        let reach = 1 + next_random(mut seed) % 12;
+        let (y, c) = summary(get_results(queries_for(q, reach, 3, reach, mut seed)), check);
+        yes += y;
+        check = c;
+    }
+    println(f"3000 random runs: {yes} fit, checksum {check}");
+}

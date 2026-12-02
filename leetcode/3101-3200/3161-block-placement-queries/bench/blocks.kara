@@ -1,0 +1,111 @@
+// LeetCode #3161 -- ★: the obstacles kept in a SortedMap with a sentinel
+// at 0, and a max segment tree over the line holding at each obstacle
+// the gap back to the one before it. Building at x splits a gap: floor
+// and higher find the neighbours and both gaps are rewritten. A block of
+// sz fits below x when the largest gap up to x's last obstacle p, or the
+// open stretch x - p past it, is at least sz. O(q log m)
+
+fn get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut size = 1;
+    while size <= reach {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    let mut obstacles: SortedMap[i64, bool] = SortedMap.new();
+    obstacles.insert(0, true);
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let x = q[1];
+        let (p, _) = obstacles.floor(x).unwrap();
+        let prev = p;
+        if q[0] == 1 {
+            set_gap(mut tree, size, x, x - prev);
+            if let Some((next, _)) = obstacles.higher(x) {
+                set_gap(mut tree, size, next, next - x);
+            }
+            obstacles.insert(x, true);
+        } else {
+            answer.push(largest_gap(tree, size, prev).max(x - prev) >= q[2]);
+        }
+    }
+    answer
+}
+
+fn set_gap(tree: mut ref Vec[i64], size: i64, at: i64, gap: i64) {
+    let mut i = at + size;
+    tree[i] = gap;
+    while i > 1 {
+        i /= 2;
+        tree[i] = tree[2 * i].max(tree[2 * i + 1]);
+    }
+}
+
+// the largest gap stored at 0..=last
+fn largest_gap(tree: ref Vec[i64], size: i64, last: i64) -> i64 {
+    let mut lo = size;
+    let mut hi = last + size + 1;
+    let mut best = 0;
+    while lo < hi {
+        if lo % 2 == 1 {
+            best = best.max(tree[lo]);
+            lo += 1;
+        }
+        if hi % 2 == 1 {
+            hi -= 1;
+            best = best.max(tree[hi]);
+        }
+        lo /= 2;
+        hi /= 2;
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+// q queries on the line up to `reach`, one in `builds` an obstacle at a
+// place not yet taken (the places come off a shuffled list), the rest
+// asking for a block of 1 to `widest` within a random end, at least one
+// of them a question
+fn queries_for(q: i64, reach: i64, builds: i64, widest: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut free: Vec[i64] = (1..=reach).collect();
+    for i in (1..free.len()).rev() {
+        free.swap(i, draw(i + 1, mut seed));
+    }
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for k in 0..q {
+        if k > 0 and not free.is_empty() and draw(builds, mut seed) == 0 {
+            queries.push([1, free.pop().unwrap()]);
+        } else {
+            queries.push([2, 1 + draw(reach, mut seed), 1 + draw(widest, mut seed)]);
+        }
+    }
+    queries
+}
+
+fn main() {
+    // four runs of 150000 queries, the constraints' most, on the line to
+    // 5 * 10^4 (the most), one in 3, 4, 8 and 40 building, with blocks up
+    // to 5 * 10^4, 1000, 100 and 10; all drawn before any is answered
+    let mut seed = 3161;
+    let cases: Vec[Vec[Vec[i64]]] = [(3, 50000), (4, 1000), (8, 100), (40, 10)].iter().map(|(builds, widest)| queries_for(150000, 50000, builds, widest, mut seed)).collect();
+    let mut fit = 0;
+    let mut check = 0;
+    for queries in cases.iter() {
+        for (i, a) in get_results(queries).iter().enumerate() {
+            if a {
+                fit += 1;
+                check = (check * 31 + i + 1) % 1000000007;
+            }
+        }
+    }
+    println(f"4 runs of 150000 queries: {fit} fit, checksum {check}");
+}

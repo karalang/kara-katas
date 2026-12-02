@@ -1,0 +1,463 @@
+// LeetCode #3161: Block Placement Queries -- the differential. The five
+// arms against the statement read literally: the obstacles built so far
+// are marked on the line, and a block of sz below x fits when some start
+// a from 0 to x - sz has no obstacle strictly inside a..a + sz (touching
+// one at either end is allowed). 2000 random runs of 1 to 12 queries on
+// the line to 1 to 12, one in 3 a build, all drawn before any arm
+// answers.
+//
+// P1  the answers are the literal reading's
+// P2  every place and every size times 100: the same answers (the line
+//     then runs past 256, so the sqrt arm's whole blocks are walked)
+// P3  every size one smaller (when above 1): every block that fitted
+//     still fits
+// P4  an obstacle built first past every place asked about: the same
+//     answers
+// P5  every size made 1: every block fits
+// P6  each arm agrees with at least three of the other four
+
+fn literal(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut built: Vec[bool] = Vec.filled(reach + 1, false);
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        if q[0] == 1 {
+            built[q[1]] = true;
+        } else {
+            let (x, sz) = (q[1], q[2]);
+            let mut fits = false;
+            for a in 0..=(x - sz) {
+                if (a + 1..a + sz).all(|i| not built[i]) {
+                    fits = true;
+                }
+            }
+            answer.push(fits);
+        }
+    }
+    answer
+}
+
+fn answer(arm: i64, queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    match arm {
+        0 => star_get_results(queries),
+        1 => offline_get_results(queries),
+        2 => sqrt_get_results(queries),
+        3 => merge_get_results(queries),
+        _ => solution_get_results(queries),
+    }
+}
+
+
+// ---- star (a_blocks.kara) -------------------------------------------
+
+fn star_get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut size = 1;
+    while size <= reach {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    let mut obstacles: SortedMap[i64, bool] = SortedMap.new();
+    obstacles.insert(0, true);
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let x = q[1];
+        let (p, _) = obstacles.floor(x).unwrap();
+        let prev = p;
+        if q[0] == 1 {
+            star_set_gap(mut tree, size, x, x - prev);
+            if let Some((next, _)) = obstacles.higher(x) {
+                star_set_gap(mut tree, size, next, next - x);
+            }
+            obstacles.insert(x, true);
+        } else {
+            answer.push(star_largest_gap(tree, size, prev).max(x - prev) >= q[2]);
+        }
+    }
+    answer
+}
+
+fn star_set_gap(tree: mut ref Vec[i64], size: i64, at: i64, gap: i64) {
+    let mut i = at + size;
+    tree[i] = gap;
+    while i > 1 {
+        i /= 2;
+        tree[i] = tree[2 * i].max(tree[2 * i + 1]);
+    }
+}
+
+// the largest gap stored at 0..=last
+fn star_largest_gap(tree: ref Vec[i64], size: i64, last: i64) -> i64 {
+    let mut lo = size;
+    let mut hi = last + size + 1;
+    let mut best = 0;
+    while lo < hi {
+        if lo % 2 == 1 {
+            best = best.max(tree[lo]);
+            lo += 1;
+        }
+        if hi % 2 == 1 {
+            hi -= 1;
+            best = best.max(tree[hi]);
+        }
+        lo /= 2;
+        hi /= 2;
+    }
+    best
+}
+
+
+// ---- offline (a_blocks_offline.kara) --------------------------------
+
+fn offline_find_standing(up: mut ref Vec[i64], at: i64) -> i64 {
+    let mut root = at;
+    while up[root] != root {
+        root = up[root];
+    }
+    let mut i = at;
+    while up[i] != root {
+        let next = up[i];
+        up[i] = root;
+        i = next;
+    }
+    root
+}
+
+fn offline_raise(fenwick: mut ref Vec[i64], at: i64, gap: i64) {
+    let mut i = at + 1;
+    while i < fenwick.len() {
+        fenwick[i] = fenwick[i].max(gap);
+        i += i & -i;
+    }
+}
+
+fn offline_prefix_max(fenwick: ref Vec[i64], last: i64) -> i64 {
+    let mut i = last + 1;
+    let mut best = 0;
+    while i > 0 {
+        best = best.max(fenwick[i]);
+        i -= i & -i;
+    }
+    best
+}
+
+fn offline_get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut standing: Vec[bool] = Vec.filled(reach + 1, false);
+    standing[0] = true;
+    for q in queries.iter() {
+        if q[0] == 1 {
+            standing[q[1]] = true;
+        }
+    }
+    let mut up: Vec[i64] = (0..=reach).map(|i| if standing[i] { i } else { i - 1 }).collect();
+    let mut before: Vec[i64] = Vec.filled(reach + 1, -1);
+    let mut after: Vec[i64] = Vec.filled(reach + 1, -1);
+    let mut fenwick: Vec[i64] = Vec.filled(reach + 2, 0);
+    let mut last = 0;
+    for i in 1..=reach {
+        if standing[i] {
+            before[i] = last;
+            after[last] = i;
+            offline_raise(mut fenwick, i, i - last);
+            last = i;
+        }
+    }
+    let mut backwards: Vec[bool] = Vec.new();
+    for q in queries.iter().rev() {
+        if q[0] == 1 {
+            let x = q[1];
+            let (p, n) = (before[x], after[x]);
+            after[p] = n;
+            if n != -1 {
+                before[n] = p;
+                offline_raise(mut fenwick, n, n - p);
+            }
+            up[x] = x - 1;
+        } else {
+            let prev = offline_find_standing(mut up, q[1]);
+            backwards.push(offline_prefix_max(fenwick, prev).max(q[1] - prev) >= q[2]);
+        }
+    }
+    backwards.reverse();
+    backwards
+}
+
+
+// ---- sqrt (a_blocks_sqrt.kara) --------------------------------------
+
+struct Block {
+    first: i64,
+    last: i64,
+    inner: i64,
+}
+
+fn sqrt_get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let width = 256;
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut taken: Vec[bool] = Vec.filled(reach + 1, false);
+    taken[0] = true;
+    let mut blocks: Vec[Block] = (0..(reach / width + 1)).map(|_| Block { first: -1, last: -1, inner: 0 }).collect();
+    blocks[0] = Block { first: 0, last: 0, inner: 0 };
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let x = q[1];
+        let b = x / width;
+        if q[0] == 1 {
+            taken[x] = true;
+            let mut block = Block { first: -1, last: -1, inner: 0 };
+            for i in (b * width)..((b + 1) * width).min(reach + 1) {
+                if taken[i] {
+                    if block.first == -1 {
+                        block.first = i;
+                    } else {
+                        block.inner = block.inner.max(i - block.last);
+                    }
+                    block.last = i;
+                }
+            }
+            blocks[b] = block;
+        } else {
+            let mut prev = 0;
+            let mut best = 0;
+            for k in 0..b {
+                let block = ref blocks[k];
+                if block.first != -1 {
+                    best = best.max(block.first - prev).max(block.inner);
+                    prev = block.last;
+                }
+            }
+            for i in (b * width)..=x {
+                if taken[i] {
+                    best = best.max(i - prev);
+                    prev = i;
+                }
+            }
+            answer.push(best.max(x - prev) >= q[2]);
+        }
+    }
+    answer
+}
+
+
+// ---- merge (a_blocks_merge.kara) ------------------------------------
+
+struct Span {
+    first: i64,
+    last: i64,
+    inner: i64,
+}
+
+fn merge_empty() -> Span {
+    Span { first: -1, last: -1, inner: 0 }
+}
+
+fn merge_merge(a: ref Span, b: ref Span) -> Span {
+    if a.first == -1 {
+        return Span { first: b.first, last: b.last, inner: b.inner };
+    }
+    if b.first == -1 {
+        return Span { first: a.first, last: a.last, inner: a.inner };
+    }
+    Span { first: a.first, last: b.last, inner: a.inner.max(b.inner).max(b.first - a.last) }
+}
+
+fn merge_get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut size = 1;
+    while size <= reach {
+        size *= 2;
+    }
+    let mut tree: Vec[Span] = (0..(2 * size)).map(|_| merge_empty()).collect();
+    let place = |tree: mut ref Vec[Span], at: i64| {
+        let mut i = at + size;
+        tree[i] = Span { first: at, last: at, inner: 0 };
+        while i > 1 {
+            i /= 2;
+            tree[i] = merge_merge(tree[2 * i], tree[2 * i + 1]);
+        }
+    };
+    place(mut tree, 0);
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        if q[0] == 1 {
+            place(mut tree, q[1]);
+        } else {
+            // the spans of 0..=x, in order from the left
+            let mut lo = size;
+            let mut hi = q[1] + size + 1;
+            let mut left = merge_empty();
+            let mut right = merge_empty();
+            while lo < hi {
+                if lo % 2 == 1 {
+                    left = merge_merge(left, tree[lo]);
+                    lo += 1;
+                }
+                if hi % 2 == 1 {
+                    hi -= 1;
+                    right = merge_merge(tree[hi], right);
+                }
+                lo /= 2;
+                hi /= 2;
+            }
+            let whole = merge_merge(left, right);
+            answer.push(whole.inner.max(q[1] - whole.last) >= q[2]);
+        }
+    }
+    answer
+}
+
+
+// ---- solution (a_blocks_solution.kara) ------------------------------
+
+struct SegTree {
+    n: i64,
+    t: Vec[i32],
+}
+
+impl SegTree {
+    fn new(n: i64) -> Self {
+        SegTree { n, t: Vec.filled(4 * n, 0) }
+    }
+
+    fn update(mut ref self, node: i64, l: i64, r: i64, i: i64, v: i32) {
+        if l == r {
+            self.t[node] = v;
+            return;
+        }
+        let m = (l + r) / 2;
+        if i <= m {
+            self.update(2 * node, l, m, i, v);
+        } else {
+            self.update(2 * node + 1, m + 1, r, i, v);
+        }
+        self.t[node] = self.t[2 * node].max(self.t[2 * node + 1]);
+    }
+
+    fn query(self, node: i64, l: i64, r: i64, ql: i64, qr: i64) -> i32 {
+        if qr < l or r < ql {
+            return 0;
+        }
+        if ql <= l and r <= qr {
+            return self.t[node];
+        }
+        let m = (l + r) / 2;
+        self.query(2 * node, l, m, ql, qr).max(self.query(2 * node + 1, m + 1, r, ql, qr))
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_results(queries: Vec[Vec[i32]]) -> Vec[bool] with receives(Channel) suspends {
+        let n = queries.iter().map(|q| q[1] as i64).max().unwrap() + 1;
+        let mut obstacles = SortedSet.new();
+        obstacles.insert(0);
+        let mut seg = SegTree.new(n);
+        let mut ans = Vec.new();
+        for q in queries.iter() {
+            let x = q[1] as i64;
+            let prev = *obstacles.range(i64.MIN, x).next_back().unwrap();
+            if q[0] == 1 {
+                if let Some(next) = obstacles.range_inclusive(x + 1, i64.MAX).next().cloned() {
+                    seg.update(1, 0, n - 1, next, (next - x) as i32);
+                }
+                seg.update(1, 0, n - 1, x, (x - prev) as i32);
+                obstacles.insert(x);
+            } else {
+                let sz = q[2];
+                let best = seg.query(1, 0, n - 1, 0, prev).max((x - prev) as i32);
+                ans.push(best >= sz);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect();
+    Solution.get_results(q)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "offline", "sqrt", "merge", "solution"];
+    let mut seed = 3161;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let q = 1 + next_random(mut seed) % 12;
+        let reach = 1 + next_random(mut seed) % 12;
+        let mut free: Vec[i64] = (1..=reach).collect();
+        for i in (1..free.len()).rev() {
+            free.swap(i, next_random(mut seed) % (i + 1));
+        }
+        let mut queries: Vec[Vec[i64]] = Vec.new();
+        for k in 0..q {
+            if k > 0 and not free.is_empty() and next_random(mut seed) % 3 == 0 {
+                queries.push([1, free.pop().unwrap()]);
+            } else {
+                queries.push([2, 1 + next_random(mut seed) % reach, 1 + next_random(mut seed) % reach]);
+            }
+        }
+        queries
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut fit = 0;
+    for (case, queries) in cases.iter().enumerate() {
+        let want = literal(queries);
+        for (i, w) in want.iter().enumerate() {
+            if w {
+                fit += 1;
+                check = (check * 31 + i + 1) % 1000000007;
+            }
+        }
+        let reach = queries.iter().map(|q| q[1]).max().unwrap();
+        let scaled: Vec[Vec[i64]] = queries.iter().map(|q| q.iter().enumerate().map(|(k, v)| if k == 0 { v } else { 100 * v }).collect()).collect();
+        let smaller: Vec[Vec[i64]] = queries.iter().map(|q| if q[0] == 2 { [2, q[1], (q[2] - 1).max(1)] } else { q.clone() }).collect();
+        let mut walled: Vec[Vec[i64]] = [[1, reach + 5]];
+        walled.extend(queries.iter().cloned());
+        let ones: Vec[Vec[i64]] = queries.iter().map(|q| if q[0] == 2 { [2, q[1], 1] } else { q.clone() }).collect();
+        let got: Vec[Vec[bool]] = (0..5).map(|arm| answer(arm, queries)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let eased = answer(arm, smaller);
+            let verdicts = [
+                g == want,
+                answer(arm, scaled) == g,
+                eased.len() == g.len() and (0..g.len()).all(|i| not g[i] or eased[i]),
+                answer(arm, walled) == g,
+                answer(arm, ones).iter().all(|a| a),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} runs, {fit} blocks fit: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

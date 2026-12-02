@@ -1,0 +1,129 @@
+// LeetCode #3161 -- sqrt: the line cut into blocks of 256 places, each
+// block remembering its first and last obstacle and the widest gap
+// between obstacles inside it, rebuilt by a scan of its places after a
+// build. A question walks whole blocks up to x's own, carrying the last
+// obstacle seen, then the places of x's block up to x. O(q (m / 256 +
+// 256))
+
+struct Block {
+    first: i64,
+    last: i64,
+    inner: i64,
+}
+
+fn get_results(queries: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let width = 256;
+    let reach = queries.iter().map(|q| q[1]).max().unwrap();
+    let mut taken: Vec[bool] = Vec.filled(reach + 1, false);
+    taken[0] = true;
+    let mut blocks: Vec[Block] = (0..(reach / width + 1)).map(|_| Block { first: -1, last: -1, inner: 0 }).collect();
+    blocks[0] = Block { first: 0, last: 0, inner: 0 };
+    let mut answer: Vec[bool] = Vec.new();
+    for q in queries.iter() {
+        let x = q[1];
+        let b = x / width;
+        if q[0] == 1 {
+            taken[x] = true;
+            let mut block = Block { first: -1, last: -1, inner: 0 };
+            for i in (b * width)..((b + 1) * width).min(reach + 1) {
+                if taken[i] {
+                    if block.first == -1 {
+                        block.first = i;
+                    } else {
+                        block.inner = block.inner.max(i - block.last);
+                    }
+                    block.last = i;
+                }
+            }
+            blocks[b] = block;
+        } else {
+            let mut prev = 0;
+            let mut best = 0;
+            for k in 0..b {
+                let block = ref blocks[k];
+                if block.first != -1 {
+                    best = best.max(block.first - prev).max(block.inner);
+                    prev = block.last;
+                }
+            }
+            for i in (b * width)..=x {
+                if taken[i] {
+                    best = best.max(i - prev);
+                    prev = i;
+                }
+            }
+            answer.push(best.max(x - prev) >= q[2]);
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+// q queries on the line up to `reach`, one in `builds` an obstacle at a
+// place not yet taken (the places come off a shuffled list), the rest
+// asking for a block of 1 to `widest` within a random end, at least one
+// of them a question
+fn queries_for(q: i64, reach: i64, builds: i64, widest: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut free: Vec[i64] = (1..=reach).collect();
+    for i in (1..free.len()).rev() {
+        free.swap(i, draw(i + 1, mut seed));
+    }
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for k in 0..q {
+        if k > 0 and not free.is_empty() and draw(builds, mut seed) == 0 {
+            queries.push([1, free.pop().unwrap()]);
+        } else {
+            queries.push([2, 1 + draw(reach, mut seed), 1 + draw(widest, mut seed)]);
+        }
+    }
+    queries
+}
+
+fn summary(answer: ref Vec[bool], check: i64) -> (i64, i64) {
+    let mut yes = 0;
+    let mut c = check;
+    for (i, a) in answer.iter().enumerate() {
+        if a {
+            yes += 1;
+            c = (c * 31 + i + 1) % 1000000007;
+        }
+    }
+    (yes, c)
+}
+
+fn main() {
+    // LeetCode's two examples; three runs of 150000 queries, the
+    // constraints' most, on the line to 5 * 10^4 (the most), one in 3, 1
+    // in 4 and 1 in 40 building, with blocks up to 5 * 10^4, 100 and 10;
+    // then 3000 random runs of 1 to 12 queries on the line to 1 to 12,
+    // the blocks that fit counted and folded into a checksum
+    println(f"{get_results([[1, 2], [2, 3, 3], [2, 3, 1], [2, 2, 2]])} {get_results([[1, 7], [2, 7, 6], [1, 2], [2, 7, 5], [2, 7, 6]])}");
+    let mut seed = 3161;
+    let mut line: Vec[String] = Vec.new();
+    for (builds, widest) in [(3, 50000), (4, 100), (40, 10)].iter() {
+        let (yes, check) = summary(get_results(queries_for(150000, 50000, builds, widest, mut seed)), 0);
+        line.push(f"{yes} ({check})");
+    }
+    println(line.join(" "));
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let q = 1 + next_random(mut seed) % 12;
+        let reach = 1 + next_random(mut seed) % 12;
+        let (y, c) = summary(get_results(queries_for(q, reach, 3, reach, mut seed)), check);
+        yes += y;
+        check = c;
+    }
+    println(f"3000 random runs: {yes} fit, checksum {check}");
+}
