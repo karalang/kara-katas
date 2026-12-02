@@ -1,0 +1,244 @@
+// LeetCode #3163: String Compression III -- the differential. The five
+// arms against the statement read literally: while the word is not
+// empty, the longest prefix of at most 9 copies of one letter is found by
+// trying 9, 8, ... down to 1 and checking every letter of each, removed,
+// and its length and letter appended. 2000 random words of 1 to 30
+// letters from the first 1 to 4, runs kept 60 times in 100, all drawn
+// before any arm answers.
+//
+// P1  the text is the literal reading's
+// P2  the text read back, each count times its letter, is the word
+// P3  every letter renamed five letters on: the text with its letters
+//     renamed the same way
+// P4  the word written twice: no longer than twice the text
+// P5  a 'z' appended: the text with "1z" appended
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: ref String) -> String {
+    let mut rest: Vec[char] = word.chars().collect();
+    let mut comp = String.new();
+    while rest.len() > 0 {
+        let mut length = 9;
+        while length > 1 and (length > rest.len() or (0..length).any(|k| rest[k] != rest[0])) {
+            length -= 1;
+        }
+        comp.push_str(f"{length}{rest[0]}");
+        rest = rest[length..].to_vec();
+    }
+    comp
+}
+
+fn answer(arm: i64, word: ref String) -> String {
+    match arm {
+        0 => star_compressed_string(word.clone()),
+        1 => runs_compressed_string(word.clone()),
+        2 => fold_compressed_string(word.clone()),
+        3 => cursor_compressed_string(word.clone()),
+        _ => solution_compressed_string(word.clone()),
+    }
+}
+
+
+// ---- star (a_compress.kara) -----------------------------------------
+
+fn star_compressed_string(word: own String) -> String {
+    let letters = word.bytes();
+    let n = letters.len();
+    let mut comp = String.new();
+    let mut i = 0;
+    while i < n {
+        let c = letters[i];
+        let mut run = 1;
+        while run < 9 and i + run < n and letters[i + run] == c {
+            run += 1;
+        }
+        comp.push((b'0' + run as u8) as char);
+        comp.push(c as char);
+        i += run;
+    }
+    comp
+}
+
+
+// ---- runs (a_compress_runs.kara) ------------------------------------
+
+fn runs_compressed_string(word: own String) -> String {
+    let letters = word.bytes();
+    let n = letters.len();
+    let mut comp = String.new();
+    let mut start = 0;
+    while start < n {
+        let mut end = start;
+        while end < n and letters[end] == letters[start] {
+            end += 1;
+        }
+        let letter = letters[start] as char;
+        let mut left = end - start;
+        while left > 0 {
+            let take = left.min(9);
+            comp.push_str(take.to_string());
+            comp.push(letter);
+            left -= take;
+        }
+        start = end;
+    }
+    comp
+}
+
+
+// ---- fold (a_compress_fold.kara) ------------------------------------
+
+fn fold_flush(comp: own String, letter: Option[char], count: i64) -> String {
+    let mut comp = comp;
+    if let Some(c) = letter {
+        comp.push_str(f"{count}{c}");
+    }
+    comp
+}
+
+fn fold_compressed_string(word: own String) -> String {
+    let (comp, letter, count) = word.chars().fold((String.new(), None, 0), |state, c| {
+        let (comp, letter, count) = state;
+        if letter == Some(c) and count < 9 {
+            (comp, letter, count + 1)
+        } else {
+            (fold_flush(comp, letter, count), Some(c), 1)
+        }
+    });
+    fold_flush(comp, letter, count)
+}
+
+
+// ---- cursor (a_compress_cursor.kara) --------------------------------
+
+fn cursor_compressed_string(word: own String) -> String {
+    let mut comp = String.new();
+    let mut chars = word.chars().peekable();
+    while let Some(c) = chars.next() {
+        let mut count = 1;
+        while count < 9 and chars.peek().cloned() == Some(c) {
+            let _ = chars.next();
+            count += 1;
+        }
+        comp.push(char.from_digit(count as u32, 10).unwrap());
+        comp.push(c);
+    }
+    comp
+}
+
+
+// ---- solution (a_compress_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn compressed_string(word: String) -> String {
+        let s = word.bytes();
+        let n = s.len();
+        let mut comp = String.new();
+        let mut i = 0;
+        while i < n {
+            let mut j = i;
+            while j < n and j - i < 9 and s[j] == s[i] {
+                j += 1;
+            }
+            comp.push_str((j - i).to_string());
+            comp.push(s[i] as char);
+            i = j;
+        }
+        comp
+    }
+}
+
+fn solution_compressed_string(word: own String) -> String {
+    Solution.compressed_string(word)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn read_back(comp: ref String) -> String {
+    let parts: Vec[char] = comp.chars().collect();
+    let mut word = String.new();
+    for k in 0..parts.len() / 2 {
+        let count = parts[2 * k].to_digit(10) ?? 0;
+        for _ in 0..count {
+            word.push(parts[2 * k + 1]);
+        }
+    }
+    word
+}
+
+fn rename(text: ref String) -> String {
+    text.chars().map(|c| if c.is_ascii_lowercase() { (b'a' + (c as u32 as u8 - b'a' + 5) % 26) as char } else { c }).collect()
+}
+
+fn main() {
+    let names = ["star", "runs", "fold", "cursor", "solution"];
+    let mut seed = 3163;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 30;
+        let letters = 1 + next_random(mut seed) % 4;
+        let mut word = String.new();
+        let mut c = 0;
+        for _ in 0..n {
+            if next_random(mut seed) % 100 >= 60 {
+                c = next_random(mut seed) % letters;
+            }
+            word.push((b'a' + c as u8) as char);
+        }
+        word
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, word) in cases.iter().enumerate() {
+        let want = literal(word);
+        total += want.len();
+        for b in want.bytes().iter() {
+            check = (check * 31 + b) % 1000000007;
+        }
+        let renamed = rename(word);
+        let twice = f"{word}{word}";
+        let longer = f"{word}z";
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, word)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                read_back(g) == word,
+                answer(arm, renamed) == rename(g),
+                answer(arm, twice).len() <= 2 * g.len(),
+                answer(arm, longer) == f"{g}1z",
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {word}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, {total} characters in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

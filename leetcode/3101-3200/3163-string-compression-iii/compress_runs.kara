@@ -1,0 +1,83 @@
+// Whole runs first: walk to where each run of one letter ends, then
+// write it out as nines and the remainder.
+
+fn compressed_string(word: own String) -> String {
+    let letters = word.bytes();
+    let n = letters.len();
+    let mut comp = String.new();
+    let mut start = 0;
+    while start < n {
+        let mut end = start;
+        while end < n and letters[end] == letters[start] {
+            end += 1;
+        }
+        let letter = letters[start] as char;
+        let mut left = end - start;
+        while left > 0 {
+            let take = left.min(9);
+            comp.push_str(take.to_string());
+            comp.push(letter);
+            left -= take;
+        }
+        start = end;
+    }
+    comp
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters from the first `letters`, each kept from the one before with
+// chance `stay` in 100, so that runs form
+fn draw(n: i64, letters: i64, stay: i64, seed: mut ref i64) -> String {
+    let mut word = String.new();
+    let mut c = 0;
+    for _ in 0..n {
+        if next_random(mut seed) % 100 >= stay {
+            c = next_random(mut seed) % letters;
+        }
+        word.push((b'a' + c as u8) as char);
+    }
+    word
+}
+
+fn fold(text: ref String, check: i64) -> i64 {
+    let mut c = check;
+    for b in text.bytes().iter() {
+        c = (c * 31 + b) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one letter; a run of 9; a
+    // run of 19; then three words of 2 * 10^5 letters, the constraints'
+    // most: one letter throughout, runs over 3 letters kept 95 times in
+    // 100, and 26 letters kept 10 times in 100, each compressed length
+    // and checksum; then 3000 random words of 1 to 30 letters, folded
+    // into a checksum
+    let examples = ["abcde", "aaaaaaaaaaaaaabb", "z", "ccccccccc", "ddddddddddddddddddd"];
+    let answers: Vec[String] = examples.iter().map(|w| compressed_string(w.to_string())).collect();
+    println(answers.join(" "));
+    let mut seed = 3163;
+    let mut line: Vec[String] = Vec.new();
+    for (letters, stay) in [(1, 0), (3, 95), (26, 10)].iter() {
+        let comp = compressed_string(draw(200000, letters, stay, mut seed));
+        line.push(f"{comp.len()} ({fold(comp, 0)})");
+    }
+    println(line.join(" "));
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let letters = 1 + next_random(mut seed) % 4;
+        let comp = compressed_string(draw(n, letters, 60, mut seed));
+        total += comp.len();
+        check = fold(comp, check);
+    }
+    println(f"3000 random words: {total} characters, checksum {check}");
+}
