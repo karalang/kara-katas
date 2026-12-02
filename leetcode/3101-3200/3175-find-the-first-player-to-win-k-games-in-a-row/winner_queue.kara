@@ -1,0 +1,80 @@
+// LeetCode #3175 -- queue: the games played out on a `VecDeque` of
+// indices, the loser sent to the back. A streak of n - 1 wins means the
+// player has beaten everyone, which only the strongest can do, so k is
+// capped there and the games end within about 2 n. O(n)
+
+fn find_winning_player(skills: ref Vec[i64], k: i64) -> i64 {
+    let n = skills.len();
+    let need = k.min(n - 1);
+    let mut queue: VecDeque[i64] = (0..n).collect();
+    let mut front = queue.pop_front().unwrap();
+    let mut wins = 0;
+    while wins < need {
+        let other = queue.pop_front().unwrap();
+        if skills[other] > skills[front] {
+            queue.push_back(front);
+            front = other;
+            wins = 1;
+        } else {
+            queue.push_back(other);
+            wins += 1;
+        }
+    }
+    front
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the skills 1 to n, shuffled, each then spread to 7 v + 3 so that they
+// stay distinct
+fn draw(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut skills: Vec[i64] = (1..=n).collect();
+    for i in (1..n).rev() {
+        let r = next_random(mut seed) * 32768 + next_random(mut seed);
+        skills.swap(i, r % (i + 1));
+    }
+    skills.iter().map(|v| 7 * v + 3).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: the second player, the
+    // stronger, wins the one game asked for; the first player wins the
+    // two games asked for before the strongest is met; ten players in
+    // rising order with k = 10^9, which only the last can win
+    let rising: Vec[i64] = (1..=10).collect();
+    let examples = [
+        ([4, 2, 6, 3, 9], 2),
+        ([2, 5, 4], 3),
+        ([1, 5], 1),
+        ([3, 1, 2, 4], 2),
+        (rising, 1000000000),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(skills, k)| find_winning_player(skills, k)).collect();
+    println(f"{answers}");
+    // three arrays of 100000 skills, the constraints' longest: rising,
+    // falling and shuffled, with k = 10^9, 1 and 40
+    let n = 100000;
+    let mut seed = 3175;
+    let up: Vec[i64] = (1..=n).collect();
+    let down: Vec[i64] = (1..=n).rev().collect();
+    let mixed = draw(n, mut seed);
+    println(f"{find_winning_player(up, 1000000000)} {find_winning_player(down, 1)} {find_winning_player(mixed, 40)}");
+    // 20000 random arrays of 2 to 40 distinct skills with k from 1 to 45,
+    // folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let size = 2 + next_random(mut seed) % 39;
+        let skills = draw(size, mut seed);
+        let k = 1 + next_random(mut seed) % 45;
+        let winner = find_winning_player(skills, k);
+        total += winner;
+        check = (check * 31 + winner + 1) % 1000000007;
+    }
+    println(f"20000 random arrays: index sum {total}, checksum {check}");
+}
