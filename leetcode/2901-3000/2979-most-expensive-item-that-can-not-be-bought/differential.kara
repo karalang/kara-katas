@@ -1,0 +1,199 @@
+// LeetCode #2979: Most Expensive Item That Can Not Be Bought -- the
+// differential. The five arms against the statement read literally:
+// every price up to p * q tried by every count of the first coin, the
+// rest left for the second to divide, and the largest that no count
+// pays kept. 2000 random pairs of different primes below 200 with a
+// product below 1500, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the primes given the other way round: the same price
+// P3  the next min(p, q) prices above the answer can all be paid
+// P4  the answer itself cannot be paid
+// P5  from 1 to below p * q, and odd when both primes are odd
+// P6  each arm agrees with at least three of the other four
+
+fn can_pay(price: i64, p: i64, q: i64) -> bool {
+    let mut a = 0;
+    while a * p <= price {
+        if (price - a * p) % q == 0 {
+            return true;
+        }
+        a += 1;
+    }
+    false
+}
+
+fn literal(p: i64, q: i64) -> i64 {
+    let mut last = -1;
+    for price in 1..p * q + 1 {
+        if not can_pay(price, p, q) {
+            last = price;
+        }
+    }
+    last
+}
+
+
+// ---- star (a_item.kara) ---------------------------------------------
+
+fn star_most_expensive_item(prime_one: i64, prime_two: i64) -> i64 {
+    prime_one * prime_two - prime_one - prime_two
+}
+
+
+// ---- reach (a_item_reach.kara) --------------------------------------
+
+fn reach_most_expensive_item(prime_one: i64, prime_two: i64) -> i64 {
+    let top = prime_one * prime_two;
+    let mut paid: Vec[bool] = Vec.filled(top, false);
+    paid[0] = true;
+    for x in 1..top {
+        paid[x] = (x >= prime_one and paid[x - prime_one]) or (x >= prime_two and paid[x - prime_two]);
+    }
+    let mut x = top - 1;
+    while paid[x] {
+        x -= 1;
+    }
+    x
+}
+
+
+// ---- residues (a_item_residues.kara) --------------------------------
+
+fn residues_most_expensive_item(prime_one: i64, prime_two: i64) -> i64 {
+    let mut first: Vec[i64] = Vec.filled(prime_one, -1);
+    for k in 0..prime_one {
+        first[prime_two * k % prime_one] = prime_two * k;
+    }
+    first.iter().max().unwrap() - prime_one
+}
+
+
+// ---- count (a_item_count.kara) --------------------------------------
+
+fn count_payable(price: i64, p: i64, q: i64) -> bool {
+    (0..price / p + 1).any(|a| (price - a * p) % q == 0)
+}
+
+fn count_most_expensive_item(prime_one: i64, prime_two: i64) -> i64 {
+    let mut price = prime_one * prime_two;
+    let (big, small) = (max(prime_one, prime_two), min(prime_one, prime_two));
+    while count_payable(price, big, small) {
+        price -= 1;
+    }
+    price
+}
+
+
+// ---- solution (a_item_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn most_expensive_item(prime_one: i32, prime_two: i32) -> i32 {
+        let (a, b) = (prime_one as i64, prime_two as i64);
+        let n = a * b;
+        let mut dp = Vec.filled(n + 1, false);
+        dp[0] = true;
+        for i in 0..n {
+            if dp[i] {
+                if i + a <= n {
+                    dp[i + a] = true;
+                }
+                if i + b <= n {
+                    dp[i + b] = true;
+                }
+            }
+        }
+        (0..n).rev().find(|i| not dp[i]).unwrap() as i32
+    }
+}
+
+fn solution_most_expensive_item(prime_one: i64, prime_two: i64) -> i64 {
+    Solution.most_expensive_item(prime_one as i32, prime_two as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, p: i64, q: i64) -> i64 {
+    match arm {
+        0 => star_most_expensive_item(p, q),
+        1 => reach_most_expensive_item(p, q),
+        2 => residues_most_expensive_item(p, q),
+        3 => count_most_expensive_item(p, q),
+        _ => solution_most_expensive_item(p, q),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "reach", "residues", "count", "solution"];
+    let mut primes: Vec[i64] = Vec.new();
+    for n in 2..200 {
+        if (2..n).all(|d| n % d != 0) {
+            primes.push(n);
+        }
+    }
+    let mut seed = 2979;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    while cases.len() < 2000 {
+        let p = primes[next_random(mut seed) % primes.len()];
+        let q = primes[next_random(mut seed) % primes.len()];
+        if p != q and p * q < 1500 {
+            cases.push((p, q));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (p, q)) in cases.iter().enumerate() {
+        let want = literal(p, q);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, p, q)).collect();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, q, p) == found,
+                found >= 0 and (1..p.min(q) + 1).all(|k| can_pay(found + k, p, q)),
+                found >= 0 and not can_pay(found, p, q),
+                found >= 1 and found < p * q and (p == 2 or q == 2 or found % 2 == 1),
+                same >= 3,
+            ];
+            for k in 0..6 {
+                checks += 1;
+                if not verdicts[k] {
+                    by_property[k] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} ({p}, {q}), arm {names[arm]}: P{k + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, prices {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for k in 0..6 {
+            if by_property[k] > 0 {
+                println(f"P{k + 1} {by_property[k]}");
+            }
+        }
+    }
+}
