@@ -1,0 +1,237 @@
+// LeetCode #2645: Minimum Additions to Make Valid String -- the
+// differential. The six arms against the statement read literally: the
+// fewest copies of "abc" the word can be grown into, found by trying
+// every count and matching each letter to the earliest place it fits.
+// 400 random words of 1 to 10 letters, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  "abc" added to the end: the same answer
+// P3  the word written twice: twice the answer, less 3 when its first
+//     letter comes after its last
+// P4  every letter doubled: the answer plus twice the length
+// P5  the word reversed, a and c swapped: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(word: String) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let abc = ['a', 'b', 'c'];
+    for k in 1..letters.len() + 1 {
+        let mut place = 0;
+        let mut fits = true;
+        for ch in letters.iter() {
+            while place < 3 * k and abc[place % 3] != ch {
+                place += 1;
+            }
+            if place == 3 * k {
+                fits = false;
+                break;
+            }
+            place += 1;
+        }
+        if fits {
+            return 3 * k - letters.len();
+        }
+    }
+    -1
+}
+
+// ---- star (additions.kara) -----------------------------------------------
+
+fn star_add_minimum(word: String) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let mut copies = 1;
+    for i in 1..letters.len() {
+        if letters[i] <= letters[i - 1] {
+            copies += 1;
+        }
+    }
+    3 * copies - letters.len()
+}
+
+// ---- walk (additions_walk.kara) ------------------------------------------
+
+fn walk_add_minimum(word: String) -> i64 {
+    let mut expected = 0;
+    let mut added = 0;
+    for ch in word.chars() {
+        let letter = (ch as i64) - ('a' as i64);
+        while letter != expected {
+            added += 1;
+            expected = (expected + 1) % 3;
+        }
+        expected = (expected + 1) % 3;
+    }
+    if expected == 0 { added } else { added + 3 - expected }
+}
+
+// ---- naive (additions_naive.kara) ----------------------------------------
+
+fn naive_is_subsequence(word: Slice[char], target: Slice[char]) -> bool {
+    let mut j = 0;
+    for ch in target.iter() {
+        if j < word.len() and word[j] == ch {
+            j += 1;
+        }
+    }
+    j == word.len()
+}
+
+fn naive_add_minimum(word: String) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let mut k = 1;
+    loop {
+        let mut target: Vec[char] = Vec.new();
+        for _ in 0..k {
+            target.push('a');
+            target.push('b');
+            target.push('c');
+        }
+        if naive_is_subsequence(letters, target) {
+            return 3 * k - letters.len();
+        }
+        k += 1;
+    }
+}
+
+// ---- rec (additions_rec.kara) --------------------------------------------
+
+fn rec_additions_from(letters: Slice[char], i: i64, expected: i64) -> i64 {
+    if i == letters.len() {
+        return if expected == 0 { 0 } else { 3 - expected };
+    }
+    let letter = (letters[i] as i64) - ('a' as i64);
+    if letter == expected {
+        rec_additions_from(letters, i + 1, (expected + 1) % 3)
+    } else {
+        1 + rec_additions_from(letters, i, (expected + 1) % 3)
+    }
+}
+
+fn rec_add_minimum(word: String) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    rec_additions_from(letters, 0, 0)
+}
+
+// ---- iter (additions_iter.kara) ------------------------------------------
+
+fn iter_add_minimum(word: String) -> i64 {
+    let starts = word
+        .chars()
+        .zip(word.chars().skip(1))
+        .filter(|(a, b)| b <= a)
+        .count();
+    3 * (starts + 1) - word.chars().count()
+}
+
+// ---- solution (additions_solution.kara) ----------------------------------
+
+impl SolutionSolution {
+    pub fn add_minimum(word: String) -> i32 {
+        let s = word.bytes();
+        let n = s.len();
+        let mut dp = Vec.filled(n + 1, 0i32);
+        for i in 1..=n {
+            dp[i] = dp[i - 1] + 2;
+            if i > 1 and s[i - 1] > s[i - 2] {
+                dp[i] = dp[i - 1] - 1;
+            }
+        }
+        dp[n]
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_add_minimum(word: String) -> i64 {
+    SolutionSolution.add_minimum(word)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, word: String) -> i64 {
+    match arm {
+        0 => star_add_minimum(word),
+        1 => walk_add_minimum(word),
+        2 => naive_add_minimum(word),
+        3 => rec_add_minimum(word),
+        4 => iter_add_minimum(word),
+        _ => solution_add_minimum(word),
+    }
+}
+
+fn main() {
+    let names = ["star", "walk", "naive", "rec", "iter", "solution"];
+    let mut seed = 2645;
+    let mut problems: Vec[String] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let mut word = String.new();
+        for _ in 0..n {
+            word.push(['a', 'b', 'c'][next_random(mut seed) % 3]);
+        }
+        problems.push(word);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for word in problems.iter() {
+        let truth = literal(word);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let letters: Vec[char] = word.chars().collect();
+        let n = letters.len();
+        let merges = letters[0] > letters[n - 1];
+        let longer = f"{word}abc";
+        let twice = f"{word}{word}";
+        let doubled: String = letters.iter().flat_map(|ch| [ch, ch].into_iter()).collect();
+        let mirrored: String = letters
+            .iter()
+            .rev()
+            .map(|ch| if ch == 'a' { 'c' } else if ch == 'c' { 'a' } else { ch })
+            .collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, word)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, longer) == a,
+                answer(arm, twice) == (if merges { 2 * a - 3 } else { 2 * a }),
+                answer(arm, doubled) == a + 2 * n,
+                answer(arm, mirrored) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"word {word}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} words, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
