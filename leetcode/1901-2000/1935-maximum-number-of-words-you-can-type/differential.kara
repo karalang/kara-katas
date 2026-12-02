@@ -1,0 +1,254 @@
+// LeetCode #1935: Maximum Number of Words You Can Type --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- can_be_typed_words.kara ----
+fn a0_can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // the broken letters in a set, and the words with none of them counted
+    let broken: Set[char] = broken_letters.chars().collect();
+    text.split(" ").filter(|w| not w.chars().any(|c| broken.contains(c))).count()
+}
+
+// ---- can_be_typed_words_bits.kara ----
+fn a1_can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // the broken letters as bits of a mask, and each word's letters as
+    // another; a word can be typed when the two share no bit
+    let mut broken = 0;
+    for b in broken_letters.bytes().iter() {
+        broken = broken | (1 << (b - b'a'));
+    }
+    let mut count = 0;
+    for w in text.split(" ") {
+        let mut letters = 0;
+        for b in w.bytes().iter() {
+            letters = letters | (1 << (b - b'a'));
+        }
+        if letters & broken == 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- can_be_typed_words_scan.kara ----
+fn a2_can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // one pass over the bytes: a word is spoiled at its first broken letter,
+    // and counted at the space or the end that closes it unspoiled
+    let mut is_broken: Vec[bool] = Vec.filled(26, false);
+    for b in broken_letters.bytes().iter() {
+        is_broken[b - b'a'] = true;
+    }
+    let mut count = 0;
+    let mut spoiled = false;
+    for b in text.bytes().iter() {
+        if b == b' ' {
+            if not spoiled {
+                count += 1;
+            }
+            spoiled = false;
+        } else if is_broken[b - b'a'] {
+            spoiled = true;
+        }
+    }
+    if not spoiled {
+        count += 1;
+    }
+    count
+}
+
+// ---- can_be_typed_words_words.kara ----
+fn a3_can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // every word, less those that hold some broken letter, found by
+    // `contains` on the word for each broken letter
+    let words: Vec[String] = text.split(" ").map(|w| w.to_string()).collect();
+    let mut spoiled = 0;
+    for w in words.iter() {
+        if broken_letters.chars().any(|c| w.contains(c.to_string())) {
+            spoiled += 1;
+        }
+    }
+    words.len() - spoiled
+}
+
+// ---- can_be_typed_words_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn can_be_typed_words(text: String, broken_letters: String) -> i32 {
+        let broken: Vec[bool] = {
+            let mut b = Vec.filled(26, false);
+            for c in broken_letters.bytes() {
+                b[(c - b'a') as usize] = true;
+            }
+            b
+        };
+        text.split_whitespace()
+            .filter(|w| w.bytes().iter().all(|c| not broken[(c - b'a') as usize]))
+            .count() as i32
+    }
+}
+
+fn a4_can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    A4Solution.can_be_typed_words(text, broken_letters)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the text walked a character at a time, each word built up until a space
+// or the end, and kept when no letter of it equals any broken letter
+fn literal(text: String, broken: String) -> i64 {
+    let mut words: Vec[Vec[char]] = [Vec.new()].to_vec();
+    for c in text.chars() {
+        if c == ' ' {
+            words.push(Vec.new());
+        } else {
+            let last = words.len() - 1;
+            words[last].push(c);
+        }
+    }
+    let mut count = 0;
+    for w in words.iter() {
+        let mut typed = true;
+        for c in w.iter() {
+            for b in broken.chars() {
+                if c == b {
+                    typed = false;
+                }
+            }
+        }
+        if typed {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn arm(i: i64, text: String, broken: String) -> i64 {
+    match i {
+        0 => a0_can_be_typed_words(text, broken),
+        1 => a1_can_be_typed_words(text, broken),
+        2 => a2_can_be_typed_words(text, broken),
+        3 => a3_can_be_typed_words(text, broken),
+        _ => a4_can_be_typed_words(text, broken),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_text(seed: mut ref i64, most: i64, longest: i64, m: i64) -> String {
+    let mut words: Vec[String] = Vec.new();
+    let mut len = 0;
+    loop {
+        let room = if len == 0 { most } else { most - len - 1 };
+        if room < 1 {
+            break;
+        }
+        let n = (1 + next_random(mut seed) % longest).min(room);
+        let w: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % m) as u8) as char).collect();
+        len += if len == 0 { n } else { n + 1 };
+        words.push(w);
+    }
+    words.join(" ")
+}
+
+// the alphabet in a random order
+fn shuffled_alphabet(seed: mut ref i64) -> Vec[u8] {
+    let mut letters: Vec[u8] = (0..26).map(|i| b'a' + i as u8).collect();
+    for i in (1..26).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    letters
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, text: String, broken: String, seed: mut ref i64) {
+    t.cases += 1;
+    let star = arm(0, text, broken);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(text, broken);
+    // the words in another order
+    let mut words: Vec[String] = text.split(" ").map(|w| w.to_string()).collect();
+    for i in (1..words.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        words.swap(i, j);
+    }
+    let reordered = words.join(" ");
+    // every letter renamed by one shuffle of the alphabet, in the text and
+    // in the broken letters alike
+    let name = shuffled_alphabet(mut seed);
+    let rename: Fn(ref String) -> String = |s: String| {
+        s.bytes().iter().map(|b| if b == b' ' { ' ' } else { name[b - b'a'] as char }).collect()
+    };
+    let renamed_text = rename(text);
+    let renamed_broken = rename(broken);
+    let twice = f"{text} {text}";
+    let count = words.len();
+    // one more broken letter, the first of the alphabet not yet broken
+    let extra = (0..26).map(|i| (b'a' + i as u8) as char).find(|c| not broken.contains(c.to_string()));
+    let more = match extra {
+        Some(c) => f"{broken}{c}",
+        None => broken.clone(),
+    };
+    for i in 0..5 {
+        let what = f"arm {i} on {text} | {broken}";
+        let got = arm(i, text, broken);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the words in another order
+        expect(mut t, 2, arm(i, reordered, broken) == got, f"P2 {what}");
+        // P3: the letters renamed
+        expect(mut t, 3, arm(i, renamed_text, renamed_broken) == got, f"P3 {what}");
+        // P4: the text twice over, every word twice
+        expect(mut t, 4, arm(i, twice, broken) == 2 * got, f"P4 {what}");
+        // P5: no more than the words, all of them with nothing broken, and
+        // never more with one more letter broken
+        let none_broken = arm(i, text, "".to_string()) == count;
+        expect(mut t, 5, got <= count and none_broken and arm(i, text, more) <= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: up to 40 letters and spaces in words of 1 to 6
+    // letters from the first 2 to 8, with 0 to 8 broken
+    let mut seed = 1935;
+    for _ in 0..2000 {
+        let most = 1 + next_random(mut seed) % 40;
+        let longest = 1 + next_random(mut seed) % 6;
+        let m = 2 + next_random(mut seed) % 7;
+        let text = random_text(mut seed, most, longest, m);
+        let k = next_random(mut seed) % 9;
+        let letters = shuffled_alphabet(mut seed);
+        let broken: String = letters[0..k].iter().map(|b| b as char).collect();
+        check_case(mut t, text, broken, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

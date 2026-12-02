@@ -1,0 +1,81 @@
+// LeetCode #1935: Maximum Number of Words You Can Type --
+// the words gathered in a list, less those that `contains` some
+// broken letter. O(n * k)
+
+fn can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // every word, less those that hold some broken letter, found by
+    // `contains` on the word for each broken letter
+    let words: Vec[String] = text.split(" ").map(|w| w.to_string()).collect();
+    let mut spoiled = 0;
+    for w in words.iter() {
+        if broken_letters.chars().any(|c| w.contains(c.to_string())) {
+            spoiled += 1;
+        }
+    }
+    words.len() - spoiled
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// words of 1 to `longest` letters from the first `m`, joined by single
+// spaces, up to `most` letters and spaces in all
+fn random_text(seed: mut ref i64, most: i64, longest: i64, m: i64) -> String {
+    let mut words: Vec[String] = Vec.new();
+    let mut len = 0;
+    loop {
+        let room = if len == 0 { most } else { most - len - 1 };
+        if room < 1 {
+            break;
+        }
+        let n = (1 + next_random(mut seed) % longest).min(room);
+        let w: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % m) as u8) as char).collect();
+        len += if len == 0 { n } else { n + 1 };
+        words.push(w);
+    }
+    words.join(" ")
+}
+
+// `k` different letters of the alphabet, in a random order
+fn random_broken(seed: mut ref i64, k: i64) -> String {
+    let mut letters: Vec[char] = (0..26).map(|i| (b'a' + i as u8) as char).collect();
+    for i in (1..26).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    letters[0..k].iter().collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{can_be_typed_words("hello world", "ad")} {can_be_typed_words("leet code", "lt")} {can_be_typed_words("leet code", "e")}");
+    // the edges: one letter and nothing broken; one letter, broken; every
+    // letter broken; the middle of three words broken; and every word typed
+    println(f"{can_be_typed_words("a", "")} {can_be_typed_words("a", "a")} {can_be_typed_words("the quick brown fox", "abcdefghijklmnopqrstuvwxyz")} {can_be_typed_words("a b c", "b")} {can_be_typed_words("jumps over the lazy dog", "ikm")}");
+    // the constraints' most: 10^4 letters and spaces in words of up to 5
+    // letters, with 1 broken letter, with 5 and with 13
+    let mut seed = 1935;
+    let long = random_text(mut seed, 10000, 5, 26);
+    let mut line: Vec[String] = [f"{long.len()} letters and spaces:"].to_vec();
+    for k in [1, 5, 13] {
+        let broken = random_broken(mut seed, k);
+        line.push(f"{can_be_typed_words(long, broken)}");
+    }
+    println(line.join(" "));
+    // 3000 random cases: up to 40 letters and spaces in words of 1 to 6
+    // letters from the first 2 to 8, with 0 to 8 broken
+    let mut check = 0;
+    for _ in 0..3000 {
+        let most = 1 + next_random(mut seed) % 40;
+        let longest = 1 + next_random(mut seed) % 6;
+        let m = 2 + next_random(mut seed) % 7;
+        let text = random_text(mut seed, most, longest, m);
+        let broken = random_broken(mut seed, next_random(mut seed) % 9);
+        check = (check * 31 + can_be_typed_words(text, broken) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

@@ -1,0 +1,54 @@
+// bench: LeetCode #1935 Maximum Number of Words You Can Type, the ★ arm.
+// Ten texts of 10^4 letters and spaces are drawn once; each of 5000 calls
+// takes the text the checksum so far picks and 0 to 8 broken letters drawn
+// from a shuffle of the alphabet.
+
+fn can_be_typed_words(text: String, broken_letters: String) -> i64 {
+    // the broken letters in a set, and the words with none of them counted
+    let broken: Set[char] = broken_letters.chars().collect();
+    text.split(" ").filter(|w| not w.chars().any(|c| broken.contains(c))).count()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_text(seed: mut ref i64, most: i64, longest: i64, m: i64) -> String {
+    let mut words: Vec[String] = Vec.new();
+    let mut len = 0;
+    loop {
+        let room = if len == 0 { most } else { most - len - 1 };
+        if room < 1 {
+            break;
+        }
+        let n = (1 + next_random(mut seed) % longest).min(room);
+        let w: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % m) as u8) as char).collect();
+        len += if len == 0 { n } else { n + 1 };
+        words.push(w);
+    }
+    words.join(" ")
+}
+
+fn random_broken(seed: mut ref i64, k: i64) -> String {
+    let mut letters: Vec[char] = (0..26).map(|i| (b'a' + i as u8) as char).collect();
+    for i in (1..26).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    letters[0..k].iter().collect()
+}
+
+fn main() {
+    let mut seed = 1935;
+    let mut texts: Vec[String] = Vec.new();
+    for _ in 0..10 {
+        texts.push(random_text(mut seed, 10000, 7, 26));
+    }
+    let mut check = 0;
+    for _ in 0..5000 {
+        let broken = random_broken(mut seed, check % 9);
+        check = (check * 31 + can_be_typed_words(texts[check % 10], broken) + 1) % 1000000007;
+    }
+    println(f"5000 calls: checksum {check}");
+}
