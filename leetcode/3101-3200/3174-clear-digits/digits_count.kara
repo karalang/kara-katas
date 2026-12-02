@@ -1,0 +1,75 @@
+// LeetCode #3174 -- from the right: walked backwards, each digit owes
+// the deletion of one letter further left, so a letter met while digits
+// are owed is skipped and one paid off; the letters kept are then put
+// back in order. O(n)
+
+fn clear_digits(s: own String) -> String {
+    let mut owed = 0;
+    let mut kept: Vec[char] = Vec.new();
+    for c in s.chars().rev() {
+        if c.is_ascii_digit() {
+            owed += 1;
+        } else if owed > 0 {
+            owed -= 1;
+        } else {
+            kept.push(c);
+        }
+    }
+    kept.iter().rev().collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n characters from the first `letters` and the digits, a digit with
+// chance `digits` in 100 when there are more letters than digits so far
+fn draw(n: i64, letters: i64, digits: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    let mut open = 0;
+    for _ in 0..n {
+        if open > 0 and next_random(mut seed) % 100 < digits {
+            s.push((b'0' + (next_random(mut seed) % 10) as u8) as char);
+            open -= 1;
+        } else {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+            open += 1;
+        }
+    }
+    s
+}
+
+fn fold(text: ref String, check: i64) -> i64 {
+    let mut c = check;
+    for b in text.bytes().iter() {
+        c = (c * 31 + b) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's two examples and three more: two digits clearing two
+    // letters, nested; digits between letters; each letter cleared by
+    // the digit after it, three letters left; then 20000 random strings
+    // of 1 to 100 characters, the constraints' longest, from the first 1
+    // to 26 letters with digits 0 to 59 times in 100, folded into a
+    // checksum
+    let examples = ["abc", "cb34", "ab12", "ab1c2d", "a1b2c3xyz"];
+    let answers: Vec[String] = examples.iter().map(|s| f"\"{clear_digits(s.to_string())}\"").collect();
+    println(answers.join(" "));
+    let mut seed = 3174;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 100;
+        let letters = 1 + next_random(mut seed) % 26;
+        let digits = next_random(mut seed) % 60;
+        let left = clear_digits(draw(n, letters, digits, mut seed));
+        total += left.len();
+        check = fold(left, check);
+    }
+    println(f"20000 random strings: {total} characters, checksum {check}");
+}
