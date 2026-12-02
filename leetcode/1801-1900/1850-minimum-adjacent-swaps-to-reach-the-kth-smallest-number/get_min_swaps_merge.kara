@@ -1,0 +1,169 @@
+// LeetCode #1850: Minimum Adjacent Swaps to Reach the Kth Smallest Number
+// -- the steps over the string's bytes, each found by a walk back from the
+// end to the first digit below the one after it; the places matched as in
+// the Fenwick arm, and the pairs out of order counted by a merge sort.
+// O(k n + n log n)
+
+fn advance_once(d: mut ref Vec[u8]) {
+    let n = d.len();
+    let mut i = n - 1;
+    while i > 0 and d[i - 1] >= d[i] {
+        i -= 1;
+    }
+    let pivot = i - 1;
+    let mut j = n - 1;
+    while d[j] <= d[pivot] {
+        j -= 1;
+    }
+    d.swap(pivot, j);
+    let mut a = i;
+    let mut b = n - 1;
+    while a < b {
+        d.swap(a, b);
+        a += 1;
+        b -= 1;
+    }
+}
+
+// sorts `v` and gives the count of pairs it found out of order
+fn sort_counting(v: own Vec[i64]) -> (Vec[i64], i64) {
+    if v.len() <= 1 {
+        return (v, 0);
+    }
+    let mid = v.len() / 2;
+    let (left, a) = sort_counting(v[..mid].to_vec());
+    let (right, b) = sort_counting(v[mid..].to_vec());
+    let mut merged: Vec[i64] = Vec.new();
+    let mut count = a + b;
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() or j < right.len() {
+        if j == right.len() or (i < left.len() and left[i] <= right[j]) {
+            merged.push(left[i]);
+            i += 1;
+        } else {
+            merged.push(right[j]);
+            count += left.len() - i;
+            j += 1;
+        }
+    }
+    (merged, count)
+}
+
+fn get_min_swaps(num: String, k: i64) -> i64 {
+    let start: Vec[u8] = num.bytes().to_vec();
+    let mut target = start.clone();
+    for _ in 0..k {
+        advance_once(mut target);
+    }
+    // the place in the start each target digit comes from, the k-th of a
+    // digit from the k-th of it
+    let mut used: Vec[i64] = Vec.filled(256, 0);
+    let mut seen: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..256 {
+        seen.push(Vec.new());
+    }
+    for i in 0..start.len() {
+        seen[start[i]].push(i);
+    }
+    let mut from: Vec[i64] = Vec.new();
+    for c in target.iter() {
+        from.push(seen[c][used[c]]);
+        used[c] += 1;
+    }
+    let (_, swaps) = sort_counting(from);
+    swaps
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the harness's own step to the next larger arrangement, used only to
+// make cases
+fn advance(d: mut ref Vec[i64]) {
+    let mut i = d.len() - 2;
+    while d[i] >= d[i + 1] {
+        i -= 1;
+    }
+    let mut j = d.len() - 1;
+    while d[j] <= d[i] {
+        j -= 1;
+    }
+    d.swap(i, j);
+    let mut a = i + 1;
+    let mut b = d.len() - 1;
+    while a < b {
+        d.swap(a, b);
+        a += 1;
+        b -= 1;
+    }
+}
+
+// how many arrangements the digits have, each counted once
+fn arrangements(d: Slice[i64]) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    let mut total = 1;
+    for i in 0..d.len() {
+        counts[d[i]] += 1;
+        total = total * (i + 1) / counts[d[i]];
+    }
+    total
+}
+
+fn text(d: Slice[i64]) -> String {
+    let pieces: Vec[String] = d.iter().map(|x| f"{x}").collect();
+    pieces.join("")
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{get_min_swaps("5489355142", 4)} {get_min_swaps("11112", 4)} {get_min_swaps("00123", 1)}");
+    // the edges: two digits; two equal digits with one apart; the last two
+    // swapped; every arrangement of four digits but the last stepped past
+    // from the first; one digit moved from the end to the front
+    println(f"{get_min_swaps("12", 1)} {get_min_swaps("1001", 2)} {get_min_swaps("98765432101", 1)} {get_min_swaps("1234", 23)} {get_min_swaps("0000000001", 1)}");
+    // the constraints' most: 1000 random digits, k = 1000; 0 then 900
+    // digits falling from 9 to 1, k = 1, which turns the whole tail round;
+    // and the same, k = 1000
+    let mut seed = 1850;
+    let mut wide: Vec[i64] = Vec.new();
+    for _ in 0..1000 {
+        wide.push(next_random(mut seed) % 10);
+    }
+    let mut fall = "0".to_string();
+    for d in (1..10).rev() {
+        for _ in 0..100 {
+            fall.push_str(f"{d}");
+        }
+    }
+    println(f"the most: {get_min_swaps(text(wide[..]), 1000)} {get_min_swaps(fall, 1)} {get_min_swaps(fall, 1000)}");
+    // 3000 random cases of 2 to 12 digits, mostly 0 to 3: the digits
+    // sorted, stepped on up to 49 arrangements, and k up to 20 more, never
+    // past the last
+    let mut check = 0;
+    let mut cases = 0;
+    while cases < 3000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let mut d: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            d.push(if next_random(mut seed) % 4 == 0 { next_random(mut seed) % 10 } else { next_random(mut seed) % 4 });
+        }
+        d.sort();
+        let total = arrangements(d[..]);
+        if total < 2 {
+            continue;
+        }
+        let skip = next_random(mut seed) % (total - 1).min(50);
+        for _ in 0..skip {
+            advance(mut d);
+        }
+        let k = 1 + next_random(mut seed) % (total - 1 - skip).min(20);
+        check = (check * 31 + get_min_swaps(text(d[..]), k)) % 1000000007;
+        cases += 1;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

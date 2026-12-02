@@ -1,0 +1,408 @@
+// LeetCode #1850: Minimum Adjacent Swaps to Reach the Kth Smallest
+// Number -- differential test of the five arms against the statement read
+// literally, with five more properties.
+
+// ---- get_min_swaps.kara ----
+fn a0_next_permutation(digits: mut ref Vec[char]) {
+    let n = digits.len();
+    let mut i = n - 2;
+    while digits[i] >= digits[i + 1] {
+        i -= 1;
+    }
+    let mut j = n - 1;
+    while digits[j] <= digits[i] {
+        j -= 1;
+    }
+    digits.swap(i, j);
+    digits[i + 1..].reverse();
+}
+
+fn a0_get_min_swaps(num: String, k: i64) -> i64 {
+    let start: Vec[char] = num.chars().collect();
+    let mut target = start.clone();
+    for _ in 0..k {
+        a0_next_permutation(mut target);
+    }
+    let mut current = start;
+    let mut swaps = 0;
+    for i in 0..current.len() {
+        let mut j = i;
+        while current[j] != target[i] {
+            j += 1;
+        }
+        while j > i {
+            current.swap(j, j - 1);
+            j -= 1;
+            swaps += 1;
+        }
+    }
+    swaps
+}
+
+// ---- get_min_swaps_fenwick.kara ----
+fn a1_step(d: mut ref Vec[i64]) {
+    let n = d.len();
+    let i = (0..n - 1).rev().find(|i| d[i] < d[i + 1]).unwrap();
+    let j = (i + 1..n).rev().find(|j| d[j] > d[i]).unwrap();
+    d.swap(i, j);
+    d[i + 1..].reverse();
+}
+
+fn a1_get_min_swaps(num: String, k: i64) -> i64 {
+    let start: Vec[i64] = num.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let n = start.len();
+    let mut target = start.clone();
+    for _ in 0..k {
+        a1_step(mut target);
+    }
+    // each digit of the target takes the first place of that digit in the
+    // start not yet taken
+    let mut places: Vec[VecDeque[i64]] = Vec.new();
+    for _ in 0..10 {
+        places.push(VecDeque.new());
+    }
+    for i in 0..n {
+        places[start[i]].push_back(i);
+    }
+    // the swaps are the pairs out of order among those places, counted with
+    // a Fenwick tree of the places already seen
+    let mut tree: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut swaps = 0;
+    for i in 0..n {
+        let p = places[target[i]].pop_front().unwrap();
+        let mut seen_below = 0;
+        let mut x = p + 1;
+        while x > 0 {
+            seen_below += tree[x];
+            x -= x & -x;
+        }
+        swaps += i - seen_below;
+        let mut x = p + 1;
+        while x <= n {
+            tree[x] += 1;
+            x += x & -x;
+        }
+    }
+    swaps
+}
+
+// ---- get_min_swaps_shift.kara ----
+fn a2_next_larger(d: mut ref Vec[char]) {
+    let mut i = d.len() - 2;
+    while d[i] >= d[i + 1] {
+        i -= 1;
+    }
+    let mut j = d.len() - 1;
+    while d[j] <= d[i] {
+        j -= 1;
+    }
+    d.swap(i, j);
+    d[i + 1..].sort();
+}
+
+fn a2_get_min_swaps(num: String, k: i64) -> i64 {
+    let mut target: Vec[char] = num.chars().collect();
+    for _ in 0..k {
+        a2_next_larger(mut target);
+    }
+    let mut current: Vec[char] = num.chars().collect();
+    let mut swaps = 0;
+    for i in 0..current.len() {
+        let j = i + current[i..].iter().position(|c| c == target[i]).unwrap();
+        let c = current.remove(j);
+        current.insert(i, c);
+        swaps += j - i;
+    }
+    swaps
+}
+
+// ---- get_min_swaps_merge.kara ----
+fn a3_advance_once(d: mut ref Vec[u8]) {
+    let n = d.len();
+    let mut i = n - 1;
+    while i > 0 and d[i - 1] >= d[i] {
+        i -= 1;
+    }
+    let pivot = i - 1;
+    let mut j = n - 1;
+    while d[j] <= d[pivot] {
+        j -= 1;
+    }
+    d.swap(pivot, j);
+    let mut a = i;
+    let mut b = n - 1;
+    while a < b {
+        d.swap(a, b);
+        a += 1;
+        b -= 1;
+    }
+}
+
+// sorts `v` and gives the count of pairs it found out of order
+fn a3_sort_counting(v: own Vec[i64]) -> (Vec[i64], i64) {
+    if v.len() <= 1 {
+        return (v, 0);
+    }
+    let mid = v.len() / 2;
+    let (left, a) = a3_sort_counting(v[..mid].to_vec());
+    let (right, b) = a3_sort_counting(v[mid..].to_vec());
+    let mut merged: Vec[i64] = Vec.new();
+    let mut count = a + b;
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() or j < right.len() {
+        if j == right.len() or (i < left.len() and left[i] <= right[j]) {
+            merged.push(left[i]);
+            i += 1;
+        } else {
+            merged.push(right[j]);
+            count += left.len() - i;
+            j += 1;
+        }
+    }
+    (merged, count)
+}
+
+fn a3_get_min_swaps(num: String, k: i64) -> i64 {
+    let start: Vec[u8] = num.bytes().to_vec();
+    let mut target = start.clone();
+    for _ in 0..k {
+        a3_advance_once(mut target);
+    }
+    // the place in the start each target digit comes from, the k-th of a
+    // digit from the k-th of it
+    let mut used: Vec[i64] = Vec.filled(256, 0);
+    let mut seen: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..256 {
+        seen.push(Vec.new());
+    }
+    for i in 0..start.len() {
+        seen[start[i]].push(i);
+    }
+    let mut from: Vec[i64] = Vec.new();
+    for c in target.iter() {
+        from.push(seen[c][used[c]]);
+        used[c] += 1;
+    }
+    let (_, swaps) = a3_sort_counting(from);
+    swaps
+}
+
+// ---- get_min_swaps_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn get_min_swaps(num: String, k: i32) -> i32 {
+        let mut a: Vec[u8] = num.bytes().iter().collect();
+        let orig = a.clone();
+        for _ in 0..k {
+            A4Solution.next_perm(mut a);
+        }
+        let mut b = orig;
+        let mut ans = 0;
+        for i in 0..a.len() {
+            let mut j = i;
+            while b[j] != a[i] {
+                j += 1;
+            }
+            while j > i {
+                b.swap(j, j - 1);
+                j -= 1;
+                ans += 1;
+            }
+        }
+        ans
+    }
+
+    fn next_perm(a: mut ref Vec[u8]) {
+        let n = a.len();
+        let mut i = n - 2;
+        while a[i] >= a[i + 1] {
+            i -= 1;
+        }
+        let mut j = n - 1;
+        while a[j] <= a[i] {
+            j -= 1;
+        }
+        a.swap(i, j);
+        a[i + 1..].reverse();
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// every arrangement of `d[at..]` after `prefix`, each once
+fn arrange(d: Vec[char], at: i64, all: mut ref Set[String]) {
+    if at == d.len() {
+        all.insert(d.iter().collect());
+        return;
+    }
+    for i in at..d.len() {
+        let mut e = d.clone();
+        e.swap(at, i);
+        arrange(e, at + 1, mut all);
+    }
+}
+
+// the statement read literally: every arrangement of the digits, in order,
+// the k-th one after `num`, and the fewest swaps of neighbours that reach
+// it, found by a breadth-first search over arrangements
+fn literal_target(num: String, k: i64) -> String {
+    let mut all: Set[String] = Set.new();
+    arrange(num.chars().collect(), 0, mut all);
+    let mut sorted: Vec[String] = all.into_iter().collect();
+    sorted.sort();
+    let at = sorted.iter().position(|s| s == num).unwrap();
+    sorted[at + k].clone()
+}
+
+fn literal_swaps(from: String, to: String) -> i64 {
+    let mut dist: Map[String, i64] = Map.new();
+    let mut queue: VecDeque[String] = VecDeque.new();
+    dist.insert(from.clone(), 0);
+    queue.push_back(from.clone());
+    while let Some(s) = queue.pop_front() {
+        let d = dist[s];
+        if s == to {
+            return d;
+        }
+        let chars: Vec[char] = s.chars().collect();
+        for i in 0..chars.len() - 1 {
+            if chars[i] != chars[i + 1] {
+                let mut next = chars.clone();
+                next.swap(i, i + 1);
+                let t: String = next.iter().collect();
+                if not dist.contains_key(t) {
+                    dist.insert(t.clone(), d + 1);
+                    queue.push_back(t);
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn arm(i: i64, num: String, k: i64) -> i64 {
+    match i {
+        0 => a0_get_min_swaps(num, k),
+        1 => a1_get_min_swaps(num, k),
+        2 => a2_get_min_swaps(num, k),
+        3 => a3_get_min_swaps(num, k),
+        _ => A4Solution.get_min_swaps(num, k as i32),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn advance(d: mut ref Vec[i64]) {
+    let mut i = d.len() - 2;
+    while d[i] >= d[i + 1] {
+        i -= 1;
+    }
+    let mut j = d.len() - 1;
+    while d[j] <= d[i] {
+        j -= 1;
+    }
+    d.swap(i, j);
+    let mut a = i + 1;
+    let mut b = d.len() - 1;
+    while a < b {
+        d.swap(a, b);
+        a += 1;
+        b -= 1;
+    }
+}
+
+fn arrangements(d: Slice[i64]) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    let mut total = 1;
+    for i in 0..d.len() {
+        counts[d[i]] += 1;
+        total = total * (i + 1) / counts[d[i]];
+    }
+    total
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, num: String, k: i64, split: i64) {
+    t.cases += 1;
+    let star = arm(0, num, k);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let target = literal_target(num, k);
+    let want = literal_swaps(num, target);
+    let middle = literal_target(num, split);
+    let n = num.len();
+    let a: Vec[char] = num.chars().collect();
+    let b: Vec[char] = target.chars().collect();
+    let differ = (0..n).filter(|i| a[i] != b[i]).count();
+    for i in 0..5 {
+        let what = f"arm {i} on {num} {k}";
+        let got = arm(i, num, k);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: no more swaps than going by the arrangement `split` steps on
+        expect(mut t, 2, got <= arm(i, num, split) + arm(i, middle, k - split), f"P2 {what}");
+        // P3: no more than every pair of places swapped once
+        expect(mut t, 3, got >= 0 and got <= n * (n - 1) / 2, f"P3 {what}");
+        // P4: a digit put in front gives the same answer
+        expect(mut t, 4, arm(i, f"{a[0]}{num}", k) == got, f"P4 {what}");
+        // P5: at least half the places where the target differs, as each
+        // swap moves two digits
+        expect(mut t, 5, got * 2 >= differ, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 7 digits, mostly 0 to 3: the digits sorted,
+    // stepped on up to 29 arrangements, and k up to 10 more, never past the
+    // last; `split` any step from 1 to k - 1, or k when k is 1
+    let mut seed = 1850;
+    while t.cases < 2000 {
+        let n = 2 + next_random(mut seed) % 6;
+        let mut d: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            d.push(if next_random(mut seed) % 4 == 0 { next_random(mut seed) % 10 } else { next_random(mut seed) % 4 });
+        }
+        d.sort();
+        let total = arrangements(d[..]);
+        if total < 2 {
+            continue;
+        }
+        let skip = next_random(mut seed) % (total - 1).min(30);
+        for _ in 0..skip {
+            advance(mut d);
+        }
+        let k = 1 + next_random(mut seed) % (total - 1 - skip).min(10);
+        let split = if k == 1 { 1 } else { 1 + next_random(mut seed) % (k - 1) };
+        let pieces: Vec[String] = d.iter().map(|x| f"{x}").collect();
+        check_case(mut t, pieces.join(""), k, split);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
