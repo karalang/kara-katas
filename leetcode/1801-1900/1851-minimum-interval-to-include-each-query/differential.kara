@@ -1,0 +1,302 @@
+// LeetCode #1851: Minimum Interval to Include Each Query --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_interval.kara ----
+fn a0_min_interval(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut by_left: Vec[(i64, i64)] = intervals.iter().map(|v| (v[0], v[1])).collect();
+    by_left.sort();
+    let mut asked: Vec[i64] = (0..queries.len()).collect();
+    asked.sort_by_key(|q| queries[q]);
+    let mut open: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut next = 0;
+    for q in asked.iter() {
+        let at = queries[q];
+        while next < by_left.len() and by_left[next].0 <= at {
+            let (left, right) = by_left[next];
+            open.push((right - left + 1, right));
+            next += 1;
+        }
+        while let Some((_, right)) = open.peek() {
+            if right >= at {
+                break;
+            }
+            open.pop();
+        }
+        if let Some((size, _)) = open.peek() {
+            answer[q] = size;
+        }
+    }
+    answer
+}
+
+// ---- min_interval_jump.kara ----
+fn a1_find(next: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while next[root] != root {
+        root = next[root];
+    }
+    let mut at = x;
+    while next[at] != root {
+        let up = next[at];
+        next[at] = root;
+        at = up;
+    }
+    root
+}
+
+fn a1_min_interval(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut by_size: Vec[Vec[i64]] = intervals.clone();
+    by_size.sort_by_key(|v| v[1] - v[0]);
+    let mut asked: Vec[i64] = (0..queries.len()).collect();
+    asked.sort_by_key(|q| queries[q]);
+    let values: Vec[i64] = asked.iter().map(|q| queries[q]).collect();
+    // `next[i]` leads to the first query at or after place `i`, in order of
+    // value, not yet answered; place `m` stands past the last
+    let m = asked.len();
+    let mut next: Vec[i64] = (0..m + 1).collect();
+    let mut answer: Vec[i64] = Vec.filled(m, -1);
+    for v in by_size.iter() {
+        let mut i = a1_find(mut next, values.partition_point(|x| x < v[0]));
+        while i < m and values[i] <= v[1] {
+            answer[asked[i]] = v[1] - v[0] + 1;
+            next[i] = i + 1;
+            i = a1_find(mut next, i + 1);
+        }
+    }
+    answer
+}
+
+// ---- min_interval_set.kara ----
+fn a2_min_interval(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut sizes: Vec[(i64, i64, i64)] = intervals.iter().map(|v| (v[1] - v[0] + 1, v[0], v[1])).collect();
+    sizes.sort();
+    let mut waiting: SortedSet[i64] = queries.iter().collect();
+    let mut found: Map[i64, i64] = Map.new();
+    for (size, left, right) in sizes.iter() {
+        let inside: Vec[i64] = waiting.range(left, right + 1).collect();
+        for q in inside.iter() {
+            waiting.remove(q);
+            found.insert(q, size);
+        }
+    }
+    queries.iter().map(|q| found.get(q).cloned().unwrap_or(-1)).collect()
+}
+
+// ---- min_interval_tree.kara ----
+struct A3Tree {
+    least: Vec[i64],
+    m: i64,
+}
+
+impl A3Tree {
+    fn lay(mut ref self, node: i64, lo: i64, hi: i64, from: i64, to: i64, size: i64) {
+        if to <= lo or hi <= from {
+            return;
+        }
+        if from <= lo and hi <= to {
+            self.least[node] = self.least[node].min(size);
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        self.lay(2 * node, lo, mid, from, to, size);
+        self.lay(2 * node + 1, mid, hi, from, to, size);
+    }
+
+    fn at(self, place: i64) -> i64 {
+        let mut node = 1;
+        let mut lo = 0;
+        let mut hi = self.m;
+        let mut best = self.least[1];
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if place < mid {
+                node = 2 * node;
+                hi = mid;
+            } else {
+                node = 2 * node + 1;
+                lo = mid;
+            }
+            best = best.min(self.least[node]);
+        }
+        best
+    }
+}
+
+fn a3_min_interval(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut values = queries.clone();
+    values.sort();
+    values.dedup();
+    let m = values.len();
+    let mut tree = A3Tree { least: Vec.filled(4 * m, i64.MAX), m: m };
+    for v in intervals.iter() {
+        let from = values.partition_point(|x| x < v[0]);
+        let to = values.partition_point(|x| x <= v[1]);
+        tree.lay(1, 0, m, from, to, v[1] - v[0] + 1);
+    }
+    queries
+        .iter()
+        .map(|q| {
+            let best = tree.at(values.partition_point(|x| x < q));
+            if best == i64.MAX { -1 } else { best }
+        })
+        .collect()
+}
+
+// ---- min_interval_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_interval(intervals: own Vec[Vec[i32]], queries: Vec[i32]) -> Vec[i32] {
+        let mut intervals = intervals;
+        intervals.sort();
+        let mut qs: Vec[(i32, i64)] = queries.iter().enumerate().map(|(i, q)| (q, i)).collect();
+        qs.sort();
+        let mut heap = PriorityQueue.new();
+        let mut ans = Vec.filled(queries.len(), -1);
+        let mut i = 0;
+        for (q, idx) in qs {
+            while i < intervals.len() and intervals[i][0] <= q {
+                let (l, r) = (intervals[i][0], intervals[i][1]);
+                heap.push((r - l + 1, r));
+                i += 1;
+            }
+            while let Some((_, r)) = heap.peek().cloned() {
+                if r < q {
+                    heap.pop();
+                } else {
+                    break;
+                }
+            }
+            if let Some((size, _)) = heap.peek().cloned() {
+                ans[idx] = size;
+            }
+        }
+        ans
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: for each query, every interval looked at,
+// and of those that hold it, the least size, or -1 when none does
+fn literal(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut best = -1;
+        for v in intervals.iter() {
+            if v[0] <= q and q <= v[1] {
+                let size = v[1] - v[0] + 1;
+                if best == -1 or size < best {
+                    best = size;
+                }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+fn arm(i: i64, intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_min_interval(intervals, queries),
+        1 => a1_min_interval(intervals, queries),
+        2 => a2_min_interval(intervals, queries),
+        3 => a3_min_interval(intervals, queries),
+        _ => {
+            let rows: Vec[Vec[i32]] = intervals.iter().map(|v| [v[0] as i32, v[1] as i32].to_vec()).collect();
+            let asked: Vec[i32] = queries.iter().map(|q| q as i32).collect();
+            A4Solution.min_interval(rows, asked).iter().map(|a| a as i64).collect()
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, intervals: Vec[Vec[i64]], queries: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, intervals, queries);
+    for a in star.iter() {
+        t.check = (t.check * 31 + a + 1) % 1000000007;
+    }
+    let want = literal(intervals, queries);
+    let reversed: Vec[Vec[i64]] = intervals.iter().rev().cloned().collect();
+    let shifted: Vec[Vec[i64]] = intervals.iter().map(|v| [v[0] + 5, v[1] + 5].to_vec()).collect();
+    let shifted_queries: Vec[i64] = queries.iter().map(|q| q + 5).collect();
+    let mut point = intervals.clone();
+    point.push([queries[0], queries[0]].to_vec());
+    for i in 0..5 {
+        let what = f"arm {i} on {intervals} {queries}";
+        let got = arm(i, intervals, queries);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: each answer the size of an interval holding its query, or -1
+        // only when none does
+        let fits = (0..queries.len()).all(|j| {
+            let q = queries[j];
+            let holding: Vec[i64] = intervals.iter().filter(|v| v[0] <= q and q <= v[1]).map(|v| v[1] - v[0] + 1).collect();
+            if got[j] == -1 { holding.is_empty() } else { holding.contains(got[j]) }
+        });
+        expect(mut t, 2, got.len() == queries.len() and fits, f"P2 {what}");
+        // P3: the intervals in reverse order give the same answers
+        expect(mut t, 3, arm(i, reversed, queries) == got, f"P3 {what}");
+        // P4: every interval and query 5 higher gives the same answers
+        expect(mut t, 4, arm(i, shifted, shifted_queries) == got, f"P4 {what}");
+        // P5: an interval of one point at the first query answers it with 1
+        // and makes no other answer larger
+        let with_point = arm(i, point, queries);
+        let no_larger = (0..queries.len()).all(|j| if got[j] == -1 { with_point[j] == -1 or with_point[j] == 1 } else { with_point[j] != -1 and with_point[j] <= got[j] });
+        expect(mut t, 5, with_point[0] == 1 and no_larger, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 12 intervals within 1 to 20, and 1 to 8
+    // queries from 0 to 21
+    let mut seed = 1851;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut intervals: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let a = 1 + next_random(mut seed) % 20;
+            let b = 1 + next_random(mut seed) % 20;
+            intervals.push([a.min(b), a.max(b)].to_vec());
+        }
+        let m = 1 + next_random(mut seed) % 8;
+        let mut queries: Vec[i64] = Vec.new();
+        for _ in 0..m {
+            queries.push(next_random(mut seed) % 22);
+        }
+        check_case(mut t, intervals, queries);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

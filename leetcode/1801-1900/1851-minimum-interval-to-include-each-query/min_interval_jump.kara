@@ -1,0 +1,108 @@
+// LeetCode #1851: Minimum Interval to Include Each Query --
+// the intervals smallest first, each answering every query inside it not
+// yet answered: the queries sorted, the first inside found by
+// `partition_point`, and the answered ones jumped over by a union-find of
+// the next place not yet answered.
+// O(n log n + q log q)
+
+fn find(next: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while next[root] != root {
+        root = next[root];
+    }
+    let mut at = x;
+    while next[at] != root {
+        let up = next[at];
+        next[at] = root;
+        at = up;
+    }
+    root
+}
+
+fn min_interval(intervals: Vec[Vec[i64]], queries: Vec[i64]) -> Vec[i64] {
+    let mut by_size: Vec[Vec[i64]] = intervals.clone();
+    by_size.sort_by_key(|v| v[1] - v[0]);
+    let mut asked: Vec[i64] = (0..queries.len()).collect();
+    asked.sort_by_key(|q| queries[q]);
+    let values: Vec[i64] = asked.iter().map(|q| queries[q]).collect();
+    // `next[i]` leads to the first query at or after place `i`, in order of
+    // value, not yet answered; place `m` stands past the last
+    let m = asked.len();
+    let mut next: Vec[i64] = (0..m + 1).collect();
+    let mut answer: Vec[i64] = Vec.filled(m, -1);
+    for v in by_size.iter() {
+        let mut i = find(mut next, values.partition_point(|x| x < v[0]));
+        while i < m and values[i] <= v[1] {
+            answer[asked[i]] = v[1] - v[0] + 1;
+            next[i] = i + 1;
+            i = find(mut next, i + 1);
+        }
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn pairs(v: Slice[i64]) -> Vec[Vec[i64]] {
+    (0..v.len() / 2).map(|i| [v[2 * i], v[2 * i + 1]].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{min_interval(pairs([1, 4, 2, 4, 3, 6, 4, 4][..]), [2, 3, 4, 5].to_vec())} {min_interval(pairs([2, 3, 2, 5, 1, 8, 20, 25][..]), [2, 19, 5, 22].to_vec())}");
+    // the edges: a query before, between and after the intervals; a one-point
+    // interval inside a long one; two equal intervals; queries at both ends
+    // of an interval; the same query twice; the least and most values
+    println(f"{min_interval(pairs([3, 5, 9, 12][..]), [1, 7, 20].to_vec())} {min_interval(pairs([1, 100, 50, 50][..]), [50, 51].to_vec())} {min_interval(pairs([2, 6, 2, 6][..]), [4].to_vec())} {min_interval(pairs([4, 9, 1, 3][..]), [4, 9, 3, 1].to_vec())} {min_interval(pairs([1, 2][..]), [2, 2].to_vec())} {min_interval(pairs([1, 1, 10000000, 10000000, 1, 10000000][..]), [1, 10000000, 5].to_vec())}");
+    // the constraints' most: 10^5 intervals with ends up to 10^7 and lengths
+    // up to 10^4, and 10^5 queries up to 10^7, the answers summed; and the
+    // same with lengths up to 10^7
+    let mut seed = 1851;
+    let mut short: Vec[Vec[i64]] = Vec.new();
+    let mut long: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..100000 {
+        let left = 1 + wide_random(mut seed) % 10000000;
+        short.push([left, (left + wide_random(mut seed) % 10000).min(10000000)].to_vec());
+        let a = 1 + wide_random(mut seed) % 10000000;
+        let b = 1 + wide_random(mut seed) % 10000000;
+        long.push([a.min(b), a.max(b)].to_vec());
+    }
+    let mut queries: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        queries.push(1 + wide_random(mut seed) % 10000000);
+    }
+    let sum_short: i64 = min_interval(short, queries).iter().sum();
+    let sum_long: i64 = min_interval(long, queries).iter().sum();
+    println(f"the most: {sum_short} {sum_long}");
+    // 3000 random cases of 1 to 12 intervals within 1 to 20 and 1 to 8
+    // queries from 0 to 21
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut intervals: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let a = 1 + next_random(mut seed) % 20;
+            let b = 1 + next_random(mut seed) % 20;
+            intervals.push([a.min(b), a.max(b)].to_vec());
+        }
+        let m = 1 + next_random(mut seed) % 8;
+        let mut asked: Vec[i64] = Vec.new();
+        for _ in 0..m {
+            asked.push(next_random(mut seed) % 22);
+        }
+        for a in min_interval(intervals, asked).iter() {
+            check = (check * 31 + a + 1) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: checksum {check}");
+}
