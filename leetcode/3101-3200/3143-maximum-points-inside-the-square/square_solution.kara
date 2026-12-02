@@ -1,0 +1,78 @@
+// LeetCode #3143 -- a Rust solution as LeetCode's Rust users write it:
+// `s` rebound to its bytes, a `[i32::MAX; 26]` of each letter's nearest
+// radius and one running least second radius, then the nearest radii
+// under it counted; carried to Kāra by `karac fix`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_points_inside_square(points: Vec[Vec[i32]], s: String) -> i32 {
+        let s = s.bytes();
+        let mut min1 = [i32.MAX; 26];
+        let mut min2 = i32.MAX;
+        for (i, p) in points.iter().enumerate() {
+            let d = p[0].abs().max(p[1].abs());
+            let c = (s[i] - b'a') as usize;
+            if d < min1[c] {
+                min2 = min2.min(min1[c]);
+                min1[c] = d;
+            } else if d < min2 {
+                min2 = d;
+            }
+        }
+        min1.iter().filter(|d| d < min2).count() as i32
+    }
+}
+
+fn max_points_inside_square(points: ref Vec[Vec[i64]], s: ref String) -> i64 {
+    let p: Vec[Vec[i32]] = points.iter().map(|q| q.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_points_inside_square(p, s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// -limit to limit, from two draws
+fn coordinate(limit: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * limit + 1) - limit
+}
+
+fn draw_case(n: i64, limit: i64, letters: i64, seed: mut ref i64) -> (Vec[Vec[i64]], String) {
+    let mut points: Vec[Vec[i64]] = Vec.new();
+    let mut s = String.new();
+    for _ in 0..n {
+        points.push([coordinate(limit, mut seed), coordinate(limit, mut seed)]);
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    (points, s)
+}
+
+fn main() {
+    // LeetCode's three examples; 100000 points within 10^9 of the
+    // origin, the constraints' most and widest, tagged from 26 letters;
+    // then 3000 random cases of 1 to 12 points within 5 of the origin,
+    // tagged from the first 1 to 6 letters, the answers folded into a
+    // checksum
+    let first = max_points_inside_square([[2, 2], [-1, -2], [-4, 4], [-3, 1], [3, -3]], "abdca".to_string());
+    let second = max_points_inside_square([[1, 1], [-2, -2], [-2, 2]], "abb".to_string());
+    let third = max_points_inside_square([[1, 1], [-1, -1], [2, -2]], "ccd".to_string());
+    println(f"{first} {second} {third}");
+    let mut seed = 3143;
+    let (points, s) = draw_case(100000, 1000000000, 26, mut seed);
+    println(f"100000 points: {max_points_inside_square(points, s)}");
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let letters = 1 + next_random(mut seed) % 6;
+        let (points, s) = draw_case(n, 5, letters, mut seed);
+        let got = max_points_inside_square(points, s);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {total} points in all, checksum {check}");
+}
