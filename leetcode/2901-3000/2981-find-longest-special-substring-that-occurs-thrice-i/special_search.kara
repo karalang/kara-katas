@@ -1,0 +1,86 @@
+// LeetCode #2981 -- a binary search on the length: a run of r letters
+// holds r - len + 1 special substrings of length len, so whether some
+// letter reaches three at a length can be read from the runs, and that
+// only grows harder as the length grows. O(n log n).
+fn thrice(runs: ref Vec[(i64, i64)], len: i64) -> bool {
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    for (c, r) in runs.iter() {
+        if r >= len {
+            count[c] += r - len + 1;
+        }
+    }
+    count.iter().any(|k| k >= 3)
+}
+
+fn maximum_length(s: ref String) -> i64 {
+    let mut runs: Vec[(i64, i64)] = Vec.new();
+    for b in s.bytes().iter() {
+        let c = b - b'a';
+        if runs.len() > 0 and runs[runs.len() - 1].0 == c {
+            runs[runs.len() - 1].1 += 1;
+        } else {
+            runs.push((c, 1));
+        }
+    }
+    let mut low = 0;
+    let mut high = s.len();
+    // low always holds three times (or is 0), high never does
+    while high - low > 1 {
+        let mid = (low + high) / 2;
+        if thrice(runs, mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    if low == 0 { -1 } else { low }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters from the first `alphabet`, each repeating the one before
+// with a chance of `stay` in 10
+fn word(n: i64, alphabet: i64, stay: i64, seed: mut ref i64) -> String {
+    let mut out = String.new();
+    let mut c = 0;
+    for i in 0..n {
+        if i == 0 or next_random(mut seed) % 10 >= stay {
+            c = next_random(mut seed) % alphabet;
+        }
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's three examples; 50 letters, LeetCode's most, all one
+    // letter, and runs of 10, 9 and 8 apart; then 20000 random strings of
+    // 3 to 50 letters from the first 1, 2, 3 or 26, each letter repeating
+    // the one before with a chance of 0 to 9 in 10
+    println(f"{maximum_length("aaaa")} {maximum_length("abcdef")} {maximum_length("abcaba")}");
+    let same: String = (0..50).map(|_| 'z').collect();
+    println(f"{maximum_length(same)} {maximum_length("aaaaaaaaaabaaaaaaaaacaaaaaaaadxyzxyzxyzxyzxyzxyzxyz")}");
+    let mut seed = 2981;
+    let mut total = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 3 + next_random(mut seed) % 48;
+        let alphabet = [1, 2, 3, 26][next_random(mut seed) % 4];
+        let stay = next_random(mut seed) % 10;
+        let s = word(n, alphabet, stay, mut seed);
+        let longest = maximum_length(s);
+        if longest < 0 {
+            none += 1;
+        } else {
+            total += longest;
+        }
+        check = (check * 31 + longest + 1) % 1000000007;
+    }
+    println(f"20000 random strings: {none} with none, lengths {total}, checksum {check}");
+}

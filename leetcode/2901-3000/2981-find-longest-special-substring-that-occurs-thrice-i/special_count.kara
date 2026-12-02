@@ -1,0 +1,72 @@
+// LeetCode #2981 -- every special substring counted by its text in a
+// `Map[String, i64]`: from each start, extended while the letter holds.
+// The longest with a count of three or more wins. O(n^2) substrings.
+fn maximum_length(s: ref String) -> i64 {
+    let b = s.bytes();
+    let mut seen: Map[String, i64] = Map.new();
+    for i in 0..b.len() {
+        let mut j = i;
+        while j < b.len() and b[j] == b[i] {
+            j += 1;
+            let piece = s[i..j].to_string();
+            let count = seen.get(piece).cloned().unwrap_or(0);
+            seen.insert(piece, count + 1);
+        }
+    }
+    let mut best = -1;
+    for (piece, count) in seen.iter() {
+        if count >= 3 {
+            best = best.max(piece.len());
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters from the first `alphabet`, each repeating the one before
+// with a chance of `stay` in 10
+fn word(n: i64, alphabet: i64, stay: i64, seed: mut ref i64) -> String {
+    let mut out = String.new();
+    let mut c = 0;
+    for i in 0..n {
+        if i == 0 or next_random(mut seed) % 10 >= stay {
+            c = next_random(mut seed) % alphabet;
+        }
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's three examples; 50 letters, LeetCode's most, all one
+    // letter, and runs of 10, 9 and 8 apart; then 20000 random strings of
+    // 3 to 50 letters from the first 1, 2, 3 or 26, each letter repeating
+    // the one before with a chance of 0 to 9 in 10
+    println(f"{maximum_length("aaaa")} {maximum_length("abcdef")} {maximum_length("abcaba")}");
+    let same: String = (0..50).map(|_| 'z').collect();
+    println(f"{maximum_length(same)} {maximum_length("aaaaaaaaaabaaaaaaaaacaaaaaaaadxyzxyzxyzxyzxyzxyzxyz")}");
+    let mut seed = 2981;
+    let mut total = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 3 + next_random(mut seed) % 48;
+        let alphabet = [1, 2, 3, 26][next_random(mut seed) % 4];
+        let stay = next_random(mut seed) % 10;
+        let s = word(n, alphabet, stay, mut seed);
+        let longest = maximum_length(s);
+        if longest < 0 {
+            none += 1;
+        } else {
+            total += longest;
+        }
+        check = (check * 31 + longest + 1) % 1000000007;
+    }
+    println(f"20000 random strings: {none} with none, lengths {total}, checksum {check}");
+}

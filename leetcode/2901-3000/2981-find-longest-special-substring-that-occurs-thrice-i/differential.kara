@@ -1,0 +1,283 @@
+// LeetCode #2981: Find Longest Special Substring That Occurs Thrice I --
+// the differential. The five arms against the statement read literally:
+// from the longest length down, every substring made of one letter
+// compared with the substring at every start, and the first length with
+// one seen three times or more. 2000 random strings of 3 to 12 letters
+// from the first 1, 2 or 3, each letter repeating the one before with a
+// chance of 0 to 9 in 10, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the string reversed: the same length
+// P3  every letter moved one on, a to b, b to c, c to d: the same length
+// P4  the string three times, joined by a z it lacks: its longest run
+// P5  -1 or from 1 to n - 2
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    for len in (1..n + 1).rev() {
+        for i in 0..n - len + 1 {
+            if not (i..i + len).all(|k| b[k] == b[i]) {
+                continue;
+            }
+            let mut seen = 0;
+            for k in 0..n - len + 1 {
+                if (0..len).all(|d| b[k + d] == b[i + d]) {
+                    seen += 1;
+                }
+            }
+            if seen >= 3 {
+                return len;
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- star (a_special.kara) ------------------------------------------
+
+fn star_maximum_length(s: ref String) -> i64 {
+    // each letter's three longest runs, longest first
+    let mut top: Vec[Vec[i64]] = Vec.filled(26, [0, 0, 0].to_vec());
+    let b = s.bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let mut j = i;
+        while j < b.len() and b[j] == b[i] {
+            j += 1;
+        }
+        let c = b[i] - b'a';
+        let mut run = j - i;
+        for k in 0..3 {
+            if run > top[c][k] {
+                let was = top[c][k];
+                top[c][k] = run;
+                run = was;
+            }
+        }
+        i = j;
+    }
+    let mut best = 0;
+    for runs in top.iter() {
+        let (a, b, c) = (runs[0], runs[1], runs[2]);
+        best = best.max(a - 2).max(b.min(a - 1)).max(c);
+    }
+    if best > 0 { best } else { -1 }
+}
+
+
+// ---- count (a_special_count.kara) -----------------------------------
+
+fn count_maximum_length(s: ref String) -> i64 {
+    let b = s.bytes();
+    let mut seen: Map[String, i64] = Map.new();
+    for i in 0..b.len() {
+        let mut j = i;
+        while j < b.len() and b[j] == b[i] {
+            j += 1;
+            let piece = s[i..j].to_string();
+            let count = seen.get(piece).cloned().unwrap_or(0);
+            seen.insert(piece, count + 1);
+        }
+    }
+    let mut best = -1;
+    for (piece, count) in seen.iter() {
+        if count >= 3 {
+            best = best.max(piece.len());
+        }
+    }
+    best
+}
+
+
+// ---- search (a_special_search.kara) ---------------------------------
+
+fn search_thrice(runs: ref Vec[(i64, i64)], len: i64) -> bool {
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    for (c, r) in runs.iter() {
+        if r >= len {
+            count[c] += r - len + 1;
+        }
+    }
+    count.iter().any(|k| k >= 3)
+}
+
+fn search_maximum_length(s: ref String) -> i64 {
+    let mut runs: Vec[(i64, i64)] = Vec.new();
+    for b in s.bytes().iter() {
+        let c = b - b'a';
+        if runs.len() > 0 and runs[runs.len() - 1].0 == c {
+            runs[runs.len() - 1].1 += 1;
+        } else {
+            runs.push((c, 1));
+        }
+    }
+    let mut low = 0;
+    let mut high = s.len();
+    // low always holds three times (or is 0), high never does
+    while high - low > 1 {
+        let mid = (low + high) / 2;
+        if search_thrice(runs, mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    if low == 0 { -1 } else { low }
+}
+
+
+// ---- table (a_special_table.kara) -----------------------------------
+
+fn table_maximum_length(s: ref String) -> i64 {
+    let n = s.len();
+    let mut count: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(n + 1, 0));
+    let b = s.bytes();
+    let mut start = 0;
+    for i in 1..n + 1 {
+        if i == n or b[i] != b[start] {
+            let r = i - start;
+            let c = b[start] - b'a';
+            for len in 1..r + 1 {
+                count[c][len] += r - len + 1;
+            }
+            start = i;
+        }
+    }
+    for len in (1..n + 1).rev() {
+        if (0..26).any(|c| count[c][len] >= 3) {
+            return len;
+        }
+    }
+    -1
+}
+
+
+// ---- solution (a_special_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_length(s: String) -> i32 {
+        let b = s.bytes();
+        let n = b.len();
+        let mut cnt: Map[(u8, i64), i32] = Map.new();
+        for i in 0..n {
+            let mut j = i;
+            while j < n and b[j] == b[i] {
+                *cnt.entry((b[i], j - i + 1)).or_insert(0) += 1;
+                j += 1;
+            }
+        }
+        cnt.into_iter().filter(|(_, c)| c >= 3).map(|((_, l), _)| l as i32).max().unwrap_or(-1)
+    }
+}
+
+fn solution_maximum_length(s: ref String) -> i64 {
+    Solution.maximum_length(s)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_maximum_length(s),
+        1 => count_maximum_length(s),
+        2 => search_maximum_length(s),
+        3 => table_maximum_length(s),
+        _ => solution_maximum_length(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters from the first `alphabet`, each repeating the one before
+// with a chance of `stay` in 10
+fn word(n: i64, alphabet: i64, stay: i64, seed: mut ref i64) -> String {
+    let mut out = String.new();
+    let mut c = 0;
+    for i in 0..n {
+        if i == 0 or next_random(mut seed) % 10 >= stay {
+            c = next_random(mut seed) % alphabet;
+        }
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "count", "search", "table", "solution"];
+    let mut seed = 2981;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 10;
+        let alphabet = 1 + next_random(mut seed) % 3;
+        let stay = next_random(mut seed) % 10;
+        cases.push(word(n, alphabet, stay, mut seed));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = s.len();
+        let reversed: String = s.chars().rev().collect();
+        let moved: String = s.bytes().iter().map(|b| (b + 1) as char).collect();
+        let thrice = f"{s}z{s}z{s}";
+        let b = s.bytes();
+        let mut longest = 0;
+        let mut run = 0;
+        for i in 0..n {
+            run = if i > 0 and b[i] == b[i - 1] { run + 1 } else { 1 };
+            longest = longest.max(run);
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed) == found,
+                answer(arm, moved) == found,
+                answer(arm, thrice) == longest,
+                found == -1 or (found >= 1 and found <= n - 2),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {s}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, lengths {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,66 @@
+// LeetCode #2981: Find Longest Special Substring That Occurs Thrice I --
+// ★: a special substring lies inside one run of a letter, so only each
+// letter's three longest runs a >= b >= c matter: a run of a holds
+// length a - 2 three times, a and b together hold min(a - 1, b) three
+// times, and all three hold c. O(n).
+fn maximum_length(s: ref String) -> i64 {
+    // each letter's three longest runs, longest first
+    let mut top: Vec[Vec[i64]] = Vec.filled(26, [0, 0, 0].to_vec());
+    let b = s.bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let mut j = i;
+        while j < b.len() and b[j] == b[i] {
+            j += 1;
+        }
+        let c = b[i] - b'a';
+        let mut run = j - i;
+        for k in 0..3 {
+            if run > top[c][k] {
+                let was = top[c][k];
+                top[c][k] = run;
+                run = was;
+            }
+        }
+        i = j;
+    }
+    let mut best = 0;
+    for runs in top.iter() {
+        let (a, b, c) = (runs[0], runs[1], runs[2]);
+        best = best.max(a - 2).max(b.min(a - 1)).max(c);
+    }
+    if best > 0 { best } else { -1 }
+}
+
+// ---- the bench: 100000 strings of 50 letters, 20 rounds -----------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 100000;
+    let rounds = 20;
+    let mut seed = 2981;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..count {
+        // two letters, each repeating the one before with a chance of 7 in 10
+        let mut s = String.new();
+        let mut c = 0;
+        for i in 0..50 {
+            if i == 0 or next_random(mut seed) % 10 >= 7 {
+                c = next_random(mut seed) % 2;
+            }
+            s.push((b'a' + c as u8) as char);
+        }
+        cases.push(s);
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for s in cases.iter() {
+            check = (check * 31 + maximum_length(s) + 1 + round) % 1000000007;
+        }
+    }
+    println(f"{count} strings of 50 letters, {rounds} rounds: checksum {check}");
+}
