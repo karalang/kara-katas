@@ -1,0 +1,245 @@
+// LeetCode #2957: Remove Adjacent Almost-Equal Characters -- the
+// differential. The five arms against the statement read literally:
+// every set of positions to change tried, and for each a search over
+// every letter at every changed position for a word with no adjacent
+// almost-equal pair, a set with two kept neighbours that clash ruled
+// out first; the smallest set that works is the answer. 1500 random
+// cases of 1 to 9 letters from the first 2, 5 or 26, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the word reversed: the same count
+// P3  the alphabet mirrored (a for z, b for y, ...): the same count
+// P4  a letter far from the last one appended: the same count
+// P5  0 exactly when no neighbours are almost equal, never more than
+//     half the length
+// P6  each arm agrees with at least three of the other four
+
+fn almost_equal(a: i64, b: i64) -> bool {
+    (a - b).abs() <= 1
+}
+
+// letters for the changed positions from `at` on, given the rest
+fn assignable(word: mut ref Vec[i64], changed: ref Vec[bool], at: i64) -> bool {
+    let n = word.len();
+    if at == n {
+        for i in 1..n {
+            if almost_equal(word[i], word[i - 1]) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if not changed[at] {
+        if at > 0 and almost_equal(word[at], word[at - 1]) {
+            return false;
+        }
+        return assignable(mut word, changed, at + 1);
+    }
+    let original = word[at];
+    for c in 0..26 {
+        if c != original and (at == 0 or not almost_equal(c, word[at - 1])) {
+            word[at] = c;
+            if assignable(mut word, changed, at + 1) {
+                word[at] = original;
+                return true;
+            }
+        }
+    }
+    word[at] = original;
+    false
+}
+
+fn literal(text: Str) -> i64 {
+    let mut word: Vec[i64] = text.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let n = word.len();
+    let mut best = n;
+    for mask in 0..(1 << n) {
+        let changed: Vec[bool] = (0..n).map(|i| (mask >> i) & 1 == 1).collect();
+        let size = changed.iter().filter(|c| *c).count();
+        // two kept neighbours that clash rule the set out before any search
+        let kept_clash = (1..n).any(|i| not changed[i] and not changed[i - 1] and almost_equal(word[i], word[i - 1]));
+        if size < best and not kept_clash and assignable(mut word, changed, 0) {
+            best = size;
+        }
+    }
+    best
+}
+
+
+// ---- star (a_almost.kara) -------------------------------------------
+
+fn star_remove_almost_equal_characters(word: Str) -> i64 {
+    let s = word.bytes();
+    let mut changes = 0;
+    let mut i = 1;
+    while i < s.len() {
+        if (s[i] as i64 - s[i - 1] as i64).abs() <= 1 {
+            changes += 1;
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    changes
+}
+
+
+// ---- runs (a_almost_runs.kara) --------------------------------------
+
+fn runs_remove_almost_equal_characters(word: Str) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let mut changes = 0;
+    let mut run = 1;
+    for i in 1..letters.len() + 1 {
+        if i < letters.len() and (letters[i] as i64 - letters[i - 1] as i64).abs() <= 1 {
+            run += 1;
+        } else {
+            changes += run / 2;
+            run = 1;
+        }
+    }
+    changes
+}
+
+
+// ---- dp (a_almost_dp.kara) ------------------------------------------
+
+fn dp_remove_almost_equal_characters(word: Str) -> i64 {
+    let s = word.bytes();
+    let mut kept = 0;
+    let mut changed = 1;
+    for p in 1..s.len() {
+        let clash = (s[p] as i64 - s[p - 1] as i64).abs() <= 1;
+        let next_kept = if clash { changed } else { kept.min(changed) };
+        let next_changed = kept.min(changed) + 1;
+        kept = next_kept;
+        changed = next_changed;
+    }
+    kept.min(changed)
+}
+
+
+// ---- fold (a_almost_fold.kara) --------------------------------------
+
+fn fold_remove_almost_equal_characters(word: Str) -> i64 {
+    let start: (Option[char], i64) = (None, 0);
+    let (_, changes) = word.chars().fold(start, |(before, changes), c| {
+        match before {
+            Some(b) if (c as i64 - b as i64).abs() <= 1 => (None, changes + 1),
+            _ => (Some(c), changes),
+        }
+    });
+    changes
+}
+
+
+// ---- solution (a_almost_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn remove_almost_equal_characters(word: String) -> i32 {
+        let s: Vec[char] = word.chars().collect();
+        let mut ans = 0;
+        let mut i = 1;
+        while i < s.len() {
+            if (s[i] as u32 as u8).abs_diff(s[i - 1] as u32 as u8) <= 1 {
+                ans += 1;
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_remove_almost_equal_characters(word: Str) -> i64 {
+    Solution.remove_almost_equal_characters(word.to_string())
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, word: Str) -> i64 {
+    match arm {
+        0 => star_remove_almost_equal_characters(word),
+        1 => runs_remove_almost_equal_characters(word),
+        2 => dp_remove_almost_equal_characters(word),
+        3 => fold_remove_almost_equal_characters(word),
+        _ => solution_remove_almost_equal_characters(word),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "runs", "dp", "fold", "solution"];
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 2957;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..1500 {
+        let n = 1 + next_random(mut seed) % 9;
+        let kinds = [2, 5, 26][next_random(mut seed) % 3];
+        cases.push((0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, word) in cases.iter().enumerate() {
+        let want = literal(word);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let s = word.bytes();
+        let n = s.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word)).collect();
+        let reversed: String = word.chars().rev().collect();
+        let mirrored: String = s.iter().map(|b| alphabet[25 - (b - b'a')]).collect();
+        let mut longer = word.clone();
+        longer.push(if s[n - 1] <= b'm' { 'z' } else { 'a' });
+        let clean = (1..n).all(|i| (s[i] as i64 - s[i - 1] as i64).abs() > 1);
+        for arm in 0..5 {
+            let changes = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == changes {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                changes == want,
+                answer(arm, reversed) == changes,
+                answer(arm, mirrored) == changes,
+                answer(arm, longer) == changes,
+                (changes == 0) == clean and changes <= n / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {word}, arm {names[arm]}: P{q + 1} fails, gave {changes}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} changes: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
