@@ -1,0 +1,80 @@
+// LeetCode #1961: Check If String Is a Prefix of Array --
+// the ★ arm: the words joined one at a time, and `s` compared once the
+// joined text is as long as it. O(|s|)
+
+fn is_prefix_string(s: String, words: Vec[String]) -> bool {
+    // the words joined one at a time, `s` compared after each, until the
+    // joined text is as long as `s`
+    let mut joined = String.new();
+    for w in words.iter() {
+        joined.push_str(w);
+        if joined.len() >= s.len() {
+            return joined == s;
+        }
+    }
+    false
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push((b'a' + (next_random(mut seed) % k) as u8) as char);
+    }
+    w
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{is_prefix_string("iloveleetcode", ["i", "love", "leetcode", "apples"])} {is_prefix_string("iloveleetcode", ["apples", "i", "love", "leetcode"])}");
+    // the edges: every word; `s` ending inside a word; `s` longer than all
+    // the words; one word; the same word repeated; and a first word that
+    // runs past `s`
+    println(f"{is_prefix_string("abc", ["a", "b", "c"])} {is_prefix_string("ab", ["a", "bc"])} {is_prefix_string("abcd", ["a", "bc"])} {is_prefix_string("z", ["z"])} {is_prefix_string("aa", ["a", "a", "a"])} {is_prefix_string("a", ["aa"])}");
+    // the constraints' most: 100 words of 20 letters, and `s` the first 50
+    // joined, 1000 letters; the same with its last letter changed; and the
+    // 990 letters that end 10 letters into the 50th word
+    let mut seed = 1961;
+    let words: Vec[String] = (0..100).map(|_| random_word(mut seed, 20, 26)).collect();
+    let fifty = words[0..50].join("");
+    let mut changed = fifty[0..999].to_string();
+    changed.push(if fifty.ends_with("z") { 'y' } else { 'z' });
+    let inside = f"{words[0..49].join("")}{words[49][0..10]}";
+    println(f"the most: {is_prefix_string(fifty, words)} {is_prefix_string(changed, words)} {is_prefix_string(inside, words)} {inside.len()}");
+    // 3000 random cases: 1 to 6 words of 1 to 3 letters from `ab`, and `s`
+    // the first few joined, then half the time a letter dropped from its
+    // end, added to it, or changed
+    let mut check = 0;
+    let mut yes = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let ws: Vec[String] = (0..n).map(|_| {
+            let len = 1 + next_random(mut seed) % 3;
+            random_word(mut seed, len, 2)
+        }).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let mut s = ws[0..k].join("");
+        let spoil = next_random(mut seed) % 6;
+        if spoil == 0 and s.len() > 1 {
+            s = s[0..s.len() - 1].to_string();
+        } else if spoil == 1 {
+            s.push('a');
+        } else if spoil == 2 {
+            let at = next_random(mut seed) % s.len();
+            let flipped = if s[at..at + 1] == "a" { "b" } else { "a" };
+            s = f"{s[0..at]}{flipped}{s[at + 1..s.len()]}";
+        }
+        let ok = is_prefix_string(s, ws);
+        if ok {
+            yes += 1;
+        }
+        check = (check * 31 + if ok { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"3000 random cases: {yes} true, checksum {check}");
+}

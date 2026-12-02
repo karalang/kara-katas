@@ -1,0 +1,218 @@
+// LeetCode #1961: Check If String Is a Prefix of Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- is_prefix_string.kara ----
+fn a0_is_prefix_string(s: String, words: Vec[String]) -> bool {
+    // the words joined one at a time, `s` compared after each, until the
+    // joined text is as long as `s`
+    let mut joined = String.new();
+    for w in words.iter() {
+        joined.push_str(w);
+        if joined.len() >= s.len() {
+            return joined == s;
+        }
+    }
+    false
+}
+
+// ---- is_prefix_string_offsets.kara ----
+fn a1_is_prefix_string_offsets(s: String, words: Vec[String]) -> bool {
+    // an offset into `s` carried over the words, each word required to be
+    // what `s` holds from there, with `strip_prefix` on the rest of `s`
+    let mut rest = s.as_str();
+    for w in words.iter() {
+        match rest.strip_prefix(w) {
+            Some(after) => {
+                if after.is_empty() {
+                    return true;
+                }
+                rest = after;
+            }
+            None => return false,
+        }
+    }
+    false
+}
+
+// ---- is_prefix_string_bytes.kara ----
+fn a2_is_prefix_string_bytes(s: String, words: Vec[String]) -> bool {
+    // the bytes of the words walked against the bytes of `s` with one index,
+    // which must end exactly at the end of `s` and at the end of a word
+    let target = s.bytes();
+    let mut i = 0;
+    for w in words.iter() {
+        for b in w.bytes().iter() {
+            if i == target.len() or target[i] != b {
+                return false;
+            }
+            i += 1;
+        }
+        if i == target.len() {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- is_prefix_string_join.kara ----
+fn a3_is_prefix_string_join(s: String, words: Vec[String]) -> bool {
+    // each count of words from 1 up joined whole by `join` and compared,
+    // any of them equal to `s`
+    (1..words.len() + 1).any(|k| words[0..k].join("") == s)
+}
+
+// ---- is_prefix_string_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn is_prefix_string(s: String, words: Vec[String]) -> bool {
+        let mut prefix = String.new();
+        for word in words {
+            prefix.push_str(word);
+            if prefix == s {
+                return true;
+            }
+            if prefix.len() > s.len() {
+                return false;
+            }
+        }
+        false
+    }
+}
+
+fn a4_is_prefix_string(s: String, words: Vec[String]) -> bool {
+    A4Solution.is_prefix_string(s, words)
+}
+// ---- the statement read literally ----------------------------------------
+
+// some positive `k` up to the number of words with the first `k` words,
+// concatenated letter by letter, equal to `s`
+fn literal(s: String, words: Vec[String]) -> bool {
+    for k in 1..words.len() + 1 {
+        let mut text = String.new();
+        for i in 0..k {
+            for c in words[i].chars() {
+                text.push(c);
+            }
+        }
+        if text == s {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, s: String, words: Vec[String]) -> bool {
+    match i {
+        0 => a0_is_prefix_string(s, words),
+        1 => a1_is_prefix_string_offsets(s, words),
+        2 => a2_is_prefix_string_bytes(s, words),
+        3 => a3_is_prefix_string_join(s, words),
+        _ => a4_is_prefix_string(s, words),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push((b'a' + (next_random(mut seed) % k) as u8) as char);
+    }
+    w
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// each letter renamed, `a` to `z`, `b` to `y`, and on
+fn renamed(s: String) -> String {
+    s.chars().map(|c| (b'a' + b'z' - c as u32 as u8) as char).collect()
+}
+
+fn check_case(t: mut ref Tally, s: String, words: Vec[String], k: i64) {
+    t.cases += 1;
+    let star = arm(0, s, words);
+    t.check = (t.check * 31 + if star { 1 } else { 2 }) % 1000000007;
+    let want = literal(s, words);
+    let mut longer = words.clone();
+    longer.push("ab".to_string());
+    let first_k = words[0..k].join("");
+    let mut ends: Vec[i64] = Vec.new();
+    let mut total = 0;
+    for w in words.iter() {
+        total += w.len();
+        ends.push(total);
+    }
+    let s2 = renamed(s);
+    let words2: Vec[String] = words.iter().map(|w| renamed(w)).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {s} {words}";
+        let got = arm(i, s, words);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: one more word at the end keeps a true answer true
+        expect(mut t, 2, not got or arm(i, s, longer), f"P2 {what}");
+        // P3: the first `k` words joined are a prefix string
+        expect(mut t, 3, arm(i, first_k, words), f"P3 {what}");
+        // P4: a true answer's length is where some word ends
+        expect(mut t, 4, not got or ends.contains(s.len()), f"P4 {what}");
+        // P5: the letters renamed alike in `s` and the words give the same
+        expect(mut t, 5, arm(i, s2, words2) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases drawn as the harness's random ones are
+    let mut seed = 1961;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let ws: Vec[String] = (0..n).map(|_| {
+            let len = 1 + next_random(mut seed) % 3;
+            random_word(mut seed, len, 2)
+        }).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let mut s = ws[0..k].join("");
+        let spoil = next_random(mut seed) % 6;
+        if spoil == 0 and s.len() > 1 {
+            s = s[0..s.len() - 1].to_string();
+        } else if spoil == 1 {
+            s.push('a');
+        } else if spoil == 2 {
+            let at = next_random(mut seed) % s.len();
+            let flipped = if s[at..at + 1] == "a" { "b" } else { "a" };
+            s = f"{s[0..at]}{flipped}{s[at + 1..s.len()]}";
+        }
+        check_case(mut t, s, ws, k);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
