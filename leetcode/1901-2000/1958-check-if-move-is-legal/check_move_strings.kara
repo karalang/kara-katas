@@ -1,0 +1,123 @@
+// LeetCode #1958: Check if Move is Legal --
+// each direction read out into a `String`, the other color's pieces
+// stripped from its front one by one with `strip_prefix`, and what is
+// left matched with `starts_with`. O(1), at most 7 cells a direction
+
+fn check_move_strings(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    // each direction read out from the move into a `String`; it must start
+    // with the other color, and what follows those pieces, stripped one by
+    // one with `strip_prefix`, start with the move's own
+    let own = color.to_string();
+    let other = if color == 'B' { "W" } else { "B" };
+    let directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+    for (dr, dc) in directions.iter() {
+        let mut line = String.new();
+        let mut r = r_move + dr;
+        let mut c = c_move + dc;
+        while r >= 0 and r < 8 and c >= 0 and c < 8 {
+            line.push(board[r][c]);
+            r += dr;
+            c += dc;
+        }
+        if let Some(after) = line.strip_prefix(other) {
+            let mut rest = after;
+            while let Some(shorter) = rest.strip_prefix(other) {
+                rest = shorter;
+            }
+            if rest.starts_with(own) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn board_of(rows: Vec[String]) -> Vec[Vec[char]] {
+    rows.iter().map(|row| row.chars().collect()).collect()
+}
+
+// a random board, each cell free `free` times in 6 and otherwise either
+// color
+fn random_board(seed: mut ref i64, free: i64) -> Vec[Vec[char]] {
+    let mut board: Vec[Vec[char]] = Vec.new();
+    for _ in 0..8 {
+        let mut row: Vec[char] = Vec.new();
+        for _ in 0..8 {
+            if next_random(mut seed) % 6 < free {
+                row.push('.');
+            } else if next_random(mut seed) % 2 == 0 {
+                row.push('B');
+            } else {
+                row.push('W');
+            }
+        }
+        board.push(row);
+    }
+    board
+}
+
+fn main() {
+    // LeetCode's two examples
+    let one = board_of(["...B....", "...W....", "...W....", "...W....", "WBB.WWWB", "...B....", "...B....", "...W...."]);
+    let two = board_of(["........", ".B..W...", "..W.....", "...WB...", "........", "....BW..", "......W.", ".......B"]);
+    println(f"{check_move_strings(one, 4, 3, 'B')} {check_move_strings(two, 4, 4, 'W')}");
+    // the edges, each a move at the corner: a line of three along the top;
+    // one broken by a free cell; one that never closes; the move's own
+    // color first; the long diagonal closed at the far corner; and a white
+    // move whose eight neighbours are all white
+    let three = board_of([".WB.....", "........", "........", "........", "........", "........", "........", "........"]);
+    let gap = board_of([".W.B....", "........", "........", "........", "........", "........", "........", "........"]);
+    let open = board_of([".WWWWWWW", "........", "........", "........", "........", "........", "........", "........"]);
+    let own = board_of([".BW.....", "........", "........", "........", "........", "........", "........", "........"]);
+    let diagonal = board_of(["........", ".W......", "..W.....", "...W....", "....W...", ".....W..", "......W.", ".......B"]);
+    let ring = board_of(["........", "........", "..WWW...", "..W.W...", "..WWW...", "........", "........", "........"]);
+    println(f"{check_move_strings(three, 0, 0, 'B')} {check_move_strings(gap, 0, 0, 'B')} {check_move_strings(open, 0, 0, 'B')} {check_move_strings(own, 0, 0, 'B')} {check_move_strings(diagonal, 0, 0, 'B')} {check_move_strings(ring, 3, 3, 'W')}");
+    // the most: every free cell of 200 random boards tried with each color
+    let mut seed = 1958;
+    let mut legal = 0;
+    let mut moves = 0;
+    let mut check = 0;
+    for _ in 0..200 {
+        let board = random_board(mut seed, 2);
+        for r in 0..8 {
+            for c in 0..8 {
+                if board[r][c] == '.' {
+                    for color in ['B', 'W'].iter() {
+                        moves += 1;
+                        let ok = check_move_strings(board, r, c, color);
+                        if ok {
+                            legal += 1;
+                        }
+                        check = (check * 31 + if ok { 1 } else { 2 }) % 1000000007;
+                    }
+                }
+            }
+        }
+    }
+    println(f"the most: {legal} legal of {moves} moves, checksum {check}");
+    // 3000 random cases: a board free 1 to 4 cells in 6, a random cell
+    // cleared for the move, and a random color
+    let mut check = 0;
+    let mut legal = 0;
+    for _ in 0..3000 {
+        let free = 1 + next_random(mut seed) % 4;
+        let mut board = random_board(mut seed, free);
+        let r = next_random(mut seed) % 8;
+        let c = next_random(mut seed) % 8;
+        board[r][c] = '.';
+        let color = if next_random(mut seed) % 2 == 0 { 'B' } else { 'W' };
+        let ok = check_move_strings(board, r, c, color);
+        if ok {
+            legal += 1;
+        }
+        check = (check * 31 + if ok { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"3000 random cases: {legal} legal, checksum {check}");
+}

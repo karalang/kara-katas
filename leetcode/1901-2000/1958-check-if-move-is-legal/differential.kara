@@ -1,0 +1,310 @@
+// LeetCode #1958: Check if Move is Legal --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- check_move.kara ----
+fn a0_check_move(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    // from the move, each of the eight directions walked over the other
+    // color's pieces; the move is legal when at least one is passed and the
+    // walk then stops on a piece of its own color
+    let other = if color == 'B' { 'W' } else { 'B' };
+    for dr in -1..2 {
+        for dc in -1..2 {
+            if dr == 0 and dc == 0 {
+                continue;
+            }
+            let mut r = r_move + dr;
+            let mut c = c_move + dc;
+            let mut passed = 0;
+            while r >= 0 and r < 8 and c >= 0 and c < 8 and board[r][c] == other {
+                r += dr;
+                c += dc;
+                passed += 1;
+            }
+            if passed > 0 and r >= 0 and r < 8 and c >= 0 and c < 8 and board[r][c] == color {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// ---- check_move_recursive.kara ----
+fn a1_closes(board: Vec[Vec[char]], r: i64, c: i64, dr: i64, dc: i64, color: char, passed: i64) -> bool {
+    if r < 0 or r >= 8 or c < 0 or c >= 8 or board[r][c] == '.' {
+        return false;
+    }
+    if board[r][c] == color {
+        return passed > 0;
+    }
+    a1_closes(board, r + dr, c + dc, dr, dc, color, passed + 1)
+}
+
+fn a1_check_move_recursive(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    // each direction tried by a recursion that walks one cell a call
+    let directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+    for (dr, dc) in directions.iter() {
+        if a1_closes(board, r_move + dr, c_move + dc, dr, dc, color, 0) {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- check_move_strings.kara ----
+fn a2_check_move_strings(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    // each direction read out from the move into a `String`; it must start
+    // with the other color, and what follows those pieces, stripped one by
+    // one with `strip_prefix`, start with the move's own
+    let own = color.to_string();
+    let other = if color == 'B' { "W" } else { "B" };
+    let directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+    for (dr, dc) in directions.iter() {
+        let mut line = String.new();
+        let mut r = r_move + dr;
+        let mut c = c_move + dc;
+        while r >= 0 and r < 8 and c >= 0 and c < 8 {
+            line.push(board[r][c]);
+            r += dr;
+            c += dc;
+        }
+        if let Some(after) = line.strip_prefix(other) {
+            let mut rest = after;
+            while let Some(shorter) = rest.strip_prefix(other) {
+                rest = shorter;
+            }
+            if rest.starts_with(own) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+// ---- check_move_iter.kara ----
+fn a3_check_move_iter(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    // the directions as a list of pairs, any of them legal; each one's cells
+    // read out by `map` over the steps from 1 to 7 while on the board, the
+    // other color's taken by `take_while`, and the next cell matched
+    let other = if color == 'B' { 'W' } else { 'B' };
+    let directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+    directions.iter().any(|(dr, dc)| {
+        let cells: Vec[char] = (1..8)
+            .map(|k| (r_move + k * dr, c_move + k * dc))
+            .take_while(|(r, c)| r >= 0 and r < 8 and c >= 0 and c < 8)
+            .map(|(r, c)| board[r][c])
+            .collect();
+        let passed = cells.iter().take_while(|x| x == other).count();
+        passed > 0 and passed < cells.len() and cells[passed] == color
+    })
+}
+
+// ---- check_move_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn check_move(board: Vec[Vec[char]], r_move: i32, c_move: i32, color: char) -> bool {
+        let dirs = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+        for (dr, dc) in dirs.iter() {
+            let mut r = r_move + dr;
+            let mut c = c_move + dc;
+            let mut len = 1;
+            while r >= 0 and r < 8 and c >= 0 and c < 8 {
+                let cell = board[r as usize][c as usize];
+                if cell == '.' {
+                    break;
+                }
+                len += 1;
+                if cell == color {
+                    if len >= 3 {
+                        return true;
+                    }
+                    break;
+                }
+                r += dr;
+                c += dc;
+            }
+        }
+        false
+    }
+}
+
+fn a4_check_move(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    A4Solution.check_move(board, r_move as i32, c_move as i32, color)
+}
+// ---- the statement read literally ----------------------------------------
+
+// the piece placed on a copy of the board, then every segment of three or
+// more cells along a row, a column or a diagonal tried: a good line has
+// endpoints of one color and every cell between them of the other, and
+// the move is legal when it is one end of one
+fn literal(board: Vec[Vec[char]], r_move: i64, c_move: i64, color: char) -> bool {
+    let mut placed = board.clone();
+    placed[r_move][c_move] = color;
+    let directions = [(0, 1), (1, 0), (1, 1), (1, -1)];
+    for r0 in 0..8 {
+        for c0 in 0..8 {
+            for (dr, dc) in directions.iter() {
+                for length in 3..9 {
+                    let r1 = r0 + (length - 1) * dr;
+                    let c1 = c0 + (length - 1) * dc;
+                    if r1 < 0 or r1 >= 8 or c1 < 0 or c1 >= 8 {
+                        continue;
+                    }
+                    let end = placed[r0][c0];
+                    if end == '.' or placed[r1][c1] != end {
+                        continue;
+                    }
+                    let middle = if end == 'B' { 'W' } else { 'B' };
+                    let mut good = true;
+                    for k in 1..length - 1 {
+                        if placed[r0 + k * dr][c0 + k * dc] != middle {
+                            good = false;
+                        }
+                    }
+                    if good and ((r0 == r_move and c0 == c_move) or (r1 == r_move and c1 == c_move)) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn arm(i: i64, board: Vec[Vec[char]], r: i64, c: i64, color: char) -> bool {
+    match i {
+        0 => a0_check_move(board, r, c, color),
+        1 => a1_check_move_recursive(board, r, c, color),
+        2 => a2_check_move_strings(board, r, c, color),
+        3 => a3_check_move_iter(board, r, c, color),
+        _ => a4_check_move(board, r, c, color),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_board(seed: mut ref i64, free: i64) -> Vec[Vec[char]] {
+    let mut board: Vec[Vec[char]] = Vec.new();
+    for _ in 0..8 {
+        let mut row: Vec[char] = Vec.new();
+        for _ in 0..8 {
+            if next_random(mut seed) % 6 < free {
+                row.push('.');
+            } else if next_random(mut seed) % 2 == 0 {
+                row.push('B');
+            } else {
+                row.push('W');
+            }
+        }
+        board.push(row);
+    }
+    board
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn swap_color(x: char) -> char {
+    if x == 'B' {
+        'W'
+    } else if x == 'W' {
+        'B'
+    } else {
+        x
+    }
+}
+
+fn check_case(t: mut ref Tally, board: Vec[Vec[char]], r: i64, c: i64, color: char) {
+    t.cases += 1;
+    let star = arm(0, board, r, c, color);
+    t.check = (t.check * 31 + if star { 1 } else { 2 }) % 1000000007;
+    let want = literal(board, r, c, color);
+    // the board turned a quarter clockwise: the cell (r, c) goes to
+    // (c, 7 - r)
+    let mut turned: Vec[Vec[char]] = Vec.filled(8, Vec.filled(8, '.'));
+    for i in 0..8 {
+        for j in 0..8 {
+            turned[j][7 - i] = board[i][j];
+        }
+    }
+    let swapped: Vec[Vec[char]] = board.iter().map(|row| row.iter().map(|x| swap_color(x)).collect()).collect();
+    let other = swap_color(color);
+    let mut filled = board.clone();
+    for i in 0..8 {
+        for j in 0..8 {
+            if filled[i][j] == '.' and not (i == r and j == c) {
+                filled[i][j] = color;
+            }
+        }
+    }
+    let mut beside_other = false;
+    for dr in -1..2 {
+        for dc in -1..2 {
+            let (i, j) = (r + dr, c + dc);
+            if i >= 0 and i < 8 and j >= 0 and j < 8 and board[i][j] == other {
+                beside_other = true;
+            }
+        }
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {r} {c} {color}";
+        let got = arm(i, board, r, c, color);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the board turned a quarter gives the same answer
+        expect(mut t, 2, arm(i, turned, c, 7 - r, color) == got, f"P2 {what}");
+        // P3: every piece's color and the move's swapped give the same
+        expect(mut t, 3, arm(i, swapped, r, c, other) == got, f"P3 {what}");
+        // P4: a legal move has a piece of the other color beside it
+        expect(mut t, 4, not got or beside_other, f"P4 {what}");
+        // P5: every other free cell filled with the move's color keeps a
+        // legal move legal, as a good line has no free cell to fill
+        expect(mut t, 5, not got or arm(i, filled, r, c, color), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases drawn as the harness's random ones are: a board
+    // free 1 to 4 cells in 6, a random cell cleared for the move, and a
+    // random color
+    let mut seed = 1958;
+    for _ in 0..2000 {
+        let free = 1 + next_random(mut seed) % 4;
+        let mut board = random_board(mut seed, free);
+        let r = next_random(mut seed) % 8;
+        let c = next_random(mut seed) % 8;
+        board[r][c] = '.';
+        let color = if next_random(mut seed) % 2 == 0 { 'B' } else { 'W' };
+        check_case(mut t, board, r, c, color);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
