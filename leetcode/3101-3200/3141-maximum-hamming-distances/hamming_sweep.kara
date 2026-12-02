@@ -1,0 +1,53 @@
+// LeetCode #3141 -- by sweeps: the fewest flips to some complement start
+// at 0 on the complements and "far" elsewhere; one sweep per bit lets
+// every mask take its neighbour across that bit plus one, and after the
+// sweep for bit k every mask has seen every way of flipping bits 0..=k,
+// so m sweeps settle all of them. O(m 2^m)
+
+fn max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let size = 1 << m;
+    let far = m + 1;
+    let mut flips: Vec[i64] = Vec.filled(size, far);
+    for x in nums.iter() {
+        flips[(size - 1) ^ x] = 0;
+    }
+    for bit in 0..m {
+        for mask in 0..size {
+            let other = flips[mask ^ (1 << bit)] + 1;
+            if other < flips[mask] {
+                flips[mask] = other;
+            }
+        }
+    }
+    nums.iter().map(|x| m - flips[x]).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, answers: ref Vec[i64]) -> i64 {
+    answers.iter().fold(check, |c, a| (c * 31 + a) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples; 2000 values of 17 bits, the constraints'
+    // widest; then 2000 random arrays of 2 to 12 values (at most 2^m) of
+    // m = 1 to 6 bits, the answers folded into a checksum
+    println(f"{max_hamming_distances([9, 12, 9, 11], 4)} {max_hamming_distances([3, 4, 6, 10], 4)}");
+    let mut seed = 3141;
+    let wide: Vec[i64] = (0..2000).map(|_| (next_random(mut seed) * 4 + next_random(mut seed) % 4) % 131072).collect();
+    let far = max_hamming_distances(wide, 17);
+    println(f"17 bits: answer sum {far.iter().sum()}, checksum {fold(0, far)}");
+    let mut check = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 2 + next_random(mut seed) % (12.min(1 << m) - 1);
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (1 << m)).collect();
+        check = fold(check, max_hamming_distances(nums, m));
+    }
+    println(f"2000 random arrays: checksum {check}");
+}

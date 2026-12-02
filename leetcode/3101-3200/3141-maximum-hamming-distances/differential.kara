@@ -1,0 +1,240 @@
+// LeetCode #3141: Maximum Hamming Distances -- the differential.
+// The five arms against the statement read literally: for each value,
+// every other value of the array is compared bit by bit and the most
+// differing bits kept. 2000 random arrays of 2 to 12 values (at most
+// 2^m) of m = 1 to 6 bits, all drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  the array reversed: the answers reversed
+// P3  every value XORed with one mask: the same answers
+// P4  the array written twice, with one more bit: its answers twice
+// P5  one more bit, zero in every value: the same answers
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut answers: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut most = 0;
+        for j in 0..n {
+            if j == i {
+                continue;
+            }
+            let mut differing = 0;
+            for bit in 0..m {
+                if (nums[i] >> bit) & 1 != (nums[j] >> bit) & 1 {
+                    differing += 1;
+                }
+            }
+            most = most.max(differing);
+        }
+        answers.push(most);
+    }
+    answers
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    match arm {
+        0 => star_max_hamming_distances(nums, m),
+        1 => sweep_max_hamming_distances(nums, m),
+        2 => pairs_max_hamming_distances(nums, m),
+        3 => levels_max_hamming_distances(nums, m),
+        _ => solution_max_hamming_distances(nums, m),
+    }
+}
+
+
+// ---- star (a_hamming.kara) ------------------------------------------
+
+fn star_max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let size = 1 << m;
+    let full = size - 1;
+    let mut flips: Vec[i64] = Vec.filled(size, -1);
+    let mut queue: Vec[i64] = Vec.new();
+    for x in nums.iter() {
+        let target = x ^ full;
+        if flips[target] == -1 {
+            flips[target] = 0;
+            queue.push(target);
+        }
+    }
+    let mut head = 0;
+    while head < queue.len() {
+        let mask = queue[head];
+        head += 1;
+        for bit in 0..m {
+            let next = mask ^ (1 << bit);
+            if flips[next] == -1 {
+                flips[next] = flips[mask] + 1;
+                queue.push(next);
+            }
+        }
+    }
+    nums.iter().map(|x| m - flips[x]).collect()
+}
+
+
+// ---- sweep (a_hamming_sweep.kara) -----------------------------------
+
+fn sweep_max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let size = 1 << m;
+    let far = m + 1;
+    let mut flips: Vec[i64] = Vec.filled(size, far);
+    for x in nums.iter() {
+        flips[(size - 1) ^ x] = 0;
+    }
+    for bit in 0..m {
+        for mask in 0..size {
+            let other = flips[mask ^ (1 << bit)] + 1;
+            if other < flips[mask] {
+                flips[mask] = other;
+            }
+        }
+    }
+    nums.iter().map(|x| m - flips[x]).collect()
+}
+
+
+// ---- pairs (a_hamming_pairs.kara) -----------------------------------
+
+fn pairs_max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let distinct: SortedSet[i64] = nums.iter().collect();
+    nums.iter().map(|x| distinct.iter().map(|y| (x ^ y).count_ones()).max().unwrap()).collect()
+}
+
+
+// ---- levels (a_hamming_levels.kara) ---------------------------------
+
+fn levels_max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let full = (1 << m) - 1;
+    let mut seen: Set[i64] = nums.iter().map(|x| x ^ full).collect();
+    let mut level: Vec[i64] = seen.iter().collect();
+    let mut flips: Map[i64, i64] = Map.new();
+    let mut distance = 0;
+    while not level.is_empty() {
+        for mask in level.iter() {
+            flips.insert(mask, distance);
+        }
+        let mut next: Vec[i64] = Vec.new();
+        for mask in level.iter() {
+            for bit in 0..m {
+                let other = mask ^ (1 << bit);
+                if seen.insert(other) {
+                    next.push(other);
+                }
+            }
+        }
+        level = next;
+        distance += 1;
+    }
+    nums.iter().map(|x| m - flips[x]).collect()
+}
+
+
+// ---- solution (a_hamming_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_hamming_distances(nums: Vec[i32], m: i32) -> Vec[i32] {
+        let m = m as usize;
+        let mask = (1 << m) - 1;
+        let mut dist = Vec.filled(1 << m, -1i32);
+        let mut q = VecDeque.new();
+        for x in ref nums {
+            let y = (x ^ mask) as usize;
+            if dist[y] == -1 {
+                dist[y] = 0;
+                q.push_back(y);
+            }
+        }
+        while let Some(u) = q.pop_front() {
+            for i in 0..m {
+                let v = u ^ (1 << i);
+                if dist[v] == -1 {
+                    dist[v] = dist[u] + 1;
+                    q.push_back(v);
+                }
+            }
+        }
+        nums.iter().map(|x| m as i32 - dist[x as usize]).collect()
+    }
+}
+
+fn solution_max_hamming_distances(nums: ref Vec[i64], m: i64) -> Vec[i64] {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_hamming_distances(v, m as i32).iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sweep", "pairs", "levels", "solution"];
+    let mut seed = 3141;
+    let cases: Vec[(Vec[i64], i64, i64)] = (0..2000).map(|_| {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 2 + next_random(mut seed) % (12.min(1 << m) - 1);
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (1 << m)).collect();
+        let mask = next_random(mut seed) % (1 << m);
+        (nums, m, mask)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, m, mask)) in cases.iter().enumerate() {
+        let want = literal(nums, m);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        let mut want_reversed = want.clone();
+        want_reversed.reverse();
+        let masked: Vec[i64] = nums.iter().map(|x| x ^ mask).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let mut want_twice = want.clone();
+        want_twice.extend(want.iter());
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, m)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, m) == want_reversed,
+                answer(arm, masked, m) == g,
+                answer(arm, twice, m + 1) == want_twice,
+                answer(arm, nums, m + 1) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({nums}, {m}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, answer sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
