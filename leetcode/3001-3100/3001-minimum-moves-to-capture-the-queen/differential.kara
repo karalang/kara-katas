@@ -1,0 +1,292 @@
+// LeetCode #3001: Minimum Moves to Capture The Queen -- the
+// differential. The five arms against the statement read literally: a
+// breadth-first search over the white pieces' positions, the black
+// queen still, each move one piece sliding any number of squares along
+// its lines while they are empty, ending on an empty square or on the
+// queen, and the fewest moves until one lands on the queen. 2000 random
+// placements on distinct squares, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the board mirrored left to right: the same answer
+// P3  the board turned a quarter: the same answer
+// P4  the board transposed, rows for columns: the same answer
+// P5  the answer is 1 or 2, and 1 whenever the rook shares a row with
+//     the queen and the bishop is not on that row
+// P6  each arm agrees with at least three of the other four
+
+fn literal(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    let straight = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    let diagonal = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
+    // a state is (rook row, rook column, bishop row, bishop column)
+    let mut dist: Map[(i64, i64, i64, i64), i64] = Map.new();
+    dist.insert((a, b, c, d), 0);
+    let mut queue: Vec[(i64, i64, i64, i64)] = [(a, b, c, d)].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let (rr, rc, br, bc) = queue[head];
+        head += 1;
+        let here = dist.get((rr, rc, br, bc)).cloned().unwrap();
+        for piece in 0..2 {
+            let (r, c0, other_r, other_c) = if piece == 0 { (rr, rc, br, bc) } else { (br, bc, rr, rc) };
+            let dirs = if piece == 0 { straight.clone() } else { diagonal.clone() };
+            for (dr, dc) in dirs {
+                let mut x = r + dr;
+                let mut y = c0 + dc;
+                while x >= 1 and x <= 8 and y >= 1 and y <= 8 and not (x == other_r and y == other_c) {
+                    if x == e and y == f {
+                        return here + 1;
+                    }
+                    let next = if piece == 0 { (x, y, br, bc) } else { (rr, rc, x, y) };
+                    if not dist.contains_key(next) {
+                        dist.insert(next, here + 1);
+                        queue.push(next);
+                    }
+                    x += dr;
+                    y += dc;
+                }
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- star (a_capture.kara) ------------------------------------------
+
+fn star_between(a: i64, m: i64, b: i64) -> bool {
+    a.min(b) < m and m < a.max(b)
+}
+
+fn star_min_moves_to_capture_the_queen(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    let rook = (a == e and not (c == a and star_between(b, d, f))) or (b == f and not (d == b and star_between(a, c, e)));
+    let bishop = (c - e).abs() == (d - f).abs() and not ((a - c).abs() == (b - d).abs() and (a - e).abs() == (b - f).abs() and star_between(c, a, e) and star_between(d, b, f));
+    if rook or bishop { 1 } else { 2 }
+}
+
+
+// ---- rays (a_capture_rays.kara) -------------------------------------
+
+fn rays_reaches(r: i64, c: i64, dr: i64, dc: i64, fr: i64, fc: i64, qr: i64, qc: i64) -> bool {
+    let mut x = r + dr;
+    let mut y = c + dc;
+    while x >= 1 and x <= 8 and y >= 1 and y <= 8 {
+        if x == fr and y == fc {
+            return false;
+        }
+        if x == qr and y == qc {
+            return true;
+        }
+        x += dr;
+        y += dc;
+    }
+    false
+}
+
+fn rays_min_moves_to_capture_the_queen(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    for (dr, dc) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        if rays_reaches(a, b, dr, dc, c, d, e, f) {
+            return 1;
+        }
+    }
+    for (dr, dc) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+        if rays_reaches(c, d, dr, dc, a, b, e, f) {
+            return 1;
+        }
+    }
+    2
+}
+
+
+// ---- board (a_capture_board.kara) -----------------------------------
+
+fn board_min_moves_to_capture_the_queen(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    let mut board = [[0; 8]; 8];
+    board[a - 1][b - 1] = 1;
+    board[c - 1][d - 1] = 2;
+    board[e - 1][f - 1] = 3;
+    let straight = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    let diagonal = [(1, 1), (1, -1), (-1, 1), (-1, -1)];
+    for (r, c0, dirs) in [(a - 1, b - 1, straight), (c - 1, d - 1, diagonal)] {
+        for (dr, dc) in dirs {
+            let mut x = r + dr;
+            let mut y = c0 + dc;
+            while x >= 0 and x < 8 and y >= 0 and y < 8 and board[x][y] == 0 {
+                x += dr;
+                y += dc;
+            }
+            if x >= 0 and x < 8 and y >= 0 and y < 8 and board[x][y] == 3 {
+                return 1;
+            }
+        }
+    }
+    2
+}
+
+
+// ---- squares (a_capture_squares.kara) -------------------------------
+
+fn squares_slide(r: i64, c: i64, dirs: ref Vec[(i64, i64)], friend: (i64, i64), into: mut ref Set[(i64, i64)]) {
+    for (dr, dc) in dirs.iter() {
+        let mut x = r + dr;
+        let mut y = c + dc;
+        while x >= 1 and x <= 8 and y >= 1 and y <= 8 and (x, y) != friend {
+            into.insert((x, y));
+            x += dr;
+            y += dc;
+        }
+    }
+}
+
+fn squares_min_moves_to_capture_the_queen(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    let mut rook: Set[(i64, i64)] = Set.new();
+    squares_slide(a, b, [(1, 0), (-1, 0), (0, 1), (0, -1)].to_vec(), (c, d), mut rook);
+    let mut bishop: Set[(i64, i64)] = Set.new();
+    squares_slide(c, d, [(1, 1), (1, -1), (-1, 1), (-1, -1)].to_vec(), (a, b), mut bishop);
+    if rook.contains((e, f)) or bishop.contains((e, f)) { 1 } else { 2 }
+}
+
+
+// ---- solution (a_capture_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_moves_to_capture_the_queen(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
+        let dirs = [[-1, 0, 1, 0, -1], [-1, 1, 1, -1, -1]];
+        for k in 0..2 {
+            for i in 0..4 {
+                let mut (x, y) = if k == 0 { (a, b) } else { (c, d) };
+                let (dx, dy) = (dirs[k][i], dirs[k][i + 1]);
+                loop {
+                    x += dx;
+                    y += dy;
+                    if x < 1 or x > 8 or y < 1 or y > 8 {
+                        break;
+                    }
+                    if k == 0 and x == c and y == d {
+                        break;
+                    }
+                    if k == 1 and x == a and y == b {
+                        break;
+                    }
+                    if x == e and y == f {
+                        return 1;
+                    }
+                }
+            }
+        }
+        2
+    }
+}
+
+fn solution_min_moves_to_capture_the_queen(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    Solution.min_moves_to_capture_the_queen(a as i32, b as i32, c as i32, d as i32, e as i32, f as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, p: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_moves_to_capture_the_queen(p[0], p[1], p[2], p[3], p[4], p[5]),
+        1 => rays_min_moves_to_capture_the_queen(p[0], p[1], p[2], p[3], p[4], p[5]),
+        2 => board_min_moves_to_capture_the_queen(p[0], p[1], p[2], p[3], p[4], p[5]),
+        3 => squares_min_moves_to_capture_the_queen(p[0], p[1], p[2], p[3], p[4], p[5]),
+        _ => solution_min_moves_to_capture_the_queen(p[0], p[1], p[2], p[3], p[4], p[5]),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// each (row, column) pair of a placement moved by `f`
+fn moved(p: ref Vec[i64], f: Fn(i64, i64) -> (i64, i64)) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for k in 0..3 {
+        let (r, c) = f(p[2 * k], p[2 * k + 1]);
+        out.push(r);
+        out.push(c);
+    }
+    out
+}
+
+fn mirror(r: i64, c: i64) -> (i64, i64) {
+    (r, 9 - c)
+}
+
+fn turn(r: i64, c: i64) -> (i64, i64) {
+    (c, 9 - r)
+}
+
+fn transpose(r: i64, c: i64) -> (i64, i64) {
+    (c, r)
+}
+
+fn main() {
+    let names = ["star", "rays", "board", "squares", "solution"];
+    let mut seed = 3001;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    while cases.len() < 2000 {
+        let squares: Vec[i64] = (0..3).map(|_| next_random(mut seed) % 64).collect();
+        if squares[0] == squares[1] or squares[0] == squares[2] or squares[1] == squares[2] {
+            continue;
+        }
+        cases.push(squares.iter().flat_map(|s| [s / 8 + 1, s % 8 + 1].into_iter()).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut ones = 0;
+    for (n, p) in cases.iter().enumerate() {
+        let want = literal(p[0], p[1], p[2], p[3], p[4], p[5]);
+        if want == 1 {
+            ones += 1;
+        }
+        check = (check * 31 + want) % 1000000007;
+        let mirrored = moved(p, mirror);
+        let turned = moved(p, turn);
+        let transposed = moved(p, transpose);
+        let row_shot = p[0] == p[4] and p[2] != p[0];
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, p)).collect();
+        for arm in 0..5 {
+            let moves = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == moves {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                moves == want,
+                answer(arm, mirrored) == moves,
+                answer(arm, turned) == moves,
+                answer(arm, transposed) == moves,
+                (moves == 1 or moves == 2) and (not row_shot or moves == 1),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {n} {p}, arm {names[arm]}: P{q + 1} fails, gave {moves}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} placements, {ones} in one move: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
