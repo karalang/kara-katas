@@ -1,0 +1,351 @@
+// LeetCode #3003: Maximize the Number of Partitions After Operations --
+// the differential. The five arms against the statement read literally:
+// the string as it is and with each place changed to each other letter,
+// each cut by taking the longest prefix with at most k distinct letters,
+// found by trying every prefix length from the longest down and
+// counting its letters in a `Set`, and the most pieces. 2000 random
+// strings of 1 to 6 letters from the first 1, 2 or 3, with k 1 to 3, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the string reversed: the same count
+// P3  every letter moved one on, a to b and so on: the same count
+// P4  k at least the letters the string holds plus one: 1
+// P5  the unchanged cut's count <= the answer <= that count + 2, since a
+//     change splits the piece around it in three at most
+// P6  each arm agrees with at least three of the other four
+
+fn literal_cut(t: ref Vec[u8], k: i64) -> i64 {
+    let mut rest: Vec[u8] = t.clone();
+    let mut pieces = 0;
+    while rest.len() > 0 {
+        let mut take = rest.len();
+        loop {
+            let held: Set[u8] = rest[..take].iter().cloned().collect();
+            if held.len() <= k {
+                break;
+            }
+            take -= 1;
+        }
+        rest = rest[take..].to_vec();
+        pieces += 1;
+    }
+    pieces
+}
+
+fn literal(s: ref String, k: i64) -> i64 {
+    let mut t: Vec[u8] = s.bytes().to_vec();
+    let mut best = literal_cut(t, k);
+    for i in 0..t.len() {
+        let was = t[i];
+        for c in b'a'..b'z' + 1 {
+            if c != was {
+                t[i] = c;
+                best = best.max(literal_cut(t, k));
+            }
+        }
+        t[i] = was;
+    }
+    best
+}
+
+
+// ---- star (a_parts.kara) --------------------------------------------
+
+fn star_scan(letters: ref Vec[i64], k: i64) -> Vec[(i64, i64, i64)] {
+    let mut states: Vec[(i64, i64, i64)] = Vec.new();
+    let mut (closed, mask, size) = (0, 0, 0);
+    for x in letters.iter() {
+        states.push((closed, mask, size));
+        let bit = 1 << x;
+        if mask & bit == 0 {
+            if size == k {
+                closed += 1;
+                mask = 0;
+                size = 0;
+            }
+            mask |= bit;
+            size += 1;
+        }
+    }
+    states
+}
+
+fn star_max_partitions_after_operations(s: ref String, k: i64) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|c| (c - b'a') as i64).collect();
+    let n = letters.len();
+    let reversed: Vec[i64] = letters.iter().rev().cloned().collect();
+    let left = star_scan(letters, k);
+    let right = star_scan(reversed, k);
+    let mut best = 0;
+    for i in 0..n {
+        let (left_closed, left_mask, left_size) = left[i];
+        let (right_closed, right_mask, right_size) = right[n - 1 - i];
+        let joined = (left_mask | right_mask).count_ones();
+        let mut pieces = left_closed + right_closed + 2;
+        if left_size == k and right_size == k and joined < 26 {
+            pieces += 1;
+        } else if (joined + 1).min(26) <= k {
+            pieces -= 1;
+        }
+        best = best.max(pieces);
+    }
+    best
+}
+
+
+// ---- every (a_parts_every.kara) -------------------------------------
+
+fn every_pieces(letters: ref Vec[i64], k: i64) -> i64 {
+    let mut count = 1;
+    let mut mask = 0;
+    for x in letters.iter() {
+        let next = mask | (1 << x);
+        if next.count_ones() > k {
+            count += 1;
+            mask = 1 << x;
+        } else {
+            mask = next;
+        }
+    }
+    count
+}
+
+fn every_max_partitions_after_operations(s: ref String, k: i64) -> i64 {
+    let mut letters: Vec[i64] = s.bytes().iter().map(|c| (c - b'a') as i64).collect();
+    let mut best = 0;
+    for i in 0..letters.len() {
+        let was = letters[i];
+        for c in 0..26 {
+            letters[i] = c;
+            best = best.max(every_pieces(letters, k));
+        }
+        letters[i] = was;
+    }
+    best
+}
+
+
+// ---- resync (a_parts_resync.kara) -----------------------------------
+
+fn resync_max_partitions_after_operations(s: ref String, k: i64) -> i64 {
+    let mut letters: Vec[i64] = s.bytes().iter().map(|c| (c - b'a') as i64).collect();
+    let n = letters.len();
+    // the unchanged cut: where each piece starts, and each place's piece
+    let mut starts: Vec[i64] = Vec.new();
+    let mut piece_of: Vec[i64] = Vec.filled(n, 0);
+    let mut mask = 0;
+    for i in 0..n {
+        let next = mask | (1 << letters[i]);
+        if i == 0 or next.count_ones() > k {
+            starts.push(i);
+            mask = 1 << letters[i];
+        } else {
+            mask = next;
+        }
+        piece_of[i] = starts.len() - 1;
+    }
+    let total = starts.len();
+    // the pieces from a start of the unchanged cut to the end, else -1
+    let mut after: Vec[i64] = Vec.filled(n + 1, -1);
+    after[n] = 0;
+    for (j, p) in starts.iter().enumerate() {
+        after[p] = total - j;
+    }
+    let mut best = total;
+    for i in 0..n {
+        let was = letters[i];
+        let from = starts[piece_of[i]];
+        for c in 0..26 {
+            if c == was {
+                continue;
+            }
+            letters[i] = c;
+            let mut count = piece_of[i] + 1;
+            let mut mask = 1 << letters[from];
+            let mut p = from + 1;
+            while p < n {
+                let next = mask | (1 << letters[p]);
+                if next.count_ones() > k {
+                    if p > i and after[p] >= 0 {
+                        count += after[p];
+                        break;
+                    }
+                    count += 1;
+                    mask = 1 << letters[p];
+                } else {
+                    mask = next;
+                }
+                p += 1;
+            }
+            best = best.max(count);
+        }
+        letters[i] = was;
+    }
+    best
+}
+
+
+// ---- memo (a_parts_memo.kara) ---------------------------------------
+
+fn memo_walk(i: i64, mask: i64, free: bool, letters: ref Vec[i64], k: i64, memo: mut ref Map[(i64, i64, bool), i64]) -> i64 {
+    if i == letters.len() {
+        return 1;
+    }
+    if let Some(known) = memo.get((i, mask, free)) {
+        return *known;
+    }
+    let mut choices: Vec[(i64, bool)] = [(letters[i], free)].to_vec();
+    if free {
+        for c in 0..26 {
+            choices.push((c, false));
+        }
+    }
+    let mut best = 0;
+    for (c, still) in choices.iter() {
+        let next = mask | (1 << c);
+        let pieces = if next.count_ones() > k {
+            1 + memo_walk(i + 1, 1 << c, still, letters, k, mut memo)
+        } else {
+            memo_walk(i + 1, next, still, letters, k, mut memo)
+        };
+        best = best.max(pieces);
+    }
+    memo.insert((i, mask, free), best);
+    best
+}
+
+fn memo_max_partitions_after_operations(s: ref String, k: i64) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|c| (c - b'a') as i64).collect();
+    let mut memo: Map[(i64, i64, bool), i64] = Map.new();
+    memo_walk(0, 0, true, letters, k, mut memo)
+}
+
+
+// ---- solution (a_parts_solution.kara) -------------------------------
+
+fn solution_dfs(i: i64, mask: u32, can: bool, s: ref Vec[i64], k: i32, memo: mut ref Map[(i64, u32, bool), i32]) -> i32 {
+    if i == s.len() {
+        return 1;
+    }
+    if let Some(v) = memo.get((i, mask, can)).cloned() {
+        return v;
+    }
+    let bit = 1u32 << s[i];
+    let next = mask | bit;
+    let mut res = if next.count_ones() as i32 > k {
+        solution_dfs(i + 1, bit, can, s, k, mut memo) + 1
+    } else {
+        solution_dfs(i + 1, next, can, s, k, mut memo)
+    };
+    if can {
+        for j in 0..26 {
+            let bit = 1u32 << j;
+            let next = mask | bit;
+            let r = if next.count_ones() as i32 > k {
+                solution_dfs(i + 1, bit, false, s, k, mut memo) + 1
+            } else {
+                solution_dfs(i + 1, next, false, s, k, mut memo)
+            };
+            res = res.max(r);
+        }
+    }
+    memo.insert((i, mask, can), res);
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_partitions_after_operations(s: String, k: i32) -> i32 {
+        let s: Vec[i64] = s.bytes().iter().map(|b| (b - b'a') as i64).collect();
+        let mut memo: Map[(i64, u32, bool), i32] = Map.new();
+        solution_dfs(0, 0, true, s, k, mut memo)
+    }
+}
+
+fn solution_max_partitions_after_operations(s: ref String, k: i64) -> i64 {
+    Solution.max_partitions_after_operations(s, k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_max_partitions_after_operations(s, k),
+        1 => every_max_partitions_after_operations(s, k),
+        2 => resync_max_partitions_after_operations(s, k),
+        3 => memo_max_partitions_after_operations(s, k),
+        _ => solution_max_partitions_after_operations(s, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "every", "resync", "memo", "solution"];
+    let mut seed = 3003;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let alphabet = 1 + next_random(mut seed) % 3;
+        let s: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % alphabet) as u8) as char).collect();
+        cases.push((s, 1 + next_random(mut seed) % 3));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (s, k)) in cases.iter().enumerate() {
+        let want = literal(s, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: String = s.chars().rev().collect();
+        let moved: String = s.chars().map(|ch| (ch as u32 as u8 + 1) as char).collect();
+        let held: Set[char] = s.chars().collect();
+        let plain = literal_cut(s.bytes().to_vec(), k);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        for arm in 0..5 {
+            let pieces = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == pieces {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                pieces == want,
+                answer(arm, reversed, k) == pieces,
+                answer(arm, moved, k) == pieces,
+                answer(arm, s, held.len() + 1) == 1,
+                pieces >= plain and pieces <= plain + 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {s} k {k}, arm {names[arm]}: P{q + 1} fails, gave {pieces}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, pieces {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
