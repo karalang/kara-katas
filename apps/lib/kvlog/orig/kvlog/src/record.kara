@@ -1,0 +1,209 @@
+// One log record: a put, a delete, or a batch of them that applies as a
+// whole. On disk a record is
+//
+//     crc: u32   CRC-32 of everything after the length
+//     len: u32   bytes after the length
+//     seq: u64
+//     kind: u8   1 put, 2 delete, 3 batch
+//     ...        put: key, value; delete: key; batch: count, then ops
+//
+// with every integer little-endian, and a key or value as a u32 length and
+// its bytes.
+
+use crate::crc::Crc32;
+use std::fmt;
+
+pub const HEADER: usize = 8;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    Put(String, Vec<u8>),
+    Delete(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Record {
+    Single(Op),
+    Batch(Vec<Op>),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum DecodeError {
+    Truncated { need: usize, have: usize },
+    BadChecksum { stored: u32, computed: u32 },
+    BadKind(u8),
+    BadText,
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            DecodeError::Truncated { need, have } => {
+                write!(f, "truncated record ({} of {} bytes)", have, need)
+            }
+            DecodeError::BadChecksum { stored, computed } => {
+                write!(f, "checksum {:08x} does not match {:08x}", stored, computed)
+            }
+            DecodeError::BadKind(k) => write!(f, "unknown record kind {}", k),
+            DecodeError::BadText => write!(f, "a key is not UTF-8"),
+        }
+    }
+}
+
+fn put_bytes(out: &mut Vec<u8>, b: &[u8]) {
+    out.extend_from_slice(&(b.len() as u32).to_le_bytes());
+    out.extend_from_slice(b);
+}
+
+fn put_op(out: &mut Vec<u8>, op: &Op) {
+    match op {
+        Op::Put(k, v) => {
+            out.push(1);
+            put_bytes(out, k.as_bytes());
+            put_bytes(out, v);
+        }
+        Op::Delete(k) => {
+            out.push(2);
+            put_bytes(out, k.as_bytes());
+        }
+    }
+}
+
+pub fn encode(crc: &Crc32, seq: u64, rec: &Record) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(&seq.to_le_bytes());
+    match rec {
+        Record::Single(op) => put_op(&mut body, op),
+        Record::Batch(ops) => {
+            body.push(3);
+            body.extend_from_slice(&(ops.len() as u32).to_le_bytes());
+            for op in ops {
+                put_op(&mut body, op);
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(HEADER + body.len());
+    out.extend_from_slice(&crc.checksum(&body).to_le_bytes());
+    out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    out.extend_from_slice(&body);
+    out
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
+        if self.at + n > self.data.len() {
+            return Err(DecodeError::Truncated { need: self.at + n, have: self.data.len() });
+        }
+        let s = &self.data[self.at..self.at + n];
+        self.at += n;
+        Ok(s)
+    }
+
+    fn u8(&mut self) -> Result<u8, DecodeError> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u32(&mut self) -> Result<u32, DecodeError> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u64(&mut self) -> Result<u64, DecodeError> {
+        let b = self.take(8)?;
+        let mut a = [0u8; 8];
+        a.copy_from_slice(b);
+        Ok(u64::from_le_bytes(a))
+    }
+
+    fn bytes(&mut self) -> Result<Vec<u8>, DecodeError> {
+        let n = self.u32()? as usize;
+        Ok(self.take(n)?.to_vec())
+    }
+
+    fn text(&mut self) -> Result<String, DecodeError> {
+        String::from_utf8(self.bytes()?).map_err(|_| DecodeError::BadText)
+    }
+
+    fn op(&mut self, kind: u8) -> Result<Op, DecodeError> {
+        match kind {
+            1 => {
+                let k = self.text()?;
+                let v = self.bytes()?;
+                Ok(Op::Put(k, v))
+            }
+            2 => Ok(Op::Delete(self.text()?)),
+            k => Err(DecodeError::BadKind(k)),
+        }
+    }
+}
+
+// Decodes the record at the start of `data`: its sequence number, the
+// record, and how many bytes it took.
+pub fn decode(crc: &Crc32, data: &[u8]) -> Result<(u64, Record, usize), DecodeError> {
+    let mut head = Reader { data, at: 0 };
+    let stored = head.u32()?;
+    let len = head.u32()? as usize;
+    let body = head.take(len)?;
+    let computed = crc.checksum(body);
+    if stored != computed {
+        return Err(DecodeError::BadChecksum { stored, computed });
+    }
+    let mut r = Reader { data: body, at: 0 };
+    let seq = r.u64()?;
+    let kind = r.u8()?;
+    let rec = if kind == 3 {
+        let n = r.u32()?;
+        let mut ops = Vec::new();
+        for _ in 0..n {
+            let k = r.u8()?;
+            ops.push(r.op(k)?);
+        }
+        Record::Batch(ops)
+    } else {
+        Record::Single(r.op(kind)?)
+    };
+    Ok((seq, rec, HEADER + len))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Record {
+        Record::Batch(vec![
+            Op::Put("a".to_string(), b"one".to_vec()),
+            Op::Delete("b".to_string()),
+        ])
+    }
+
+    #[test]
+    fn round_trip() {
+        let crc = Crc32::new();
+        let bytes = encode(&crc, 7, &sample());
+        let (seq, rec, used) = decode(&crc, &bytes).unwrap();
+        assert_eq!(seq, 7);
+        assert_eq!(rec, sample());
+        assert_eq!(used, bytes.len());
+    }
+
+    #[test]
+    fn a_cut_record_is_truncated() {
+        let crc = Crc32::new();
+        let bytes = encode(&crc, 1, &Record::Single(Op::Delete("key".to_string())));
+        let cut = &bytes[..bytes.len() - 2];
+        assert!(matches!(decode(&crc, cut), Err(DecodeError::Truncated { .. })));
+    }
+
+    #[test]
+    fn a_flipped_byte_fails_the_checksum() {
+        let crc = Crc32::new();
+        let mut bytes = encode(&crc, 1, &sample());
+        bytes[12] ^= 0x40;
+        assert!(matches!(decode(&crc, &bytes), Err(DecodeError::BadChecksum { .. })));
+    }
+}

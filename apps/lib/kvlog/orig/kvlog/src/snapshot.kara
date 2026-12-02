@@ -1,0 +1,99 @@
+// A snapshot: every live key at one sequence number, so the log can be
+// emptied. It is written to `snapshot.tmp`, synced, and renamed over
+// `snapshot`, so a crash leaves either the old snapshot or the new one,
+// never half of one.
+//
+//     "KVSNAP1\n", seq: u64, count: u32, then key and value per entry,
+//     and a CRC-32 of everything before it.
+
+use crate::crc::Crc32;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, Write};
+
+const MAGIC: &[u8] = b"KVSNAP1\n";
+
+pub struct Snapshot {
+    pub seq: u64,
+    pub entries: BTreeMap<String, Vec<u8>>,
+}
+
+pub fn write(crc: &Crc32, dir: &str, seq: u64, entries: &BTreeMap<String, Vec<u8>>) -> io::Result<usize> {
+    let mut out = Vec::new();
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&seq.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    for (k, v) in entries {
+        out.extend_from_slice(&(k.len() as u32).to_le_bytes());
+        out.extend_from_slice(k.as_bytes());
+        out.extend_from_slice(&(v.len() as u32).to_le_bytes());
+        out.extend_from_slice(v);
+    }
+    let sum = crc.checksum(&out);
+    out.extend_from_slice(&sum.to_le_bytes());
+    let tmp = format!("{}/snapshot.tmp", dir);
+    let mut f = File::create(&tmp)?;
+    f.write_all(&out)?;
+    f.sync_all()?;
+    fs::rename(&tmp, format!("{}/snapshot", dir))?;
+    Ok(out.len())
+}
+
+fn le32(b: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+}
+
+// The snapshot in `dir`, `None` when there is none, or why it is unusable.
+pub fn read(crc: &Crc32, dir: &str) -> Result<Option<Snapshot>, String> {
+    let data = match fs::read(format!("{}/snapshot", dir)) {
+        Ok(d) => d,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("snapshot: {}", e)),
+    };
+    if data.len() < MAGIC.len() + 16 || &data[..MAGIC.len()] != MAGIC {
+        return Err("snapshot: not a snapshot file".to_string());
+    }
+    let end = data.len() - 4;
+    if le32(&data, end) != crc.checksum(&data[..end]) {
+        return Err("snapshot: checksum mismatch".to_string());
+    }
+    let mut at = MAGIC.len();
+    let mut seq_bytes = [0u8; 8];
+    seq_bytes.copy_from_slice(&data[at..at + 8]);
+    let seq = u64::from_le_bytes(seq_bytes);
+    at += 8;
+    let count = le32(&data, at);
+    at += 4;
+    let mut entries = BTreeMap::new();
+    for _ in 0..count {
+        let kl = le32(&data, at) as usize;
+        let key = String::from_utf8(data[at + 4..at + 4 + kl].to_vec())
+            .map_err(|_| "snapshot: a key is not UTF-8".to_string())?;
+        at += 4 + kl;
+        let vl = le32(&data, at) as usize;
+        entries.insert(key, data[at + 4..at + 4 + vl].to_vec());
+        at += 4 + vl;
+    }
+    Ok(Some(Snapshot { seq, entries }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_then_read() {
+        let dir = "kvlog-test-snap";
+        let _ = fs::remove_dir_all(dir);
+        fs::create_dir_all(dir).unwrap();
+        let crc = Crc32::new();
+        let mut m = BTreeMap::new();
+        m.insert("x".to_string(), b"1".to_vec());
+        m.insert("y".to_string(), Vec::new());
+        write(&crc, dir, 9, &m).unwrap();
+        let s = read(&crc, dir).unwrap().unwrap();
+        assert_eq!(s.seq, 9);
+        assert_eq!(s.entries, m);
+        assert!(!std::path::Path::new(&format!("{}/snapshot.tmp", dir)).exists());
+    }
+}

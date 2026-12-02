@@ -1,0 +1,128 @@
+// The write-ahead log: records appended to one file and synced before a
+// write returns. Replay reads records from the start until the first one
+// that does not decode, which after a crash is a torn tail (a record cut
+// short) or a damaged one; what follows it is not trusted.
+
+use crate::crc::Crc32;
+use crate::record::{decode, encode, Record};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+
+pub struct Wal {
+    path: String,
+    file: File,
+    size: u64,
+}
+
+pub struct Replay {
+    pub records: Vec<(u64, Record)>,
+    pub valid: usize,
+    pub total: usize,
+    pub stop: Option<String>,
+}
+
+impl Wal {
+    pub fn open(path: &str) -> io::Result<Wal> {
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        let size = fs::metadata(path)?.len();
+        Ok(Wal { path: path.to_string(), file, size })
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    pub fn append(&mut self, crc: &Crc32, seq: u64, rec: &Record) -> io::Result<usize> {
+        let bytes = encode(crc, seq, rec);
+        self.file.write_all(&bytes)?;
+        self.file.sync_data()?;
+        self.size += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+
+    // Empties the log once a snapshot holds everything in it.
+    pub fn reset(&mut self) -> io::Result<()> {
+        self.file.set_len(0)?;
+        self.file.sync_all()?;
+        self.size = 0;
+        Ok(())
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+}
+
+pub fn replay(crc: &Crc32, path: &str) -> io::Result<Replay> {
+    let data = match fs::read(path) {
+        Ok(d) => d,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let mut records = Vec::new();
+    let mut at = 0;
+    let mut stop = None;
+    while at < data.len() {
+        match decode(crc, &data[at..]) {
+            Ok((seq, rec, used)) => {
+                records.push((seq, rec));
+                at += used;
+            }
+            Err(e) => {
+                stop = Some(format!("at byte {}: {}", at, e));
+                break;
+            }
+        }
+    }
+    Ok(Replay { records, valid: at, total: data.len(), stop })
+}
+
+// Cuts the log back to its last good record.
+pub fn truncate(path: &str, len: usize) -> io::Result<()> {
+    let file = OpenOptions::new().write(true).open(path)?;
+    file.set_len(len as u64)?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::record::Op;
+
+    fn scratch(name: &str) -> String {
+        let dir = format!("kvlog-test-wal-{}", name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        format!("{}/wal", dir)
+    }
+
+    #[test]
+    fn replay_reads_back_what_was_appended() {
+        let crc = Crc32::new();
+        let path = scratch("back");
+        let mut wal = Wal::open(&path).unwrap();
+        for i in 1..=3u64 {
+            let op = Op::Put(format!("k{}", i), vec![i as u8; i as usize]);
+            wal.append(&crc, i, &Record::Single(op)).unwrap();
+        }
+        let r = replay(&crc, &path).unwrap();
+        assert_eq!(r.records.len(), 3);
+        assert_eq!(r.valid, r.total);
+        assert!(r.stop.is_none());
+    }
+
+    #[test]
+    fn replay_stops_at_a_torn_tail() {
+        let crc = Crc32::new();
+        let path = scratch("torn");
+        let mut wal = Wal::open(&path).unwrap();
+        wal.append(&crc, 1, &Record::Single(Op::Delete("a".to_string()))).unwrap();
+        let first = wal.size() as usize;
+        wal.append(&crc, 2, &Record::Single(Op::Delete("b".to_string()))).unwrap();
+        truncate(&path, wal.size() as usize - 3).unwrap();
+        let r = replay(&crc, &path).unwrap();
+        assert_eq!(r.records.len(), 1);
+        assert_eq!(r.valid, first);
+        assert!(r.stop.unwrap().contains("truncated"));
+    }
+}

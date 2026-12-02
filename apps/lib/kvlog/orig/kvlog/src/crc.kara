@@ -1,0 +1,45 @@
+// CRC-32 (IEEE 802.3, reflected, polynomial 0xEDB88320), table-driven:
+// the checksum zlib, PNG and Ethernet use, here over every log record and
+// snapshot.
+
+pub struct Crc32 {
+    table: [u32; 256],
+}
+
+impl Crc32 {
+    pub fn new() -> Crc32 {
+        let mut table = [0u32; 256];
+        for i in 0..256 {
+            let mut c = i as u32;
+            for _ in 0..8 {
+                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+            table[i] = c;
+        }
+        Crc32 { table }
+    }
+
+    pub fn checksum(&self, data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc = self.table[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8);
+        }
+        crc ^ 0xFFFF_FFFF
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_value() {
+        // The standard check value for "123456789".
+        assert_eq!(Crc32::new().checksum(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn empty_input() {
+        assert_eq!(Crc32::new().checksum(b""), 0);
+    }
+}

@@ -6,7 +6,10 @@ Two kinds of program live here.
   `build.sh` and deployed to karac.dev (see `DEPLOY.md`).
 - `<kind>/<name>/`: application-shaped programs (services, command-line
   tools, data pipelines, object graphs) written against the v2 compiler.
-  `<kind>` is `service`, `cli`, `pipeline` or `graph`. Many do real I/O:
+  `<kind>` is `service`, `cli`, `pipeline`, `graph` or `lib`. A `lib` app is
+  a library package with its own tests and a program using it; it is more
+  than one corpus entry holds, so its `app.toml` names the kara test that
+  pins it (`package = ...`) and the extract skips it. Many do real I/O:
   files on disk, child processes, a TCP server and its client over loopback.
 
 ## Layout of a `<kind>/<name>/` app
