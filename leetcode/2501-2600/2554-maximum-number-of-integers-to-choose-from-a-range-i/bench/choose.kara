@@ -1,0 +1,57 @@
+// LeetCode #2554: Maximum Number of Integers to Choose From a Range I --
+// the ★ arm. To fit the most integers under `maxSum`, take the smallest:
+// any chosen set can swap a larger member for a smaller unchosen one and
+// stay under. So walk 1 to `n`, skipping the banned (a `Set`), and stop
+// at the first that would pass `maxSum`. O(n + banned).
+
+fn max_count(banned: Slice[i64], n: i64, max_sum: i64) -> i64 {
+    let barred: Set[i64] = banned.iter().collect();
+    let mut sum = 0;
+    let mut count = 0;
+    for i in 1..=n {
+        if barred.contains(i) {
+            continue;
+        }
+        if sum + i > max_sum {
+            break;
+        }
+        sum += i;
+        count += 1;
+    }
+    count
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 200 cases with n = 10^4 and 5000 banned values to 10^4, built once;
+    // then 5 passes, each asking every case from an offset the checksum
+    // picks with a maxSum the pass sets, and folding each answer into the
+    // checksum
+    let mut seed = 2554;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..200 {
+        let banned: Vec[i64] = (0..5000).map(|_| next_random(mut seed) % 10000 + 1).collect();
+        cases.push(banned);
+    }
+    let n = cases.len();
+    let mut check = 0;
+    for pass in 0..5 {
+        let start = check % n;
+        let max_sum = 1000000 + pass * 10000000;
+        for i in 0..n {
+            let a = max_count(cases[(start + i) % n], 10000, max_sum);
+            check = (check * 31 + a + pass) % 1000000007;
+        }
+    }
+    println(f"5 passes over 200 cases with n = 10000: checksum {check}");
+}

@@ -1,0 +1,67 @@
+// LeetCode #2554: Maximum Number of Integers to Choose From a Range I --
+// the ★ arm. To fit the most integers under `maxSum`, take the smallest:
+// any chosen set can swap a larger member for a smaller unchosen one and
+// stay under. So walk 1 to `n`, skipping the banned (a `Set`), and stop
+// at the first that would pass `maxSum`. O(n + banned).
+
+fn max_count(banned: Slice[i64], n: i64, max_sum: i64) -> i64 {
+    let barred: Set[i64] = banned.iter().collect();
+    let mut sum = 0;
+    let mut count = 0;
+    for i in 1..=n {
+        if barred.contains(i) {
+            continue;
+        }
+        if sum + i > max_sum {
+            break;
+        }
+        sum += i;
+        count += 1;
+    }
+    count
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's three examples, then four more
+    let fixed: Vec[(Vec[i64], i64, i64)] = [
+        ([1, 6, 5].to_vec(), 5, 6),
+        ([1, 2, 3, 4, 5, 6, 7].to_vec(), 8, 1),
+        ([11].to_vec(), 7, 50),
+        ([1].to_vec(), 1, 1),
+        ([2, 2, 3].to_vec(), 10, 1000000000),
+        ([10000].to_vec(), 10000, 1000000000),
+        ([5, 1].to_vec(), 4, 2),
+    ];
+    for (banned, n, max_sum) in fixed.iter() {
+        println(f"banned {banned}, n = {n}, maxSum = {max_sum} -> {max_count(banned, n, max_sum)}");
+    }
+    // 2000 cases with n to 20 and 20 with n to 1000, each with banned
+    // values up to n + 5 (some repeated, some past n) and a maxSum to
+    // n^2 or to 10^9: the total and a checksum
+    let mut seed = 2554;
+    for (count, most) in [(2000, 20), (20, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for c in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let b = next_random(mut seed) % (n + 1) + 1;
+            let banned: Vec[i64] = (0..b).map(|_| next_random(mut seed) % (n + 5) + 1).collect();
+            let max_sum = if c % 4 == 3 { wide_random(mut seed) % 1000000000 + 1 } else { next_random(mut seed) % (n * n) + 1 };
+            let answer = max_count(banned, n, max_sum);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} cases with n to {most}: total {total}, checksum {check}");
+    }
+}
