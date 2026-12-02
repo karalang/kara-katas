@@ -1,0 +1,188 @@
+// LeetCode #3190: Find Minimum Operations to Make All Elements
+// Divisible by Three -- the differential. The five arms against the
+// statement read literally: a breadth-first search over whole arrays,
+// where an operation adds 1 to or subtracts 1 from any one element,
+// until every element is divisible by 3. 2000 random arrays of 1 to 4
+// values of 1 to 50, all drawn before any arm answers.
+//
+// P1  the operations are the literal reading's
+// P2  the array reversed: the same operations
+// P3  every value raised by 3: the same operations
+// P4  the array written twice: twice the operations
+// P5  none exactly when every value is a multiple of 3, never more than
+//     one a value
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut seen: Set[Vec[i64]] = Set.new();
+    seen.insert(nums.clone());
+    let mut frontier: Vec[Vec[i64]] = [nums.clone()];
+    let mut operations = 0;
+    loop {
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for a in frontier.iter() {
+            if a.iter().all(|v| v % 3 == 0) {
+                return operations;
+            }
+            for i in 0..a.len() {
+                for step in [-1, 1] {
+                    let mut b = a.clone();
+                    b[i] += step;
+                    if seen.insert(b.clone()) {
+                        next.push(b);
+                    }
+                }
+            }
+        }
+        frontier = next;
+        operations += 1;
+    }
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_operations(nums),
+        1 => nearest_minimum_operations(nums),
+        2 => digits_minimum_operations(nums),
+        3 => tally_minimum_operations(nums),
+        _ => solution_minimum_operations(nums),
+    }
+}
+
+
+// ---- star (a_operations.kara) ---------------------------------------
+
+fn star_minimum_operations(nums: ref Vec[i64]) -> i64 {
+    nums.iter().filter(|v| v % 3 != 0).count()
+}
+
+
+// ---- nearest (a_operations_nearest.kara) ----------------------------
+
+fn nearest_minimum_operations(nums: ref Vec[i64]) -> i64 {
+    let mut operations = 0;
+    for v in nums.iter() {
+        let below = v % 3;
+        let above = (3 - below) % 3;
+        operations += below.min(above);
+    }
+    operations
+}
+
+
+// ---- digits (a_operations_digits.kara) ------------------------------
+
+fn digits_digit_sum(v: i64) -> i64 {
+    let mut rest = v;
+    let mut sum = 0;
+    while rest > 0 {
+        sum += rest % 10;
+        rest /= 10;
+    }
+    sum
+}
+
+fn digits_minimum_operations(nums: ref Vec[i64]) -> i64 {
+    let mut operations = 0;
+    for v in nums.iter() {
+        let mut d = digits_digit_sum(v);
+        while d >= 10 {
+            d = digits_digit_sum(d);
+        }
+        if d != 3 and d != 6 and d != 9 {
+            operations += 1;
+        }
+    }
+    operations
+}
+
+
+// ---- tally (a_operations_tally.kara) --------------------------------
+
+fn tally_minimum_operations(nums: ref Vec[i64]) -> i64 {
+    let mut tally = [0, 0, 0];
+    for v in nums.iter() {
+        tally[v % 3] += 1;
+    }
+    let cost = [0, 1, 1];
+    (0..3).map(|r| cost[r] * tally[r]).sum()
+}
+
+
+// ---- solution (a_operations_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations(nums: Vec[i32]) -> i32 {
+        nums.iter().filter(|x| x % 3 != 0).count() as i32
+    }
+}
+
+fn solution_minimum_operations(nums: ref Vec[i64]) -> i64 {
+    let n: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.minimum_operations(n)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "nearest", "digits", "tally", "solution"];
+    let mut seed = 3190;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 4;
+        (0..n).map(|_| 1 + next_random(mut seed) % 50).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 3).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let multiples = nums.iter().all(|v| v % 3 == 0);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, raised) == g,
+                answer(arm, twice) == 2 * g,
+                (g == 0) == multiples and g >= 0 and g <= nums.len(),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, operations sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
