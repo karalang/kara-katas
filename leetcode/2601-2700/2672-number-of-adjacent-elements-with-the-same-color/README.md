@@ -132,7 +132,7 @@ links arm's link broken without counting it (M8), and the template's
 left pair added only past the second place, old left pair measured in
 the new colour and every query in colour 1 (M27, M29, M31).
 
-M8 was first "unpainted neighbours linked", the `colors[g] != 0\` test
+M8 was first "unpainted neighbours linked", the `colors[g] != 0` test
 dropped. It survived, and could not have failed: a gap is only looked at
 beside the place just painted, which is never 0, so two places that
 match there are never both unpainted. It was replaced.
