@@ -1,0 +1,206 @@
+// LeetCode #3005: Count Elements With Maximum Frequency -- the
+// differential. The five arms against the statement read literally:
+// each element's frequency as the elements equal to it, counted by
+// passing over the array, the maximum of those, and the elements whose
+// frequency is the maximum counted one by one. 2000 random arrays of 1
+// to 10 values up to 1, 2, 4 or 100, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the array reversed: the same count
+// P3  every value v made 101 - v: the same count
+// P4  the array followed by itself: twice the count
+// P5  the count is a multiple of the highest frequency, at least it and
+//     at most the array's length
+// P6  each arm agrees with at least three of the other four
+
+fn frequency(nums: ref Vec[i64], x: i64) -> i64 {
+    nums.iter().filter(|y| y == x).count()
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut most = 0;
+    for x in nums.iter() {
+        most = most.max(frequency(nums, x));
+    }
+    let mut counted = 0;
+    for x in nums.iter() {
+        if frequency(nums, x) == most {
+            counted += 1;
+        }
+    }
+    counted
+}
+
+
+// ---- star (a_frequency.kara) ----------------------------------------
+
+fn star_max_frequency_elements(nums: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(101, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let top = count.iter().max().unwrap();
+    count.iter().filter(|c| c == top).sum()
+}
+
+
+// ---- running (a_frequency_running.kara) -----------------------------
+
+fn running_max_frequency_elements(nums: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(101, 0);
+    let mut best = 0;
+    let mut total = 0;
+    for x in nums.iter() {
+        count[x] += 1;
+        let c = count[x];
+        if c > best {
+            best = c;
+            total = c;
+        } else if c == best {
+            total += c;
+        }
+    }
+    total
+}
+
+
+// ---- sorted (a_frequency_sorted.kara) -------------------------------
+
+fn sorted_max_frequency_elements(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut best = 0;
+    let mut total = 0;
+    let mut i = 0;
+    while i < sorted.len() {
+        let mut j = i;
+        while j < sorted.len() and sorted[j] == sorted[i] {
+            j += 1;
+        }
+        let run = j - i;
+        if run > best {
+            best = run;
+            total = run;
+        } else if run == best {
+            total += run;
+        }
+        i = j;
+    }
+    total
+}
+
+
+// ---- map (a_frequency_map.kara) -------------------------------------
+
+fn map_max_frequency_elements(nums: ref Vec[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    let top = counts.values().max().unwrap();
+    let reaching = counts.values().filter(|c| c == top).count();
+    reaching * top
+}
+
+
+// ---- solution (a_frequency_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_frequency_elements(nums: Vec[i32]) -> i32 {
+        let mut cnt: Map[i32, i32] = Map.new();
+        for x in nums.iter() {
+            *cnt.entry(x).or_insert(0) += 1;
+        }
+        let mx = *cnt.values().max().unwrap();
+        cnt.values().filter(|v| v == mx).sum()
+    }
+}
+
+fn solution_max_frequency_elements(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_frequency_elements(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_frequency_elements(nums),
+        1 => running_max_frequency_elements(nums),
+        2 => sorted_max_frequency_elements(nums),
+        3 => map_max_frequency_elements(nums),
+        _ => solution_max_frequency_elements(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "running", "sorted", "map", "solution"];
+    let mut seed = 3005;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let top = [1, 2, 4, 100][next_random(mut seed) % 4];
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let flipped: Vec[i64] = nums.iter().map(|x| 101 - x).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter().cloned());
+        let most = nums.iter().map(|x| frequency(nums, x)).max().unwrap();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let counted = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == counted {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                counted == want,
+                answer(arm, reversed) == counted,
+                answer(arm, flipped) == counted,
+                answer(arm, twice) == 2 * counted,
+                counted % most == 0 and counted >= most and counted <= nums.len(),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {counted}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {total} counted: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
