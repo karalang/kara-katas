@@ -1,0 +1,81 @@
+// LeetCode #2646: Minimize the Total Price of the Trips -- the ★ arm,
+// benched: each trip's path counted by a depth-first search that reports
+// whether it reached the end, then the cheapest cost of every subtree
+// with its root at full price or halved.
+
+fn walk(adj: Slice[Vec[i64]], v: i64, parent: i64, end: i64, count: mut ref Vec[i64]) -> bool {
+    if v == end {
+        count[v] += 1;
+        return true;
+    }
+    for u in adj[v].iter() {
+        if u != parent and walk(adj, u, v, end, mut count) {
+            count[v] += 1;
+            return true;
+        }
+    }
+    false
+}
+
+fn cheapest(adj: Slice[Vec[i64]], v: i64, parent: i64, cost: Slice[i64]) -> (i64, i64) {
+    let mut full = cost[v];
+    let mut half = cost[v] / 2;
+    for u in adj[v].iter() {
+        if u != parent {
+            let (f, h) = cheapest(adj, u, v, cost);
+            full += f.min(h);
+            half += f;
+        }
+    }
+    (full, half)
+}
+
+fn minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut count = Vec.filled(n, 0);
+    for t in trips.iter() {
+        walk(adj, t[0], -1, t[1], mut count);
+    }
+    let cost: Vec[i64] = (0..n).map(|v| count[v] * price[v]).collect();
+    let (full, half) = cheapest(adj, 0, -1, cost);
+    full.min(half)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // a tree of 5000 nodes, each joined to an earlier one, built once with
+    // even prices up to 1000, then 200 passes: 10 prices the generator
+    // picks changed, 100 new trips drawn, and the cheapest total asked,
+    // it and the pass folded in
+    let n = 5000;
+    let mut seed = 2646;
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for v in 1..n {
+        edges.push([(next_random(mut seed) * 32768 + next_random(mut seed)) % v, v].to_vec());
+    }
+    let mut price: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        price.push(2 * (next_random(mut seed) % 500 + 1));
+    }
+    let mut check = 0;
+    for pass in 0..200 {
+        for _ in 0..10 {
+            let v = next_random(mut seed) % n;
+            price[v] = 2 * (next_random(mut seed) % 500 + 1);
+        }
+        let mut trips: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..100 {
+            trips.push([next_random(mut seed) % n, next_random(mut seed) % n].to_vec());
+        }
+        check = (check * 1009 + minimum_total_price(n, edges, price, trips) + pass) % 1000000007;
+    }
+    println(f"200 passes over a tree of 5000 nodes: checksum {check}");
+}

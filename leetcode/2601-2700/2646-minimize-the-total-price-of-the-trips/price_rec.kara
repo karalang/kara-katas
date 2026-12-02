@@ -1,0 +1,95 @@
+// LeetCode #2646: Minimize the Total Price of the Trips -- recursion that
+// returns its results. A trip's path is the recursion's answer: from a
+// node, the path to the end through some neighbour, with the node put in
+// front, or none. The costs are a recursion too, returning the pair
+// (full, halved) for a subtree. Depth: n.
+
+fn path(adj: Slice[Vec[i64]], v: i64, parent: i64, end: i64) -> Option[Vec[i64]] {
+    if v == end {
+        return Some([v].to_vec());
+    }
+    for u in adj[v].iter() {
+        if u != parent {
+            if let Some(rest) = path(adj, u, v, end) {
+                let mut nodes = [v].to_vec();
+                nodes.extend(rest);
+                return Some(nodes);
+            }
+        }
+    }
+    None
+}
+
+fn costs(adj: Slice[Vec[i64]], v: i64, parent: i64, cost: Slice[i64]) -> (i64, i64) {
+    adj[v].iter().filter(|u| u != parent).fold((cost[v], cost[v] / 2), |(full, half), u| {
+        let (f, h) = costs(adj, u, v, cost);
+        (full + f.min(h), half + f)
+    })
+}
+
+fn minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut cost = Vec.filled(n, 0);
+    for t in trips.iter() {
+        for v in path(adj, t[0], -1, t[1]).unwrap() {
+            cost[v] += price[v];
+        }
+    }
+    let (full, half) = costs(adj, 0, -1, cost);
+    full.min(half)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one node visited twice, a
+    // path whose two ends are worth halving, a star whose leaves are, and
+    // a trip that stays put on a dear node
+    let fixed = [
+        (4, [[0, 1].to_vec(), [1, 2].to_vec(), [1, 3].to_vec()].to_vec(), [2, 2, 10, 6].to_vec(), [[0, 3].to_vec(), [2, 1].to_vec(), [2, 3].to_vec()].to_vec()),
+        (2, [[0, 1].to_vec()].to_vec(), [2, 2].to_vec(), [[0, 0].to_vec()].to_vec()),
+        (1, Vec.new(), [4].to_vec(), [[0, 0].to_vec(), [0, 0].to_vec()].to_vec()),
+        (3, [[0, 1].to_vec(), [1, 2].to_vec()].to_vec(), [10, 2, 10].to_vec(), [[0, 2].to_vec()].to_vec()),
+        (4, [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec(), [4, 8, 8, 8].to_vec(), [[1, 2].to_vec(), [2, 3].to_vec(), [3, 1].to_vec()].to_vec()),
+        (3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [2, 100, 2].to_vec(), [[1, 1].to_vec(), [0, 2].to_vec()].to_vec()),
+    ];
+    for (n, edges, price, trips) in fixed.iter() {
+        println(f"{n} {edges} {price} {trips} -> {minimum_total_price(n, edges, price, trips)}");
+    }
+    // 2000 random trees of 1 to 8 nodes, each joined to an earlier one,
+    // with even prices up to 20 and 1 to 6 trips, and 3 of 50 nodes with
+    // even prices up to 1000 and 100 trips: the total of the answers and
+    // a checksum
+    let mut seed = 2646;
+    for (count, most) in [(2000, 8), (3, 50)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut edges: Vec[Vec[i64]] = Vec.new();
+            for v in 1..n {
+                edges.push([next_random(mut seed) % v, v].to_vec());
+            }
+            let top = if count == 3 { 500 } else { 10 };
+            let price: Vec[i64] = (0..n).map(|_| 2 * (next_random(mut seed) % top + 1)).collect();
+            let trip_count = if count == 3 { 100 } else { next_random(mut seed) % 6 + 1 };
+            let mut trips: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..trip_count {
+                trips.push([next_random(mut seed) % n, next_random(mut seed) % n].to_vec());
+            }
+            let answer = minimum_total_price(n, edges, price, trips);
+            total += answer;
+            check = (check * 1009 + answer) % 1000000007;
+        }
+        println(f"{count} trees of up to {most} nodes: total {total}, checksum {check}");
+    }
+}

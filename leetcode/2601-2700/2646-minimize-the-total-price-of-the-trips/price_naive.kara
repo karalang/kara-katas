@@ -1,0 +1,111 @@
+// LeetCode #2646: Minimize the Total Price of the Trips -- read more
+// literally. All distances come from Floyd-Warshall over the edges, and a
+// node lies on a trip's path exactly when its distances to the two ends
+// add up to theirs; each node's visits are counted that way, trip by trip.
+// The halving is then chosen by a recursion that carries whether the
+// parent was halved, trying both choices at every node whose parent was
+// not, with no table of answers kept. O(n^3 + n t), and the recursion up
+// to 2^depth calls.
+
+fn choose(adj: Slice[Vec[i64]], v: i64, parent: i64, parent_halved: bool, cost: Slice[i64]) -> i64 {
+    let mut kept = cost[v];
+    for u in adj[v].iter() {
+        if u != parent {
+            kept += choose(adj, u, v, false, cost);
+        }
+    }
+    if parent_halved {
+        return kept;
+    }
+    let mut halved = cost[v] / 2;
+    for u in adj[v].iter() {
+        if u != parent {
+            halved += choose(adj, u, v, true, cost);
+        }
+    }
+    kept.min(halved)
+}
+
+fn minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let far = n + 1;
+    let mut dist = Vec.filled(n, Vec.filled(n, far));
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 0..n {
+        dist[v][v] = 0;
+    }
+    for e in edges.iter() {
+        dist[e[0]][e[1]] = 1;
+        dist[e[1]][e[0]] = 1;
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if dist[i][k] + dist[k][j] < dist[i][j] {
+                    dist[i][j] = dist[i][k] + dist[k][j];
+                }
+            }
+        }
+    }
+    let mut cost = Vec.filled(n, 0);
+    for t in trips.iter() {
+        for v in 0..n {
+            if dist[t[0]][v] + dist[v][t[1]] == dist[t[0]][t[1]] {
+                cost[v] += price[v];
+            }
+        }
+    }
+    choose(adj, 0, -1, false, cost)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one node visited twice, a
+    // path whose two ends are worth halving, a star whose leaves are, and
+    // a trip that stays put on a dear node
+    let fixed = [
+        (4, [[0, 1].to_vec(), [1, 2].to_vec(), [1, 3].to_vec()].to_vec(), [2, 2, 10, 6].to_vec(), [[0, 3].to_vec(), [2, 1].to_vec(), [2, 3].to_vec()].to_vec()),
+        (2, [[0, 1].to_vec()].to_vec(), [2, 2].to_vec(), [[0, 0].to_vec()].to_vec()),
+        (1, Vec.new(), [4].to_vec(), [[0, 0].to_vec(), [0, 0].to_vec()].to_vec()),
+        (3, [[0, 1].to_vec(), [1, 2].to_vec()].to_vec(), [10, 2, 10].to_vec(), [[0, 2].to_vec()].to_vec()),
+        (4, [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec(), [4, 8, 8, 8].to_vec(), [[1, 2].to_vec(), [2, 3].to_vec(), [3, 1].to_vec()].to_vec()),
+        (3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [2, 100, 2].to_vec(), [[1, 1].to_vec(), [0, 2].to_vec()].to_vec()),
+    ];
+    for (n, edges, price, trips) in fixed.iter() {
+        println(f"{n} {edges} {price} {trips} -> {minimum_total_price(n, edges, price, trips)}");
+    }
+    // 2000 random trees of 1 to 8 nodes, each joined to an earlier one,
+    // with even prices up to 20 and 1 to 6 trips, and 3 of 50 nodes with
+    // even prices up to 1000 and 100 trips: the total of the answers and
+    // a checksum
+    let mut seed = 2646;
+    for (count, most) in [(2000, 8), (3, 50)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut edges: Vec[Vec[i64]] = Vec.new();
+            for v in 1..n {
+                edges.push([next_random(mut seed) % v, v].to_vec());
+            }
+            let top = if count == 3 { 500 } else { 10 };
+            let price: Vec[i64] = (0..n).map(|_| 2 * (next_random(mut seed) % top + 1)).collect();
+            let trip_count = if count == 3 { 100 } else { next_random(mut seed) % 6 + 1 };
+            let mut trips: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..trip_count {
+                trips.push([next_random(mut seed) % n, next_random(mut seed) % n].to_vec());
+            }
+            let answer = minimum_total_price(n, edges, price, trips);
+            total += answer;
+            check = (check * 1009 + answer) % 1000000007;
+        }
+        println(f"{count} trees of up to {most} nodes: total {total}, checksum {check}");
+    }
+}

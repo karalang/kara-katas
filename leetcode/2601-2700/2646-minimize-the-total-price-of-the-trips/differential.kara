@@ -1,0 +1,447 @@
+// LeetCode #2646: Minimize the Total Price of the Trips -- the
+// differential. The six arms against the statement read literally: every
+// set of nodes with no two adjacent is tried as the ones halved, every
+// trip's path is found by a breadth-first search and priced, and the
+// cheapest total is kept. 400 random trees of 1 to 6 nodes with even
+// prices up to 20 and 1 to 5 trips, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the nodes numbered from the other end: the same answer
+// P3  every trip taken the other way: the same answer
+// P4  every price doubled: the answer doubled
+// P5  a new node hung from node 0 that no trip visits: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_path(n: i64, edges: Slice[Vec[i64]], a: i64, b: i64) -> Vec[i64] {
+    let mut prev = Vec.filled(n, -1);
+    let mut seen = Vec.filled(n, false);
+    seen[a] = true;
+    let mut queue = [a].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let v = queue[head];
+        head += 1;
+        for e in edges.iter() {
+            for (x, y) in [(e[0], e[1]), (e[1], e[0])] {
+                if x == v and not seen[y] {
+                    seen[y] = true;
+                    prev[y] = v;
+                    queue.push(y);
+                }
+            }
+        }
+    }
+    let mut nodes = [b].to_vec();
+    while nodes[nodes.len() - 1] != a {
+        nodes.push(prev[nodes[nodes.len() - 1]]);
+    }
+    nodes
+}
+
+fn literal(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let paths: Vec[Vec[i64]] = trips.iter().map(|t| literal_path(n, edges, t[0], t[1])).collect();
+    let mut best = -1;
+    for mask in 0..(1 << n) {
+        let halved = |v: i64| (mask >> v) & 1 == 1;
+        if edges.iter().any(|e| halved(e[0]) and halved(e[1])) {
+            continue;
+        }
+        let mut total = 0;
+        for nodes in paths.iter() {
+            for v in nodes.iter() {
+                total += if halved(v) { price[v] / 2 } else { price[v] };
+            }
+        }
+        if best < 0 or total < best {
+            best = total;
+        }
+    }
+    best
+}
+
+// ---- star (price.kara) ---------------------------------------------------
+
+fn star_walk(adj: Slice[Vec[i64]], v: i64, parent: i64, end: i64, count: mut ref Vec[i64]) -> bool {
+    if v == end {
+        count[v] += 1;
+        return true;
+    }
+    for u in adj[v].iter() {
+        if u != parent and star_walk(adj, u, v, end, mut count) {
+            count[v] += 1;
+            return true;
+        }
+    }
+    false
+}
+
+fn star_cheapest(adj: Slice[Vec[i64]], v: i64, parent: i64, cost: Slice[i64]) -> (i64, i64) {
+    let mut full = cost[v];
+    let mut half = cost[v] / 2;
+    for u in adj[v].iter() {
+        if u != parent {
+            let (f, h) = star_cheapest(adj, u, v, cost);
+            full += f.min(h);
+            half += f;
+        }
+    }
+    (full, half)
+}
+
+fn star_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut count = Vec.filled(n, 0);
+    for t in trips.iter() {
+        star_walk(adj, t[0], -1, t[1], mut count);
+    }
+    let cost: Vec[i64] = (0..n).map(|v| count[v] * price[v]).collect();
+    let (full, half) = star_cheapest(adj, 0, -1, cost);
+    full.min(half)
+}
+
+// ---- climb (price_climb.kara) --------------------------------------------
+
+fn climb_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, -1);
+    let mut depth = Vec.filled(n, 0);
+    let mut order = [0].to_vec();
+    let mut seen = Vec.filled(n, false);
+    seen[0] = true;
+    let mut head = 0;
+    while head < order.len() {
+        let v = order[head];
+        head += 1;
+        for u in adj[v].iter() {
+            if not seen[u] {
+                seen[u] = true;
+                parent[u] = v;
+                depth[u] = depth[v] + 1;
+                order.push(u);
+            }
+        }
+    }
+    let mut count = Vec.filled(n, 0);
+    for t in trips.iter() {
+        let mut a = t[0];
+        let mut b = t[1];
+        while a != b {
+            if depth[a] >= depth[b] {
+                count[a] += 1;
+                a = parent[a];
+            } else {
+                count[b] += 1;
+                b = parent[b];
+            }
+        }
+        count[a] += 1;
+    }
+    let mut full = Vec.filled(n, 0);
+    let mut half = Vec.filled(n, 0);
+    for v in order.iter().rev() {
+        full[v] += count[v] * price[v];
+        half[v] += count[v] * price[v] / 2;
+        if v != 0 {
+            let p = parent[v];
+            full[p] += full[v].min(half[v]);
+            half[p] += full[v];
+        }
+    }
+    full[0].min(half[0])
+}
+
+// ---- naive (price_naive.kara) --------------------------------------------
+
+fn naive_choose(adj: Slice[Vec[i64]], v: i64, parent: i64, parent_halved: bool, cost: Slice[i64]) -> i64 {
+    let mut kept = cost[v];
+    for u in adj[v].iter() {
+        if u != parent {
+            kept += naive_choose(adj, u, v, false, cost);
+        }
+    }
+    if parent_halved {
+        return kept;
+    }
+    let mut halved = cost[v] / 2;
+    for u in adj[v].iter() {
+        if u != parent {
+            halved += naive_choose(adj, u, v, true, cost);
+        }
+    }
+    kept.min(halved)
+}
+
+fn naive_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let far = n + 1;
+    let mut dist = Vec.filled(n, Vec.filled(n, far));
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 0..n {
+        dist[v][v] = 0;
+    }
+    for e in edges.iter() {
+        dist[e[0]][e[1]] = 1;
+        dist[e[1]][e[0]] = 1;
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if dist[i][k] + dist[k][j] < dist[i][j] {
+                    dist[i][j] = dist[i][k] + dist[k][j];
+                }
+            }
+        }
+    }
+    let mut cost = Vec.filled(n, 0);
+    for t in trips.iter() {
+        for v in 0..n {
+            if dist[t[0]][v] + dist[v][t[1]] == dist[t[0]][t[1]] {
+                cost[v] += price[v];
+            }
+        }
+    }
+    naive_choose(adj, 0, -1, false, cost)
+}
+
+// ---- rec (price_rec.kara) ------------------------------------------------
+
+fn rec_path(adj: Slice[Vec[i64]], v: i64, parent: i64, end: i64) -> Option[Vec[i64]] {
+    if v == end {
+        return Some([v].to_vec());
+    }
+    for u in adj[v].iter() {
+        if u != parent {
+            if let Some(rest) = rec_path(adj, u, v, end) {
+                let mut nodes = [v].to_vec();
+                nodes.extend(rest);
+                return Some(nodes);
+            }
+        }
+    }
+    None
+}
+
+fn rec_costs(adj: Slice[Vec[i64]], v: i64, parent: i64, cost: Slice[i64]) -> (i64, i64) {
+    adj[v].iter().filter(|u| u != parent).fold((cost[v], cost[v] / 2), |(full, half), u| {
+        let (f, h) = rec_costs(adj, u, v, cost);
+        (full + f.min(h), half + f)
+    })
+}
+
+fn rec_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut cost = Vec.filled(n, 0);
+    for t in trips.iter() {
+        for v in rec_path(adj, t[0], -1, t[1]).unwrap() {
+            cost[v] += price[v];
+        }
+    }
+    let (full, half) = rec_costs(adj, 0, -1, cost);
+    full.min(half)
+}
+
+// ---- iter (price_iter.kara) ----------------------------------------------
+
+fn iter_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, -1);
+    let mut order = [0].to_vec();
+    let mut level = [0].to_vec();
+    while not level.is_empty() {
+        let parent_ref = ref parent;
+        let below: Vec[(i64, i64)] = level
+            .iter()
+            .flat_map(|v| adj[v].iter().filter(|u| u != parent_ref[v]).map(|u| (u, v)))
+            .collect();
+        for (u, v) in below.iter() {
+            parent[u] = v;
+        }
+        level = below.iter().map(|(u, _)| u).collect();
+        order.extend(level.iter().cloned());
+    }
+    let mut cost = Vec.filled(n, 0);
+    for t in trips.iter() {
+        let up_a: Vec[i64] = successors(Some(t[0]), |v| if parent[v] < 0 { None } else { Some(parent[v]) }).collect();
+        let up_b: Vec[i64] = successors(Some(t[1]), |v| if parent[v] < 0 { None } else { Some(parent[v]) }).collect();
+        let meet = up_a.iter().find(|v| up_b.contains(v)).unwrap();
+        for v in up_a.iter().take_while(|v| v != meet).chain(up_b.iter().take_while(|v| v != meet)) {
+            cost[v] += price[v];
+        }
+        cost[meet] += price[meet];
+    }
+    let mut full = Vec.filled(n, 0);
+    let mut half = Vec.filled(n, 0);
+    for v in order.iter().rev() {
+        let children: Vec[i64] = adj[v].iter().filter(|u| u != parent[v]).cloned().collect();
+        full[v] = cost[v] + children.iter().map(|c| full[c].min(half[c])).sum();
+        half[v] = cost[v] / 2 + children.iter().map(|c| full[c]).sum();
+    }
+    full[0].min(half[0])
+}
+
+// ---- solution (price_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn minimum_total_price(n: i32, edges: Vec[Vec[i32]], price: Vec[i32], trips: Vec[Vec[i32]]) -> i32 {
+        let n = n as i64;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as i64, e[1] as i64);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let mut cnt = Vec.filled(n, 0i32);
+        for t in ref trips {
+            SolutionSolution.count(g, t[0], i64.MAX, t[1], mut cnt);
+        }
+        let (a, b) = SolutionSolution.dp(g, 0, i64.MAX, price, cnt);
+        a.min(b)
+    }
+
+    fn count(g: ref Vec[Vec[i64]], u: i64, fa: i64, end: i64, cnt: mut ref Vec[i32]) -> bool {
+        if u == end {
+            cnt[u] += 1;
+            return true;
+        }
+        for v in ref g[u] {
+            if v != fa and SolutionSolution.count(g, v, u, end, mut cnt) {
+                cnt[u] += 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dp(g: ref Vec[Vec[i64]], u: i64, fa: i64, price: ref Vec[i32], cnt: ref Vec[i32]) -> (i32, i32) {
+        let mut a = price[u] * cnt[u];
+        let mut b = a / 2;
+        for v in ref g[u] {
+            if v != fa {
+                let (x, y) = SolutionSolution.dp(g, v, u, price, cnt);
+                a += x.min(y);
+                b += x;
+            }
+        }
+        (a, b)
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_minimum_total_price(n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    let to_rows: Fn(ref Slice[Vec[i64]]) -> Vec[Vec[i32]] = |rows: Slice[Vec[i64]]| { rows.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect() };
+    let prices: Vec[i32] = price.iter().map(|x| x as i32).collect();
+    SolutionSolution.minimum_total_price(n as i32, to_rows(edges), prices, to_rows(trips))
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, edges: Slice[Vec[i64]], price: Slice[i64], trips: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_total_price(n, edges, price, trips),
+        1 => climb_minimum_total_price(n, edges, price, trips),
+        2 => naive_minimum_total_price(n, edges, price, trips),
+        3 => rec_minimum_total_price(n, edges, price, trips),
+        4 => iter_minimum_total_price(n, edges, price, trips),
+        _ => solution_minimum_total_price(n, edges, price, trips),
+    }
+}
+
+fn main() {
+    let names = ["star", "climb", "naive", "rec", "iter", "solution"];
+    let mut seed = 2646;
+    let mut problems: Vec[(i64, Vec[Vec[i64]], Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for v in 1..n {
+            edges.push([next_random(mut seed) % v, v].to_vec());
+        }
+        let price: Vec[i64] = (0..n).map(|_| 2 * (next_random(mut seed) % 10 + 1)).collect();
+        let trip_count = next_random(mut seed) % 5 + 1;
+        let mut trips: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..trip_count {
+            trips.push([next_random(mut seed) % n, next_random(mut seed) % n].to_vec());
+        }
+        problems.push((n, edges, price, trips));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, edges, price, trips) in problems.iter() {
+        let truth = literal(n, edges, price, trips);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let flip = |v: i64| n - 1 - v;
+        let edges_flipped: Vec[Vec[i64]] = edges.iter().map(|e| [flip(e[0]), flip(e[1])].to_vec()).collect();
+        let price_flipped: Vec[i64] = price.iter().rev().cloned().collect();
+        let trips_flipped: Vec[Vec[i64]] = trips.iter().map(|t| [flip(t[0]), flip(t[1])].to_vec()).collect();
+        let trips_back: Vec[Vec[i64]] = trips.iter().map(|t| [t[1], t[0]].to_vec()).collect();
+        let price_doubled: Vec[i64] = price.iter().map(|p| 2 * p).collect();
+        let mut edges_hung = edges.clone();
+        edges_hung.push([0, n].to_vec());
+        let mut price_hung = price.clone();
+        price_hung.push(2);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, edges, price, trips)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, edges_flipped, price_flipped, trips_flipped) == a,
+                answer(arm, n, edges, price, trips_back) == a,
+                answer(arm, n, edges, price_doubled, trips) == 2 * a,
+                answer(arm, n + 1, edges_hung, price_hung, trips) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, edges {edges}, price {price}, trips {trips}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} trees, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
