@@ -1,0 +1,70 @@
+// LeetCode #3177 -- layers: one pass per number of changes c from 0 to
+// k. In layer c an element extends the best of its own value in this
+// layer so far, or the best of any value in layer c - 1 before it (a
+// subsequence with fewer changes is also one with at most c), so each
+// layer needs only a `Map` of bests by value and a running best from the
+// layer below. O(n k)
+
+fn maximum_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut below: Vec[i64] = Vec.filled(n, 0);
+    let mut best = 0;
+    for c in 0..=k {
+        let mut layer: Vec[i64] = Vec.filled(n, 0);
+        let mut by_value: Map[i64, i64] = Map.new();
+        let mut before = 0;
+        for i in 0..n {
+            let same = by_value.get(nums[i]) ?? 0;
+            layer[i] = 1 + same.max(if c > 0 { before } else { 0 });
+            by_value.insert(nums[i], layer[i]);
+            before = before.max(below[i]);
+            best = best.max(layer[i]);
+        }
+        below = layer;
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one value, any k; two
+    // values alternating with no change allowed; a run broken by one
+    // other value with one change allowed
+    let examples = [
+        ([1, 2, 1, 1, 3], 2),
+        ([1, 2, 3, 4, 5, 1], 0),
+        ([7], 0),
+        ([1, 2, 1, 2, 1, 2], 0),
+        ([5, 5, 9, 5, 5], 1),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(nums, k)| maximum_length(nums, k)).collect();
+    println(f"{answers}");
+    // four arrays of 5000 values, the constraints' longest, with k = 50,
+    // the largest allowed, over 3, 60, 1000 and 10^9 values
+    let mut seed = 3177;
+    let mut big: Vec[i64] = Vec.new();
+    for spread in [3, 60, 1000, 1000000000] {
+        let nums: Vec[i64] = (0..5000).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % spread).collect();
+        big.push(maximum_length(nums, 50));
+    }
+    println(f"{big}");
+    // 5000 random arrays of 1 to 40 values of 1 to 6 with k from 0 to
+    // the length, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        let k = next_random(mut seed) % (n + 1);
+        let best = maximum_length(nums, k);
+        total += best;
+        check = (check * 31 + best) % 1000000007;
+    }
+    println(f"5000 random arrays: length sum {total}, checksum {check}");
+}

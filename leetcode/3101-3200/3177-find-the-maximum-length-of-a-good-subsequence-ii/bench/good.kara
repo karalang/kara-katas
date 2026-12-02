@@ -1,0 +1,50 @@
+// LeetCode #3177 -- values: for every value, the longest good
+// subsequence ending in it with each number of changes, kept in a
+// `Map`, beside the longest ending anywhere; an element extends its own
+// value's best, or the overall best with one change fewer. The changes
+// are walked from k down so that each element reads the overall bests
+// from before it. O(n k)
+
+fn maximum_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut ending: Map[i64, Vec[i64]] = Map.new();
+    let mut overall: Vec[i64] = Vec.filled(k + 1, 0);
+    for x in nums.iter() {
+        let mut mine = ending.get(x).cloned() ?? Vec.filled(k + 1, 0);
+        for c in (0..=k).rev() {
+            mine[c] += 1;
+            if c > 0 {
+                mine[c] = mine[c].max(overall[c - 1] + 1);
+            }
+            overall[c] = overall[c].max(mine[c]);
+        }
+        ending.insert(x, mine);
+    }
+    overall[k]
+}
+
+// ---- the bench: 100 arrays of 5000 values, k = 50 -----------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 arrays of 5000 values, the constraints' longest, over 2, 12,
+    // 22, ... 992 values, all drawn before any is answered, each answered
+    // with k = 50, the largest allowed
+    let mut seed = 3177;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for t in 0..100 {
+        let spread = 2 + 10 * t;
+        arrays.push((0..5000).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % spread).collect());
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for nums in arrays.iter() {
+        let best = maximum_length(nums, 50);
+        total += best;
+        check = (check * 31 + best) % 1000000007;
+    }
+    println(f"100 arrays of 5000 values, k = 50: length sum {total}, checksum {check}");
+}
