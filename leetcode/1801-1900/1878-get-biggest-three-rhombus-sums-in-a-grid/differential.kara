@@ -1,0 +1,322 @@
+// LeetCode #1878: Get Biggest Three Rhombus Sums in a Grid --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- get_biggest_three.kara ----
+fn a0_keep(top: mut ref Vec[i64], sum: i64) {
+    if top.contains(sum) {
+        return;
+    }
+    top.push(sum);
+    top.sort_by(|a, b| b.cmp(a));
+    if top.len() > 3 {
+        top.pop();
+    }
+}
+
+fn a0_get_biggest_three(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut top: Vec[i64] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            a0_keep(mut top, grid[r][c]);
+            // a rhombus of size `k` hangs from its top corner `(r, c)` down
+            // to `(r + 2k, c)`; its border walked one edge at a time, each
+            // edge from one corner up to the next
+            let mut k = 1;
+            while r + 2 * k < m and c >= k and c + k < n {
+                let mut sum = 0;
+                for i in 0..k {
+                    sum += grid[r + i][c + i];
+                    sum += grid[r + k + i][c + k - i];
+                    sum += grid[r + 2 * k - i][c - i];
+                    sum += grid[r + k - i][c - k + i];
+                }
+                a0_keep(mut top, sum);
+                k += 1;
+            }
+        }
+    }
+    top
+}
+
+// ---- get_biggest_three_diagonals.kara ----
+fn a1_get_biggest_three(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len();
+    let n = grid[0].len();
+    // `down[r + 1][c + 1]`: the sum along the down-right diagonal ending at
+    // `(r, c)`; `anti[r + 1][c]`: along the down-left diagonal ending at
+    // `(r, c)`, the column shifted by one so `c + 1` stays in range
+    let mut down: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    let mut anti: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    for r in 0..m {
+        for c in 0..n {
+            down[r + 1][c + 1] = down[r][c] + grid[r][c];
+            anti[r + 1][c + 1] = anti[r][c + 2] + grid[r][c];
+        }
+    }
+    // the sum of the down-right diagonal from `(r1, c1)` to `(r2, c2)`, and
+    // of the down-left one
+    let right = |r1: i64, c1: i64, r2: i64, c2: i64| down[r2 + 1][c2 + 1] - down[r1][c1];
+    let left = |r1: i64, c1: i64, r2: i64, c2: i64| anti[r2 + 1][c2 + 1] - anti[r1][c1 + 2];
+    let mut sums: SortedSet[i64] = SortedSet.new();
+    for r in 0..m {
+        for c in 0..n {
+            sums.insert(grid[r][c]);
+            let mut k = 1;
+            while r + 2 * k < m and c >= k and c + k < n {
+                // the four edges, each from corner to corner, hold every
+                // corner twice, so each corner is taken off once
+                let edges = right(r, c, r + k, c + k) + left(r, c, r + k, c - k)
+                    + left(r + k, c + k, r + 2 * k, c) + right(r + k, c - k, r + 2 * k, c);
+                let corners = grid[r][c] + grid[r + k][c + k] + grid[r + k][c - k] + grid[r + 2 * k][c];
+                sums.insert(edges - corners);
+                if sums.len() > 3 {
+                    sums.pop_first();
+                }
+                k += 1;
+            }
+            if sums.len() > 3 {
+                sums.pop_first();
+            }
+        }
+    }
+    sums.iter().rev().collect()
+}
+
+// ---- get_biggest_three_all.kara ----
+fn a2_get_biggest_three(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len();
+    let n = grid[0].len();
+    // every rhombus sum, cells first, then the rest by the four edges
+    let mut sums: Vec[i64] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            sums.push(grid[r][c]);
+            for k in 1..m {
+                if r + 2 * k >= m or c < k or c + k >= n {
+                    break;
+                }
+                let mut sum = 0;
+                for i in 0..k {
+                    sum += grid[r + i][c + i] + grid[r + k + i][c + k - i];
+                    sum += grid[r + 2 * k - i][c - i] + grid[r + k - i][c - k + i];
+                }
+                sums.push(sum);
+            }
+        }
+    }
+    sums.sort();
+    sums.dedup();
+    sums.iter().rev().take(3).collect()
+}
+
+// ---- get_biggest_three_rows.kara ----
+fn a3_get_biggest_three(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut top: Vec[i64] = Vec.new();
+    for r in 0..m {
+        for c in 0..n {
+            // `k = 0` is the cell alone; a rhombus row by row is the two
+            // cells `d` either side of the middle column, `d` growing to
+            // `k` and back, one cell where `d` is 0
+            for k in 0..m {
+                if r + 2 * k >= m or c < k or c + k >= n {
+                    break;
+                }
+                let mut sum = 0;
+                for row in r..r + 2 * k + 1 {
+                    let d = k - (row - r - k).abs();
+                    sum += grid[row][c - d];
+                    if d > 0 {
+                        sum += grid[row][c + d];
+                    }
+                }
+                if not top.contains(sum) {
+                    top.push(sum);
+                    top.sort_by(|a, b| b.cmp(a));
+                    top.truncate(3);
+                }
+            }
+        }
+    }
+    top
+}
+
+// ---- get_biggest_three_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn get_biggest_three(grid: Vec[Vec[i32]]) -> Vec[i32] {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut set = SortedSet.new();
+        for i in 0..m {
+            for j in 0..n {
+                set.insert(grid[i][j]);
+                let mut k = 1;
+                while i + 2 * k < m and j >= k and j + k < n {
+                    let mut sum: i32 = 0;
+                    for t in 0..k {
+                        sum += grid[i + t][j + t];
+                        sum += grid[i + k + t][j + k - t];
+                        sum += grid[i + 2 * k - t][j - t];
+                        sum += grid[i + k - t][j - k + t];
+                    }
+                    set.insert(sum);
+                    k += 1;
+                }
+                while set.len() > 3 {
+                    let first = *set.iter().next().unwrap();
+                    set.remove(first);
+                }
+            }
+        }
+        set.into_iter().rev().collect()
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: a rhombus is every cell at one distance, in
+// steps along rows and columns, from a middle cell, wholly inside the grid;
+// every middle and distance tried, every cell of the grid looked at for
+// each, and the three biggest distinct sums kept
+fn literal(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut sums: Vec[i64] = Vec.new();
+    for mr in 0..m {
+        for mc in 0..n {
+            let mut k = 0;
+            while mr >= k and mr + k < m and mc >= k and mc + k < n {
+                let mut sum = 0;
+                for r in 0..m {
+                    for c in 0..n {
+                        if (r - mr).abs() + (c - mc).abs() == k {
+                            sum += grid[r][c];
+                        }
+                    }
+                }
+                if not sums.contains(sum) {
+                    sums.push(sum);
+                }
+                k += 1;
+            }
+        }
+    }
+    sums.sort();
+    sums.reverse();
+    sums.truncate(3);
+    sums
+}
+
+fn arm(i: i64, grid: Vec[Vec[i64]]) -> Vec[i64] {
+    match i {
+        0 => a0_get_biggest_three(grid),
+        1 => a1_get_biggest_three(grid),
+        2 => a2_get_biggest_three(grid),
+        3 => a3_get_biggest_three(grid),
+        _ => {
+            let narrow: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.get_biggest_three(narrow).iter().map(|x| x as i64).collect()
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, grid: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let m = grid.len();
+    let n = grid[0].len();
+    let star = arm(0, grid);
+    for x in star {
+        t.check = (t.check * 31 + x) % 1000000007;
+    }
+    t.check = (t.check * 31 + 7) % 1000000007;
+    let want = literal(grid);
+    let mut turned: Vec[Vec[i64]] = Vec.new();
+    for c in 0..n {
+        let column: Vec[i64] = (0..m).map(|r| grid[r][c]).collect();
+        turned.push(column);
+    }
+    let flipped: Vec[Vec[i64]] = grid.iter().rev().map(|row| row.iter().rev().collect()).collect();
+    let doubled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|x| 2 * x).collect()).collect();
+    let mut cells: Vec[i64] = grid.iter().flat_map(|row| row.iter()).collect();
+    cells.sort();
+    cells.dedup();
+    let biggest_cell = cells[cells.len() - 1];
+    for i in 0..5 {
+        let what = f"arm {i} on {grid}";
+        let got = arm(i, grid);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the grid turned on its diagonal holds the same rhombi
+        expect(mut t, 2, arm(i, turned) == got, f"P2 {what}");
+        // P3: the grid turned half around holds the same rhombi
+        expect(mut t, 3, arm(i, flipped) == got, f"P3 {what}");
+        // P4: every number doubled doubles every sum
+        let twice: Vec[i64] = got.iter().map(|x| 2 * x).collect();
+        expect(mut t, 4, arm(i, doubled) == twice, f"P4 {what}");
+        // P5: at most three, strictly falling, the first at least the
+        // biggest cell, and three whenever three cells differ
+        let mut falling = true;
+        for j in 1..got.len() {
+            if got[j] >= got[j - 1] {
+                falling = false;
+            }
+        }
+        let shaped = got.len() <= 3 and falling and got[0] >= biggest_cell and (cells.len() < 3 or got.len() == 3);
+        expect(mut t, 5, shaped, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random grids of 1 to 6 by 1 to 6, of numbers from 1 to 20
+    let mut seed = 1878;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                row.push(1 + next_random(mut seed) % 20);
+            }
+            grid.push(row);
+        }
+        check_case(mut t, grid);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
