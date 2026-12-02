@@ -1,0 +1,84 @@
+// LeetCode #2561: Rearranging Fruits -- the ★ arm. Count every cost over
+// both baskets in a `Map`; an odd count makes them unequal for good.
+// Otherwise the cheapest half of the fruits that must move are paid for,
+// each at the lesser of its cost and twice the cheapest fruit.
+// O(n log n).
+
+fn min_cost(basket1: Slice[i64], basket2: Slice[i64]) -> i64 {
+    let mut balance: Map[i64, i64] = Map.new();
+    let mut cheapest = basket1[0];
+    for x in basket1.iter() {
+        balance[x] = balance.get(x).unwrap_or(0) + 1;
+        cheapest = cheapest.min(x);
+    }
+    for x in basket2.iter() {
+        balance[x] = balance.get(x).unwrap_or(0) - 1;
+        cheapest = cheapest.min(x);
+    }
+    let mut moving: Vec[i64] = Vec.new();
+    for (cost, surplus) in balance.iter() {
+        if surplus % 2 != 0 {
+            return -1;
+        }
+        for _ in 0..surplus.abs() / 2 {
+            moving.push(cost);
+        }
+    }
+    moving.sort();
+    moving.iter().take(moving.len() / 2).map(|x| x.min(2 * cheapest)).sum()
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 50 pairs of baskets of 20000 fruits, every cost (one of 2000 to
+    // 10^9) drawn twice and the fruits dealt out, built once; then 3
+    // passes, each swapping 500 fruits between the baskets of every pair
+    // and asking every pair from an offset the checksum picks, folding
+    // each answer into the checksum
+    let mut seed = 2561;
+    let pool: Vec[i64] = (0..2000).map(|_| wide_random(mut seed) % 1000000000 + 1).collect();
+    let mut pairs: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..50 {
+        let mut all: Vec[i64] = Vec.new();
+        for _ in 0..20000 {
+            let cost = pool[next_random(mut seed) % 2000];
+            all.push(cost);
+            all.push(cost);
+        }
+        for i in (1..40000).rev() {
+            let j = wide_random(mut seed) % (i + 1);
+            all.swap(i, j);
+        }
+        pairs.push((all[0..20000].to_vec(), all[20000..40000].to_vec()));
+    }
+    let n = pairs.len();
+    let mut check = 0;
+    for pass in 0..3 {
+        for p in 0..n {
+            for _ in 0..500 {
+                let i = next_random(mut seed) % 20000;
+                let j = next_random(mut seed) % 20000;
+                let t = pairs[p].0[i];
+                pairs[p].0[i] = pairs[p].1[j];
+                pairs[p].1[j] = t;
+            }
+        }
+        let start = check % n;
+        for i in 0..n {
+            let (b1, b2) = ref pairs[(start + i) % n];
+            let a = min_cost(b1, b2);
+            check = (check * 31 + a + pass) % 1000000007;
+        }
+    }
+    println(f"3 passes over 50 pairs of 20000 fruits: checksum {check}");
+}
