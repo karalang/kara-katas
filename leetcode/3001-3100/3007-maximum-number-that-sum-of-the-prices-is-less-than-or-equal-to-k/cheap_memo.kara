@@ -1,0 +1,82 @@
+// LeetCode #3007 -- the prices of 0 to n by a digit DP over n's bits
+// from the top, memoized on (bit, whether still tight against n): each
+// state returns how many numbers it completes and their priced bits,
+// and a free state's answer is shared by every prefix reaching it. A
+// galloping search doubles n until the total passes k, then halves back.
+// O(60^2)
+fn walk(j: i64, tight: bool, n: i64, x: i64, memo: mut ref Map[(i64, bool), (i64, i64)]) -> (i64, i64) {
+    if j < 0 {
+        return (1, 0);
+    }
+    if let Some(known) = memo.get((j, tight)) {
+        return *known;
+    }
+    let top = if tight { (n >> j) & 1 } else { 1 };
+    let mut numbers = 0;
+    let mut priced = 0;
+    for bit in 0..top + 1 {
+        let (count, below) = walk(j - 1, tight and bit == top, n, x, mut memo);
+        numbers += count;
+        priced += below;
+        if bit == 1 and (j + 1) % x == 0 {
+            priced += count;
+        }
+    }
+    memo.insert((j, tight), (numbers, priced));
+    (numbers, priced)
+}
+
+fn accumulated(n: i64, x: i64) -> i64 {
+    let mut memo: Map[(i64, bool), (i64, i64)] = Map.new();
+    walk(56, true, n, x, mut memo).1
+}
+
+fn find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut hi = 1;
+    while accumulated(hi, x) <= k {
+        hi *= 2;
+    }
+    let mut lo = hi / 2;
+    hi -= 1;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if accumulated(mid, x) <= k {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and k 1 with x 8, where everything below 128
+    // costs nothing; k 10^15, LeetCode's most, with every x from 1 to 8;
+    // then 2000 random k of 1 to 15 digits with x 1 to 8
+    let first = find_maximum_number(9, 1);
+    let second = find_maximum_number(7, 2);
+    println(f"{first} {second} {find_maximum_number(1, 8)}");
+    let most: Vec[i64] = (1..9).map(|x| find_maximum_number(1000000000000000, x)).collect();
+    println(f"{most}");
+    let mut seed = 3007;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let digits = 1 + next_random(mut seed) % 15;
+        let mut k = 0;
+        for _ in 0..digits {
+            k = k * 10 + next_random(mut seed) % 10;
+        }
+        k = k.max(1);
+        let x = 1 + next_random(mut seed) % 8;
+        let num = find_maximum_number(k, x);
+        check = (check * 31 + num % 1000000007) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}

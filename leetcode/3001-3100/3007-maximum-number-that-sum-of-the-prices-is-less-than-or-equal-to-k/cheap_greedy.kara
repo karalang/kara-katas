@@ -1,0 +1,55 @@
+// LeetCode #3007 -- the answer built a bit at a time from the top: with
+// the bits taken so far fixing a prefix p, the next 2^j numbers from p
+// cost 2^j for each priced bit p already holds, plus 2^(j - 1) for each
+// priced bit below j; the bit is taken while the running total of 0 to
+// the block's end stays within k. The largest A whose 0 to A - 1 stays
+// within k gives A - 1. O(60)
+fn find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut built = 0;
+    let mut spent = 0;
+    let mut held = 0;
+    for j in (0..56).rev() {
+        let below = j / x;
+        let block = held * (1 << j) + if j > 0 { below * (1 << (j - 1)) } else { 0 };
+        if spent + block <= k {
+            spent += block;
+            built += 1 << j;
+            if (j + 1) % x == 0 {
+                held += 1;
+            }
+        }
+    }
+    built - 1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and k 1 with x 8, where everything below 128
+    // costs nothing; k 10^15, LeetCode's most, with every x from 1 to 8;
+    // then 2000 random k of 1 to 15 digits with x 1 to 8
+    let first = find_maximum_number(9, 1);
+    let second = find_maximum_number(7, 2);
+    println(f"{first} {second} {find_maximum_number(1, 8)}");
+    let most: Vec[i64] = (1..9).map(|x| find_maximum_number(1000000000000000, x)).collect();
+    println(f"{most}");
+    let mut seed = 3007;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let digits = 1 + next_random(mut seed) % 15;
+        let mut k = 0;
+        for _ in 0..digits {
+            k = k * 10 + next_random(mut seed) % 10;
+        }
+        k = k.max(1);
+        let x = 1 + next_random(mut seed) % 8;
+        let num = find_maximum_number(k, x);
+        check = (check * 31 + num % 1000000007) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}

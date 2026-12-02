@@ -1,0 +1,290 @@
+// LeetCode #3007: Maximum Number That Sum of the Prices Is Less Than or
+// Equal to K -- the differential. The five arms against the statement
+// read literally: each number's price as its set bits i, counted from 1
+// at the right, with i a multiple of x, the prices of 1, 2, 3 and on
+// added up while the sum stays within k, and the last number added.
+// 2000 random k of 1 to 300 with x 1 to 8, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  k one more: an answer at least as large
+// P3  k made the prices of 1 to the answer exactly: the same answer
+// P4  x doubled, for x up to 4: an answer at least as large, since the
+//     priced bits of 2x are among those of x
+// P5  at least 2^(x - 1) - 1, since every number below 2^(x - 1) costs
+//     nothing, and with x 1 at most k
+// P6  each arm agrees with at least three of the other four
+
+fn price(num: i64, x: i64) -> i64 {
+    (1..12).filter(|i| i % x == 0 and (num >> (i - 1)) & 1 == 1).count()
+}
+
+// sums[x][n] is the prices of 1 to n with x, n up to 1999
+fn price_sums() -> Vec[Vec[i64]] {
+    let mut sums: Vec[Vec[i64]] = Vec.new();
+    for x in 0..9 {
+        let mut row: Vec[i64] = [0].to_vec();
+        for num in 1..2000 {
+            let last = row[row.len() - 1];
+            row.push(last + if x == 0 { 0 } else { price(num, x) });
+        }
+        sums.push(row);
+    }
+    sums
+}
+
+fn literal(k: i64, x: i64) -> i64 {
+    let mut sum = 0;
+    let mut num = 0;
+    while sum + price(num + 1, x) <= k {
+        num += 1;
+        sum += price(num, x);
+    }
+    num
+}
+
+
+// ---- star (a_cheap.kara) --------------------------------------------
+
+fn star_accumulated(n: i64, x: i64) -> i64 {
+    let mut total = 0;
+    let mut j = x - 1;
+    while j < 60 and (1 << j) <= n {
+        let cycle = 1 << (j + 1);
+        let half = 1 << j;
+        total += (n + 1) / cycle * half + ((n + 1) % cycle - half).max(0);
+        j += x;
+    }
+    total
+}
+
+fn star_find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = 1 << 56;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if star_accumulated(mid, x) <= k {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+
+// ---- greedy (a_cheap_greedy.kara) -----------------------------------
+
+fn greedy_find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut built = 0;
+    let mut spent = 0;
+    let mut held = 0;
+    for j in (0..56).rev() {
+        let below = j / x;
+        let block = held * (1 << j) + if j > 0 { below * (1 << (j - 1)) } else { 0 };
+        if spent + block <= k {
+            spent += block;
+            built += 1 << j;
+            if (j + 1) % x == 0 {
+                held += 1;
+            }
+        }
+    }
+    built - 1
+}
+
+
+// ---- digits (a_cheap_digits.kara) -----------------------------------
+
+fn digits_accumulated(n: i64, x: i64) -> i64 {
+    let mut total = 0;
+    let mut held = 0;
+    for j in (0..57).rev() {
+        if (n >> j) & 1 == 1 {
+            let block = 1 << j;
+            total += held * block;
+            if j > 0 {
+                total += j / x * (block / 2);
+            }
+            if (j + 1) % x == 0 {
+                held += 1;
+            }
+        }
+    }
+    total + held
+}
+
+fn digits_find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = 1 << 56;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if digits_accumulated(mid, x) <= k {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+
+// ---- memo (a_cheap_memo.kara) ---------------------------------------
+
+fn memo_walk(j: i64, tight: bool, n: i64, x: i64, memo: mut ref Map[(i64, bool), (i64, i64)]) -> (i64, i64) {
+    if j < 0 {
+        return (1, 0);
+    }
+    if let Some(known) = memo.get((j, tight)) {
+        return *known;
+    }
+    let top = if tight { (n >> j) & 1 } else { 1 };
+    let mut numbers = 0;
+    let mut priced = 0;
+    for bit in 0..top + 1 {
+        let (count, below) = memo_walk(j - 1, tight and bit == top, n, x, mut memo);
+        numbers += count;
+        priced += below;
+        if bit == 1 and (j + 1) % x == 0 {
+            priced += count;
+        }
+    }
+    memo.insert((j, tight), (numbers, priced));
+    (numbers, priced)
+}
+
+fn memo_accumulated(n: i64, x: i64) -> i64 {
+    let mut memo: Map[(i64, bool), (i64, i64)] = Map.new();
+    memo_walk(56, true, n, x, mut memo).1
+}
+
+fn memo_find_maximum_number(k: i64, x: i64) -> i64 {
+    let mut hi = 1;
+    while memo_accumulated(hi, x) <= k {
+        hi *= 2;
+    }
+    let mut lo = hi / 2;
+    hi -= 1;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if memo_accumulated(mid, x) <= k {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+
+// ---- solution (a_cheap_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_maximum_number(k: i64, x: i32) -> i64 {
+        let check = |num: i64| {
+            let mut cnt: i64 = 0;
+            let mut i = x as i64;
+            while i < 64 and (1 << (i - 1)) <= num {
+                let block = 1 << i;
+                cnt += (num + 1) / block * (block / 2);
+                cnt += max(0, (num + 1) % block - block / 2);
+                i += x;
+            }
+            cnt <= k
+        };
+        let mut (l, r) = (1, 1 << 50);
+        while l < r {
+            let mid = (l + r + 1) >> 1;
+            if check(mid) {
+                l = mid;
+            } else {
+                r = mid - 1;
+            }
+        }
+        l
+    }
+}
+
+fn solution_find_maximum_number(k: i64, x: i64) -> i64 {
+    Solution.find_maximum_number(k, x as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, k: i64, x: i64) -> i64 {
+    match arm {
+        0 => star_find_maximum_number(k, x),
+        1 => greedy_find_maximum_number(k, x),
+        2 => digits_find_maximum_number(k, x),
+        3 => memo_find_maximum_number(k, x),
+        _ => solution_find_maximum_number(k, x),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "greedy", "digits", "memo", "solution"];
+    let mut seed = 3007;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let k = 1 + next_random(mut seed) % 300;
+        cases.push((k, 1 + next_random(mut seed) % 8));
+    }
+    let sums = price_sums();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (k, x)) in cases.iter().enumerate() {
+        let want = literal(k, x);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, k, x)).collect();
+        for arm in 0..5 {
+            let num = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == num {
+                    same += 1;
+                }
+            }
+            let exact = if num >= 0 and num < 2000 { sums[x][num] } else { k };
+            let verdicts = [
+                num == want,
+                answer(arm, k + 1, x) >= num,
+                answer(arm, exact, x) == num,
+                x > 4 or answer(arm, k, 2 * x) >= num,
+                num >= (1 << (x - 1)) - 1 and (x > 1 or num <= k),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} k {k} x {x}, arm {names[arm]}: P{q + 1} fails, gave {num}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, answers {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
