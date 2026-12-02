@@ -1,0 +1,127 @@
+// LeetCode #1906: Minimum Absolute Difference Queries --
+// Mo's order: the ranges sorted by their start's block, then their end,
+// and one window of counts slid from each to the next.
+// O((n + q) * sqrt(n) + q * 100)
+
+fn min_difference(nums: Vec[i64], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    // Mo's order: the queries sorted by the block of their left end, then
+    // by their right end, and one window of counts slid from each to the
+    // next; each query's values present walked for the least gap
+    let n = nums.len();
+    let mut block = 1;
+    while block * block < n {
+        block += 1;
+    }
+    let mut order: Vec[i64] = (0..queries.len()).collect();
+    order.sort_by_key(|i| (queries[i][0] / block, queries[i][1]));
+    let mut count = Vec.filled(101, 0);
+    let mut answers = Vec.filled(queries.len(), -1);
+    // the window is `[lo, hi)`
+    let mut lo = 0;
+    let mut hi = 0;
+    for i in order.iter() {
+        let (l, r) = (queries[i][0], queries[i][1] + 1);
+        while hi < r {
+            count[nums[hi]] += 1;
+            hi += 1;
+        }
+        while lo > l {
+            lo -= 1;
+            count[nums[lo]] += 1;
+        }
+        while hi > r {
+            hi -= 1;
+            count[nums[hi]] -= 1;
+        }
+        while lo < l {
+            count[nums[lo]] -= 1;
+            lo += 1;
+        }
+        let mut best = -1;
+        let mut last = 0;
+        for v in 1..101 {
+            if count[v] > 0 {
+                if last > 0 and (best < 0 or v - last < best) {
+                    best = v - last;
+                }
+                last = v;
+            }
+        }
+        answers[i] = best;
+    }
+    answers
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `q` queries over `n` places, each a random range
+fn random_queries(n: i64, q: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..q)
+        .map(|_| {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            [a.min(b), a.max(b)].to_vec()
+        })
+        .collect()
+}
+
+// a check over the answers
+fn fold(answers: Vec[i64]) -> i64 {
+    answers.iter().fold(0, |c, a| (c * 31 + a + 1) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples
+    let first = min_difference([1, 3, 4, 8].to_vec(), [[0, 1].to_vec(), [1, 2].to_vec(), [2, 3].to_vec(), [0, 3].to_vec()].to_vec());
+    let second = min_difference([4, 5, 2, 2, 7, 10].to_vec(), [[2, 3].to_vec(), [0, 2].to_vec(), [0, 5].to_vec(), [3, 5].to_vec()].to_vec());
+    println(f"{first} {second}");
+    // the edges: two places, equal and apart by 99; one value repeated;
+    // the same value at both ends of a range of others; a range of one
+    // place; 1 and 100 alone
+    let edges = [
+        min_difference([5, 5].to_vec(), [[0, 1].to_vec()].to_vec()),
+        min_difference([1, 100].to_vec(), [[0, 1].to_vec(), [1, 1].to_vec()].to_vec()),
+        min_difference([7, 7, 7, 7].to_vec(), [[0, 3].to_vec(), [1, 2].to_vec()].to_vec()),
+        min_difference([9, 20, 40, 9].to_vec(), [[0, 3].to_vec(), [1, 2].to_vec(), [0, 0].to_vec()].to_vec()),
+        min_difference([100, 1, 100].to_vec(), [[0, 2].to_vec(), [0, 1].to_vec()].to_vec()),
+    ];
+    let line: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(line.join(" "));
+    // the constraints' most: 10^5 places at random from 1 to 100 under
+    // 2 * 10^4 random ranges, its answers folded; the same places under
+    // 2 * 10^4 ranges of one place each, how many answer -1; and 10^5
+    // places of 1 and 100 alternating, under the whole range 2 * 10^4
+    // times, the first and last answers
+    let mut seed = 1906;
+    let wild: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 100).collect();
+    let ranges = random_queries(100000, 20000, mut seed);
+    let ones: Vec[Vec[i64]] = (0..20000).map(|i| [i * 5, i * 5].to_vec()).collect();
+    let ends: Vec[i64] = (0..100000).map(|i| if i % 2 == 0 { 1 } else { 100 }).collect();
+    let whole: Vec[Vec[i64]] = Vec.filled(20000, [0, 99999].to_vec());
+    let a = min_difference(wild, ranges);
+    let b = min_difference(wild, ones);
+    let c = min_difference(ends, whole);
+    println(f"the most: {fold(a)} {b.iter().filter(|x| x == -1).count()} {c[0]} {c[19999]}");
+    // 3000 random cases of 2 to 10 places from 1 to 12, each under 1 to 6
+    // random ranges
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 12).collect();
+        let q = 1 + next_random(mut seed) % 6;
+        let queries = random_queries(n, q, mut seed);
+        for a in min_difference(nums, queries).iter() {
+            if a == -1 {
+                none += 1;
+            }
+            check = (check * 31 + a + 1) % 1000000007;
+        }
+    }
+    println(f"3000 random cases: {none} ranges of one value, checksum {check}");
+}
