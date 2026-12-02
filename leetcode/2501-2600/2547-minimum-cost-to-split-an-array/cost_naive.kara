@@ -1,0 +1,66 @@
+// LeetCode #2547: Minimum Cost to Split an Array -- the statement as
+// written: every subarray trimmed afresh, by a `Map` of its counts and a
+// `filter` keeping the values seen more than once, and each prefix's
+// best cost the least over where its last subarray starts. O(n^3).
+
+fn trimmed_len(sub: Slice[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for v in sub.iter() {
+        counts[v] = counts.get(v).unwrap_or(0) + 1;
+    }
+    sub.iter().filter(|v| counts[v] > 1).count()
+}
+
+fn min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = Vec.filled(n + 1, 0);
+    for end in 1..=n {
+        best[end] = (0..end).map(|start| best[start] + k + trimmed_len(nums[start..end])).min().unwrap();
+    }
+    best[n]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's three examples, then five more
+    let fixed: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 1, 2, 1, 3, 3].to_vec(), 2),
+        ([1, 2, 1, 2, 1].to_vec(), 2),
+        ([1, 2, 1, 2, 1].to_vec(), 5),
+        ([0].to_vec(), 1),
+        ([0, 0].to_vec(), 1),
+        ([0, 0].to_vec(), 3),
+        ([0, 1, 2, 3].to_vec(), 1000000000),
+        ([2, 2, 2, 2, 2, 2].to_vec(), 1000000000),
+    ];
+    for (nums, k) in fixed.iter() {
+        println(f"{nums}, k = {k} -> {min_cost(nums, k)}");
+    }
+    // 2000 cases of 1 to 8 values below n with a k from 1 to 6, and 20
+    // of 1 to 200 values with a k from 1 to 10 or to 10^9: the total and
+    // a checksum
+    let mut seed = 2547;
+    for (count, most) in [(2000, 8), (20, 200)] {
+        let mut total = 0;
+        let mut check = 0;
+        for c in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let k = if c % 5 == 4 { wide_random(mut seed) % 1000000000 + 1 } else { next_random(mut seed) % 6 + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % n).collect();
+            let answer = min_cost(nums, k);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} cases of up to {most} values: total {total}, checksum {check}");
+    }
+}

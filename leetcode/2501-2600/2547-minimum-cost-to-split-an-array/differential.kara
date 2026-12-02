@@ -1,0 +1,291 @@
+// LeetCode #2547: Minimum Cost to Split an Array -- the differential. The
+// six arms against the statement read literally: every way to cut the
+// array, each subarray trimmed of the values it holds only once. 300
+// random arrays of 1 to 7 values below their length with a k from 1 to
+// 6, 50 of one value repeated, and 50 with a k to 10^9; every one drawn
+// before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array reversed: the same answer
+// P3  k one more: more by at least 1 and at most the array's length
+// P4  each value v relabelled n - 1 - v: the same answer
+// P5  the array written twice: at least the answer, at most twice it
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn importance(sub: Slice[i64], k: i64) -> i64 {
+    let mut trimmed: Vec[i64] = Vec.new();
+    for v in sub.iter() {
+        if sub.iter().filter(|w| w == v).count() > 1 {
+            trimmed.push(v);
+        }
+    }
+    k + trimmed.len()
+}
+
+fn literal(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut least = i64.MAX;
+    // bit i of `cuts` set: a cut after value i
+    for cuts in 0..(1 << (n - 1)) {
+        let mut cost = 0;
+        let mut start = 0;
+        for i in 0..n {
+            if i == n - 1 or (cuts >> i) & 1 == 1 {
+                cost += importance(nums[start..i + 1], k);
+                start = i + 1;
+            }
+        }
+        least = least.min(cost);
+    }
+    least
+}
+
+// ---- star (cost.kara) ----------------------------------------------------
+
+fn star_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = Vec.filled(n + 1, 0);
+    for end in 1..=n {
+        let mut seen = Vec.filled(n, 0);
+        let mut trimmed = 0;
+        let mut least = i64.MAX;
+        for start in (0..end).rev() {
+            let v = nums[start];
+            seen[v] += 1;
+            if seen[v] == 2 {
+                trimmed += 2;
+            } else if seen[v] > 2 {
+                trimmed += 1;
+            }
+            least = least.min(best[start] + k + trimmed);
+        }
+        best[end] = least;
+    }
+    best[n]
+}
+
+// ---- once (cost_once.kara) -----------------------------------------------
+
+fn once_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = Vec.filled(n + 1, i64.MAX);
+    best[0] = 0;
+    for start in 0..n {
+        let mut seen = Vec.filled(n, 0);
+        let mut singles = 0;
+        for end in start..n {
+            let v = nums[end];
+            seen[v] += 1;
+            if seen[v] == 1 {
+                singles += 1;
+            } else if seen[v] == 2 {
+                singles -= 1;
+            }
+            let trimmed = end - start + 1 - singles;
+            best[end + 1] = best[end + 1].min(best[start] + k + trimmed);
+        }
+    }
+    best[n]
+}
+
+// ---- naive (cost_naive.kara) ---------------------------------------------
+
+fn naive_trimmed_len(sub: Slice[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for v in sub.iter() {
+        counts[v] = counts.get(v).unwrap_or(0) + 1;
+    }
+    sub.iter().filter(|v| counts[v] > 1).count()
+}
+
+fn naive_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = Vec.filled(n + 1, 0);
+    for end in 1..=n {
+        best[end] = (0..end).map(|start| best[start] + k + naive_trimmed_len(nums[start..end])).min().unwrap();
+    }
+    best[n]
+}
+
+// ---- rec (cost_rec.kara) -------------------------------------------------
+
+fn rec_cheapest(nums: Slice[i64], k: i64, start: i64, memo: mut ref Vec[i64]) -> i64 {
+    if start == nums.len() {
+        return 0;
+    }
+    if memo[start] >= 0 {
+        return memo[start];
+    }
+    let mut seen = Vec.filled(nums.len(), 0);
+    let mut trimmed = 0;
+    let mut least = i64.MAX;
+    for end in start..nums.len() {
+        let v = nums[end];
+        seen[v] += 1;
+        if seen[v] == 2 {
+            trimmed += 2;
+        } else if seen[v] > 2 {
+            trimmed += 1;
+        }
+        least = least.min(k + trimmed + rec_cheapest(nums, k, end + 1, mut memo));
+    }
+    memo[start] = least;
+    least
+}
+
+fn rec_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let mut memo = Vec.filled(nums.len(), -1);
+    rec_cheapest(nums, k, 0, mut memo)
+}
+
+// ---- iter (cost_iter.kara) -----------------------------------------------
+
+fn iter_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let best = (1..=n).fold([0].to_vec(), |best, end| {
+        let mut best = best;
+        let (_, _, least) = (0..end).rev().fold((Vec.filled(n, 0), 0, i64.MAX), |(seen, trimmed, least), start| {
+            let mut seen = seen;
+            let v = nums[start];
+            seen[v] += 1;
+            let trimmed = trimmed + match seen[v] {
+                1 => 0,
+                2 => 2,
+                _ => 1,
+            };
+            (seen, trimmed, least.min(best[start] + k + trimmed))
+        });
+        best.push(least);
+        best
+    });
+    best[n]
+}
+
+// ---- solution (cost_solution.kara) ---------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_cost(nums: Vec[i32], k: i32) -> i32 {
+        let n = nums.len();
+        let k = k as i64;
+        let mut dp = Vec.filled(n + 1, i64.MAX);
+        dp[0] = 0;
+        for i in 0..n {
+            let mut cnt = Vec.filled(n, 0);
+            let mut trim = 0;
+            for j in i..n {
+                let v = nums[j] as usize;
+                cnt[v] += 1;
+                if cnt[v] == 2 {
+                    trim += 2;
+                } else if cnt[v] > 2 {
+                    trim += 1;
+                }
+                dp[j + 1] = dp[j + 1].min(dp[i] + k + trim);
+            }
+        }
+        dp[n] as i32
+    }
+}
+
+fn solution_min_cost(nums: Slice[i64], k: i64) -> i64 {
+    Solution.min_cost(nums.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn answer(arm: i64, nums: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_min_cost(nums, k),
+        1 => once_min_cost(nums, k),
+        2 => naive_min_cost(nums, k),
+        3 => rec_min_cost(nums, k),
+        4 => iter_min_cost(nums, k),
+        _ => solution_min_cost(nums, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "once", "naive", "rec", "iter", "solution"];
+    let mut seed = 2547;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 7 + 1;
+        let k = if t >= 350 { wide_random(mut seed) % 1000000000 + 1 } else { next_random(mut seed) % 6 + 1 };
+        let nums: Vec[i64] = if t >= 300 and t < 350 {
+            let v = next_random(mut seed) % n;
+            Vec.filled(n, v)
+        } else {
+            (0..n).map(|_| next_random(mut seed) % n).collect()
+        };
+        problems.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (nums, k) in problems.iter() {
+        let n = nums.len();
+        let truth = literal(nums, k);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let back: Vec[i64] = nums.iter().rev().collect();
+        let relabelled: Vec[i64] = nums.iter().map(|v| n - 1 - v).collect();
+        let mut twice = nums.to_vec();
+        twice.extend(nums.iter());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let more = answer(arm, nums, k + 1) - r;
+            let doubled = answer(arm, twice, k);
+            let verdicts = [
+                r == truth,
+                answer(arm, back, k) == r,
+                more >= 1 and more <= n,
+                answer(arm, relabelled, k) == r,
+                doubled >= r and doubled <= 2 * r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{nums}, k = {k}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
