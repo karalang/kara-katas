@@ -1,0 +1,226 @@
+// LeetCode #2640: Find the Score of All Prefixes of an Array -- the
+// differential. The six arms against the statement read literally: for
+// each prefix, its conversion array, each element its number plus the
+// largest of the numbers up to it, and the sum of that array. 400 random
+// arrays of 1 to 10 numbers up to 50, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  every number doubled: every score doubled
+// P3  every number raised by 5: the score of the first i + 1 raised by
+//     10 (i + 1)
+// P4  a 1 placed at the end: the answer with one more score, the last
+//     plus 1 plus the largest number
+// P5  the first half (rounded up) alone: the answer's first half
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut answer = Vec.new();
+    for i in 0..n {
+        let mut conver: Vec[i64] = Vec.new();
+        for j in 0..i + 1 {
+            let mut largest = nums[0];
+            for k in 0..j + 1 {
+                largest = largest.max(nums[k]);
+            }
+            conver.push(nums[j] + largest);
+        }
+        let mut score = 0;
+        for c in conver.iter() {
+            score += c;
+        }
+        answer.push(score);
+    }
+    answer
+}
+
+// ---- star (score.kara) ---------------------------------------------------
+
+fn star_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    let mut answer = Vec.new();
+    let mut largest = 0;
+    let mut score = 0;
+    for x in nums.iter() {
+        largest = largest.max(x);
+        score += x + largest;
+        answer.push(score);
+    }
+    answer
+}
+
+// ---- passes (score_passes.kara) ------------------------------------------
+
+fn passes_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut conver = Vec.filled(n, 0);
+    let mut largest = nums[0];
+    for i in 0..n {
+        largest = largest.max(nums[i]);
+        conver[i] = nums[i] + largest;
+    }
+    let mut answer = Vec.filled(n, 0);
+    answer[0] = conver[0];
+    for i in 1..n {
+        answer[i] = answer[i - 1] + conver[i];
+    }
+    answer
+}
+
+// ---- naive (score_naive.kara) --------------------------------------------
+
+fn naive_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    let mut answer = Vec.new();
+    for i in 0..nums.len() {
+        let mut score = 0;
+        let mut largest = nums[0];
+        for j in 0..i + 1 {
+            if nums[j] > largest {
+                largest = nums[j];
+            }
+            score += nums[j] + largest;
+        }
+        answer.push(score);
+    }
+    answer
+}
+
+// ---- rec (score_rec.kara) ------------------------------------------------
+
+fn rec_score_from(nums: Slice[i64], i: i64, largest: i64, score: i64, answer: mut ref Vec[i64]) {
+    if i == nums.len() {
+        return;
+    }
+    let largest = largest.max(nums[i]);
+    let score = score + nums[i] + largest;
+    answer.push(score);
+    rec_score_from(nums, i + 1, largest, score, mut answer);
+}
+
+fn rec_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    let mut answer = Vec.new();
+    rec_score_from(nums, 0, 0, 0, mut answer);
+    answer
+}
+
+// ---- iter (score_iter.kara) ----------------------------------------------
+
+fn iter_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    nums.iter()
+        .scan((0, 0), |state, x| {
+            let (largest, score) = state;
+            let largest = largest.max(x);
+            let score = score + x + largest;
+            let state = (largest, score);
+            Some((state, score))
+        })
+        .collect()
+}
+
+// ---- solution (score_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn find_prefix_score(nums: Vec[i32]) -> Vec[i64] {
+        let mut ans = Vec.with_capacity(nums.len());
+        let mut mx = i32.MIN;
+        let mut sum: i64 = 0;
+        for x in ref nums {
+            mx = mx.max(x);
+            sum += x as i64 + mx as i64;
+            ans.push(sum);
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_find_prefix_score(nums: Slice[i64]) -> Vec[i64] {
+    Solution.find_prefix_score(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_find_prefix_score(nums),
+        1 => passes_find_prefix_score(nums),
+        2 => naive_find_prefix_score(nums),
+        3 => rec_find_prefix_score(nums),
+        4 => iter_find_prefix_score(nums),
+        _ => solution_find_prefix_score(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "passes", "naive", "rec", "iter", "solution"];
+    let mut seed = 2640;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        problems.push((0..n).map(|_| next_random(mut seed) % 50 + 1).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        for s in truth.iter() {
+            total += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+        let n = nums.len();
+        let largest = nums.iter().max().unwrap();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+        let longer: Vec[i64] = nums.iter().cloned().chain([1].into_iter()).collect();
+        let half: Vec[i64] = nums.iter().take(n / 2 + 1).cloned().collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let twice: Vec[i64] = a.iter().map(|s| 2 * s).collect();
+            let lifted: Vec[i64] = (0..n).map(|i| a[i] + 10 * (i + 1)).collect();
+            let extended: Vec[i64] = a.iter().cloned().chain([a[n - 1] + 1 + largest].into_iter()).collect();
+            let front: Vec[i64] = a.iter().take(n / 2 + 1).cloned().collect();
+            let verdicts = [
+                a == truth,
+                answer(arm, doubled) == twice,
+                answer(arm, raised) == lifted,
+                answer(arm, longer) == extended,
+                answer(arm, half) == front,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
