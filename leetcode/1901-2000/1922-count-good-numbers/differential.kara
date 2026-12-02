@@ -1,0 +1,266 @@
+// LeetCode #1922: Count Good Numbers --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- count_good_numbers.kara ----
+const A0_MOD: i64 = 1000000007;
+
+// `base` to the power `exp`, by squaring
+fn a0_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A0_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A0_MOD;
+        }
+        b = b * b % A0_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn a0_count_good_numbers(n: i64) -> i64 {
+    // the `(n + 1) / 2` even places take any of the 5 even digits, and the
+    // `n / 2` odd places any of the 4 prime digits
+    a0_power(5, (n + 1) / 2) * a0_power(4, n / 2) % A0_MOD
+}
+
+// ---- count_good_numbers_twenty.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A1_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A1_MOD;
+        }
+        b = b * b % A1_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn a1_count_good_numbers(n: i64) -> i64 {
+    // the places taken in pairs, an even place and the odd place after it,
+    // 5 * 4 = 20 ways a pair, and a last even place left over when `n` is
+    // odd
+    let pairs = a1_power(20, n / 2);
+    if n % 2 == 1 {
+        pairs * 5 % A1_MOD
+    } else {
+        pairs
+    }
+}
+
+// ---- count_good_numbers_recursive.kara ----
+const A2_MOD: i64 = 1000000007;
+
+// `base` to the power `exp` by halving the exponent recursively
+fn a2_power(base: i64, exp: i64) -> i64 {
+    if exp == 0 {
+        return 1;
+    }
+    let half = a2_power(base, exp / 2);
+    let square = half * half % A2_MOD;
+    if exp % 2 == 0 {
+        square
+    } else {
+        square * base % A2_MOD
+    }
+}
+
+fn a2_count_good_numbers(n: i64) -> i64 {
+    a2_power(5, n - n / 2) * a2_power(4, n / 2) % A2_MOD
+}
+
+// ---- count_good_numbers_decimal.kara ----
+const A3_MOD: i64 = 1000000007;
+
+// `base` to the power `exp`, the exponent read a decimal digit at a time
+// from the left: `x^(10q + d) = (x^q)^10 * x^d`
+fn a3_power(base: i64, exp: i64) -> i64 {
+    let digits = exp.to_string();
+    let mut result = 1;
+    for c in digits.chars() {
+        let mut tenth = result;
+        for _ in 0..9 {
+            tenth = tenth * result % A3_MOD;
+        }
+        result = tenth;
+        let d = c as i64 - '0' as i64;
+        for _ in 0..d {
+            result = result * base % A3_MOD;
+        }
+    }
+    result
+}
+
+fn a3_count_good_numbers(n: i64) -> i64 {
+    a3_power(5, (n + 1) / 2) * a3_power(4, n / 2) % A3_MOD
+}
+
+// ---- count_good_numbers_solution.kara ----
+const A4_MOD: i64 = 1_000_000_007;
+
+fn a4_pow(b: i64, e: i64) -> i64 {
+    let mut b = b;
+    let mut e = e;
+    let mut r = 1;
+    b %= A4_MOD;
+    while e > 0 {
+        if e & 1 == 1 {
+            r = r * b % A4_MOD;
+        }
+        b = b * b % A4_MOD;
+        e >>= 1;
+    }
+    r
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_good_numbers(n: i64) -> i32 {
+        (a4_pow(5, (n + 1) / 2) * a4_pow(4, n / 2) % A4_MOD) as i32
+    }
+}
+
+// the solution answers an `i32`: the answer widens back
+fn a4_count_good_numbers(n: i64) -> i64 {
+    A4Solution.count_good_numbers(n)
+}
+// ---- the statement read literally ----------------------------------------
+
+fn is_prime(d: i64) -> bool {
+    d >= 2 and (2..d).all(|k| d % k != 0)
+}
+
+// a digit allowed at place `i`: even at an even place, prime at an odd one
+fn allowed(i: i64, d: i64) -> bool {
+    if i % 2 == 0 {
+        d % 2 == 0
+    } else {
+        is_prime(d)
+    }
+}
+
+// up to 4 places, every string of digits tried; beyond, each place's
+// allowed digits counted and the counts multiplied
+fn literal(n: i64) -> i64 {
+    if n <= 4 {
+        let mut total = 0;
+        let mut top = 1;
+        for _ in 0..n {
+            top *= 10;
+        }
+        for x in 0..top {
+            let mut v = x;
+            let mut good = true;
+            for i in (0..n).rev() {
+                if not allowed(i, v % 10) {
+                    good = false;
+                }
+                v /= 10;
+            }
+            if good {
+                total += 1;
+            }
+        }
+        return total;
+    }
+    let mut product = 1;
+    for i in 0..n {
+        let ways = (0..10).filter(|d| allowed(i, d)).count();
+        product = product * ways % 1000000007;
+    }
+    product
+}
+
+fn arm(i: i64, n: i64) -> i64 {
+    match i {
+        0 => a0_count_good_numbers(n),
+        1 => a1_count_good_numbers(n),
+        2 => a2_count_good_numbers(n),
+        3 => a3_count_good_numbers(n),
+        _ => a4_count_good_numbers(n),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, n: i64, big: i64) {
+    t.cases += 1;
+    let m = 1000000007;
+    let star = arm(0, n);
+    let star_big = arm(0, big);
+    t.check = ((t.check * 31 + star) % m * 31 + star_big) % m;
+    let want = literal(n);
+    for i in 0..5 {
+        let what = f"arm {i} on {n} and {big}";
+        let got = arm(i, n);
+        let got_big = arm(i, big);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: two more places, an even and an odd, 20 times as many
+        expect(mut t, 2, arm(i, n + 2) == got * 20 % m and arm(i, big + 2) == got_big * 20 % m, f"P2 {what}");
+        // P3: an even number of places ahead multiplies, as the parity of
+        // each later place is unchanged
+        let even = big - big % 2;
+        expect(mut t, 3, arm(i, even + n) == arm(i, even) * got % m, f"P3 {what}");
+        // P4: twice the places: the square, with one even place's 5 traded
+        // for an odd place's 4 when `n` is odd
+        let twice = arm(i, 2 * n);
+        let square = got * got % m;
+        expect(mut t, 4, if n % 2 == 0 { twice == square } else { twice * 5 % m == square * 4 % m }, f"P4 {what}");
+        // P5: never 0 nor past the modulus, as neither 4 nor 5 divides it
+        expect(mut t, 5, 0 < got and got < m and 0 < got_big and got_big < m, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star and got_big == star_big, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: a number of places from 1 to 3000, read
+    // literally, and one up to 10^15 - 2
+    let mut seed = 1922;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 3000;
+        let mut wide = 0;
+        for _ in 0..4 {
+            wide = wide * 32768 + next_random(mut seed);
+        }
+        let big = 1 + wide % 999999999999998;
+        check_case(mut t, n, big);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
