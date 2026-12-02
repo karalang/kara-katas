@@ -1,0 +1,117 @@
+// LeetCode #1923: Longest Common Subpath -- bench: the ★ arm over 20
+// inputs of 4 paths of 25000 cities built once, 30 calls
+
+const BASE1: i64 = 100003;
+const MOD1: i64 = 1000000007;
+const BASE2: i64 = 100019;
+const MOD2: i64 = 998244353;
+
+// every window of `len` cities along `path`, each as its two rolling
+// hashes packed into one key
+fn window_keys(path: Vec[i64], len: i64) -> Vec[i64] {
+    let mut keys: Vec[i64] = Vec.new();
+    let mut h1 = 0;
+    let mut h2 = 0;
+    let mut top1 = 1;
+    let mut top2 = 1;
+    for _ in 0..len {
+        top1 = top1 * BASE1 % MOD1;
+        top2 = top2 * BASE2 % MOD2;
+    }
+    for i in 0..path.len() {
+        h1 = (h1 * BASE1 + path[i] + 1) % MOD1;
+        h2 = (h2 * BASE2 + path[i] + 1) % MOD2;
+        if i >= len {
+            h1 = ((h1 - (path[i - len] + 1) * top1) % MOD1 + MOD1) % MOD1;
+            h2 = ((h2 - (path[i - len] + 1) * top2) % MOD2 + MOD2) % MOD2;
+        }
+        if i + 1 >= len {
+            keys.push(h1 * MOD2 + h2);
+        }
+    }
+    keys
+}
+
+// whether some window of `len` cities is in every path
+fn shared(paths: Vec[Vec[i64]], len: i64) -> bool {
+    let mut common: Set[i64] = window_keys(paths[0], len).into_iter().collect();
+    for p in 1..paths.len() {
+        let mut next: Set[i64] = Set.new();
+        for key in window_keys(paths[p], len) {
+            if common.contains(key) {
+                next.insert(key);
+            }
+        }
+        common = next;
+        if common.is_empty() {
+            return false;
+        }
+    }
+    true
+}
+
+fn longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    // a length shared by every path has every shorter length shared too,
+    // so the longest is found by a binary search over lengths, each length
+    // tested by intersecting the paths' sets of window hashes, two hashes
+    // to a window
+    let mut low = 0;
+    let mut high = paths.iter().map(|p| p.len()).min().unwrap();
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if shared(paths, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `len` cities from `low` to `low + count - 1` at random, never one twice
+// in a row
+fn walk(seed: mut ref i64, len: i64, low: i64, count: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = Vec.new();
+    let mut city = next_random(mut seed) % count;
+    for _ in 0..len {
+        p.push(low + city);
+        city = (city + 1 + next_random(mut seed) % (count - 1)) % count;
+    }
+    p
+}
+
+// 4 paths of 25000 cities from the first half of 10^5, each holding a
+// planted stretch of 100 to 2099 cities from the second half
+fn input(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let planted = 100 + next_random(mut seed) % 2000;
+    let stretch = walk(mut seed, planted, 50000, 50000);
+    let mut paths: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..4 {
+        let mut p = walk(mut seed, 25000, 0, 50000);
+        let at = next_random(mut seed) % (25000 - planted);
+        for k in 0..planted {
+            p[at + k] = stretch[k];
+        }
+        paths.push(p);
+    }
+    paths
+}
+
+fn main() {
+    let mut seed = 1923;
+    let mut inputs: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..20 {
+        inputs.push(input(mut seed));
+    }
+    let mut check = 0;
+    for i in 0..30 {
+        let got = longest_common_subpath(100000, inputs[(check + i) % 20]);
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"30 calls: checksum {check}");
+}

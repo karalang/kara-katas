@@ -1,0 +1,198 @@
+// LeetCode #1923: Longest Common Subpath --
+// the paths joined with separators, the suffixes sorted by doubling,
+// their common starts by Kasai's walk, and a sliding window over the
+// sorted suffixes that holds every path. O(S log^2 S)
+
+// the sort key of suffix `i` after a round of `k`: its rank, then the rank
+// `k` places on, or the least key of all when the suffix ends first
+fn key(rank: Vec[i64], i: i64, k: i64) -> (i64, i64) {
+    if i + k < rank.len() {
+        (rank[i], rank[i + k])
+    } else {
+        (rank[i], i64.MIN)
+    }
+}
+
+// the suffixes of `s` in order, by doubling: after the round of `k`,
+// suffixes are ranked by their first `2k` items
+fn suffix_array(s: Vec[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut sa: Vec[i64] = (0..n).collect();
+    let mut rank = s.clone();
+    let mut next: Vec[i64] = Vec.filled(n, 0);
+    let mut k = 1;
+    loop {
+        sa.sort_by(|a, b| key(rank, a, k).cmp(key(rank, b, k)));
+        next[sa[0]] = 0;
+        for i in 1..n {
+            let step = if key(rank, sa[i - 1], k) < key(rank, sa[i], k) { 1 } else { 0 };
+            next[sa[i]] = next[sa[i - 1]] + step;
+        }
+        rank = next.clone();
+        if rank[sa[n - 1]] == n - 1 {
+            break;
+        }
+        k *= 2;
+    }
+    sa
+}
+
+// `lcp[i]`, how many items the suffixes at `sa[i - 1]` and `sa[i]` share
+// at their start, by Kasai's walk
+fn kasai(s: Vec[i64], sa: Vec[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut rank: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        rank[sa[i]] = i;
+    }
+    let mut lcp: Vec[i64] = Vec.filled(n, 0);
+    let mut h = 0;
+    for i in 0..n {
+        if rank[i] > 0 {
+            let j = sa[rank[i] - 1];
+            while i + h < n and j + h < n and s[i + h] == s[j + h] {
+                h += 1;
+            }
+            lcp[rank[i]] = h;
+            if h > 0 {
+                h -= 1;
+            }
+        } else {
+            h = 0;
+        }
+    }
+    lcp
+}
+
+fn longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    // the paths joined, each followed by a separator of its own below every
+    // city, and the suffixes of the whole sorted; a stretch in every path
+    // is a common start of suffixes from every path, so the answer is the
+    // largest least common start over a run of sorted suffixes that holds
+    // all the paths, the runs found by a sliding window and their least
+    // common starts by a queue of rising minima
+    let m = paths.len();
+    if m == 1 {
+        return paths[0].len();
+    }
+    let mut text: Vec[i64] = Vec.new();
+    let mut owner: Vec[i64] = Vec.new();
+    for p in 0..m {
+        for city in paths[p].iter() {
+            text.push(city);
+            owner.push(p);
+        }
+        text.push(-(p + 1));
+        owner.push(-1);
+    }
+    let sa = suffix_array(text);
+    let lcp = kasai(text, sa);
+    let total = text.len();
+    // the separators sort first, so the cities' suffixes are the last
+    // `total - m`
+    let mut count: Vec[i64] = Vec.filled(m, 0);
+    let mut distinct = 0;
+    let mut minima: VecDeque[i64] = VecDeque.new();
+    let mut best = 0;
+    let mut low = m;
+    for high in m..total {
+        let o = owner[sa[high]];
+        if count[o] == 0 {
+            distinct += 1;
+        }
+        count[o] += 1;
+        if high > low {
+            while not minima.is_empty() and lcp[minima.back().unwrap()] >= lcp[high] {
+                minima.pop_back();
+            }
+            minima.push_back(high);
+        }
+        while distinct == m {
+            best = best.max(lcp[minima.front().unwrap()]);
+            let gone = owner[sa[low]];
+            count[gone] -= 1;
+            if count[gone] == 0 {
+                distinct -= 1;
+            }
+            low += 1;
+            while not minima.is_empty() and minima.front().unwrap() <= low {
+                minima.pop_front();
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `len` cities from `low` to `low + count - 1` at random, never one twice
+// in a row
+fn walk(seed: mut ref i64, len: i64, low: i64, count: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = Vec.new();
+    let mut city = next_random(mut seed) % count;
+    for _ in 0..len {
+        p.push(low + city);
+        city = (city + 1 + next_random(mut seed) % (count - 1)) % count;
+    }
+    p
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = longest_common_subpath(5, [[0, 1, 2, 3, 4].to_vec(), [2, 3, 4].to_vec(), [4, 0, 1, 2, 3].to_vec()].to_vec());
+    let two = longest_common_subpath(3, [[0].to_vec(), [1].to_vec(), [2].to_vec()].to_vec());
+    let three = longest_common_subpath(5, [[0, 1, 2, 3, 4].to_vec(), [4, 3, 2, 1, 0].to_vec()].to_vec());
+    println(f"{one} {two} {three}");
+    // the edges: one path; two equal paths; two cities taken in turn, five
+    // times and three; a shared stretch at the end of one path and the
+    // start of the other; and the longest shared stretch not the first one
+    // found
+    let edges = [
+        (3, [[0, 1, 2].to_vec()].to_vec()),
+        (3, [[2, 0, 1].to_vec(), [2, 0, 1].to_vec()].to_vec()),
+        (2, [[0, 1, 0, 1, 0].to_vec(), [1, 0, 1].to_vec()].to_vec()),
+        (6, [[5, 4, 0, 1, 2].to_vec(), [0, 1, 2, 3].to_vec()].to_vec()),
+        (5, [[0, 1, 3, 0, 1, 2, 4].to_vec(), [4, 0, 1, 2, 3, 0, 1].to_vec()].to_vec()),
+    ];
+    let line: Vec[String] = edges.iter().map(|e| f"{longest_common_subpath(e.0, e.1)}").collect();
+    println(line.join(" "));
+    // the constraints' most: two paths of 50000 cities at random from the
+    // first half, with a planted stretch of 1000 from the second half in
+    // both; 10^5 paths of one city, all the same; and one path of 10^5
+    // cities
+    let mut seed = 1923;
+    let mut a = walk(mut seed, 50000, 0, 50000);
+    let mut b = walk(mut seed, 50000, 0, 50000);
+    let stretch = walk(mut seed, 1000, 50000, 50000);
+    for k in 0..1000 {
+        a[17000 + k] = stretch[k];
+        b[31000 + k] = stretch[k];
+    }
+    let ones: Vec[Vec[i64]] = (0..100000).map(|_| [7].to_vec()).collect();
+    let long: Vec[i64] = (0..100000).map(|i| i % 1000).collect();
+    println(f"the most: {longest_common_subpath(100000, [a, b].to_vec())} {longest_common_subpath(100000, ones)} {longest_common_subpath(100000, [long].to_vec())}");
+    // 3000 random cases: 1 to 4 paths of 1 to 8 cities from 3, each path
+    // without a city twice in a row
+    let mut zero = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let mut paths: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let len = 1 + next_random(mut seed) % 8;
+            let p = walk(mut seed, len, 0, 3);
+            paths.push(p);
+        }
+        let got = longest_common_subpath(3, paths);
+        if got == 0 {
+            zero += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {zero} sharing no city, checksum {check}");
+}

@@ -1,0 +1,545 @@
+// LeetCode #1923: Longest Common Subpath --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- longest_common_subpath.kara ----
+const A0_BASE1: i64 = 100003;
+const A0_MOD1: i64 = 1000000007;
+const A0_BASE2: i64 = 100019;
+const A0_MOD2: i64 = 998244353;
+
+// every window of `len` cities along `path`, each as its two rolling
+// hashes packed into one key
+fn a0_window_keys(path: Vec[i64], len: i64) -> Vec[i64] {
+    let mut keys: Vec[i64] = Vec.new();
+    let mut h1 = 0;
+    let mut h2 = 0;
+    let mut top1 = 1;
+    let mut top2 = 1;
+    for _ in 0..len {
+        top1 = top1 * A0_BASE1 % A0_MOD1;
+        top2 = top2 * A0_BASE2 % A0_MOD2;
+    }
+    for i in 0..path.len() {
+        h1 = (h1 * A0_BASE1 + path[i] + 1) % A0_MOD1;
+        h2 = (h2 * A0_BASE2 + path[i] + 1) % A0_MOD2;
+        if i >= len {
+            h1 = ((h1 - (path[i - len] + 1) * top1) % A0_MOD1 + A0_MOD1) % A0_MOD1;
+            h2 = ((h2 - (path[i - len] + 1) * top2) % A0_MOD2 + A0_MOD2) % A0_MOD2;
+        }
+        if i + 1 >= len {
+            keys.push(h1 * A0_MOD2 + h2);
+        }
+    }
+    keys
+}
+
+// whether some window of `len` cities is in every path
+fn a0_shared(paths: Vec[Vec[i64]], len: i64) -> bool {
+    let mut common: Set[i64] = a0_window_keys(paths[0], len).into_iter().collect();
+    for p in 1..paths.len() {
+        let mut next: Set[i64] = Set.new();
+        for key in a0_window_keys(paths[p], len) {
+            if common.contains(key) {
+                next.insert(key);
+            }
+        }
+        common = next;
+        if common.is_empty() {
+            return false;
+        }
+    }
+    true
+}
+
+fn a0_longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    // a length shared by every path has every shorter length shared too,
+    // so the longest is found by a binary search over lengths, each length
+    // tested by intersecting the paths' sets of window hashes, two hashes
+    // to a window
+    let mut low = 0;
+    let mut high = paths.iter().map(|p| p.len()).min().unwrap();
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if a0_shared(paths, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+// ---- longest_common_subpath_automaton.kara ----
+struct A1Automaton {
+    len: Vec[i64],
+    link: Vec[i64],
+    next: Vec[Map[i64, i64]],
+}
+
+fn a1_build(path: Vec[i64]) -> A1Automaton {
+    let mut a = A1Automaton { len: [0].to_vec(), link: [-1].to_vec(), next: [Map.new()].to_vec() };
+    let mut last = 0;
+    for city in path.iter() {
+        let cur = a.len.len();
+        a.len.push(a.len[last] + 1);
+        a.link.push(0);
+        a.next.push(Map.new());
+        let mut p = last;
+        while p >= 0 and not a.next[p].contains_key(city) {
+            a.next[p].insert(city, cur);
+            p = a.link[p];
+        }
+        if p >= 0 {
+            let q = a.next[p][city];
+            if a.len[p] + 1 == a.len[q] {
+                a.link[cur] = q;
+            } else {
+                let clone = a.len.len();
+                a.len.push(a.len[p] + 1);
+                a.link.push(a.link[q]);
+                let moves = a.next[q].clone();
+                a.next.push(moves);
+                while p >= 0 and a.next[p].get(city).cloned() == Some(q) {
+                    a.next[p].insert(city, clone);
+                    p = a.link[p];
+                }
+                a.link[q] = clone;
+                a.link[cur] = clone;
+            }
+        }
+        last = cur;
+    }
+    a
+}
+
+fn a1_longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    // the automaton of the shortest path; each other path walked through
+    // it, the longest match ending in each state kept and carried up the
+    // suffix links, and each state's least match over the paths taken
+    let mut shortest = 0;
+    for p in 1..paths.len() {
+        if paths[p].len() < paths[shortest].len() {
+            shortest = p;
+        }
+    }
+    let a = a1_build(paths[shortest]);
+    let states = a.len.len();
+    // the states by falling `len`, so a state comes before its link
+    let mut order: Vec[i64] = (0..states).collect();
+    order.sort_by(|x, y| a.len[y].cmp(a.len[x]));
+    let mut least = a.len.clone();
+    for p in 0..paths.len() {
+        if p == shortest {
+            continue;
+        }
+        let mut best: Vec[i64] = Vec.filled(states, 0);
+        let mut state = 0;
+        let mut matched = 0;
+        for city in paths[p].iter() {
+            while state > 0 and not a.next[state].contains_key(city) {
+                state = a.link[state];
+                matched = a.len[state];
+            }
+            match a.next[state].get(city) {
+                Some(to) => {
+                    state = to;
+                    matched += 1;
+                }
+                None => {
+                    state = 0;
+                    matched = 0;
+                }
+            }
+            best[state] = best[state].max(matched);
+        }
+        for v in order.iter() {
+            let up = a.link[v];
+            if up >= 0 and best[v] > 0 {
+                best[up] = best[up].max(best[v].min(a.len[up]));
+            }
+        }
+        for v in 0..states {
+            least[v] = least[v].min(best[v]);
+        }
+    }
+    least.iter().max().unwrap()
+}
+
+// ---- longest_common_subpath_verified.kara ----
+const A2_BASE: i64 = 100003;
+const A2_MOD: i64 = 1000000007;
+
+// whether `x[i..i + len]` and `y[j..j + len]` hold the same cities
+fn a2_same(x: Vec[i64], i: i64, y: Vec[i64], j: i64, len: i64) -> bool {
+    (0..len).all(|k| x[i + k] == y[j + k])
+}
+
+// the windows of `len` cities along `path`, as (hash, start) pairs
+fn a2_windows(path: Vec[i64], len: i64) -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = Vec.new();
+    let mut top = 1;
+    for _ in 0..len {
+        top = top * A2_BASE % A2_MOD;
+    }
+    let mut h = 0;
+    for i in 0..path.len() {
+        h = (h * A2_BASE + path[i] + 1) % A2_MOD;
+        if i >= len {
+            h = ((h - (path[i - len] + 1) * top) % A2_MOD + A2_MOD) % A2_MOD;
+        }
+        if i + 1 >= len {
+            out.push((h, i + 1 - len));
+        }
+    }
+    out
+}
+
+// whether some window of `len` cities is in every path, one hash to a
+// window and every match between paths confirmed city by city, so a
+// collision cannot pass: the candidates are the first path's windows, one
+// start kept for each hash, and a candidate stays while every later path
+// holds it
+fn a2_shared(paths: Vec[Vec[i64]], len: i64) -> bool {
+    let mut candidates: Map[i64, i64] = Map.new();
+    for (h, start) in a2_windows(paths[0], len) {
+        if not candidates.contains_key(h) {
+            candidates.insert(h, start);
+        }
+    }
+    for p in 1..paths.len() {
+        let mut kept: Map[i64, i64] = Map.new();
+        for (h, start) in a2_windows(paths[p], len) {
+            if let Some(s) = candidates.get(h) {
+                if not kept.contains_key(h) and a2_same(paths[0], s, paths[p], start, len) {
+                    kept.insert(h, s);
+                }
+            }
+        }
+        if kept.is_empty() {
+            return false;
+        }
+        candidates = kept;
+    }
+    true
+}
+
+fn a2_longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    let mut low = 0;
+    let mut high = paths.iter().map(|p| p.len()).min().unwrap();
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if a2_shared(paths, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+// ---- longest_common_subpath_suffix_array.kara ----
+fn a3_key(rank: Vec[i64], i: i64, k: i64) -> (i64, i64) {
+    if i + k < rank.len() {
+        (rank[i], rank[i + k])
+    } else {
+        (rank[i], i64.MIN)
+    }
+}
+
+// the suffixes of `s` in order, by doubling: after the round of `k`,
+// suffixes are ranked by their first `2k` items
+fn a3_suffix_array(s: Vec[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut sa: Vec[i64] = (0..n).collect();
+    let mut rank = s.clone();
+    let mut next: Vec[i64] = Vec.filled(n, 0);
+    let mut k = 1;
+    loop {
+        sa.sort_by(|a, b| a3_key(rank, a, k).cmp(a3_key(rank, b, k)));
+        next[sa[0]] = 0;
+        for i in 1..n {
+            let step = if a3_key(rank, sa[i - 1], k) < a3_key(rank, sa[i], k) { 1 } else { 0 };
+            next[sa[i]] = next[sa[i - 1]] + step;
+        }
+        rank = next.clone();
+        if rank[sa[n - 1]] == n - 1 {
+            break;
+        }
+        k *= 2;
+    }
+    sa
+}
+
+// `lcp[i]`, how many items the suffixes at `sa[i - 1]` and `sa[i]` share
+// at their start, by Kasai's walk
+fn a3_kasai(s: Vec[i64], sa: Vec[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut rank: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        rank[sa[i]] = i;
+    }
+    let mut lcp: Vec[i64] = Vec.filled(n, 0);
+    let mut h = 0;
+    for i in 0..n {
+        if rank[i] > 0 {
+            let j = sa[rank[i] - 1];
+            while i + h < n and j + h < n and s[i + h] == s[j + h] {
+                h += 1;
+            }
+            lcp[rank[i]] = h;
+            if h > 0 {
+                h -= 1;
+            }
+        } else {
+            h = 0;
+        }
+    }
+    lcp
+}
+
+fn a3_longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    // the paths joined, each followed by a separator of its own below every
+    // city, and the suffixes of the whole sorted; a stretch in every path
+    // is a common start of suffixes from every path, so the answer is the
+    // largest least common start over a run of sorted suffixes that holds
+    // all the paths, the runs found by a sliding window and their least
+    // common starts by a queue of rising minima
+    let m = paths.len();
+    if m == 1 {
+        return paths[0].len();
+    }
+    let mut text: Vec[i64] = Vec.new();
+    let mut owner: Vec[i64] = Vec.new();
+    for p in 0..m {
+        for city in paths[p].iter() {
+            text.push(city);
+            owner.push(p);
+        }
+        text.push(-(p + 1));
+        owner.push(-1);
+    }
+    let sa = a3_suffix_array(text);
+    let lcp = a3_kasai(text, sa);
+    let total = text.len();
+    // the separators sort first, so the cities' suffixes are the last
+    // `total - m`
+    let mut count: Vec[i64] = Vec.filled(m, 0);
+    let mut distinct = 0;
+    let mut minima: VecDeque[i64] = VecDeque.new();
+    let mut best = 0;
+    let mut low = m;
+    for high in m..total {
+        let o = owner[sa[high]];
+        if count[o] == 0 {
+            distinct += 1;
+        }
+        count[o] += 1;
+        if high > low {
+            while not minima.is_empty() and lcp[minima.back().unwrap()] >= lcp[high] {
+                minima.pop_back();
+            }
+            minima.push_back(high);
+        }
+        while distinct == m {
+            best = best.max(lcp[minima.front().unwrap()]);
+            let gone = owner[sa[low]];
+            count[gone] -= 1;
+            if count[gone] == 0 {
+                distinct -= 1;
+            }
+            low += 1;
+            while not minima.is_empty() and minima.front().unwrap() <= low {
+                minima.pop_front();
+            }
+        }
+    }
+    best
+}
+
+// ---- longest_common_subpath_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn longest_common_subpath(n: i32, paths: Vec[Vec[i32]]) -> i32 {
+        let base: u64 = 100_007;
+        let m1: u64 = 1_000_000_007;
+        let m2: u64 = 998_244_353;
+        let check = |len: i64| {
+            let mut p1 = 1u64;
+            let mut p2 = 1u64;
+            for _ in 0..len {
+                p1 = p1 * base % m1;
+                p2 = p2 * base % m2;
+            }
+            let mut common: Set[(u64, u64)] = Set.new();
+            for (idx, path) in paths.iter().enumerate() {
+                let mut seen = Set.new();
+                let mut (h1, h2) = (0u64, 0u64);
+                for i in 0..path.len() {
+                    h1 = (h1 * base + path[i] as u64 + 1) % m1;
+                    h2 = (h2 * base + path[i] as u64 + 1) % m2;
+                    if i >= len {
+                        h1 = (h1 + m1 - (path[i - len] as u64 + 1) * p1 % m1) % m1;
+                        h2 = (h2 + m2 - (path[i - len] as u64 + 1) * p2 % m2) % m2;
+                    }
+                    if i + 1 >= len {
+                        let key = (h1, h2);
+                        if idx == 0 or common.contains(key) {
+                            seen.insert(key);
+                        }
+                    }
+                }
+                if seen.is_empty() {
+                    return false;
+                }
+                common = seen;
+            }
+            true
+        };
+        let mut lo = 0;
+        let mut hi = paths.iter().map(|p| p.len()).min().unwrap();
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if check(mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+// the solution takes `i32`s: the cities narrow, and the answer widens back
+fn a4_longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    let narrow: Vec[Vec[i32]] = paths.iter().map(|p| p.iter().map(|c| c as i32).collect()).collect();
+    A4Solution.longest_common_subpath(n as i32, narrow)
+}
+// ---- the statement read literally ----------------------------------------
+
+// whether `path` holds `stretch` somewhere, city by city
+fn holds(path: Vec[i64], stretch: Slice[i64]) -> bool {
+    let len = stretch.len();
+    (0..path.len() - len + 1).any(|i| (0..len).all(|k| path[i + k] == stretch[k]))
+}
+
+// every stretch of the first path tried, and the longest that every path
+// holds
+fn literal(paths: Vec[Vec[i64]]) -> i64 {
+    let first = ref paths[0];
+    let mut best = 0;
+    for i in 0..first.len() {
+        for j in i + 1..first.len() + 1 {
+            if j - i > best and paths.iter().all(|p| p.len() >= j - i and holds(p, first[i..j])) {
+                best = j - i;
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_longest_common_subpath(n, paths),
+        1 => a1_longest_common_subpath(n, paths),
+        2 => a2_longest_common_subpath(n, paths),
+        3 => a3_longest_common_subpath(n, paths),
+        _ => a4_longest_common_subpath(n, paths),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// `len` cities from `low` to `low + count - 1` at random, never one twice
+// in a row
+fn walk(seed: mut ref i64, len: i64, low: i64, count: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = Vec.new();
+    let mut city = next_random(mut seed) % count;
+    for _ in 0..len {
+        p.push(low + city);
+        city = (city + 1 + next_random(mut seed) % (count - 1)) % count;
+    }
+    p
+}
+
+fn check_case(t: mut ref Tally, paths: Vec[Vec[i64]], seed: mut ref i64) {
+    t.cases += 1;
+    let n = 3;
+    let star = arm(0, n, paths);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(paths);
+    let shortest = paths.iter().map(|p| p.len()).min().unwrap();
+    let backward: Vec[Vec[i64]] = paths.iter().rev().cloned().collect();
+    let turned: Vec[Vec[i64]] = paths.iter().map(|p| p.iter().rev().collect()).collect();
+    // the cities renamed at random
+    let mut name: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        name.swap(i, j);
+    }
+    let renamed: Vec[Vec[i64]] = paths.iter().map(|p| p.iter().map(|c| name[c]).collect()).collect();
+    let mut again = paths.clone();
+    again.push(paths[0].clone());
+    for i in 0..5 {
+        let what = f"arm {i} on {paths}";
+        let got = arm(i, n, paths);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the paths in reverse order
+        expect(mut t, 2, arm(i, n, backward) == got, f"P2 {what}");
+        // P3: every path walked backwards, so every shared stretch is
+        // shared backwards
+        expect(mut t, 3, arm(i, n, turned) == got, f"P3 {what}");
+        // P4: no longer than the shortest path, and the cities renamed
+        // change nothing
+        expect(mut t, 4, 0 <= got and got <= shortest and arm(i, n, renamed) == got, f"P4 {what}");
+        // P5: one more path, a copy of the first, changes nothing
+        expect(mut t, 5, arm(i, n, again) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 4 paths of 1 to 8 cities from 3, never a
+    // city twice in a row
+    let mut seed = 1923;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let mut paths: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let len = 1 + next_random(mut seed) % 8;
+            paths.push(walk(mut seed, len, 0, 3));
+        }
+        check_case(mut t, paths, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

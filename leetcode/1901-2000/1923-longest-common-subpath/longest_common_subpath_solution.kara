@@ -1,0 +1,134 @@
+// LeetCode #1923: Longest Common Subpath --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn longest_common_subpath(n: i32, paths: Vec[Vec[i32]]) -> i32 {
+        let base: u64 = 100_007;
+        let m1: u64 = 1_000_000_007;
+        let m2: u64 = 998_244_353;
+        let check = |len: i64| {
+            let mut p1 = 1u64;
+            let mut p2 = 1u64;
+            for _ in 0..len {
+                p1 = p1 * base % m1;
+                p2 = p2 * base % m2;
+            }
+            let mut common: Set[(u64, u64)] = Set.new();
+            for (idx, path) in paths.iter().enumerate() {
+                let mut seen = Set.new();
+                let mut (h1, h2) = (0u64, 0u64);
+                for i in 0..path.len() {
+                    h1 = (h1 * base + path[i] as u64 + 1) % m1;
+                    h2 = (h2 * base + path[i] as u64 + 1) % m2;
+                    if i >= len {
+                        h1 = (h1 + m1 - (path[i - len] as u64 + 1) * p1 % m1) % m1;
+                        h2 = (h2 + m2 - (path[i - len] as u64 + 1) * p2 % m2) % m2;
+                    }
+                    if i + 1 >= len {
+                        let key = (h1, h2);
+                        if idx == 0 or common.contains(key) {
+                            seen.insert(key);
+                        }
+                    }
+                }
+                if seen.is_empty() {
+                    return false;
+                }
+                common = seen;
+            }
+            true
+        };
+        let mut lo = 0;
+        let mut hi = paths.iter().map(|p| p.len()).min().unwrap();
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if check(mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+// the solution takes `i32`s: the cities narrow, and the answer widens back
+fn longest_common_subpath(n: i64, paths: Vec[Vec[i64]]) -> i64 {
+    let narrow: Vec[Vec[i32]] = paths.iter().map(|p| p.iter().map(|c| c as i32).collect()).collect();
+    Solution.longest_common_subpath(n as i32, narrow)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `len` cities from `low` to `low + count - 1` at random, never one twice
+// in a row
+fn walk(seed: mut ref i64, len: i64, low: i64, count: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = Vec.new();
+    let mut city = next_random(mut seed) % count;
+    for _ in 0..len {
+        p.push(low + city);
+        city = (city + 1 + next_random(mut seed) % (count - 1)) % count;
+    }
+    p
+}
+
+fn main() {
+    // LeetCode's three examples
+    let one = longest_common_subpath(5, [[0, 1, 2, 3, 4].to_vec(), [2, 3, 4].to_vec(), [4, 0, 1, 2, 3].to_vec()].to_vec());
+    let two = longest_common_subpath(3, [[0].to_vec(), [1].to_vec(), [2].to_vec()].to_vec());
+    let three = longest_common_subpath(5, [[0, 1, 2, 3, 4].to_vec(), [4, 3, 2, 1, 0].to_vec()].to_vec());
+    println(f"{one} {two} {three}");
+    // the edges: one path; two equal paths; two cities taken in turn, five
+    // times and three; a shared stretch at the end of one path and the
+    // start of the other; and the longest shared stretch not the first one
+    // found
+    let edges = [
+        (3, [[0, 1, 2].to_vec()].to_vec()),
+        (3, [[2, 0, 1].to_vec(), [2, 0, 1].to_vec()].to_vec()),
+        (2, [[0, 1, 0, 1, 0].to_vec(), [1, 0, 1].to_vec()].to_vec()),
+        (6, [[5, 4, 0, 1, 2].to_vec(), [0, 1, 2, 3].to_vec()].to_vec()),
+        (5, [[0, 1, 3, 0, 1, 2, 4].to_vec(), [4, 0, 1, 2, 3, 0, 1].to_vec()].to_vec()),
+    ];
+    let line: Vec[String] = edges.iter().map(|e| f"{longest_common_subpath(e.0, e.1)}").collect();
+    println(line.join(" "));
+    // the constraints' most: two paths of 50000 cities at random from the
+    // first half, with a planted stretch of 1000 from the second half in
+    // both; 10^5 paths of one city, all the same; and one path of 10^5
+    // cities
+    let mut seed = 1923;
+    let mut a = walk(mut seed, 50000, 0, 50000);
+    let mut b = walk(mut seed, 50000, 0, 50000);
+    let stretch = walk(mut seed, 1000, 50000, 50000);
+    for k in 0..1000 {
+        a[17000 + k] = stretch[k];
+        b[31000 + k] = stretch[k];
+    }
+    let ones: Vec[Vec[i64]] = (0..100000).map(|_| [7].to_vec()).collect();
+    let long: Vec[i64] = (0..100000).map(|i| i % 1000).collect();
+    println(f"the most: {longest_common_subpath(100000, [a, b].to_vec())} {longest_common_subpath(100000, ones)} {longest_common_subpath(100000, [long].to_vec())}");
+    // 3000 random cases: 1 to 4 paths of 1 to 8 cities from 3, each path
+    // without a city twice in a row
+    let mut zero = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let mut paths: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let len = 1 + next_random(mut seed) % 8;
+            let p = walk(mut seed, len, 0, 3);
+            paths.push(p);
+        }
+        let got = longest_common_subpath(3, paths);
+        if got == 0 {
+            zero += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {zero} sharing no city, checksum {check}");
+}
