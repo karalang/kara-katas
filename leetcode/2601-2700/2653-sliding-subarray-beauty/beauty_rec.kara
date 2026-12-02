@@ -1,0 +1,78 @@
+// LeetCode #2653: Sliding Subarray Beauty -- recursion. The windows are a
+// recursion that carries the counts of -50 to -1 forward, one number in
+// and one out per call, and the beauty is a recursion up the counts
+// with the negatives still to pass. Depth: n, and 50.
+
+fn walk(count: Slice[i64], j: i64, left: i64) -> i64 {
+    if j == 50 {
+        return 0;
+    }
+    if count[j] >= left { j - 50 } else { walk(count, j + 1, left - count[j]) }
+}
+
+fn slide(nums: Slice[i64], k: i64, x: i64, i: i64, count: mut ref Vec[i64], out: mut ref Vec[i64]) {
+    if i == nums.len() {
+        return;
+    }
+    if nums[i] < 0 {
+        count[nums[i] + 50] += 1;
+    }
+    if i >= k and nums[i - k] < 0 {
+        count[nums[i - k] + 50] -= 1;
+    }
+    if i >= k - 1 {
+        out.push(walk(count, 0, x));
+    }
+    slide(nums, k, x, i + 1, mut count, mut out);
+}
+
+fn get_subarray_beauty(nums: Slice[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut count = Vec.filled(50, 0);
+    let mut out = Vec.new();
+    slide(nums, k, x, 0, mut count, mut out);
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then four more: windows of one, no
+    // negatives at all, x as large as the window, and the two ends of
+    // the range
+    let fixed = [
+        ([1, -1, -3, -2, 3].to_vec(), 3, 2),
+        ([-1, -2, -3, -4, -5].to_vec(), 2, 2),
+        ([-3, 1, 2, -3, 0, -3].to_vec(), 2, 1),
+        ([5, -5].to_vec(), 1, 1),
+        ([4, 0, 7, 1].to_vec(), 2, 1),
+        ([-2, -7, -1, -9].to_vec(), 3, 3),
+        ([-50, 50, -50, 50].to_vec(), 3, 2),
+    ];
+    for (nums, k, x) in fixed.iter() {
+        println(f"{nums} k {k} x {x} -> {get_subarray_beauty(nums, k, x)}");
+    }
+    // 2000 random arrays of 1 to 10 numbers from -50 to 50, with k from 1
+    // to n and x from 1 to k, and 3 of 1000 numbers with k up to 100: the
+    // total of the beauties and a checksum
+    let mut seed = 2653;
+    for (count, most) in [(2000, 10), (3, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 101 - 50).collect();
+            let k = next_random(mut seed) % n.min(100) + 1;
+            let x = next_random(mut seed) % k + 1;
+            for b in get_subarray_beauty(nums, k, x) {
+                total += b;
+                check = (check * 31 + b + 50) % 1000000007;
+            }
+        }
+        println(f"{count} arrays of up to {most} numbers: total {total}, checksum {check}");
+    }
+}
