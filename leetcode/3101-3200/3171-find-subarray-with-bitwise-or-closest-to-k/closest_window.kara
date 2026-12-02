@@ -1,0 +1,77 @@
+// LeetCode #3171 -- window: a window's OR only grows as it widens, so
+// for each right end the window is shrunk from the left while its OR is
+// above k, its OR kept as a count per bit so that a value can leave;
+// every OR the window takes is compared with k. O(30 n)
+
+fn minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Array[i64, 31] = [0; 31];
+    let or_of = |counts: Array[i64, 31]| (0..31).filter(|b| counts[b] > 0).map(|b| 1 << b).sum();
+    let mut best = i64.MAX;
+    let mut left = 0;
+    for right in 0..nums.len() {
+        for b in 0..31 {
+            counts[b] += (nums[right] >> b) & 1;
+        }
+        let mut now: i64 = or_of(counts);
+        best = best.min((k - now).abs());
+        while left < right and now > k {
+            for b in 0..31 {
+                counts[b] -= (nums[left] >> b) & 1;
+            }
+            left += 1;
+            now = or_of(counts);
+            best = best.min((k - now).abs());
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1 to `top` from two draws
+fn value(top: i64, seed: mut ref i64) -> i64 {
+    1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn main() {
+    // LeetCode's three examples and two more: k equal to the OR of
+    // everything; k = 1 against 10^9s; then three arrays of 10^5 values,
+    // the constraints' most: values up to 10^9 with k up to 10^9, values
+    // of one bit of the lowest 30 each with k = 123456789, and values up
+    // to 1000 with k = 777; then 3000 random arrays of 1 to 12 values of 1
+    // to 64 with k of 1 to 100, folded into a checksum
+    let tops: Vec[i64] = Vec.filled(10, 1000000000);
+    let answers = [
+        minimum_difference([1, 2, 4, 5], 3),
+        minimum_difference([1, 3, 1, 3], 2),
+        minimum_difference([1], 10),
+        minimum_difference([1, 2, 4, 8], 15),
+        minimum_difference(tops, 1),
+    ];
+    println(f"{answers}");
+    let mut seed = 3171;
+    let mut line: Vec[i64] = Vec.new();
+    let wide: Vec[i64] = (0..100000).map(|_| value(1000000000, mut seed)).collect();
+    line.push(minimum_difference(wide, value(1000000000, mut seed)));
+    let single: Vec[i64] = (0..100000).map(|_| 1 << (next_random(mut seed) % 30)).collect();
+    line.push(minimum_difference(single, 123456789));
+    let small: Vec[i64] = (0..100000).map(|_| value(1000, mut seed)).collect();
+    line.push(minimum_difference(small, 777));
+    println(f"{line}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 64).collect();
+        let k = 1 + next_random(mut seed) % 100;
+        let gap = minimum_difference(nums, k);
+        total += gap;
+        check = (check * 31 + gap) % 1000000007;
+    }
+    println(f"3000 random arrays: gaps sum {total}, checksum {check}");
+}

@@ -1,0 +1,245 @@
+// LeetCode #3171: Find Subarray With Bitwise OR Closest to K -- the
+// differential. The five arms against the statement read literally:
+// every subarray nums[l..=r] is taken, its OR worked out from scratch,
+// and the least |k - OR| over all of them is the answer. 2000 random
+// arrays of 1 to 10 values of 1 to 64 with k of 1 to 100, all drawn
+// before any arm answers.
+//
+// P1  the gap is the literal reading's
+// P2  the array reversed: the same gap
+// P3  every value and k shifted left 3 bits: eight times the gap
+// P4  every value written twice in a row: the same gap
+// P5  k made the OR of a subarray: a gap of 0
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = i64.MAX;
+    for l in 0..n {
+        for r in l..n {
+            let mut joined = 0;
+            for i in l..=r {
+                joined = joined | nums[i];
+            }
+            best = best.min((k - joined).abs());
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_minimum_difference(nums, k),
+        1 => window_minimum_difference(nums, k),
+        2 => sparse_minimum_difference(nums, k),
+        3 => inplace_minimum_difference(nums, k),
+        _ => solution_minimum_difference(nums, k),
+    }
+}
+
+
+// ---- star (a_closest.kara) ------------------------------------------
+
+fn star_minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut ending: Vec[i64] = Vec.new();
+    let mut best = i64.MAX;
+    for x in nums.iter() {
+        let mut next: Vec[i64] = [x];
+        for v in ending.iter() {
+            let joined = v | x;
+            if joined != next[next.len() - 1] {
+                next.push(joined);
+            }
+        }
+        for v in next.iter() {
+            best = best.min((k - v).abs());
+        }
+        ending = next;
+    }
+    best
+}
+
+
+// ---- window (a_closest_window.kara) ---------------------------------
+
+fn window_minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Array[i64, 31] = [0; 31];
+    let or_of = |counts: Array[i64, 31]| (0..31).filter(|b| counts[b] > 0).map(|b| 1 << b).sum();
+    let mut best = i64.MAX;
+    let mut left = 0;
+    for right in 0..nums.len() {
+        for b in 0..31 {
+            counts[b] += (nums[right] >> b) & 1;
+        }
+        let mut now: i64 = or_of(counts);
+        best = best.min((k - now).abs());
+        while left < right and now > k {
+            for b in 0..31 {
+                counts[b] -= (nums[left] >> b) & 1;
+            }
+            left += 1;
+            now = or_of(counts);
+            best = best.min((k - now).abs());
+        }
+    }
+    best
+}
+
+
+// ---- sparse (a_closest_sparse.kara) ---------------------------------
+
+fn sparse_minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut table: Vec[Vec[i64]] = [nums.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let below = table[table.len() - 1].clone();
+        let row: Vec[i64] = (0..n - 2 * width + 1).map(|i| below[i] | below[i + width]).collect();
+        table.push(row);
+        width *= 2;
+    }
+    let range_or = |lo: i64, hi: i64| {
+        let mut level = 0;
+        while (2 << level) <= hi - lo + 1 {
+            level += 1;
+        }
+        table[level][lo] | table[level][hi + 1 - (1 << level)]
+    };
+    let mut best = i64.MAX;
+    for lo in 0..n {
+        // the last hi with range_or(lo, hi) <= k, or lo - 1 if none
+        let mut (a, b) = (lo, n - 1);
+        let mut last = lo - 1;
+        while a <= b {
+            let mid = (a + b) / 2;
+            if range_or(lo, mid) <= k {
+                last = mid;
+                a = mid + 1;
+            } else {
+                b = mid - 1;
+            }
+        }
+        if last >= lo {
+            best = best.min(k - range_or(lo, last));
+        }
+        if last + 1 < n {
+            best = best.min(range_or(lo, last + 1) - k);
+        }
+    }
+    best
+}
+
+
+// ---- inplace (a_closest_inplace.kara) -------------------------------
+
+fn inplace_minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut ors = nums.clone();
+    let mut best = i64.MAX;
+    for i in 0..ors.len() {
+        let x = ors[i];
+        best = best.min((k - x).abs());
+        let mut j = i - 1;
+        while j >= 0 and ors[j] | x != ors[j] {
+            ors[j] |= x;
+            best = best.min((k - ors[j]).abs());
+            j -= 1;
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_closest_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_difference(nums: Vec[i32], k: i32) -> i32 {
+        let mut ans = i32.MAX;
+        let mut prev: Set[i32] = Set.new();
+        for x in nums.iter() {
+            let mut cur: Set[i32] = Set.new();
+            cur.insert(x);
+            for y in prev.iter() {
+                cur.insert(y | x);
+            }
+            for y in cur.iter() {
+                ans = ans.min((y - k).abs());
+            }
+            prev = cur;
+        }
+        ans
+    }
+}
+
+fn solution_minimum_difference(nums: ref Vec[i64], k: i64) -> i64 {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.minimum_difference(nums, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "window", "sparse", "inplace", "solution"];
+    let mut seed = 3171;
+    let cases: Vec[(Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 64).collect();
+        let k = 1 + next_random(mut seed) % 100;
+        (nums, k)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let shifted: Vec[i64] = nums.iter().map(|v| v << 3).collect();
+        let stuttered: Vec[i64] = nums.iter().flat_map(|v| [v, v].into_iter()).collect();
+        let (l, r) = (case % n, (case % n + case / n) % n);
+        let reachable = nums[l.min(r)..=l.max(r)].iter().fold(0, |acc, v| acc | v);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, k) == g,
+                answer(arm, shifted, k << 3) == 8 * g,
+                answer(arm, stuttered, k) == g,
+                answer(arm, nums, reachable) == 0,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, gaps sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
