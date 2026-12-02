@@ -1,0 +1,173 @@
+// LeetCode #2595: Number of Even and Odd Bits -- the differential. The
+// six arms against the statement read literally: for every index i, the
+// bit at i read as (n / 2^i) % 2 by plain arithmetic, and counted as even
+// or odd by i % 2. Every n the constraint allows, 1 to 1000.
+//
+// P1  the answer is the statement read literally
+// P2  n doubled (n up to 500): the two counts change places
+// P3  n even, one more: one more even bit
+// P4  the ten low bits turned over (1023 - n, n from 23): 5 minus each
+//     count
+// P5  n times 4 (n up to 250): the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64) -> Vec[i64] {
+    let mut counts = [0, 0].to_vec();
+    let mut power = 1;
+    let mut i = 0;
+    while power <= n {
+        if (n / power) % 2 == 1 {
+            counts[i % 2] += 1;
+        }
+        power *= 2;
+        i += 1;
+    }
+    counts
+}
+
+// ---- star (bits.kara) ----------------------------------------------------
+
+fn star_even_odd_bit(n: i64) -> Vec[i64] {
+    let mut counts = [0, 0].to_vec();
+    let mut rest = n;
+    let mut index = 0;
+    while rest > 0 {
+        counts[index] += rest & 1;
+        rest >>= 1;
+        index ^= 1;
+    }
+    counts
+}
+
+// ---- mask (bits_mask.kara) -----------------------------------------------
+
+fn mask_even_odd_bit(n: i64) -> Vec[i64] {
+    [(n & 0x555).count_ones(), (n & 0xAAA).count_ones()].to_vec()
+}
+
+// ---- naive (bits_naive.kara) ---------------------------------------------
+
+fn naive_even_odd_bit(n: i64) -> Vec[i64] {
+    let text = f"{n:b}";
+    let digits: Vec[char] = text.chars().collect();
+    let mut even = 0;
+    let mut odd = 0;
+    for i in 0..digits.len() {
+        let bit = digits.len() - 1 - i;
+        if digits[i] == '1' {
+            if bit % 2 == 0 {
+                even += 1;
+            } else {
+                odd += 1;
+            }
+        }
+    }
+    [even, odd].to_vec()
+}
+
+// ---- rec (bits_rec.kara) -------------------------------------------------
+
+fn rec_pairs(n: i64) -> (i64, i64) {
+    if n == 0 {
+        return (0, 0);
+    }
+    let (even, odd) = rec_pairs(n >> 2);
+    (even + (n & 1), odd + ((n >> 1) & 1))
+}
+
+fn rec_even_odd_bit(n: i64) -> Vec[i64] {
+    let (even, odd) = rec_pairs(n);
+    [even, odd].to_vec()
+}
+
+// ---- iter (bits_iter.kara) -----------------------------------------------
+
+fn iter_even_odd_bit(n: i64) -> Vec[i64] {
+    let (even, odd): (Vec[i64], Vec[i64]) = (0..10).filter(|i| (n >> i) & 1 == 1).partition(|i| i % 2 == 0);
+    [even.len(), odd.len()].to_vec()
+}
+
+// ---- solution (bits_solution.kara) ---------------------------------------
+
+impl Solution {
+    pub fn even_odd_bit(n: i32) -> Vec[i32] {
+        let mut n = n;
+        let mut ans = Vec.filled(2, 0i32);
+        let mut i = 0;
+        while n > 0 {
+            ans[i] += n & 1;
+            n >>= 1;
+            i ^= 1;
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_even_odd_bit(n: i64) -> Vec[i64] {
+    Solution.even_odd_bit(n as i32).iter().map(|x| x as i64).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn answer(arm: i64, n: i64) -> Vec[i64] {
+    match arm {
+        0 => star_even_odd_bit(n),
+        1 => mask_even_odd_bit(n),
+        2 => naive_even_odd_bit(n),
+        3 => rec_even_odd_bit(n),
+        4 => iter_even_odd_bit(n),
+        _ => solution_even_odd_bit(n),
+    }
+}
+
+fn main() {
+    let names = ["star", "mask", "naive", "rec", "iter", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for n in 1..1001 {
+        let truth = literal(n);
+        total += truth[0] + truth[1];
+        check = (check * 31 + truth[0] * 11 + truth[1]) % 1000000007;
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, n)).collect();
+        for arm in 0..6 {
+            let a = ref got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == *a).count();
+            let verdicts = [
+                *a == truth,
+                n > 500 or answer(arm, 2 * n) == [a[1], a[0]].to_vec(),
+                n % 2 == 1 or answer(arm, n + 1) == [a[0] + 1, a[1]].to_vec(),
+                n < 23 or answer(arm, 1023 - n) == [5 - a[0], 5 - a[1]].to_vec(),
+                n > 250 or answer(arm, 4 * n) == *a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"n from 1 to 1000, {total} set bits: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
