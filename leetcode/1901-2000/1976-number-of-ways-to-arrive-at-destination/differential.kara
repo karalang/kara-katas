@@ -1,0 +1,380 @@
+// LeetCode #1976: Number of Ways to Arrive at Destination --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- count_paths.kara ----
+const A0_MOD: i64 = 1000000007;
+
+fn a0_count_paths(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    // Dijkstra from 0 over a smallest-first `PriorityQueue` of (time, node);
+    // each node's ways are the sum of the ways of the nodes it is reached
+    // from at its shortest time, settled before it, as a road has a
+    // positive time
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for r in roads.iter() {
+        adj[r[0]].push((r[1], r[2]));
+        adj[r[1]].push((r[0], r[2]));
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut ways: Vec[i64] = Vec.filled(n, 0);
+    dist[0] = 0;
+    ways[0] = 1;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, t) in adj[u].iter() {
+            let reach = d + t;
+            if reach < dist[v] {
+                dist[v] = reach;
+                ways[v] = ways[u];
+                queue.push((reach, v));
+            } else if reach == dist[v] {
+                ways[v] = (ways[v] + ways[u]) % A0_MOD;
+            }
+        }
+    }
+    ways[n - 1]
+}
+
+// ---- count_paths_dense.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_count_paths_dense(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    // Dijkstra without a heap, as `n` is at most 200: the times in an
+    // `n` by `n` table, `-1` for no road, and each round the nearest node
+    // not yet settled picked by a scan
+    let mut time: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, -1));
+    for r in roads.iter() {
+        time[r[0]][r[1]] = r[2];
+        time[r[1]][r[0]] = r[2];
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut ways: Vec[i64] = Vec.filled(n, 0);
+    let mut done: Vec[bool] = Vec.filled(n, false);
+    dist[0] = 0;
+    ways[0] = 1;
+    for _ in 0..n {
+        let mut u = -1;
+        for v in 0..n {
+            if not done[v] and dist[v] < i64.MAX and (u < 0 or dist[v] < dist[u]) {
+                u = v;
+            }
+        }
+        if u < 0 {
+            break;
+        }
+        done[u] = true;
+        for v in 0..n {
+            if time[u][v] < 0 or done[v] {
+                continue;
+            }
+            let reach = dist[u] + time[u][v];
+            if reach < dist[v] {
+                dist[v] = reach;
+                ways[v] = ways[u];
+            } else if reach == dist[v] {
+                ways[v] = (ways[v] + ways[u]) % A1_MOD;
+            }
+        }
+    }
+    ways[n - 1]
+}
+
+// ---- count_paths_order.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_count_paths_order(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    // the shortest times first, by Dijkstra; then the nodes sorted by their
+    // time, and each node's ways summed from the roads into it that lie on
+    // a shortest path, the ways of their other end already final
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for r in roads.iter() {
+        adj[r[0]].push((r[1], r[2]));
+        adj[r[1]].push((r[0], r[2]));
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, t) in adj[u].iter() {
+            if d + t < dist[v] {
+                dist[v] = d + t;
+                queue.push((d + t, v));
+            }
+        }
+    }
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|v| dist[v]);
+    let mut ways: Vec[i64] = Vec.filled(n, 0);
+    ways[0] = 1;
+    for v in order.iter() {
+        for (u, t) in adj[v].iter() {
+            if dist[u] + t == dist[v] {
+                ways[v] = (ways[v] + ways[u]) % A2_MOD;
+            }
+        }
+    }
+    ways[n - 1]
+}
+
+// ---- count_paths_memo.kara ----
+const A3_MOD: i64 = 1000000007;
+
+// the ways to reach `v` in its shortest time: the sum over the roads into
+// it that lie on a shortest path, each remembered once worked out
+fn a3_ways_to(v: i64, adj: Vec[Vec[(i64, i64)]], dist: Vec[i64], memo: mut ref Vec[i64]) -> i64 {
+    if v == 0 {
+        return 1;
+    }
+    if memo[v] >= 0 {
+        return memo[v];
+    }
+    let mut total = 0;
+    for (u, t) in adj[v].iter() {
+        if dist[u] + t == dist[v] {
+            total = (total + a3_ways_to(u, adj, dist, mut memo)) % A3_MOD;
+        }
+    }
+    memo[v] = total;
+    total
+}
+
+fn a3_count_paths_memo(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    // the shortest times by Bellman-Ford, every road relaxed both ways
+    // until a round changes nothing; then the ways counted back from
+    // `n - 1` by a remembered recursion
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for r in roads.iter() {
+        adj[r[0]].push((r[1], r[2]));
+        adj[r[1]].push((r[0], r[2]));
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    dist[0] = 0;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in roads.iter() {
+            let (a, b, t) = (r[0], r[1], r[2]);
+            if dist[a] < i64.MAX and dist[a] + t < dist[b] {
+                dist[b] = dist[a] + t;
+                changed = true;
+            }
+            if dist[b] < i64.MAX and dist[b] + t < dist[a] {
+                dist[a] = dist[b] + t;
+                changed = true;
+            }
+        }
+    }
+    let mut memo: Vec[i64] = Vec.filled(n, -1);
+    a3_ways_to(n - 1, adj, dist, mut memo)
+}
+
+// ---- count_paths_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_paths(n: i32, roads: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = n as i64;
+        let mut graph = Vec.filled(n, Vec.new());
+        for road in ref roads {
+            let (u, v, t) = (road[0] as i64, road[1] as i64, road[2] as i64);
+            graph[u].push((v, t));
+            graph[v].push((u, t));
+        }
+        let mut dist = Vec.filled(n, i64.MAX);
+        let mut ways = Vec.filled(n, 0);
+        dist[0] = 0;
+        ways[0] = 1;
+        let mut heap = PriorityQueue.new();
+        heap.push((0, 0));
+        while let Some((d, u)) = heap.pop() {
+            if d > dist[u] {
+                continue;
+            }
+            for (v, t) in ref graph[u] {
+                let nd = d + t;
+                if nd < dist[v] {
+                    dist[v] = nd;
+                    ways[v] = ways[u];
+                    heap.push((nd, v));
+                } else if nd == dist[v] {
+                    ways[v] = (ways[v] + ways[u]) % MOD;
+                }
+            }
+        }
+        ways[n - 1] as i32
+    }
+}
+
+fn a4_count_paths_solution(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    let r: Vec[Vec[i32]] = roads.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    A4Solution.count_paths(n as i32, r)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every walk from `u` on that visits no intersection twice, its time so far
+// `time`; `best` keeps the shortest time to `n - 1` and how many walks take it
+fn walk(u: i64, time: i64, adj: Vec[Vec[(i64, i64)]], seen: mut ref Vec[bool], best: mut ref Vec[i64]) {
+    if u == adj.len() - 1 {
+        if best[1] == 0 or time < best[0] {
+            best[0] = time;
+            best[1] = 1;
+        } else if time == best[0] {
+            best[1] += 1;
+        }
+        return;
+    }
+    for (v, t) in adj[u].iter() {
+        if not seen[v] {
+            seen[v] = true;
+            walk(v, time + t, adj, mut seen, mut best);
+            seen[v] = false;
+        }
+    }
+}
+
+// the shortest time from 0 to `n - 1` and the number of ways to take it,
+// every walk that visits no intersection twice tried, as a shortest walk
+// never comes back to one
+fn literal(n: i64, roads: Vec[Vec[i64]]) -> (i64, i64) {
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for r in roads.iter() {
+        adj[r[0]].push((r[1], r[2]));
+        adj[r[1]].push((r[0], r[2]));
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    seen[0] = true;
+    let mut best = [0, 0];
+    walk(0, 0, adj, mut seen, mut best);
+    (best[0], best[1] % 1000000007)
+}
+
+fn arm(i: i64, n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_count_paths(n, roads),
+        1 => a1_count_paths_dense(n, roads),
+        2 => a2_count_paths_order(n, roads),
+        3 => a3_count_paths_memo(n, roads),
+        _ => a4_count_paths_solution(n, roads),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_roads(seed: mut ref i64, n: i64, extra: i64, most: i64) -> Vec[Vec[i64]] {
+    let mut seen: Set[i64] = Set.new();
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        seen.insert(u * n + v);
+        roads.push([v, u, 1 + next_random(mut seed) % most]);
+    }
+    let room = n * (n - 1) / 2 - (n - 1);
+    let mut left = extra.min(room);
+    while left > 0 {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        if a != b and seen.insert(a.min(b) * n + a.max(b)) {
+            roads.push([a, b, 1 + next_random(mut seed) % most]);
+            left -= 1;
+        }
+    }
+    for i in (1..roads.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        roads.swap(i, j);
+        if next_random(mut seed) % 2 == 0 {
+            let r = roads[i].clone();
+            roads[i] = [r[1], r[0], r[2]];
+        }
+    }
+    roads
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, n: i64, roads: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, n, roads);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let (shortest, want) = literal(n, roads);
+    // the nodes between the first and the last renamed by a shuffle
+    let mut name: Vec[i64] = (0..n).collect();
+    if n > 3 {
+        for i in (2..n - 1).rev() {
+            let j = 1 + next_random(mut seed) % i;
+            name.swap(i, j);
+        }
+    }
+    let renamed: Vec[Vec[i64]] = roads.iter().map(|r| [name[r[0]], name[r[1]], r[2]]).collect();
+    let doubled: Vec[Vec[i64]] = roads.iter().map(|r| [r[0], r[1], 2 * r[2]]).collect();
+    let direct = roads.iter().any(|r| r[0] + r[1] == n - 1 and r[0] * r[1] == 0);
+    let mut shortcut = roads.clone();
+    shortcut.push([n - 1, 0, shortest]);
+    let mut longer = roads.clone();
+    longer.push([n - 1, n, 1]);
+    for i in 0..5 {
+        let what = f"arm {i} on {n} {roads}";
+        let got = arm(i, n, roads);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the nodes between the first and the last renamed
+        expect(mut t, 2, arm(i, n, renamed) == got, f"P2 {what}");
+        // P3: every time doubled
+        expect(mut t, 3, arm(i, n, doubled) == got, f"P3 {what}");
+        // P4: a road from 0 to `n - 1` of the shortest time, where there is
+        // none, adds one way
+        expect(mut t, 4, n == 1 or direct or arm(i, n, shortcut) == (got + 1) % 1000000007, f"P4 {what}");
+        // P5: one more node past the last, joined to it alone, gives the same
+        expect(mut t, 5, arm(i, n + 1, longer) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 7 nodes, up to 8 roads more than a tree, of
+    // times from 1 to 3
+    let mut seed = 1976;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 7;
+        let extra = next_random(mut seed) % 9;
+        let roads = random_roads(mut seed, n, extra, 3);
+        check_case(mut t, mut seed, n, roads);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

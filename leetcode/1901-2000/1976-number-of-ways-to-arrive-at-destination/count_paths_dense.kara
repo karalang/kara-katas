@@ -1,0 +1,147 @@
+// LeetCode #1976: Number of Ways to Arrive at Destination --
+// Dijkstra without a heap, as `n` is at most 200: the times in an `n` by
+// `n` table, and each round the nearest node not yet settled picked by a
+// scan. O(n^2)
+
+const MOD: i64 = 1000000007;
+
+fn count_paths_dense(n: i64, roads: Vec[Vec[i64]]) -> i64 {
+    // Dijkstra without a heap, as `n` is at most 200: the times in an
+    // `n` by `n` table, `-1` for no road, and each round the nearest node
+    // not yet settled picked by a scan
+    let mut time: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, -1));
+    for r in roads.iter() {
+        time[r[0]][r[1]] = r[2];
+        time[r[1]][r[0]] = r[2];
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut ways: Vec[i64] = Vec.filled(n, 0);
+    let mut done: Vec[bool] = Vec.filled(n, false);
+    dist[0] = 0;
+    ways[0] = 1;
+    for _ in 0..n {
+        let mut u = -1;
+        for v in 0..n {
+            if not done[v] and dist[v] < i64.MAX and (u < 0 or dist[v] < dist[u]) {
+                u = v;
+            }
+        }
+        if u < 0 {
+            break;
+        }
+        done[u] = true;
+        for v in 0..n {
+            if time[u][v] < 0 or done[v] {
+                continue;
+            }
+            let reach = dist[u] + time[u][v];
+            if reach < dist[v] {
+                dist[v] = reach;
+                ways[v] = ways[u];
+            } else if reach == dist[v] {
+                ways[v] = (ways[v] + ways[u]) % MOD;
+            }
+        }
+    }
+    ways[n - 1]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a connected road map on `n` nodes: each node from 1 up joined to a random
+// one before it, then `extra` more roads between pairs not yet joined, each
+// of a time from 1 to `most`; the roads shuffled and each one's ends drawn
+// in either order
+fn random_roads(seed: mut ref i64, n: i64, extra: i64, most: i64) -> Vec[Vec[i64]] {
+    let mut seen: Set[i64] = Set.new();
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        seen.insert(u * n + v);
+        roads.push([v, u, 1 + next_random(mut seed) % most]);
+    }
+    let room = n * (n - 1) / 2 - (n - 1);
+    let mut left = extra.min(room);
+    while left > 0 {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        if a != b and seen.insert(a.min(b) * n + a.max(b)) {
+            roads.push([a, b, 1 + next_random(mut seed) % most]);
+            left -= 1;
+        }
+    }
+    for i in (1..roads.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        roads.swap(i, j);
+        if next_random(mut seed) % 2 == 0 {
+            let r = roads[i].clone();
+            roads[i] = [r[1], r[0], r[2]];
+        }
+    }
+    roads
+}
+
+// `k` diamonds in a row, each two roads of time 1 around a pair of nodes,
+// so 2^k shortest paths from the first node to the last
+fn diamonds(k: i64) -> Vec[Vec[i64]] {
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for i in 0..k {
+        let s = 3 * i;
+        roads.push([s, s + 1, 1]);
+        roads.push([s, s + 2, 1]);
+        roads.push([s + 1, s + 3, 1]);
+        roads.push([s + 2, s + 3, 1]);
+    }
+    roads
+}
+
+fn main() {
+    // LeetCode's two examples
+    let one = count_paths_dense(7, [[0, 6, 7], [0, 1, 2], [1, 2, 3], [1, 3, 3], [6, 3, 3], [3, 5, 1], [6, 5, 1], [2, 5, 1], [0, 4, 5], [4, 6, 2]]);
+    let two = count_paths_dense(2, [[1, 0, 10]]);
+    println(f"{one} {two}");
+    // the edges: one node and no road; a triangle whose two ways tie; the
+    // same with the direct road one longer; a path; three diamonds; and a
+    // path of 200 nodes of the longest roads
+    let long: Vec[Vec[i64]] = (0..199).map(|i| [i, i + 1, 1000000000]).collect();
+    let edges = [
+        count_paths_dense(1, []),
+        count_paths_dense(3, [[0, 1, 1], [1, 2, 1], [0, 2, 2]]),
+        count_paths_dense(3, [[0, 1, 1], [1, 2, 1], [0, 2, 3]]),
+        count_paths_dense(4, [[2, 3, 5], [1, 2, 5], [0, 1, 5]]),
+        count_paths_dense(10, diamonds(3)),
+        count_paths_dense(200, long),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 200 nodes: 66 diamonds and one more road,
+    // 2^66 ways; every pair joined by a road as long as their numbers are
+    // apart, every rising path a shortest one, 2^198 ways; and random roads
+    // of times from 1 to 3, 3000 of them
+    let mut seed = 1976;
+    let mut ladder = diamonds(66);
+    ladder.push([198, 199, 1]);
+    let mut full: Vec[Vec[i64]] = Vec.new();
+    for i in 0..200 {
+        for j in i + 1..200 {
+            full.push([j, i, j - i]);
+        }
+    }
+    let random = random_roads(mut seed, 200, 2801, 3);
+    println(f"the most: {count_paths_dense(200, ladder)} {count_paths_dense(200, full)} {count_paths_dense(200, random)}");
+    // 3000 random cases: 1 to 8 nodes, up to 8 roads more than a tree, of
+    // times from 1 to 3
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let extra = next_random(mut seed) % 9;
+        let roads = random_roads(mut seed, n, extra, 3);
+        check = (check * 31 + count_paths_dense(n, roads)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
