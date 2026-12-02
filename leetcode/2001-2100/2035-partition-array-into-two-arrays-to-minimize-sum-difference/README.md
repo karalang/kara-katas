@@ -33,7 +33,7 @@ either side of `total / 2 - a`.
 | `partition_dfs.kara` | the subset sums from a recursive take-or-leave walk into `mut ref` lists by size, searched with a hand-written lower bound on `ceil((total - 2 a) / 2)` (`div_euclid`, `rem_euclid`). O(2^n n) |
 | `partition_tuples.kara` | one sorted list of `(size, sum)` pairs for the right half instead of a list per size; `partition_point` on the pairs finds the first `(n - k, b)` that reaches half. O(2^n n) |
 | `partition_sets.kara` | a `SortedSet` of the right half's sums per size; the nearest sums either side of the target from `range(want, i64.MAX).next()` and `range(i64.MIN, want).next_back()`. O(2^n n log) |
-| `partition_solution.kara` | LeetCode's Rust template (`impl Solution`, `Vec<i32>`, `vec![vec![]; n + 1]`, `count_ones() as usize`, `sort_unstable`, `binary_search(..).unwrap_or_else(\|x\| x)`), carried by `karac fix` in four rounds to three errors it has no fix for: blocked by B-2026-11-09-14 and B-2026-11-09-15 |
+| `partition_solution.kara` | LeetCode's Rust template (`impl Solution`, `Vec<i32>`, `vec![vec![]; n + 1]`, `count_ones() as usize`, `sort_unstable`, `binary_search(..).unwrap_or_else(\|x\| x)`), carried by `karac fix`: four rounds at first left three errors with no fix (B-2026-11-09-14, B-2026-11-09-15), and since both were fixed a fifth round finishes it (Rust arm below) |
 | `differential.kara` | the five arms that check against the statement read literally, six properties |
 
 Every arm prints the same 10 lines: the answers for LeetCode's three
@@ -164,6 +164,18 @@ argument that reads a defaulted binding now gets the binding's annotation,
 `tests/kata_2035_check_gaps.rs`). The right half's `b` reaches the `min`
 only through the list it is pushed into, and that case, the binding two
 hops from the refusal, is B-2026-11-09-15.
+
+Both gaps were fixed after the kata landed, and the arm as pushed then
+held the three refusals. Since 182b518950 `check` names the Rust shape
+of `binary_search(..).unwrap_or_else(|x| x)` and rewrites it to
+`partition_point(|y| y <= want)` with the equal element's index kept, and
+since 6464505444 the right half's `b` gets its annotation through the
+list. On kara 2026-12-02 `karac fix` applied those two edits (`let mut b:
+i32 = 0` and the `partition_point` block) in one call, and a second
+finds nothing. The arm now checks and prints the same output as
+`partition.py` under `karac __mir-run`, `__mir-llvm-run`,
+`__mir-llvm-asan`, `karac run` and a `karac build` binary, and takes 2.1
+s under `karac __mir-run`. It is not one of the differential's arms.
 
 ## Benchmarks
 
