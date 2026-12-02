@@ -1,0 +1,109 @@
+// LeetCode #1971: Find if Path Exists in Graph --
+// the ★ arm: every edge joins its ends' sets in a union-find with path
+// compression; a path exists when the source and the destination end in
+// one set. O((n + m) α(n))
+
+// the root of `x`'s set, every node on the way pointed at it
+fn find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut y = x;
+    while parent[y] != root {
+        let next = parent[y];
+        parent[y] = root;
+        y = next;
+    }
+    root
+}
+
+fn valid_path(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    // every edge joins its ends' sets in a union-find; a path exists when
+    // the source and the destination end in one set
+    let mut parent: Vec[i64] = (0..n).collect();
+    for e in edges.iter() {
+        let a = find(mut parent, e[0]);
+        let b = find(mut parent, e[1]);
+        parent[a] = b;
+    }
+    find(mut parent, source) == find(mut parent, destination)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `m` different edges between `n` nodes, none from a node to itself, each
+// pair drawn until it is new
+fn random_edges(seed: mut ref i64, n: i64, m: i64) -> Vec[Vec[i64]] {
+    let mut seen: Set[i64] = Set.new();
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    while edges.len() < m {
+        let a = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        let b = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        if a != b and seen.insert(a.min(b) * n + a.max(b)) {
+            edges.push([a, b]);
+        }
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's two examples
+    let one = valid_path(3, [[0, 1], [1, 2], [2, 0]], 0, 2);
+    let two = valid_path(6, [[0, 1], [0, 2], [3, 5], [5, 4], [4, 3]], 0, 5);
+    println(f"{one} {two}");
+    // the edges: one node; the source the destination, with no edges; two
+    // nodes and no edge; one edge; and two triangles, the query across them
+    let edges = [
+        valid_path(1, [], 0, 0),
+        valid_path(4, [], 2, 2),
+        valid_path(2, [], 0, 1),
+        valid_path(2, [[1, 0]], 0, 1),
+        valid_path(6, [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3]], 2, 3),
+    ];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 2 * 10^5 nodes: a path from end to end, its
+    // edges shuffled; the same path with its middle edge taken out; and
+    // 2 * 10^5 random edges, the most allowed, four queries on them
+    let mut seed = 1971;
+    let n = 200000;
+    let mut path: Vec[Vec[i64]] = (0..n - 1).map(|i| [i, i + 1]).collect();
+    for i in (1..path.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        path.swap(i, j);
+    }
+    let whole = valid_path(n, path, 0, n - 1);
+    let cut: Vec[Vec[i64]] = path.iter().filter(|e| e[0] != n / 2).map(|e| e.clone()).collect();
+    let broken = valid_path(n, cut, 0, n - 1);
+    let random = random_edges(mut seed, n, 200000);
+    let mut found = 0;
+    for q in 0..4 {
+        if valid_path(n, random, q * 7, n - 1 - q * 11) {
+            found += 1;
+        }
+    }
+    println(f"the most: {whole} {broken} {found} of 4");
+    // 3000 random cases: 1 to 8 nodes, up to as many edges as nodes
+    let mut check = 0;
+    let mut yes = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let most = (n * (n - 1) / 2).min(n);
+        let m = next_random(mut seed) % (most + 1);
+        let es = random_edges(mut seed, n, m);
+        let s = next_random(mut seed) % n;
+        let d = next_random(mut seed) % n;
+        let ok = valid_path(n, es, s, d);
+        if ok {
+            yes += 1;
+        }
+        check = (check * 31 + if ok { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"3000 random cases: {yes} with a path, checksum {check}");
+}

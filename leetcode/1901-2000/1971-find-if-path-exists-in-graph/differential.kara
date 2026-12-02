@@ -1,0 +1,286 @@
+// LeetCode #1971: Find if Path Exists in Graph --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- valid_path.kara ----
+fn a0_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut y = x;
+    while parent[y] != root {
+        let next = parent[y];
+        parent[y] = root;
+        y = next;
+    }
+    root
+}
+
+fn a0_valid_path(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    // every edge joins its ends' sets in a union-find; a path exists when
+    // the source and the destination end in one set
+    let mut parent: Vec[i64] = (0..n).collect();
+    for e in edges.iter() {
+        let a = a0_find(mut parent, e[0]);
+        let b = a0_find(mut parent, e[1]);
+        parent[a] = b;
+    }
+    a0_find(mut parent, source) == a0_find(mut parent, destination)
+}
+
+// ---- valid_path_bfs.kara ----
+fn a1_valid_path_bfs(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    // the edges as lists of neighbours, and a breadth-first search from the
+    // source over a `VecDeque` until it meets the destination
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    seen[source] = true;
+    queue.push_back(source);
+    while let Some(v) = queue.pop_front() {
+        if v == destination {
+            return true;
+        }
+        for w in adjacent[v].iter() {
+            if not seen[w] {
+                seen[w] = true;
+                queue.push_back(w);
+            }
+        }
+    }
+    false
+}
+
+// ---- valid_path_dfs.kara ----
+fn a2_valid_path_dfs(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    // the edges sorted into one list by their first end, both ways round,
+    // each node's neighbours a run of it found through offsets, and a
+    // depth-first search from the source with a stack
+    let mut pairs: Vec[(i64, i64)] = Vec.new();
+    for e in edges.iter() {
+        pairs.push((e[0], e[1]));
+        pairs.push((e[1], e[0]));
+    }
+    pairs.sort();
+    let mut start: Vec[i64] = Vec.filled(n + 1, 0);
+    for (a, _) in pairs.iter() {
+        start[a + 1] += 1;
+    }
+    for v in 0..n {
+        start[v + 1] += start[v];
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut stack: Vec[i64] = [source];
+    seen[source] = true;
+    while let Some(v) = stack.pop() {
+        if v == destination {
+            return true;
+        }
+        for k in start[v]..start[v + 1] {
+            let w = pairs[k].1;
+            if not seen[w] {
+                seen[w] = true;
+                stack.push(w);
+            }
+        }
+    }
+    false
+}
+
+// ---- valid_path_map.kara ----
+fn a3_valid_path_map(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    // the neighbours kept in a `Map` from each node with an edge, the
+    // nodes reached in a `Set`, and the frontier grown a level at a time
+    // until it is empty or holds the destination
+    let mut adjacent: Map[i64, Vec[i64]] = Map.new();
+    for e in edges.iter() {
+        adjacent.entry(e[0]).or_insert(Vec.new()).push(e[1]);
+        adjacent.entry(e[1]).or_insert(Vec.new()).push(e[0]);
+    }
+    let mut reached: Set[i64] = Set.new();
+    reached.insert(source);
+    let mut frontier: Vec[i64] = [source];
+    while not frontier.is_empty() {
+        if frontier.contains(destination) {
+            return true;
+        }
+        let mut next: Vec[i64] = Vec.new();
+        for v in frontier.iter() {
+            if let Some(ws) = adjacent.get(v) {
+                for w in ws.iter() {
+                    if reached.insert(w) {
+                        next.push(w);
+                    }
+                }
+            }
+        }
+        frontier = next;
+    }
+    false
+}
+
+// ---- valid_path_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn valid_path(n: i32, edges: Vec[Vec[i32]], source: i32, destination: i32) -> bool {
+        let n = n as i64;
+        let mut graph: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (u, v) = (e[0] as i64, e[1] as i64);
+            graph[u].push(v);
+            graph[v].push(u);
+        }
+        let mut visited = Vec.filled(n, false);
+        let mut queue = VecDeque.new();
+        queue.push_back(source as i64);
+        visited[source] = true;
+        while let Some(node) = queue.pop_front() {
+            if node == destination {
+                return true;
+            }
+            for next in ref graph[node] {
+                if not visited[next] {
+                    visited[next] = true;
+                    queue.push_back(next);
+                }
+            }
+        }
+        false
+    }
+}
+
+fn a4_valid_path(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    let e: Vec[Vec[i32]] = edges.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    A4Solution.valid_path(n as i32, e, source as i32, destination as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// the nodes a path from the source reaches, grown by any edge with one end
+// reached until a pass over the edges changes nothing
+fn literal(n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    let mut reached: Vec[bool] = Vec.filled(n, false);
+    reached[source] = true;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for e in edges.iter() {
+            if reached[e[0]] != reached[e[1]] {
+                reached[e[0]] = true;
+                reached[e[1]] = true;
+                changed = true;
+            }
+        }
+    }
+    reached[destination]
+}
+
+fn arm(i: i64, n: i64, edges: Vec[Vec[i64]], source: i64, destination: i64) -> bool {
+    match i {
+        0 => a0_valid_path(n, edges, source, destination),
+        1 => a1_valid_path_bfs(n, edges, source, destination),
+        2 => a2_valid_path_dfs(n, edges, source, destination),
+        3 => a3_valid_path_map(n, edges, source, destination),
+        _ => a4_valid_path(n, edges, source, destination),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_edges(seed: mut ref i64, n: i64, m: i64) -> Vec[Vec[i64]] {
+    let mut seen: Set[i64] = Set.new();
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    while edges.len() < m {
+        let a = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        let b = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        if a != b and seen.insert(a.min(b) * n + a.max(b)) {
+            edges.push([a, b]);
+        }
+    }
+    edges
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, n: i64, edges: Vec[Vec[i64]], s: i64, d: i64, perm: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, n, edges, s, d);
+    t.check = (t.check * 31 + if star { 1 } else { 2 }) % 1000000007;
+    let want = literal(n, edges, s, d);
+    let mut backwards: Vec[Vec[i64]] = edges.iter().map(|e| [e[1], e[0]]).collect();
+    backwards.reverse();
+    let renamed: Vec[Vec[i64]] = edges.iter().map(|e| [perm[e[0]], perm[e[1]]]).collect();
+    let mut joined = edges.clone();
+    if s != d {
+        joined.push([s, d]);
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {n} {edges} {s} {d}";
+        let got = arm(i, n, edges, s, d);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the edges turned around and in reverse order give the same
+        expect(mut t, 2, arm(i, n, backwards, s, d) == got, f"P2 {what}");
+        // P3: a path back from the destination exists exactly when one there
+        // does
+        expect(mut t, 3, arm(i, n, edges, d, s) == got, f"P3 {what}");
+        // P4: the nodes renamed by a permutation give the same
+        expect(mut t, 4, arm(i, n, renamed, perm[s], perm[d]) == got, f"P4 {what}");
+        // P5: an edge from the source to the destination makes a path, and
+        // every node has a path to itself
+        expect(mut t, 5, arm(i, n, joined, s, d) and arm(i, n, edges, d, d), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 9 nodes, any number of edges they allow
+    let mut seed = 1971;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = next_random(mut seed) % (n * (n - 1) / 2 + 1);
+        let es = random_edges(mut seed, n, m);
+        let s = next_random(mut seed) % n;
+        let d = next_random(mut seed) % n;
+        let mut perm: Vec[i64] = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            perm.swap(i, j);
+        }
+        check_case(mut t, n, es, s, d, perm);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
