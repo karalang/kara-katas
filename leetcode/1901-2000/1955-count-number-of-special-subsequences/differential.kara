@@ -1,0 +1,233 @@
+// LeetCode #1955: Count Number of Special Subsequences --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- count_special_subsequences.kara ----
+const A0_MOD: i64 = 1000000007;
+
+fn a0_count_special_subsequences(nums: Vec[i64]) -> i64 {
+    // `zeros` counts the subsequences of zeros alone, `ones` those of zeros
+    // then ones, `twos` the special ones; each element either joins every
+    // sequence it may end or stays out, and a 0 may also start one
+    let mut zeros = 0;
+    let mut ones = 0;
+    let mut twos = 0;
+    for x in nums.iter() {
+        if x == 0 {
+            zeros = (2 * zeros + 1) % A0_MOD;
+        } else if x == 1 {
+            ones = (2 * ones + zeros) % A0_MOD;
+        } else {
+            twos = (2 * twos + ones) % A0_MOD;
+        }
+    }
+    twos
+}
+
+// ---- count_special_subsequences_table.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_count_special_subsequences_table(nums: Vec[i64]) -> i64 {
+    // dp[i][k]: the subsequences of the first `i` elements that run 0s,
+    // then 1s up to stage `k`, each stage present
+    let n = nums.len();
+    let mut dp: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(3, 0));
+    for i in 0..n {
+        for k in 0..3 {
+            dp[i + 1][k] = dp[i][k];
+        }
+        let v = nums[i];
+        let start = if v == 0 { 1 } else { dp[i][v - 1] };
+        dp[i + 1][v] = (2 * dp[i][v] + start) % A1_MOD;
+    }
+    dp[n][2]
+}
+
+// ---- count_special_subsequences_fold.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_count_special_subsequences_fold(nums: Vec[i64]) -> i64 {
+    // the three counts carried through a fold as a tuple
+    let (_, _, twos) = nums.iter().fold((0, 0, 0), |(zeros, ones, twos), x| match x {
+        0 => ((2 * zeros + 1) % A2_MOD, ones, twos),
+        1 => (zeros, (2 * ones + zeros) % A2_MOD, twos),
+        _ => (zeros, ones, (2 * twos + ones) % A2_MOD),
+    });
+    twos
+}
+
+// ---- count_special_subsequences_array.kara ----
+const A3_MOD: i64 = 1000000007;
+
+fn a3_count_special_subsequences_array(nums: Vec[i64]) -> i64 {
+    // the counts in a fixed array indexed by the value, each value's count
+    // fed by the one before it, or by 1 for a 0
+    let mut count: Array[i64, 3] = [0; 3];
+    for x in nums.iter() {
+        let v = x;
+        let fed = if v == 0 { 1 } else { count[v - 1] };
+        count[v] = (2 * count[v] + fed) % A3_MOD;
+    }
+    count[2]
+}
+
+// ---- count_special_subsequences_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_special_subsequences(nums: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut dp = Vec.filled(3, 0);
+        for num in nums.iter() {
+            match num {
+                0 => dp[0] = (2 * dp[0] + 1) % MOD,
+                1 => dp[1] = (2 * dp[1] + dp[0]) % MOD,
+                _ => dp[2] = (2 * dp[2] + dp[1]) % MOD,
+            }
+        }
+        dp[2] as i32
+    }
+}
+
+fn a4_count_special_subsequences(nums: Vec[i64]) -> i64 {
+    let narrow: Vec[i32] = nums.iter().map(|x| *x as i32).collect();
+    A4Solution.count_special_subsequences(narrow)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every subsequence by its set of positions, special when its values run
+// 0s, then 1s, then 2s, each run present: it starts with a 0, each next
+// value equals the last or is one more, and it ends with a 2
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for mask in 1..(1 << n) {
+        let mut last = -1;
+        let mut ok = true;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                let v = nums[i];
+                if (last == -1 and v != 0) or (last != -1 and v != last and v != last + 1) {
+                    ok = false;
+                }
+                last = v;
+            }
+        }
+        if ok and last == 2 {
+            total += 1;
+        }
+    }
+    total % 1000000007
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_count_special_subsequences(nums),
+        1 => a1_count_special_subsequences_table(nums),
+        2 => a2_count_special_subsequences_fold(nums),
+        3 => a3_count_special_subsequences_array(nums),
+        _ => a4_count_special_subsequences(nums),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn pow2(k: i64) -> i64 {
+    let mut p = 1;
+    for _ in 0..k {
+        p = p * 2 % 1000000007;
+    }
+    p
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums);
+    // the stages swapped end for end: reversed, each value `v` made `2 - v`
+    let mirrored: Vec[i64] = nums.iter().rev().map(|v| 2 - v).collect();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut by_value: Vec[i64] = Vec.filled(3, 0);
+    for v in nums.iter() {
+        by_value[v] += 1;
+    }
+    let product = (pow2(by_value[0]) - 1) * (pow2(by_value[1]) - 1) % 1000000007 * (pow2(by_value[2]) - 1) % 1000000007;
+    let mut padded = vec_of(2, 1);
+    padded.extend(nums.iter());
+    padded.push(0);
+    let mut one_more = nums.clone();
+    one_more.push(2);
+    let mut two_more = one_more.clone();
+    two_more.push(2);
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a 2 before them all and a 0 after them all join nothing
+        expect(mut t, 2, arm(i, padded) == got, f"P2 {what}");
+        // P3: the stages swapped end for end count the same
+        expect(mut t, 3, arm(i, mirrored) == got, f"P3 {what}");
+        // P4: the values sorted, each stage any nonempty subset of its own
+        expect(mut t, 4, arm(i, sorted) == product, f"P4 {what}");
+        // P5: a 2 appended twice: each 2 doubles the count and adds those
+        // that wait for a 2, so the second step is three times the first
+        // less twice the start
+        let c1 = arm(i, one_more);
+        let c2 = arm(i, two_more);
+        expect(mut t, 5, c2 == ((3 * c1 - 2 * got) % 1000000007 + 1000000007) % 1000000007, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn vec_of(v: i64, n: i64) -> Vec[i64] {
+    Vec.filled(n, v)
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 values, and half the time a 0 first and
+    // a 2 last so that more of them hold a special subsequence
+    let mut seed = 1955;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 3).collect();
+        if next_random(mut seed) % 2 == 0 {
+            nums[0] = 0;
+            nums[n - 1] = 2;
+        }
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
