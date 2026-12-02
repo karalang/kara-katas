@@ -1,0 +1,268 @@
+// LeetCode #1944: Number of Visible People in a Queue --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- can_see_persons_count.kara ----
+fn a0_can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    // the queue walked from the right with a stack of the people still in
+    // view, tallest at the bottom: each person sees everyone shorter they
+    // pop, and then the first taller one left on the stack, if any
+    let n = heights.len();
+    let mut seen: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = Vec.new();
+    for i in (0..n).rev() {
+        while let Some(top) = stack.last() {
+            if top > heights[i] {
+                break;
+            }
+            stack.pop();
+            seen[i] += 1;
+        }
+        if not stack.is_empty() {
+            seen[i] += 1;
+        }
+        stack.push(heights[i]);
+    }
+    seen
+}
+
+// ---- can_see_persons_count_left.kara ----
+fn a1_can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    // the queue walked from the left with a stack of indexes of people
+    // who may still see someone new: a newcomer is seen by everyone
+    // shorter on the stack, who then see no further and leave it, and by
+    // the first taller one left
+    let n = heights.len();
+    let mut seen: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = Vec.new();
+    for j in 0..n {
+        while not stack.is_empty() and heights[stack[stack.len() - 1]] < heights[j] {
+            seen[stack.pop().unwrap()] += 1;
+        }
+        if let Some(i) = stack.last() {
+            seen[i] += 1;
+        }
+        stack.push(j);
+    }
+    seen
+}
+
+// ---- can_see_persons_count_chain.kara ----
+fn a2_can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    // each person's next taller to the right, found once with a stack;
+    // then the people `i` sees are `i + 1` and the chain of next-taller
+    // jumps from it, up to the first one taller than `i`
+    let n = heights.len();
+    let mut taller: Vec[i64] = Vec.filled(n, n);
+    let mut stack: Vec[i64] = Vec.new();
+    for j in 0..n {
+        while not stack.is_empty() and heights[stack[stack.len() - 1]] < heights[j] {
+            taller[stack.pop().unwrap()] = j;
+        }
+        stack.push(j);
+    }
+    let mut seen: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        let mut j = i + 1;
+        while j < n {
+            seen[i] += 1;
+            if heights[j] > heights[i] {
+                break;
+            }
+            j = taller[j];
+        }
+    }
+    seen
+}
+
+// ---- can_see_persons_count_fold.kara ----
+fn a3_can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    // the ★ stack carried by a `map` over the queue reversed, its closure
+    // popping and pushing the stack it captures, and the counts reversed
+    // back into place
+    let mut stack: Vec[i64] = Vec.new();
+    let mut seen: Vec[i64] = heights.iter().rev().map(|h| {
+        let mut count = 0;
+        while not stack.is_empty() and stack[stack.len() - 1] < h {
+            stack.pop();
+            count += 1;
+        }
+        if not stack.is_empty() {
+            count += 1;
+        }
+        stack.push(h);
+        count
+    }).collect();
+    seen.reverse();
+    seen
+}
+
+// ---- can_see_persons_count_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn can_see_persons_count(heights: Vec[i32]) -> Vec[i32] {
+        let n = heights.len();
+        let mut ans = Vec.filled(n, 0);
+        let mut stack: Vec[i32] = Vec.new();
+        for i in (0..n).rev() {
+            let mut cnt = 0;
+            while let Some(top) = stack.last().cloned() {
+                if top < heights[i] {
+                    stack.pop();
+                    cnt += 1;
+                } else {
+                    break;
+                }
+            }
+            if not stack.is_empty() {
+                cnt += 1;
+            }
+            ans[i] = cnt;
+            stack.push(heights[i]);
+        }
+        ans
+    }
+}
+
+fn a4_can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    A4Solution.can_see_persons_count(heights.iter().map(|h| h as i32).collect()).iter().map(|c| c as i64).collect()
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// person `i` sees person `j` to the right when everybody between them is
+// shorter than both
+fn literal(heights: Vec[i64]) -> Vec[i64] {
+    let n = heights.len();
+    let mut seen: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        for j in i + 1..n {
+            let mut between = 0;
+            for k in i + 1..j {
+                between = between.max(heights[k]);
+            }
+            if heights[i].min(heights[j]) > between {
+                seen[i] += 1;
+            }
+        }
+    }
+    seen
+}
+
+fn arm(i: i64, heights: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_can_see_persons_count(heights),
+        1 => a1_can_see_persons_count(heights),
+        2 => a2_can_see_persons_count(heights),
+        3 => a3_can_see_persons_count(heights),
+        _ => a4_can_see_persons_count(heights),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i64] {
+    let mut h: Vec[i64] = (1..top + 1).collect();
+    for i in (1..h.len()).rev() {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        h.swap(i, j);
+    }
+    h.truncate(n);
+    h
+}
+
+fn total(seen: Vec[i64]) -> i64 {
+    let mut sum = 0;
+    for s in seen.iter() {
+        sum += s;
+    }
+    sum
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, heights: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, heights);
+    for s in star.iter() {
+        t.check = (t.check * 31 + s + 1) % 1000000007;
+    }
+    let want = literal(heights);
+    let n = heights.len();
+    // every height moved by one rising map, which keeps every comparison
+    let stretched: Vec[i64] = heights.iter().map(|h| 3 * h + 1).collect();
+    // the queue reversed: each pair that sees each other still does
+    let mut reversed: Vec[i64] = heights.clone();
+    reversed.reverse();
+    // someone taller than all put at the front, and the running maxima of
+    // the rest from the left, all of whom that one sees
+    let mut fronted: Vec[i64] = [100].to_vec();
+    fronted.extend_from_slice(heights);
+    let mut records = 0;
+    let mut best = 0;
+    for h in heights.iter() {
+        if h > best {
+            records += 1;
+            best = h;
+        }
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {heights}";
+        let got = arm(i, heights);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the heights stretched
+        expect(mut t, 2, arm(i, stretched) == got, f"P2 {what}");
+        // P3: everyone but the last sees the next, nobody more than all to
+        // the right, and the last nobody
+        let mut bounded = got.len() == n;
+        for k in 0..got.len().min(n) {
+            bounded = bounded and got[k] <= n - 1 - k and (got[k] >= 1 or k == n - 1);
+        }
+        expect(mut t, 3, bounded, f"P3 {what}");
+        // P4: the tall one at the front changes nothing behind it and sees
+        // the running maxima
+        let front = arm(i, fronted);
+        expect(mut t, 4, front[0] == records and front[1..].to_vec() == got, f"P4 {what}");
+        // P5: as many pairs see each other in the queue reversed
+        expect(mut t, 5, total(arm(i, reversed)) == total(got), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 8 people of distinct heights up to 20
+    let mut seed = 1944;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        check_case(mut t, draw(mut seed, n, 20));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

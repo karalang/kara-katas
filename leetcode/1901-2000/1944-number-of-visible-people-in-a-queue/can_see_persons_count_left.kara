@@ -1,0 +1,71 @@
+// LeetCode #1944: Number of Visible People in a Queue --
+// the queue walked from the left, each newcomer seen by the shorter
+// people it pops and by the first taller one left. O(n)
+
+fn can_see_persons_count(heights: Vec[i64]) -> Vec[i64] {
+    // the queue walked from the left with a stack of indexes of people
+    // who may still see someone new: a newcomer is seen by everyone
+    // shorter on the stack, who then see no further and leave it, and by
+    // the first taller one left
+    let n = heights.len();
+    let mut seen: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = Vec.new();
+    for j in 0..n {
+        while not stack.is_empty() and heights[stack[stack.len() - 1]] < heights[j] {
+            seen[stack.pop().unwrap()] += 1;
+        }
+        if let Some(i) = stack.last() {
+            seen[i] += 1;
+        }
+        stack.push(j);
+    }
+    seen
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` distinct heights: the first `n` of a shuffle of 1 to `top`
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i64] {
+    let mut h: Vec[i64] = (1..top + 1).collect();
+    for i in (1..h.len()).rev() {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        h.swap(i, j);
+    }
+    h.truncate(n);
+    h
+}
+
+fn fold(seen: Vec[i64]) -> i64 {
+    let mut check = 0;
+    for s in seen.iter() {
+        check = (check * 31 + s + 1) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{can_see_persons_count([10, 6, 8, 5, 11, 9].to_vec())} {can_see_persons_count([5, 1, 2, 3, 10].to_vec())}");
+    // the edges: one person; two, the taller first; rising; falling; and a
+    // short one between two tall
+    println(f"{can_see_persons_count([1].to_vec())} {can_see_persons_count([2, 1].to_vec())} {can_see_persons_count([1, 2, 3].to_vec())} {can_see_persons_count([3, 2, 1].to_vec())} {can_see_persons_count([5, 1, 4].to_vec())}");
+    // the constraints' most: 10^5 people, a shuffle of the heights 1 to
+    // 10^5, rising, and falling, each folded to a checksum
+    let mut seed = 1944;
+    let mixed = can_see_persons_count(draw(mut seed, 100000, 100000));
+    let rising = can_see_persons_count((1..100001).collect());
+    let falling = can_see_persons_count((1..100001).rev().collect());
+    println(f"the most: {fold(mixed)} {fold(rising)} {fold(falling)}");
+    // 3000 random cases: 1 to 8 people of distinct heights up to 20
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        check = (check * 31 + fold(can_see_persons_count(draw(mut seed, n, 20)))) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
