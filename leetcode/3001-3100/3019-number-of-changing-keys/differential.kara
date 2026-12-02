@@ -1,0 +1,192 @@
+// LeetCode #3019: Number of Changing Keys -- the differential. The five
+// arms against the statement read literally: a keyboard of 26 keys, each
+// letter's key found by looking it up in the lower-case and the
+// upper-case alphabet, and a change counted at every letter typed on
+// another key than the one before. 2000 random strings of 1 to 12
+// letters from the first 2, 3 or 26, each either case, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the string reversed: the same changes
+// P3  every letter's case flipped: the same changes
+// P4  the string typed twice: twice the changes, and one more when its
+//     last letter and its first need different keys
+// P5  0 <= the changes <= n - 1
+// P6  each arm agrees with at least three of the other four
+
+fn key_of(c: char) -> i64 {
+    let lower: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let upper: Vec[char] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().collect();
+    for k in 0..26 {
+        if lower[k] == c or upper[k] == c {
+            return k;
+        }
+    }
+    -1
+}
+
+fn literal(s: ref String) -> i64 {
+    let typed: Vec[char] = s.chars().collect();
+    let mut changes = 0;
+    for i in 1..typed.len() {
+        if key_of(typed[i]) != key_of(typed[i - 1]) {
+            changes += 1;
+        }
+    }
+    changes
+}
+
+
+// ---- star (a_keys.kara) ---------------------------------------------
+
+fn star_count_key_changes(s: ref String) -> i64 {
+    s.to_lowercase().bytes().windows(2).into_iter().filter(|w| w[0] != w[1]).count()
+}
+
+
+// ---- zip (a_keys_zip.kara) ------------------------------------------
+
+fn zip_count_key_changes(s: ref String) -> i64 {
+    let keys: Vec[char] = s.chars().map(|c| c.to_ascii_lowercase()).collect();
+    keys.iter().zip(keys.iter().skip(1)).filter(|(a, b)| a != b).count()
+}
+
+
+// ---- last (a_keys_last.kara) ----------------------------------------
+
+fn last_count_key_changes(s: ref String) -> i64 {
+    let mut last: Option[char] = None;
+    let mut changes = 0;
+    for c in s.chars() {
+        let key = c.to_ascii_lowercase();
+        if let Some(prev) = last {
+            if prev != key {
+                changes += 1;
+            }
+        }
+        last = Some(key);
+    }
+    changes
+}
+
+
+// ---- bit (a_keys_bit.kara) ------------------------------------------
+
+fn bit_count_key_changes(s: ref String) -> i64 {
+    let b = s.bytes();
+    let mut changes = 0;
+    for i in 1..b.len() {
+        if b[i] | 32 != b[i - 1] | 32 {
+            changes += 1;
+        }
+    }
+    changes
+}
+
+
+// ---- solution (a_keys_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_key_changes(s: String) -> i32 {
+        s.bytes()
+            .windows(2).into_iter()
+            .filter(|w| w[0].to_ascii_lowercase() != w[1].to_ascii_lowercase())
+            .count() as i32
+    }
+}
+
+fn solution_count_key_changes(s: ref String) -> i64 {
+    Solution.count_key_changes(s)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_count_key_changes(s),
+        1 => zip_count_key_changes(s),
+        2 => last_count_key_changes(s),
+        3 => bit_count_key_changes(s),
+        _ => solution_count_key_changes(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "zip", "last", "bit", "solution"];
+    let lower: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let upper: Vec[char] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().collect();
+    let mut seed = 3019;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let span = [2, 3, 26][next_random(mut seed) % 3];
+        let mut s = String.new();
+        for _ in 0..n {
+            let k = next_random(mut seed) % span;
+            s.push(if next_random(mut seed) % 2 == 0 { lower[k] } else { upper[k] });
+        }
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let typed: Vec[char] = s.chars().collect();
+        let n = typed.len();
+        let reversed: String = typed.iter().rev().collect();
+        let flipped: String = typed.iter().map(|ch| if ch.is_ascii_lowercase() { ch.to_ascii_uppercase() } else { ch.to_ascii_lowercase() }).collect();
+        let twice = f"{s}{s}";
+        let seam = if key_of(typed[n - 1]) != key_of(typed[0]) { 1 } else { 0 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let changes = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == changes {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                changes == want,
+                answer(arm, reversed) == changes,
+                answer(arm, flipped) == changes,
+                answer(arm, twice) == 2 * changes + seam,
+                changes >= 0 and changes <= n - 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {s}, arm {names[arm]}: P{q + 1} fails, gave {changes}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, changes {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
