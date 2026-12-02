@@ -1,0 +1,106 @@
+// LeetCode #3004: Maximum Subtree of the Same Color -- ★: from the root,
+// an explicit stack gives every node before its children; walked back,
+// every node comes after them, so each node's size and whether its whole
+// subtree is one color are ready from its children's. A subtree is one
+// color when every child's is and every child has the node's color.
+// O(n).
+fn maximum_subtree_size(edges: ref Vec[Vec[i64]], colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    seen[0] = true;
+    while let Some(v) = stack.pop() {
+        order.push(v);
+        for u in adj[v].iter() {
+            if not seen[u] {
+                seen[u] = true;
+                parent[u] = v;
+                stack.push(u);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut uniform: Vec[bool] = Vec.filled(n, true);
+    let mut best = 0;
+    for v in order.iter().rev() {
+        if uniform[v] {
+            best = best.max(size[v]);
+        }
+        let p = parent[v];
+        if p >= 0 {
+            size[p] += size[v];
+            if not uniform[v] or colors[v] != colors[p] {
+                uniform[p] = false;
+            }
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree on n nodes, node i hung from one of 0 to i - 1, its
+// edges in shuffled order with ends sometimes swapped
+fn some_tree(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        let p = next_random(mut seed) % i;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([p, i].to_vec());
+        } else {
+            edges.push([i, p].to_vec());
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's three examples; a path of 5 * 10^4 nodes, LeetCode's
+    // most, all one color and then with its far end another, and a star
+    // of 5 * 10^4 with its center alone in its color; then 2000 random
+    // trees of 1 to 100 nodes colored from 1, 2, 3 or 10 colors
+    let star3: Vec[Vec[i64]] = [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec();
+    let first = maximum_subtree_size(star3, [1, 1, 2, 3].to_vec());
+    let second = maximum_subtree_size(star3, [1, 1, 1, 1].to_vec());
+    let third = maximum_subtree_size([[0, 1].to_vec(), [0, 2].to_vec(), [2, 3].to_vec(), [2, 4].to_vec()].to_vec(), [1, 2, 3, 3, 3].to_vec());
+    println(f"{first} {second} {third}");
+    let n = 50000;
+    let path: Vec[Vec[i64]] = (1..n).map(|i| [i - 1, i].to_vec()).collect();
+    let mut colors: Vec[i64] = Vec.filled(n, 5);
+    let whole = maximum_subtree_size(path, colors);
+    colors[n - 1] = 6;
+    let tail = maximum_subtree_size(path, colors);
+    let star: Vec[Vec[i64]] = (1..n).map(|i| [0, i].to_vec()).collect();
+    colors[n - 1] = 5;
+    colors[0] = 9;
+    println(f"{whole} {tail} {maximum_subtree_size(star, colors)}");
+    let mut seed = 3004;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 100;
+        let edges = some_tree(n, mut seed);
+        let palette = [1, 2, 3, 10][next_random(mut seed) % 4];
+        let colors: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % palette).collect();
+        let size = maximum_subtree_size(edges, colors);
+        total += size;
+        check = (check * 31 + size) % 1000000007;
+    }
+    println(f"2000 random trees: sizes {total}, checksum {check}");
+}

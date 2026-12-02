@@ -1,0 +1,75 @@
+// LeetCode #3004: Maximum Subtree of the Same Color -- the bench twin of
+// subtree.kara: an explicit stack orders every node before its
+// children, and the order walked back settles each node's size and
+// whether its subtree is one color.
+fn maximum_subtree_size(edges: ref Vec[Vec[i64]], colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    seen[0] = true;
+    while let Some(v) = stack.pop() {
+        order.push(v);
+        for u in adj[v].iter() {
+            if not seen[u] {
+                seen[u] = true;
+                parent[u] = v;
+                stack.push(u);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut uniform: Vec[bool] = Vec.filled(n, true);
+    let mut best = 0;
+    for v in order.iter().rev() {
+        if uniform[v] {
+            best = best.max(size[v]);
+        }
+        let p = parent[v];
+        if p >= 0 {
+            size[p] += size[v];
+            if not uniform[v] or colors[v] != colors[p] {
+                uniform[p] = false;
+            }
+        }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, n, rounds) = (20, 50000, 10);
+    let mut seed = 3004;
+    let mut trees: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            let p = next_random(mut seed) % i;
+            edges.push([p, i].to_vec());
+        }
+        for i in (1..edges.len()).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            edges.swap(i, j);
+        }
+        let palette = 1 + next_random(mut seed) % 3;
+        let colors: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % palette).collect();
+        trees.push((edges, colors));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (edges, colors) in trees.iter() {
+            check = (check * 31 + maximum_subtree_size(edges, colors) + round) % 1000000007;
+        }
+    }
+    println(f"{count} trees of {n} nodes, {rounds} rounds: checksum {check}");
+}

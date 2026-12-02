@@ -1,0 +1,107 @@
+// LeetCode #3004 -- a Rust solution as LeetCode's Rust users write it:
+// an adjacency list, then a nested recursive `dfs` returning each
+// subtree's size or -1 when it holds two colors, carried over by
+// `karac fix`.
+fn dfs(u: usize, fa: usize, g: ref Vec[Vec[usize]], colors: ref Vec[i32], ans: mut ref i32) -> i32 {
+    let mut size: i32 = 1;
+    let mut ok = true;
+    for v in g[u].iter() {
+        if v != fa {
+            let t = dfs(v, u, g, colors, mut ans);
+            if t == -1 or colors[v] != colors[u] {
+                ok = false;
+            } else {
+                size += t;
+            }
+        }
+    }
+    if ok {
+        *ans = (*ans).max(size);
+        size
+    } else {
+        -1
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_subtree_size(edges: Vec[Vec[i32]], colors: Vec[i32]) -> i32 {
+        let n = colors.len();
+        let mut g = Vec.filled(n, Vec.new());
+        for e in edges.iter() {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let mut ans = 0;
+        dfs(0, usize.MAX, g, colors, mut ans);
+        ans
+    }
+}
+
+fn maximum_subtree_size(edges: ref Vec[Vec[i64]], colors: ref Vec[i64]) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|x| x.iter().map(|y| y as i32).collect()).collect();
+    let c: Vec[i32] = colors.iter().map(|x| x as i32).collect();
+    Solution.maximum_subtree_size(e, c)
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree on n nodes, node i hung from one of 0 to i - 1, its
+// edges in shuffled order with ends sometimes swapped
+fn some_tree(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        let p = next_random(mut seed) % i;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([p, i].to_vec());
+        } else {
+            edges.push([i, p].to_vec());
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's three examples; a path of 5 * 10^4 nodes, LeetCode's
+    // most, all one color and then with its far end another, and a star
+    // of 5 * 10^4 with its center alone in its color; then 2000 random
+    // trees of 1 to 100 nodes colored from 1, 2, 3 or 10 colors
+    let star3: Vec[Vec[i64]] = [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec();
+    let first = maximum_subtree_size(star3, [1, 1, 2, 3].to_vec());
+    let second = maximum_subtree_size(star3, [1, 1, 1, 1].to_vec());
+    let third = maximum_subtree_size([[0, 1].to_vec(), [0, 2].to_vec(), [2, 3].to_vec(), [2, 4].to_vec()].to_vec(), [1, 2, 3, 3, 3].to_vec());
+    println(f"{first} {second} {third}");
+    let n = 50000;
+    let path: Vec[Vec[i64]] = (1..n).map(|i| [i - 1, i].to_vec()).collect();
+    let mut colors: Vec[i64] = Vec.filled(n, 5);
+    let whole = maximum_subtree_size(path, colors);
+    colors[n - 1] = 6;
+    let tail = maximum_subtree_size(path, colors);
+    let star: Vec[Vec[i64]] = (1..n).map(|i| [0, i].to_vec()).collect();
+    colors[n - 1] = 5;
+    colors[0] = 9;
+    println(f"{whole} {tail} {maximum_subtree_size(star, colors)}");
+    let mut seed = 3004;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 100;
+        let edges = some_tree(n, mut seed);
+        let palette = [1, 2, 3, 10][next_random(mut seed) % 4];
+        let colors: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % palette).collect();
+        let size = maximum_subtree_size(edges, colors);
+        total += size;
+        check = (check * 31 + size) % 1000000007;
+    }
+    println(f"2000 random trees: sizes {total}, checksum {check}");
+}
