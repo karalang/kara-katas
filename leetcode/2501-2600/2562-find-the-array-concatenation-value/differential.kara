@@ -1,0 +1,242 @@
+// LeetCode #2562: Find the Array Concatenation Value -- the
+// differential. The six arms against the statement read literally: a
+// `VecDeque` the operation empties from both ends, each pair's numerals
+// joined as text and parsed back. 400 random arrays of 1 to 10 numbers,
+// each a random number to 1000 or a power of ten, every one drawn before
+// any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  7 put before the array and 13 after it: the answer plus 713
+// P3  each half reversed (a middle number kept): the same answer
+// P4  for an even length a 5 put in the middle: the answer plus 5; for an
+//     odd length the middle number taken out: the answer less it
+// P5  the first and last swapped: the answer less their join, plus the
+//     join the other way
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn join(a: i64, b: i64) -> i64 {
+    i64.parse(f"{a}{b}").unwrap()
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let mut left: VecDeque[i64] = nums.iter().collect();
+    let mut value = 0;
+    while not left.is_empty() {
+        if left.len() > 1 {
+            let first = left.pop_front().unwrap();
+            let last = left.pop_back().unwrap();
+            value += join(first, last);
+        } else {
+            value += left.pop_front().unwrap();
+        }
+    }
+    value
+}
+
+// ---- star (concat.kara) --------------------------------------------------
+
+fn star_shift(x: i64) -> i64 {
+    let mut p = 10;
+    while p <= x {
+        p *= 10;
+    }
+    p
+}
+
+fn star_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    let mut value = 0;
+    let mut (i, j) = (0, nums.len() - 1);
+    while i < j {
+        value += nums[i] * star_shift(nums[j]) + nums[j];
+        i += 1;
+        j -= 1;
+    }
+    if i == j {
+        value += nums[i];
+    }
+    value
+}
+
+// ---- text (concat_text.kara) ---------------------------------------------
+
+fn text_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut value = 0;
+    for i in 0..n / 2 {
+        let joined = f"{nums[i]}{nums[n - 1 - i]}";
+        value += i64.parse(joined).unwrap();
+    }
+    if n % 2 == 1 {
+        value += nums[n / 2];
+    }
+    value
+}
+
+// ---- naive (concat_naive.kara) -------------------------------------------
+
+fn naive_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    let mut left = nums.to_vec();
+    let mut value = 0;
+    while not left.is_empty() {
+        if left.len() == 1 {
+            value += left.remove(0);
+        } else {
+            let first = left.remove(0);
+            let last = left.pop().unwrap();
+            let digits = last.to_string().len();
+            value += first * 10.pow(digits as u32) + last;
+        }
+    }
+    value
+}
+
+// ---- rec (concat_rec.kara) -----------------------------------------------
+
+fn rec_digits(x: i64) -> i64 {
+    if x < 10 { 1 } else { 1 + rec_digits(x / 10) }
+}
+
+fn rec_between(nums: Slice[i64], i: i64, j: i64) -> i64 {
+    if i > j {
+        return 0;
+    }
+    if i == j {
+        return nums[i];
+    }
+    nums[i] * 10.pow(rec_digits(nums[j]) as u32) + nums[j] + rec_between(nums, i + 1, j - 1)
+}
+
+fn rec_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    rec_between(nums, 0, nums.len() - 1)
+}
+
+// ---- iter (concat_iter.kara) ---------------------------------------------
+
+fn iter_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let pairs: i64 = nums.iter().take(n / 2).zip(nums.iter().rev().take(n / 2))
+        .map(|(a, b)| a * 10.pow(b.to_string().len() as u32) + b)
+        .sum();
+    pairs + if n % 2 == 1 { nums[n / 2] } else { 0 }
+}
+
+// ---- solution (concat_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_the_array_conc_val(nums: Vec[i32]) -> i64 {
+        let mut (i, j) = (0, nums.len() - 1);
+        let mut ans: i64 = 0;
+        while i < j {
+            ans += i64.parse(f"{nums[i]}{nums[j]}").unwrap();
+            i += 1;
+            j -= 1;
+        }
+        if i == j {
+            ans += nums[i];
+        }
+        ans
+    }
+}
+
+fn solution_find_the_array_conc_val(nums: Slice[i64]) -> i64 {
+    Solution.find_the_array_conc_val(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_find_the_array_conc_val(nums),
+        1 => text_find_the_array_conc_val(nums),
+        2 => naive_find_the_array_conc_val(nums),
+        3 => rec_find_the_array_conc_val(nums),
+        4 => iter_find_the_array_conc_val(nums),
+        _ => solution_find_the_array_conc_val(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "text", "naive", "rec", "iter", "solution"];
+    let mut seed = 2562;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| if next_random(mut seed) % 4 == 0 { 10.pow((next_random(mut seed) % 4) as u32) } else { next_random(mut seed) % 1000 + 1 }).collect();
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for nums in problems.iter() {
+        let n = nums.len();
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let mut wrapped = [7].to_vec();
+        wrapped.extend_from_slice(nums);
+        wrapped.push(13);
+        let mut halves = nums.to_vec();
+        halves[0..n / 2].reverse();
+        halves[(n + 1) / 2..n].reverse();
+        let mut middle = nums.to_vec();
+        let change = if n % 2 == 0 {
+            middle.insert(n / 2, 5);
+            5
+        } else {
+            -middle.remove(n / 2)
+        };
+        let mut swapped = nums.to_vec();
+        swapped.swap(0, n - 1);
+        let turn = if n == 1 { 0 } else { join(nums[n - 1], nums[0]) - join(nums[0], nums[n - 1]) };
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, wrapped) == r + 713,
+                answer(arm, halves) == r,
+                middle.is_empty() or answer(arm, middle) == r + change,
+                answer(arm, swapped) == r + turn,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
