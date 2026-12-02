@@ -1,0 +1,464 @@
+// LeetCode #1900: The Earliest and Latest Rounds Where Players Compete --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- earliest_and_latest.kara ----
+fn a0_next_rounds(n: i64, a: i64, b: i64) -> Vec[(i64, i64)] {
+    let mut reach: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    let place = |w: i64, x: i64, y: i64| {
+        if w < a {
+            (x + 1, y)
+        } else if w < b {
+            (x, y + 1)
+        } else {
+            (x, y)
+        }
+    };
+    for p in 1..n / 2 + 1 {
+        let q = n + 1 - p;
+        if p == a or p == b or q == a or q == b {
+            continue;
+        }
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        for (x, y) in reach.iter() {
+            for w in [p, q] {
+                let pair = place(w, x, y);
+                if not next.contains(pair) {
+                    next.push(pair);
+                }
+            }
+        }
+        reach = next;
+    }
+    if n % 2 == 1 {
+        let c = (n + 1) / 2;
+        if c != a and c != b {
+            reach = reach.iter().map(|(x, y)| place(c, x, y)).collect();
+        }
+    }
+    reach.iter().map(|(x, y)| (x + 1, x + y + 2)).collect()
+}
+
+// the earliest and latest rounds for the players at places `a < b` of `n`,
+// each state worked out once
+fn a0_rounds(n: i64, a: i64, b: i64, memo: mut ref Map[(i64, i64, i64), (i64, i64)]) -> (i64, i64) {
+    if a + b == n + 1 {
+        return (1, 1);
+    }
+    if let Some(r) = memo.get((n, a, b)) {
+        return r;
+    }
+    let mut earliest = i64.MAX;
+    let mut latest = 0;
+    for (a2, b2) in a0_next_rounds(n, a, b).iter() {
+        let (e, l) = a0_rounds((n + 1) / 2, a2, b2, mut memo);
+        earliest = earliest.min(e + 1);
+        latest = latest.max(l + 1);
+    }
+    memo.insert((n, a, b), (earliest, latest));
+    (earliest, latest)
+}
+
+fn a0_earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    let mut memo: Map[(i64, i64, i64), (i64, i64)] = Map.new();
+    let (e, l) = a0_rounds(n, first_player, second_player, mut memo);
+    [e, l].to_vec()
+}
+
+// ---- earliest_and_latest_outcomes.kara ----
+fn a1_rounds(n: i64, a: i64, b: i64, memo: mut ref Map[(i64, i64, i64), (i64, i64)]) -> (i64, i64) {
+    if a + b == n + 1 {
+        return (1, 1);
+    }
+    if let Some(r) = memo.get((n, a, b)) {
+        return r;
+    }
+    // the matches that are not the two players', as their front places
+    let free: Vec[i64] = (1..n / 2 + 1).filter(|p| p != a and p != b and n + 1 - p != a and n + 1 - p != b).collect();
+    let mut earliest = i64.MAX;
+    let mut latest = 0;
+    for outcome in 0..(1 << free.len()) {
+        // the places that go through: the two players, the middle of an
+        // odd line, and each free match's front or back
+        let mut through = Vec.filled(n + 1, false);
+        through[a] = true;
+        through[b] = true;
+        if n % 2 == 1 {
+            through[(n + 1) / 2] = true;
+        }
+        for k in 0..free.len() {
+            let p = free[k];
+            if (outcome >> k) & 1 == 1 {
+                through[p] = true;
+            } else {
+                through[n + 1 - p] = true;
+            }
+        }
+        let a2 = (1..a + 1).filter(|w| through[w]).count();
+        let b2 = (1..b + 1).filter(|w| through[w]).count();
+        let (e, l) = a1_rounds((n + 1) / 2, a2, b2, mut memo);
+        earliest = earliest.min(e + 1);
+        latest = latest.max(l + 1);
+    }
+    memo.insert((n, a, b), (earliest, latest));
+    (earliest, latest)
+}
+
+fn a1_earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    let mut memo: Map[(i64, i64, i64), (i64, i64)] = Map.new();
+    let (e, l) = a1_rounds(n, first_player, second_player, mut memo);
+    [e, l].to_vec()
+}
+
+// ---- earliest_and_latest_levels.kara ----
+fn a2_after_round(n: i64, a: i64, b: i64) -> SortedSet[(i64, i64)] {
+    // how many winners can land before `a`, and between `a` and `b`
+    let mut counts: SortedSet[(i64, i64)] = SortedSet.new();
+    counts.insert((0, 0));
+    for p in 1..n / 2 + 1 {
+        let q = n + 1 - p;
+        if p == a or p == b or q == a or q == b {
+            continue;
+        }
+        let mut next: SortedSet[(i64, i64)] = SortedSet.new();
+        for (x, y) in counts.iter() {
+            for w in [p, q] {
+                next.insert(if w < a { (x + 1, y) } else if w < b { (x, y + 1) } else { (x, y) });
+            }
+        }
+        counts = next;
+    }
+    let c = (n + 1) / 2;
+    let mut out: SortedSet[(i64, i64)] = SortedSet.new();
+    for (x, y) in counts.iter() {
+        let (x, y) = if n % 2 == 1 and c != a and c != b {
+            if c < a { (x + 1, y) } else if c < b { (x, y + 1) } else { (x, y) }
+        } else {
+            (x, y)
+        };
+        out.insert((x + 1, x + y + 2));
+    }
+    out
+}
+
+fn a2_earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    // round by round, every pair of places the two players can hold, the
+    // line halving each time; a round where some pair faces off gives a
+    // meeting, and the line runs out of rounds only once every pair has
+    let mut level: SortedSet[(i64, i64)] = SortedSet.new();
+    level.insert((first_player, second_player));
+    let mut n = n;
+    let mut round = 1;
+    let mut earliest = 0;
+    let mut latest = 0;
+    while not level.is_empty() {
+        let mut next: SortedSet[(i64, i64)] = SortedSet.new();
+        for (a, b) in level.iter() {
+            if a + b == n + 1 {
+                if earliest == 0 {
+                    earliest = round;
+                }
+                latest = round;
+            } else {
+                for pair in a2_after_round(n, a, b).iter() {
+                    next.insert(pair);
+                }
+            }
+        }
+        level = next;
+        n = (n + 1) / 2;
+        round += 1;
+    }
+    [earliest, latest].to_vec()
+}
+
+// ---- earliest_and_latest_table.kara ----
+fn a3_moves(n: i64, a: i64, b: i64) -> Vec[(i64, i64)] {
+    let mut can = Vec.filled(n + 1, Vec.filled(n + 1, false));
+    can[0][0] = true;
+    let mut sides: Vec[Vec[i64]] = Vec.new();
+    for p in 1..n / 2 + 1 {
+        let q = n + 1 - p;
+        if p != a and p != b and q != a and q != b {
+            sides.push([p, q].to_vec());
+        }
+    }
+    if n % 2 == 1 and (n + 1) / 2 != a and (n + 1) / 2 != b {
+        sides.push([(n + 1) / 2].to_vec());
+    }
+    for side in sides.iter() {
+        let mut next = Vec.filled(n + 1, Vec.filled(n + 1, false));
+        for x in 0..n + 1 {
+            for y in 0..n + 1 {
+                if can[x][y] {
+                    for w in side.iter() {
+                        if w < a {
+                            next[x + 1][y] = true;
+                        } else if w < b {
+                            next[x][y + 1] = true;
+                        } else {
+                            next[x][y] = true;
+                        }
+                    }
+                }
+            }
+        }
+        can = next;
+    }
+    let mut out: Vec[(i64, i64)] = Vec.new();
+    for x in 0..n + 1 {
+        for y in 0..n + 1 {
+            if can[x][y] {
+                out.push((x + 1, x + y + 2));
+            }
+        }
+    }
+    out
+}
+
+fn a3_earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    // the line's lengths round by round, down to two
+    let mut lengths: Vec[i64] = [n].to_vec();
+    while lengths[lengths.len() - 1] > 2 {
+        let m = lengths[lengths.len() - 1];
+        lengths.push((m + 1) / 2);
+    }
+    // bottom up: for the shortest line first, the earliest and latest
+    // rounds of every pair of places, each longer line's from the next
+    // shorter one's table
+    let mut below: Vec[Vec[(i64, i64)]] = Vec.new();
+    for k in (0..lengths.len()).rev() {
+        let m = lengths[k];
+        let mut table = Vec.filled(m + 1, Vec.filled(m + 1, (0, 0)));
+        for a in 1..m + 1 {
+            for b in a + 1..m + 1 {
+                if k == 0 and (a != first_player or b != second_player) {
+                    continue;
+                }
+                table[a][b] = if a + b == m + 1 {
+                    (1, 1)
+                } else {
+                    let mut earliest = i64.MAX;
+                    let mut latest = 0;
+                    for (a2, b2) in a3_moves(m, a, b).iter() {
+                        let (e, l) = below[a2][b2];
+                        earliest = earliest.min(e + 1);
+                        latest = latest.max(l + 1);
+                    }
+                    (earliest, latest)
+                };
+            }
+        }
+        below = table;
+    }
+    let (e, l) = below[first_player][second_player];
+    [e, l].to_vec()
+}
+
+// ---- earliest_and_latest_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn earliest_and_latest(n: i32, first_player: i32, second_player: i32) -> Vec[i32] {
+        let mut memo = Vec.filled(29, Vec.filled(29, Vec.filled(29, (0, 0))));
+        let (e, l) = A4Solution.dp(n as usize, first_player as usize, second_player as usize, mut memo);
+        [e, l]
+    }
+
+    fn dp(n: usize, f: usize, s: usize, memo: mut ref Vec[Vec[Vec[(i32, i32)]]]) -> (i32, i32) {
+        let (f, s) = if f + s > n + 1 { (n + 1 - s, n + 1 - f) } else { (f, s) };
+        if f + s == n + 1 {
+            return (1, 1);
+        }
+        if memo[n][f][s] != (0, 0) {
+            return memo[n][f][s];
+        }
+        let m = (n + 1) / 2;
+        let mut (earliest, latest) = (i32.MAX, 0i32);
+        let (between, mid) = if s <= m { (s - f, 0) } else { (n + 1 - s - f, (2 * s - n - 1) / 2) };
+        for i in 0..f {
+            for j in 0..between {
+                let (x, y) = A4Solution.dp(m, i + 1, i + j + mid + 2, mut memo);
+                earliest = earliest.min(x + 1);
+                latest = latest.max(y + 1);
+            }
+        }
+        memo[n][f][s] = (earliest, latest);
+        (earliest, latest)
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the line of players by number, every outcome of every round played out:
+// a round pairs the line's ends inward, the two players win every match
+// but their own, the middle of an odd line goes through, and the winners
+// keep their order. The earliest and latest rounds the two face off
+fn play(line: Vec[i64], first: i64, second: i64) -> (i64, i64) {
+    let k = line.len();
+    let mut free: Vec[i64] = Vec.new();
+    for p in 0..k / 2 {
+        let (x, y) = (line[p], line[k - 1 - p]);
+        if (x == first and y == second) or (x == second and y == first) {
+            return (1, 1);
+        }
+        if x != first and x != second and y != first and y != second {
+            free.push(p);
+        }
+    }
+    let mut earliest = i64.MAX;
+    let mut latest = 0;
+    for outcome in 0..(1 << free.len()) {
+        let mut out = Vec.filled(k, false);
+        for p in 0..k / 2 {
+            let (x, y) = (line[p], line[k - 1 - p]);
+            if x == first or x == second {
+                out[k - 1 - p] = true;
+            } else if y == first or y == second {
+                out[p] = true;
+            }
+        }
+        for f in 0..free.len() {
+            let p = free[f];
+            if (outcome >> f) & 1 == 1 {
+                out[k - 1 - p] = true;
+            } else {
+                out[p] = true;
+            }
+        }
+        let next: Vec[i64] = (0..k).filter(|i| not out[i]).map(|i| line[i]).collect();
+        let (e, l) = play(next, first, second);
+        earliest = earliest.min(e + 1);
+        latest = latest.max(l + 1);
+    }
+    (earliest, latest)
+}
+
+fn literal(n: i64, a: i64, b: i64) -> (i64, i64) {
+    play((1..n + 1).collect(), a, b)
+}
+
+// the places the two players can hold after one round, read off the line
+// itself
+fn one_round(n: i64, a: i64, b: i64) -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = Vec.new();
+    let free: Vec[i64] = (1..n / 2 + 1).filter(|p| p != a and p != b and n + 1 - p != a and n + 1 - p != b).collect();
+    for outcome in 0..(1 << free.len()) {
+        let mut lost = Vec.filled(n + 1, false);
+        for p in 1..n / 2 + 1 {
+            if p == a or p == b {
+                lost[n + 1 - p] = true;
+            } else if n + 1 - p == a or n + 1 - p == b {
+                lost[p] = true;
+            }
+        }
+        for f in 0..free.len() {
+            let p = free[f];
+            if (outcome >> f) & 1 == 1 {
+                lost[n + 1 - p] = true;
+            } else {
+                lost[p] = true;
+            }
+        }
+        let a2 = (1..a + 1).filter(|w| not lost[w]).count();
+        let b2 = (1..b + 1).filter(|w| not lost[w]).count();
+        out.push((a2, b2));
+    }
+    out
+}
+
+fn arm(i: i64, n: i64, a: i64, b: i64) -> (i64, i64) {
+    let r = match i {
+        0 => a0_earliest_and_latest(n, a, b),
+        1 => a1_earliest_and_latest(n, a, b),
+        2 => a2_earliest_and_latest(n, a, b),
+        3 => a3_earliest_and_latest(n, a, b),
+        _ => A4Solution.earliest_and_latest(n as i32, a as i32, b as i32).iter().map(|x| x as i64).collect(),
+    };
+    (r[0], r[1])
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, n: i64, a: i64, b: i64) {
+    t.cases += 1;
+    let star = arm(0, n, a, b);
+    t.check = (t.check * 31 + star.0 * 7 + star.1) % 1000000007;
+    let want = literal(n, a, b);
+    // the rounds a line of `n` lasts, until it is down to one
+    let mut most = 0;
+    let mut m = n;
+    while m > 1 {
+        m = (m + 1) / 2;
+        most += 1;
+    }
+    let next = one_round(n, a, b);
+    for i in 0..5 {
+        let what = f"arm {i} on {n} {a} {b}";
+        let got = arm(i, n, a, b);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the line read from the back, the same
+        expect(mut t, 2, arm(i, n, n + 1 - b, n + 1 - a) == got, f"P2 {what}");
+        // P3: the first round, then the earliest, then the latest, then the
+        // last round the line has
+        expect(mut t, 3, 1 <= got.0 and got.0 <= got.1 and got.1 <= most, f"P3 {what}");
+        // P4: round one exactly when the two face each other in it
+        expect(mut t, 4, (got.0 == 1) == (a + b == n + 1) and (got.1 == 1) == (a + b == n + 1), f"P4 {what}");
+        // P5: one round further on, the arm's own answers for every pair of
+        // places the line can leave them at
+        if a + b != n + 1 {
+            let mut e = i64.MAX;
+            let mut l = 0;
+            for (a2, b2) in next.iter() {
+                let r = arm(i, (n + 1) / 2, a2, b2);
+                e = e.min(r.0 + 1);
+                l = l.max(r.1 + 1);
+            }
+            expect(mut t, 5, got == (e, l), f"P5 {what}");
+        } else {
+            expect(mut t, 5, got == (1, 1), f"P5 {what}");
+        }
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: a line of 2 to 12 players and two places in it
+    let mut seed = 1900;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let a = 1 + next_random(mut seed) % (n - 1);
+        let b = a + 1 + next_random(mut seed) % (n - a);
+        check_case(mut t, n, a, b);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

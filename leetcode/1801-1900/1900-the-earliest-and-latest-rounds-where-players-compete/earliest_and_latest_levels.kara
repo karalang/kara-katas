@@ -1,0 +1,102 @@
+// LeetCode #1900: The Earliest and Latest Rounds Where Players Compete --
+// round by round, the sorted set of every pair of places the two players
+// can hold, the first and last rounds where a pair faces off
+
+// the players' places after one round, every way it can go, as a set:
+// each other match won by its front or its back, the middle of an odd line
+// going through, and the two players winning theirs
+fn after_round(n: i64, a: i64, b: i64) -> SortedSet[(i64, i64)] {
+    // how many winners can land before `a`, and between `a` and `b`
+    let mut counts: SortedSet[(i64, i64)] = SortedSet.new();
+    counts.insert((0, 0));
+    for p in 1..n / 2 + 1 {
+        let q = n + 1 - p;
+        if p == a or p == b or q == a or q == b {
+            continue;
+        }
+        let mut next: SortedSet[(i64, i64)] = SortedSet.new();
+        for (x, y) in counts.iter() {
+            for w in [p, q] {
+                next.insert(if w < a { (x + 1, y) } else if w < b { (x, y + 1) } else { (x, y) });
+            }
+        }
+        counts = next;
+    }
+    let c = (n + 1) / 2;
+    let mut out: SortedSet[(i64, i64)] = SortedSet.new();
+    for (x, y) in counts.iter() {
+        let (x, y) = if n % 2 == 1 and c != a and c != b {
+            if c < a { (x + 1, y) } else if c < b { (x, y + 1) } else { (x, y) }
+        } else {
+            (x, y)
+        };
+        out.insert((x + 1, x + y + 2));
+    }
+    out
+}
+
+fn earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    // round by round, every pair of places the two players can hold, the
+    // line halving each time; a round where some pair faces off gives a
+    // meeting, and the line runs out of rounds only once every pair has
+    let mut level: SortedSet[(i64, i64)] = SortedSet.new();
+    level.insert((first_player, second_player));
+    let mut n = n;
+    let mut round = 1;
+    let mut earliest = 0;
+    let mut latest = 0;
+    while not level.is_empty() {
+        let mut next: SortedSet[(i64, i64)] = SortedSet.new();
+        for (a, b) in level.iter() {
+            if a + b == n + 1 {
+                if earliest == 0 {
+                    earliest = round;
+                }
+                latest = round;
+            } else {
+                for pair in after_round(n, a, b).iter() {
+                    next.insert(pair);
+                }
+            }
+        }
+        level = next;
+        n = (n + 1) / 2;
+        round += 1;
+    }
+    [earliest, latest].to_vec()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{earliest_and_latest(11, 2, 4)} {earliest_and_latest(5, 1, 5)}");
+    // the edges: two players; three, with the middle one going through;
+    // the ends of three; the front two of four and of six; the ends of 28;
+    // the front two of 28
+    let edges = [earliest_and_latest(2, 1, 2), earliest_and_latest(3, 1, 2), earliest_and_latest(3, 1, 3), earliest_and_latest(4, 1, 2), earliest_and_latest(6, 1, 2), earliest_and_latest(28, 1, 28), earliest_and_latest(28, 1, 2)];
+    let line: Vec[String] = edges.iter().map(|r| f"{r}").collect();
+    println(line.join(" "));
+    // the constraints' most: 28 players, the middle two; the two either
+    // side of them, who face each other too; the front one of those with
+    // the back one of the middle; and a pair far apart
+    println(f"the most: {earliest_and_latest(28, 14, 15)} {earliest_and_latest(28, 13, 16)} {earliest_and_latest(28, 13, 15)} {earliest_and_latest(28, 5, 20)}");
+    // every input the constraints allow: each line of 2 to 28 players and
+    // each pair of places in it
+    let mut cases = 0;
+    let mut first_round = 0;
+    let mut check = 0;
+    for n in 2..29 {
+        for a in 1..n {
+            for b in a + 1..n + 1 {
+                let r = earliest_and_latest(n, a, b);
+                cases += 1;
+                if r[0] == 1 {
+                    first_round += 1;
+                }
+                check = (check * 31 + r[0] * 7 + r[1]) % 1000000007;
+            }
+        }
+    }
+    println(f"every input, {cases} of them: {first_round} meeting in the first round, checksum {check}");
+}

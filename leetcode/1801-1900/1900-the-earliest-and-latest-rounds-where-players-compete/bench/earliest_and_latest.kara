@@ -1,0 +1,89 @@
+// LeetCode #1900: The Earliest and Latest Rounds Where Players Compete --
+// the bench: the ★ arm over 73080 calls, twenty times the number of inputs
+// the constraints allow, every input listed once and each call's drawn from
+// the checksum so far.
+
+// every way one round can go, as the places the two players take in the
+// next: each match not of theirs won by either side, the middle player of
+// an odd line going through, and the two always winning theirs. Only how
+// many winners land before the first player and between the two matters,
+// so those two counts are carried over the matches as a set of pairs
+fn next_rounds(n: i64, a: i64, b: i64) -> Vec[(i64, i64)] {
+    let mut reach: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    let place = |w: i64, x: i64, y: i64| {
+        if w < a {
+            (x + 1, y)
+        } else if w < b {
+            (x, y + 1)
+        } else {
+            (x, y)
+        }
+    };
+    for p in 1..n / 2 + 1 {
+        let q = n + 1 - p;
+        if p == a or p == b or q == a or q == b {
+            continue;
+        }
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        for (x, y) in reach.iter() {
+            for w in [p, q] {
+                let pair = place(w, x, y);
+                if not next.contains(pair) {
+                    next.push(pair);
+                }
+            }
+        }
+        reach = next;
+    }
+    if n % 2 == 1 {
+        let c = (n + 1) / 2;
+        if c != a and c != b {
+            reach = reach.iter().map(|(x, y)| place(c, x, y)).collect();
+        }
+    }
+    reach.iter().map(|(x, y)| (x + 1, x + y + 2)).collect()
+}
+
+// the earliest and latest rounds for the players at places `a < b` of `n`,
+// each state worked out once
+fn rounds(n: i64, a: i64, b: i64, memo: mut ref Map[(i64, i64, i64), (i64, i64)]) -> (i64, i64) {
+    if a + b == n + 1 {
+        return (1, 1);
+    }
+    if let Some(r) = memo.get((n, a, b)) {
+        return r;
+    }
+    let mut earliest = i64.MAX;
+    let mut latest = 0;
+    for (a2, b2) in next_rounds(n, a, b).iter() {
+        let (e, l) = rounds((n + 1) / 2, a2, b2, mut memo);
+        earliest = earliest.min(e + 1);
+        latest = latest.max(l + 1);
+    }
+    memo.insert((n, a, b), (earliest, latest));
+    (earliest, latest)
+}
+
+fn earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    let mut memo: Map[(i64, i64, i64), (i64, i64)] = Map.new();
+    let (e, l) = rounds(n, first_player, second_player, mut memo);
+    [e, l].to_vec()
+}
+
+fn main() {
+    let mut inputs: Vec[(i64, i64, i64)] = Vec.new();
+    for n in 2..29 {
+        for a in 1..n {
+            for b in a + 1..n + 1 {
+                inputs.push((n, a, b));
+            }
+        }
+    }
+    let mut check = 0;
+    for call in 0..73080 {
+        let (n, a, b) = inputs[(check * 7 + call) % inputs.len()];
+        let r = earliest_and_latest(n, a, b);
+        check = (check * 31 + r[0] * 7 + r[1]) % 1000000007;
+    }
+    println(f"73080 calls: checksum {check}");
+}

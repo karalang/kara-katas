@@ -1,0 +1,73 @@
+// LeetCode #1900: The Earliest and Latest Rounds Where Players Compete --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+struct Solution {}
+
+impl Solution {
+    pub fn earliest_and_latest(n: i32, first_player: i32, second_player: i32) -> Vec[i32] {
+        let mut memo = Vec.filled(29, Vec.filled(29, Vec.filled(29, (0, 0))));
+        let (e, l) = Solution.dp(n as usize, first_player as usize, second_player as usize, mut memo);
+        [e, l]
+    }
+
+    fn dp(n: usize, f: usize, s: usize, memo: mut ref Vec[Vec[Vec[(i32, i32)]]]) -> (i32, i32) {
+        let (f, s) = if f + s > n + 1 { (n + 1 - s, n + 1 - f) } else { (f, s) };
+        if f + s == n + 1 {
+            return (1, 1);
+        }
+        if memo[n][f][s] != (0, 0) {
+            return memo[n][f][s];
+        }
+        let m = (n + 1) / 2;
+        let mut (earliest, latest) = (i32.MAX, 0i32);
+        let (between, mid) = if s <= m { (s - f, 0) } else { (n + 1 - s - f, (2 * s - n - 1) / 2) };
+        for i in 0..f {
+            for j in 0..between {
+                let (x, y) = Solution.dp(m, i + 1, i + j + mid + 2, mut memo);
+                earliest = earliest.min(x + 1);
+                latest = latest.max(y + 1);
+            }
+        }
+        memo[n][f][s] = (earliest, latest);
+        (earliest, latest)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn earliest_and_latest(n: i64, first_player: i64, second_player: i64) -> Vec[i64] {
+    Solution.earliest_and_latest(n as i32, first_player as i32, second_player as i32).iter().map(|x| x as i64).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{earliest_and_latest(11, 2, 4)} {earliest_and_latest(5, 1, 5)}");
+    // the edges: two players; three, with the middle one going through;
+    // the ends of three; the front two of four and of six; the ends of 28;
+    // the front two of 28
+    let edges = [earliest_and_latest(2, 1, 2), earliest_and_latest(3, 1, 2), earliest_and_latest(3, 1, 3), earliest_and_latest(4, 1, 2), earliest_and_latest(6, 1, 2), earliest_and_latest(28, 1, 28), earliest_and_latest(28, 1, 2)];
+    let line: Vec[String] = edges.iter().map(|r| f"{r}").collect();
+    println(line.join(" "));
+    // the constraints' most: 28 players, the middle two; the two either
+    // side of them, who face each other too; the front one of those with
+    // the back one of the middle; and a pair far apart
+    println(f"the most: {earliest_and_latest(28, 14, 15)} {earliest_and_latest(28, 13, 16)} {earliest_and_latest(28, 13, 15)} {earliest_and_latest(28, 5, 20)}");
+    // every input the constraints allow: each line of 2 to 28 players and
+    // each pair of places in it
+    let mut cases = 0;
+    let mut first_round = 0;
+    let mut check = 0;
+    for n in 2..29 {
+        for a in 1..n {
+            for b in a + 1..n + 1 {
+                let r = earliest_and_latest(n, a, b);
+                cases += 1;
+                if r[0] == 1 {
+                    first_round += 1;
+                }
+                check = (check * 31 + r[0] * 7 + r[1]) % 1000000007;
+            }
+        }
+    }
+    println(f"every input, {cases} of them: {first_round} meeting in the first round, checksum {check}");
+}
