@@ -1,0 +1,271 @@
+// LeetCode #2609: Find the Longest Balanced Substring of a Binary String
+// -- the differential. The six arms against the statement read literally:
+// every substring, the empty one included, kept when no 1 comes before a
+// 0 in it and it holds as many zeros as ones, and the longest kept. 400
+// random strings of 1 to 10 digits, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  the string reversed with every digit flipped: the same answer
+// P3  a 1 put before the string and a 0 after it: the same answer
+// P4  every digit written twice: twice the answer
+// P5  a 1, then a + 1 zeros and a + 1 ones, added at the end for an
+//     answer a: 2a + 2
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut best = 0;
+    for start in 0..n + 1 {
+        for end in start..n + 1 {
+            let mut zeros = 0;
+            let mut ones = 0;
+            let mut one_seen = false;
+            let mut in_order = true;
+            for i in start..end {
+                if digits[i] == '0' {
+                    zeros += 1;
+                    if one_seen {
+                        in_order = false;
+                    }
+                } else {
+                    ones += 1;
+                    one_seen = true;
+                }
+            }
+            if in_order and zeros == ones {
+                best = best.max(end - start);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (balanced.kara) ------------------------------------------------
+
+fn star_find_the_longest_balanced_substring(s: String) -> i64 {
+    let mut zeros = 0;
+    let mut ones = 0;
+    let mut best = 0;
+    let mut previous = ' ';
+    for c in s.chars() {
+        if c == '0' {
+            if previous == '1' {
+                zeros = 0;
+                ones = 0;
+            }
+            zeros += 1;
+        } else {
+            ones += 1;
+            best = best.max(2 * zeros.min(ones));
+        }
+        previous = c;
+    }
+    best
+}
+
+// ---- runs (balanced_runs.kara) -------------------------------------------
+
+fn runs_find_the_longest_balanced_substring(s: String) -> i64 {
+    let mut runs: Vec[(char, i64)] = Vec.new();
+    for c in s.chars() {
+        let last = runs.len() - 1;
+        if runs.len() > 0 and runs[last].0 == c {
+            runs[last].1 += 1;
+        } else {
+            runs.push((c, 1));
+        }
+    }
+    let mut best = 0;
+    for i in 1..runs.len() {
+        let (first, zeros) = runs[i - 1];
+        let (second, ones) = runs[i];
+        if first == '0' and second == '1' {
+            best = best.max(2 * zeros.min(ones));
+        }
+    }
+    best
+}
+
+// ---- naive (balanced_naive.kara) -----------------------------------------
+
+fn naive_find_the_longest_balanced_substring(s: String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut best = 0;
+    for start in 0..n {
+        for end in start + 1..n + 1 {
+            let length = end - start;
+            if length % 2 != 0 {
+                continue;
+            }
+            let half = length / 2;
+            let mut balanced = true;
+            for i in start..end {
+                let want = if i < start + half { '0' } else { '1' };
+                if digits[i] != want {
+                    balanced = false;
+                }
+            }
+            if balanced and length > best {
+                best = length;
+            }
+        }
+    }
+    best
+}
+
+// ---- rec (balanced_rec.kara) ---------------------------------------------
+
+fn rec_run_length(digits: Slice[char], from: i64, digit: char) -> i64 {
+    if from < digits.len() and digits[from] == digit {
+        1 + rec_run_length(digits, from + 1, digit)
+    } else {
+        0
+    }
+}
+
+fn rec_longest_from(digits: Slice[char], from: i64) -> i64 {
+    if from >= digits.len() {
+        return 0;
+    }
+    let zeros = rec_run_length(digits, from, '0');
+    let ones = rec_run_length(digits, from + zeros, '1');
+    let here = 2 * zeros.min(ones);
+    here.max(rec_longest_from(digits, from + zeros + ones))
+}
+
+fn rec_find_the_longest_balanced_substring(s: String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    rec_longest_from(digits, 0)
+}
+
+// ---- iter (balanced_iter.kara) -------------------------------------------
+
+fn iter_find_the_longest_balanced_substring(s: String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    (1..n)
+        .filter(|i| digits[i - 1] == '0' and digits[i] == '1')
+        .map(|i| {
+            let zeros = digits[..i].iter().rev().take_while(|c| c == '0').count();
+            let ones = digits[i..].iter().take_while(|c| c == '1').count();
+            2 * zeros.min(ones)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+// ---- solution (balanced_solution.kara) -----------------------------------
+
+impl Solution {
+    pub fn find_the_longest_balanced_substring(s: String) -> i32 {
+        let b = s.bytes();
+        let n = b.len();
+        let mut ans: i32 = 0;
+        let mut i = 0;
+        while i < n {
+            let mut zeros: i32 = 0;
+            while i < n and b[i] == b'0' {
+                zeros += 1;
+                i += 1;
+            }
+            let mut ones: i32 = 0;
+            while i < n and b[i] == b'1' {
+                ones += 1;
+                i += 1;
+            }
+            ans = ans.max(2 * zeros.min(ones));
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_find_the_longest_balanced_substring(s: String) -> i64 {
+    Solution.find_the_longest_balanced_substring(s)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: String) -> i64 {
+    match arm {
+        0 => star_find_the_longest_balanced_substring(s),
+        1 => runs_find_the_longest_balanced_substring(s),
+        2 => naive_find_the_longest_balanced_substring(s),
+        3 => rec_find_the_longest_balanced_substring(s),
+        4 => iter_find_the_longest_balanced_substring(s),
+        _ => solution_find_the_longest_balanced_substring(s),
+    }
+}
+
+fn main() {
+    let names = ["star", "runs", "naive", "rec", "iter", "solution"];
+    let mut seed = 2609;
+    let mut problems: Vec[String] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 10 + 1;
+        let s: String = (0..n).map(|_| if next_random(mut seed) % 2 == 0 { '0' } else { '1' }).collect();
+        problems.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for s in problems.iter() {
+        let truth = literal(s);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let flipped: String = s.chars().rev().map(|c| if c == '0' { '1' } else { '0' }).collect();
+        let wrapped = f"1{s}0";
+        let doubled: String = s.chars().flat_map(|c| [c, c].into_iter()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, s)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let tail_zeros: String = (0..a + 1).map(|_| '0').collect();
+            let tail_ones: String = (0..a + 1).map(|_| '1').collect();
+            let extended = f"{s}1{tail_zeros}{tail_ones}";
+            let verdicts = [
+                a == truth,
+                answer(arm, flipped) == a,
+                answer(arm, wrapped) == a,
+                answer(arm, doubled) == 2 * a,
+                answer(arm, extended) == 2 * a + 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
