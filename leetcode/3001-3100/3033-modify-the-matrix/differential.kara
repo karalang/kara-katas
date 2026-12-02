@@ -1,0 +1,231 @@
+// LeetCode #3033: Modify the Matrix -- the differential. The five arms
+// against the statement read literally: answer starts as a copy of the
+// matrix, and each -1 is replaced by the first of its column's values
+// sorted from the largest down. 2000 random matrices of 2 to 6 by 2 to
+// 6 with values up to 3 or 10, each cell -1 one time in 1, 2 or 4,
+// every column keeping a value, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the rows given upside down: the answer upside down
+// P3  the columns given in reverse: the answer's columns reversed
+// P4  every value that is not -1 plus 5: every value of the answer
+//     plus 5
+// P5  no -1 left, and every value that was not -1 where it was
+// P6  each arm agrees with at least three of the other four
+
+fn literal(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut answer = matrix.clone();
+    for i in 0..matrix.len() {
+        for j in 0..matrix[0].len() {
+            if matrix[i][j] == -1 {
+                let mut column: Vec[i64] = matrix.iter().map(|row| row[j]).collect();
+                column.sort();
+                column.reverse();
+                answer[i][j] = column[0];
+            }
+        }
+    }
+    answer
+}
+
+
+// ---- star (a_modify.kara) -------------------------------------------
+
+fn star_modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = matrix[0].len();
+    let mut largest = Vec.filled(n, -1);
+    for row in matrix.iter() {
+        for j in 0..n {
+            largest[j] = largest[j].max(row[j]);
+        }
+    }
+    let mut answer = matrix.clone();
+    for row in answer.iter_mut() {
+        for j in 0..n {
+            if row[j] == -1 {
+                row[j] = largest[j];
+            }
+        }
+    }
+    answer
+}
+
+
+// ---- columns (a_modify_columns.kara) --------------------------------
+
+fn columns_modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let (m, n) = (matrix.len(), matrix[0].len());
+    let columns: Vec[Vec[i64]] = (0..n).map(|j| {
+        let column: Vec[i64] = (0..m).map(|i| matrix[i][j]).collect();
+        let top = column.iter().max().unwrap();
+        column.iter().map(|v| if v == -1 { top } else { v }).collect()
+    }).collect();
+    (0..m).map(|i| (0..n).map(|j| columns[j][i]).collect()).collect()
+}
+
+
+// ---- cells (a_modify_cells.kara) ------------------------------------
+
+fn cells_modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let (m, n) = (matrix.len(), matrix[0].len());
+    let mut answer = matrix.clone();
+    for i in 0..m {
+        for j in 0..n {
+            if matrix[i][j] == -1 {
+                let mut best = -1;
+                for r in 0..m {
+                    if matrix[r][j] > best {
+                        best = matrix[r][j];
+                    }
+                }
+                answer[i][j] = best;
+            }
+        }
+    }
+    answer
+}
+
+
+// ---- fold (a_modify_fold.kara) --------------------------------------
+
+fn fold_modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = matrix[0].len();
+    let largest = matrix.iter().fold(Vec.filled(n, -1), |acc, row| {
+        acc.iter().zip(row.iter()).map(|(a, b)| a.max(b)).collect()
+    });
+    matrix.iter()
+        .map(|row| row.iter().zip(largest.iter()).map(|(v, top)| if v == -1 { top } else { v }).collect())
+        .collect()
+}
+
+
+// ---- solution (a_modify_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn modified_matrix(matrix: own Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let mut matrix = matrix;
+        let (m, n) = (matrix.len(), matrix[0].len());
+        for j in 0..n {
+            let top = (0..m).map(|i| matrix[i][j]).max().unwrap();
+            for i in 0..m {
+                if matrix[i][j] == -1 {
+                    matrix[i][j] = top;
+                }
+            }
+        }
+        matrix
+    }
+}
+
+fn solution_modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let v: Vec[Vec[i32]] = matrix.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.modified_matrix(v)
+        .iter()
+        .map(|row| row.iter().map(|x| x as i64).collect())
+        .collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_modified_matrix(matrix),
+        1 => columns_modified_matrix(matrix),
+        2 => cells_modified_matrix(matrix),
+        3 => fold_modified_matrix(matrix),
+        _ => solution_modified_matrix(matrix),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "columns", "cells", "fold", "solution"];
+    let mut seed = 3033;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let top = [4, 11][next_random(mut seed) % 2];
+        let holes = [1, 2, 4][next_random(mut seed) % 3];
+        let (m, n) = (2 + next_random(mut seed) % 5, 2 + next_random(mut seed) % 5);
+        let mut matrix: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| if next_random(mut seed) % holes == 0 { -1 } else { next_random(mut seed) % top }).collect()).collect();
+        for j in 0..n {
+            let keep = next_random(mut seed) % m;
+            if matrix[keep][j] == -1 {
+                matrix[keep][j] = next_random(mut seed) % top;
+            }
+        }
+        cases.push(matrix);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, matrix) in cases.iter().enumerate() {
+        let want = literal(matrix);
+        for row in want.iter() {
+            for v in row.iter() {
+                total += v;
+                check = (check * 31 + v) % 1000000007;
+            }
+        }
+        let upside: Vec[Vec[i64]] = matrix.iter().rev().cloned().collect();
+        let mirrored: Vec[Vec[i64]] = matrix.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let raised: Vec[Vec[i64]] = matrix.iter().map(|row| row.iter().map(|v| if v == -1 { -1 } else { v + 5 }).collect()).collect();
+        let got: Vec[Vec[Vec[i64]]] = (0..5).map(|arm| answer(arm, matrix)).collect();
+        for arm in 0..5 {
+            let grid = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == grid {
+                    same += 1;
+                }
+            }
+            let grid_upside: Vec[Vec[i64]] = grid.iter().rev().cloned().collect();
+            let grid_mirrored: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+            let grid_raised: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| v + 5).collect()).collect();
+            let mut kept = grid.len() == matrix.len();
+            for i in 0..matrix.len() {
+                for j in 0..matrix[0].len() {
+                    if not kept or grid[i][j] == -1 or (matrix[i][j] != -1 and grid[i][j] != matrix[i][j]) {
+                        kept = false;
+                    }
+                }
+            }
+            let verdicts = [
+                grid == want,
+                answer(arm, upside) == grid_upside,
+                answer(arm, mirrored) == grid_mirrored,
+                answer(arm, raised) == grid_raised,
+                kept,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {matrix}, arm {names[arm]}: P{q + 1} fails, gave {grid}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} matrices, cells sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

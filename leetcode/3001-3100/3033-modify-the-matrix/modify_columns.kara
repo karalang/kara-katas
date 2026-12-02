@@ -1,0 +1,60 @@
+// LeetCode #3033 -- by columns: the matrix turned so each column is a
+// row, each turned row's -1s replaced by its own `max`, and the result
+// turned back. O(m n)
+fn modified_matrix(matrix: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let (m, n) = (matrix.len(), matrix[0].len());
+    let columns: Vec[Vec[i64]] = (0..n).map(|j| {
+        let column: Vec[i64] = (0..m).map(|i| matrix[i][j]).collect();
+        let top = column.iter().max().unwrap();
+        column.iter().map(|v| if v == -1 { top } else { v }).collect()
+    }).collect();
+    (0..m).map(|i| (0..n).map(|j| columns[j][i]).collect()).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_grid(grid: ref Vec[Vec[i64]], check: mut ref i64) -> i64 {
+    let mut total = 0;
+    for row in grid.iter() {
+        for v in row.iter() {
+            total += v;
+            *check = (*check * 31 + v) % 1000000007;
+        }
+    }
+    total
+}
+
+fn main() {
+    // LeetCode's two examples; a 50 by 50 matrix, LeetCode's largest,
+    // with every cell -1 but one per column; then 20000 random matrices
+    // of 2 to 50 by 2 to 50 with values up to 3, 20 or 100, each cell -1
+    // one time in 1, 3 or 8, every column keeping a value
+    println(f"{modified_matrix([[1, 2, -1], [4, -1, 6], [7, 8, 9]])}");
+    println(f"{modified_matrix([[3, -1], [5, 2]])}");
+    let sparse: Vec[Vec[i64]] = (0..50).map(|i| (0..50).map(|j| if (i * 7 + j) % 50 == 0 { j * 2 } else { -1 }).collect()).collect();
+    let mut check = 0;
+    let big = fold_grid(modified_matrix(sparse), mut check);
+    println(f"{big} {check}");
+    let mut seed = 3033;
+    let mut total = 0;
+    check = 0;
+    for _ in 0..20000 {
+        let top = [4, 21, 101][next_random(mut seed) % 3];
+        let holes = [1, 3, 8][next_random(mut seed) % 3];
+        let (m, n) = (2 + next_random(mut seed) % 49, 2 + next_random(mut seed) % 49);
+        let mut matrix: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| if next_random(mut seed) % holes == 0 { -1 } else { next_random(mut seed) % top }).collect()).collect();
+        for j in 0..n {
+            let keep = next_random(mut seed) % m;
+            if matrix[keep][j] == -1 {
+                matrix[keep][j] = next_random(mut seed) % top;
+            }
+        }
+        total += fold_grid(modified_matrix(matrix), mut check);
+    }
+    println(f"20000 random matrices: cells sum {total}, checksum {check}");
+}
