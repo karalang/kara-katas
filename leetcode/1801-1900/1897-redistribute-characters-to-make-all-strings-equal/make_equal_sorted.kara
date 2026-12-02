@@ -1,0 +1,121 @@
+// LeetCode #1897: Redistribute Characters to Make All Strings Equal --
+// every letter in one list, sorted, and each run of one letter split
+// evenly over the words. O(L log L)
+
+fn make_equal(words: Vec[String]) -> bool {
+    // every letter in one list, sorted, so each letter is a run; each run
+    // must split into as many equal parts as there are words
+    let n = words.len();
+    let mut letters: Vec[u8] = Vec.new();
+    for w in words.iter() {
+        for b in w.bytes() {
+            letters.push(b);
+        }
+    }
+    letters.sort();
+    let mut start = 0;
+    for i in 1..letters.len() + 1 {
+        if i == letters.len() or letters[i] != letters[start] {
+            if (i - start) % n != 0 {
+                return false;
+            }
+            start = i;
+        }
+    }
+    true
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn words_of(list: Vec[Str]) -> Vec[String] {
+    list.iter().map(|w| w.to_string()).collect()
+}
+
+// `n` words dealt from `n` copies of one random word: the letters
+// shuffled, every word given one, and the rest dealt one at a time to
+// words drawn at random. Half the time one letter is then redrawn, which
+// may or may not leave the letters even
+fn random_words(seed: mut ref i64) -> Vec[String] {
+    let n = 1 + next_random(mut seed) % 6;
+    let len = 1 + next_random(mut seed) % 4;
+    let mut base: Vec[u8] = Vec.new();
+    for _ in 0..len {
+        base.push(b'a' + (next_random(mut seed) % 3) as u8);
+    }
+    let mut letters: Vec[u8] = Vec.new();
+    for _ in 0..n {
+        for b in base.iter() {
+            letters.push(b);
+        }
+    }
+    for i in (1..letters.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    if next_random(mut seed) % 2 == 0 {
+        let at = next_random(mut seed) % letters.len();
+        letters[at] = b'a' + (next_random(mut seed) % 3) as u8;
+    }
+    let mut lens = Vec.filled(n, 1);
+    for _ in 0..letters.len() - n {
+        lens[next_random(mut seed) % n] += 1;
+    }
+    let mut words: Vec[String] = Vec.new();
+    let mut at = 0;
+    for k in lens.iter() {
+        let mut w = String.new();
+        for i in at..at + k {
+            w.push(letters[i] as char);
+        }
+        words.push(w);
+        at += k;
+    }
+    words
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{make_equal(words_of(["abc", "aabc", "bc"]))} {make_equal(words_of(["ab", "a"]))}");
+    // the edges: one word; two different letters; the same letters in
+    // another order; four a's over two words; three equal words; one
+    // letter short of three
+    let edges = [words_of(["x"]), words_of(["a", "b"]), words_of(["ab", "ba"]), words_of(["aaa", "a"]), words_of(["abc", "abc", "abc"]), words_of(["a", "a", "b"])];
+    let line: Vec[String] = edges.iter().map(|ws| f"{make_equal(ws)}").collect();
+    println(line.join(" "));
+    // the constraints' most: 100 words of 100 a's; the same with the last
+    // letter a b; and 100 rotations of one word of 100 letters
+    let mut same: Vec[String] = Vec.new();
+    for _ in 0..100 {
+        same.push("a".repeat(100));
+    }
+    let mut off = same.clone();
+    off[99] = f"{"a".repeat(99)}b";
+    let mut word = String.new();
+    for j in 0..100 {
+        word.push((b'a' + (j * 7 % 26) as u8) as char);
+    }
+    let mut rotations: Vec[String] = Vec.new();
+    for i in 0..100 {
+        rotations.push(f"{word.substring(i, 100)}{word.substring(0, i)}");
+    }
+    println(f"the most: {make_equal(same)} {make_equal(off)} {make_equal(rotations)}");
+    // 3000 random cases of 1 to 6 words over the letters a, b and c
+    let mut seed = 1897;
+    let mut even = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let words = random_words(mut seed);
+        let n = words.len();
+        let ok = make_equal(words);
+        if ok {
+            even += 1;
+        }
+        check = (check * 31 + n * 2 + if ok { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"3000 random cases: {even} that deal out evenly, checksum {check}");
+}

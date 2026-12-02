@@ -1,0 +1,252 @@
+// LeetCode #1897: Redistribute Characters to Make All Strings Equal --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- make_equal.kara ----
+fn a0_make_equal(words: Vec[String]) -> bool {
+    // the letters can be dealt out evenly exactly when each letter's count
+    // splits into as many equal parts as there are words
+    let n = words.len();
+    let mut counts = [0; 26];
+    for w in words.iter() {
+        for b in w.bytes() {
+            counts[b - b'a'] += 1;
+        }
+    }
+    counts.iter().all(|c| c % n == 0)
+}
+
+// ---- make_equal_sorted.kara ----
+fn a1_make_equal(words: Vec[String]) -> bool {
+    // every letter in one list, sorted, so each letter is a run; each run
+    // must split into as many equal parts as there are words
+    let n = words.len();
+    let mut letters: Vec[u8] = Vec.new();
+    for w in words.iter() {
+        for b in w.bytes() {
+            letters.push(b);
+        }
+    }
+    letters.sort();
+    let mut start = 0;
+    for i in 1..letters.len() + 1 {
+        if i == letters.len() or letters[i] != letters[start] {
+            if (i - start) % n != 0 {
+                return false;
+            }
+            start = i;
+        }
+    }
+    true
+}
+
+// ---- make_equal_map.kara ----
+fn a2_make_equal(words: Vec[String]) -> bool {
+    // each letter's count in a map, and every count split evenly
+    let n = words.len();
+    let mut counts: Map[char, i64] = Map.new();
+    for w in words.iter() {
+        for c in w.chars() {
+            counts[c] = counts.get(c).unwrap_or(0) + 1;
+        }
+    }
+    counts.values().all(|c| c % n == 0)
+}
+
+// ---- make_equal_iter.kara ----
+fn a3_make_equal(words: Vec[String]) -> bool {
+    // for each letter of the alphabet, its count over every word, split
+    // evenly
+    let n = words.len();
+    (b'a'..=b'z').all(|letter| words.iter().map(|w| w.bytes().iter().filter(|b| b == letter).count()).sum() % n == 0)
+}
+
+// ---- make_equal_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn make_equal(words: Vec[String]) -> bool {
+        let n = words.len();
+        let mut cnt = [0; 26];
+        for w in ref words {
+            for b in w.bytes() {
+                cnt[b - b'a'] += 1;
+            }
+        }
+        cnt.iter().all(|c| c % n == 0)
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// a move takes any letter of one word to any place in another, so the words
+// can be made equal exactly when some word, written out once for each of
+// them, holds the same letters as they do: every word of the right length
+// over the letters a to c tried as that common word
+fn literal(words: Vec[String]) -> bool {
+    let n = words.len();
+    let mut pool: Vec[u8] = Vec.new();
+    for w in words.iter() {
+        for b in w.bytes() {
+            pool.push(b);
+        }
+    }
+    if pool.len() % n != 0 {
+        return false;
+    }
+    pool.sort();
+    let len = pool.len() / n;
+    let mut ways = 1;
+    for _ in 0..len {
+        ways *= 3;
+    }
+    for code in 0..ways {
+        let mut word: Vec[u8] = Vec.new();
+        let mut rest = code;
+        for _ in 0..len {
+            word.push(b'a' + (rest % 3) as u8);
+            rest /= 3;
+        }
+        let mut copies: Vec[u8] = Vec.new();
+        for _ in 0..n {
+            for b in word.iter() {
+                copies.push(b);
+            }
+        }
+        copies.sort();
+        if copies == pool {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, words: Vec[String]) -> bool {
+    match i {
+        0 => a0_make_equal(words),
+        1 => a1_make_equal(words),
+        2 => a2_make_equal(words),
+        3 => a3_make_equal(words),
+        _ => A4Solution.make_equal(words),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` words dealt from `n` copies of one random word, as the harness draws
+// them, half the time with one letter redrawn
+fn random_words(seed: mut ref i64) -> Vec[String] {
+    let n = 1 + next_random(mut seed) % 6;
+    let len = 1 + next_random(mut seed) % 4;
+    let mut base: Vec[u8] = Vec.new();
+    for _ in 0..len {
+        base.push(b'a' + (next_random(mut seed) % 3) as u8);
+    }
+    let mut letters: Vec[u8] = Vec.new();
+    for _ in 0..n {
+        for b in base.iter() {
+            letters.push(b);
+        }
+    }
+    for i in (1..letters.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    if next_random(mut seed) % 2 == 0 {
+        let at = next_random(mut seed) % letters.len();
+        letters[at] = b'a' + (next_random(mut seed) % 3) as u8;
+    }
+    let mut lens = Vec.filled(n, 1);
+    for _ in 0..letters.len() - n {
+        lens[next_random(mut seed) % n] += 1;
+    }
+    let mut words: Vec[String] = Vec.new();
+    let mut at = 0;
+    for k in lens.iter() {
+        let mut w = String.new();
+        for i in at..at + k {
+            w.push(letters[i] as char);
+        }
+        words.push(w);
+        at += k;
+    }
+    words
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, words: Vec[String]) {
+    t.cases += 1;
+    let n = words.len();
+    let star = arm(0, words);
+    t.check = (t.check * 31 + n * 2 + if star { 1 } else { 0 }) % 1000000007;
+    let want = literal(words);
+    let reversed: Vec[String] = words.iter().rev().map(|w| w.chars().rev().collect()).collect();
+    let mut twice: Vec[String] = Vec.new();
+    for w in words.iter() {
+        twice.push(w.clone());
+        twice.push(w.clone());
+    }
+    // one move: the first word's first letter taken to the end of the last
+    // word, when there are two words and the first has a letter to spare
+    let mut moved = words.clone();
+    if n >= 2 and moved[0].len() >= 2 {
+        let first = moved[0].substring(0, 1);
+        moved[0] = moved[0].substring(1, moved[0].len());
+        moved[n - 1] = f"{moved[n - 1]}{first}";
+    }
+    let mut with_z = words.clone();
+    with_z.push("z".to_string());
+    for i in 0..5 {
+        let what = f"arm {i} on {words.join(",")}";
+        let got = arm(i, words);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the words in reverse order, each written backwards, the same
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: every word written twice doubles both the letters and the
+        // words, the same
+        expect(mut t, 3, arm(i, twice) == got, f"P3 {what}");
+        // P4: one move of the statement's own changes nothing
+        expect(mut t, 4, arm(i, moved) == got, f"P4 {what}");
+        // P5: a word of a letter no other word holds leaves the letters
+        // uneven
+        expect(mut t, 5, not arm(i, with_z), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 words over the letters a, b and c
+    let mut seed = 1897;
+    for _ in 0..2000 {
+        check_case(mut t, random_words(mut seed));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
