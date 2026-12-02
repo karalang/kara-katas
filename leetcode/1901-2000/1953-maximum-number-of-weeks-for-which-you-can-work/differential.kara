@@ -1,0 +1,199 @@
+// LeetCode #1953: Maximum Number of Weeks for Which You Can Work --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- number_of_weeks.kara ----
+fn a0_number_of_weeks(milestones: Vec[i64]) -> i64 {
+    // only the largest project can strand milestones: the others, `rest`
+    // of them, can separate at most `rest + 1` of its milestones, so every
+    // milestone is done unless the largest outnumbers that
+    let mut total = 0;
+    let mut largest = 0;
+    for m in milestones.iter() {
+        total += m;
+        largest = largest.max(m);
+    }
+    let rest = total - largest;
+    if largest <= rest + 1 { total } else { 2 * rest + 1 }
+}
+
+// ---- number_of_weeks_sorted.kara ----
+fn a1_number_of_weeks(milestones: Vec[i64]) -> i64 {
+    // sorted, the largest project is the last; the others alternate with
+    // it, and each of its milestones beyond one more than theirs is left
+    let mut sorted = milestones.clone();
+    sorted.sort();
+    let largest = sorted[sorted.len() - 1];
+    let rest: i64 = sorted[0..sorted.len() - 1].iter().sum();
+    rest + largest.min(rest + 1)
+}
+
+// ---- number_of_weeks_fold.kara ----
+fn a2_number_of_weeks(milestones: Vec[i64]) -> i64 {
+    // one `fold` carrying the sum and the largest together; then all of
+    // them, or twice the others and one
+    let (total, largest) = milestones.iter().fold((0, 0), |(total, largest), m| (total + m, largest.max(m)));
+    total.min(2 * (total - largest) + 1)
+}
+
+// ---- number_of_weeks_iter.kara ----
+fn a3_number_of_weeks(milestones: Vec[i64]) -> i64 {
+    // the sum and the largest taken by `sum` and `max` in two passes, and
+    // the case split written out
+    let total: i64 = milestones.iter().sum();
+    let largest = milestones.iter().max().unwrap();
+    if 2 * largest > total + 1 {
+        // the largest outnumbers the rest by more than one: each of the
+        // others' milestones fences one of its, and one more ends the run
+        2 * (total - largest) + 1
+    } else {
+        total
+    }
+}
+
+// ---- number_of_weeks_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn number_of_weeks(milestones: Vec[i32]) -> i64 {
+        let sum: i64 = milestones.iter().map(|x| x as i64).sum();
+        let mx = *milestones.iter().max().unwrap() as i64;
+        if mx > sum - mx + 1 {
+            2 * (sum - mx) + 1
+        } else {
+            sum
+        }
+    }
+}
+
+fn a4_number_of_weeks(milestones: Vec[i64]) -> i64 {
+    let narrow: Vec[i32] = milestones.iter().map(|x| *x as i32).collect();
+    A4Solution.number_of_weeks(narrow)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every schedule tried, one milestone a week and never the same project two
+// weeks running, and the longest kept; memoized on the milestones left and
+// the project last worked
+fn longest(left: Vec[i64], last: i64, memo: mut ref Map[String, i64]) -> i64 {
+    let key = f"{left} {last}";
+    if let Some(v) = memo.get(key) {
+        return v;
+    }
+    let mut best = 0;
+    for i in 0..left.len() {
+        if left[i] > 0 and i != last {
+            let mut next = left.clone();
+            next[i] -= 1;
+            best = best.max(1 + longest(next, i, mut memo));
+        }
+    }
+    memo.insert(key, best);
+    best
+}
+
+fn literal(milestones: Vec[i64]) -> i64 {
+    let mut memo: Map[String, i64] = Map.new();
+    longest(milestones, -1, mut memo)
+}
+
+fn arm(i: i64, milestones: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_number_of_weeks(milestones),
+        1 => a1_number_of_weeks(milestones),
+        2 => a2_number_of_weeks(milestones),
+        3 => a3_number_of_weeks(milestones),
+        _ => a4_number_of_weeks(milestones),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, m: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, m);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(m);
+    let total: i64 = m.iter().sum();
+    let reversed: Vec[i64] = m.iter().rev().cloned().collect();
+    let mut one_more = m.clone();
+    one_more.push(1);
+    let mut twice = m.clone();
+    twice.extend(m.iter().cloned());
+    // the largest project split in two halves, when it has two milestones
+    let mut at = 0;
+    for k in 0..m.len() {
+        if m[k] > m[at] {
+            at = k;
+        }
+    }
+    let mut split = m.clone();
+    if m[at] >= 2 {
+        split[at] = m[at] / 2;
+        split.push(m[at] - m[at] / 2);
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {m}";
+        let got = arm(i, m);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the projects in reverse order
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: one more project of one milestone adds one week when every
+        // milestone was done, and two when the largest stranded some
+        let gain = if got == total { 1 } else { 2 };
+        expect(mut t, 3, arm(i, one_more) == got + gain, f"P3 {what}");
+        // P4: every project twice over, so no project outnumbers the rest,
+        // finishes every milestone
+        expect(mut t, 4, arm(i, twice) == 2 * total, f"P4 {what}");
+        // P5: the largest project split in two never shortens the work
+        expect(mut t, 5, arm(i, split) >= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 4 projects of 1 to 4 milestones, and half the
+    // time the first made the sum of them all and up to 2 more
+    let mut seed = 1953;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let mut m: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 4).collect();
+        if next_random(mut seed) % 2 == 0 {
+            let all: i64 = m.iter().sum();
+            m[0] = all + next_random(mut seed) % 3;
+        }
+        check_case(mut t, m);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
