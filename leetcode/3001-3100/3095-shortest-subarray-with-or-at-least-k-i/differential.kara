@@ -1,0 +1,253 @@
+// LeetCode #3095: Shortest Subarray With OR at Least K I -- the
+// differential. The five arms against the statement read literally:
+// every subarray nums[i..=j] taken, its OR folded from scratch, and the
+// shortest whose OR reaches k kept, -1 when none does. 2000 random
+// arrays of 1 to 12 values up to 50, each with k up to 63, all drawn
+// before any arm answers.
+//
+// P1  the length is the literal reading's
+// P2  the array reversed: the same length
+// P3  k = 0: 1
+// P4  k appended to the array: 1
+// P5  every value and k doubled: the same length
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = -1;
+    for i in 0..n {
+        for j in i..n {
+            let folded = nums[i..j + 1].iter().fold(0, |acc, x| acc | x);
+            if folded >= k and (best < 0 or j - i + 1 < best) {
+                best = j - i + 1;
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_minimum_subarray_length(nums, k),
+        1 => brute_minimum_subarray_length(nums, k),
+        2 => ends_minimum_subarray_length(nums, k),
+        3 => search_minimum_subarray_length(nums, k),
+        _ => solution_minimum_subarray_length(nums, k),
+    }
+}
+
+
+// ---- star (a_window.kara) -------------------------------------------
+
+fn star_or_of(bits: ref Array[i64, 30]) -> i64 {
+    (0..30).filter(|b| bits[b] > 0).map(|b| 1 << b).sum()
+}
+
+fn star_minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut bits = [0; 30];
+    let mut best = -1;
+    let mut left = 0;
+    for right in 0..nums.len() {
+        for b in 0..30 {
+            bits[b] += (nums[right] >> b) & 1;
+        }
+        while left <= right and star_or_of(bits) >= k {
+            let length = right - left + 1;
+            if best < 0 or length < best {
+                best = length;
+            }
+            for b in 0..30 {
+                bits[b] -= (nums[left] >> b) & 1;
+            }
+            left += 1;
+        }
+    }
+    best
+}
+
+
+// ---- brute (a_window_brute.kara) ------------------------------------
+
+fn brute_minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = -1;
+    for start in 0..n {
+        let mut r#or = 0;
+        for end in start..n {
+            r#or |= nums[end];
+            if r#or >= k {
+                if best < 0 or end - start + 1 < best {
+                    best = end - start + 1;
+                }
+                break;
+            }
+        }
+    }
+    best
+}
+
+
+// ---- ends (a_window_ends.kara) --------------------------------------
+
+fn ends_minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut best = -1;
+    let mut ending: Vec[(i64, i64)] = Vec.new();
+    for (i, x) in nums.iter().enumerate() {
+        let mut next: Vec[(i64, i64)] = [(x, i)];
+        for (r#or, start) in ending.iter() {
+            let grown = r#or | x;
+            let last = next.len() - 1;
+            if next[last].0 == grown {
+                // the same OR from an earlier start: keep the later one
+                continue;
+            }
+            next.push((grown, start));
+        }
+        for (r#or, start) in next.iter() {
+            if r#or >= k {
+                let length = i - start + 1;
+                if best < 0 or length < best {
+                    best = length;
+                }
+            }
+        }
+        ending = next;
+    }
+    best
+}
+
+
+// ---- search (a_window_search.kara) ----------------------------------
+
+fn search_reaches(nums: ref Vec[i64], k: i64, length: i64) -> bool {
+    let mut bits = [0; 30];
+    for i in 0..nums.len() {
+        for b in 0..30 {
+            bits[b] += (nums[i] >> b) & 1;
+        }
+        if i >= length {
+            for b in 0..30 {
+                bits[b] -= (nums[i - length] >> b) & 1;
+            }
+        }
+        if i + 1 >= length {
+            let r#or: i64 = (0..30).filter(|b| bits[b] > 0).map(|b| 1 << b).sum();
+            if r#or >= k {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn search_minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if not search_reaches(nums, k, n) {
+        return -1;
+    }
+    let mut lo = 1;
+    let mut hi = n;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if search_reaches(nums, k, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+
+// ---- solution (a_window_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_subarray_length(nums: Vec[i32], k: i32) -> i32 {
+        let n = nums.len();
+        let mut ans: Option[i64] = None;
+        for i in 0..n {
+            let mut cur = 0;
+            for j in i..n {
+                cur |= nums[j];
+                if cur >= k {
+                    ans = Some(ans.map_or(j - i + 1, |a| a.min(j - i + 1)));
+                    break;
+                }
+            }
+        }
+        ans.map_or(-1, |x| x as i32)
+    }
+}
+
+fn solution_minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.minimum_subarray_length(v, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "ends", "search", "solution"];
+    let mut seed = 3095;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 51).collect();
+        let k = next_random(mut seed) % 64;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mut with_k = nums.clone();
+        with_k.push(k);
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, k) == g,
+                answer(arm, nums, 0) == 1,
+                answer(arm, with_k, k) == 1,
+                answer(arm, doubled, 2 * k) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
