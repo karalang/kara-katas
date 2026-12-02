@@ -1,0 +1,187 @@
+// LeetCode #1884: Egg Drop With 2 Eggs and N Floors --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- two_egg_drop.kara ----
+fn a0_two_egg_drop(n: i64) -> i64 {
+    // with `k` drops left, the first egg goes `k` floors up, then `k - 1`,
+    // and so on, the second egg walking the gap below a break: `k` drops
+    // cover k (k + 1) / 2 floors, so the answer is the least such `k`
+    let mut k = 0;
+    while k * (k + 1) / 2 < n {
+        k += 1;
+    }
+    k
+}
+
+// ---- two_egg_drop_table.kara ----
+fn a1_drops(eggs: i64, floors: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if floors == 0 {
+        return 0;
+    }
+    if eggs == 1 {
+        return floors;
+    }
+    if memo[eggs][floors] >= 0 {
+        return memo[eggs][floors];
+    }
+    let mut best = floors;
+    for x in 1..floors + 1 {
+        let broke = a1_drops(eggs - 1, x - 1, mut memo);
+        let held = a1_drops(eggs, floors - x, mut memo);
+        best = best.min(1 + broke.max(held));
+    }
+    memo[eggs][floors] = best;
+    best
+}
+
+fn a1_two_egg_drop(n: i64) -> i64 {
+    let mut memo: Vec[Vec[i64]] = Vec.filled(3, Vec.filled(n + 1, -1));
+    a1_drops(2, n, mut memo)
+}
+
+// ---- two_egg_drop_moves.kara ----
+fn a2_two_egg_drop(n: i64) -> i64 {
+    // the most floors `m` drops can settle, by eggs: one egg settles `m`
+    // floors; two settle one more than the floors below a break, with an
+    // egg fewer, and those above, with `m - 1` drops each
+    let mut covered: Array[i64, 3] = [0, 0, 0];
+    let mut m = 0;
+    while covered[2] < n {
+        m += 1;
+        for e in (1..3).rev() {
+            covered[e] = covered[e] + covered[e - 1] + 1;
+        }
+    }
+    m
+}
+
+// ---- two_egg_drop_sqrt.kara ----
+fn a3_two_egg_drop(n: i64) -> i64 {
+    // the least `k` with k (k + 1) / 2 >= n, from the root of the
+    // quadratic, then moved to the exact integer
+    let root = ((8 * n + 1) as f64).sqrt();
+    let mut k = ((root - 1.0) / 2.0).ceil() as i64;
+    while k > 0 and (k - 1) * k / 2 >= n {
+        k -= 1;
+    }
+    while k * (k + 1) / 2 < n {
+        k += 1;
+    }
+    k
+}
+
+// ---- two_egg_drop_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn two_egg_drop(n: i32) -> i32 {
+        let n = n as i64;
+        let mut dp = Vec.filled(n + 1, 0);
+        for i in 1..=n {
+            dp[i] = i as i32;
+            for j in 1..=i {
+                dp[i] = dp[i].min(1 + max(j as i32 - 1, dp[i - j]));
+            }
+        }
+        dp[n]
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the fewest drops that find `f` for certain, when `f` is known to lie in
+// lo..=hi and `eggs` eggs are left: an egg dropped from floor `x` above `f`
+// breaks, leaving lo..=x - 1 and an egg fewer, and otherwise is reused,
+// leaving x..=hi; with no egg left and more than one floor possible, it
+// cannot be done
+fn settle(eggs: i64, lo: i64, hi: i64, memo: mut ref Vec[Vec[Vec[i64]]]) -> i64 {
+    if lo == hi {
+        return 0;
+    }
+    if eggs == 0 {
+        return 1000000;
+    }
+    if memo[eggs][lo][hi] >= 0 {
+        return memo[eggs][lo][hi];
+    }
+    let mut best = 1000000;
+    for x in lo + 1..hi + 1 {
+        let broke = settle(eggs - 1, lo, x - 1, mut memo);
+        let held = settle(eggs, x, hi, mut memo);
+        best = best.min(1 + broke.max(held));
+    }
+    memo[eggs][lo][hi] = best;
+    best
+}
+
+fn arm(i: i64, n: i64) -> i64 {
+    match i {
+        0 => a0_two_egg_drop(n),
+        1 => a1_two_egg_drop(n),
+        2 => a2_two_egg_drop(n),
+        3 => a3_two_egg_drop(n),
+        _ => A4Solution.two_egg_drop(n as i32),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, n: i64, want: i64) {
+    t.cases += 1;
+    let star = arm(0, n);
+    t.check = (t.check * 31 + star) % 1000000007;
+    for i in 0..5 {
+        let what = f"arm {i} on {n}";
+        let got = arm(i, n);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a floor more needs no fewer drops, and at most one more
+        let next = arm(i, n + 1);
+        expect(mut t, 2, next >= got and next <= got + 1, f"P2 {what}");
+        // P3: `got` drops cover the building and one fewer do not
+        expect(mut t, 3, got * (got + 1) / 2 >= n and (got - 1) * got / 2 < n, f"P3 {what}");
+        // P4: no more drops than floors, and at least the root of the floors
+        expect(mut t, 4, got <= n and got * got >= n, f"P4 {what}");
+        // P5: the most floors `got` drops settle take `got`, and one more
+        // floor takes one more
+        let most = got * (got + 1) / 2;
+        expect(mut t, 5, arm(i, most) == got and arm(i, most + 1) == got + 1, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // every height from 1 to 200 floors, `f` from 0 to the height; one memo
+    // serves them all, as the floors it names do not depend on the height
+    let top = 200;
+    let mut memo: Vec[Vec[Vec[i64]]] = Vec.filled(3, Vec.filled(top + 1, Vec.filled(top + 1, -1)));
+    for n in 1..top + 1 {
+        let want = settle(2, 0, n, mut memo);
+        check_case(mut t, n, want);
+    }
+    println(f"{t.cases} heights: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
