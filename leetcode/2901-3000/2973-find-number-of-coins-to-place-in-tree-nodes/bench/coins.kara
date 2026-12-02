@@ -1,0 +1,105 @@
+// LeetCode #2973: Find Number of Coins to Place in Tree Nodes -- ★:
+// the best product of three costs in a subtree uses its three largest,
+// or its two smallest with its largest, so each subtree keeps only those
+// five. The nodes are ordered by a breadth-first walk from the root and
+// handled in reverse, so every child is done before its parent, and a
+// node's five come from its own cost and its children's fives. O(n).
+fn placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut at = 0;
+    while at < order.len() {
+        let u = order[at];
+        at += 1;
+        for v in next[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    // each subtree's costs that matter, at most five, sorted rising
+    let mut kept: Vec[Vec[i64]] = (0..n).map(|u| [cost[u]].to_vec()).collect();
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    for u in order.iter().rev() {
+        let mut mine = kept[u].clone();
+        mine.sort();
+        if mine.len() > 5 {
+            let keep = [mine[0], mine[1], mine[mine.len() - 3], mine[mine.len() - 2], mine[mine.len() - 1]];
+            mine = keep.to_vec();
+        }
+        if size[u] >= 3 {
+            let m = mine.len();
+            let top = mine[m - 1] * mine[m - 2] * mine[m - 3];
+            let low = mine[0] * mine[1] * mine[m - 1];
+            coins[u] = top.max(low).max(0);
+        }
+        let p = parent[u];
+        if p >= 0 {
+            size[p] += size[u];
+            kept[p].extend(mine.iter().cloned());
+        }
+        kept[u] = mine;
+    }
+    coins
+}
+// ---- the bench: 20 trees of 2 * 10^4 nodes, 10 rounds -------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree on n nodes: each node after 0 joined to an earlier one,
+// the edges then shuffled and each written either way round
+fn tree(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([u, v].to_vec());
+        } else {
+            edges.push([v, u].to_vec());
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn fold(coins: ref Vec[i64]) -> i64 {
+    let mut check = 0;
+    for c in coins.iter() {
+        check = (check * 31 + c % 1000000007 + 1000000007) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    let count = 20;
+    let n = 20000;
+    let rounds = 10;
+    let mut seed = 2973;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        let edges = tree(n, mut seed);
+        let cost: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 20001 - 10000).collect();
+        cases.push((edges, cost));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (edges, cost) in cases.iter() {
+            check = (check * 31 + fold(placed_coins(edges, cost)) + round) % 1000000007;
+        }
+    }
+    println(f"{count} trees of {n} nodes, {rounds} rounds: checksum {check}");
+}

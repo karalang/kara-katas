@@ -1,0 +1,112 @@
+// LeetCode #2973: Find Number of Coins to Place in Tree Nodes -- ★:
+// the best product of three costs in a subtree uses its three largest,
+// or its two smallest with its largest, so each subtree keeps only those
+// five. The nodes are ordered by a breadth-first walk from the root and
+// handled in reverse, so every child is done before its parent, and a
+// node's five come from its own cost and its children's fives. O(n).
+fn placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut at = 0;
+    while at < order.len() {
+        let u = order[at];
+        at += 1;
+        for v in next[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    // each subtree's costs that matter, at most five, sorted rising
+    let mut kept: Vec[Vec[i64]] = (0..n).map(|u| [cost[u]].to_vec()).collect();
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    for u in order.iter().rev() {
+        let mut mine = kept[u].clone();
+        mine.sort();
+        if mine.len() > 5 {
+            let keep = [mine[0], mine[1], mine[mine.len() - 3], mine[mine.len() - 2], mine[mine.len() - 1]];
+            mine = keep.to_vec();
+        }
+        if size[u] >= 3 {
+            let m = mine.len();
+            let top = mine[m - 1] * mine[m - 2] * mine[m - 3];
+            let low = mine[0] * mine[1] * mine[m - 1];
+            coins[u] = top.max(low).max(0);
+        }
+        let p = parent[u];
+        if p >= 0 {
+            size[p] += size[u];
+            kept[p].extend(mine.iter().cloned());
+        }
+        kept[u] = mine;
+    }
+    coins
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree on n nodes: each node after 0 joined to an earlier one,
+// the edges then shuffled and each written either way round
+fn tree(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([u, v].to_vec());
+        } else {
+            edges.push([v, u].to_vec());
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn fold(coins: ref Vec[i64]) -> i64 {
+    let mut check = 0;
+    for c in coins.iter() {
+        check = (check * 31 + c % 1000000007 + 1000000007) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's three examples; a random tree of 2 * 10^4 nodes,
+    // LeetCode's most, with costs from -10^4 to 10^4; then 20000 random
+    // trees of 2 to 40 nodes with costs up to 3, 100 or 10^4 either side
+    // of 0
+    println(f"{placed_coins([[0, 1], [0, 2], [0, 3], [0, 4], [0, 5]], [1, 2, 3, 4, 5, 6])}");
+    println(f"{placed_coins([[0, 1], [0, 2], [1, 3], [1, 4], [1, 5], [2, 6], [2, 7], [2, 8]], [1, 4, 2, 3, 5, 7, 8, -4, 2])} {placed_coins([[0, 1], [0, 2]], [1, 2, -2])}");
+    let mut seed = 2973;
+    let edges = tree(20000, mut seed);
+    let cost: Vec[i64] = (0..20000).map(|_| next_random(mut seed) % 20001 - 10000).collect();
+    let coins = placed_coins(edges, cost);
+    println(f"{coins.iter().sum()} {fold(coins)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let edges = tree(n, mut seed);
+        let top = [3, 100, 10000][next_random(mut seed) % 3];
+        let cost: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (2 * top + 1) - top).collect();
+        let coins = placed_coins(edges, cost);
+        total += coins.iter().sum();
+        check = (check * 31 + fold(coins)) % 1000000007;
+    }
+    println(f"20000 random trees: {total} coins, checksum {check}");
+}

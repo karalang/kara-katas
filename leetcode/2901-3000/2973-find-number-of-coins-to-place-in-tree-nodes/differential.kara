@@ -1,0 +1,427 @@
+// LeetCode #2973: Find Number of Coins to Place in Tree Nodes -- the
+// differential. The five arms against the statement read literally:
+// each node's subtree found by asking every node whether its path to
+// the root passes through it, then every three distinct nodes of a
+// subtree of 3 or more tried, the coin the best product or 0 when every
+// product is negative, and 1 for a smaller subtree. 2000 random trees
+// of 2 to 10 nodes with costs up to 2, 5 or 100 either side of 0, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the edges listed in reverse, each written the other way round:
+//     the same coins
+// P3  the nodes after the root renamed, v to n - v: the coins renamed
+//     the same way
+// P4  every cost doubled: each coin of a subtree of 3 or more times 8,
+//     the rest still 1
+// P5  no coin negative, a coin of 1 wherever the subtree has fewer
+//     than 3 nodes, and no coin below its child's when the child's
+//     subtree has 3 or more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    // the parents settle one edge at a time, as often as the tree is deep
+    let mut placed: Vec[bool] = Vec.filled(n, false);
+    placed[0] = true;
+    for _ in 0..n {
+        for e in edges.iter() {
+            let a = e[0];
+            let b = e[1];
+            if placed[a] and not placed[b] {
+                parent[b] = a;
+                placed[b] = true;
+            } else if placed[b] and not placed[a] {
+                parent[a] = b;
+                placed[a] = true;
+            }
+        }
+    }
+    let mut coins: Vec[i64] = Vec.new();
+    for u in 0..n {
+        let mut inside: Vec[i64] = Vec.new();
+        for v in 0..n {
+            let mut w = v;
+            while w != u and w != 0 {
+                w = parent[w];
+            }
+            if w == u {
+                inside.push(v);
+            }
+        }
+        if inside.len() < 3 {
+            coins.push(1);
+            continue;
+        }
+        let mut best = 0;
+        for i in 0..inside.len() {
+            for j in i + 1..inside.len() {
+                for k in j + 1..inside.len() {
+                    best = best.max(cost[inside[i]] * cost[inside[j]] * cost[inside[k]]);
+                }
+            }
+        }
+        coins.push(best);
+    }
+    coins
+}
+
+
+// ---- star (a_coins.kara) --------------------------------------------
+
+fn star_placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut at = 0;
+    while at < order.len() {
+        let u = order[at];
+        at += 1;
+        for v in next[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    // each subtree's costs that matter, at most five, sorted rising
+    let mut kept: Vec[Vec[i64]] = (0..n).map(|u| [cost[u]].to_vec()).collect();
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    for u in order.iter().rev() {
+        let mut mine = kept[u].clone();
+        mine.sort();
+        if mine.len() > 5 {
+            let keep = [mine[0], mine[1], mine[mine.len() - 3], mine[mine.len() - 2], mine[mine.len() - 1]];
+            mine = keep.to_vec();
+        }
+        if size[u] >= 3 {
+            let m = mine.len();
+            let top = mine[m - 1] * mine[m - 2] * mine[m - 3];
+            let low = mine[0] * mine[1] * mine[m - 1];
+            coins[u] = top.max(low).max(0);
+        }
+        let p = parent[u];
+        if p >= 0 {
+            size[p] += size[u];
+            kept[p].extend(mine.iter().cloned());
+        }
+        kept[u] = mine;
+    }
+    coins
+}
+
+
+// ---- merge (a_coins_merge.kara) -------------------------------------
+
+fn merge_merged(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < a.len() or j < b.len() {
+        if j == b.len() or (i < a.len() and a[i] <= b[j]) {
+            out.push(a[i]);
+            i += 1;
+        } else {
+            out.push(b[j]);
+            j += 1;
+        }
+    }
+    out
+}
+
+fn merge_placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut at = 0;
+    while at < order.len() {
+        let u = order[at];
+        at += 1;
+        for v in next[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut all: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    for u in order.iter().rev() {
+        let mut mine = [cost[u]].to_vec();
+        for v in next[u].iter() {
+            if v != parent[u] {
+                mine = merge_merged(mine, all[v]);
+                all[v] = Vec.new();
+            }
+        }
+        let m = mine.len();
+        if m >= 3 {
+            let top = mine[m - 1] * mine[m - 2] * mine[m - 3];
+            let low = mine[0] * mine[1] * mine[m - 1];
+            coins[u] = top.max(low).max(0);
+        }
+        all[u] = mine;
+    }
+    coins
+}
+
+
+// ---- dfs (a_coins_dfs.kara) -----------------------------------------
+
+fn dfs_walk(u: i64, from: i64, next: ref Vec[Vec[i64]], cost: ref Vec[i64], coins: mut ref Vec[i64]) -> Vec[i64] {
+    let mut mine = [cost[u]].to_vec();
+    for v in next[u].iter() {
+        if v != from {
+            let theirs = dfs_walk(v, u, next, cost, mut coins);
+            mine.extend(theirs.iter().cloned());
+        }
+    }
+    mine.sort();
+    let m = mine.len();
+    if m >= 3 {
+        let top = mine[m - 1] * mine[m - 2] * mine[m - 3];
+        let low = mine[0] * mine[1] * mine[m - 1];
+        coins[u] = top.max(low).max(0);
+    }
+    if m > 5 {
+        mine = [mine[0], mine[1], mine[m - 3], mine[m - 2], mine[m - 1]].to_vec();
+    }
+    mine
+}
+
+fn dfs_placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    dfs_walk(0, -1, next, cost, mut coins);
+    coins
+}
+
+
+// ---- euler (a_coins_euler.kara) -------------------------------------
+
+fn euler_placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        next[e[0]].push(e[1]);
+        next[e[1]].push(e[0]);
+    }
+    let mut tour: Vec[i64] = Vec.new();
+    let mut enter: Vec[i64] = Vec.filled(n, 0);
+    let mut leave: Vec[i64] = Vec.filled(n, 0);
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    // (node, leaving): a node is pushed again to mark its exit
+    let mut stack: Vec[(i64, bool)] = [(0, false)].to_vec();
+    seen[0] = true;
+    while let Some((u, leaving)) = stack.pop() {
+        if leaving {
+            leave[u] = tour.len();
+            continue;
+        }
+        enter[u] = tour.len();
+        tour.push(cost[u]);
+        stack.push((u, true));
+        for v in next[u].iter() {
+            if not seen[v] {
+                seen[v] = true;
+                stack.push((v, false));
+            }
+        }
+    }
+    let mut coins: Vec[i64] = Vec.filled(n, 1);
+    for u in 0..n {
+        let part = tour[enter[u]..leave[u]];
+        if part.len() < 3 {
+            continue;
+        }
+        let mut sorted = part.to_vec();
+        sorted.sort();
+        let m = sorted.len();
+        let top = sorted[m - 1] * sorted[m - 2] * sorted[m - 3];
+        let low = sorted[0] * sorted[1] * sorted[m - 1];
+        coins[u] = top.max(low).max(0);
+    }
+    coins
+}
+
+
+// ---- solution (a_coins_solution.kara) -------------------------------
+
+fn solution_dfs(u: usize, p: usize, g: ref Vec[Vec[usize]], cost: ref Vec[i32], ans: mut ref Vec[i64]) -> Vec[i64] {
+    let mut v = [cost[u] as i64];
+    for w in ref g[u] {
+        if w != p {
+            v.extend(solution_dfs(w, u, g, cost, mut ans));
+        }
+    }
+    v.sort();
+    let m = v.len();
+    ans[u] = if m < 3 { 1 } else { (v[m - 1] * v[m - 2] * v[m - 3]).max(v[0] * v[1] * v[m - 1]).max(0) };
+    if m > 5 {
+        v = [v[0], v[1], v[m - 3], v[m - 2], v[m - 1]];
+    }
+    v
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn placed_coins(edges: Vec[Vec[i32]], cost: Vec[i32]) -> Vec[i64] {
+        let n = cost.len();
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let mut ans = Vec.filled(n, 0);
+        solution_dfs(0, usize.MAX, g, cost, mut ans);
+        ans
+    }
+}
+
+fn solution_placed_coins(edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    let e: Vec[Vec[i32]] = edges.iter().map(|x| x.iter().map(|y| y as i32).collect()).collect();
+    let c: Vec[i32] = cost.iter().map(|x| x as i32).collect();
+    Solution.placed_coins(e, c)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, edges: ref Vec[Vec[i64]], cost: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_placed_coins(edges, cost),
+        1 => merge_placed_coins(edges, cost),
+        2 => dfs_placed_coins(edges, cost),
+        3 => euler_placed_coins(edges, cost),
+        _ => solution_placed_coins(edges, cost),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn renamed(v: i64, n: i64) -> i64 {
+    if v == 0 { 0 } else { n - v }
+}
+
+fn main() {
+    let names = ["star", "merge", "dfs", "euler", "solution"];
+    let mut seed = 2973;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for v in 1..n {
+            let u = next_random(mut seed) % v;
+            if next_random(mut seed) % 2 == 0 {
+                edges.push([u, v].to_vec());
+            } else {
+                edges.push([v, u].to_vec());
+            }
+        }
+        let top = [2, 5, 100][next_random(mut seed) % 3];
+        let cost: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (2 * top + 1) - top).collect();
+        cases.push((edges, cost));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (edges, cost)) in cases.iter().enumerate() {
+        let n = cost.len();
+        let want = literal(edges, cost);
+        for x in want.iter() {
+            total += x;
+            check = (check * 31 + x) % 1000000007;
+        }
+        // each node's subtree size, from the literal reading's own parents
+        let mut parent: Vec[i64] = Vec.filled(n, -1);
+        let mut size: Vec[i64] = Vec.filled(n, 1);
+        let mut order: Vec[i64] = [0].to_vec();
+        let mut at = 0;
+        while at < order.len() {
+            let u = order[at];
+            at += 1;
+            for e in edges.iter() {
+                for (a, b) in [(e[0], e[1]), (e[1], e[0])] {
+                    if a == u and b != 0 and parent[b] == -1 {
+                        parent[b] = u;
+                        order.push(b);
+                    }
+                }
+            }
+        }
+        for u in order.iter().rev() {
+            if parent[u] >= 0 {
+                size[parent[u]] += size[u];
+            }
+        }
+        let flipped: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let relabeled: Vec[Vec[i64]] = edges.iter().map(|e| [renamed(e[0], n), renamed(e[1], n)].to_vec()).collect();
+        let recosted: Vec[i64] = (0..n).map(|v| cost[renamed(v, n)]).collect();
+        let doubled: Vec[i64] = cost.iter().map(|x| x * 2).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, edges, cost)).collect();
+        for arm in 0..5 {
+            let found = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let other = answer(arm, relabeled, recosted);
+            let twice = answer(arm, edges, doubled);
+            let shaped = found.len() == n;
+            let verdicts = [
+                found == want,
+                answer(arm, flipped, cost) == found,
+                shaped and other.len() == n and (0..n).all(|v| other[renamed(v, n)] == found[v]),
+                shaped and twice.len() == n and (0..n).all(|v| twice[v] == if size[v] >= 3 { found[v] * 8 } else { 1 }),
+                shaped and (0..n).all(|v| found[v] >= 0 and (size[v] >= 3 or found[v] == 1) and (parent[v] < 0 or size[v] < 3 or found[parent[v]] >= found[v])),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {edges} {cost}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, coins {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
