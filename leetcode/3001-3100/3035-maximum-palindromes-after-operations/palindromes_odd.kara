@@ -1,0 +1,74 @@
+// LeetCode #3035 -- by odd letters: the pairs are all the letters less
+// those left over, one for each letter seen an odd number of times,
+// found by flipping a bit per letter; then the sorted half-lengths
+// walked as a running sum with `scan`, and the words counted with
+// `take_while` while the sum fits in the pairs. O(L + n log n)
+fn max_palindromes_after_operations(words: ref Vec[String]) -> i64 {
+    let mut odd = 0;
+    let mut total = 0;
+    for w in words.iter() {
+        for c in w.chars() {
+            odd ^= 1 << (c as i64 - 'a' as i64);
+            total += 1;
+        }
+    }
+    let pairs = (total - odd.count_ones()) / 2;
+    let mut halves: Vec[i64] = words.iter().map(|w| w.len() / 2).collect();
+    halves.sort();
+    halves.iter()
+        .scan(0, |used, h| { let used = used + h; Some((used, used)) })
+        .take_while(|used| *used <= pairs)
+        .count()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 words of 100 letters, LeetCode's
+    // most, all one letter, and 1000 words of 2, 4, .. 100 letters, word i's
+    // letter j being letter (i + j * j) % 26; then 20000 random
+    // lists of 1 to 30 words of 1 to 3, 10 or 30 letters from the first
+    // 2, 5 or 26
+    let first = max_palindromes_after_operations(["abbb", "ba", "aa"].iter().map(|w| w.to_string()).collect());
+    let second = max_palindromes_after_operations(["abc", "ab"].iter().map(|w| w.to_string()).collect());
+    let third = max_palindromes_after_operations(["cd", "ef", "a"].iter().map(|w| w.to_string()).collect());
+    println(f"{first} {second} {third}");
+    let same: Vec[String] = (0..1000).map(|_| "a".repeat(100)).collect();
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mixed: Vec[String] = (0..1000).map(|i| {
+        let mut w = String.new();
+        for j in 0..2 + 2 * (i % 50) {
+            let k = (i + j * j) % 26;
+            w.push_str(alphabet[k..k + 1]);
+        }
+        w
+    }).collect();
+    println(f"{max_palindromes_after_operations(same)} {max_palindromes_after_operations(mixed)}");
+    let mut seed = 3035;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let letters = [2, 5, 26][next_random(mut seed) % 3];
+        let longest = [3, 10, 30][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 30;
+        let mut words: Vec[String] = Vec.new();
+        for _ in 0..n {
+            let len = 1 + next_random(mut seed) % longest;
+            let mut w = String.new();
+            for _ in 0..len {
+                let k = next_random(mut seed) % letters;
+                w.push_str(alphabet[k..k + 1]);
+            }
+            words.push(w);
+        }
+        let count = max_palindromes_after_operations(words);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"20000 random lists: {total} palindromes, checksum {check}");
+}
