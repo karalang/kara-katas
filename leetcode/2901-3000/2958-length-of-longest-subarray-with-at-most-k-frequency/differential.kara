@@ -1,0 +1,245 @@
+// LeetCode #2958: Length of Longest Subarray With at Most K Frequency --
+// the differential. The five arms against the statement read literally:
+// every subarray taken in turn, each of its numbers counted across it,
+// and the longest with no count over k kept. 2000 random cases of 1 to
+// 12 numbers up to 2, 4 or 10^9 with k from 1 to the length, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed: the same length
+// P3  every number relabelled (x * 7 + 3): the same length
+// P4  k one larger: no shorter; k the whole length: the whole length
+// P5  at least min(k, n), at most n
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for i in 0..n {
+        for j in i..n {
+            let mut good = true;
+            for a in i..j + 1 {
+                let mut count = 0;
+                for b in i..j + 1 {
+                    if nums[b] == nums[a] {
+                        count += 1;
+                    }
+                }
+                if count > k {
+                    good = false;
+                }
+            }
+            if good {
+                best = best.max(j - i + 1);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_good.kara) ---------------------------------------------
+
+fn star_max_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut left = 0;
+    let mut best = 0;
+    for right in 0..nums.len() {
+        let x = nums[right];
+        *counts.entry(x).or_insert(0) += 1;
+        while counts[x] > k {
+            counts[nums[left]] -= 1;
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    best
+}
+
+
+// ---- ids (a_good_ids.kara) ------------------------------------------
+
+fn ids_max_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut values = nums.clone();
+    values.sort();
+    values.dedup();
+    let ids: Vec[i64] = nums.iter().map(|x| values.binary_search(x) ?? 0).collect();
+    let mut counts: Vec[i64] = Vec.filled(values.len(), 0);
+    let mut left = 0;
+    let mut best = 0;
+    for right in 0..ids.len() {
+        counts[ids[right]] += 1;
+        while counts[ids[right]] > k {
+            counts[ids[left]] -= 1;
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    best
+}
+
+
+// ---- search (a_good_search.kara) ------------------------------------
+
+fn search_fits(nums: ref Vec[i64], k: i64, size: i64) -> bool {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut over = 0;
+    for right in 0..nums.len() {
+        let x = nums[right];
+        *counts.entry(x).or_insert(0) += 1;
+        if counts[x] == k + 1 {
+            over += 1;
+        }
+        if right >= size {
+            let y = nums[right - size];
+            if counts[y] == k + 1 {
+                over -= 1;
+            }
+            counts[y] -= 1;
+        }
+        if right + 1 >= size and over == 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn search_max_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut low = 1;
+    let mut high = nums.len();
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        if search_fits(nums, k, mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+
+// ---- places (a_good_places.kara) ------------------------------------
+
+fn places_max_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut places: Map[i64, Vec[i64]] = Map.new();
+    let mut left = 0;
+    let mut best = 0;
+    for (j, x) in nums.iter().enumerate() {
+        let seen = places.entry(x).or_insert(Vec.new());
+        seen.push(j);
+        if seen.len() > k {
+            left = left.max(seen[seen.len() - 1 - k] + 1);
+        }
+        best = best.max(j - left + 1);
+    }
+    best
+}
+
+
+// ---- solution (a_good_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_subarray_length(nums: Vec[i32], k: i32) -> i32 {
+        let mut cnt: Map[i32, i32] = Map.new();
+        let mut (ans, j) = (0, 0);
+        for i in 0..nums.len() {
+            *cnt.entry(nums[i]).or_insert(0) += 1;
+            while cnt[nums[i]] > k {
+                *cnt.get_mut(nums[j]).unwrap() -= 1;
+                j += 1;
+            }
+            ans = ans.max(i - j + 1);
+        }
+        ans as i32
+    }
+}
+
+fn solution_max_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_subarray_length(v, k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_max_subarray_length(nums, k),
+        1 => ids_max_subarray_length(nums, k),
+        2 => search_max_subarray_length(nums, k),
+        3 => places_max_subarray_length(nums, k),
+        _ => solution_max_subarray_length(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "ids", "search", "places", "solution"];
+    let mut seed = 2958;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [2, 4, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let k = 1 + next_random(mut seed) % n;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let relabelled: Vec[i64] = nums.iter().map(|x| x * 7 + 3).collect();
+        for arm in 0..5 {
+            let longest = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == longest {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                longest == want,
+                answer(arm, reversed, k) == longest,
+                answer(arm, relabelled, k) == longest,
+                answer(arm, nums, k + 1) >= longest and answer(arm, nums, n) == n,
+                longest >= k.min(n) and longest <= n,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {longest}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} long: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
