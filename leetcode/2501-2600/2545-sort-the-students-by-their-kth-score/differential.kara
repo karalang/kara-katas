@@ -1,0 +1,243 @@
+// LeetCode #2545: Sort the Students by Their Kth Score -- the
+// differential. The six arms against the statement read literally: each
+// row put at the place given by how many rows have a higher kth score.
+// 400 random matrices of 1 to 6 rows by 1 to 4 columns of distinct
+// scores, each with a k, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the rows given in reverse: the same answer
+// P3  every score s made 100001 - s: the answer reversed, its scores
+//     changed the same way
+// P4  the kth column moved to the front and k made 0: the answer with
+//     that column moved to the front
+// P5  a row put last whose kth score is above every other: that row,
+//     then the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(score: Slice[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let m = score.len();
+    let mut placed: Vec[Vec[i64]] = Vec.filled(m, Vec.new());
+    for r in 0..m {
+        let mut higher = 0;
+        for o in 0..m {
+            if score[o][k] > score[r][k] {
+                higher += 1;
+            }
+        }
+        placed[higher] = score[r].clone();
+    }
+    placed
+}
+
+// ---- star (students.kara) ------------------------------------------------
+
+fn star_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let mut score = score;
+    score.sort_by_key(|row| -row[k]);
+    score
+}
+
+// ---- index (students_index.kara) -----------------------------------------
+
+fn index_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let mut order: Vec[i64] = (0..score.len()).collect();
+    order.sort_by(|a, b| score[b][k].cmp(score[a][k]));
+    order.iter().map(|i| score[i].clone()).collect()
+}
+
+// ---- naive (students_naive.kara) -----------------------------------------
+
+fn naive_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let mut score = score;
+    let m = score.len();
+    for place in 0..m {
+        let mut best = place;
+        for r in place + 1..m {
+            if score[r][k] > score[best][k] {
+                best = r;
+            }
+        }
+        score.swap(place, best);
+    }
+    score
+}
+
+// ---- rec (students_rec.kara) ---------------------------------------------
+
+fn rec_merge_sort(rows: Slice[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    if rows.len() <= 1 {
+        return rows.to_vec();
+    }
+    let mid = rows.len() / 2;
+    let left = rec_merge_sort(rows[..mid], k);
+    let right = rec_merge_sort(rows[mid..], k);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < left.len() and j < right.len() {
+        if left[i][k] > right[j][k] {
+            out.push(left[i].clone());
+            i += 1;
+        } else {
+            out.push(right[j].clone());
+            j += 1;
+        }
+    }
+    out.extend(left[i..].iter().cloned());
+    out.extend(right[j..].iter().cloned());
+    out
+}
+
+fn rec_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    rec_merge_sort(score, k)
+}
+
+// ---- iter (students_iter.kara) -------------------------------------------
+
+fn iter_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let by_score: SortedMap[i64, Vec[i64]] = score.into_iter().map(|row| (row[k], row)).collect();
+    by_score.into_values().rev().collect()
+}
+
+// ---- solution (students_solution.kara) -----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sort_the_students(score: own Vec[Vec[i32]], k: i32) -> Vec[Vec[i32]] {
+        let mut score = score;
+        let k = k as usize;
+        score.sort_by(|a, b| b[k].cmp(a[k]));
+        score
+    }
+}
+
+fn solution_sort_the_students(score: own Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let rows: Vec[Vec[i32]] = score.iter().map(|r| r.iter().map(|x| *x as i32).collect()).collect();
+    Solution.sort_the_students(rows, k as i32)
+        .iter()
+        .map(|r| r.iter().map(|x| *x as i64).collect())
+        .collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1 to m * n shuffled, each times the largest step that stays within
+// 10^5, so every score is distinct
+fn matrix(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    let mut values: Vec[i64] = (1..=m * n).collect();
+    for i in (1..m * n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        values.swap(i, j);
+    }
+    let step = 100000 / (m * n);
+    (0..m).map(|r| (0..n).map(|c| values[r * n + c] * step).collect()).collect()
+}
+
+fn answer(arm: i64, score: Slice[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_sort_the_students(score.to_vec(), k),
+        1 => index_sort_the_students(score.to_vec(), k),
+        2 => naive_sort_the_students(score.to_vec(), k),
+        3 => rec_sort_the_students(score.to_vec(), k),
+        4 => iter_sort_the_students(score.to_vec(), k),
+        _ => solution_sort_the_students(score.to_vec(), k),
+    }
+}
+
+fn flipped(rows: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    rows.iter().map(|row| row.iter().map(|s| 100001 - s).collect()).collect()
+}
+
+fn column_first(rows: Slice[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    rows.iter().map(|row| {
+        let mut moved: Vec[i64] = [row[k]].to_vec();
+        for c in 0..row.len() {
+            if c != k {
+                moved.push(row[c]);
+            }
+        }
+        moved
+    }).collect()
+}
+
+fn main() {
+    let names = ["star", "index", "naive", "rec", "iter", "solution"];
+    let mut seed = 2545;
+    let mut problems: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 6 + 1;
+        let n = next_random(mut seed) % 4 + 1;
+        let k = next_random(mut seed) % n;
+        problems.push((matrix(mut seed, m, n), k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut rows = 0;
+    let mut check = 0;
+    for (score, k) in problems.iter() {
+        let truth = literal(score, k);
+        for row in truth.iter() {
+            rows += 1;
+            for v in row.iter() {
+                check = (check * 31 + v) % 1000000007;
+            }
+        }
+        let reversed: Vec[Vec[i64]] = score.iter().rev().cloned().collect();
+        let top = score.iter().map(|row| row[k]).max().unwrap() + 1;
+        let mut with_top = score.clone();
+        let mut lead: Vec[i64] = Vec.filled(score[0].len(), 0);
+        lead[k] = top;
+        with_top.push(lead.clone());
+        let got: Vec[Vec[Vec[i64]]] = (0..6).map(|arm| answer(arm, score, k)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let flipped_answer: Vec[Vec[i64]] = flipped(r).into_iter().rev().collect();
+            let mut led: Vec[Vec[i64]] = [lead.clone()].to_vec();
+            led.extend(r.iter().cloned());
+            let verdicts = [
+                r == truth,
+                answer(arm, reversed, k) == r,
+                answer(arm, flipped(score), k) == flipped_answer,
+                answer(arm, column_first(score, k), 0) == column_first(r, k),
+                answer(arm, with_top, k) == led,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"score {score}, k {k}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} matrices, {rows} rows: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
