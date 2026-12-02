@@ -1,0 +1,305 @@
+// LeetCode #2564: Substring XOR Queries -- the differential. The six arms
+// against the statement read literally: for each query, the substrings
+// tried shortest first and leftmost first, each read as a binary number,
+// until one XOR `first` is `second`. 400 random strings of 1 to 12 bits
+// with 1 to 4 queries of numbers below 16, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  each query made `first ^ second` and 0: the same answer
+// P3  each query's two numbers XORed with 5: the same answer
+// P4  a 0 put before the string: a value of zero then found at the
+//     front, any other found one place later, or still missing
+// P5  a query's value written in binary and put before the string: found
+//     at the front, as wide as its bits
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = s.len();
+    let mut answer: Vec[Vec[i64]] = Vec.new();
+    for q in queries.iter() {
+        let mut best = [-1, -1].to_vec();
+        for len in 1..n + 1 {
+            for l in 0..n - len + 1 {
+                let value = i64.from_str_radix(s[l..l + len], 2).unwrap();
+                if best[0] < 0 and value ^ q[0] == q[1] {
+                    best = [l, l + len - 1].to_vec();
+                }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+fn in_binary(value: i64) -> String {
+    if value < 2 { f"{value}" } else { f"{in_binary(value / 2)}{value % 2}" }
+}
+
+// ---- star (subs.kara) ----------------------------------------------------
+
+fn star_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let bits = s.bytes();
+    let n = bits.len();
+    let mut first: Map[i64, (i64, i64)] = Map.new();
+    for i in 0..n {
+        if bits[i] == b'0' {
+            if not first.contains_key(0) {
+                first.insert(0, (i, i));
+            }
+            continue;
+        }
+        let mut value = 0;
+        for j in i..n.min(i + 30) {
+            value = value * 2 + (bits[j] - b'0');
+            if not first.contains_key(value) {
+                first.insert(value, (i, j));
+            }
+        }
+    }
+    queries.iter().map(|q| match first.get(q[0] ^ q[1]) {
+        Some((l, r)) => [l, r].to_vec(),
+        None => [-1, -1].to_vec(),
+    }).collect()
+}
+
+// ---- text (subs_text.kara) -----------------------------------------------
+
+fn text_binary(value: i64) -> String {
+    if value == 0 {
+        return "0".to_string();
+    }
+    let mut digits: Vec[char] = Vec.new();
+    let mut v = value;
+    while v > 0 {
+        digits.push(if v % 2 == 1 { '1' } else { '0' });
+        v /= 2;
+    }
+    digits.iter().rev().collect()
+}
+
+fn text_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut answer: Vec[Vec[i64]] = Vec.new();
+    for q in queries.iter() {
+        let pattern = text_binary(q[0] ^ q[1]);
+        match s.find(pattern) {
+            Some(at) => answer.push([at, at + pattern.len() - 1].to_vec()),
+            None => answer.push([-1, -1].to_vec()),
+        }
+    }
+    answer
+}
+
+// ---- naive (subs_naive.kara) ---------------------------------------------
+
+fn naive_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let bits = s.bytes();
+    let n = bits.len();
+    let mut answer: Vec[Vec[i64]] = Vec.new();
+    for q in queries.iter() {
+        let mut best = [-1, -1].to_vec();
+        for l in 0..n {
+            let mut value = 0;
+            for r in l..n.min(l + 31) {
+                value = value * 2 + (bits[r] - b'0');
+                let shorter = best[0] < 0 or r - l < best[1] - best[0];
+                if value ^ q[0] == q[1] and shorter {
+                    best = [l, r].to_vec();
+                }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- rec (subs_rec.kara) -------------------------------------------------
+
+fn rec_width(value: i64) -> i64 {
+    if value < 2 { 1 } else { 1 + rec_width(value / 2) }
+}
+
+fn rec_window(bits: Slice[u8], at: i64, len: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    rec_window(bits, at, len - 1) * 2 + (bits[at + len - 1] - b'0')
+}
+
+fn rec_first_from(bits: Slice[u8], at: i64, len: i64, value: i64) -> i64 {
+    if at + len > bits.len() {
+        return -1;
+    }
+    if rec_window(bits, at, len) == value {
+        return at;
+    }
+    rec_first_from(bits, at + 1, len, value)
+}
+
+fn rec_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let bits = s.bytes();
+    queries.iter().map(|q| {
+        let value = q[0] ^ q[1];
+        let len = rec_width(value);
+        let at = rec_first_from(bits, 0, len, value);
+        if at < 0 { [-1, -1].to_vec() } else { [at, at + len - 1].to_vec() }
+    }).collect()
+}
+
+// ---- iter (subs_iter.kara) -----------------------------------------------
+
+fn iter_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let bits = s.bytes();
+    queries.iter().map(|q| {
+        let value = q[0] ^ q[1];
+        let mut want: Vec[u8] = successors(Some(value), |v| if v > 1 { Some(v / 2) } else { None }).map(|v| b'0' + (v % 2) as u8).collect();
+        want.reverse();
+        match bits.windows(want.len()).into_iter().position(|w| w == want) {
+            Some(at) => [at, at + want.len() - 1].to_vec(),
+            None => [-1, -1].to_vec(),
+        }
+    }).collect()
+}
+
+// ---- solution (subs_solution.kara) ---------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn substring_xor_queries(s: String, queries: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let b = s.bytes();
+        let n = b.len();
+        let mut first: Map[i32, (i32, i32)] = Map.new();
+        for i in 0..n {
+            if b[i] == b'0' {
+                first.entry(0).or_insert((i as i32, i as i32));
+                continue;
+            }
+            let mut v: i32 = 0;
+            for j in i..n.min(i + 30) {
+                v = v * 2 + (b[j] - b'0');
+                first.entry(v).or_insert((i as i32, j as i32));
+            }
+        }
+        queries
+            .iter()
+            .map(|q| match first.get(q[0] ^ q[1]) {
+                Some((l, r)) => [l, r],
+                None => [-1, -1],
+            })
+            .collect()
+    }
+}
+
+fn solution_substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let qs: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|x| x as i32).collect()).collect();
+    Solution.substring_xor_queries(s, qs).iter().map(|p| p.iter().map(|x| x as i64).collect()).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_substring_xor_queries(s, queries),
+        1 => text_substring_xor_queries(s, queries),
+        2 => naive_substring_xor_queries(s, queries),
+        3 => rec_substring_xor_queries(s, queries),
+        4 => iter_substring_xor_queries(s, queries),
+        _ => solution_substring_xor_queries(s, queries),
+    }
+}
+
+fn main() {
+    let names = ["star", "text", "naive", "rec", "iter", "solution"];
+    let mut seed = 2564;
+    let mut problems: Vec[(String, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 12 + 1;
+        let ones = next_random(mut seed) % 3 + 2;
+        let s: String = (0..n).map(|_| if next_random(mut seed) % ones == 0 { '1' } else { '0' }).collect();
+        let q = next_random(mut seed) % 4 + 1;
+        let qs: Vec[Vec[i64]] = (0..q).map(|_| [next_random(mut seed) % 16, next_random(mut seed) % 16].to_vec()).collect();
+        problems.push((s, qs));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut found = 0;
+    let mut check = 0;
+    for (s, queries) in problems.iter() {
+        let n = s.len();
+        let truth = literal(s, queries);
+        for pair in truth.iter() {
+            if pair[0] >= 0 {
+                found += 1;
+            }
+            check = (check * 31 + (pair[0] + 1) * 7 + pair[1] + 1) % 1000000007;
+        }
+        let folded: Vec[Vec[i64]] = queries.iter().map(|q| [q[0] ^ q[1], 0].to_vec()).collect();
+        let masked: Vec[Vec[i64]] = queries.iter().map(|q| [q[0] ^ 5, q[1] ^ 5].to_vec()).collect();
+        let padded = f"0{s}";
+        let got: Vec[Vec[Vec[i64]]] = (0..6).map(|arm| answer(arm, s, queries)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let shifted: Vec[Vec[i64]] = (0..queries.len()).map(|k| {
+                if queries[k][0] ^ queries[k][1] == 0 {
+                    [0, 0].to_vec()
+                } else if r[k][0] < 0 {
+                    r[k].clone()
+                } else {
+                    [r[k][0] + 1, r[k][1] + 1].to_vec()
+                }
+            }).collect();
+            let mut fronted = true;
+            for k in 0..queries.len() {
+                let bits = in_binary(queries[k][0] ^ queries[k][1]);
+                let one = [queries[k].clone()].to_vec();
+                if answer(arm, f"{bits}{s}", one)[0] != [0, bits.len() - 1].to_vec() {
+                    fronted = false;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, s, folded) == r,
+                answer(arm, s, masked) == r,
+                answer(arm, padded, queries) == shifted,
+                fronted,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, queries {queries}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, {found} queries answered: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

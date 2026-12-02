@@ -1,0 +1,83 @@
+// LeetCode #2564: Substring XOR Queries -- recursion: a value's width is
+// one more than its half's (zero is one bit wide), the value of a window
+// is its first bits' value doubled plus its last bit, and the first start
+// whose window of that width holds the value is the start tried, or else
+// the first from the next start.
+
+fn width(value: i64) -> i64 {
+    if value < 2 { 1 } else { 1 + width(value / 2) }
+}
+
+fn window(bits: Slice[u8], at: i64, len: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    window(bits, at, len - 1) * 2 + (bits[at + len - 1] - b'0')
+}
+
+fn first_from(bits: Slice[u8], at: i64, len: i64, value: i64) -> i64 {
+    if at + len > bits.len() {
+        return -1;
+    }
+    if window(bits, at, len) == value {
+        return at;
+    }
+    first_from(bits, at + 1, len, value)
+}
+
+fn substring_xor_queries(s: String, queries: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let bits = s.bytes();
+    queries.iter().map(|q| {
+        let value = q[0] ^ q[1];
+        let len = width(value);
+        let at = first_from(bits, 0, len, value);
+        if at < 0 { [-1, -1].to_vec() } else { [at, at + len - 1].to_vec() }
+    }).collect()
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then four more
+    let fixed: Vec[(String, Vec[Vec[i64]])] = [
+        ("101101", [[0, 5].to_vec(), [1, 2].to_vec()].to_vec()),
+        ("0101", [[12, 8].to_vec()].to_vec()),
+        ("1", [[4, 5].to_vec()].to_vec()),
+        ("0", [[0, 0].to_vec(), [1, 1].to_vec(), [3, 1].to_vec()].to_vec()),
+        ("000111", [[0, 7].to_vec(), [5, 3].to_vec(), [0, 0].to_vec(), [1, 0].to_vec()].to_vec()),
+        ("1001", [[9, 0].to_vec(), [0, 9].to_vec(), [1, 0].to_vec()].to_vec()),
+        ("111111111111111111111111111111", [[536870911, 536870912].to_vec(), [1, 0].to_vec()].to_vec()),
+    ];
+    for (s, queries) in fixed.iter() {
+        println(f"{s}, {queries} -> {substring_xor_queries(s, queries)}");
+    }
+    // 2000 strings of 1 to 20 bits with 1 to 6 queries of numbers below
+    // 64, and 20 of 1 to 1000 bits with 50 queries of numbers below 2^10,
+    // every other string with one bit in four set: the substrings found,
+    // their total length and a checksum
+    let mut seed = 2564;
+    for (count, most, queries, top) in [(2000, 20, 6, 64), (20, 1000, 50, 1024)] {
+        let mut found = 0;
+        let mut total = 0;
+        let mut check = 0;
+        for c in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let ones = if c % 2 == 0 { 2 } else { 4 };
+            let s: String = (0..n).map(|_| if next_random(mut seed) % ones == 0 { '1' } else { '0' }).collect();
+            let q = if queries == 6 { next_random(mut seed) % queries + 1 } else { queries };
+            let qs: Vec[Vec[i64]] = (0..q).map(|_| [next_random(mut seed) % top, next_random(mut seed) % top].to_vec()).collect();
+            for pair in substring_xor_queries(s, qs).iter() {
+                if pair[0] >= 0 {
+                    found += 1;
+                    total += pair[1] - pair[0] + 1;
+                }
+                check = (check * 31 + (pair[0] + 1) * 7 + pair[1] + 1) % 1000000007;
+            }
+        }
+        println(f"{count} strings of up to {most} bits: {found} found, total length {total}, checksum {check}");
+    }
+}
