@@ -1,0 +1,250 @@
+// LeetCode #2587: Rearrange Array to Maximize Prefix Score -- the
+// differential. The six arms against the statement read literally: every
+// order of the numbers made, one after another by the next-permutation
+// step, each order's positive prefix sums counted, and the largest count
+// kept. 400 random arrays of 1 to 6 numbers from -5 to 5, every one drawn
+// before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  a 0 put on: one more when the answer was above 0, else 0
+// P4  every number doubled: the same answer
+// P5  a number larger than all the others' sizes together put on: every
+//     prefix counts
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let mut order = nums.to_vec();
+    order.sort();
+    let n = order.len();
+    let mut best = 0;
+    loop {
+        let mut sum = 0;
+        let mut positive = 0;
+        for x in order.iter() {
+            sum += x;
+            if sum > 0 {
+                positive += 1;
+            }
+        }
+        best = best.max(positive);
+        // the next order: the last place that rises, swapped with the
+        // smallest later number above it, and the rest put back in order
+        let mut i = n - 1;
+        while i > 0 and order[i - 1] >= order[i] {
+            i -= 1;
+        }
+        if i == 0 {
+            return best;
+        }
+        let mut j = n - 1;
+        while order[j] <= order[i - 1] {
+            j -= 1;
+        }
+        order.swap(i - 1, j);
+        order[i..].reverse();
+    }
+}
+
+// ---- star (prefix.kara) --------------------------------------------------
+
+fn star_max_score(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort_by(|a, b| b.cmp(a));
+    let mut sum = 0;
+    let mut score = 0;
+    for x in sorted.iter() {
+        sum += x;
+        if sum <= 0 {
+            break;
+        }
+        score += 1;
+    }
+    score
+}
+
+// ---- greedy (prefix_greedy.kara) -----------------------------------------
+
+fn greedy_max_score(nums: Slice[i64]) -> i64 {
+    let mut sum = 0;
+    let mut score = 0;
+    let mut negatives: Vec[i64] = Vec.new();
+    for x in nums.iter() {
+        if x >= 0 {
+            sum += x;
+            score += 1;
+        } else {
+            negatives.push(x);
+        }
+    }
+    if sum == 0 {
+        return 0;
+    }
+    negatives.sort();
+    while let Some(x) = negatives.pop() {
+        if sum + x <= 0 {
+            break;
+        }
+        sum += x;
+        score += 1;
+    }
+    score
+}
+
+// ---- naive (prefix_naive.kara) -------------------------------------------
+
+fn naive_max_score(nums: Slice[i64]) -> i64 {
+    let mut left = nums.to_vec();
+    let mut sum = 0;
+    let mut score = 0;
+    while not left.is_empty() {
+        let mut at = 0;
+        for i in 1..left.len() {
+            if left[i] > left[at] {
+                at = i;
+            }
+        }
+        sum += left.swap_remove(at);
+        if sum <= 0 {
+            break;
+        }
+        score += 1;
+    }
+    score
+}
+
+// ---- rec (prefix_rec.kara) -----------------------------------------------
+
+fn rec_score_from(sorted: Slice[i64], i: i64, sum: i64) -> i64 {
+    if i == sorted.len() or sum + sorted[i] <= 0 {
+        return 0;
+    }
+    1 + rec_score_from(sorted, i + 1, sum + sorted[i])
+}
+
+fn rec_max_score(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    sorted.reverse();
+    rec_score_from(sorted, 0, 0)
+}
+
+// ---- iter (prefix_iter.kara) ---------------------------------------------
+
+fn iter_max_score(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    sorted
+        .iter()
+        .rev()
+        .scan(0, |sum, x| { let sum = sum + x; Some((sum, sum)) })
+        .take_while(|s| s > 0)
+        .count()
+}
+
+// ---- solution (prefix_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn max_score(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort_by(|a, b| b.cmp(a));
+        let mut s: i64 = 0;
+        let mut ans = 0;
+        for x in ref nums {
+            s += x;
+            if s > 0 {
+                ans += 1;
+            } else {
+                break;
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn solution_max_score(nums: Slice[i64]) -> i64 {
+    Solution.max_score(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_max_score(nums),
+        1 => greedy_max_score(nums),
+        2 => naive_max_score(nums),
+        3 => rec_max_score(nums),
+        4 => iter_max_score(nums),
+        _ => solution_max_score(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "greedy", "naive", "rec", "iter", "solution"];
+    let mut seed = 2587;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        problems.push((0..n).map(|_| next_random(mut seed) % 11 - 5).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let n = nums.len();
+        let backward: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mut zeroed = nums.to_vec();
+        zeroed.push(0);
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut topped = nums.to_vec();
+        topped.push(nums.iter().map(|x| x.abs()).sum() + 1);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, backward) == a,
+                answer(arm, zeroed) == if a > 0 { a + 1 } else { 0 },
+                answer(arm, doubled) == a,
+                answer(arm, topped) == n + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

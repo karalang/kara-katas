@@ -1,0 +1,62 @@
+// LeetCode #2587: Rearrange Array to Maximize Prefix Score -- recursion
+// over the numbers sorted from largest: each call adds the next number
+// to the sum it is handed and, while the sum stays positive, counts one
+// and goes on. n deep.
+
+fn score_from(sorted: Slice[i64], i: i64, sum: i64) -> i64 {
+    if i == sorted.len() or sum + sorted[i] <= 0 {
+        return 0;
+    }
+    1 + score_from(sorted, i + 1, sum + sorted[i])
+}
+
+fn max_score(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    sorted.reverse();
+    score_from(sorted, 0, 0)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: a lone positive, a lone
+    // zero, a pair that cancels, and zeros after a positive
+    let fixed = [
+        [2, -1, 0, 1, -3, 3, -3].to_vec(),
+        [-2, -3, 0].to_vec(),
+        [1].to_vec(),
+        [0].to_vec(),
+        [-1, 1].to_vec(),
+        [0, 0, 5, 0, -5].to_vec(),
+    ];
+    for nums in fixed.iter() {
+        println(f"{nums} -> {max_score(nums)}");
+    }
+    // 2200 values of 10^6 then 2200 of -10^6: the prefix sum passes
+    // 2^31 on the way up
+    let mut big: Vec[i64] = Vec.filled(2200, 1000000);
+    big.extend(Vec.filled(2200, -1000000));
+    println(f"2200 of 10^6 and 2200 of -10^6 -> {max_score(big)}");
+    // 2000 random arrays of 1 to 12 values from -10 to 10, and 20 of 1 to
+    // 300 values from -10^6 to 10^6: the total of the answers and a
+    // checksum
+    let mut seed = 2587;
+    for (count, most, top) in [(2000, 12, 10), (20, 300, 1000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * top + 1) - top).collect();
+            let score = max_score(nums);
+            total += score;
+            check = (check * 31 + score) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} values to {top}: total {total}, checksum {check}");
+    }
+}
