@@ -1,0 +1,165 @@
+// LeetCode #3084: Count Substrings Starting and Ending with Given
+// Character -- the differential. The five arms against the statement
+// read literally: every substring s[i..=j] written out and counted when
+// its first and last letters are both c. 2000 random strings of 1 to 12
+// letters from a to b, d or z, each asked about a random letter of that
+// range, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  s reversed: the same count
+// P3  a c appended: the count plus the c's in s plus 1
+// P4  a # appended: the same count
+// P5  s written twice: with m c's in s, 2m (2m + 1) / 2
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, c: char) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let mut count = 0;
+    for i in 0..chars.len() {
+        for j in i..chars.len() {
+            let piece: String = chars[i..j + 1].iter().collect();
+            if piece.starts_with(c.to_string()) and piece.ends_with(c.to_string()) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, s: ref String, c: char) -> i64 {
+    match arm {
+        0 => star_count_substrings(s, c),
+        1 => running_count_substrings(s, c),
+        2 => split_count_substrings(s, c),
+        3 => fold_count_substrings(s, c),
+        _ => solution_count_substrings(s, c),
+    }
+}
+
+
+// ---- star (a_substrings.kara) ---------------------------------------
+
+fn star_count_substrings(s: ref String, c: char) -> i64 {
+    let m = s.chars().filter(|x| x == c).count();
+    m * (m + 1) / 2
+}
+
+
+// ---- running (a_substrings_running.kara) ----------------------------
+
+fn running_count_substrings(s: ref String, c: char) -> i64 {
+    let mut seen = 0;
+    let mut total = 0;
+    for x in s.chars() {
+        if x == c {
+            seen += 1;
+            total += seen;
+        }
+    }
+    total
+}
+
+
+// ---- split (a_substrings_split.kara) --------------------------------
+
+fn split_count_substrings(s: ref String, c: char) -> i64 {
+    let m = s.split(c.to_string()).count() - 1;
+    m * (m + 1) / 2
+}
+
+
+// ---- fold (a_substrings_fold.kara) ----------------------------------
+
+fn fold_count_substrings(s: ref String, c: char) -> i64 {
+    let (_, total) = s.chars().fold((0, 0), |(seen, total), x| {
+        if x == c { (seen + 1, total + seen + 1) } else { (seen, total) }
+    });
+    total
+}
+
+
+// ---- solution (a_substrings_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_substrings(s: String, c: char) -> i64 {
+        let cnt = s.chars().filter(|ch| ch == c).count();
+        cnt * (cnt + 1) / 2
+    }
+}
+
+fn solution_count_substrings(s: ref String, c: char) -> i64 {
+    Solution.count_substrings(s, c)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "running", "split", "fold", "solution"];
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3084;
+    let mut cases: Vec[(String, char)] = Vec.new();
+    for _ in 0..2000 {
+        let size = [2, 4, 26][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 12;
+        let s: String = (0..n).map(|_| letters[next_random(mut seed) % size]).collect();
+        let c = letters[next_random(mut seed) % size];
+        cases.push((s, c));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (k, (s, c)) in cases.iter().enumerate() {
+        let want = literal(s, c);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let m = s.chars().filter(|x| x == c).count();
+        let reversed: String = s.chars().rev().collect();
+        let mut with_c = s.clone();
+        with_c.push(c);
+        let mut with_mark = s.clone();
+        with_mark.push('#');
+        let twice = f"{s}{s}";
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, c)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, c) == g,
+                answer(arm, with_c, c) == g + m + 1,
+                answer(arm, with_mark, c) == g,
+                answer(arm, twice, c) == 2 * m * (2 * m + 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} {s} {c}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, count sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
