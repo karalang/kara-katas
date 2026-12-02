@@ -1,0 +1,317 @@
+// LeetCode #2930: Number of Strings Which Can Be Rearranged to Contain
+// Substring -- the differential. The five arms against two literal
+// readings of the statement, for every length from 1 to 120:
+//   brute   every string of the length over four kinds of letter, `l`,
+//           `e`, `t` and one standing for the 23 others, kept when it
+//           holds an `l`, two `e`s and a `t`, each weighted by 23 for
+//           every other letter in it (lengths up to 8)
+//   counts  every count of `l`, `e` and `t` that meets "leet", the
+//           places for them chosen by binomials from Pascal's triangle
+//           and the rest filled 23 ways each
+//
+// P1  the answer is the brute reading's up to 8 letters, and the
+//     counts reading's past that
+// P2  the answer is the counts reading's
+// P3  fewer than 4 letters: 0
+// P4  the answer is a residue, from 0 to 10^9 + 6
+// P5  4 letters: 12, the arrangements of "leet"; 5 letters: 1460
+// P6  each arm agrees with at least three of the other four
+
+fn brute(n: i64) -> i64 {
+    let mut total = 0;
+    for code in 0..(1 << (2 * n)) {
+        let mut seen = [0, 0, 0, 0];
+        for i in 0..n {
+            seen[(code >> (2 * i)) & 3] += 1;
+        }
+        if seen[0] >= 1 and seen[1] >= 2 and seen[2] >= 1 {
+            let mut weight = 1;
+            for _ in 0..seen[3] {
+                weight = weight * 23 % 1000000007;
+            }
+            total = (total + weight) % 1000000007;
+        }
+    }
+    total
+}
+
+fn counts(n: i64, pascal: ref Vec[Vec[i64]]) -> i64 {
+    let modulus = 1000000007;
+    let mut others: Vec[i64] = Vec.filled(n + 1, 1);
+    for r in 1..=n {
+        others[r] = others[r - 1] * 23 % modulus;
+    }
+    let mut total = 0;
+    for l in 1..=n {
+        for e in 2..=n - l {
+            for t in 1..=n - l - e {
+                let places = pascal[n][l] * pascal[n - l][e] % modulus * pascal[n - l - e][t] % modulus;
+                total = (total + places * others[n - l - e - t]) % modulus;
+            }
+        }
+    }
+    total
+}
+
+
+// ---- star (count.kara) ----------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % STAR_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result * b % STAR_MOD;
+        }
+        b = b * b % STAR_MOD;
+        e >>= 1;
+    }
+    result
+}
+
+// strings of `e` and `others` other letters with at most one `e`
+fn star_few_e(others: i64, n: i64) -> i64 {
+    (star_power(others, n) + n % STAR_MOD * star_power(others, n - 1)) % STAR_MOD
+}
+
+fn star_string_count(n: i64) -> i64 {
+    let short = 2 * star_power(25, n) + star_few_e(25, n)
+        - star_power(24, n) - 2 * star_few_e(24, n)
+        + star_few_e(23, n);
+    ((star_power(26, n) - short) % STAR_MOD + 2 * STAR_MOD) % STAR_MOD
+}
+
+
+// ---- dp (count_dp.kara) ---------------------------------------------
+
+fn dp_string_count(n: i64) -> i64 {
+    let modulus = 1000000007;
+    // state index: l * 6 + e * 2 + t
+    let mut ways: Vec[i64] = Vec.filled(12, 0);
+    ways[0] = 1;
+    for _ in 0..n {
+        let mut next: Vec[i64] = Vec.filled(12, 0);
+        for l in 0..2 {
+            for e in 0..3 {
+                for t in 0..2 {
+                    let here = ways[l * 6 + e * 2 + t];
+                    if here == 0 {
+                        continue;
+                    }
+                    let others = l * 6 + e * 2 + t;
+                    next[others] = (next[others] + 23 * here) % modulus;
+                    let with_l = 6 + e * 2 + t;
+                    next[with_l] = (next[with_l] + here) % modulus;
+                    let with_e = l * 6 + (e + 1).min(2) * 2 + t;
+                    next[with_e] = (next[with_e] + here) % modulus;
+                    let with_t = l * 6 + e * 2 + 1;
+                    next[with_t] = (next[with_t] + here) % modulus;
+                }
+            }
+        }
+        ways = next;
+    }
+    ways[11]
+}
+
+
+// ---- memo (count_memo.kara) -----------------------------------------
+
+fn memo_need(i: i64, l: i64, e: i64, t: i64, memo: mut ref Map[(i64, i64, i64, i64), i64]) -> i64 {
+    if l + e + t > i {
+        return 0;
+    }
+    if i == 0 {
+        return 1;
+    }
+    if let Some(known) = memo.get((i, l, e, t)) {
+        return known;
+    }
+    let modulus = 1000000007;
+    let mut ways = 23 * memo_need(i - 1, l, e, t, mut memo) % modulus;
+    ways += memo_need(i - 1, (l - 1).max(0), e, t, mut memo);
+    ways += memo_need(i - 1, l, (e - 1).max(0), t, mut memo);
+    ways += memo_need(i - 1, l, e, (t - 1).max(0), mut memo);
+    ways %= modulus;
+    memo.insert((i, l, e, t), ways);
+    ways
+}
+
+fn memo_string_count(n: i64) -> i64 {
+    let mut memo: Map[(i64, i64, i64, i64), i64] = Map.new();
+    memo_need(n, 1, 2, 1, mut memo)
+}
+
+
+// ---- matrix (count_matrix.kara) -------------------------------------
+
+struct Matrix {
+    cells: Vec[Vec[i64]],
+}
+
+impl Matrix {
+    fn identity() -> Matrix {
+        let mut cells: Vec[Vec[i64]] = Vec.filled(12, Vec.filled(12, 0));
+        for i in 0..12 {
+            cells[i][i] = 1;
+        }
+        Matrix { cells: cells }
+    }
+
+    fn times(self, other: ref Matrix) -> Matrix {
+        let mut cells: Vec[Vec[i64]] = Vec.filled(12, Vec.filled(12, 0));
+        for i in 0..12 {
+            for k in 0..12 {
+                let a = self.cells[i][k];
+                if a == 0 {
+                    continue;
+                }
+                for j in 0..12 {
+                    cells[i][j] = (cells[i][j] + a * other.cells[k][j]) % 1000000007;
+                }
+            }
+        }
+        Matrix { cells: cells }
+    }
+}
+
+fn matrix_state(l: i64, e: i64, t: i64) -> i64 {
+    l * 6 + e * 2 + t
+}
+
+fn matrix_string_count(n: i64) -> i64 {
+    let mut step = Matrix { cells: Vec.filled(12, Vec.filled(12, 0)) };
+    for l in 0..2 {
+        for e in 0..3 {
+            for t in 0..2 {
+                let from = matrix_state(l, e, t);
+                step.cells[from][from] += 23;
+                step.cells[from][matrix_state(1, e, t)] += 1;
+                step.cells[from][matrix_state(l, (e + 1).min(2), t)] += 1;
+                step.cells[from][matrix_state(l, e, 1)] += 1;
+            }
+        }
+    }
+    let mut result = Matrix.identity();
+    let mut e = n;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result.times(step);
+        }
+        step = step.times(step);
+        e >>= 1;
+    }
+    result.cells[0][11]
+}
+
+
+// ---- solution (count_solution.kara) ---------------------------------
+
+const SOLUTION_MOD: i64 = 1_000_000_007;
+
+struct Solution {}
+
+impl Solution {
+    pub fn string_count(n: i32) -> i32 {
+        let mut dp = [[[0; 2]; 3]; 2];
+        dp[0][0][0] = 1;
+        for _ in 0..n {
+            let mut nd = [[[0; 2]; 3]; 2];
+            for l in 0..2 {
+                for e in 0..3 {
+                    for t in 0..2 {
+                        let cur = dp[l][e][t];
+                        if cur == 0 {
+                            continue;
+                        }
+                        nd[l][e][t] = (nd[l][e][t] + cur * 23) % SOLUTION_MOD;
+                        nd[1][e][t] = (nd[1][e][t] + cur) % SOLUTION_MOD;
+                        nd[l][(e + 1).min(2)][t] = (nd[l][(e + 1).min(2)][t] + cur) % SOLUTION_MOD;
+                        nd[l][e][1] = (nd[l][e][1] + cur) % SOLUTION_MOD;
+                    }
+                }
+            }
+            dp = nd;
+        }
+        dp[1][2][1] as i32
+    }
+}
+
+fn solution_string_count(n: i64) -> i64 {
+    Solution.string_count(n as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_string_count(n),
+        1 => dp_string_count(n),
+        2 => memo_string_count(n),
+        3 => matrix_string_count(n),
+        _ => solution_string_count(n),
+    }
+}
+
+fn main() {
+    let names = ["star", "dp", "memo", "matrix", "solution"];
+    let top = 120;
+    let mut pascal: Vec[Vec[i64]] = Vec.filled(top + 1, Vec.filled(top + 1, 0));
+    for i in 0..=top {
+        pascal[i][0] = 1;
+        for j in 1..=i {
+            pascal[i][j] = (pascal[i - 1][j - 1] + pascal[i - 1][j]) % 1000000007;
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for n in 1..=top {
+        let want = counts(n, pascal);
+        let small = if n <= 8 { brute(n) } else { want };
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n)).collect();
+        for arm in 0..5 {
+            let ways = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == ways {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                ways == small,
+                ways == want,
+                n >= 4 or ways == 0,
+                ways >= 0 and ways < 1000000007,
+                (n != 4 or ways == 12) and (n != 5 or ways == 1460),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"length {n}, arm {names[arm]}: P{q + 1} fails, gave {ways}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{top} lengths: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

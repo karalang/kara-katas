@@ -1,0 +1,76 @@
+// LeetCode #2930: Number of Strings Which Can Be Rearranged to Contain
+// Substring -- the twelve-state step of the letter-by-letter count as a
+// 12 x 12 matrix, raised to the `n`th power by squaring. A `struct`
+// holds the matrix. O(12^3 log n).
+struct Matrix {
+    cells: Vec[Vec[i64]],
+}
+
+impl Matrix {
+    fn identity() -> Matrix {
+        let mut cells: Vec[Vec[i64]] = Vec.filled(12, Vec.filled(12, 0));
+        for i in 0..12 {
+            cells[i][i] = 1;
+        }
+        Matrix { cells: cells }
+    }
+
+    fn times(self, other: ref Matrix) -> Matrix {
+        let mut cells: Vec[Vec[i64]] = Vec.filled(12, Vec.filled(12, 0));
+        for i in 0..12 {
+            for k in 0..12 {
+                let a = self.cells[i][k];
+                if a == 0 {
+                    continue;
+                }
+                for j in 0..12 {
+                    cells[i][j] = (cells[i][j] + a * other.cells[k][j]) % 1000000007;
+                }
+            }
+        }
+        Matrix { cells: cells }
+    }
+}
+
+fn state(l: i64, e: i64, t: i64) -> i64 {
+    l * 6 + e * 2 + t
+}
+
+fn string_count(n: i64) -> i64 {
+    let mut step = Matrix { cells: Vec.filled(12, Vec.filled(12, 0)) };
+    for l in 0..2 {
+        for e in 0..3 {
+            for t in 0..2 {
+                let from = state(l, e, t);
+                step.cells[from][from] += 23;
+                step.cells[from][state(1, e, t)] += 1;
+                step.cells[from][state(l, (e + 1).min(2), t)] += 1;
+                step.cells[from][state(l, e, 1)] += 1;
+            }
+        }
+    }
+    let mut result = Matrix.identity();
+    let mut e = n;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result.times(step);
+        }
+        step = step.times(step);
+        e >>= 1;
+    }
+    result.cells[0][11]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn main() {
+    // LeetCode's two examples; 10^5 letters, LeetCode's most; then every
+    // length from 1 to 300, every answer folded into a checksum
+    println(f"{string_count(4)} {string_count(10)}");
+    println(f"{string_count(100000)}");
+    let mut check = 0;
+    for n in 1..=300 {
+        check = (check * 31 + string_count(n)) % 1000000007;
+    }
+    println(f"300 lengths: checksum {check}");
+}
