@@ -1,0 +1,250 @@
+// LeetCode #2571: Minimum Operations to Reduce an Integer to 0 -- the
+// differential. The six arms against the statement read literally: one
+// breadth-first search from 0 over the values from -2^12 to 2^12, each
+// step adding or subtracting a power of two up to 2^12, its distances
+// then looked up.
+// 400 random `n` from 1 to 255, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  `2 n`: the same answer
+// P3  `n + 2^10`: the answer plus 1
+// P4  `n - 1` and `n + 1`: answers within 1 of the answer
+// P5  the answer at most the ones of `n`, and at most one more than the
+//     ones of `2^b - n`, with `n` below `2^b`
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+const SPAN: i64 = 4096;
+
+fn distances() -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(2 * SPAN + 1, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[SPAN] = 0;
+    queue.push_back(0);
+    while let Some(v) = queue.pop_front() {
+        for k in 0..13 {
+            for w in [v + (1 << k), v - (1 << k)] {
+                if w >= -SPAN and w <= SPAN and dist[w + SPAN] < 0 {
+                    dist[w + SPAN] = dist[v + SPAN] + 1;
+                    queue.push_back(w);
+                }
+            }
+        }
+    }
+    dist
+}
+
+// ---- star (ops.kara) -----------------------------------------------------
+
+fn star_min_operations(n: i64) -> i64 {
+    let mut n = n;
+    let mut ops = 0;
+    while n > 0 {
+        if n & 1 == 0 {
+            n >>= 1;
+        } else if n & 3 == 3 {
+            n += 1;
+            ops += 1;
+        } else {
+            n -= 1;
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- bits (ops_bits.kara) ------------------------------------------------
+
+fn bits_min_operations(n: i64) -> i64 {
+    ((3 * n) ^ n).count_ones()
+}
+
+// ---- naive (ops_naive.kara) ----------------------------------------------
+
+fn naive_min_operations(n: i64) -> i64 {
+    let mut b = 0;
+    while 1 << b <= n {
+        b += 1;
+    }
+    let limit = 1 << (b + 1);
+    let mut dist: Vec[i64] = Vec.filled(limit, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[n] = 0;
+    queue.push_back(n);
+    while let Some(x) = queue.pop_front() {
+        if x == 0 {
+            return dist[0];
+        }
+        for k in 0..b + 1 {
+            for y in [x + (1 << k), x - (1 << k)] {
+                if y >= 0 and y < limit and dist[y] < 0 {
+                    dist[y] = dist[x] + 1;
+                    queue.push_back(y);
+                }
+            }
+        }
+    }
+    -1
+}
+
+// ---- rec (ops_rec.kara) --------------------------------------------------
+
+fn rec_pair_from(m: i64) -> (i64, i64) {
+    if m == 0 {
+        return (0, 1);
+    }
+    let (at, next) = rec_pair_from(m / 2);
+    let odd = 1 + at.min(next);
+    if m % 2 == 0 {
+        (at, odd)
+    } else {
+        (odd, next)
+    }
+}
+
+fn rec_min_operations(n: i64) -> i64 {
+    rec_pair_from(n).0
+}
+
+// ---- iter (ops_iter.kara) ------------------------------------------------
+
+fn iter_min_operations(n: i64) -> i64 {
+    let (ops, carry) = (0..20).fold((0, 0), |state, i| {
+        let (ops, carry) = state;
+        let digit = (n >> i & 1) + carry;
+        if digit == 1 {
+            if n >> (i + 1) & 1 == 1 {
+                (ops + 1, 1)
+            } else {
+                (ops + 1, 0)
+            }
+        } else if digit == 2 {
+            (ops, 1)
+        } else {
+            (ops, 0)
+        }
+    });
+    ops + carry
+}
+
+// ---- solution (ops_solution.kara) ----------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(n: i32) -> i32 {
+        let mut n = n;
+        let mut ans = 0;
+        let mut cnt = 0;
+        while n > 0 {
+            if n & 1 == 1 {
+                cnt += 1;
+            } else if cnt > 0 {
+                ans += 1;
+                cnt = if cnt == 1 { 0 } else { 1 };
+            }
+            n >>= 1;
+        }
+        if cnt == 1 {
+            ans += 1;
+        } else if cnt > 1 {
+            ans += 2;
+        }
+        ans
+    }
+}
+
+fn solution_min_operations(n: i64) -> i64 {
+    Solution.min_operations(n as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_min_operations(n),
+        1 => bits_min_operations(n),
+        2 => naive_min_operations(n),
+        3 => rec_min_operations(n),
+        4 => iter_min_operations(n),
+        _ => solution_min_operations(n),
+    }
+}
+
+fn ones(n: i64) -> i64 {
+    let mut count = 0;
+    let mut m = n;
+    while m > 0 {
+        count += m % 2;
+        m /= 2;
+    }
+    count
+}
+
+fn main() {
+    let names = ["star", "bits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2571;
+    let problems: Vec[i64] = (0..400).map(|_| next_random(mut seed) % 255 + 1).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let literal = distances();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for n in problems.iter() {
+        let truth = literal[n + SPAN];
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let mut top = 1;
+        while top <= n {
+            top *= 2;
+        }
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let below = if n > 1 { answer(arm, n - 1) } else { 0 };
+            let above = answer(arm, n + 1);
+            let verdicts = [
+                r == truth,
+                answer(arm, 2 * n) == r,
+                answer(arm, n + 1024) == r + 1,
+                (below - r).abs() <= 1 and (above - r).abs() <= 1,
+                r <= ones(n) and r <= ones(top - n) + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} numbers, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
