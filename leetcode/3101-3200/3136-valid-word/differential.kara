@@ -1,0 +1,222 @@
+// LeetCode #3136: Valid Word -- the differential. The five arms against
+// the statement read literally: the word is checked rule by rule, its
+// length, every character in the list of digits and English letters,
+// some character in the list of vowels, and some letter not in it. 3000
+// random words of 1 to 6 characters from three pools, all drawn before
+// any arm answers.
+//
+// P1  the verdict is the literal reading's
+// P2  the word in capitals: the same verdict
+// P3  the word reversed: the same verdict
+// P4  "@" added at the end: never valid
+// P5  "ba" put in front: valid exactly when every character of the word
+//     is a digit or a letter
+// P6  each arm agrees with at least three of the other four
+
+const DIGITS_AND_LETTERS: Str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const VOWELS: Str = "aeiouAEIOU";
+
+fn literal(word: ref String) -> bool {
+    let chars: Vec[char] = word.chars().collect();
+    let long_enough = chars.len() >= 3;
+    let all_allowed = chars.iter().all(|c| DIGITS_AND_LETTERS.contains(c.to_string()));
+    let has_vowel = chars.iter().any(|c| VOWELS.contains(c.to_string()));
+    let has_consonant = chars.iter().any(|c| DIGITS_AND_LETTERS[10..].contains(c.to_string()) and not VOWELS.contains(c.to_string()));
+    long_enough and all_allowed and has_vowel and has_consonant
+}
+
+fn answer(arm: i64, word: ref String) -> bool {
+    match arm {
+        0 => star_is_valid(word),
+        1 => counts_is_valid(word),
+        2 => bytes_is_valid(word),
+        3 => fold_is_valid(word),
+        _ => solution_is_valid(word),
+    }
+}
+
+
+// ---- star (a_valid.kara) --------------------------------------------
+
+fn star_is_valid(word: ref String) -> bool {
+    if word.len() < 3 {
+        return false;
+    }
+    let mut vowel = false;
+    let mut consonant = false;
+    for c in word.chars() {
+        if c.is_ascii_alphabetic() {
+            if "aeiouAEIOU".contains(c.to_string()) {
+                vowel = true;
+            } else {
+                consonant = true;
+            }
+        } else if not c.is_ascii_digit() {
+            return false;
+        }
+    }
+    vowel and consonant
+}
+
+
+// ---- counts (a_valid_counts.kara) -----------------------------------
+
+fn counts_is_vowel(c: char) -> bool {
+    match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => true,
+        _ => false,
+    }
+}
+
+fn counts_is_valid(word: ref String) -> bool {
+    let lower = word.to_lowercase();
+    let vowels = lower.chars().filter(|c| counts_is_vowel(c)).count();
+    let letters = lower.chars().filter(|c| c.is_ascii_lowercase()).count();
+    let others = lower.chars().filter(|c| not c.is_ascii_alphanumeric()).count();
+    word.len() >= 3 and others == 0 and vowels > 0 and letters > vowels
+}
+
+
+// ---- bytes (a_valid_bytes.kara) -------------------------------------
+
+fn bytes_is_valid(word: ref String) -> bool {
+    let bytes = word.bytes();
+    if bytes.len() < 3 {
+        return false;
+    }
+    let mut vowel = false;
+    let mut consonant = false;
+    for b in bytes.iter() {
+        match b {
+            b'0'..=b'9' => {}
+            b'a'..=b'z' | b'A'..=b'Z' => {
+                match b | 0x20 {
+                    b'a' | b'e' | b'i' | b'o' | b'u' => { vowel = true; }
+                    _ => { consonant = true; }
+                }
+            }
+            _ => { return false; }
+        }
+    }
+    vowel and consonant
+}
+
+
+// ---- fold (a_valid_fold.kara) ---------------------------------------
+
+fn fold_kind(c: char) -> i64 {
+    if c.is_ascii_digit() {
+        0
+    } else if not c.is_ascii_alphabetic() {
+        4
+    } else if "aeiou".contains(c.to_ascii_lowercase().to_string()) {
+        1
+    } else {
+        2
+    }
+}
+
+fn fold_is_valid(word: ref String) -> bool {
+    let seen = word.chars().fold(0, |state, c| state | fold_kind(c));
+    word.chars().count() >= 3 and seen == 3
+}
+
+
+// ---- solution (a_valid_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn is_valid(word: String) -> bool {
+        if word.len() < 3 {
+            return false;
+        }
+        let mut has_vowel = false;
+        let mut has_consonant = false;
+        for c in word.chars() {
+            if not c.is_alphanumeric() {
+                return false;
+            }
+            if c.is_alphabetic() {
+                if match c.to_ascii_lowercase() { 'a' | 'e' | 'i' | 'o' | 'u' => true, _ => false } {
+                    has_vowel = true;
+                } else {
+                    has_consonant = true;
+                }
+            }
+        }
+        has_vowel and has_consonant
+    }
+}
+
+fn solution_is_valid(word: ref String) -> bool {
+    Solution.is_valid(word.to_string())
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "counts", "bytes", "fold", "solution"];
+    let pools = ["aeiouAEIOUbcdxyzBCDXYZ", "aEbC0123456789", "aeIOUbcdXYZ0189@#$"];
+    let mut seed = 3136;
+    let cases: Vec[String] = (0..3000).map(|_| {
+        let pool: Vec[char] = pools[next_random(mut seed) % 3].chars().collect();
+        let n = 1 + next_random(mut seed) % 6;
+        (0..n).map(|_| pool[next_random(mut seed) % pool.len()]).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut valid = 0;
+    for (case, word) in cases.iter().enumerate() {
+        let want = literal(word);
+        if want {
+            valid += 1;
+            check = (check * 31 + case) % 1000000007;
+        }
+        let capitals = word.to_uppercase();
+        let reversed: String = word.chars().rev().collect();
+        let tagged = f"{word}@";
+        let fronted = f"ba{word}";
+        let plain = word.chars().all(|c| DIGITS_AND_LETTERS.contains(c.to_string()));
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, word)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, capitals) == g,
+                answer(arm, reversed) == g,
+                not answer(arm, tagged),
+                answer(arm, fronted) == plain,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {word}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, {valid} valid: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
