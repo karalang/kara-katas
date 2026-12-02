@@ -1,0 +1,205 @@
+// LeetCode #2956: Find Common Elements Between Two Arrays -- the
+// differential. The five arms against the statement read literally:
+// every index i of each array asked whether some index j of the other
+// holds the same number. 2000 random cases of 1 to 8 numbers a side up
+// to 3, 10 or 100, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the arrays swapped: the two counts swapped
+// P3  nums1 reversed: the same counts
+// P4  nums2 written twice over: the first count the same, the second
+//     doubled
+// P5  each count within its array's length, and 0 on one side exactly
+//     when 0 on the other
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    let mut answer = [0, 0].to_vec();
+    for i in 0..nums1.len() {
+        let mut some = false;
+        for j in 0..nums2.len() {
+            if nums1[i] == nums2[j] {
+                some = true;
+            }
+        }
+        if some {
+            answer[0] += 1;
+        }
+    }
+    for j in 0..nums2.len() {
+        let mut some = false;
+        for i in 0..nums1.len() {
+            if nums2[j] == nums1[i] {
+                some = true;
+            }
+        }
+        if some {
+            answer[1] += 1;
+        }
+    }
+    answer
+}
+
+
+// ---- star (a_common.kara) -------------------------------------------
+
+fn star_find_intersection_values(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    let in1: Set[i64] = nums1.iter().cloned().collect();
+    let in2: Set[i64] = nums2.iter().cloned().collect();
+    let answer1 = nums1.iter().filter(|x| in2.contains(x)).count();
+    let answer2 = nums2.iter().filter(|x| in1.contains(x)).count();
+    [answer1, answer2].to_vec()
+}
+
+
+// ---- flags (a_common_flags.kara) ------------------------------------
+
+fn flags_find_intersection_values(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    let mut seen1: Vec[bool] = Vec.filled(101, false);
+    let mut seen2: Vec[bool] = Vec.filled(101, false);
+    for x in nums1.iter() {
+        seen1[x] = true;
+    }
+    for x in nums2.iter() {
+        seen2[x] = true;
+    }
+    let mut answer = [0, 0].to_vec();
+    for x in nums1.iter() {
+        if seen2[x] {
+            answer[0] += 1;
+        }
+    }
+    for x in nums2.iter() {
+        if seen1[x] {
+            answer[1] += 1;
+        }
+    }
+    answer
+}
+
+
+// ---- sorted (a_common_sorted.kara) ----------------------------------
+
+fn sorted_found_in(needles: ref Vec[i64], haystack: ref Vec[i64]) -> i64 {
+    let mut sorted = haystack.clone();
+    sorted.sort();
+    needles.iter().filter(|x| sorted.binary_search(x).is_some()).count()
+}
+
+fn sorted_find_intersection_values(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    [sorted_found_in(nums1, nums2), sorted_found_in(nums2, nums1)].to_vec()
+}
+
+
+// ---- scan (a_common_scan.kara) --------------------------------------
+
+fn scan_find_intersection_values(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    let pairs = [(nums1, nums2), (nums2, nums1)];
+    pairs.iter().map(|(mine, theirs)| mine.iter().filter(|x| theirs.iter().any(|y| y == x)).count()).collect()
+}
+
+
+// ---- solution (a_common_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_intersection_values(nums1: Vec[i32], nums2: Vec[i32]) -> Vec[i32] {
+        let s1: Set[i32] = nums1.iter().cloned().collect();
+        let s2: Set[i32] = nums2.iter().cloned().collect();
+        [
+            nums1.iter().filter(|x| s2.contains(x)).count() as i32,
+            nums2.iter().filter(|x| s1.contains(x)).count() as i32,
+        ]
+    }
+}
+
+fn solution_find_intersection_values(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    Solution.find_intersection_values(a, b).iter().map(|x| x as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums1: ref Vec[i64], nums2: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_find_intersection_values(nums1, nums2),
+        1 => flags_find_intersection_values(nums1, nums2),
+        2 => sorted_find_intersection_values(nums1, nums2),
+        3 => scan_find_intersection_values(nums1, nums2),
+        _ => solution_find_intersection_values(nums1, nums2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "flags", "sorted", "scan", "solution"];
+    let mut seed = 2956;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let top = [3, 10, 100][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 8;
+        let a: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let b: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push((a, b));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (a, b)) in cases.iter().enumerate() {
+        let want = literal(a, b);
+        total += want[0] + want[1];
+        check = ((check * 31 + want[0]) * 31 + want[1]) % 1000000007;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, a, b)).collect();
+        let reversed: Vec[i64] = a.iter().rev().cloned().collect();
+        let mut twice = b.clone();
+        twice.extend(b.iter().cloned());
+        for arm in 0..5 {
+            let found = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let doubled = answer(arm, a, twice);
+            let verdicts = [
+                found == want,
+                answer(arm, b, a) == [found[1], found[0]].to_vec(),
+                answer(arm, reversed, b) == found,
+                doubled[0] == found[0] and doubled[1] == 2 * found[1],
+                found[0] >= 0 and found[0] <= a.len() and found[1] >= 0 and found[1] <= b.len() and (found[0] == 0) == (found[1] == 0),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {a} {b}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} found: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
