@@ -114,7 +114,7 @@ method copies its whole receiver first, so `text[from..]` costs the
 whole text even for a short piece, and the find loop's cuts add up to
 the square of the 10^6 signs. Measured alone, `text[from..from + 1]`
 over every `from` of a text of 300000 letters takes 2.75 seconds there
-and of 600000 letters 10.8.
+and of 600000 letters 10.8. Filed as kara `B-2026-12-02-263` (perf).
 
 ## Writing it
 
