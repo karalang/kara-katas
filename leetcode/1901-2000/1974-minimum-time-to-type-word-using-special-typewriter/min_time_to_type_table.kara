@@ -1,0 +1,69 @@
+// LeetCode #1974: Minimum Time to Type Word Using Special Typewriter --
+// the turns between every pair of letters worked out once in a table of
+// 26 rows of 26, by walking the circle out from each letter both ways.
+// O(n)
+
+fn min_time_to_type_table(word: String) -> i64 {
+    // the turns between every pair of letters worked out once in a table of
+    // 26 rows of 26, by walking the circle out from each letter both ways
+    let mut table: Vec[Vec[i64]] = Vec.new();
+    for from in 0..26 {
+        let mut row: Vec[i64] = Vec.filled(26, 0);
+        for step in 0..14 {
+            row[(from + step) % 26] = step;
+            row[(from + 26 - step) % 26] = step;
+        }
+        table.push(row);
+    }
+    let mut at = 0;
+    let mut seconds = 0;
+    for b in word.bytes().iter() {
+        let to = (b - b'a') as i64;
+        seconds += table[at][to] + 1;
+        at = to;
+    }
+    seconds
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64) -> String {
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push((b'a' + (next_random(mut seed) % 26) as u8) as char);
+    }
+    w
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_time_to_type_table("abc")} {min_time_to_type_table("bza")} {min_time_to_type_table("zjpc")}");
+    // the edges: one `a`; `n`, half way round; `o`, nearer backwards;
+    // `a` repeated; and `z`, one step back
+    let edges = [min_time_to_type_table("a"), min_time_to_type_table("n"), min_time_to_type_table("o"), min_time_to_type_table("aaaa"), min_time_to_type_table("az")];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 100 letters: `an` repeated, half way round each
+    // time; `z` repeated; and random letters
+    let mut seed = 1974;
+    let far = "an".repeat(50);
+    let zs = "z".repeat(100);
+    let random = random_word(mut seed, 100);
+    println(f"the most: {min_time_to_type_table(far)} {min_time_to_type_table(zs)} {min_time_to_type_table(random)}");
+    // 3000 random cases of 1 to 12 letters
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let w = random_word(mut seed, n);
+        let t = min_time_to_type_table(w);
+        total += t;
+        check = (check * 31 + t) % 1000000007;
+    }
+    println(f"3000 random cases: {total} seconds in all, checksum {check}");
+}
