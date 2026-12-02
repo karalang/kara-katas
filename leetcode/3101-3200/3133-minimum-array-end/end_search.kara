@@ -1,0 +1,80 @@
+// LeetCode #3133 -- by binary search: the answer is the least v with n
+// numbers y in [x, v] that keep all of x's bits. Those y below a bound
+// are counted bit by bit from the top: where the bound has a 1 and x a
+// 0, every y with a 0 there and anything below is counted, 2 to the
+// number of free bits below. O(log^2 of the answer)
+
+// the y in [0, bound) with y & x == x
+fn below(bound: i64, x: i64) -> i64 {
+    let mut count = 0;
+    let mut free_below = 0;
+    // free bits under each position
+    let mut under: Vec[i64] = Vec.filled(63, 0);
+    for b in 0..62 {
+        under[b + 1] = free_below + if (x >> b) & 1 == 0 { 1 } else { 0 };
+        free_below = under[b + 1];
+    }
+    for b in (0..62).rev() {
+        let bound_bit = (bound >> b) & 1;
+        let x_bit = (x >> b) & 1;
+        if bound_bit == 1 {
+            if x_bit == 0 {
+                // a 0 here, anything free below
+                count += 1 << under[b];
+            } else {
+                // x needs a 1 here, as the bound has: go on
+            }
+        } else if x_bit == 1 {
+            // x needs a 1 where the bound has a 0: nothing more fits
+            return count;
+        }
+    }
+    count
+}
+
+fn min_end(n: i64, x: i64) -> i64 {
+    let mut low = x;
+    let mut high = 1 << 61;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if below(mid + 1, x) >= n {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1 to top, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn main() {
+    // LeetCode's two examples; the constraints' corners; then 3000 random
+    // pairs with n and x up to 10^8 and 3000 with both up to 64, the
+    // answers folded into a checksum
+    println(f"{min_end(3, 4)} {min_end(2, 7)}");
+    println(f"{min_end(100000000, 100000000)} {min_end(100000000, 1)} {min_end(1, 100000000)} {min_end(1, 1)}");
+    let mut seed = 3133;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = draw(100000000, mut seed);
+        let x = draw(100000000, mut seed);
+        check = (check * 31 + min_end(n, x) % 1000000007) % 1000000007;
+    }
+    for _ in 0..3000 {
+        let n = draw(64, mut seed);
+        let x = draw(64, mut seed);
+        check = (check * 31 + min_end(n, x)) % 1000000007;
+    }
+    println(f"6000 random pairs: checksum {check}");
+}

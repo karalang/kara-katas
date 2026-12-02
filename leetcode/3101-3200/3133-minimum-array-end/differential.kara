@@ -1,0 +1,225 @@
+// LeetCode #3133: Minimum Array End -- the differential. The five arms
+// against the statement read literally: the array is built one element
+// at a time, x first and then each time the least number above the last
+// whose AND with x is x, so the AND of all of them is x. 3000 random
+// pairs of n from 1 to 40 and x from 1 to 64, all drawn before any arm
+// answers.
+//
+// P1  the last element is the literal reading's
+// P2  the last element keeps every bit of x
+// P3  one element more: a larger last element
+// P4  the last element has as many set bits as x and n - 1 together
+// P5  x with bit 29 set too: the same answer with bit 29 set
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, x: i64) -> i64 {
+    let mut last = x;
+    for _ in 1..n {
+        last += 1;
+        while last & x != x {
+            last += 1;
+        }
+    }
+    last
+}
+
+fn ones(v: i64) -> i64 {
+    let mut count = 0;
+    let mut rest = v;
+    while rest > 0 {
+        count += rest & 1;
+        rest >>= 1;
+    }
+    count
+}
+
+fn answer(arm: i64, n: i64, x: i64) -> i64 {
+    match arm {
+        0 => star_min_end(n, x),
+        1 => positions_min_end(n, x),
+        2 => lowbit_min_end(n, x),
+        3 => search_min_end(n, x),
+        _ => solution_min_end(n, x),
+    }
+}
+
+
+// ---- star (a_end.kara) ----------------------------------------------
+
+fn star_min_end(n: i64, x: i64) -> i64 {
+    let mut result = x;
+    let mut rest = n - 1;
+    let mut bit = 0;
+    while rest > 0 {
+        if (x >> bit) & 1 == 0 {
+            result |= (rest & 1) << bit;
+            rest >>= 1;
+        }
+        bit += 1;
+    }
+    result
+}
+
+
+// ---- positions (a_end_positions.kara) -------------------------------
+
+fn positions_min_end(n: i64, x: i64) -> i64 {
+    let free: Vec[i64] = (0..62).filter(|b| (x >> b) & 1 == 0).collect();
+    let rest = n - 1;
+    let mut result = x;
+    for (k, position) in free.iter().enumerate() {
+        if (rest >> k) & 1 == 1 {
+            result |= 1 << position;
+        }
+    }
+    result
+}
+
+
+// ---- lowbit (a_end_lowbit.kara) -------------------------------------
+
+fn lowbit_min_end(n: i64, x: i64) -> i64 {
+    let mut free = ~x;
+    let mut rest = n - 1;
+    let mut result = x;
+    while rest > 0 {
+        let low = free & (0 - free);
+        if rest & 1 == 1 {
+            result |= low;
+        }
+        free ^= low;
+        rest >>= 1;
+    }
+    result
+}
+
+
+// ---- search (a_end_search.kara) -------------------------------------
+
+// the y in [0, bound) with y & x == x
+fn search_below(bound: i64, x: i64) -> i64 {
+    let mut count = 0;
+    let mut free_below = 0;
+    // free bits under each position
+    let mut under: Vec[i64] = Vec.filled(63, 0);
+    for b in 0..62 {
+        under[b + 1] = free_below + if (x >> b) & 1 == 0 { 1 } else { 0 };
+        free_below = under[b + 1];
+    }
+    for b in (0..62).rev() {
+        let bound_bit = (bound >> b) & 1;
+        let x_bit = (x >> b) & 1;
+        if bound_bit == 1 {
+            if x_bit == 0 {
+                // a 0 here, anything free below
+                count += 1 << under[b];
+            } else {
+                // x needs a 1 here, as the bound has: go on
+            }
+        } else if x_bit == 1 {
+            // x needs a 1 where the bound has a 0: nothing more fits
+            return count;
+        }
+    }
+    count
+}
+
+fn search_min_end(n: i64, x: i64) -> i64 {
+    let mut low = x;
+    let mut high = 1 << 61;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if search_below(mid + 1, x) >= n {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+
+// ---- solution (a_end_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_end(n: i32, x: i32) -> i64 {
+        let mut ans = x as i64;
+        let mut m = (n - 1) as i64;
+        let mut i = 0;
+        while m > 0 {
+            if (ans >> i) & 1 == 0 {
+                ans |= (m & 1) << i;
+                m >>= 1;
+            }
+            i += 1;
+        }
+        ans
+    }
+}
+
+fn solution_min_end(n: i64, x: i64) -> i64 {
+    Solution.min_end(n as i32, x as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "positions", "lowbit", "search", "solution"];
+    let mut seed = 3133;
+    let cases: Vec[(i64, i64)] = (0..3000).map(|_| {
+        let n = 1 + next_random(mut seed) % 40;
+        let x = 1 + next_random(mut seed) % 64;
+        (n, x)
+    }).collect();
+    let high = 1 << 29;
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (n, x)) in cases.iter().enumerate() {
+        let want = literal(n, x);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, x)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g & x == x,
+                answer(arm, n + 1, x) > g,
+                ones(g) == ones(x) + ones(n - 1),
+                answer(arm, n, x | high) == g | high,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} (n {n}, x {x}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, last elements sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
