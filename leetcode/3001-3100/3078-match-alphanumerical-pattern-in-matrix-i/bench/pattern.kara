@@ -1,0 +1,67 @@
+// LeetCode #3078: Match Alphanumerical Pattern in Matrix I -- ★: every
+// top-left corner in row-major order, the window checked cell by cell:
+// a digit must equal the board's, and a letter must agree with the
+// digit it was first given, two tables kept both ways (letter to digit
+// and digit to letter) so that different letters get different digits.
+// O(RC hw)
+
+fn find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    let (h, w) = (grid.len(), grid[0].len());
+    for r in 0..=board.len() - h {
+        for c in 0..=board[0].len() - w {
+            let mut digit_of = [-1; 26];
+            let mut letter_of = [-1; 10];
+            let mut fits = true;
+            for i in 0..h {
+                for j in 0..w {
+                    let d = board[r + i][c + j];
+                    let p = grid[i][j];
+                    if let Some(want) = p.to_digit(10) {
+                        fits = fits and want as i64 == d;
+                    } else {
+                        let l = p as i64 - 'a' as i64;
+                        if digit_of[l] == -1 and letter_of[d] == -1 {
+                            digit_of[l] = d;
+                            letter_of[d] = l;
+                        }
+                        fits = fits and digit_of[l] == d and letter_of[d] == l;
+                    }
+                }
+            }
+            if fits {
+                return [r, c];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, size, rounds) = (100, 50, 10);
+    let letters: Vec[char] = "abcdefghij".chars().collect();
+    let mut seed = 3078;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[String])] = Vec.new();
+    for _ in 0..count {
+        let board: Vec[Vec[i64]] = (0..size).map(|_| (0..size).map(|_| next_random(mut seed) % 10).collect()).collect();
+        // the last 4 x 4 window, its digits put as letters
+        let pattern: Vec[String] = (0..4).map(|i| {
+            let row: String = (0..4).map(|j| letters[board[size - 4 + i][size - 4 + j]]).collect();
+            row
+        }).collect();
+        cases.push((board, pattern));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (board, pattern) in cases.iter() {
+            let at = find_pattern(board, pattern);
+            check = (check * 31 + at[0] * 64 + at[1] + round) % 1000000007;
+        }
+    }
+    println(f"{count} boards of {size} x {size}, {rounds} rounds: checksum {check}");
+}

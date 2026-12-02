@@ -1,0 +1,140 @@
+// LeetCode #3078 -- a Rust solution as LeetCode's Rust users write it:
+// the pattern as byte rows by `as_bytes`, two tables per window, and a
+// labelled `break 'outer` out of the cell loops at the first clash,
+// carried to Kāra by `karac fix`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_pattern(board: Vec[Vec[i32]], pattern: Vec[String]) -> Vec[i32] {
+        let (m, n) = (board.len(), board[0].len());
+        let p: Vec[Slice[u8]] = pattern.iter().map(|s| s.bytes()).collect();
+        let (h, w) = (p.len(), p[0].len());
+        for i in 0..=m - h {
+            for j in 0..=n - w {
+                let mut l2d = [-1i32; 26];
+                let mut d2l = [-1i32; 10];
+                let mut ok = true;
+                'outer: for x in 0..h {
+                    for y in 0..w {
+                        let d = board[i + x][j + y];
+                        let c = p[x][y];
+                        if c.is_ascii_digit() {
+                            if (c - b'0') as i32 != d {
+                                ok = false;
+                                break 'outer;
+                            }
+                        } else {
+                            let l = (c - b'a') as usize;
+                            if l2d[l] == -1 and d2l[d as usize] == -1 {
+                                l2d[l] = d;
+                                d2l[d as usize] = l as i32;
+                            } else if l2d[l] != d or d2l[d as usize] != l as i32 {
+                                ok = false;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+                if ok {
+                    return [i as i32, j as i32];
+                }
+            }
+        }
+        [-1, -1]
+    }
+}
+
+fn find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let b: Vec[Vec[i32]] = board.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_pattern(b, pattern).iter().map(|x| x as i64).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn words(rows: ref Vec[Str]) -> Vec[String] {
+    rows.iter().map(|r| r.to_string()).collect()
+}
+
+// a window of the board written as a pattern: each digit kept, or put
+// as the letter `shuffle` gives it (a different letter for each digit)
+fn pattern_from(board: ref Vec[Vec[i64]], r: i64, c: i64, h: i64, w: i64, seed: mut ref i64, shuffle: ref Vec[char]) -> Vec[String] {
+    let mut rows: Vec[String] = Vec.new();
+    for i in 0..h {
+        let mut row = String.new();
+        for j in 0..w {
+            let d = board[r + i][c + j];
+            if next_random(mut seed) % 2 == 0 {
+                row.push_str(f"{d}");
+            } else {
+                row.push(shuffle[d]);
+            }
+        }
+        rows.push(row);
+    }
+    rows
+}
+
+fn main() {
+    // LeetCode's three examples; a 50 x 50 board of random digits
+    // searched for a 4 x 4 window cut near its end, and for a pattern of
+    // 2 x 2 a's on a board with no two equal neighbours; then 3000
+    // random boards of 1 to 6 by 1 to 6 digits below 2, 4 or 10, each
+    // searched for a pattern cut from it or for one drawn at random
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let first = find_pattern([[1, 2, 2], [2, 2, 3], [2, 3, 3]], words(["ab", "bb"]));
+    let second = find_pattern([[1, 1, 2], [3, 3, 4], [6, 6, 6]], words(["ab", "66"]));
+    let third = find_pattern([[1, 2], [2, 1]], words(["xx"]));
+    println(f"{first} {second} {third}");
+    let mut seed = 3078;
+    let big: Vec[Vec[i64]] = (0..50).map(|_| (0..50).map(|_| next_random(mut seed) % 10).collect()).collect();
+    let shuffle: Vec[char] = (0..10).map(|d| letters[(7 * d + 3) % 26]).collect();
+    let cut = pattern_from(big, 45, 43, 4, 4, mut seed, shuffle);
+    let striped: Vec[Vec[i64]] = (0..50).map(|i| (0..50).map(|j| (i + j) % 2).collect()).collect();
+    println(f"{find_pattern(big, cut)} {find_pattern(striped, words(["aa", "aa"]))}");
+    let mut found = 0;
+    let mut sum = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let top = [2, 4, 10][next_random(mut seed) % 3];
+        let board: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| next_random(mut seed) % top).collect()).collect();
+        let h = 1 + next_random(mut seed) % rows;
+        let w = 1 + next_random(mut seed) % cols;
+        let shift = next_random(mut seed) % 26;
+        let shuffle: Vec[char] = (0..10).map(|d| letters[(d + shift) % 26]).collect();
+        let pattern = if next_random(mut seed) % 2 == 0 {
+            let r = next_random(mut seed) % (rows - h + 1);
+            let c = next_random(mut seed) % (cols - w + 1);
+            pattern_from(board, r, c, h, w, mut seed, shuffle)
+        } else {
+            let mut lines: Vec[String] = Vec.new();
+            for _ in 0..h {
+                let mut row = String.new();
+                for _ in 0..w {
+                    let pick = next_random(mut seed) % 16;
+                    if pick < 6 {
+                        row.push_str(f"{pick % top}");
+                    } else {
+                        row.push(letters[pick - 6]);
+                    }
+                }
+                lines.push(row);
+            }
+            lines
+        };
+        let at = find_pattern(board, pattern);
+        if at[0] >= 0 {
+            found += 1;
+            sum += at[0] + at[1];
+        }
+        check = (check * 31 + at[0] * 7 + at[1] + 8) % 1000000007;
+    }
+    println(f"3000 random boards: {found} found, place sum {sum}, checksum {check}");
+}

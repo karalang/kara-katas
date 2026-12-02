@@ -1,0 +1,383 @@
+// LeetCode #3078: Match Alphanumerical Pattern in Matrix I -- the
+// differential. The five arms against the statement read literally:
+// the first corner in row-major order whose window has every digit
+// cell equal, and any two letter cells holding the same digit exactly
+// when they hold the same letter. 2000 random boards of 1 to 5 by 1 to
+// 5 digits below 2, 4 or 10, each with a pattern cut from it (digits
+// kept or put as letters a to j) or drawn at random (digits and letters
+// a to f), all drawn before any arm answers.
+//
+// P1  the place is the literal reading's
+// P2  every letter moved ten on (a to k, ...): the same place
+// P3  every digit d, on the board and in the pattern, made 9 - d: the same place
+// P4  a row of 0s appended to the board: the same place, when one was found
+// P5  the letters replaced by the digits under them at the place found: the same place
+// P6  each arm agrees with at least three of the other four
+
+fn window_matches(board: ref Vec[Vec[i64]], grid: ref Vec[Vec[char]], r: i64, c: i64) -> bool {
+    let mut cells: Vec[(char, i64)] = Vec.new();
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            cells.push((grid[i][j], board[r + i][c + j]));
+        }
+    }
+    for (p, d) in cells.iter() {
+        if p.is_ascii_digit() and p.to_digit(10).unwrap() as i64 != d {
+            return false;
+        }
+    }
+    for (p, d) in cells.iter() {
+        for (q, e) in cells.iter() {
+            if p.is_alphabetic() and q.is_alphabetic() and (p == q) != (d == e) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn literal(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    for r in 0..board.len() {
+        for c in 0..board[0].len() {
+            if r + grid.len() <= board.len() and c + grid[0].len() <= board[0].len() and window_matches(board, grid, r, c) {
+                return [r, c];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+fn answer(arm: i64, board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    match arm {
+        0 => star_find_pattern(board, pattern),
+        1 => maps_find_pattern(board, pattern),
+        2 => first_find_pattern(board, pattern),
+        3 => find_find_pattern(board, pattern),
+        _ => solution_find_pattern(board, pattern),
+    }
+}
+
+
+// ---- star (a_pattern.kara) ------------------------------------------
+
+fn star_find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    let (h, w) = (grid.len(), grid[0].len());
+    for r in 0..=board.len() - h {
+        for c in 0..=board[0].len() - w {
+            let mut digit_of = [-1; 26];
+            let mut letter_of = [-1; 10];
+            let mut fits = true;
+            for i in 0..h {
+                for j in 0..w {
+                    let d = board[r + i][c + j];
+                    let p = grid[i][j];
+                    if let Some(want) = p.to_digit(10) {
+                        fits = fits and want as i64 == d;
+                    } else {
+                        let l = p as i64 - 'a' as i64;
+                        if digit_of[l] == -1 and letter_of[d] == -1 {
+                            digit_of[l] = d;
+                            letter_of[d] = l;
+                        }
+                        fits = fits and digit_of[l] == d and letter_of[d] == l;
+                    }
+                }
+            }
+            if fits {
+                return [r, c];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- maps (a_pattern_maps.kara) -------------------------------------
+
+fn maps_fits_at(board: ref Vec[Vec[i64]], grid: ref Vec[Vec[char]], r: i64, c: i64) -> bool {
+    let mut digit_of: Map[char, i64] = Map.new();
+    let mut letter_of: Map[i64, char] = Map.new();
+    for (i, row) in grid.iter().enumerate() {
+        for (j, p) in row.iter().enumerate() {
+            let d = board[r + i][c + j];
+            if p.is_ascii_digit() {
+                if p.to_digit(10).unwrap() as i64 != d {
+                    return false;
+                }
+                continue;
+            }
+            match (digit_of.get(*p), letter_of.get(d)) {
+                (None, None) => {
+                    digit_of.insert(*p, d);
+                    letter_of.insert(d, *p);
+                }
+                (Some(x), Some(l)) if *x == d and *l == *p => {}
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
+fn maps_find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    for r in 0..=board.len() - grid.len() {
+        for c in 0..=board[0].len() - grid[0].len() {
+            if maps_fits_at(board, grid, r, c) {
+                return [r, c];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- first (a_pattern_first.kara) -----------------------------------
+
+fn first_find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    let (h, w) = (grid.len(), grid[0].len());
+    let mut digits: Vec[(i64, i64, i64)] = Vec.new();
+    let mut first: Vec[(i64, i64)] = Vec.filled(26, (-1, -1));
+    let mut same: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for i in 0..h {
+        for j in 0..w {
+            let p = grid[i][j];
+            match p.to_digit(10) {
+                Some(d) => digits.push((i, j, d as i64)),
+                None => {
+                    let l = p as i64 - 'a' as i64;
+                    if first[l].0 == -1 {
+                        first[l] = (i, j);
+                    } else {
+                        same.push((i, j, first[l].0, first[l].1));
+                    }
+                }
+            }
+        }
+    }
+    let heads: Vec[(i64, i64)] = first.iter().filter(|f| f.0 >= 0).cloned().collect();
+    for r in 0..=board.len() - h {
+        for c in 0..=board[0].len() - w {
+            let at = |i: i64, j: i64| board[r + i][c + j];
+            if not digits.iter().all(|(i, j, d)| at(*i, *j) == *d) {
+                continue;
+            }
+            if not same.iter().all(|(i, j, fi, fj)| at(*i, *j) == at(*fi, *fj)) {
+                continue;
+            }
+            let mut taken = [false; 10];
+            let mut distinct = true;
+            for (i, j) in heads.iter() {
+                let d = at(i, j);
+                distinct = distinct and not taken[d];
+                taken[d] = true;
+            }
+            if distinct {
+                return [r, c];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- find (a_pattern_find.kara) -------------------------------------
+
+fn find_window_fits(board: ref Vec[Vec[i64]], grid: ref Vec[Vec[char]], r: i64, c: i64) -> bool {
+    let mut pairs: Set[(char, i64)] = Set.new();
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            let d = board[r + i][c + j];
+            let p = grid[i][j];
+            match p.to_digit(10) {
+                Some(want) => {
+                    if want as i64 != d {
+                        return false;
+                    }
+                }
+                None => {
+                    pairs.insert((p, d));
+                }
+            }
+        }
+    }
+    let letters: Set[char] = pairs.iter().map(|(l, _)| *l).collect();
+    let digits: Set[i64] = pairs.iter().map(|(_, d)| *d).collect();
+    letters.len() == pairs.len() and digits.len() == pairs.len()
+}
+
+fn find_find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let grid: Vec[Vec[char]] = pattern.iter().map(|row| row.chars().collect()).collect();
+    let rows = board.len() - grid.len() + 1;
+    let cols = board[0].len() - grid[0].len() + 1;
+    match (0..rows).flat_map(|r| (0..cols).map(|c| (r, c))).find(|(r, c)| find_window_fits(board, grid, r, c)) {
+        Some((r, c)) => [r, c],
+        None => [-1, -1],
+    }
+}
+
+
+// ---- solution (a_pattern_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_pattern(board: Vec[Vec[i32]], pattern: Vec[String]) -> Vec[i32] {
+        let (m, n) = (board.len(), board[0].len());
+        let p: Vec[Slice[u8]] = pattern.iter().map(|s| s.bytes()).collect();
+        let (h, w) = (p.len(), p[0].len());
+        for i in 0..=m - h {
+            for j in 0..=n - w {
+                let mut l2d = [-1i32; 26];
+                let mut d2l = [-1i32; 10];
+                let mut ok = true;
+                'outer: for x in 0..h {
+                    for y in 0..w {
+                        let d = board[i + x][j + y];
+                        let c = p[x][y];
+                        if c.is_ascii_digit() {
+                            if (c - b'0') as i32 != d {
+                                ok = false;
+                                break 'outer;
+                            }
+                        } else {
+                            let l = (c - b'a') as usize;
+                            if l2d[l] == -1 and d2l[d as usize] == -1 {
+                                l2d[l] = d;
+                                d2l[d as usize] = l as i32;
+                            } else if l2d[l] != d or d2l[d as usize] != l as i32 {
+                                ok = false;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+                if ok {
+                    return [i as i32, j as i32];
+                }
+            }
+        }
+        [-1, -1]
+    }
+}
+
+fn solution_find_pattern(board: ref Vec[Vec[i64]], pattern: ref Vec[String]) -> Vec[i64] {
+    let b: Vec[Vec[i32]] = board.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_pattern(b, pattern).iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "maps", "first", "find", "solution"];
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let digits: Vec[char] = "0123456789".chars().collect();
+    let mut seed = 3078;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[String])] = Vec.new();
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 5;
+        let top = [2, 4, 10][next_random(mut seed) % 3];
+        let board: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| next_random(mut seed) % top).collect()).collect();
+        let h = 1 + next_random(mut seed) % rows;
+        let w = 1 + next_random(mut seed) % cols;
+        let shift = next_random(mut seed) % 10;
+        let mut pattern: Vec[String] = Vec.new();
+        if next_random(mut seed) % 2 == 0 {
+            let r = next_random(mut seed) % (rows - h + 1);
+            let c = next_random(mut seed) % (cols - w + 1);
+            for i in 0..h {
+                let row: String = (0..w).map(|j| {
+                    let d = board[r + i][c + j];
+                    if next_random(mut seed) % 2 == 0 { digits[d] } else { letters[(d + shift) % 10] }
+                }).collect();
+                pattern.push(row);
+            }
+        } else {
+            for _ in 0..h {
+                let row: String = (0..w).map(|_| {
+                    let pick = next_random(mut seed) % 12;
+                    if pick < 6 { digits[pick % top] } else { letters[pick - 6] }
+                }).collect();
+                pattern.push(row);
+            }
+        }
+        cases.push((board, pattern));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut found = 0;
+    for (c, (board, pattern)) in cases.iter().enumerate() {
+        let want = literal(board, pattern);
+        if want[0] >= 0 {
+            found += 1;
+        }
+        check = (check * 31 + want[0] * 7 + want[1] + 8) % 1000000007;
+        let moved: Vec[String] = pattern.iter().map(|row| {
+            let moved_row: String = row.chars().map(|p| if p.is_alphabetic() { letters[(p as i64 - 'a' as i64 + 10) % 26] } else { p }).collect();
+            moved_row
+        }).collect();
+        let flipped_board: Vec[Vec[i64]] = board.iter().map(|row| row.iter().map(|d| 9 - *d).collect()).collect();
+        let flipped: Vec[String] = pattern.iter().map(|row| {
+            let flipped_row: String = row.chars().map(|p| match p.to_digit(10) {
+                Some(d) => digits[9 - d as i64],
+                None => p,
+            }).collect();
+            flipped_row
+        }).collect();
+        let mut taller = board.clone();
+        taller.push(Vec.filled(board[0].len(), 0));
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, board, pattern)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let filled_ok = if g[0] < 0 {
+                true
+            } else {
+                let filled: Vec[String] = pattern.iter().enumerate().map(|(i, row)| {
+                    let filled_row: String = row.chars().enumerate().map(|(j, p)| if p.is_alphabetic() { digits[board[g[0] + i][g[1] + j]] } else { p }).collect();
+                    filled_row
+                }).collect();
+                answer(arm, board, filled) == g
+            };
+            let verdicts = [
+                g == want,
+                answer(arm, board, moved) == g,
+                answer(arm, flipped_board, flipped) == g,
+                g[0] < 0 or answer(arm, taller, pattern) == g,
+                filled_ok,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {board} {pattern}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} boards, {found} with a place: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
