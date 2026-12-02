@@ -1,0 +1,62 @@
+// LeetCode #1927: Sum Game --
+// each half a string slice, its digit sum and `?` count by a fold.
+// O(n)
+
+// the two halves' digit sums and `?` counts, by a fold over each half's
+// characters
+fn tally(part: Str) -> (i64, i64) {
+    part.chars().fold((0, 0), |(sum, marks), c| if c == '?' { (sum, marks + 1) } else { (sum + c.to_digit(10).unwrap(), marks) })
+}
+
+fn sum_game(num: String) -> bool {
+    // the halves as string slices, each tallied by a fold
+    let half = num.len() / 2;
+    let (s1, q1) = tally(num[..half]);
+    let (s2, q2) = tally(num[half..]);
+    (q1 + q2) % 2 == 1 or 2 * (s1 - s2) != 9 * (q2 - q1)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{sum_game("5023".to_string())} {sum_game("25??".to_string())} {sum_game("?3295???".to_string())}");
+    // the edges: no `?`, equal and unequal; one `?` on each side over equal
+    // halves; two `?` on the left against 9 on the right; and the same
+    // against 8
+    let edges = ["11", "12", "?1?1", "??09", "??08"];
+    let line: Vec[String] = edges.iter().map(|e| f"{sum_game(e.to_string())}").collect();
+    println(line.join(" "));
+    // the constraints' most, 10^5 characters: every one a `?`; the left
+    // half `?` and the right half 9s for half of it; and digits at random
+    // with a `?` in about one place in three
+    let all_marks: String = (0..100000).map(|_| '?').collect();
+    let balanced: String = (0..100000).map(|i| if i < 50000 { '?' } else if i < 75000 { '9' } else { '0' }).collect();
+    let mut seed = 1927;
+    let wild: String = (0..100000).map(|_| {
+        let x = next_random(mut seed) % 15;
+        if x < 5 { '?' } else { (b'0' + (x - 5) as u8) as char }
+    }).collect();
+    println(f"the most: {sum_game(all_marks)} {sum_game(balanced)} {sum_game(wild)}");
+    // 3000 random cases: 2 to 8 characters, each a `?` or a digit
+    let mut alice = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let s: String = (0..n).map(|_| {
+            let x = next_random(mut seed) % 14;
+            if x < 4 { '?' } else { (b'0' + (x - 4) as u8) as char }
+        }).collect();
+        let wins = sum_game(s);
+        if wins {
+            alice += 1;
+        }
+        check = (check * 31 + if wins { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"3000 random cases: {alice} won by Alice, checksum {check}");
+}
