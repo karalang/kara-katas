@@ -1,0 +1,190 @@
+// LeetCode #2549: Count Distinct Numbers on Board -- the differential.
+// The six arms against the statement read literally: the board's days
+// carried out one by one, each day every number on it tried against
+// every `i` from 1 to `n`, for `n + 1` days (more than enough, since a
+// day that adds nothing ends the growth). Every n from 1 to 60.
+//
+// P1  the answer is the statement read literally
+// P2  the answer is from 1 to n
+// P3  for n of 2 or more, the board of n + 1 holds one more
+// P4  for n of 2 or more, the board of n holds at least as many as n - 1's
+// P5  the board of 2n holds at least as many as n's and at most twice
+//     as many and one more
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(n: i64) -> i64 {
+    let mut board: Set[i64] = Set.new();
+    board.insert(n);
+    for _ in 0..n + 1 {
+        let mut today: Vec[i64] = Vec.new();
+        for x in board.iter() {
+            for i in 1..=n {
+                if x % i == 1 {
+                    today.push(i);
+                }
+            }
+        }
+        for i in today.iter() {
+            board.insert(i);
+        }
+    }
+    board.len()
+}
+
+// ---- star (board.kara) ---------------------------------------------------
+
+fn star_distinct_integers(n: i64) -> i64 {
+    if n == 1 { 1 } else { n - 1 }
+}
+
+// ---- sim (board_sim.kara) ------------------------------------------------
+
+fn sim_distinct_integers(n: i64) -> i64 {
+    let mut on = Vec.filled(n + 1, false);
+    on[n] = true;
+    let mut todo = [n].to_vec();
+    while let Some(x) = todo.pop() {
+        for i in 1..=n {
+            if x % i == 1 and not on[i] {
+                on[i] = true;
+                todo.push(i);
+            }
+        }
+    }
+    on.iter().filter(|b| *b).count()
+}
+
+// ---- naive (board_naive.kara) --------------------------------------------
+
+fn naive_distinct_integers(n: i64) -> i64 {
+    let mut board: Vec[i64] = [n].to_vec();
+    loop {
+        let mut found: Vec[i64] = Vec.new();
+        for x in board.iter() {
+            for i in 1..=n {
+                if x % i == 1 and not board.contains(i) and not found.contains(i) {
+                    found.push(i);
+                }
+            }
+        }
+        if found.is_empty() {
+            break;
+        }
+        board.extend(found);
+    }
+    board.len()
+}
+
+// ---- rec (board_rec.kara) ------------------------------------------------
+
+fn rec_reach(x: i64, n: i64, on: mut ref Vec[bool]) -> i64 {
+    let mut count = 1;
+    for i in 1..=n {
+        if x % i == 1 and not on[i] {
+            on[i] = true;
+            count += rec_reach(i, n, mut on);
+        }
+    }
+    count
+}
+
+fn rec_distinct_integers(n: i64) -> i64 {
+    let mut on = Vec.filled(n + 1, false);
+    on[n] = true;
+    rec_reach(n, n, mut on)
+}
+
+// ---- iter (board_iter.kara) ----------------------------------------------
+
+fn iter_distinct_integers(n: i64) -> i64 {
+    let first: Vec[i64] = [n].to_vec();
+    let last = successors(Some(first), |board| {
+        let next: Vec[i64] = (1..=n).filter(|i| board.contains(i) or board.iter().any(|x| x % i == 1)).collect();
+        if next.len() == board.len() { None } else { Some(next) }
+    }).last().unwrap();
+    last.len()
+}
+
+// ---- solution (board_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn distinct_integers(n: i32) -> i32 {
+        (n - 1).max(1)
+    }
+}
+
+fn solution_distinct_integers(n: i64) -> i64 {
+    Solution.distinct_integers(n as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_distinct_integers(n),
+        1 => sim_distinct_integers(n),
+        2 => naive_distinct_integers(n),
+        3 => rec_distinct_integers(n),
+        4 => iter_distinct_integers(n),
+        _ => solution_distinct_integers(n),
+    }
+}
+
+fn main() {
+    let names = ["star", "sim", "naive", "rec", "iter", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    let cases = 60;
+    for n in 1..=cases {
+        let truth = literal(n);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let doubled = answer(arm, 2 * n);
+            let verdicts = [
+                r == truth,
+                r >= 1 and r <= n,
+                n < 2 or answer(arm, n + 1) == r + 1,
+                n < 2 or r >= answer(arm, n - 1),
+                doubled >= r and doubled <= 2 * r + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n = {n}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
