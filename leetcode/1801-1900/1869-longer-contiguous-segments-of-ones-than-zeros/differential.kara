@@ -1,0 +1,202 @@
+// LeetCode #1869: Longer Contiguous Segments of Ones than Zeros --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- check_zero_ones.kara ----
+fn a0_check_zero_ones(s: String) -> bool {
+    // the longest run of each digit, `longest[0]` and `longest[1]`, and the
+    // run that ends at the current place
+    let mut longest: Vec[i64] = [0, 0].to_vec();
+    let mut run = 0;
+    let mut last = ' ';
+    for c in s.chars() {
+        run = if c == last { run + 1 } else { 1 };
+        last = c;
+        let digit = if c == '1' { 1 } else { 0 };
+        longest[digit] = longest[digit].max(run);
+    }
+    longest[1] > longest[0]
+}
+
+// ---- check_zero_ones_split.kara ----
+fn a1_longest_between(s: String, cut: Str) -> i64 {
+    s.split(cut).map(|piece| piece.len()).max().unwrap()
+}
+
+fn a1_check_zero_ones(s: String) -> bool {
+    // cut at the zeros, the pieces are the runs of ones, and the other way
+    a1_longest_between(s, "0") > a1_longest_between(s, "1")
+}
+
+// ---- check_zero_ones_bounds.kara ----
+fn a2_check_zero_ones(s: String) -> bool {
+    // the places where a run starts: the first, and each one whose digit
+    // differs from the one before; a run lasts to the next start
+    let b = s.bytes();
+    let n = b.len();
+    let mut starts: Vec[i64] = [0].to_vec();
+    for (i, w) in b.windows(2).into_iter().enumerate() {
+        if w[0] != w[1] {
+            starts.push(i + 1);
+        }
+    }
+    starts.push(n);
+    let mut ones = 0;
+    let mut zeros = 0;
+    for w in starts.windows(2) {
+        let len = w[1] - w[0];
+        if b[w[0]] == b'1' {
+            ones = ones.max(len);
+        } else {
+            zeros = zeros.max(len);
+        }
+    }
+    ones > zeros
+}
+
+// ---- check_zero_ones_contains.kara ----
+fn a3_longest_run(s: String, digit: Str) -> i64 {
+    let mut len = 0;
+    while s.contains(digit.repeat(len + 1).as_str()) {
+        len += 1;
+    }
+    len
+}
+
+fn a3_check_zero_ones(s: String) -> bool {
+    a3_longest_run(s, "1") > a3_longest_run(s, "0")
+}
+
+// ---- check_zero_ones_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn check_zero_ones(s: String) -> bool {
+        let mut (max1, max0, cur1, cur0) = (0, 0, 0, 0);
+        for c in s.chars() {
+            if c == '1' {
+                cur1 += 1;
+                cur0 = 0;
+                max1 = max1.max(cur1);
+            } else {
+                cur0 += 1;
+                cur1 = 0;
+                max0 = max0.max(cur0);
+            }
+        }
+        max1 > max0
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: every segment of the string tried, and the
+// longest made of one digit only kept for each digit
+fn literal(s: String) -> bool {
+    let b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut ones = 0;
+    let mut zeros = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let all_ones = b[i..j].iter().all(|c| c == b'1');
+            let all_zeros = b[i..j].iter().all(|c| c == b'0');
+            if all_ones {
+                ones = ones.max(j - i);
+            }
+            if all_zeros {
+                zeros = zeros.max(j - i);
+            }
+        }
+    }
+    ones > zeros
+}
+
+fn arm(i: i64, s: String) -> bool {
+    match i {
+        0 => a0_check_zero_ones(s),
+        1 => a1_check_zero_ones(s),
+        2 => a2_check_zero_ones(s),
+        3 => a3_check_zero_ones(s),
+        _ => A4Solution.check_zero_ones(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String) {
+    t.cases += 1;
+    let n = s.len();
+    let star = arm(0, s);
+    t.check = (t.check * 31 + if star { 2 } else { 1 }) % 1000000007;
+    let want = literal(s);
+    let reversed: String = s.chars().rev().collect();
+    let flipped: String = s.chars().map(|c| if c == '0' { '1' } else { '0' }).collect();
+    let more_ones = s.clone() + "1".repeat(n + 1);
+    let more_zeros = "0".repeat(n + 1) + s;
+    let mut doubled = String.new();
+    for c in s.chars() {
+        doubled.push(c);
+        doubled.push(c);
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the string reversed gives the same answer
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: the string and its digits flipped are never both true
+        expect(mut t, 3, not (got and arm(i, flipped)), f"P3 {what}");
+        // P4: a run of ones longer than the string, put after it, gives
+        // true, and such a run of zeros before it gives false
+        expect(mut t, 4, arm(i, more_ones) and not arm(i, more_zeros), f"P4 {what}");
+        // P5: every digit written twice doubles every run and keeps the
+        // answer
+        expect(mut t, 5, arm(i, doubled) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random strings of 1 to 20 digits, each digit a one with a chance
+    // that changes from string to string
+    let mut seed = 1869;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let lean = 1 + next_random(mut seed) % 9;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % 10 < lean { '1' } else { '0' });
+        }
+        check_case(mut t, s);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
