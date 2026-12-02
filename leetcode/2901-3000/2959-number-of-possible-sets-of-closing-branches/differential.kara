@@ -1,0 +1,358 @@
+// LeetCode #2959: Number of Possible Sets of Closing Branches -- the
+// differential. The five arms against the statement read literally:
+// every set of branches kept, and for every pair of kept branches every
+// simple path between them through kept branches walked, the shortest
+// compared with the limit. 600 random cases of 1 to 6 branches with 0
+// to 10 roads up to 10 long and a limit up to 30, all drawn before any
+// arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the roads listed backwards, each with its ends swapped: the same
+//     count
+// P3  every road twice as long and the limit doubled: the same count
+// P4  the limit one higher: no fewer sets
+// P5  at least n + 1 (no branch, or one), at most 2^n
+// P6  each arm agrees with at least three of the other four
+
+// the shortest walk from `at` to `to` over simple paths through kept
+// branches, or -1 when there is none
+fn shortest_path(at: i64, to: i64, mask: i64, seen: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    if at == to {
+        return 0;
+    }
+    let mut best = -1;
+    for road in roads.iter() {
+        for (a, b) in [(road[0], road[1]), (road[1], road[0])] {
+            if a == at and (mask >> b) & 1 == 1 and (seen >> b) & 1 == 0 {
+                let rest = shortest_path(b, to, mask, seen | (1 << b), roads);
+                if rest >= 0 and (best < 0 or rest + road[2] < best) {
+                    best = rest + road[2];
+                }
+            }
+        }
+    }
+    best
+}
+
+fn literal(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let mut count = 0;
+    for mask in 0..(1 << n) {
+        let mut fits = true;
+        for i in 0..n {
+            for j in 0..n {
+                if i != j and (mask >> i) & 1 == 1 and (mask >> j) & 1 == 1 {
+                    let d = shortest_path(i, j, mask, 1 << i, roads);
+                    if d < 0 or d > max_distance {
+                        fits = false;
+                    }
+                }
+            }
+        }
+        if fits {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- star (a_branches.kara) -----------------------------------------
+
+fn star_number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut count = 0;
+    for mask in 0..(1 << n) {
+        let kept = |b: i64| (mask >> b) & 1 == 1;
+        let mut dist: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, far));
+        for b in 0..n {
+            dist[b][b] = 0;
+        }
+        for road in roads.iter() {
+            let (u, v, w) = (road[0], road[1], road[2]);
+            if kept(u) and kept(v) and w < dist[u][v] {
+                dist[u][v] = w;
+                dist[v][u] = w;
+            }
+        }
+        for via in 0..n {
+            if not kept(via) {
+                continue;
+            }
+            for i in 0..n {
+                for j in 0..n {
+                    if dist[i][via] + dist[via][j] < dist[i][j] {
+                        dist[i][j] = dist[i][via] + dist[via][j];
+                    }
+                }
+            }
+        }
+        let mut fits = true;
+        for i in 0..n {
+            for j in 0..n {
+                if kept(i) and kept(j) and dist[i][j] > max_distance {
+                    fits = false;
+                }
+            }
+        }
+        if fits {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- dijkstra (a_branches_dijkstra.kara) ----------------------------
+
+fn dijkstra_within(n: i64, mask: i64, from: i64, limit: i64, adjacent: ref Vec[Vec[(i64, i64)]]) -> bool {
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    dist[from] = 0;
+    queue.push((0, from));
+    while let Some((d, at)) = queue.pop() {
+        if d > dist[at] {
+            continue;
+        }
+        for (to, w) in adjacent[at].iter() {
+            if (mask >> to) & 1 == 1 and d + w < dist[to] {
+                dist[to] = d + w;
+                queue.push((d + w, to));
+            }
+        }
+    }
+    (0..n).all(|b| (mask >> b) & 1 == 0 or dist[b] <= limit)
+}
+
+fn dijkstra_number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let mut adjacent: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for road in roads.iter() {
+        adjacent[road[0]].push((road[1], road[2]));
+        adjacent[road[1]].push((road[0], road[2]));
+    }
+    (0..(1 << n)).filter(|mask| (0..n).all(|b| (mask >> b) & 1 == 0 or dijkstra_within(n, mask, b, max_distance, adjacent))).count()
+}
+
+
+// ---- bellman (a_branches_bellman.kara) ------------------------------
+
+fn bellman_number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut count = 0;
+    for mask in 0..(1 << n) {
+        let live: Vec[(i64, i64, i64)] = roads.iter()
+            .filter(|r| (mask >> r[0]) & 1 == 1 and (mask >> r[1]) & 1 == 1)
+            .map(|r| (r[0], r[1], r[2]))
+            .collect();
+        let mut fits = true;
+        for from in 0..n {
+            if (mask >> from) & 1 == 0 or not fits {
+                continue;
+            }
+            let mut dist: Vec[i64] = Vec.filled(n, far);
+            dist[from] = 0;
+            for _ in 1..n {
+                let mut moved = false;
+                for (u, v, w) in live.iter() {
+                    if dist[u] + w < dist[v] {
+                        dist[v] = dist[u] + w;
+                        moved = true;
+                    }
+                    if dist[v] + w < dist[u] {
+                        dist[u] = dist[v] + w;
+                        moved = true;
+                    }
+                }
+                if not moved {
+                    break;
+                }
+            }
+            for b in 0..n {
+                if (mask >> b) & 1 == 1 and dist[b] > max_distance {
+                    fits = false;
+                }
+            }
+        }
+        if fits {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- chosen (a_branches_chosen.kara) --------------------------------
+
+fn chosen_fits(kept: ref Vec[i64], max_distance: i64, roads: ref Vec[Vec[i64]]) -> bool {
+    let k = kept.len();
+    let far = i64.MAX / 4;
+    let mut place: Map[i64, i64] = Map.new();
+    for (i, b) in kept.iter().enumerate() {
+        place.insert(b, i);
+    }
+    let mut dist: Vec[Vec[i64]] = (0..k).map(|i| (0..k).map(|j| if i == j { 0 } else { far }).collect()).collect();
+    for road in roads.iter() {
+        if let (Some(i), Some(j)) = (place.get(road[0]), place.get(road[1])) {
+            dist[i][j] = dist[i][j].min(road[2]);
+            dist[j][i] = dist[j][i].min(road[2]);
+        }
+    }
+    for via in 0..k {
+        for i in 0..k {
+            for j in 0..k {
+                dist[i][j] = dist[i][j].min(dist[i][via] + dist[via][j]);
+            }
+        }
+    }
+    dist.iter().all(|row| row.iter().all(|d| d <= max_distance))
+}
+
+fn chosen_choose(n: i64, next: i64, kept: mut ref Vec[i64], max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    if next == n {
+        return if chosen_fits(kept, max_distance, roads) { 1 } else { 0 };
+    }
+    let closed = chosen_choose(n, next + 1, mut kept, max_distance, roads);
+    kept.push(next);
+    let open = chosen_choose(n, next + 1, mut kept, max_distance, roads);
+    kept.pop();
+    closed + open
+}
+
+fn chosen_number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let mut kept: Vec[i64] = Vec.new();
+    chosen_choose(n, 0, mut kept, max_distance, roads)
+}
+
+
+// ---- solution (a_branches_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_sets(n: i32, max_distance: i32, roads: Vec[Vec[i32]]) -> i32 {
+        let n = n as i64;
+        let mut ans = 0;
+        for mask in 0..(1 << n) {
+            let mut g = Vec.filled(n, Vec.filled(n, i32.MAX / 2));
+            for i in 0..n {
+                g[i][i] = 0;
+            }
+            for r in ref roads {
+                let (u, v, w) = (r[0] as i64, r[1] as i64, r[2]);
+                if mask >> u & 1 == 1 and mask >> v & 1 == 1 {
+                    g[u][v] = g[u][v].min(w);
+                    g[v][u] = g[v][u].min(w);
+                }
+            }
+            for k in 0..n {
+                if mask >> k & 1 == 1 {
+                    for i in 0..n {
+                        for j in 0..n {
+                            g[i][j] = g[i][j].min(g[i][k] + g[k][j]);
+                        }
+                    }
+                }
+            }
+            let mut ok = 1;
+            'outer: for i in 0..n {
+                for j in 0..n {
+                    if mask >> i & 1 == 1 and mask >> j & 1 == 1 and g[i][j] > max_distance {
+                        ok = 0;
+                        break 'outer;
+                    }
+                }
+            }
+            ans += ok;
+        }
+        ans
+    }
+}
+
+fn solution_number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let r: Vec[Vec[i32]] = roads.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.number_of_sets(n as i32, max_distance as i32, r)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_number_of_sets(n, max_distance, roads),
+        1 => dijkstra_number_of_sets(n, max_distance, roads),
+        2 => bellman_number_of_sets(n, max_distance, roads),
+        3 => chosen_number_of_sets(n, max_distance, roads),
+        _ => solution_number_of_sets(n, max_distance, roads),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "dijkstra", "bellman", "chosen", "solution"];
+    let mut seed = 2959;
+    let mut cases: Vec[(i64, i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..600 {
+        let n = 1 + next_random(mut seed) % 6;
+        let count = if n == 1 { 0 } else { next_random(mut seed) % 11 };
+        let roads: Vec[Vec[i64]] = (0..count).map(|_| {
+            let u = next_random(mut seed) % n;
+            let v = (u + 1 + next_random(mut seed) % (n - 1)) % n;
+            [u, v, 1 + next_random(mut seed) % 10].to_vec()
+        }).collect();
+        let limit = next_random(mut seed) % 31;
+        cases.push((n, limit, roads));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (n, limit, roads)) in cases.iter().enumerate() {
+        let want = literal(n, limit, roads);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, limit, roads)).collect();
+        let backwards: Vec[Vec[i64]] = roads.iter().rev().map(|r| [r[1], r[0], r[2]].to_vec()).collect();
+        let doubled: Vec[Vec[i64]] = roads.iter().map(|r| [r[0], r[1], 2 * r[2]].to_vec()).collect();
+        for arm in 0..5 {
+            let sets = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == sets {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                sets == want,
+                answer(arm, n, limit, backwards) == sets,
+                answer(arm, n, 2 * limit, doubled) == sets,
+                answer(arm, n, limit + 1, roads) >= sets,
+                sets >= n + 1 and sets <= (1 << n),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n {n} limit {limit} {roads}, arm {names[arm]}: P{q + 1} fails, gave {sets}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} sets: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

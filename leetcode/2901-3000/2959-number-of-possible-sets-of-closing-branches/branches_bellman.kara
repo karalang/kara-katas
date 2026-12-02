@@ -1,0 +1,91 @@
+// LeetCode #2959: Number of Possible Sets of Closing Branches --
+// Bellman-Ford from each kept branch: for each set kept, the roads
+// between kept branches relaxed n - 1 times from every kept branch,
+// stopping early once a pass changes nothing. O(2^n n^2 m).
+fn number_of_sets(n: i64, max_distance: i64, roads: ref Vec[Vec[i64]]) -> i64 {
+    let far = i64.MAX / 4;
+    let mut count = 0;
+    for mask in 0..(1 << n) {
+        let live: Vec[(i64, i64, i64)] = roads.iter()
+            .filter(|r| (mask >> r[0]) & 1 == 1 and (mask >> r[1]) & 1 == 1)
+            .map(|r| (r[0], r[1], r[2]))
+            .collect();
+        let mut fits = true;
+        for from in 0..n {
+            if (mask >> from) & 1 == 0 or not fits {
+                continue;
+            }
+            let mut dist: Vec[i64] = Vec.filled(n, far);
+            dist[from] = 0;
+            for _ in 1..n {
+                let mut moved = false;
+                for (u, v, w) in live.iter() {
+                    if dist[u] + w < dist[v] {
+                        dist[v] = dist[u] + w;
+                        moved = true;
+                    }
+                    if dist[v] + w < dist[u] {
+                        dist[u] = dist[v] + w;
+                        moved = true;
+                    }
+                }
+                if not moved {
+                    break;
+                }
+            }
+            for b in 0..n {
+                if (mask >> b) & 1 == 1 and dist[b] > max_distance {
+                    fits = false;
+                }
+            }
+        }
+        if fits {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_roads(seed: mut ref i64, n: i64, count: i64, top: i64) -> Vec[Vec[i64]] {
+    (0..count).map(|_| {
+        let u = next_random(mut seed) % n;
+        let v = (u + 1 + next_random(mut seed) % (n - 1)) % n;
+        [u, v, 1 + next_random(mut seed) % top].to_vec()
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; 10 branches, LeetCode's most, with 20
+    // random roads up to 1000 long, LeetCode's longest, and every limit
+    // from 0 to 4000 by 500; then 1000 random cases of 2 to 8 branches
+    // with 0 to 16 roads up to 10 or 1000 long, and a limit up to 30 or
+    // 3000
+    let a = number_of_sets(3, 5, [[0, 1, 2].to_vec(), [1, 2, 10].to_vec(), [0, 2, 10].to_vec()].to_vec());
+    let b = number_of_sets(3, 5, [[0, 1, 20].to_vec(), [0, 1, 10].to_vec(), [1, 2, 2].to_vec(), [0, 2, 2].to_vec()].to_vec());
+    let empty: Vec[Vec[i64]] = Vec.new();
+    println(f"{a} {b} {number_of_sets(1, 10, empty)}");
+    let mut seed = 2959;
+    let full = random_roads(mut seed, 10, 20, 1000);
+    let sets: Vec[i64] = (0..9).map(|t| number_of_sets(10, t * 500, full)).collect();
+    println(f"{sets}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let count = next_random(mut seed) % 17;
+        let top = [10, 1000][next_random(mut seed) % 2];
+        let roads = random_roads(mut seed, n, count, top);
+        let limit = next_random(mut seed) % (3 * top + 1);
+        let found = number_of_sets(n, limit, roads);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"1000 random cases: {total} sets, checksum {check}");
+}
