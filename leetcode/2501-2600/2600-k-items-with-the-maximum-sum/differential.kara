@@ -1,0 +1,197 @@
+// LeetCode #2600: K Items With the Maximum Sum -- the differential. The
+// six arms against the statement read literally: the bag written out
+// item by item, every way of picking exactly k of the items tried, and
+// the largest sum kept. Every bag of up to 3 of each kind and every k it
+// allows, 352 cases.
+//
+// P1  the answer is the statement read literally
+// P2  one more 1 and k one larger: one more
+// P3  one more -1, the same k: the same answer
+// P4  every item taken: the 1s less the -1s
+// P5  one more 0 and k one larger: one more while k is below the 1s,
+//     else the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn best_pick(items: Slice[i64], i: i64, k: i64) -> Option[i64] {
+    if k == 0 {
+        return Some(0);
+    }
+    if i == items.len() {
+        return None;
+    }
+    let skip = best_pick(items, i + 1, k);
+    let take = best_pick(items, i + 1, k - 1).map(|s| s + items[i]);
+    match (skip, take) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (Some(a), None) => Some(a),
+        (None, b) => b,
+    }
+}
+
+fn literal(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    let mut items: Vec[i64] = Vec.new();
+    for _ in 0..ones {
+        items.push(1);
+    }
+    for _ in 0..zeros {
+        items.push(0);
+    }
+    for _ in 0..negs {
+        items.push(-1);
+    }
+    best_pick(items, 0, k).unwrap()
+}
+
+
+// ---- star (items.kara) ---------------------------------------------------
+
+fn star_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    k.min(ones) - (k - ones - zeros).max(0)
+}
+
+// ---- greedy (items_greedy.kara) ------------------------------------------
+
+fn greedy_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    let mut left = k;
+    let take_ones = left.min(ones);
+    left -= take_ones;
+    let take_zeros = left.min(zeros);
+    left -= take_zeros;
+    let take_negs = left.min(negs);
+    take_ones - take_negs
+}
+
+// ---- naive (items_naive.kara) --------------------------------------------
+
+fn naive_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    let mut items: Vec[i64] = Vec.new();
+    for _ in 0..ones {
+        items.push(1);
+    }
+    for _ in 0..zeros {
+        items.push(0);
+    }
+    for _ in 0..negs {
+        items.push(-1);
+    }
+    items.sort();
+    items.reverse();
+    let mut sum = 0;
+    for i in 0..k {
+        sum += items[i];
+    }
+    sum
+}
+
+// ---- rec (items_rec.kara) ------------------------------------------------
+
+fn rec_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    if k == 0 {
+        0
+    } else if ones > 0 {
+        1 + rec_k_items_with_maximum_sum(ones - 1, zeros, negs, k - 1)
+    } else if zeros > 0 {
+        rec_k_items_with_maximum_sum(ones, zeros - 1, negs, k - 1)
+    } else {
+        -1 + rec_k_items_with_maximum_sum(ones, zeros, negs - 1, k - 1)
+    }
+}
+
+// ---- iter (items_iter.kara) ----------------------------------------------
+
+fn iter_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    repeat(1).take(ones).chain(repeat(0).take(zeros)).chain(repeat(-1).take(negs)).take(k).sum()
+}
+
+// ---- solution (items_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn k_items_with_maximum_sum(num_ones: i32, num_zeros: i32, num_neg_ones: i32, k: i32) -> i32 {
+        if k <= num_ones {
+            k
+        } else if k <= num_ones + num_zeros {
+            num_ones
+        } else {
+            num_ones - min(k - num_ones - num_zeros, num_neg_ones)
+        }
+    }
+}
+
+struct Solution {}
+
+fn solution_k_items_with_maximum_sum(ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    Solution.k_items_with_maximum_sum(ones as i32, zeros as i32, negs as i32, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn answer(arm: i64, ones: i64, zeros: i64, negs: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_k_items_with_maximum_sum(ones, zeros, negs, k),
+        1 => greedy_k_items_with_maximum_sum(ones, zeros, negs, k),
+        2 => naive_k_items_with_maximum_sum(ones, zeros, negs, k),
+        3 => rec_k_items_with_maximum_sum(ones, zeros, negs, k),
+        4 => iter_k_items_with_maximum_sum(ones, zeros, negs, k),
+        _ => solution_k_items_with_maximum_sum(ones, zeros, negs, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "greedy", "naive", "rec", "iter", "solution"];
+    let mut problems: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for ones in 0..4 {
+        for zeros in 0..4 {
+            for negs in 0..4 {
+                for k in 0..ones + zeros + negs + 1 {
+                    problems.push((ones, zeros, negs, k));
+                }
+            }
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (ones, zeros, negs, k) in problems.iter() {
+        let truth = literal(ones, zeros, negs, k);
+        total += truth;
+        check = (check * 31 + truth + 100) % 1000000007;
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, ones, zeros, negs, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, ones + 1, zeros, negs, k + 1) == a + 1,
+                answer(arm, ones, zeros, negs + 1, k) == a,
+                answer(arm, ones, zeros, negs, ones + zeros + negs) == ones - negs,
+                answer(arm, ones, zeros + 1, negs, k + 1) == if k < ones { a + 1 } else { a },
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{ones} ones, {zeros} zeros, {negs} -1s, k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
