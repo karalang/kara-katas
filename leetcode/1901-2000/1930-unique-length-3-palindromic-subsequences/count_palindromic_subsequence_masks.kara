@@ -1,0 +1,71 @@
+// LeetCode #1930: Unique Length-3 Palindromic Subsequences --
+// each place as the middle: the letters before it as a bit mask, after
+// it as counts, and each outer letter's mask of middles. O(26n)
+
+fn count_palindromic_subsequence(s: String) -> i64 {
+    // each place taken as the middle: the letters before it as one bit
+    // mask, the letters after it as counts, and every letter on both sides
+    // gets this middle letter's bit in its own mask
+    let bytes = s.bytes();
+    let mut after: Vec[i64] = Vec.filled(26, 0);
+    for b in bytes.iter() {
+        after[b - b'a'] += 1;
+    }
+    let mut before = 0;
+    let mut found: Vec[i64] = Vec.filled(26, 0);
+    for b in bytes.iter() {
+        let m = b - b'a';
+        after[m] -= 1;
+        for c in 0..26 {
+            if before & (1 << c) != 0 and after[c] > 0 {
+                found[c] |= 1 << m;
+            }
+        }
+        before |= 1 << m;
+    }
+    found.iter().map(|f| f.count_ones()).sum()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters at random from the first `k` of the alphabet
+fn letters(seed: mut ref i64, n: i64, k: i64) -> String {
+    (0..n).map(|_| (b'a' + (next_random(mut seed) % k) as u8) as char).collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{count_palindromic_subsequence("aabca".to_string())} {count_palindromic_subsequence("adc".to_string())} {count_palindromic_subsequence("bbcbaba".to_string())}");
+    // the edges: one letter three times; the shortest palindrome of two
+    // letters; three letters, no palindrome; a palindrome of five; and the
+    // alphabet then the alphabet backwards
+    let alphabet: String = ('a'..='z').collect();
+    let back: String = ('a'..='z').rev().collect();
+    let edges = ["aaa".to_string(), "aba".to_string(), "abc".to_string(), "abcba".to_string(), f"{alphabet}{back}"];
+    let line: Vec[String] = edges.iter().map(|e| f"{count_palindromic_subsequence(e)}").collect();
+    println(line.join(" "));
+    // the constraints' most, 10^5 letters: all `a`; at random; and `ab`
+    // over and over
+    let mut seed = 1930;
+    let same: String = (0..100000).map(|_| 'a').collect();
+    let wild = letters(mut seed, 100000, 26);
+    let pairs: String = (0..100000).map(|i| if i % 2 == 0 { 'a' } else { 'b' }).collect();
+    println(f"the most: {count_palindromic_subsequence(same)} {count_palindromic_subsequence(wild)} {count_palindromic_subsequence(pairs)}");
+    // 3000 random cases: 3 to 12 letters from the first 1 to 5
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 10;
+        let k = 1 + next_random(mut seed) % 5;
+        let s = letters(mut seed, n, k);
+        let got = count_palindromic_subsequence(s);
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"3000 random cases: {total} palindromes in all, checksum {check}");
+}

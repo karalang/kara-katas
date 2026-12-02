@@ -1,0 +1,237 @@
+// LeetCode #1930: Unique Length-3 Palindromic Subsequences --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- count_palindromic_subsequence.kara ----
+fn a0_count_palindromic_subsequence(s: String) -> i64 {
+    // a palindrome of three is an outer letter, any middle letter, and the
+    // outer letter again: for each outer letter, the different letters
+    // strictly between its first and its last place
+    let bytes = s.bytes();
+    let mut first: Vec[i64] = Vec.filled(26, -1);
+    let mut last: Vec[i64] = Vec.filled(26, -1);
+    for i in 0..bytes.len() {
+        let c = bytes[i] - b'a';
+        if first[c] == -1 {
+            first[c] = i;
+        }
+        last[c] = i;
+    }
+    let mut count = 0;
+    for c in 0..26 {
+        if first[c] != -1 and last[c] - first[c] >= 2 {
+            let mut middle: Vec[bool] = Vec.filled(26, false);
+            for i in first[c] + 1..last[c] {
+                middle[bytes[i] - b'a'] = true;
+            }
+            count += middle.iter().filter(|m| m).count();
+        }
+    }
+    count
+}
+
+// ---- count_palindromic_subsequence_prefix.kara ----
+fn a1_count_palindromic_subsequence(s: String) -> i64 {
+    // counts of each letter in every prefix: a middle letter `m` lies
+    // between an outer letter's first and last places when its count grows
+    // from just after the first to just before the last
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut seen: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(26, 0));
+    for i in 0..n {
+        seen[i + 1] = seen[i].clone();
+        seen[i + 1][chars[i] as i64 - 'a' as i64] += 1;
+    }
+    let mut count = 0;
+    for c in 0..26 {
+        let letter = (b'a' + c as u8) as char;
+        let places: Vec[i64] = (0..n).filter(|i| chars[i] == letter).collect();
+        if places.len() >= 2 {
+            let (lo, hi) = (places[0], places[places.len() - 1]);
+            count += (0..26).filter(|m| seen[hi][m] - seen[lo + 1][m] > 0).count();
+        }
+    }
+    count
+}
+
+// ---- count_palindromic_subsequence_masks.kara ----
+fn a2_count_palindromic_subsequence(s: String) -> i64 {
+    // each place taken as the middle: the letters before it as one bit
+    // mask, the letters after it as counts, and every letter on both sides
+    // gets this middle letter's bit in its own mask
+    let bytes = s.bytes();
+    let mut after: Vec[i64] = Vec.filled(26, 0);
+    for b in bytes.iter() {
+        after[b - b'a'] += 1;
+    }
+    let mut before = 0;
+    let mut found: Vec[i64] = Vec.filled(26, 0);
+    for b in bytes.iter() {
+        let m = b - b'a';
+        after[m] -= 1;
+        for c in 0..26 {
+            if before & (1 << c) != 0 and after[c] > 0 {
+                found[c] |= 1 << m;
+            }
+        }
+        before |= 1 << m;
+    }
+    found.iter().map(|f| f.count_ones()).sum()
+}
+
+// ---- count_palindromic_subsequence_set.kara ----
+fn a3_count_palindromic_subsequence(s: String) -> i64 {
+    // every palindrome found put in a set of its three letters: for each
+    // outer letter, each letter strictly between its first and last places
+    let chars: Vec[char] = s.chars().collect();
+    let mut found: Set[String] = Set.new();
+    for outer in 'a'..='z' {
+        if let (Some(lo), Some(hi)) = (chars.iter().position(|c| c == outer), chars.iter().rposition(|c| c == outer)) {
+            for i in lo + 1..hi {
+                found.insert(f"{outer}{chars[i]}{outer}");
+            }
+        }
+    }
+    found.len()
+}
+
+// ---- count_palindromic_subsequence_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_palindromic_subsequence(s: String) -> i32 {
+        let b = s.bytes();
+        let mut ans: i32 = 0;
+        for c in b'a'..=b'z' {
+            let first = b.iter().position(|x| x == c);
+            let last = b.iter().rposition(|x| x == c);
+            if let (Some(i), Some(j)) = (first, last) {
+                if j > i + 1 {
+                    let mut seen = [false; 26];
+                    for k in i + 1..j {
+                        seen[(b[k] - b'a') as usize] = true;
+                    }
+                    ans += seen.iter().filter(|x| x).count() as i32;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn a4_count_palindromic_subsequence(s: String) -> i64 {
+    A4Solution.count_palindromic_subsequence(s)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every subsequence of three places tried, and each that reads the same
+// backwards kept once in a set
+fn literal(s: String) -> i64 {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut found: Set[String] = Set.new();
+    for i in 0..n {
+        for j in i + 1..n {
+            for l in j + 1..n {
+                if chars[i] == chars[l] {
+                    found.insert(f"{chars[i]}{chars[j]}{chars[l]}");
+                }
+            }
+        }
+    }
+    found.len()
+}
+
+fn arm(i: i64, s: String) -> i64 {
+    match i {
+        0 => a0_count_palindromic_subsequence(s),
+        1 => a1_count_palindromic_subsequence(s),
+        2 => a2_count_palindromic_subsequence(s),
+        3 => a3_count_palindromic_subsequence(s),
+        _ => a4_count_palindromic_subsequence(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+
+fn check_case(t: mut ref Tally, s: String, seed: mut ref i64) {
+    t.cases += 1;
+    let star = arm(0, s);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(s);
+    let backwards: String = s.chars().rev().collect();
+    // the alphabet shuffled, and every letter renamed by it
+    let mut name: Vec[u8] = (0..26).map(|i| b'a' + i as u8).collect();
+    for i in (1..26).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        name.swap(i, j);
+    }
+    let renamed: String = s.bytes().iter().map(|b| name[b - b'a'] as char).collect();
+    let twice = f"{s}{s}";
+    // how many different letters, and how many letters only once
+    let mut times: Vec[i64] = Vec.filled(26, 0);
+    for b in s.bytes().iter() {
+        times[b - b'a'] += 1;
+    }
+    let kinds = times.iter().filter(|c| c > 0).count();
+    let once = times.iter().filter(|c| c == 1).count();
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the letters backwards
+        expect(mut t, 2, arm(i, backwards) == got, f"P2 {what}");
+        // P3: the letters renamed
+        expect(mut t, 3, arm(i, renamed) == got, f"P3 {what}");
+        // P4: the string twice over: each letter outside every letter but
+        // itself when it is there only once
+        expect(mut t, 4, arm(i, twice) == kinds * kinds - once, f"P4 {what}");
+        // P5: no more than one for each outer and middle letter, and none
+        // when no letter comes twice
+        expect(mut t, 5, got <= kinds * kinds and (once < s.len() or got == 0), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 3 to 12 letters from the first 1 to 5
+    let mut seed = 1930;
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 10;
+        let k = 1 + next_random(mut seed) % 5;
+        let s: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % k) as u8) as char).collect();
+        check_case(mut t, s, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
