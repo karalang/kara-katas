@@ -1,0 +1,76 @@
+// LeetCode #3022 -- the check as a dynamic programme rather than a
+// greedy walk: after each value, every distinct AND of a run ending
+// there (at most 31 of them, as a longer run can only clear bits), each
+// with the fewest merges of any way to reach it, kept as merges before
+// the run less where it starts. A run whose AND clears the bits kept
+// out may end there, and the fewest merges to have cut the whole array
+// is the test. O(30 * 31 n)
+fn fewest_merges(nums: ref Vec[i64], out: i64) -> i64 {
+    let far = 1 << 40;
+    let mut done = 0;
+    let mut runs: Vec[(i64, i64)] = Vec.new();
+    for (i, x) in nums.iter().enumerate() {
+        // (AND of the run, merges before it minus its start)
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        let mut extend = |a: i64, base: i64| {
+            if next.len() > 0 and next[next.len() - 1].0 == a {
+                next[next.len() - 1].1 = next[next.len() - 1].1.min(base);
+            } else { next.push((a, base)); }
+        };
+        for (a, base) in runs.iter() {
+            extend(a & x & out, base);
+        }
+        if done < far {
+            extend(x & out, done - i);
+        }
+        done = next.iter().filter(|(a, _)| a == 0).map(|(_, base)| base + i).min().unwrap_or(far);
+        runs = next;
+    }
+    done
+}
+
+fn min_or_after_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut answer = 0;
+    let mut out = 0;
+    for bit in (0..30).rev() {
+        let trial = out | 1 << bit;
+        if fewest_merges(nums, trial) <= k {
+            out = trial;
+        } else {
+            answer |= 1 << bit;
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 values, LeetCode's most, below
+    // 2^30 with half as many operations, and again with none; then 2000
+    // random arrays of 1 to 30 values below 4, 16 or 2^30
+    let first = min_or_after_operations([3, 5, 3, 2, 7], 2);
+    let second = min_or_after_operations([7, 3, 15, 14, 2, 8], 4);
+    let third = min_or_after_operations([10, 7, 10, 3, 9, 14, 9, 4], 1);
+    println(f"{first} {second} {third}");
+    let mut seed = 3022;
+    let big: Vec[i64] = (0..100000).map(|_| (next_random(mut seed) << 15 | next_random(mut seed)) % (1 << 30)).collect();
+    println(f"{min_or_after_operations(big, 50000)} {min_or_after_operations(big, 0)} {min_or_after_operations(big, 99999)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = [4, 16, 1 << 30][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) << 15 | next_random(mut seed)) % top).collect();
+        let k = next_random(mut seed) % n;
+        let least = min_or_after_operations(nums, k);
+        total += least;
+        check = (check * 31 + least) % 1000000007;
+    }
+    println(f"2000 random arrays: OR sum {total}, checksum {check}");
+}

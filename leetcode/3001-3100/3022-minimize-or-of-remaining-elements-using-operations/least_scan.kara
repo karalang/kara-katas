@@ -1,0 +1,51 @@
+// LeetCode #3022 -- the check as an iterator: `scan` carries the running
+// AND, starting afresh after each run that clears the bits kept out,
+// and yields whether this value closed a run; the closes are counted
+// with `filter`. O(30 n)
+fn closes(nums: ref Vec[i64], out: i64) -> i64 {
+    nums.iter().scan(out, |run, x| {
+        let next = run & x;
+        if next == 0 { Some((out, true)) } else { Some((next, false)) }
+    }).filter(|closed| closed).count()
+}
+
+fn min_or_after_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    (0..30).rev().fold((0, 0), |(answer, out), bit| {
+        let trial = out | 1 << bit;
+        let c = closes(nums, trial);
+        if c > 0 and n - c <= k { (answer, trial) } else { (answer | 1 << bit, out) }
+    }).0
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 values, LeetCode's most, below
+    // 2^30 with half as many operations, and again with none; then 2000
+    // random arrays of 1 to 30 values below 4, 16 or 2^30
+    let first = min_or_after_operations([3, 5, 3, 2, 7], 2);
+    let second = min_or_after_operations([7, 3, 15, 14, 2, 8], 4);
+    let third = min_or_after_operations([10, 7, 10, 3, 9, 14, 9, 4], 1);
+    println(f"{first} {second} {third}");
+    let mut seed = 3022;
+    let big: Vec[i64] = (0..100000).map(|_| (next_random(mut seed) << 15 | next_random(mut seed)) % (1 << 30)).collect();
+    println(f"{min_or_after_operations(big, 50000)} {min_or_after_operations(big, 0)} {min_or_after_operations(big, 99999)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = [4, 16, 1 << 30][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) << 15 | next_random(mut seed)) % top).collect();
+        let k = next_random(mut seed) % n;
+        let least = min_or_after_operations(nums, k);
+        total += least;
+        check = (check * 31 + least) % 1000000007;
+    }
+    println(f"2000 random arrays: OR sum {total}, checksum {check}");
+}
