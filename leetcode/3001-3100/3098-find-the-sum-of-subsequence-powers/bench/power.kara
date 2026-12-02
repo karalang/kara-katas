@@ -1,0 +1,69 @@
+// LeetCode #3098 bench -- the ★ arm: for each distinct gap d, the
+// subsequences of length k with every neighbour at least d apart
+// counted by a prefix-summed DP, the power-exactly-d count the
+// difference of neighbouring thresholds.
+
+fn at_least(sorted: ref Vec[i64], k: i64, d: i64) -> i64 {
+    let modulus = 1000000007;
+    let n = sorted.len();
+    let mut ways: Vec[i64] = Vec.filled(n, 1);
+    for _ in 1..k {
+        let mut longer: Vec[i64] = Vec.filled(n, 0);
+        let mut reach = 0;
+        let mut prefix = 0;
+        for i in 0..n {
+            while reach < i and sorted[i] - sorted[reach] >= d {
+                prefix = (prefix + ways[reach]) % modulus;
+                reach += 1;
+            }
+            longer[i] = prefix;
+        }
+        ways = longer;
+    }
+    ways.iter().fold(0, |acc, w| (acc + w) % modulus)
+}
+
+fn sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let modulus = 1000000007;
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut gaps: Vec[i64] = Vec.new();
+    for i in 0..n {
+        for j in i + 1..n {
+            gaps.push(sorted[j] - sorted[i]);
+        }
+    }
+    gaps.sort();
+    gaps.dedup();
+    let mut total = 0;
+    let mut above = 0;
+    for d in gaps.iter().rev() {
+        let here = at_least(sorted, k, d);
+        total = (total + d % modulus * ((here - above + modulus) % modulus)) % modulus;
+        above = here;
+    }
+    total
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, size) = (30, 50);
+    let mut seed = 3098;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for c in 0..count {
+        let nums: Vec[i64] = (0..size)
+            .map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 200000001 - 100000000)
+            .collect();
+        cases.push((nums, 2 + c));
+    }
+    let mut check = 0;
+    for (nums, k) in cases.iter() {
+        check = (check * 31 + sum_of_powers(nums, k)) % 1000000007;
+    }
+    println(f"{count} arrays of {size} values: checksum {check}");
+}

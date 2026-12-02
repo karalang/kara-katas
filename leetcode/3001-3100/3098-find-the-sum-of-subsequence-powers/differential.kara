@@ -1,0 +1,293 @@
+// LeetCode #3098: Find the Sum of Subsequence Powers -- the
+// differential. The five arms against the statement read literally:
+// every subsequence of length k taken as a bit mask, its power the
+// minimum absolute difference over every pair of its values, and the
+// powers summed. 2000 random arrays of 2 to 10 values from -20 to 20,
+// each with k from 2 to its length, all drawn before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  every value moved up by 1000: the same sum
+// P3  the array reversed: the same sum
+// P4  every value tripled: three times the sum
+// P5  k = n: the smallest gap over the whole array
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for mask in 0..(1 << n) {
+        let chosen: Vec[i64] = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| nums[i]).collect();
+        if chosen.len() != k {
+            continue;
+        }
+        let mut power = i64.MAX;
+        for a in 0..k {
+            for b in a + 1..k {
+                power = power.min((chosen[a] - chosen[b]).abs());
+            }
+        }
+        total = (total + power) % 1000000007;
+    }
+    total
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_sum_of_powers(nums, k),
+        1 => memo_sum_of_powers(nums, k),
+        2 => states_sum_of_powers(nums, k),
+        3 => count_sum_of_powers(nums, k),
+        _ => solution_sum_of_powers(nums, k),
+    }
+}
+
+
+// ---- star (a_power.kara) --------------------------------------------
+
+fn star_at_least(sorted: ref Vec[i64], k: i64, d: i64) -> i64 {
+    let modulus = 1000000007;
+    let n = sorted.len();
+    let mut ways: Vec[i64] = Vec.filled(n, 1);
+    for _ in 1..k {
+        let mut longer: Vec[i64] = Vec.filled(n, 0);
+        let mut reach = 0;
+        let mut prefix = 0;
+        for i in 0..n {
+            while reach < i and sorted[i] - sorted[reach] >= d {
+                prefix = (prefix + ways[reach]) % modulus;
+                reach += 1;
+            }
+            longer[i] = prefix;
+        }
+        ways = longer;
+    }
+    ways.iter().fold(0, |acc, w| (acc + w) % modulus)
+}
+
+fn star_sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let modulus = 1000000007;
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut gaps: Vec[i64] = Vec.new();
+    for i in 0..n {
+        for j in i + 1..n {
+            gaps.push(sorted[j] - sorted[i]);
+        }
+    }
+    gaps.sort();
+    gaps.dedup();
+    let mut total = 0;
+    let mut above = 0;
+    for d in gaps.iter().rev() {
+        let here = star_at_least(sorted, k, d);
+        total = (total + d % modulus * ((here - above + modulus) % modulus)) % modulus;
+        above = here;
+    }
+    total
+}
+
+
+// ---- memo (a_power_memo.kara) ---------------------------------------
+
+fn memo_powers_from(
+    sorted: ref Vec[i64],
+    last: i64,
+    rest: i64,
+    smallest: i64,
+    memo: mut ref Map[(i64, i64, i64), i64],
+) -> i64 {
+    if rest == 0 {
+        return smallest % 1000000007;
+    }
+    if let Some(known) = memo.get((last, rest, smallest)) {
+        return known;
+    }
+    let mut total = 0;
+    for next in last + 1..sorted.len() - rest + 1 {
+        let gap = sorted[next] - sorted[last];
+        total = (total + memo_powers_from(sorted, next, rest - 1, smallest.min(gap), mut memo)) % 1000000007;
+    }
+    memo.insert((last, rest, smallest), total);
+    total
+}
+
+fn memo_sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    let mut total = 0;
+    for first in 0..sorted.len() {
+        total = (total + memo_powers_from(sorted, first, k - 1, i64.MAX, mut memo)) % 1000000007;
+    }
+    total
+}
+
+
+// ---- states (a_power_states.kara) -----------------------------------
+
+fn states_sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let modulus = 1000000007;
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut ending: Vec[Vec[SortedMap[i64, i64]]] = Vec.new();
+    let mut total = 0;
+    for i in 0..n {
+        let mut here: Vec[SortedMap[i64, i64]] = (0..k + 1).map(|_| SortedMap.new()).collect();
+        here[1].insert(i64.MAX, 1);
+        for j in 0..i {
+            let gap = sorted[i] - sorted[j];
+            for length in 1..k {
+                for (smallest, count) in ending[j][length].iter() {
+                    let key = smallest.min(gap);
+                    let sum = (here[length + 1].get(key).unwrap_or(0) + count) % modulus;
+                    here[length + 1].insert(key, sum);
+                }
+            }
+        }
+        for (smallest, count) in here[k].iter() {
+            total = (total + smallest % modulus * count) % modulus;
+        }
+        ending.push(here);
+    }
+    total
+}
+
+
+// ---- count (a_power_count.kara) -------------------------------------
+
+fn count_spaced(sorted: ref Vec[i64], k: i64, d: i64) -> i64 {
+    let n = sorted.len();
+    let mut ways: Vec[i64] = Vec.filled(n, 1);
+    for _ in 1..k {
+        ways = (0..n)
+            .map(|i| (0..i).filter(|j| sorted[i] - sorted[j] >= d).map(|j| ways[j]).sum() % 1000000007)
+            .collect();
+    }
+    ways.iter().sum() % 1000000007
+}
+
+fn count_sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let sorted_ref = ref sorted;
+    let gaps: SortedSet[i64] = (0..n).flat_map(|i| (i + 1..n).map(|j| sorted_ref[j] - sorted_ref[i])).collect();
+    let counts: Vec[(i64, i64)] = gaps.iter().map(|d| (d, count_spaced(sorted, k, d))).collect();
+    (0..counts.len())
+        .map(|g| {
+            let (d, here) = counts[g];
+            let above = if g + 1 < counts.len() { counts[g + 1].1 } else { 0 };
+            d % 1000000007 * ((here - above + 1000000007) % 1000000007) % 1000000007
+        })
+        .sum() % 1000000007
+}
+
+
+// ---- solution (a_power_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sum_of_powers(nums: own Vec[i32], k: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        let k = k as i64;
+        let mut dp: Vec[Vec[Map[i64, i64]]] = Vec.filled(n, Vec.filled(k + 1, Map.new()));
+        let mut ans = 0;
+        for i in 0..n {
+            dp[i][1].insert(i64.MAX, 1);
+            for j in 0..i {
+                let diff = (nums[i] - nums[j]) as i64;
+                for len in 2..=k {
+                    let entries: Vec[(i64, i64)] = dp[j][len - 1].iter().map(|(a, b)| (a, b)).collect();
+                    for (d, c) in entries {
+                        let e = dp[i][len].entry(d.min(diff)).or_insert(0);
+                        *e = (*e + c) % MOD;
+                    }
+                }
+            }
+            for (d, c) in dp[i][k].iter() {
+                ans = (ans + d % MOD * c) % MOD;
+            }
+        }
+        ans as i32
+    }
+}
+
+fn solution_sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.sum_of_powers(v, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "states", "count", "solution"];
+    let mut seed = 3098;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let k = 2 + next_random(mut seed) % (n - 1);
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let moved: Vec[i64] = nums.iter().map(|x| x + 1000).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let tripled: Vec[i64] = nums.iter().map(|x| 3 * x).collect();
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let smallest = (1..n).map(|i| sorted[i] - sorted[i - 1]).min().unwrap();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, moved, k) == g,
+                answer(arm, reversed, k) == g,
+                answer(arm, tripled, k) == 3 * g % 1000000007,
+                answer(arm, nums, n) == smallest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, power sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

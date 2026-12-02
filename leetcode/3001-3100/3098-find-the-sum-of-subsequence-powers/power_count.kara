@@ -1,0 +1,64 @@
+// LeetCode #3098 -- the counts by threshold again, written with
+// iterators and no prefix sums: for each distinct gap d, largest first,
+// the subsequences of length k with every neighbour at least d apart
+// are built a length at a time, each value's count the sum over the
+// values far enough below it; the power-exactly-d count is the
+// difference of neighbouring thresholds. O(n^2 * k n^2)
+
+fn spaced(sorted: ref Vec[i64], k: i64, d: i64) -> i64 {
+    let n = sorted.len();
+    let mut ways: Vec[i64] = Vec.filled(n, 1);
+    for _ in 1..k {
+        ways = (0..n)
+            .map(|i| (0..i).filter(|j| sorted[i] - sorted[j] >= d).map(|j| ways[j]).sum() % 1000000007)
+            .collect();
+    }
+    ways.iter().sum() % 1000000007
+}
+
+fn sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let sorted_ref = ref sorted;
+    let gaps: SortedSet[i64] = (0..n).flat_map(|i| (i + 1..n).map(|j| sorted_ref[j] - sorted_ref[i])).collect();
+    let counts: Vec[(i64, i64)] = gaps.iter().map(|d| (d, spaced(sorted, k, d))).collect();
+    (0..counts.len())
+        .map(|g| {
+            let (d, here) = counts[g];
+            let above = if g + 1 < counts.len() { counts[g + 1].1 } else { 0 };
+            d % 1000000007 * ((here - above + 1000000007) % 1000000007) % 1000000007
+        })
+        .sum() % 1000000007
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 30 values from -10^8 to 10^8, for k = 2,
+    // 5 and 10; then 2000 random arrays of 2 to 10 values from -50 to 50,
+    // each with k from 2 to its length, the sums of powers summed and a
+    // checksum
+    println(f"{sum_of_powers([1, 2, 3, 4], 3)} {sum_of_powers([2, 2], 2)} {sum_of_powers([4, 3, -1], 2)}");
+    let mut seed = 3098;
+    let wide: Vec[i64] = (0..30)
+        .map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 200000001 - 100000000)
+        .collect();
+    println(f"{sum_of_powers(wide, 2)} {sum_of_powers(wide, 5)} {sum_of_powers(wide, 10)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 101 - 50).collect();
+        let k = 2 + next_random(mut seed) % (n - 1);
+        let power = sum_of_powers(nums, k);
+        total += power;
+        check = (check * 31 + power) % 1000000007;
+    }
+    println(f"2000 random arrays: power sum {total}, checksum {check}");
+}

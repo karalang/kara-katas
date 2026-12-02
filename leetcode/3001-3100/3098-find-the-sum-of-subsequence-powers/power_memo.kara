@@ -1,0 +1,69 @@
+// LeetCode #3098 -- a memoized search: sorted, a subsequence is built
+// left to right, the state being the last value taken, how many are
+// still to take, and the smallest gap so far; each state's sum of
+// powers is kept in a Map keyed by the three. O(n k D * n), D the
+// distinct gaps
+
+fn powers_from(
+    sorted: ref Vec[i64],
+    last: i64,
+    rest: i64,
+    smallest: i64,
+    memo: mut ref Map[(i64, i64, i64), i64],
+) -> i64 {
+    if rest == 0 {
+        return smallest % 1000000007;
+    }
+    if let Some(known) = memo.get((last, rest, smallest)) {
+        return known;
+    }
+    let mut total = 0;
+    for next in last + 1..sorted.len() - rest + 1 {
+        let gap = sorted[next] - sorted[last];
+        total = (total + powers_from(sorted, next, rest - 1, smallest.min(gap), mut memo)) % 1000000007;
+    }
+    memo.insert((last, rest, smallest), total);
+    total
+}
+
+fn sum_of_powers(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    let mut total = 0;
+    for first in 0..sorted.len() {
+        total = (total + powers_from(sorted, first, k - 1, i64.MAX, mut memo)) % 1000000007;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 30 values from -10^8 to 10^8, for k = 2,
+    // 5 and 10; then 2000 random arrays of 2 to 10 values from -50 to 50,
+    // each with k from 2 to its length, the sums of powers summed and a
+    // checksum
+    println(f"{sum_of_powers([1, 2, 3, 4], 3)} {sum_of_powers([2, 2], 2)} {sum_of_powers([4, 3, -1], 2)}");
+    let mut seed = 3098;
+    let wide: Vec[i64] = (0..30)
+        .map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 200000001 - 100000000)
+        .collect();
+    println(f"{sum_of_powers(wide, 2)} {sum_of_powers(wide, 5)} {sum_of_powers(wide, 10)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 101 - 50).collect();
+        let k = 2 + next_random(mut seed) % (n - 1);
+        let power = sum_of_powers(nums, k);
+        total += power;
+        check = (check * 31 + power) % 1000000007;
+    }
+    println(f"2000 random arrays: power sum {total}, checksum {check}");
+}
