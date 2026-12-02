@@ -1,0 +1,99 @@
+// LeetCode #3132 -- by heaps: for each of the three candidates the ★ arm
+// tries, both arrays are poured into min-first PriorityQueues and popped
+// in step, the smaller of nums1 skipped at most twice. O(n log n)
+
+fn fits(nums1: ref Vec[i64], nums2: ref Vec[i64], x: i64) -> bool {
+    let mut a: PriorityQueue[i64] = PriorityQueue.new();
+    let mut b: PriorityQueue[i64] = PriorityQueue.new();
+    for v in nums1.iter() {
+        a.push(v);
+    }
+    for w in nums2.iter() {
+        b.push(w);
+    }
+    let mut skipped = 0;
+    while let Some(w) = b.pop() {
+        loop {
+            match a.pop() {
+                Some(v) if v + x == w => { break; }
+                Some(_) => {
+                    skipped += 1;
+                    if skipped > 2 {
+                        return false;
+                    }
+                }
+                None => { return false; }
+            }
+        }
+    }
+    true
+}
+
+// the k-th smallest, counted from 0
+fn kth_smallest(values: ref Vec[i64], k: i64) -> i64 {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    for v in values.iter() {
+        heap.push(v);
+    }
+    for _ in 0..k {
+        heap.pop();
+    }
+    heap.pop().unwrap()
+}
+
+fn minimum_added_integer(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let smallest = kth_smallest(nums2, 0);
+    for i in (0..3).rev() {
+        let x = smallest - kth_smallest(nums1, i);
+        if fits(nums1, nums2, x) {
+            return x;
+        }
+    }
+    panic("no x fits")
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n values of 0 to top; two taken out at random, the rest shifted by an
+// x that keeps them in 0 to top, shuffled
+fn pair(n: i64, top: i64, seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+    let first = next_random(mut seed) % n;
+    let second = (first + 1 + next_random(mut seed) % (n - 1)) % n;
+    let kept: Vec[i64] = (0..n).filter(|i| i != first and i != second).map(|i| nums1[i]).collect();
+    let low = kept.iter().min().unwrap();
+    let high = kept.iter().max().unwrap();
+    let x = next_random(mut seed) % (top + 1 - high + low) - low;
+    let mut nums2: Vec[i64] = kept.iter().map(|v| v + x).collect();
+    for i in (1..nums2.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        nums2.swap(i, j);
+    }
+    (nums1, nums2)
+}
+
+fn main() {
+    // LeetCode's two examples; 200 values, the constraints' longest; then
+    // 3000 random pairs of 3 to 40 values of 0 to 1000 or of 0 to 9, the
+    // answers summed and a checksum
+    println(f"{minimum_added_integer([4, 20, 16, 12, 8], [14, 18, 10])} {minimum_added_integer([3, 5, 5, 3], [7, 7])}");
+    let mut seed = 3132;
+    let (long1, long2) = pair(200, 1000, mut seed);
+    println(f"{minimum_added_integer(long1, long2)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 38;
+        let top = if next_random(mut seed) % 2 == 0 { 1000 } else { 9 };
+        let (nums1, nums2) = pair(n, top, mut seed);
+        let x = minimum_added_integer(nums1, nums2);
+        total += x;
+        check = ((check * 31 + x) % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"3000 random pairs: sum of x {total}, checksum {check}");
+}

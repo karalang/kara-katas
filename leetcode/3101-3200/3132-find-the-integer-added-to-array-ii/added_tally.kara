@@ -1,0 +1,79 @@
+// LeetCode #3132 -- by candidates and tallies: the smallest of nums2 is
+// some nums1[k] plus x, so x is one of the n differences; a candidate
+// fits when every value of nums2, less x, can be taken from a Map tally
+// of nums1. The least that fits. O(n^2)
+
+fn fits(nums1: ref Vec[i64], nums2: ref Vec[i64], x: i64) -> bool {
+    let mut left: Map[i64, i64] = Map.new();
+    for v in nums1.iter() {
+        *left.entry(v).or_insert(0) += 1;
+    }
+    for w in nums2.iter() {
+        match left.get(w - x) {
+            Some(c) if c > 0 => { left.insert(w - x, c - 1); }
+            _ => { return false; }
+        }
+    }
+    true
+}
+
+fn minimum_added_integer(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let smallest = nums2.iter().min().unwrap();
+    let mut best: Option[i64] = None;
+    for v in nums1.iter() {
+        let x = smallest - v;
+        if fits(nums1, nums2, x) {
+            best = match best {
+                Some(b) => Some(b.min(x)),
+                None => Some(x),
+            };
+        }
+    }
+    best.unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n values of 0 to top; two taken out at random, the rest shifted by an
+// x that keeps them in 0 to top, shuffled
+fn pair(n: i64, top: i64, seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+    let first = next_random(mut seed) % n;
+    let second = (first + 1 + next_random(mut seed) % (n - 1)) % n;
+    let kept: Vec[i64] = (0..n).filter(|i| i != first and i != second).map(|i| nums1[i]).collect();
+    let low = kept.iter().min().unwrap();
+    let high = kept.iter().max().unwrap();
+    let x = next_random(mut seed) % (top + 1 - high + low) - low;
+    let mut nums2: Vec[i64] = kept.iter().map(|v| v + x).collect();
+    for i in (1..nums2.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        nums2.swap(i, j);
+    }
+    (nums1, nums2)
+}
+
+fn main() {
+    // LeetCode's two examples; 200 values, the constraints' longest; then
+    // 3000 random pairs of 3 to 40 values of 0 to 1000 or of 0 to 9, the
+    // answers summed and a checksum
+    println(f"{minimum_added_integer([4, 20, 16, 12, 8], [14, 18, 10])} {minimum_added_integer([3, 5, 5, 3], [7, 7])}");
+    let mut seed = 3132;
+    let (long1, long2) = pair(200, 1000, mut seed);
+    println(f"{minimum_added_integer(long1, long2)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 38;
+        let top = if next_random(mut seed) % 2 == 0 { 1000 } else { 9 };
+        let (nums1, nums2) = pair(n, top, mut seed);
+        let x = minimum_added_integer(nums1, nums2);
+        total += x;
+        check = ((check * 31 + x) % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"3000 random pairs: sum of x {total}, checksum {check}");
+}

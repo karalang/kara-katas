@@ -1,0 +1,65 @@
+// LeetCode #3132 -- ★: with both sorted, at most two of nums1 are taken
+// out, so the smallest of nums2 comes from one of nums1's three
+// smallest; the candidates b[0] - a[i] shrink as i grows, so i is tried
+// from 2 down, and the first one under which nums2 is nums1 shifted with
+// two left out, checked in one two-pointer walk, is the least. O(n log n)
+
+// whether b is a shifted by x with exactly two of a left out
+fn fits(a: ref Vec[i64], b: ref Vec[i64], x: i64) -> bool {
+    let mut j = 0;
+    let mut skipped = 0;
+    for v in a.iter() {
+        if j < b.len() and v + x == b[j] {
+            j += 1;
+        } else {
+            skipped += 1;
+            if skipped > 2 {
+                return false;
+            }
+        }
+    }
+    j == b.len()
+}
+
+fn minimum_added_integer(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let mut a = nums1.clone();
+    let mut b = nums2.clone();
+    a.sort();
+    b.sort();
+    for i in (0..3).rev() {
+        let x = b[0] - a[i];
+        if fits(a, b, x) {
+            return x;
+        }
+    }
+    panic("no x fits")
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, n) = (3, 1000000);
+    let mut seed = 3132;
+    // pairs of a million values of 0 to 1000, two taken out and the rest
+    // shifted and reversed, all drawn before any is answered, each
+    // answered 2 rounds over
+    let mut pairs: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        let nums1: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 1001).collect();
+        let first = next_random(mut seed) % n;
+        let second = (first + 1 + next_random(mut seed) % (n - 1)) % n;
+        let x = next_random(mut seed) % 1001 - 500;
+        let nums2: Vec[i64] = (0..n).rev().filter(|i| i != first and i != second).map(|i| nums1[i] + x).collect();
+        pairs.push((nums1, nums2));
+    }
+    let mut check = 0;
+    for _ in 0..2 {
+        for (nums1, nums2) in pairs.iter() {
+            check = ((check * 31 + minimum_added_integer(nums1, nums2)) % 1000000007 + 1000000007) % 1000000007;
+        }
+    }
+    println(f"{count} pairs of {n} values, 2 rounds: checksum {check}");
+}
