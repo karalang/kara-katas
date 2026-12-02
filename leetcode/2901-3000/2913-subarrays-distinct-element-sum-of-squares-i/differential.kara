@@ -1,0 +1,222 @@
+// LeetCode #2913: Subarrays Distinct Element Sum of Squares I -- the
+// differential. The five arms against the statement read literally:
+// every subarray `nums[i..=j]`, its distinct count found by counting the
+// positions whose number does not occur earlier in the subarray, and the
+// squares summed. 600 random cases of 1 to 40 numbers from 1 to a random
+// bound up to 100, all drawn before any arm answers.
+//
+// P1  the answer equals the literal reading
+// P2  the numbers reversed: the same answer
+// P3  every number x made 101 - x: the same answer
+// P4  the answer is between n(n + 1) / 2, a distinct count of at least
+//     1 in every subarray, and the sum of every subarray's length squared
+// P5  the numbers written twice: at least twice the answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for i in 0..n {
+        for j in i..n {
+            let mut distinct = 0;
+            for p in i..j + 1 {
+                let mut earlier = false;
+                for q in i..p {
+                    if nums[q] == nums[p] {
+                        earlier = true;
+                    }
+                }
+                if not earlier {
+                    distinct += 1;
+                }
+            }
+            total += distinct * distinct;
+        }
+    }
+    total
+}
+
+
+// ---- star (counts.kara) ---------------------------------------------
+
+fn star_sum_counts(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for i in 0..n {
+        let mut seen = [false; 101];
+        let mut distinct = 0;
+        for j in i..n {
+            if not seen[nums[j]] {
+                seen[nums[j]] = true;
+                distinct += 1;
+            }
+            total += distinct * distinct;
+        }
+    }
+    total
+}
+
+
+// ---- set (counts_set.kara) ------------------------------------------
+
+fn set_sum_counts(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for i in 0..n {
+        for j in i..n {
+            let values: Set[i64] = nums[i..j + 1].iter().collect();
+            total += values.len() * values.len();
+        }
+    }
+    total
+}
+
+
+// ---- last (counts_last.kara) ----------------------------------------
+
+fn last_sum_counts(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut counts: Vec[i64] = Vec.filled(n, 0);
+    let mut last: Map[i64, i64] = Map.new();
+    let mut squares = 0;
+    let mut total = 0;
+    for r in 0..n {
+        let from = (last.get(nums[r]) ?? -1) + 1;
+        for l in from..r + 1 {
+            squares += 2 * counts[l] + 1;
+            counts[l] += 1;
+        }
+        last.insert(nums[r], r);
+        total += squares;
+    }
+    total
+}
+
+
+// ---- iter (counts_iter.kara) ----------------------------------------
+
+fn iter_sum_counts(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    (0..n)
+        .map(|i| {
+            let counts: Vec[i64] = (i..n).scan(SortedSet.new(), |seen, j| {
+                let mut seen = seen;
+                seen.insert(nums[j]);
+                let d = seen.len();
+                Some((seen, d))
+            }).collect();
+            counts.iter().map(|d| d * d).sum()
+        })
+        .sum()
+}
+
+
+// ---- solution (counts_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sum_counts(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut ans: i32 = 0;
+        for i in 0..n {
+            let mut set = Set.new();
+            for j in i..n {
+                set.insert(nums[j]);
+                ans += (set.len() * set.len()) as i32;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_sum_counts(nums: Vec[i64]) -> i64 {
+    Solution.sum_counts(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_sum_counts(nums),
+        1 => set_sum_counts(nums),
+        2 => last_sum_counts(nums),
+        3 => iter_sum_counts(nums),
+        _ => solution_sum_counts(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "set", "last", "iter", "solution"];
+    let mut seed = 2913;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..600 {
+        let n = 1 + next_random(mut seed) % 40;
+        let top = 1 + next_random(mut seed) % 100;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (k, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let flipped: Vec[i64] = nums.iter().map(|x| 101 - x).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let mut lengths = 0;
+        for len in 1..n + 1 {
+            lengths += (n - len + 1) * len * len;
+        }
+        for arm in 0..5 {
+            let sum = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == sum {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                sum == want,
+                answer(arm, reversed) == sum,
+                answer(arm, flipped) == sum,
+                sum >= n * (n + 1) / 2 and sum <= lengths,
+                answer(arm, twice) >= 2 * sum,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} n {n}, arm {names[arm]}: P{q + 1} fails, gave {sum}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, sums total {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
