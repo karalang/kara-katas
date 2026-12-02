@@ -1,0 +1,96 @@
+// LeetCode #1980: Find Unique Binary String --
+// the strings sorted, which for one length is their order as numbers, and
+// the first place `i` whose string is not `i` in binary, built by a
+// closure. O(n^2 log n)
+
+fn find_different_binary_string_sort(nums: Vec[String]) -> String {
+    // the strings sorted, which for one length is their order as numbers;
+    // the first place `i` whose string is not `i` written in binary gives
+    // the answer, and `n` when every place matches
+    let n = nums.len();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let binary = |v: i64| {
+        let bits: Vec[String] = (0..n).rev().map(|i| if (v >> i) & 1 == 1 { "1" } else { "0" }).map(|b| b.to_string()).collect();
+        bits.join("")
+    };
+    for i in 0..n {
+        let want = binary(i);
+        if sorted[i] != want {
+            return want;
+        }
+    }
+    binary(n)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// whether `answer` has as many bits as there are strings, each a 0 or a 1,
+// and is none of them
+fn valid(nums: Vec[String], answer: String) -> bool {
+    answer.len() == nums.len() and answer.chars().all(|c| c == '0' or c == '1') and not nums.contains(answer)
+}
+
+// `n` different strings of `n` bits, each drawn until it is new; when
+// `low` is set, the bits beyond the last four are all zero, so the strings
+// crowd the smallest numbers
+fn random_strings(seed: mut ref i64, n: i64, low: bool) -> Vec[String] {
+    let mut seen: Set[String] = Set.new();
+    let mut out: Vec[String] = Vec.new();
+    while out.len() < n {
+        let mut s = String.new();
+        for i in 0..n {
+            let bit = if low and i < n - 4 { 0 } else { next_random(mut seed) % 2 };
+            s.push(if bit == 1 { '1' } else { '0' });
+        }
+        if seen.insert(s.clone()) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's three examples, each answer checked
+    let examples: Vec[Vec[String]] = [["01", "10"], ["00", "01"], ["111", "011", "001"]];
+    let shown: Vec[String] = examples.iter().map(|e| if valid(e, find_different_binary_string_sort(e)) { "ok" } else { "WRONG" }.to_string()).collect();
+    println(f"examples: {shown.join(" ")}");
+    // the edges: one string of each bit; both strings of one bit's
+    // complement pairs; every number but the largest; every number but 0;
+    // and the diagonal of ones
+    let edges: Vec[Vec[String]] = [
+        ["0"],
+        ["1"],
+        ["00", "11"],
+        ["000", "001", "010"],
+        ["111", "110", "101"],
+        ["1000", "0100", "0010", "0001"],
+    ];
+    let checked: Vec[String] = edges.iter().map(|e| if valid(e, find_different_binary_string_sort(e)) { "ok" } else { "WRONG" }.to_string()).collect();
+    println(f"edges: {checked.join(" ")}");
+    // the constraints' most, 16 strings of 16 bits: 0 to 15 in binary; the
+    // numbers 1 to 16; and random strings
+    let mut seed = 1980;
+    let low: Vec[String] = (0..16).map(|v| f"{v:016b}").collect();
+    let shifted: Vec[String] = (1..17).map(|v| f"{v:016b}").collect();
+    let random = random_strings(mut seed, 16, false);
+    let most = [low, shifted, random];
+    let good = most.iter().filter(|e| valid(e, find_different_binary_string_sort(e))).count();
+    println(f"the most: {good} of 3 valid");
+    // 3000 random cases of 1 to 12 strings, half of them crowding the
+    // smallest numbers
+    let mut good = 0;
+    for c in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums = random_strings(mut seed, n, c % 2 == 0 and n > 4);
+        if valid(nums, find_different_binary_string_sort(nums)) {
+            good += 1;
+        }
+    }
+    println(f"3000 random cases: {good} valid");
+}
