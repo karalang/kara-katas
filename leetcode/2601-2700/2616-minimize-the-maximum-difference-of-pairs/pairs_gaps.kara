@@ -1,0 +1,81 @@
+// LeetCode #2616: Minimize the Maximum Difference of Pairs -- the
+// answer is 0 or one of the gaps between sorted neighbours, so those
+// gaps are sorted and binary-searched, and the pairs within a limit
+// counted by dynamic programming: the best over the first i numbers is
+// the best over i - 1, or over i - 2 with the last two paired when they
+// are within it. O(n log n).
+
+fn most_pairs(sorted: Slice[i64], limit: i64) -> i64 {
+    let n = sorted.len();
+    let mut best = Vec.filled(n + 1, 0);
+    for i in 2..n + 1 {
+        best[i] = best[i - 1];
+        if sorted[i - 1] - sorted[i - 2] <= limit {
+            best[i] = best[i].max(best[i - 2] + 1);
+        }
+    }
+    best[n]
+}
+
+fn minimize_max(nums: Slice[i64], p: i64) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut gaps = [0].to_vec();
+    for i in 1..sorted.len() {
+        gaps.push(sorted[i] - sorted[i - 1]);
+    }
+    gaps.sort();
+    gaps.dedup();
+    let mut lo = 0;
+    let mut hi = gaps.len() - 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if most_pairs(sorted, gaps[mid]) >= p {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    gaps[lo]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: no pairs asked, one pair
+    // far apart, a run where the close pairs sit side by side, and one
+    // where the closest pair would spoil the rest
+    let fixed = [
+        ([10, 1, 2, 7, 1, 3].to_vec(), 2),
+        ([4, 2, 1, 2].to_vec(), 1),
+        ([5].to_vec(), 0),
+        ([1, 100].to_vec(), 1),
+        ([1, 2, 3, 4].to_vec(), 2),
+        ([1, 3, 4, 6].to_vec(), 2),
+    ];
+    for (nums, p) in fixed.iter() {
+        println(f"{nums}, p = {p} -> {minimize_max(nums, p)}");
+    }
+    // 2000 random arrays of 1 to 10 numbers up to 20, and 3 of 300 numbers
+    // up to 1000000000, each with 0 to n / 2 pairs asked: the total of the
+    // answers and a checksum
+    let mut seed = 2616;
+    for (count, most, top) in [(2000, 10, 20), (3, 300, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+            let p = next_random(mut seed) % (n / 2 + 1);
+            let answer = minimize_max(nums, p);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} arrays of up to {most} numbers below {top}: total {total}, checksum {check}");
+    }
+}
