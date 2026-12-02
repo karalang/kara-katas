@@ -1,0 +1,248 @@
+// LeetCode #2931: Maximum Spending After Buying Items -- the
+// differential. The five arms against the statement read literally:
+// every order of buying tried, each day any shop with an item left
+// selling its rightmost one, and the largest total kept. 1800 random
+// grids of 1 to 3 shops of 1 to 3 items up to 9, each shop's items
+// falling, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the shops listed in reverse: the same answer
+// P3  every value doubled: the answer doubles
+// P4  every value raised by 5: the answer rises by 5 times the days'
+//     sum, `D (D + 1) / 2` for `D` items
+// P5  the answer is at least what buying the shops out one after
+//     another pays, and at most the dearest value times the days' sum
+// P6  each arm agrees with at least three of the other four
+
+fn literal_from(values: ref Vec[Vec[i64]], left: mut ref Vec[i64], day: i64) -> i64 {
+    let mut best = 0;
+    for shop in 0..values.len() {
+        if left[shop] > 0 {
+            left[shop] -= 1;
+            let paid = values[shop][left[shop]] * day + literal_from(values, mut left, day + 1);
+            left[shop] += 1;
+            best = best.max(paid);
+        }
+    }
+    best
+}
+
+fn literal(values: ref Vec[Vec[i64]]) -> i64 {
+    let mut left: Vec[i64] = values.iter().map(|row| row.len()).collect();
+    literal_from(values, mut left, 1)
+}
+
+
+// ---- star (spending.kara) -------------------------------------------
+
+fn star_max_spending(values: Vec[Vec[i64]]) -> i64 {
+    let mut all: Vec[i64] = values.iter().flat_map(|row| row.iter().cloned()).collect();
+    all.sort();
+    let mut total = 0;
+    for (d, v) in all.iter().enumerate() {
+        total += v * (d + 1);
+    }
+    total
+}
+
+
+// ---- heap (spending_heap.kara) --------------------------------------
+
+fn heap_max_spending(values: Vec[Vec[i64]]) -> i64 {
+    let mut next: Vec[i64] = values.iter().map(|row| row.len() - 1).collect();
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (shop, row) in values.iter().enumerate() {
+        heap.push((row[row.len() - 1], shop));
+    }
+    let mut total = 0;
+    let mut day = 1;
+    while let Some((value, shop)) = heap.pop() {
+        total += value * day;
+        day += 1;
+        next[shop] -= 1;
+        if next[shop] >= 0 {
+            heap.push((values[shop][next[shop]], shop));
+        }
+    }
+    total
+}
+
+
+// ---- scan (spending_scan.kara) --------------------------------------
+
+fn scan_max_spending(values: Vec[Vec[i64]]) -> i64 {
+    let m = values.len();
+    let mut left: Vec[i64] = values.iter().map(|row| row.len()).collect();
+    let items: i64 = left.iter().sum();
+    let mut total = 0;
+    for day in 1..=items {
+        let mut pick = -1;
+        for shop in 0..m {
+            if left[shop] > 0 and (pick < 0 or values[shop][left[shop] - 1] < values[pick][left[pick] - 1]) {
+                pick = shop;
+            }
+        }
+        left[pick] -= 1;
+        total += values[pick][left[pick]] * day;
+    }
+    total
+}
+
+
+// ---- merge (spending_merge.kara) ------------------------------------
+
+fn merge_merge(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.with_capacity(a.len() + b.len());
+    let mut i = 0;
+    let mut j = 0;
+    while i < a.len() and j < b.len() {
+        if a[i] <= b[j] {
+            out.push(a[i]);
+            i += 1;
+        } else {
+            out.push(b[j]);
+            j += 1;
+        }
+    }
+    out.extend(a[i..].iter().cloned());
+    out.extend(b[j..].iter().cloned());
+    out
+}
+
+fn merge_max_spending(values: Vec[Vec[i64]]) -> i64 {
+    let mut runs: Vec[Vec[i64]] = values.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+    while runs.len() > 1 {
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        let mut k = 0;
+        while k + 1 < runs.len() {
+            next.push(merge_merge(runs[k], runs[k + 1]));
+            k += 2;
+        }
+        if k < runs.len() {
+            next.push(runs[k].clone());
+        }
+        runs = next;
+    }
+    let mut total = 0;
+    for (d, v) in runs[0].iter().enumerate() {
+        total += v * (d + 1);
+    }
+    total
+}
+
+
+// ---- solution (spending_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_spending(values: own Vec[Vec[i32]]) -> i64 {
+        let mut all: Vec[i64] = values.into_iter().flat_map(|v| v.into_iter()).map(|v| v as i64).collect();
+        all.sort();
+        all.iter()
+            .enumerate()
+            .map(|(i, v)| v * (i + 1))
+            .sum()
+    }
+}
+
+fn solution_max_spending(values: Vec[Vec[i64]]) -> i64 {
+    let v: Vec[Vec[i32]] = values.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_spending(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, values: Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_spending(values),
+        1 => heap_max_spending(values),
+        2 => scan_max_spending(values),
+        3 => merge_max_spending(values),
+        _ => solution_max_spending(values),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "scan", "merge", "solution"];
+    let mut seed = 2931;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..1800 {
+        let m = 1 + next_random(mut seed) % 3;
+        let n = 1 + next_random(mut seed) % 3;
+        let mut values: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let mut row: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+            row.sort();
+            row.reverse();
+            values.push(row);
+        }
+        cases.push(values);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (c, values) in cases.iter().enumerate() {
+        let want = literal(values);
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, values)).collect();
+        let reversed: Vec[Vec[i64]] = values.iter().rev().cloned().collect();
+        let doubled: Vec[Vec[i64]] = values.iter().map(|row| row.iter().map(|v| 2 * v).collect()).collect();
+        let raised: Vec[Vec[i64]] = values.iter().map(|row| row.iter().map(|v| v + 5).collect()).collect();
+        let items: i64 = values.iter().map(|row| row.len()).sum();
+        let days = items * (items + 1) / 2;
+        let mut in_turn = 0;
+        let mut day = 1;
+        for row in values.iter() {
+            for v in row.iter().rev() {
+                in_turn += v * day;
+                day += 1;
+            }
+        }
+        let dearest = values.iter().map(|row| row[0]).max() ?? 0;
+        for arm in 0..5 {
+            let total = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == total {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                total == want,
+                answer(arm, reversed) == total,
+                answer(arm, doubled) == 2 * total,
+                answer(arm, raised) == total + 5 * days,
+                total >= in_turn and total <= dearest * days,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {values}, arm {names[arm]}: P{q + 1} fails, gave {total}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
