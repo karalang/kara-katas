@@ -1,0 +1,51 @@
+// LeetCode #2696: Minimum String Length After Removing Substrings --
+// benchmark. The ★ arm's stack of the letters kept. The same workload as
+// lengths.rs, lengths.c, go-seq/main.go and lengths.py.
+
+fn min_length(s: String) -> i64 {
+    let mut stack: Vec[char] = Vec.new();
+    for c in s.chars() {
+        let closes = match stack.last() {
+            Some(top) => (top == 'A' and c == 'B') or (top == 'C' and c == 'D'),
+            None => false,
+        };
+        if closes {
+            stack.pop();
+        } else {
+            stack.push(c);
+        }
+    }
+    stack.len()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 1000000 letters, each A, B, C or D 19 times in 20 and E otherwise,
+    // drawn once; then 50 passes, each drawing 1000 letters the generator
+    // picks again, making the string and asking for its shortest length,
+    // folded into the checksum with the pass
+    let n = 1000000;
+    let mut seed = 2696;
+    let draw = |seed: mut ref i64| {
+        if next_random(mut seed) % 20 < 19 {
+            ['A', 'B', 'C', 'D'][next_random(mut seed) % 4]
+        } else {
+            'E'
+        }
+    };
+    let mut letters: Vec[char] = (0..n).map(|_| draw(mut seed)).collect();
+    let mut check = 0;
+    for pass in 0..50 {
+        for _ in 0..1000 {
+            let k = next_random(mut seed) % n;
+            letters[k] = draw(mut seed);
+        }
+        let s: String = letters.iter().collect();
+        check = (check * 1009 + min_length(s) + pass) % 1000000007;
+    }
+    println(f"50 passes over {n} letters: checksum {check}");
+}

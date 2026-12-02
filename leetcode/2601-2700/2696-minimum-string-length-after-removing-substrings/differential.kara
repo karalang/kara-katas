@@ -1,0 +1,249 @@
+// LeetCode #2696: Minimum String Length After Removing Substrings -- the
+// differential. The six arms against the statement read literally: every
+// string reachable by removing one "AB" or "CD" at a time, in every order,
+// is found, and the shortest answers. 400 random strings of 1 to 8
+// letters, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the string reversed, A swapped with B and C with D: the same answer
+// P3  A swapped with C and B with D: the same answer
+// P4  "AB" put in the middle: the same answer
+// P5  the string twice with an E between: twice the answer plus 1
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: String) -> i64 {
+    let mut seen: Set[String] = Set.new();
+    let mut todo: Vec[String] = [s.clone()].to_vec();
+    seen.insert(s.clone());
+    let mut best = s.len();
+    while let Some(t) = todo.pop() {
+        best = best.min(t.len());
+        for i in 0..t.len() - 1 {
+            let pair = t[i..i + 2].to_string();
+            if pair == "AB" or pair == "CD" {
+                let u = t[0..i].to_string() + t[i + 2..t.len()].to_string();
+                if not seen.contains(u) {
+                    seen.insert(u.clone());
+                    todo.push(u);
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- star (lengths.kara) -------------------------------------------------
+
+fn star_min_length(s: String) -> i64 {
+    let mut stack: Vec[char] = Vec.new();
+    for c in s.chars() {
+        let closes = match stack.last() {
+            Some(top) => (top == 'A' and c == 'B') or (top == 'C' and c == 'D'),
+            None => false,
+        };
+        if closes {
+            stack.pop();
+        } else {
+            stack.push(c);
+        }
+    }
+    stack.len()
+}
+
+// ---- inplace (lengths_inplace.kara) --------------------------------------
+
+fn inplace_min_length(s: String) -> i64 {
+    let mut letters: Vec[char] = s.chars().collect();
+    let mut kept = 0;
+    for read in 0..letters.len() {
+        let c = letters[read];
+        if kept > 0 and ((letters[kept - 1] == 'A' and c == 'B') or (letters[kept - 1] == 'C' and c == 'D')) {
+            kept -= 1;
+        } else {
+            letters[kept] = c;
+            kept += 1;
+        }
+    }
+    kept
+}
+
+// ---- naive (lengths_naive.kara) ------------------------------------------
+
+fn naive_min_length(s: String) -> i64 {
+    let mut t = s.clone();
+    loop {
+        let at = match (t.find("AB"), t.find("CD")) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => return t.len(),
+        };
+        t = t[0..at].to_string() + t[at + 2..t.len()].to_string();
+    }
+}
+
+// ---- rec (lengths_rec.kara) ----------------------------------------------
+
+fn rec_settle(letters: Slice[char], i: i64, stack: mut ref Vec[char]) -> i64 {
+    if i == letters.len() {
+        return stack.len();
+    }
+    let c = letters[i];
+    let n = stack.len();
+    if n > 0 and ((stack[n - 1] == 'A' and c == 'B') or (stack[n - 1] == 'C' and c == 'D')) {
+        stack.pop();
+    } else {
+        stack.push(c);
+    }
+    rec_settle(letters, i + 1, mut stack)
+}
+
+fn rec_min_length(s: String) -> i64 {
+    let letters: Vec[char] = s.chars().collect();
+    let mut stack: Vec[char] = Vec.new();
+    rec_settle(letters, 0, mut stack)
+}
+
+// ---- iter (lengths_iter.kara) --------------------------------------------
+
+fn iter_min_length(s: String) -> i64 {
+    s.chars()
+        .fold(Vec.new(), |stack, c| {
+            let mut stack = stack;
+            if stack.last().is_some_and(|top| (top == 'A' and c == 'B') or (top == 'C' and c == 'D')) {
+                stack.pop();
+            } else {
+                stack.push(c);
+            }
+            stack
+        })
+        .len()
+}
+
+// ---- solution (lengths_solution.kara) ------------------------------------
+
+impl SolutionSolution {
+    pub fn min_length(s: String) -> i32 {
+        let mut st: Vec[u8] = Vec.new();
+        for b in s.bytes() {
+            if let Some(t) = st.last().cloned() {
+                if (t == b'A' and b == b'B') or (t == b'C' and b == b'D') {
+                    st.pop();
+                    continue;
+                }
+            }
+            st.push(b);
+        }
+        st.len() as i32
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_min_length(s: String) -> i64 {
+    SolutionSolution.min_length(s.to_string())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: String) -> i64 {
+    match arm {
+        0 => star_min_length(s),
+        1 => inplace_min_length(s),
+        2 => naive_min_length(s),
+        3 => rec_min_length(s),
+        4 => iter_min_length(s),
+        _ => solution_min_length(s),
+    }
+}
+
+fn swapped(s: String, pairs: Slice[(char, char)]) -> String {
+    s.chars()
+        .map(|c| {
+            let mut out = c;
+            for (x, y) in pairs.iter() {
+                if c == x {
+                    out = y;
+                } else if c == y {
+                    out = x;
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+fn main() {
+    let names = ["star", "inplace", "naive", "rec", "iter", "solution"];
+    let letters = ["A", "B", "C", "D"];
+    let mut seed = 2696;
+    let mut problems: Vec[String] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let mut s = String.new();
+        for _ in 0..n {
+            if next_random(mut seed) % 5 < 4 {
+                s.push_str(letters[next_random(mut seed) % 4]);
+            } else {
+                s.push_str("E");
+            }
+        }
+        problems.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for s in problems.iter() {
+        let truth = literal(s);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let mirrored: String = swapped(s, [('A', 'B'), ('C', 'D')]).chars().rev().collect();
+        let traded = swapped(s, [('A', 'C'), ('B', 'D')]);
+        let middle = s.len() / 2;
+        let padded = s[0..middle].to_string() + "AB" + s[middle..s.len()].to_string();
+        let twice = s.clone() + "E" + s.clone();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, s)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, mirrored) == a,
+                answer(arm, traded) == a,
+                answer(arm, padded) == a,
+                answer(arm, twice) == 2 * a + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

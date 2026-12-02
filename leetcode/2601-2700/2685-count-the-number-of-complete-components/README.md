@@ -46,7 +46,7 @@ graphs of 1 to 7 vertices, and the two agreed on all of them.
 `check` flagged none of the five Kāra arms, and `karac fix` finds
 nothing on them.
 
-The template wrote `Vec<..>` four times, three `vec!` macros, `as usize`
+The template wrote three `Vec<..>` types, three `vec!` macros, `as usize`
 three times, `for e in &edges`, `let (mut nodes, mut ends) = (0, 0)`,
 `for &u in &adj[v]`, `!seen[u]`, `struct Solution;`, a `|&x|` closure
 and a `Solution::` call. `check` reports 12 errors and `karac fix`
