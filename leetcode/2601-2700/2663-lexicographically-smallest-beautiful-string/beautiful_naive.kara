@@ -1,0 +1,113 @@
+// LeetCode #2663: Lexicographically Smallest Beautiful String -- naive.
+// Every place from the last back, and every larger letter there, makes a
+// candidate: the letters before kept, that letter placed, and each place
+// after it given the smallest letter differing from the two before. The
+// first candidate whose every letter differs from the one and the two
+// before it, checked over the whole string, is the answer. O(n^2 k).
+
+fn no_short_palindrome(letters: Slice[i64]) -> bool {
+    for i in 1..letters.len() {
+        if letters[i] == letters[i - 1] {
+            return false;
+        }
+        if i >= 2 and letters[i] == letters[i - 2] {
+            return false;
+        }
+    }
+    true
+}
+
+fn smallest_beautiful_string(s: String, k: i64) -> String {
+    let letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    for i in (0..n).rev() {
+        for c in letters[i] + 1..k {
+            let mut candidate = letters.clone();
+            candidate[i] = c;
+            for j in i + 1..n {
+                let mut d = 0;
+                while d == candidate[j - 1] or (j >= 2 and d == candidate[j - 2]) {
+                    d += 1;
+                }
+                candidate[j] = d;
+            }
+            if no_short_palindrome(candidate) {
+                let mut out = String.new();
+                for c in candidate.iter() {
+                    out.push((b'a' + c as u8) as char);
+                }
+                return out;
+            }
+        }
+    }
+    String.new()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A random beautiful string of n of the first k letters: each letter
+// differs from the two before it.
+fn beautiful(seed: mut ref i64, n: i64, k: i64) -> String {
+    let mut letters: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut c = next_random(mut seed) % k;
+        while (i >= 1 and letters[i - 1] == c) or (i >= 2 and letters[i - 2] == c) {
+            c = next_random(mut seed) % k;
+        }
+        letters.push(c);
+    }
+    let mut s = String.new();
+    for c in letters.iter() {
+        s.push((b'a' + c as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples, then five more: one letter raised, the
+    // largest letter alone with no way up, a carry two places back, the
+    // last letter raised past the one before it, and a carry three places
+    // back
+    let fixed = [
+        ("abcz", 26),
+        ("dc", 4),
+        ("a", 4),
+        ("d", 4),
+        ("abdc", 4),
+        ("cdba", 4),
+        ("dcbadcb", 4),
+    ];
+    for (s, k) in fixed.iter() {
+        println(f"{s} {k} -> \"{smallest_beautiful_string(s.to_string(), k)}\"");
+    }
+    // 2000 random beautiful strings of 1 to 8 letters with k from 4 to 6,
+    // and 3 of 2000 letters with k = 4, 5 and 26: the number with no
+    // answer, the total length of the answers and a checksum of their
+    // letters
+    let mut seed = 2663;
+    for (count, most) in [(2000, 8), (3, 2000)] {
+        let mut none = 0;
+        let mut length = 0;
+        let mut check = 0;
+        for t in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let k = if count == 3 { [4, 5, 26][t] } else { next_random(mut seed) % 3 + 4 };
+            let s = beautiful(mut seed, n, k);
+            let answer = smallest_beautiful_string(s, k);
+            if answer.is_empty() {
+                none += 1;
+            }
+            length += answer.len();
+            for c in answer.chars() {
+                check = (check * 31 + c as i64) % 1000000007;
+            }
+            check = (check * 1009 + 7) % 1000000007;
+        }
+        println(f"{count} strings of up to {most} letters: {none} with none, length {length}, checksum {check}");
+    }
+}

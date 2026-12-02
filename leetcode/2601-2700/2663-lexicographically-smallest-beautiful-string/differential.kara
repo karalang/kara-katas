@@ -1,0 +1,375 @@
+// LeetCode #2663: Lexicographically Smallest Beautiful String -- the
+// differential. The six arms against the statement read literally: the
+// strings of n of the first k letters counted up from s in order, and the
+// first one past s that has no palindrome among all its substrings of
+// length 2 or more, each checked by reversing it, is the answer, or none
+// when the count runs out. 400 random beautiful strings of 1 to 5 letters
+// with k of 4 or 5, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  k one larger: an answer still, and no larger
+// P3  when a letter above s's last differs from the two before it: s
+//     with its last letter the smallest such
+// P4  the answer, when there is one: as long as s, larger, of letters
+//     below k, each differing from the one and the two before it
+// P5  s without its last letter, when the answer changes s before its
+//     last place: the answer without its last letter
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn is_palindrome(t: Slice[i64]) -> bool {
+    let r: Vec[i64] = t.iter().rev().cloned().collect();
+    t.iter().zip(r.iter()).all(|(a, b)| a == b)
+}
+
+fn literal(s: String, k: i64) -> String {
+    let mut letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    loop {
+        // count up by one, base k; past the last string there is none
+        let mut i = n - 1;
+        while i >= 0 and letters[i] == k - 1 {
+            letters[i] = 0;
+            i -= 1;
+        }
+        if i < 0 {
+            return String.new();
+        }
+        letters[i] += 1;
+        let mut clean = true;
+        for a in 0..n {
+            for b in a + 2..n + 1 {
+                let piece: Vec[i64] = letters.iter().skip(a).take(b - a).cloned().collect();
+                if is_palindrome(piece) {
+                    clean = false;
+                }
+            }
+        }
+        if clean {
+            let mut out = String.new();
+            for c in letters.iter() {
+                out.push((b'a' + c as u8) as char);
+            }
+            return out;
+        }
+    }
+}
+
+// ---- star (beautiful.kara) -----------------------------------------------
+
+fn star_smallest_beautiful_string(s: String, k: i64) -> String {
+    let mut letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    let fits = |letters: Slice[i64], i: i64, c: i64| (i < 1 or letters[i - 1] != c) and (i < 2 or letters[i - 2] != c);
+    let mut i = n - 1;
+    while i >= 0 {
+        let mut c = letters[i] + 1;
+        while c < k and not fits(letters, i, c) {
+            c += 1;
+        }
+        if c < k {
+            letters[i] = c;
+            for j in i + 1..n {
+                let mut d = 0;
+                while not fits(letters, j, d) {
+                    d += 1;
+                }
+                letters[j] = d;
+            }
+            let mut out = String.new();
+            for c in letters.iter() {
+                out.push((b'a' + c as u8) as char);
+            }
+            return out;
+        }
+        i -= 1;
+    }
+    String.new()
+}
+
+// ---- carry (beautiful_carry.kara) ----------------------------------------
+
+fn carry_smallest_beautiful_string(s: String, k: i64) -> String {
+    let mut letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    let mut i = n - 1;
+    letters[i] += 1;
+    while i < n {
+        if letters[i] == k {
+            letters[i] = 0;
+            i -= 1;
+            if i < 0 {
+                return String.new();
+            }
+            letters[i] += 1;
+        } else if (i >= 1 and letters[i] == letters[i - 1]) or (i >= 2 and letters[i] == letters[i - 2]) {
+            letters[i] += 1;
+        } else {
+            i += 1;
+            if i < n {
+                letters[i] = 0;
+            }
+        }
+    }
+    let mut out = String.new();
+    for c in letters.iter() {
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+// ---- naive (beautiful_naive.kara) ----------------------------------------
+
+fn naive_no_short_palindrome(letters: Slice[i64]) -> bool {
+    for i in 1..letters.len() {
+        if letters[i] == letters[i - 1] {
+            return false;
+        }
+        if i >= 2 and letters[i] == letters[i - 2] {
+            return false;
+        }
+    }
+    true
+}
+
+fn naive_smallest_beautiful_string(s: String, k: i64) -> String {
+    let letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    for i in (0..n).rev() {
+        for c in letters[i] + 1..k {
+            let mut candidate = letters.clone();
+            candidate[i] = c;
+            for j in i + 1..n {
+                let mut d = 0;
+                while d == candidate[j - 1] or (j >= 2 and d == candidate[j - 2]) {
+                    d += 1;
+                }
+                candidate[j] = d;
+            }
+            if naive_no_short_palindrome(candidate) {
+                let mut out = String.new();
+                for c in candidate.iter() {
+                    out.push((b'a' + c as u8) as char);
+                }
+                return out;
+            }
+        }
+    }
+    String.new()
+}
+
+// ---- rec (beautiful_rec.kara) --------------------------------------------
+
+fn rec_fits(letters: Slice[i64], i: i64, c: i64) -> bool {
+    (i < 1 or letters[i - 1] != c) and (i < 2 or letters[i - 2] != c)
+}
+
+fn rec_first_fit(letters: Slice[i64], i: i64, c: i64, k: i64) -> i64 {
+    if c == k or rec_fits(letters, i, c) { c } else { rec_first_fit(letters, i, c + 1, k) }
+}
+
+fn rec_fill(letters: mut ref Vec[i64], j: i64, k: i64) {
+    if j < letters.len() {
+        letters[j] = rec_first_fit(letters, j, 0, k);
+        rec_fill(mut letters, j + 1, k);
+    }
+}
+
+fn rec_raise(letters: mut ref Vec[i64], i: i64, k: i64) -> bool {
+    if i < 0 {
+        return false;
+    }
+    let c = rec_first_fit(letters, i, letters[i] + 1, k);
+    if c < k {
+        letters[i] = c;
+        rec_fill(mut letters, i + 1, k);
+        true
+    } else {
+        rec_raise(mut letters, i - 1, k)
+    }
+}
+
+fn rec_smallest_beautiful_string(s: String, k: i64) -> String {
+    let mut letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    if not rec_raise(mut letters, n - 1, k) {
+        return String.new();
+    }
+    letters.iter().map(|c| (b'a' + c as u8) as char).collect()
+}
+
+// ---- iter (beautiful_iter.kara) ------------------------------------------
+
+fn iter_smallest_beautiful_string(s: String, k: i64) -> String {
+    let letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    let fits = |prefix: Slice[i64], c: i64| prefix.iter().rev().take(2).all(|p| p != c);
+    let raised = (0..n).rev().find_map(|i| {
+        let prefix: Vec[i64] = letters.iter().take(i).cloned().collect();
+        (letters[i] + 1..k).find(|c| fits(prefix, c)).map(|c| (i, c))
+    });
+    match raised {
+        None => String.new(),
+        Some((i, c)) => {
+            let mut start: Vec[i64] = letters.iter().take(i).cloned().collect();
+            start.push(c);
+            let full = (i + 1..n).fold(start, |acc, _| {
+                let d = (0..k).find(|d| fits(acc, d)).unwrap();
+                let mut next = acc;
+                next.push(d);
+                next
+            });
+            full.iter().map(|c| (b'a' + c as u8) as char).collect()
+        }
+    }
+}
+
+// ---- solution (beautiful_solution.kara) ----------------------------------
+
+impl SolutionSolution {
+    pub fn smallest_beautiful_string(s: String, k: i32) -> String {
+        let mut b = s.bytes().to_vec();
+        let n = b.len();
+        let top = b'a' + k as u8;
+        let mut i: i64 = n - 1;
+        b[i] += 1;
+        while i < n {
+            if b[i] == top {
+                if i == 0 {
+                    return String.new();
+                }
+                b[i] = b'a';
+                i -= 1;
+                b[i] += 1;
+            } else if (i >= 1 and b[i] == b[i - 1]) or (i >= 2 and b[i] == b[i - 2]) {
+                b[i] += 1;
+            } else {
+                i += 1;
+                if i < n {
+                    b[i] = b'a';
+                }
+            }
+        }
+        String.from_utf8(b).unwrap()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_smallest_beautiful_string(s: String, k: i64) -> String {
+    SolutionSolution.smallest_beautiful_string(s, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: String, k: i64) -> String {
+    match arm {
+        0 => star_smallest_beautiful_string(s, k),
+        1 => carry_smallest_beautiful_string(s, k),
+        2 => naive_smallest_beautiful_string(s, k),
+        3 => rec_smallest_beautiful_string(s, k),
+        4 => iter_smallest_beautiful_string(s, k),
+        _ => solution_smallest_beautiful_string(s, k),
+    }
+}
+
+fn letters_of(s: String) -> Vec[i64] {
+    s.chars().map(|c| c as i64 - 'a' as i64).collect()
+}
+
+fn word(letters: Slice[i64]) -> String {
+    let mut out = String.new();
+    for c in letters.iter() {
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "carry", "naive", "rec", "iter", "solution"];
+    let mut seed = 2663;
+    let mut problems: Vec[(String, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 5 + 1;
+        let k = next_random(mut seed) % 2 + 4;
+        let mut letters: Vec[i64] = Vec.new();
+        for i in 0..n {
+            let mut c = next_random(mut seed) % k;
+            while (i >= 1 and letters[i - 1] == c) or (i >= 2 and letters[i - 2] == c) {
+                c = next_random(mut seed) % k;
+            }
+            letters.push(c);
+        }
+        problems.push((word(letters), k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for (s, k) in problems.iter() {
+        let truth = literal(s, k);
+        if truth.is_empty() {
+            none += 1;
+        }
+        for c in truth.chars() {
+            check = (check * 31 + c as i64) % 1000000007;
+        }
+        check = (check * 1009 + 7) % 1000000007;
+        let letters = letters_of(s);
+        let n = letters.len();
+        // the smallest letter above s's last that differs from the two
+        // before it, if there is one
+        let last_up = (letters[n - 1] + 1..k).find(|c| (n < 2 or c != letters[n - 2]) and (n < 3 or c != letters[n - 3]));
+        let mut raised_last = letters.clone();
+        let first_part: Vec[i64] = letters.iter().take(n - 1).cloned().collect();
+        let shorter = word(first_part);
+        let got: Vec[String] = (0..6).map(|arm| answer(arm, s, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let wider = answer(arm, s, k + 1);
+            let p2 = a.is_empty() or (not wider.is_empty() and wider <= a);
+            let p3 = match last_up {
+                None => true,
+                Some(c) => {
+                    raised_last[n - 1] = c;
+                    a == word(raised_last)
+                }
+            };
+            let al = letters_of(a);
+            let p4 = a.is_empty() or (al.len() == n and a > s and (0..n).all(|i| al[i] < k and (i < 1 or al[i] != al[i - 1]) and (i < 2 or al[i] != al[i - 2])));
+            let changes_early = not a.is_empty() and n >= 2 and (0..n - 1).any(|i| al[i] != letters[i]);
+            let a_first: Vec[i64] = al.iter().take(n - 1).cloned().collect();
+            let p5 = not changes_early or answer(arm, shorter, k) == word(a_first);
+            let verdicts = [a == truth, p2, p3, p4, p5, same >= 3];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s} k {k}, arm {names[arm]}: P{q + 1} fails, answer \"{a}\", literal \"{truth}\"");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, {none} with none: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

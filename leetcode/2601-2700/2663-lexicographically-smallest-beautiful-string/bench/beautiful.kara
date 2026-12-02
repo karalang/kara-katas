@@ -1,0 +1,90 @@
+// LeetCode #2663: Lexicographically Smallest Beautiful String -- the ★
+// arm, benched: the last place that can take a larger fitting letter
+// takes the smallest, and every place after it the smallest that fits.
+
+fn smallest_beautiful_string(s: String, k: i64) -> String {
+    let mut letters: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+    let n = letters.len();
+    let fits = |letters: Slice[i64], i: i64, c: i64| (i < 1 or letters[i - 1] != c) and (i < 2 or letters[i - 2] != c);
+    let mut i = n - 1;
+    while i >= 0 {
+        let mut c = letters[i] + 1;
+        while c < k and not fits(letters, i, c) {
+            c += 1;
+        }
+        if c < k {
+            letters[i] = c;
+            for j in i + 1..n {
+                let mut d = 0;
+                while not fits(letters, j, d) {
+                    d += 1;
+                }
+                letters[j] = d;
+            }
+            let mut out = String.new();
+            for c in letters.iter() {
+                out.push((b'a' + c as u8) as char);
+            }
+            return out;
+        }
+        i -= 1;
+    }
+    String.new()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn place(seed: mut ref i64, n: i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % n
+}
+
+fn main() {
+    // a beautiful string of 100000 of the first 4 letters, built once;
+    // then 600 passes, each giving every place from one the generator
+    // picks the largest letter that fits, so the answer must reach back
+    // before it, and taking the answer as the next string; the answer's
+    // length and every 1000th letter folded into the checksum with the
+    // pass
+    let n = 100000;
+    let k = 4;
+    let mut seed = 2663;
+    let mut letters: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut c = next_random(mut seed) % k;
+        while (i >= 1 and letters[i - 1] == c) or (i >= 2 and letters[i - 2] == c) {
+            c = next_random(mut seed) % k;
+        }
+        letters.push(c);
+    }
+    let mut s = String.new();
+    for c in letters.iter() {
+        s.push((b'a' + c as u8) as char);
+    }
+    let mut check = 0;
+    for pass in 0..600 {
+        let p = place(mut seed, n - 10) + 10;
+        let mut tail: Vec[i64] = s.chars().map(|c| c as i64 - 'a' as i64).collect();
+        for j in p..n {
+            let mut c = k - 1;
+            while tail[j - 1] == c or tail[j - 2] == c {
+                c -= 1;
+            }
+            tail[j] = c;
+        }
+        let mut t = String.new();
+        for c in tail.iter() {
+            t.push((b'a' + c as u8) as char);
+        }
+        let answer = smallest_beautiful_string(t, k);
+        check = (check * 1009 + answer.len() + pass) % 1000000007;
+        let bytes = answer.bytes();
+        for j in (0..answer.len()).step_by(1000) {
+            check = (check * 31 + bytes[j]) % 1000000007;
+        }
+        s = answer;
+    }
+    println(f"600 passes over a string of 100000 letters: checksum {check}");
+}
