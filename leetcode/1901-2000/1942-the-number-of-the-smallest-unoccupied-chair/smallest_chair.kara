@@ -1,0 +1,88 @@
+// LeetCode #1942: The Number of the Smallest Unoccupied Chair --
+// the ★ arm: the friends in order of arrival, the free chairs in one
+// smallest-first `PriorityQueue` and the taken ones in another by when
+// they come free. O(n log n)
+
+fn smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // the friends taken in order of arrival, the chairs left free in one
+    // smallest-first queue and the taken ones in another by when they come
+    // free: at each arrival every chair freed by then goes back, and the
+    // friend takes the smallest free chair, or a new one
+    let mut order: Vec[i64] = (0..times.len()).collect();
+    order.sort_by_key(|i| times[i][0]);
+    let mut free: PriorityQueue[i64] = PriorityQueue.new();
+    let mut taken: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    let mut next_chair = 0;
+    for f in order.iter() {
+        let arrive = times[f][0];
+        while let Some((leave, chair)) = taken.peek() {
+            if leave > arrive {
+                break;
+            }
+            free.push(chair);
+            taken.pop();
+        }
+        let chair = match free.pop() {
+            Some(c) => c,
+            None => {
+                next_chair += 1;
+                next_chair - 1
+            }
+        };
+        if f == target_friend {
+            return chair;
+        }
+        taken.push((times[f][1], chair));
+    }
+    -1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` friends arriving at distinct times from 1 to `top`, each staying 1
+// to `stay` (never past `limit`)
+fn draw(seed: mut ref i64, n: i64, top: i64, stay: i64, limit: i64) -> Vec[Vec[i64]] {
+    let mut at: Vec[i64] = (1..top + 1).collect();
+    for i in (1..at.len()).rev() {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        at.swap(i, j);
+    }
+    let mut times: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let leave = (at[i] + 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % stay).min(limit);
+        times.push([at[i], leave].to_vec());
+    }
+    times
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{smallest_chair([[1, 4].to_vec(), [2, 3].to_vec(), [4, 6].to_vec()].to_vec(), 1)} {smallest_chair([[3, 10].to_vec(), [1, 5].to_vec(), [2, 6].to_vec()].to_vec(), 0)}");
+    // the edges: arriving as the only other friend leaves; arriving while
+    // the other stays; the target listed first but arriving last; a low
+    // chair freed just as the target comes; and the long stay of chair 0
+    // under short stays that keep freeing chair 1
+    println(f"{smallest_chair([[1, 2].to_vec(), [2, 3].to_vec()].to_vec(), 1)} {smallest_chair([[1, 3].to_vec(), [2, 4].to_vec()].to_vec(), 1)} {smallest_chair([[5, 6].to_vec(), [1, 10].to_vec()].to_vec(), 0)} {smallest_chair([[1, 10].to_vec(), [2, 3].to_vec(), [3, 4].to_vec()].to_vec(), 2)} {smallest_chair([[1, 100].to_vec(), [2, 3].to_vec(), [4, 5].to_vec(), [6, 7].to_vec()].to_vec(), 3)}");
+    // the constraints' most: 10^4 friends arriving at distinct times up to
+    // 10^5 and staying up to 2 * 10^4, asked for the first, the middle and
+    // the last; and 10^4 friends who all stay to the end, asked for the last
+    let mut seed = 1942;
+    let many = draw(mut seed, 10000, 100000, 20000, 100000);
+    let crowd: Vec[Vec[i64]] = (0..10000).map(|i| [i + 1, 100000].to_vec()).collect();
+    println(f"the most: {smallest_chair(many, 0)} {smallest_chair(many, 5000)} {smallest_chair(many, 9999)} {smallest_chair(crowd, 9999)}");
+    // 3000 random cases: 2 to 8 friends arriving at distinct times up to
+    // 20, staying 1 to 10, one of them asked for
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let times = draw(mut seed, n, 20, 10, 100000);
+        let target = next_random(mut seed) % n;
+        check = (check * 31 + smallest_chair(times, target) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

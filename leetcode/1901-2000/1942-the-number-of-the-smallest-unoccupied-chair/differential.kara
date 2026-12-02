@@ -1,0 +1,311 @@
+// LeetCode #1942: The Number of the Smallest Unoccupied Chair --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- smallest_chair.kara ----
+fn a0_smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // the friends taken in order of arrival, the chairs left free in one
+    // smallest-first queue and the taken ones in another by when they come
+    // free: at each arrival every chair freed by then goes back, and the
+    // friend takes the smallest free chair, or a new one
+    let mut order: Vec[i64] = (0..times.len()).collect();
+    order.sort_by_key(|i| times[i][0]);
+    let mut free: PriorityQueue[i64] = PriorityQueue.new();
+    let mut taken: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    let mut next_chair = 0;
+    for f in order.iter() {
+        let arrive = times[f][0];
+        while let Some((leave, chair)) = taken.peek() {
+            if leave > arrive {
+                break;
+            }
+            free.push(chair);
+            taken.pop();
+        }
+        let chair = match free.pop() {
+            Some(c) => c,
+            None => {
+                next_chair += 1;
+                next_chair - 1
+            }
+        };
+        if f == target_friend {
+            return chair;
+        }
+        taken.push((times[f][1], chair));
+    }
+    -1
+}
+
+// ---- smallest_chair_sorted.kara ----
+fn a1_smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // only the target's arrival matters: every friend who came before it
+    // and is still seated holds a chair. The free chairs in a `SortedSet`,
+    // filled with every chair at the start, and the seated friends' leaving
+    // times in a `SortedMap` from time to the chairs freed then
+    let target_arrives = times[target_friend][0];
+    let mut earlier: Vec[(i64, i64)] = times.iter().filter(|t| t[0] <= target_arrives).map(|t| (t[0], t[1])).collect();
+    earlier.sort();
+    let mut free: SortedSet[i64] = (0..earlier.len()).collect();
+    let mut leaving: SortedMap[i64, Vec[i64]] = SortedMap.new();
+    for (arrive, leave) in earlier.iter() {
+        while let Some((when, _)) = leaving.first() {
+            if when > arrive {
+                break;
+            }
+            let (_, chairs) = leaving.pop_first().unwrap();
+            for c in chairs.iter() {
+                free.insert(c);
+            }
+        }
+        let chair = free.pop_first().unwrap();
+        if arrive == target_arrives {
+            return chair;
+        }
+        leaving.entry(leave).or_insert(Vec.new()).push(chair);
+    }
+    -1
+}
+
+// ---- smallest_chair_events.kara ----
+enum Event {
+    Leave(i64),
+    Arrive(i64),
+}
+
+fn a2_smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // every arrival and leaving as an event, sorted by time with the
+    // leavings first, so a chair freed at a moment is free to the friend
+    // who arrives at it; each friend's chair kept for when it leaves
+    let mut events: Vec[(i64, i64, Event)] = Vec.new();
+    for i in 0..times.len() {
+        events.push((times[i][0], 1, Event.Arrive(i)));
+        events.push((times[i][1], 0, Event.Leave(i)));
+    }
+    events.sort_by_key(|e| (e.0, e.1));
+    let mut seat: Vec[i64] = Vec.filled(times.len(), -1);
+    let mut free: PriorityQueue[i64] = PriorityQueue.from((0..times.len()).collect());
+    for (_, _, event) in events.iter() {
+        match event {
+            Event.Leave(i) => {
+                if seat[i] >= 0 {
+                    free.push(seat[i]);
+                }
+            }
+            Event.Arrive(i) => {
+                seat[i] = free.pop().unwrap();
+                if i == target_friend {
+                    return seat[i];
+                }
+            }
+        }
+    }
+    -1
+}
+
+// ---- smallest_chair_scan.kara ----
+fn a3_smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // each chair's time it is next free, and each friend in order of
+    // arrival taking the first chair free by then, found by a scan. O(n^2)
+    let mut order: Vec[i64] = (0..times.len()).collect();
+    order.sort_by(|a, b| times[a][0].cmp(times[b][0]));
+    let mut free_at: Vec[i64] = Vec.new();
+    for f in order.iter() {
+        let mut chair = 0;
+        while chair < free_at.len() and free_at[chair] > times[f][0] {
+            chair += 1;
+        }
+        if chair == free_at.len() {
+            free_at.push(0);
+        }
+        free_at[chair] = times[f][1];
+        if f == target_friend {
+            return chair;
+        }
+    }
+    -1
+}
+
+// ---- smallest_chair_solution.kara ----
+import std.cmp.Reverse;
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn smallest_chair(times: Vec[Vec[i32]], target_friend: i32) -> i32 {
+        let n = times.len();
+        let mut idx: Vec[i64] = (0..n).collect();
+        idx.sort_by_key(|i| times[i][0]);
+        let mut free: PriorityQueue[Reverse[i32]] = PriorityQueue.max_first_from((0..n as i32).map(|x| Reverse { value: x }).collect());
+        let mut busy: PriorityQueue[Reverse[(i32, i32)]] = PriorityQueue.max_first();
+        for i in idx {
+            let (a, l) = (times[i][0], times[i][1]);
+            while let Some(Reverse { value: (t, c) }) = busy.peek().cloned() {
+                if t > a {
+                    break;
+                }
+                busy.pop();
+                free.push(Reverse { value: c });
+            }
+            let Reverse { value: c } = free.pop().unwrap();
+            if i as i32 == target_friend {
+                return c;
+            }
+            busy.push(Reverse { value: (l, c) });
+        }
+        -1
+    }
+}
+
+fn a4_smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    A4Solution.smallest_chair(times.iter().map(|t| t.iter().map(|v| v as i32).collect()).collect(), target_friend as i32)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the party played out a moment at a time: the chairs of those leaving
+// freed first, then whoever arrives taking the smallest chair number
+// nobody sits on
+fn literal(times: Vec[Vec[i64]], target: i64) -> i64 {
+    let n = times.len();
+    let mut seat: Vec[i64] = Vec.filled(n, -1);
+    let mut end = 0;
+    for t in times.iter() {
+        end = end.max(t[1]);
+    }
+    for moment in 1..end + 1 {
+        for f in 0..n {
+            if times[f][1] == moment {
+                seat[f] = -1;
+            }
+        }
+        for f in 0..n {
+            if times[f][0] == moment {
+                let mut c = 0;
+                while seat.contains(c) {
+                    c += 1;
+                }
+                seat[f] = c;
+                if f == target {
+                    return c;
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn arm(i: i64, times: Vec[Vec[i64]], target: i64) -> i64 {
+    match i {
+        0 => a0_smallest_chair(times, target),
+        1 => a1_smallest_chair(times, target),
+        2 => a2_smallest_chair(times, target),
+        3 => a3_smallest_chair(times, target),
+        _ => a4_smallest_chair(times, target),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(seed: mut ref i64, n: i64, top: i64, stay: i64, limit: i64) -> Vec[Vec[i64]] {
+    let mut at: Vec[i64] = (1..top + 1).collect();
+    for i in (1..at.len()).rev() {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        at.swap(i, j);
+    }
+    let mut times: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let leave = (at[i] + 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % stay).min(limit);
+        times.push([at[i], leave].to_vec());
+    }
+    times
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, times: Vec[Vec[i64]], target: i64) {
+    t.cases += 1;
+    let star = arm(0, times, target);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(times, target);
+    let n = times.len();
+    let arrive = times[target][0];
+    // the friends listed in reverse order, the target with them
+    let mut reversed: Vec[Vec[i64]] = times.clone();
+    reversed.reverse();
+    // every moment doubled and moved on by 3, which keeps every order and
+    // every tie
+    let stretched: Vec[Vec[i64]] = times.iter().map(|w| w.iter().map(|m| 2 * m + 3).collect()).collect();
+    // the friends who arrive after the target left out
+    let mut kept: Vec[Vec[i64]] = Vec.new();
+    let mut kept_target = 0;
+    for f in 0..n {
+        if f == target {
+            kept_target = kept.len();
+        }
+        if times[f][0] <= arrive {
+            kept.push(times[f].clone());
+        }
+    }
+    // the friends seated when the target arrives
+    let mut seated = 0;
+    for w in times.iter() {
+        if w[0] < arrive and w[1] > arrive {
+            seated += 1;
+        }
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {times} for {target}";
+        let got = arm(i, times, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the friends listed in reverse order
+        expect(mut t, 2, arm(i, reversed, n - 1 - target) == got, f"P2 {what}");
+        // P3: every moment stretched and moved on
+        expect(mut t, 3, arm(i, stretched, target) == got, f"P3 {what}");
+        // P4: those arriving after the target change nothing
+        expect(mut t, 4, arm(i, kept, kept_target) == got, f"P4 {what}");
+        // P5: a chair no higher than the count of those seated
+        expect(mut t, 5, got >= 0 and got <= seated, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 2 to 8 friends arriving at distinct times up to
+    // 20, staying 1 to 10, one of them asked for
+    let mut seed = 1942;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let times = draw(mut seed, n, 20, 10, 100000);
+        let target = next_random(mut seed) % n;
+        check_case(mut t, times, target);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

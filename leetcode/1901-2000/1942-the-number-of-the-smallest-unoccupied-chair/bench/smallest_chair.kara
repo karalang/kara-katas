@@ -1,0 +1,69 @@
+fn smallest_chair(times: Vec[Vec[i64]], target_friend: i64) -> i64 {
+    // the friends taken in order of arrival, the chairs left free in one
+    // smallest-first queue and the taken ones in another by when they come
+    // free: at each arrival every chair freed by then goes back, and the
+    // friend takes the smallest free chair, or a new one
+    let mut order: Vec[i64] = (0..times.len()).collect();
+    order.sort_by_key(|i| times[i][0]);
+    let mut free: PriorityQueue[i64] = PriorityQueue.new();
+    let mut taken: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    let mut next_chair = 0;
+    for f in order.iter() {
+        let arrive = times[f][0];
+        while let Some((leave, chair)) = taken.peek() {
+            if leave > arrive {
+                break;
+            }
+            free.push(chair);
+            taken.pop();
+        }
+        let chair = match free.pop() {
+            Some(c) => c,
+            None => {
+                next_chair += 1;
+                next_chair - 1
+            }
+        };
+        if f == target_friend {
+            return chair;
+        }
+        taken.push((times[f][1], chair));
+    }
+    -1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn two(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // ten parties of 10^4 friends arriving at distinct times up to 10^5
+    // and staying up to 2 * 10^4, built once, then 300 calls, each on the
+    // party and for the friend the checksum so far picks
+    let mut seed = 1942;
+    let mut parties: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        let mut at: Vec[i64] = (1..100001).collect();
+        for i in (1..at.len()).rev() {
+            let j = two(mut seed) % (i + 1);
+            at.swap(i, j);
+        }
+        let mut times: Vec[Vec[i64]] = Vec.new();
+        for i in 0..10000 {
+            let leave = (at[i] + 1 + two(mut seed) % 20000).min(100000);
+            times.push([at[i], leave].to_vec());
+        }
+        parties.push(times);
+    }
+    let mut check = 0;
+    for _ in 0..300 {
+        let chair = smallest_chair(parties[check % 10], check % 10000);
+        check = (check * 31 + chair + 1) % 1000000007;
+    }
+    println(f"300 calls: checksum {check}");
+}
