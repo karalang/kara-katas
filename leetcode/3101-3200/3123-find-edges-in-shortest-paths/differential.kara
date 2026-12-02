@@ -1,0 +1,387 @@
+// LeetCode #3123: Find Edges in Shortest Paths -- the differential. The
+// five arms against the statement read literally: every simple path
+// from node 0 to node n - 1 is walked, edge by edge, the lightest
+// weight among them found, and an edge is marked when some path of that
+// weight uses it. 2000 random graphs of 2 to 6 nodes and 1 to 8 edges
+// of weight 1 to 3, all drawn before any arm answers.
+//
+// P1  the marks are the literal reading's
+// P2  every weight doubled: the same marks
+// P3  the edges listed in reverse order: the marks reversed
+// P4  nodes 0 and n - 1 swapped: the same marks
+// P5  an edge is marked exactly when node n - 1 can be reached, and
+//     then one at node 0 and one at node n - 1 are
+// P6  each arm agrees with at least three of the other four
+
+fn walk(at: i64, goal: i64, edges: ref Vec[Vec[i64]], visited: mut ref Vec[bool], path: mut ref Vec[i64], weight: i64, best: mut ref i64, marked: mut ref Vec[bool], round: i64) {
+    if at == goal {
+        if round == 0 {
+            if weight < *best {
+                *best = weight;
+            }
+        } else if weight == *best {
+            for i in path.iter() {
+                marked[i] = true;
+            }
+        }
+        return;
+    }
+    for (i, e) in edges.iter().enumerate() {
+        let next = if e[0] == at { e[1] } else if e[1] == at { e[0] } else { -1 };
+        if next != -1 and not visited[next] {
+            visited[next] = true;
+            path.push(i);
+            walk(next, goal, edges, mut visited, mut path, weight + e[2], mut best, mut marked, round);
+            path.pop();
+            visited[next] = false;
+        }
+    }
+}
+
+fn literal(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut best = i64.MAX;
+    let mut marked: Vec[bool] = Vec.filled(edges.len(), false);
+    for round in 0..2 {
+        let mut visited: Vec[bool] = Vec.filled(n, false);
+        visited[0] = true;
+        let mut path: Vec[i64] = Vec.new();
+        walk(0, n - 1, edges, mut visited, mut path, 0, mut best, mut marked, round);
+    }
+    marked
+}
+
+fn answer(arm: i64, n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    match arm {
+        0 => star_find_answer(n, edges),
+        1 => back_find_answer(n, edges),
+        2 => dense_find_answer(n, edges),
+        3 => set_find_answer(n, edges),
+        _ => solution_find_answer(n, edges),
+    }
+}
+
+
+// ---- star (a_edges.kara) --------------------------------------------
+
+fn star_distances(n: i64, around: ref Vec[Vec[(i64, i64)]], from: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    dist[from] = 0;
+    queue.push((0, from));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, w) in around[u].iter() {
+            if d + w < dist[v] {
+                dist[v] = d + w;
+                queue.push((d + w, v));
+            }
+        }
+    }
+    dist
+}
+
+fn star_find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut around: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        around[e[0]].push((e[1], e[2]));
+        around[e[1]].push((e[0], e[2]));
+    }
+    let start = star_distances(n, around, 0);
+    let end = star_distances(n, around, n - 1);
+    let shortest = start[n - 1];
+    edges.iter().map(|e| {
+        let (a, b, w) = (e[0], e[1], e[2]);
+        let through = |x: i64, y: i64| start[x] != i64.MAX and end[y] != i64.MAX and start[x] + w + end[y] == shortest;
+        shortest != i64.MAX and (through(a, b) or through(b, a))
+    }).collect()
+}
+
+
+// ---- back (a_edges_back.kara) ---------------------------------------
+
+fn back_find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    // around[u]: (v, w, edge index)
+    let mut around: Vec[Vec[(i64, i64, i64)]] = Vec.filled(n, Vec.new());
+    for (i, e) in edges.iter().enumerate() {
+        around[e[0]].push((e[1], e[2], i));
+        around[e[1]].push((e[0], e[2], i));
+    }
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    dist[0] = 0;
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, w, _) in around[u].iter() {
+            if d + w < dist[v] {
+                dist[v] = d + w;
+                queue.push((d + w, v));
+            }
+        }
+    }
+    let mut on: Vec[bool] = Vec.filled(edges.len(), false);
+    if dist[n - 1] == i64.MAX {
+        return on;
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut stack: Vec[i64] = [n - 1];
+    seen[n - 1] = true;
+    while let Some(v) = stack.pop() {
+        for (u, w, i) in around[v].iter() {
+            if dist[u] != i64.MAX and dist[u] + w == dist[v] {
+                on[i] = true;
+                if not seen[u] {
+                    seen[u] = true;
+                    stack.push(u);
+                }
+            }
+        }
+    }
+    on
+}
+
+
+// ---- dense (a_edges_dense.kara) -------------------------------------
+
+fn dense_settle(n: i64, around: ref Vec[Vec[(i64, i64)]], from: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut done: Vec[bool] = Vec.filled(n, false);
+    dist[from] = 0;
+    loop {
+        let mut u = -1;
+        for v in 0..n {
+            if not done[v] and dist[v] != i64.MAX and (u == -1 or dist[v] < dist[u]) {
+                u = v;
+            }
+        }
+        if u == -1 {
+            break;
+        }
+        done[u] = true;
+        for (v, w) in around[u].iter() {
+            if dist[u] + w < dist[v] {
+                dist[v] = dist[u] + w;
+            }
+        }
+    }
+    dist
+}
+
+fn dense_find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut around: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        around[e[0]].push((e[1], e[2]));
+        around[e[1]].push((e[0], e[2]));
+    }
+    let start = dense_settle(n, around, 0);
+    let end = dense_settle(n, around, n - 1);
+    let shortest = start[n - 1];
+    let mut on: Vec[bool] = Vec.new();
+    for e in edges.iter() {
+        let (a, b, w) = (e[0], e[1], e[2]);
+        let forward = start[a] != i64.MAX and end[b] != i64.MAX and start[a] + w + end[b] == shortest;
+        let backward = start[b] != i64.MAX and end[a] != i64.MAX and start[b] + w + end[a] == shortest;
+        on.push(shortest != i64.MAX and (forward or backward));
+    }
+    on
+}
+
+
+// ---- set (a_edges_set.kara) -----------------------------------------
+
+fn set_reach(n: i64, around: ref Vec[Vec[(i64, i64)]], from: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut open: SortedSet[(i64, i64)] = SortedSet.new();
+    dist[from] = 0;
+    open.insert((0, from));
+    while let Some((d, u)) = open.pop_first() {
+        for (v, w) in around[u].iter() {
+            if d + w < dist[v] {
+                if dist[v] != i64.MAX {
+                    open.remove((dist[v], v));
+                }
+                dist[v] = d + w;
+                open.insert((dist[v], v));
+            }
+        }
+    }
+    dist
+}
+
+fn set_find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut around: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        around[e[0]].push((e[1], e[2]));
+        around[e[1]].push((e[0], e[2]));
+    }
+    let start = set_reach(n, around, 0);
+    let end = set_reach(n, around, n - 1);
+    let shortest = start[n - 1];
+    if shortest == i64.MAX {
+        return Vec.filled(edges.len(), false);
+    }
+    edges.iter().map(|e| {
+        let (a, b, w) = (e[0], e[1], e[2]);
+        let near = start[a].min(start[b]);
+        let far = if start[a] <= start[b] { end[b] } else { end[a] };
+        near != i64.MAX and far != i64.MAX and near + w + far == shortest
+    }).collect()
+}
+
+
+// ---- solution (a_edges_solution.kara) -------------------------------
+
+fn solution_dijkstra(g: ref Vec[Vec[(i64, i64)]], s: i64) -> Vec[i64] {
+    let mut dist = Vec.filled(g.len(), i64.MAX);
+    let mut pq = PriorityQueue.new();
+    dist[s] = 0;
+    pq.push((0, s));
+    while let Some((d, u)) = pq.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, w) in ref g[u] {
+            if d + w < dist[v] {
+                dist[v] = d + w;
+                pq.push((dist[v], v));
+            }
+        }
+    }
+    dist
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_answer(n: i32, edges: Vec[Vec[i32]]) -> Vec[bool] {
+        let n = n as i64;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in edges.iter() {
+            let (a, b, w) = (e[0] as i64, e[1] as i64, e[2] as i64);
+            g[a].push((b, w));
+            g[b].push((a, w));
+        }
+        let d1 = solution_dijkstra(g, 0);
+        let d2 = solution_dijkstra(g, n - 1);
+        let total = d1[n - 1];
+        let mut ans = Vec.filled(edges.len(), false);
+        if total == i64.MAX {
+            return ans;
+        }
+        for (i, e) in edges.iter().enumerate() {
+            let (a, b, w) = (e[0] as i64, e[1] as i64, e[2] as i64);
+            if d1[a] != i64.MAX and d2[b] != i64.MAX and d1[a] + w + d2[b] == total {
+                ans[i] = true;
+            } else if d1[b] != i64.MAX and d2[a] != i64.MAX and d1[b] + w + d2[a] == total {
+                ans[i] = true;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let e: Vec[Vec[i32]] = edges.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_answer(n as i32, e)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn marks(answer: ref Vec[bool]) -> String {
+    answer.iter().map(|on| if *on { 'T' } else { 'F' }).collect()
+}
+
+fn main() {
+    let names = ["star", "back", "dense", "set", "solution"];
+    let mut seed = 3123;
+    let mut cases: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 5;
+        let m = 1 + next_random(mut seed) % 8;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        while edges.len() < m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            if a != b {
+                edges.push([a, b, 1 + next_random(mut seed) % 3]);
+            }
+        }
+        cases.push((n, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (n, edges)) in cases.iter().enumerate() {
+        let want = literal(n, edges);
+        for (i, x) in want.iter().enumerate() {
+            if *x {
+                total += 1;
+                check = (check * 31 + i + 1) % 1000000007;
+            }
+        }
+        check = (check * 31 + 99) % 1000000007;
+        let doubled: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], 2 * e[2]]).collect();
+        let reversed: Vec[Vec[i64]] = edges.iter().rev().cloned().collect();
+        let swap = |x: i64| if x == 0 { n - 1 } else if x == n - 1 { 0 } else { x };
+        let swapped: Vec[Vec[i64]] = edges.iter().map(|e| [swap(e[0]), swap(e[1]), e[2]]).collect();
+        let mut reached: Vec[bool] = Vec.filled(n, false);
+        reached[0] = true;
+        for _ in 0..n {
+            for e in edges.iter() {
+                if reached[e[0]] or reached[e[1]] {
+                    reached[e[0]] = true;
+                    reached[e[1]] = true;
+                }
+            }
+        }
+        let got: Vec[Vec[bool]] = (0..5).map(|arm| answer(arm, n, edges)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut back_again = answer(arm, n, reversed);
+            back_again.reverse();
+            let any = g.iter().any(|x| *x);
+            let at_start = (0..edges.len()).any(|i| g[i] and (edges[i][0] == 0 or edges[i][1] == 0));
+            let at_end = (0..edges.len()).any(|i| g[i] and (edges[i][0] == n - 1 or edges[i][1] == n - 1));
+            let verdicts = [
+                g == want,
+                answer(arm, n, doubled) == g,
+                back_again == g,
+                answer(arm, n, swapped) == g,
+                any == reached[n - 1] and (not any or (at_start and at_end)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} {edges}, arm {names[arm]}: P{q + 1} fails, gave {marks(g)}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} graphs, marked edge sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

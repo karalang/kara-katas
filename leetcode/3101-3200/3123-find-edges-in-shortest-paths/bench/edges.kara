@@ -1,0 +1,72 @@
+// LeetCode #3123 -- ★: Dijkstra from node 0 and from node n - 1, each with
+// a smallest-first PriorityQueue of (distance, node); an edge (a, b, w)
+// lies on a shortest path when the distance to one end, its weight and
+// the distance from the other end add up to the shortest. O(m log m)
+
+fn distances(n: i64, around: ref Vec[Vec[(i64, i64)]], from: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    dist[from] = 0;
+    queue.push((0, from));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        for (v, w) in around[u].iter() {
+            if d + w < dist[v] {
+                dist[v] = d + w;
+                queue.push((d + w, v));
+            }
+        }
+    }
+    dist
+}
+
+fn find_answer(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[bool] {
+    let mut around: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        around[e[0]].push((e[1], e[2]));
+        around[e[1]].push((e[0], e[2]));
+    }
+    let start = distances(n, around, 0);
+    let end = distances(n, around, n - 1);
+    let shortest = start[n - 1];
+    edges.iter().map(|e| {
+        let (a, b, w) = (e[0], e[1], e[2]);
+        let through = |x: i64, y: i64| start[x] != i64.MAX and end[y] != i64.MAX and start[x] + w + end[y] == shortest;
+        shortest != i64.MAX and (through(a, b) or through(b, a))
+    }).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, n, m) = (6, 30000, 150000);
+    let mut seed = 3123;
+    // graphs of n nodes and m edges of weight 1 to 4, all built before
+    // any is answered
+    let graphs: Vec[Vec[Vec[i64]]] = (0..count).map(|_| {
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        while edges.len() < m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            if a != b {
+                edges.push([a, b, 1 + next_random(mut seed) % 4]);
+            }
+        }
+        edges
+    }).collect();
+    let mut check = 0;
+    for edges in graphs.iter() {
+        let on = find_answer(n, edges);
+        for (i, x) in on.iter().enumerate() {
+            if *x {
+                check = (check * 31 + i + 1) % 1000000007;
+            }
+        }
+    }
+    println(f"{count} graphs of {n} nodes and {m} edges: checksum {check}");
+}
