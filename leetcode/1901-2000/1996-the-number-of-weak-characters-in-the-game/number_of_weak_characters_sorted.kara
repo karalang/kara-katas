@@ -1,0 +1,72 @@
+// LeetCode #1996: The Number of Weak Characters in the Game --
+// the defenses of each attack gathered in a `SortedMap`, the attacks
+// walked from the top, each attack's characters asked against the most
+// defense of the attacks above it. O(n log n)
+
+fn number_of_weak_characters_sorted(properties: Vec[Vec[i64]]) -> i64 {
+    let mut by_attack: SortedMap[i64, Vec[i64]] = SortedMap.new();
+    for p in properties.iter() {
+        by_attack.entry(p[0]).or_insert(Vec.new()).push(p[1]);
+    }
+    let mut most = 0;
+    let mut weak = 0;
+    for (_, defenses) in by_attack.iter().rev() {
+        let mut here = 0;
+        for d in defenses.iter() {
+            if d < most {
+                weak += 1;
+            }
+            here = here.max(d);
+        }
+        most = most.max(here);
+    }
+    weak
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random characters, attack and defense from 1 to `most`
+fn random_characters(seed: mut ref i64, n: i64, most: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| [1 + next_random(mut seed) % most, 1 + next_random(mut seed) % most]).collect()
+}
+
+fn main() {
+    // LeetCode's examples
+    let a = number_of_weak_characters_sorted([[5, 5], [6, 3], [3, 6]]);
+    let b = number_of_weak_characters_sorted([[2, 2], [3, 3]]);
+    let c = number_of_weak_characters_sorted([[1, 5], [10, 4], [4, 3]]);
+    println(f"{a} {b} {c}");
+    // the edges: two characters of the same attack, which never make each
+    // other weak; the same defense; one character twice; a chain where
+    // each is weaker than the next; and one strong character over all
+    let edges = [
+        number_of_weak_characters_sorted([[3, 1], [3, 9]]),
+        number_of_weak_characters_sorted([[1, 4], [9, 4]]),
+        number_of_weak_characters_sorted([[5, 5], [5, 5]]),
+        number_of_weak_characters_sorted([[1, 1], [2, 2], [3, 3], [4, 4]]),
+        number_of_weak_characters_sorted([[7, 7], [1, 6], [6, 1], [3, 3], [7, 1]]),
+    ];
+    println(Vec[String].from_iter(edges.iter().map(|x| f"{x}")).join(" "));
+    // the constraints' most, 10^5 characters: a chain, every attack and
+    // defense the same, and random ones from 1 to 32768, the most the
+    // generator draws
+    let mut seed = 1996;
+    let chain: Vec[Vec[i64]] = (0..100000).map(|i| [i + 1, i + 1]).collect();
+    let same: Vec[Vec[i64]] = (0..100000).map(|_| [100000, 100000]).collect();
+    let random = random_characters(mut seed, 100000, 100000);
+    println(f"the most: {number_of_weak_characters_sorted(chain)} {number_of_weak_characters_sorted(same)} {number_of_weak_characters_sorted(random)}");
+    // 3000 random cases of 2 to 10 characters from 1 to 6, so that ties come
+    let mut weak = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let got = number_of_weak_characters_sorted(random_characters(mut seed, n, 6));
+        weak += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {weak} weak, checksum {check}");
+}
