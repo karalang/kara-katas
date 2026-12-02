@@ -1,0 +1,78 @@
+// LeetCode #3017 -- each house against only the houses before it, every
+// such pair counted for both orders: a house before the cycle sees a
+// plain line behind it; a house on the cycle sees the cycle houses
+// before it, near ones along and far ones back round, and the tail off
+// x beyond them; a house after the cycle sees its own tail, the whole
+// cycle from y, and the far tail across the extra street. The runs go
+// into a `Vec` of differences, summed with `scan` at the end. O(n)
+fn add(diff: mut ref Vec[i64], lo: i64, hi: i64) {
+    if lo <= hi {
+        diff[lo] += 2;
+        diff[hi + 1] -= 2;
+    }
+}
+
+fn count_of_pairs(n: i64, x: i64, y: i64) -> Vec[i64] {
+    let (x, y) = (x.min(y), x.max(y));
+    let l = y - x + 1;
+    let a = x - 1;
+    let chord = (y - x).min(1);
+    let mut diff = Vec.filled(n + 2, 0);
+    for j in 1..n + 1 {
+        if j < x {
+            add(mut diff, 1, j - 1);
+        } else if j <= y {
+            let t = j - x;
+            add(mut diff, 1, t.min(l / 2));
+            add(mut diff, l - t, l - l / 2 - 1);
+            let to_x = t.min(l - t);
+            add(mut diff, to_x + 1, to_x + a);
+        } else {
+            let p = j - y;
+            add(mut diff, 1, p - 1);
+            add(mut diff, p, p);
+            add(mut diff, p + 1, p + (l - 1) / 2);
+            add(mut diff, p + 1, p + (l - 1) / 2);
+            if l % 2 == 0 {
+                add(mut diff, p + l / 2, p + l / 2);
+            }
+            add(mut diff, p + chord + 1, p + chord + a);
+        }
+    }
+    diff[1..n + 1].iter().scan(0, |run, d| { let run = run + d; Some((run, run)) }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 houses, LeetCode's most, with the
+    // street closing them into a ring, and with a street from house 50000
+    // to itself, each shown by its first and its farthest counts and
+    // their sum; then 2000 random streets of 2 to 200 houses
+    let first = count_of_pairs(3, 1, 3);
+    let second = count_of_pairs(5, 2, 4);
+    let third = count_of_pairs(4, 1, 1);
+    println(f"{first} {second} {third}");
+    let ring = count_of_pairs(100000, 1, 100000);
+    let line = count_of_pairs(100000, 50000, 50000);
+    println(f"{ring[..3].to_vec()} {ring[49998..50001].to_vec()} {ring.iter().sum()}");
+    println(f"{line[..3].to_vec()} {line[99997..].to_vec()} {line.iter().sum()}");
+    let mut seed = 3017;
+    let mut pairs = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 199;
+        let x = 1 + next_random(mut seed) % n;
+        let y = 1 + next_random(mut seed) % n;
+        for count in count_of_pairs(n, x, y).iter() {
+            pairs += count;
+            check = (check * 31 + count) % 1000000007;
+        }
+    }
+    println(f"2000 random streets: {pairs} pairs, checksum {check}");
+}
