@@ -1,0 +1,56 @@
+// LeetCode #3154 -- memo: the walk itself searched from stair 1, the
+// state being the stair, the next jump and whether a down may come
+// next; a state counts 1 when it stands on k and adds what its moves
+// lead to, nothing above k + 1 is entered, and each state's count is
+// kept in a Map by its encoded key. O(log^2 k) states
+
+fn from_state(stair: i64, jump: i64, down_ok: bool, k: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    if stair > k + 1 {
+        return 0;
+    }
+    let key = (stair * 64 + jump) * 2 + if down_ok { 1 } else { 0 };
+    if let Some(known) = memo.get(key) {
+        return known;
+    }
+    let mut ways = if stair == k { 1 } else { 0 };
+    if down_ok and stair > 0 {
+        ways += from_state(stair - 1, jump, false, k, mut memo);
+    }
+    ways += from_state(stair + (1 << jump), jump + 1, true, k, mut memo);
+    memo.insert(key, ways);
+    ways
+}
+
+fn ways_to_reach_stair(k: i64) -> i64 {
+    let mut memo: Map[i64, i64] = Map.new();
+    from_state(1, 0, true, k, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn main() {
+    // LeetCode's two examples; every stair from 0 to 3000; then every
+    // stair up to 10^9, the constraints' most, that a path can end on at
+    // all (2^j less at most j + 1 downs after j ups), and 10^9 itself
+    println(f"{ways_to_reach_stair(0)} {ways_to_reach_stair(1)}");
+    let mut total = 0;
+    let mut check = 0;
+    for k in 0..=3000 {
+        let w = ways_to_reach_stair(k);
+        total += w;
+        check = (check * 31 + w) % 1000000007;
+    }
+    println(f"stairs 0 to 3000: {total} ways, checksum {check}");
+    let mut stairs = 0;
+    let mut check = 0;
+    for j in 0..30 {
+        for m in 0..=(j + 1) {
+            let k = (1 << j) - m;
+            if k >= 0 {
+                stairs += 1;
+                check = (check * 31 + ways_to_reach_stair(k)) % 1000000007;
+            }
+        }
+    }
+    println(f"{stairs} reachable stairs: checksum {check}; {ways_to_reach_stair(1000000000)} ways to 10^9");
+}

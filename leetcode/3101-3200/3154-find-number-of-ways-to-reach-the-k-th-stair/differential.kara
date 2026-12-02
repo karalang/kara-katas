@@ -1,0 +1,249 @@
+// LeetCode #3154: Find Number of Ways to Reach the K-th Stair -- the
+// differential. The five arms against the statement read literally:
+// every sequence of operations is walked from stair 1 with jump 0, a
+// down allowed only off a stair above 0 and never right after another
+// down, an up climbing 2^jump and raising jump, and every sequence that
+// stands on k counted. The walk stops at 8 ups: by then a path is past
+// stair 2^8 - 9 = 247 and its next down cannot bring it back under 100.
+// 2000 random stairs, half of 0 to 100 and half of the 2^j - m that a
+// path can end on, all drawn before any arm answers.
+//
+// P1  the ways are the literal reading's
+// P2  some ways exactly when k is 2^j - m for some j and m at most j + 1
+// P3  past stair 4, on a stair that has ways: 2^j more, one up further,
+//     has the ways of k and of k + 1 together
+// P4  past stair 8, on a stair that has ways: 2^j - (j + 1 - m), the
+//     downs mirrored, has the same ways
+// P5  past stair 8: the stairs of k's row, 2^j - m for every m to j + 1,
+//     have 2^(j + 1) ways together
+// P6  each arm agrees with at least three of the other four
+
+fn literal_walk(stair: i64, jump: i64, after_down: bool, k: i64) -> i64 {
+    let mut ways = if stair == k { 1 } else { 0 };
+    if not after_down and stair > 0 {
+        ways += literal_walk(stair - 1, jump, true, k);
+    }
+    if jump < 8 {
+        ways += literal_walk(stair + (1 << jump), jump + 1, false, k);
+    }
+    ways
+}
+
+fn literal(k: i64) -> i64 {
+    literal_walk(1, 0, false, k)
+}
+
+fn answer(arm: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_ways_to_reach_stair(k),
+        1 => product_ways_to_reach_stair(k),
+        2 => steps_ways_to_reach_stair(k),
+        3 => memo_ways_to_reach_stair(k),
+        _ => solution_ways_to_reach_stair(k),
+    }
+}
+
+
+// ---- star (a_stair.kara) --------------------------------------------
+
+fn star_ways_to_reach_stair(k: i64) -> i64 {
+    // pascal[r][c] = C(r, c)
+    let mut pascal: Vec[Vec[i64]] = Vec.new();
+    for r in 0..33 {
+        let mut row: Vec[i64] = Vec.filled(r + 1, 1);
+        for c in 1..r {
+            row[c] = pascal[r - 1][c - 1] + pascal[r - 1][c];
+        }
+        pascal.push(row);
+    }
+    let mut ways = 0;
+    for j in 0..32 {
+        let downs = (1 << j) - k;
+        if downs >= 0 and downs <= j + 1 {
+            ways += pascal[j + 1][downs];
+        }
+    }
+    ways
+}
+
+
+// ---- product (a_stair_product.kara) ---------------------------------
+
+fn product_choose(n: i64, r: i64) -> i64 {
+    let mut c = 1;
+    for i in 0..r {
+        c = c * (n - i) / (i + 1);
+    }
+    c
+}
+
+fn product_ways_to_reach_stair(k: i64) -> i64 {
+    let mut ways = 0;
+    let mut j = 0;
+    while (1 << j) - (j + 1) <= k {
+        let downs = (1 << j) - k;
+        if downs >= 0 {
+            ways += product_choose(j + 1, downs);
+        }
+        j += 1;
+    }
+    ways
+}
+
+
+// ---- steps (a_stair_steps.kara) -------------------------------------
+
+fn steps_ways_to_reach_stair(k: i64) -> i64 {
+    // count[ups][downs][last was a down]
+    let mut count: Vec[Vec[Vec[i64]]] = Vec.filled(33, Vec.filled(34, Vec.filled(2, 0)));
+    count[0][0][0] = 1;
+    let mut ways = 0;
+    for ups in 0..32 {
+        for downs in 0..=(ups + 1) {
+            for last in 0..2 {
+                let c = count[ups][downs][last];
+                let stair = (1 << ups) - downs;
+                if c == 0 or stair > k + 1 {
+                    continue;
+                }
+                if stair == k {
+                    ways += c;
+                }
+                if last == 0 and stair > 0 {
+                    count[ups][downs + 1][1] += c;
+                }
+                count[ups + 1][downs][0] += c;
+            }
+        }
+    }
+    ways
+}
+
+
+// ---- memo (a_stair_memo.kara) ---------------------------------------
+
+fn memo_from_state(stair: i64, jump: i64, down_ok: bool, k: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    if stair > k + 1 {
+        return 0;
+    }
+    let key = (stair * 64 + jump) * 2 + if down_ok { 1 } else { 0 };
+    if let Some(known) = memo.get(key) {
+        return known;
+    }
+    let mut ways = if stair == k { 1 } else { 0 };
+    if down_ok and stair > 0 {
+        ways += memo_from_state(stair - 1, jump, false, k, mut memo);
+    }
+    ways += memo_from_state(stair + (1 << jump), jump + 1, true, k, mut memo);
+    memo.insert(key, ways);
+    ways
+}
+
+fn memo_ways_to_reach_stair(k: i64) -> i64 {
+    let mut memo: Map[i64, i64] = Map.new();
+    memo_from_state(1, 0, true, k, mut memo)
+}
+
+
+// ---- solution (a_stair_solution.kara) -------------------------------
+
+fn solution_dfs(i: i32, j: i32, jump: i32, k: i32, f: mut ref Map[(i32, i32, i32), i32]) -> i32 {
+    if i > k + 1 {
+        return 0;
+    }
+    if let Some(v) = f.get((i, j, jump)).cloned() {
+        return v;
+    }
+    let mut ans: i32 = if i == k { 1 } else { 0 };
+    if i > 0 and j == 0 {
+        ans += solution_dfs(i - 1, 1, jump, k, mut f);
+    }
+    ans += solution_dfs(i + (1 << jump), 0, jump + 1, k, mut f);
+    f.insert((i, j, jump), ans);
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn ways_to_reach_stair(k: i32) -> i32 {
+        let mut f = Map.new();
+        solution_dfs(1, 0, 0, k, mut f)
+    }
+}
+
+fn solution_ways_to_reach_stair(k: i64) -> i64 {
+    Solution.ways_to_reach_stair(k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "product", "steps", "memo", "solution"];
+    let mut seed = 3154;
+    let cases: Vec[i64] = (0..2000).map(|_| {
+        if next_random(mut seed) % 2 == 0 {
+            next_random(mut seed) % 101
+        } else {
+            let j = 1 + next_random(mut seed) % 6;
+            let m = next_random(mut seed) % (j + 2);
+            (1 << j) - m
+        }
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, k) in cases.iter().enumerate() {
+        let want = literal(k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        // j: the fewest ups that reach k or above; m: the downs back to k
+        let mut j = 0;
+        while (1 << j) < k {
+            j += 1;
+        }
+        let m = (1 << j) - k;
+        let reachable = (0..40).any(|i| (1 << i) - k >= 0 and (1 << i) - k <= i + 1);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let row: i64 = (0..=(j + 1)).map(|d| answer(arm, (1 << j) - d)).sum();
+            let verdicts = [
+                g == want,
+                g >= 0 and (g > 0) == reachable,
+                not (k > 4 and g > 0) or answer(arm, k + (1 << j)) == g + answer(arm, k + 1),
+                not (k > 8 and g > 0) or answer(arm, (1 << j) - (j + 1 - m)) == g,
+                k <= 8 or row == 1 << (j + 1),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} k = {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} stairs, {total} ways in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
