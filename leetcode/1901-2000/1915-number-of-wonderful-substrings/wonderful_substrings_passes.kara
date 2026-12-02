@@ -1,0 +1,71 @@
+// LeetCode #1915: Number of Wonderful Substrings --
+// eleven passes over the prefixes' parities, one for each way a
+// substring can be wonderful. O(11 n)
+
+fn wonderful_substrings(word: String) -> i64 {
+    // eleven passes over the prefixes' parities, one for each way a
+    // substring can be wonderful: every count even, or only letter `t`'s
+    // odd; each pass counts the ends whose parities differ by exactly that
+    let n = word.len();
+    let bytes = word.bytes();
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] ^ (1 << (bytes[i] - b'a'));
+    }
+    let mut total = 0;
+    for t in 0..11 {
+        let diff = if t == 10 { 0 } else { 1 << t };
+        let mut seen: Vec[i64] = Vec.filled(1024, 0);
+        for p in prefix.iter() {
+            total += seen[p ^ diff];
+            seen[p] += 1;
+        }
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word_of(seed: mut ref i64, n: i64, letters: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{wonderful_substrings("aba")} {wonderful_substrings("aabb")} {wonderful_substrings("he")}");
+    // the edges: one letter; a letter twice; two letters; three; one letter
+    // four times; every letter once; and every letter twice, mirrored
+    let edges = ["a", "aa", "ab", "abc", "jjjj", "abcdefghij", "abcdefghijjihgfedcba"];
+    let line: Vec[String] = edges.iter().map(|e| f"{wonderful_substrings(e)}").collect();
+    println(line.join(" "));
+    // the constraints' most, 10^5 letters: at random from `a` to `j`; all
+    // `a`; `ab` over and over; and `a` to `j` over and over
+    let mut seed = 1915;
+    let wild = word_of(mut seed, 100000, 10);
+    let same = "a".repeat(100000);
+    let pairs = "ab".repeat(50000);
+    let all = "abcdefghij".repeat(10000);
+    println(f"the most: {wonderful_substrings(wild)} {wonderful_substrings(same)} {wonderful_substrings(pairs)} {wonderful_substrings(all)}");
+    // 3000 random cases of 1 to 12 letters from `a` to `c`
+    let mut every = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let word = word_of(mut seed, n, 3);
+        let count = wonderful_substrings(word);
+        if count == n * (n + 1) / 2 {
+            every += 1;
+        }
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"3000 random cases: {every} where every substring is wonderful, checksum {check}");
+}
