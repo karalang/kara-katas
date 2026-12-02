@@ -1,0 +1,303 @@
+// LeetCode #1849: Splitting a String Into Descending Consecutive Values --
+// differential test of the five arms against the statement read literally,
+// with three more properties.
+
+// ---- split_string.kara ----
+fn a0_rest_descends(digits: Slice[i64], at: i64, prev: i64) -> bool {
+    if at == digits.len() {
+        return true;
+    }
+    let mut value = 0;
+    for end in at..digits.len() {
+        value = value * 10 + digits[end];
+        if value == prev - 1 and a0_rest_descends(digits, end + 1, value) {
+            return true;
+        }
+        if value >= prev {
+            return false;
+        }
+    }
+    false
+}
+
+fn a0_split_string(s: String) -> bool {
+    let digits: Vec[i64] = s.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let mut first = 0;
+    for end in 0..digits.len() - 1 {
+        first = first * 10 + digits[end];
+        if first >= 10_000_000_000 {
+            return false;
+        }
+        if a0_rest_descends(digits[..], end + 1, first) {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- split_string_wide.kara ----
+fn a1_rest_from(digits: Slice[u128], at: i64, prev: u128) -> bool {
+    if at == digits.len() {
+        return true;
+    }
+    let mut value: u128 = 0;
+    for end in at..digits.len() {
+        value = value * 10 + digits[end];
+        if value >= prev {
+            return false;
+        }
+        if value + 1 == prev and a1_rest_from(digits, end + 1, value) {
+            return true;
+        }
+    }
+    false
+}
+
+fn a1_split_string(s: String) -> bool {
+    let digits: Vec[u128] = s.chars().map(|c| (c.to_digit(10).unwrap()) as u128).collect();
+    let mut first: u128 = 0;
+    for end in 0..digits.len() - 1 {
+        first = first * 10 + digits[end];
+        if a1_rest_from(digits[..], end + 1, first) {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- split_string_match.kara ----
+fn a2_follows(s: String, from: i64, first: u128) -> bool {
+    let mut at = from;
+    let mut prev = first;
+    while at < s.len() {
+        if prev == 0 {
+            return false;
+        }
+        let want = f"{prev - 1}";
+        while at < s.len() and s[at..].starts_with("0") and not s[at..].starts_with(want) {
+            at += 1;
+        }
+        if prev - 1 == 0 {
+            return at == s.len() or s[at..].chars().all(|c| c == '0');
+        }
+        if not s[at..].starts_with(want) {
+            return false;
+        }
+        at += want.len();
+        prev -= 1;
+    }
+    true
+}
+
+fn a2_split_string(s: String) -> bool {
+    let mut first: u128 = 0;
+    for end in 0..s.len() - 1 {
+        first = first * 10 + u128.parse(s[end..end + 1]).unwrap();
+        if a2_follows(s, end + 1, first) {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- split_string_stack.kara ----
+fn a3_split_string(s: String) -> bool {
+    let digits: Vec[i64] = s.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let n = digits.len();
+    let mut stack: Vec[(i64, i64, i64)] = [(0, 0, 0)].to_vec();
+    while let Some((at, prev, pieces)) = stack.pop() {
+        if at == n {
+            if pieces >= 2 {
+                return true;
+            }
+            continue;
+        }
+        let mut value = 0;
+        for end in at..n {
+            value = value * 10 + digits[end];
+            if pieces == 0 {
+                if value >= 10_000_000_000 {
+                    break;
+                }
+                stack.push((end + 1, value, 1));
+            } else if value == prev - 1 {
+                stack.push((end + 1, value, pieces + 1));
+            } else if value >= prev {
+                break;
+            }
+        }
+    }
+    false
+}
+
+// ---- split_string_solution.kara ----
+fn a4_dfs(s: Slice[u8], i: i64, prev: u64, cnt: i64) -> bool {
+    if i == s.len() {
+        return cnt >= 2;
+    }
+    let mut cur: u64 = 0;
+    for j in i..s.len() {
+        cur = cur * 10 + (s[j] - b'0');
+        if cur > 10_000_000_000 {
+            break;
+        }
+        if (cnt == 0 or prev == cur + 1) and a4_dfs(s, j + 1, cur, cnt + 1) {
+            return true;
+        }
+    }
+    false
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn split_string(s: String) -> bool {
+        a4_dfs(s.bytes(), 0, 0, 0)
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: every way to cut `s` into pieces, one cut
+// or none after each digit but the last, and of those with two or more
+// pieces, any where each piece's value is one below the piece before
+fn literal(s: String) -> bool {
+    let digits: Vec[i64] = s.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let n = digits.len();
+    for cuts in 1..(1 << (n - 1)) {
+        let mut values: Vec[i64] = Vec.new();
+        let mut value = 0;
+        for i in 0..n {
+            value = value * 10 + digits[i];
+            if i == n - 1 or (cuts >> i) & 1 == 1 {
+                values.push(value);
+                value = 0;
+            }
+        }
+        if (1..values.len()).all(|k| values[k] == values[k - 1] - 1) {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, s: String) -> bool {
+    match i {
+        0 => a0_split_string(s),
+        1 => a1_split_string(s),
+        2 => a2_split_string(s),
+        3 => a3_split_string(s),
+        _ => A4Solution.split_string(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// a run of values from `top` down, `pieces` of them, each with `zeros[k]`
+// leading zeros
+fn run(top: i64, pieces: i64, zeros: Slice[i64]) -> String {
+    let mut s = String.new();
+    for k in 0..pieces {
+        for _ in 0..zeros[k] {
+            s.push('0');
+        }
+        s.push_str(f"{top - k}");
+    }
+    s
+}
+
+fn check_case(t: mut ref Tally, s: String, built: Option[(i64, i64, Vec[i64])]) {
+    t.cases += 1;
+    let star = arm(0, s);
+    t.check = (t.check * 31 + s.len() * 2 + if star { 1 } else { 0 }) % 1000000007;
+    let want = literal(s);
+    let zeroed = f"0{s}";
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a leading zero added gives the same answer
+        expect(mut t, 2, arm(i, zeroed) == got, f"P2 {what}");
+        if let Some((top, pieces, zeros)) = built {
+            // P3: a run of two or more values, each one below the last,
+            // splits
+            expect(mut t, 3, got, f"P3 {what}");
+            // P4: the run with one more piece, one below its last, still
+            // splits
+            if top - pieces >= 0 {
+                let mut more = zeros.clone();
+                more.push(0);
+                expect(mut t, 4, arm(i, run(top, pieces + 1, more[..])), f"P4 {what}");
+            }
+        }
+        // P5: the ★ arm's answer
+        expect(mut t, 5, got == star, f"P5 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(6, 0) };
+    // 2000 random cases: half a run of 2 to 4 values from up to 300 down,
+    // some pieces with a leading zero or two, some with a digit changed,
+    // at most 12 digits; half 1 to 12 random digits, mostly small ones
+    let mut seed = 1849;
+    for case in 0..2000 {
+        if case % 2 == 0 {
+            let pieces = 2 + next_random(mut seed) % 3;
+            let top = pieces - 1 + next_random(mut seed) % 300;
+            let mut zeros: Vec[i64] = Vec.new();
+            for _ in 0..pieces {
+                zeros.push(if next_random(mut seed) % 4 == 0 { 1 + next_random(mut seed) % 2 } else { 0 });
+            }
+            let s = run(top, pieces, zeros[..]);
+            if s.len() > 12 {
+                continue;
+            }
+            if next_random(mut seed) % 3 == 0 {
+                let at = next_random(mut seed) % s.len();
+                let digit = next_random(mut seed) % 10;
+                let mut chars: Vec[char] = s.chars().collect();
+                chars[at] = char.from_digit(digit as u32, 10).unwrap();
+                let changed: String = chars.iter().collect();
+                check_case(mut t, changed, None);
+            } else {
+                check_case(mut t, s, Some((top, pieces, zeros)));
+            }
+        } else {
+            let n = 1 + next_random(mut seed) % 12;
+            let mut s = String.new();
+            for _ in 0..n {
+                let digit = if next_random(mut seed) % 3 == 0 { next_random(mut seed) % 10 } else { next_random(mut seed) % 3 };
+                s.push(char.from_digit(digit as u32, 10).unwrap());
+            }
+            check_case(mut t, s, None);
+        }
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..6).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
