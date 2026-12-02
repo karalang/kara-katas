@@ -1,0 +1,204 @@
+// LeetCode #3155: Maximum Number of Upgradable Servers -- the
+// differential. The five arms against the statement read literally: at
+// each data centre every split of its servers into some upgraded, some
+// sold and the rest left alone is tried, the split kept when the money
+// held plus the sales pays for the upgrades, and the most upgraded over
+// the kept splits wins. 2000 random sets of 1 to 6 centres with values
+// of 1 to 12, all drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  the centres reversed: the answers reversed
+// P3  the upgrade price, the sale price and the money all tripled: the
+//     same answers
+// P4  the money raised by one upgrade and one sale: one more upgrade at
+//     each centre, unless every server there already was
+// P5  never more than the servers there are, and every answer paid for
+//     when the rest are sold
+// P6  each arm agrees with at least three of the other four
+
+fn literal(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..count.len() {
+        let mut best = 0;
+        for upgraded in 0..=count[i] {
+            for sold in 0..=(count[i] - upgraded) {
+                if money[i] + sold * sell[i] >= upgraded * upgrade[i] {
+                    best = best.max(upgraded);
+                }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+fn answer(arm: i64, count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_max_upgrades(count, upgrade, sell, money),
+        1 => search_max_upgrades(count, upgrade, sell, money),
+        2 => deficit_max_upgrades(count, upgrade, sell, money),
+        3 => bits_max_upgrades(count, upgrade, sell, money),
+        _ => solution_max_upgrades(count, upgrade, sell, money),
+    }
+}
+
+
+// ---- star (a_servers.kara) ------------------------------------------
+
+fn star_max_upgrades(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    (0..count.len()).map(|i| {
+        let fits = (money[i] + count[i] * sell[i]) / (upgrade[i] + sell[i]);
+        fits.min(count[i])
+    }).collect()
+}
+
+
+// ---- search (a_servers_search.kara) ---------------------------------
+
+fn search_max_upgrades(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..count.len() {
+        let fits = |x: i64| x * upgrade[i] <= money[i] + (count[i] - x) * sell[i];
+        // fits(low) always holds; fits(high + 1) never does
+        let mut low = 0;
+        let mut high = count[i];
+        while low < high {
+            let mid = (low + high + 1) / 2;
+            if fits(mid) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        answer.push(low);
+    }
+    answer
+}
+
+
+// ---- deficit (a_servers_deficit.kara) -------------------------------
+
+fn deficit_max_upgrades(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..count.len() {
+        let gap = count[i] * upgrade[i] - money[i];
+        if gap <= 0 {
+            answer.push(count[i]);
+        } else {
+            let step = upgrade[i] + sell[i];
+            let sold = (gap + step - 1) / step;
+            answer.push((count[i] - sold).max(0));
+        }
+    }
+    answer
+}
+
+
+// ---- bits (a_servers_bits.kara) -------------------------------------
+
+fn bits_affordable(x: i64, count: i64, upgrade: i64, sell: i64, money: i64) -> bool {
+    x <= count and x * upgrade <= money + (count - x) * sell
+}
+
+fn bits_max_upgrades(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.filled(count.len(), 0);
+    for (i, x) in answer.iter_mut().enumerate() {
+        let mut bit = 1 << 17;
+        while bit > 0 {
+            if bits_affordable(*x + bit, count[i], upgrade[i], sell[i], money[i]) {
+                *x += bit;
+            }
+            bit /= 2;
+        }
+    }
+    answer
+}
+
+
+// ---- solution (a_servers_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_upgrades(count: Vec[i32], upgrade: Vec[i32], sell: Vec[i32], money: Vec[i32]) -> Vec[i32] {
+        let n = count.len();
+        let mut ans = Vec.filled(n, 0);
+        for i in 0..n {
+            let (c, u, s, m) = (count[i] as i64, upgrade[i] as i64, sell[i] as i64, money[i] as i64);
+            ans[i] = min(c, (m + c * s) / (u + s)) as i32;
+        }
+        ans
+    }
+}
+
+fn solution_max_upgrades(count: ref Vec[i64], upgrade: ref Vec[i64], sell: ref Vec[i64], money: ref Vec[i64]) -> Vec[i64] {
+    let to32: Fn(ref Vec[i64]) -> Vec[i32] = |v: ref Vec[i64]| { v.iter().map(|x| x as i32).collect() };
+    Solution.max_upgrades(to32(count), to32(upgrade), to32(sell), to32(money)).iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "search", "deficit", "bits", "solution"];
+    let mut seed = 3155;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 6;
+        (0..4).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % 12).collect()).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, set) in cases.iter().enumerate() {
+        let (count, upgrade, sell, money) = (set[0].clone(), set[1].clone(), set[2].clone(), set[3].clone());
+        let want = literal(count, upgrade, sell, money);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let n = count.len();
+        let backwards: Fn(ref Vec[i64]) -> Vec[i64] = |v: ref Vec[i64]| { (0..n).map(|i| v[n - 1 - i]).collect() };
+        let tripled: Fn(ref Vec[i64]) -> Vec[i64] = |v: ref Vec[i64]| { v.iter().map(|x| 3 * x).collect() };
+        let richer: Vec[i64] = (0..n).map(|i| money[i] + upgrade[i] + sell[i]).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, count, upgrade, sell, money)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let more = answer(arm, count, upgrade, sell, richer);
+            let verdicts = [
+                g == want,
+                answer(arm, backwards(count), backwards(upgrade), backwards(sell), backwards(money)) == backwards(g),
+                answer(arm, count, tripled(upgrade), tripled(sell), tripled(money)) == g,
+                (0..n).all(|i| more[i] == (g[i] + 1).min(count[i])),
+                (0..n).all(|i| g[i] >= 0 and g[i] <= count[i] and g[i] * upgrade[i] <= money[i] + (count[i] - g[i]) * sell[i]),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {set}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} sets, {total} upgrades in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
