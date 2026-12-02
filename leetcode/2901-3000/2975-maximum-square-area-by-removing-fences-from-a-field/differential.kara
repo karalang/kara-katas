@@ -1,0 +1,308 @@
+// LeetCode #2975: Maximum Square Area by Removing Fences From a Field --
+// the differential. The five arms against the statement read literally:
+// every pair of horizontal fences and every pair of vertical ones, the
+// field's edges among them, taken as the field left once the fences
+// between are removed, and the largest of those that are square kept.
+// 2000 random fields with sides from 3 up to 8, 30 or 10^9, a fifth of
+// them square, and up to 6 fences each way, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  the field turned, m with n and the fence lists swapped: the same
+//     area
+// P3  every fence mirrored, x to m + 1 - x and y to n + 1 - y: the same
+//     area
+// P4  each fence list in reverse order: the same area
+// P5  -1 or an area from 1 to 10^9 + 6, and for a square field the
+//     whole field's, (m - 1)^2 modulo 10^9 + 7
+// P6  each arm agrees with at least three of the other four
+
+fn literal(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = [1].to_vec();
+    hs.extend(h_fences.iter().cloned());
+    hs.push(m);
+    let mut vs = [1].to_vec();
+    vs.extend(v_fences.iter().cloned());
+    vs.push(n);
+    let mut best = -1;
+    for a in 0..hs.len() {
+        for b in 0..hs.len() {
+            if hs[a] >= hs[b] {
+                continue;
+            }
+            for c in 0..vs.len() {
+                for d in 0..vs.len() {
+                    if vs[c] < vs[d] and hs[b] - hs[a] == vs[d] - vs[c] {
+                        best = best.max(hs[b] - hs[a]);
+                    }
+                }
+            }
+        }
+    }
+    if best < 0 { -1 } else { best * best % 1000000007 }
+}
+
+
+// ---- star (a_squares.kara) ------------------------------------------
+
+fn star_maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = h_fences.clone();
+    hs.push(1);
+    hs.push(m);
+    let mut vs = v_fences.clone();
+    vs.push(1);
+    vs.push(n);
+    let mut gaps: Set[i64] = Set.new();
+    for i in 0..hs.len() {
+        for j in i + 1..hs.len() {
+            gaps.insert((hs[i] - hs[j]).abs());
+        }
+    }
+    let mut side = 0;
+    for i in 0..vs.len() {
+        for j in i + 1..vs.len() {
+            let gap = (vs[i] - vs[j]).abs();
+            if gap > side and gaps.contains(gap) {
+                side = gap;
+            }
+        }
+    }
+    if side == 0 {
+        return -1;
+    }
+    side * side % 1000000007
+}
+
+
+// ---- sorted (a_squares_sorted.kara) ---------------------------------
+
+fn sorted_gaps(places: ref Vec[i64]) -> Vec[i64] {
+    let mut all: Vec[i64] = Vec.new();
+    for i in 0..places.len() {
+        for j in i + 1..places.len() {
+            all.push((places[i] - places[j]).abs());
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+fn sorted_maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = h_fences.clone();
+    hs.extend([1, m]);
+    let mut vs = v_fences.clone();
+    vs.extend([1, n]);
+    let across = sorted_gaps(hs);
+    let down = sorted_gaps(vs);
+    let mut i = across.len();
+    let mut j = down.len();
+    while i > 0 and j > 0 {
+        let a = across[i - 1];
+        let b = down[j - 1];
+        if a == b {
+            return a * a % 1000000007;
+        }
+        if a > b {
+            i -= 1;
+        } else {
+            j -= 1;
+        }
+    }
+    -1
+}
+
+
+// ---- search (a_squares_search.kara) ---------------------------------
+
+fn search_maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = h_fences.clone();
+    hs.push(1);
+    hs.push(m);
+    let mut vs = v_fences.clone();
+    vs.push(1);
+    vs.push(n);
+    let mut across: Vec[i64] = Vec.new();
+    for (i, a) in hs.iter().enumerate() {
+        for b in hs[i + 1..].iter() {
+            across.push((a - b).abs());
+        }
+    }
+    across.sort();
+    let mut down: Vec[i64] = Vec.new();
+    for (i, a) in vs.iter().enumerate() {
+        for b in vs[i + 1..].iter() {
+            down.push((a - b).abs());
+        }
+    }
+    down.sort();
+    for side in down.iter().rev() {
+        if across.binary_search(side).is_some() {
+            return side * side % 1000000007;
+        }
+    }
+    -1
+}
+
+
+// ---- sets (a_squares_sets.kara) -------------------------------------
+
+fn sets_gaps(places: ref Vec[i64]) -> SortedSet[i64] {
+    let k = places.len();
+    SortedSet.from((0..k).flat_map(|i| (i + 1..k).map(|j| (places[i] - places[j]).abs())).collect())
+}
+
+fn sets_maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let hs: Vec[i64] = h_fences.iter().cloned().chain([1, m].into_iter()).collect();
+    let vs: Vec[i64] = v_fences.iter().cloned().chain([1, n].into_iter()).collect();
+    match sets_gaps(hs).intersection(sets_gaps(vs)).max() {
+        Some(side) => side * side % 1000000007,
+        None => -1,
+    }
+}
+
+
+// ---- solution (a_squares_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximize_square_area(m: i32, n: i32, h_fences: own Vec[i32], v_fences: own Vec[i32]) -> i32 {
+        let mut h_fences = h_fences;
+        let mut v_fences = v_fences;
+        h_fences.push(1);
+        h_fences.push(m);
+        v_fences.push(1);
+        v_fences.push(n);
+        let mut hs = Set.new();
+        for i in 0..h_fences.len() {
+            for j in i + 1..h_fences.len() {
+                hs.insert((h_fences[i] - h_fences[j]).abs());
+            }
+        }
+        let mut ans: i64 = -1;
+        for i in 0..v_fences.len() {
+            for j in i + 1..v_fences.len() {
+                let d = (v_fences[i] - v_fences[j]).abs();
+                if hs.contains(d) {
+                    ans = ans.max(d as i64);
+                }
+            }
+        }
+        if ans == -1 { -1 } else { (ans * ans % 1_000_000_007) as i32 }
+    }
+}
+
+fn solution_maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let h: Vec[i32] = h_fences.iter().map(|x| x as i32).collect();
+    let v: Vec[i32] = v_fences.iter().map(|x| x as i32).collect();
+    Solution.maximize_square_area(m as i32, n as i32, h, v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, m: i64, n: i64, h: ref Vec[i64], v: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximize_square_area(m, n, h, v),
+        1 => sorted_maximize_square_area(m, n, h, v),
+        2 => search_maximize_square_area(m, n, h, v),
+        3 => sets_maximize_square_area(m, n, h, v),
+        _ => solution_maximize_square_area(m, n, h, v),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// up to k distinct fence places from 2 to side - 1, in shuffled order
+fn fences(k: i64, side: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut places: Vec[i64] = Vec.new();
+    if side > 2 {
+        for _ in 0..k {
+            let wide = next_random(mut seed) * 32768 + next_random(mut seed);
+            places.push(2 + wide % (side - 2));
+        }
+    }
+    places.sort();
+    places.dedup();
+    for i in (1..places.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        places.swap(i, j);
+    }
+    places
+}
+
+fn main() {
+    let names = ["star", "sorted", "search", "sets", "solution"];
+    let mut seed = 2975;
+    let mut cases: Vec[(i64, i64, Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let top = [8, 30, 1000000000][next_random(mut seed) % 3];
+        let m = 3 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (top - 2);
+        let mut n = 3 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (top - 2);
+        if next_random(mut seed) % 5 == 0 {
+            n = m;
+        }
+        let h = fences(next_random(mut seed) % 7, m, mut seed);
+        let v = fences(next_random(mut seed) % 7, n, mut seed);
+        cases.push((m, n, h, v));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (m, n, h, v)) in cases.iter().enumerate() {
+        let want = literal(m, n, h, v);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let h_mirrored: Vec[i64] = h.iter().map(|x| m + 1 - x).collect();
+        let v_mirrored: Vec[i64] = v.iter().map(|y| n + 1 - y).collect();
+        let h_reversed: Vec[i64] = h.iter().rev().cloned().collect();
+        let v_reversed: Vec[i64] = v.iter().rev().cloned().collect();
+        let whole = (m - 1) * (m - 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, m, n, h, v)).collect();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, n, m, v, h) == found,
+                answer(arm, m, n, h_mirrored, v_mirrored) == found,
+                answer(arm, m, n, h_reversed, v_reversed) == found,
+                (found == -1 or (found >= 1 and found < 1000000007)) and (m != n or found == whole),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} m {m} n {n} {h} {v}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} fields, {none} with no square: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

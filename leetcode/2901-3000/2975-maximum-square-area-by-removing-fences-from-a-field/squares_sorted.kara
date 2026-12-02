@@ -1,0 +1,93 @@
+// LeetCode #2975 -- the gaps between every two fences gathered on each
+// side, the field's edges included, sorted and deduplicated, then walked
+// together from the top until the two lists meet on a gap. O(h^2 log h
+// + v^2 log v).
+fn gaps(places: ref Vec[i64]) -> Vec[i64] {
+    let mut all: Vec[i64] = Vec.new();
+    for i in 0..places.len() {
+        for j in i + 1..places.len() {
+            all.push((places[i] - places[j]).abs());
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
+}
+
+fn maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = h_fences.clone();
+    hs.extend([1, m]);
+    let mut vs = v_fences.clone();
+    vs.extend([1, n]);
+    let across = gaps(hs);
+    let down = gaps(vs);
+    let mut i = across.len();
+    let mut j = down.len();
+    while i > 0 and j > 0 {
+        let a = across[i - 1];
+        let b = down[j - 1];
+        if a == b {
+            return a * a % 1000000007;
+        }
+        if a > b {
+            i -= 1;
+        } else {
+            j -= 1;
+        }
+    }
+    -1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// up to k distinct fence places from 2 to side - 1, in shuffled order
+fn fences(k: i64, side: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut places: Vec[i64] = Vec.new();
+    if side > 2 {
+        for _ in 0..k {
+            let wide = next_random(mut seed) * 32768 + next_random(mut seed);
+            places.push(2 + wide % (side - 2));
+        }
+    }
+    places.sort();
+    places.dedup();
+    for i in (1..places.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        places.swap(i, j);
+    }
+    places
+}
+
+fn main() {
+    // LeetCode's two examples; a field of 10^9 by 10^9 - 1, LeetCode's
+    // largest, with 600 fences each way; then 20000 random fields with
+    // sides from 3 up to 12, 100 or 10^9 and up to 12 fences each way
+    println(f"{maximize_square_area(4, 3, [2, 3], [2])} {maximize_square_area(6, 7, [2], [4])}");
+    let mut seed = 2975;
+    let h = fences(600, 1000000000, mut seed);
+    let v = fences(600, 999999999, mut seed);
+    println(f"{h.len()} {v.len()} {maximize_square_area(1000000000, 999999999, h, v)}");
+    let mut total = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let top = [12, 100, 1000000000][next_random(mut seed) % 3];
+        let m = 3 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (top - 2);
+        let n = 3 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (top - 2);
+        let h = fences(1 + next_random(mut seed) % 12, m, mut seed);
+        let v = fences(1 + next_random(mut seed) % 12, n, mut seed);
+        let area = maximize_square_area(m, n, h, v);
+        if area < 0 {
+            none += 1;
+        } else {
+            total = (total + area) % 1000000007;
+        }
+        check = (check * 31 + area + 1) % 1000000007;
+    }
+    println(f"20000 random fields: {none} with no square, areas {total}, checksum {check}");
+}

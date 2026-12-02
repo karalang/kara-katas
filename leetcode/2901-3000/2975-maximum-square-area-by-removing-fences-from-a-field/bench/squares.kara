@@ -1,0 +1,78 @@
+// LeetCode #2975: Maximum Square Area by Removing Fences From a Field --
+// ★: a square's side is the gap between two horizontal fences and also
+// between two vertical ones, the field's edges counting as fences. Every
+// horizontal gap goes into a `Set`, every vertical gap is looked up in
+// it, and the largest found is squared, modulo 10^9 + 7. O(h^2 + v^2).
+fn maximize_square_area(m: i64, n: i64, h_fences: ref Vec[i64], v_fences: ref Vec[i64]) -> i64 {
+    let mut hs = h_fences.clone();
+    hs.push(1);
+    hs.push(m);
+    let mut vs = v_fences.clone();
+    vs.push(1);
+    vs.push(n);
+    let mut gaps: Set[i64] = Set.new();
+    for i in 0..hs.len() {
+        for j in i + 1..hs.len() {
+            gaps.insert((hs[i] - hs[j]).abs());
+        }
+    }
+    let mut side = 0;
+    for i in 0..vs.len() {
+        for j in i + 1..vs.len() {
+            let gap = (vs[i] - vs[j]).abs();
+            if gap > side and gaps.contains(gap) {
+                side = gap;
+            }
+        }
+    }
+    if side == 0 {
+        return -1;
+    }
+    side * side % 1000000007
+}
+
+// ---- the bench: 50 fields of 10^9 by 10^9 - 1, 600 fences each way, 3 rounds
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// up to k distinct fence places from 2 to side - 1, in shuffled order
+fn fences(k: i64, side: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut places: Vec[i64] = Vec.new();
+    if side > 2 {
+        for _ in 0..k {
+            let wide = next_random(mut seed) * 32768 + next_random(mut seed);
+            places.push(2 + wide % (side - 2));
+        }
+    }
+    places.sort();
+    places.dedup();
+    for i in (1..places.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        places.swap(i, j);
+    }
+    places
+}
+
+fn main() {
+    let count = 50;
+    let rounds = 3;
+    let m = 1000000000;
+    let n = 999999999;
+    let mut seed = 2975;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..count {
+        let h = fences(600, m, mut seed);
+        let v = fences(600, n, mut seed);
+        cases.push((h, v));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (h, v) in cases.iter() {
+            check = (check * 31 + maximize_square_area(m, n, h, v) + round) % 1000000007;
+        }
+    }
+    println(f"{count} fields with 600 fences each way, {rounds} rounds: checksum {check}");
+}
