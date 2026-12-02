@@ -1,0 +1,215 @@
+// LeetCode #1997: First Day Where You Have Been in All the Rooms --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- first_day_been_in_all_rooms.kara ----
+const A0_MOD: i64 = 1_000_000_007;
+
+// `first[i]`, the day room `i` is first visited: on that day the visits
+// to `i` are odd, so the next day goes back to `nextVisit[i]`, which is
+// then visited again, and the days from there to `i` repeat as they ran
+// from `first[nextVisit[i]]` to `first[i]`; one more day after that
+// reaches `i + 1`, so `first[i + 1] = 2 first[i] - first[nextVisit[i]] + 2`
+fn a0_first_day_been_in_all_rooms(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut first: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n - 1 {
+        first[i + 1] = (2 * first[i] - first[next_visit[i]] + 2 + A0_MOD) % A0_MOD;
+    }
+    first[n - 1]
+}
+
+// ---- first_day_been_in_all_rooms_prefix.kara ----
+const A1_MOD: i64 = 1_000_000_007;
+
+// `back[j]`, the days from the first visit to room `j` until it is
+// visited again: one day back to `nextVisit[j]`, then a step and a walk
+// back through each room from there to `j - 1`; `steps[k]`, the sum of
+// those `back[i] + 1` for the rooms below `k`, so that a walk from room
+// `a` to room `b` takes `steps[b] - steps[a]` days, and the last room is
+// first reached on day `steps[n - 1]`
+fn a1_first_day_been_in_all_rooms_prefix(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut steps: Vec[i64] = Vec.filled(n, 0);
+    for j in 0..n - 1 {
+        let back = (1 + steps[j] - steps[next_visit[j]] + A1_MOD) % A1_MOD;
+        steps[j + 1] = (steps[j] + back + 1) % A1_MOD;
+    }
+    steps[n - 1]
+}
+
+// ---- first_day_been_in_all_rooms_recursive.kara ----
+const A2_MOD: i64 = 1_000_000_007;
+
+// the day room `i` is first visited, found from the day of room `i - 1`
+// and of the room `i - 1` sends back to, each found once and kept
+fn a2_first_visit(next_visit: Vec[i64], memo: mut ref Vec[i64], i: i64) -> i64 {
+    if i == 0 {
+        return 0;
+    }
+    if memo[i] >= 0 {
+        return memo[i];
+    }
+    let before = a2_first_visit(next_visit, mut memo, i - 1);
+    let back = a2_first_visit(next_visit, mut memo, next_visit[i - 1]);
+    let day = (2 * before - back + 2 + A2_MOD) % A2_MOD;
+    memo[i] = day;
+    day
+}
+
+fn a2_first_day_been_in_all_rooms_recursive(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut memo: Vec[i64] = Vec.filled(n, -1);
+    a2_first_visit(next_visit, mut memo, n - 1)
+}
+
+// ---- first_day_been_in_all_rooms_scan.kara ----
+const A3_MOD: i64 = 1_000_000_007;
+
+// the days of the first visits made by `scan` over the rooms, its state
+// the day just found, each step reading the days already pushed for the
+// room it sends back to
+fn a3_first_day_been_in_all_rooms_scan(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut first: Vec[i64] = [0];
+    let days: Vec[i64] = next_visit[0..n - 1].iter().scan(0, |day, back| {
+        let next = (2 * day - first[back] + 2 + A3_MOD) % A3_MOD;
+        first.push(next);
+        Some((next, next))
+    }).collect();
+    days.last().cloned().unwrap_or(0)
+}
+
+// ---- first_day_been_in_all_rooms_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn first_day_been_in_all_rooms(next_visit: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = next_visit.len();
+        let mut dp = Vec.filled(n, 0);
+        for i in 1..n {
+            dp[i] = (2 * dp[i - 1] - dp[next_visit[i - 1] as usize] + 2).rem_euclid(MOD);
+        }
+        dp[n - 1] as i32
+    }
+}
+
+fn a4_first_day_been_in_all_rooms_solution(next_visit: Vec[i64]) -> i64 {
+    A4Solution.first_day_been_in_all_rooms(next_visit.iter().map(|x| x as i32).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the days walked one by one, each room's visits counted: an odd count
+// sends the next day to `nextVisit[i]`, an even one to the next room,
+// until every room has been visited
+fn literal(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut visits: Vec[i64] = Vec.filled(n, 0);
+    let mut seen = 0;
+    let mut room = 0;
+    let mut day = 0;
+    loop {
+        visits[room] += 1;
+        if visits[room] == 1 {
+            seen += 1;
+            if seen == n {
+                return day;
+            }
+        }
+        room = if visits[room] % 2 == 1 { next_visit[room] } else { (room + 1) % n };
+        day += 1;
+    }
+}
+
+fn arm(i: i64, next_visit: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_first_day_been_in_all_rooms(next_visit),
+        1 => a1_first_day_been_in_all_rooms_prefix(next_visit),
+        2 => a2_first_day_been_in_all_rooms_recursive(next_visit),
+        3 => a3_first_day_been_in_all_rooms_scan(next_visit),
+        _ => a4_first_day_been_in_all_rooms_solution(next_visit),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, next_visit: Vec[i64]) {
+    t.cases += 1;
+    let n = next_visit.len();
+    let want = literal(next_visit);
+    let star = arm(0, next_visit);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let mut last_moved = next_visit.clone();
+    last_moved[n - 1] = next_random(mut seed) % n;
+    let mut led: Vec[i64] = [0];
+    led.extend(next_visit.iter().map(|x| x + 1));
+    // one room sent further back, toward 0
+    let k = next_random(mut seed) % n;
+    let mut lowered = next_visit.clone();
+    lowered[k] = next_random(mut seed) % (next_visit[k] + 1);
+    let cut = 2 + next_random(mut seed) % (n - 1);
+    let first_rooms: Vec[i64] = next_visit[0..cut].iter().collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {next_visit}";
+        let got = arm(i, next_visit);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: where the last room sends back changes nothing, as the walk
+        // ends on reaching it
+        expect(mut t, 2, arm(i, last_moved) == got, f"P2 {what}");
+        // P3: a room put first that sends back to itself, the others
+        // moved up one, adds 2 days
+        expect(mut t, 3, arm(i, led) == got + 2, f"P3 {what}");
+        // P4: a room sent further back never makes the walk shorter
+        expect(mut t, 4, arm(i, lowered) >= got, f"P4 {what}");
+        // P5: the first rooms alone are all visited sooner, or on the same
+        // day when they are every room
+        let sooner = arm(i, first_rooms);
+        expect(mut t, 5, if cut < n { sooner < got } else { sooner == got }, f"P5 {what}");
+        // P6: the ★ arm's day
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 10 rooms, each sending back to a room from
+    // 0 to its own
+    let mut seed = 1997;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let next_visit: Vec[i64] = (0..n).map(|i| next_random(mut seed) % (i + 1)).collect();
+        check_case(mut t, mut seed, next_visit);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

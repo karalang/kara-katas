@@ -1,0 +1,74 @@
+// LeetCode #1997: First Day Where You Have Been in All the Rooms --
+// the day of each room's first visit by a recursion on the room before
+// it and the room that one sends back to, each day kept in a `Vec` once
+// found. O(n), n frames deep
+
+const MOD: i64 = 1_000_000_007;
+
+// the day room `i` is first visited, found from the day of room `i - 1`
+// and of the room `i - 1` sends back to, each found once and kept
+fn first_visit(next_visit: Vec[i64], memo: mut ref Vec[i64], i: i64) -> i64 {
+    if i == 0 {
+        return 0;
+    }
+    if memo[i] >= 0 {
+        return memo[i];
+    }
+    let before = first_visit(next_visit, mut memo, i - 1);
+    let back = first_visit(next_visit, mut memo, next_visit[i - 1]);
+    let day = (2 * before - back + 2 + MOD) % MOD;
+    memo[i] = day;
+    day
+}
+
+fn first_day_been_in_all_rooms_recursive(next_visit: Vec[i64]) -> i64 {
+    let n = next_visit.len();
+    let mut memo: Vec[i64] = Vec.filled(n, -1);
+    first_visit(next_visit, mut memo, n - 1)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random `nextVisit` of `n` rooms, each entry from 0 to its own room
+fn random_visits(seed: mut ref i64, n: i64) -> Vec[i64] {
+    (0..n).map(|i| next_random(mut seed) % (i + 1)).collect()
+}
+
+fn main() {
+    // LeetCode's examples
+    let a = first_day_been_in_all_rooms_recursive([0, 0]);
+    let b = first_day_been_in_all_rooms_recursive([0, 0, 2]);
+    let c = first_day_been_in_all_rooms_recursive([0, 1, 2, 0]);
+    println(f"{a} {b} {c}");
+    // the edges: two rooms, each sending back to itself; five rooms, every
+    // one sending back to 0, the longest walk; five, each back to itself,
+    // the shortest; and five, each back to the room before it
+    let edges = [
+        first_day_been_in_all_rooms_recursive([0, 1]),
+        first_day_been_in_all_rooms_recursive([0, 0, 0, 0, 0]),
+        first_day_been_in_all_rooms_recursive([0, 1, 2, 3, 4]),
+        first_day_been_in_all_rooms_recursive([0, 0, 1, 2, 3]),
+    ];
+    println(Vec[String].from_iter(edges.iter().map(|x| f"{x}")).join(" "));
+    // the constraints' most, 10^5 rooms: every one back to itself, every
+    // one back to 0, which runs far past the modulus, and random ones
+    let mut seed = 1997;
+    let itself: Vec[i64] = (0..100000).collect();
+    let zero: Vec[i64] = Vec.filled(100000, 0);
+    let random = random_visits(mut seed, 100000);
+    println(f"the most: {first_day_been_in_all_rooms_recursive(itself)} {first_day_been_in_all_rooms_recursive(zero)} {first_day_been_in_all_rooms_recursive(random)}");
+    // 3000 random cases of 2 to 12 rooms
+    let mut check = 0;
+    let mut most = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let got = first_day_been_in_all_rooms_recursive(random_visits(mut seed, n));
+        most = most.max(got);
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: the longest {most} days, checksum {check}");
+}
