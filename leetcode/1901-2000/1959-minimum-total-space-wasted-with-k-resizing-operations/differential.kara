@@ -1,0 +1,285 @@
+// LeetCode #1959: Minimum Total Space Wasted With K Resizing Operations --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_space_wasted_k_resizing.kara ----
+fn a0_min_space_wasted_k_resizing(nums: Vec[i64], k: i64) -> i64 {
+    // at most `k` resizes cut the times into at most `k + 1` stretches,
+    // each best held at its largest count; `best[j][i]` is the least waste
+    // over the first `i` times in `j` stretches, the last stretch, `l..i`,
+    // grown backward from `i - 1` with its largest and its sum kept
+    let n = nums.len();
+    let unreachable = i64.MAX;
+    let mut best: Vec[Vec[i64]] = Vec.filled(k + 2, Vec.filled(n + 1, unreachable));
+    best[0][0] = 0;
+    for j in 1..k + 2 {
+        for i in 1..n + 1 {
+            let mut largest = 0;
+            let mut sum = 0;
+            let mut l = i;
+            while l > 0 {
+                l -= 1;
+                largest = largest.max(nums[l]);
+                sum += nums[l];
+                if best[j - 1][l] != unreachable {
+                    best[j][i] = best[j][i].min(best[j - 1][l] + largest * (i - l) - sum);
+                }
+            }
+        }
+    }
+    let mut answer = unreachable;
+    for j in 1..k + 2 {
+        answer = answer.min(best[j][n]);
+    }
+    answer
+}
+
+// ---- min_space_wasted_k_resizing_memo.kara ----
+fn a1_waste_from(nums: Vec[i64], start: i64, left: i64, memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    let n = nums.len();
+    if start == n {
+        return 0;
+    }
+    if let Some(known) = memo.get((start, left)) {
+        return known;
+    }
+    let mut largest = 0;
+    let mut sum = 0;
+    let mut best = i64.MAX;
+    for end in start..n {
+        largest = largest.max(nums[end]);
+        sum += nums[end];
+        let here = largest * (end - start + 1) - sum;
+        if end == n - 1 {
+            best = best.min(here);
+        } else if left > 0 {
+            best = best.min(here + a1_waste_from(nums, end + 1, left - 1, mut memo));
+        }
+    }
+    memo.insert((start, left), best);
+    best
+}
+
+fn a1_min_space_wasted_k_resizing_memo(nums: Vec[i64], k: i64) -> i64 {
+    // top down: the first stretch chosen, then the rest with one resize
+    // fewer
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    a1_waste_from(nums, 0, k, mut memo)
+}
+
+// ---- min_space_wasted_k_resizing_cost.kara ----
+fn a2_min_space_wasted_k_resizing_cost(nums: Vec[i64], k: i64) -> i64 {
+    // each stretch's waste `cost[l][r]` tabled first, then the stretches
+    // laid by a table over the times and the resizes used
+    let n = nums.len();
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for l in 0..n {
+        let mut largest = 0;
+        let mut sum = 0;
+        for r in l..n {
+            largest = largest.max(nums[r]);
+            sum += nums[r];
+            cost[l][r] = largest * (r - l + 1) - sum;
+        }
+    }
+    // `dp[r][j]`: the least waste over times `0..=r` with `j` resizes
+    let mut dp: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(k + 1, i64.MAX));
+    for r in 0..n {
+        dp[r][0] = cost[0][r];
+        for j in 1..k + 1 {
+            for l in 1..r + 1 {
+                if dp[l - 1][j - 1] != i64.MAX {
+                    dp[r][j] = dp[r][j].min(dp[l - 1][j - 1] + cost[l][r]);
+                }
+            }
+        }
+    }
+    dp[n - 1].iter().min().unwrap()
+}
+
+// ---- min_space_wasted_k_resizing_rolling.kara ----
+fn a3_min_space_wasted_k_resizing_rolling(nums: Vec[i64], k: i64) -> i64 {
+    // the stretches added one at a time, only the row for one stretch fewer
+    // kept: `prev[i]` the least waste over the first `i` times so far, each
+    // new row taking every last stretch `l..i`; a row never loses by one
+    // more stretch, so the last row is the answer
+    let n = nums.len();
+    let mut prev: Vec[i64] = Vec.filled(n + 1, i64.MAX);
+    let mut largest = 0;
+    let mut sum = 0;
+    prev[0] = 0;
+    for i in 1..n + 1 {
+        largest = largest.max(nums[i - 1]);
+        sum += nums[i - 1];
+        prev[i] = largest * i - sum;
+    }
+    for _ in 0..k {
+        let mut next = prev.clone();
+        for i in 1..n + 1 {
+            let mut top = 0;
+            let mut total = 0;
+            for l in (1..i).rev() {
+                top = top.max(nums[l]);
+                total += nums[l];
+                next[i] = next[i].min(prev[l] + top * (i - l) - total);
+            }
+        }
+        prev = next;
+    }
+    prev[n]
+}
+
+// ---- min_space_wasted_k_resizing_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_space_wasted_k_resizing(nums: Vec[i32], k: i32) -> i32 {
+        let n = nums.len();
+        let k = k as i64;
+        let mut dp = Vec.filled(n, Vec.filled(k + 1, i32.MAX));
+        for i in 0..n {
+            let mut mx: i32 = 0;
+            let mut sum: i32 = 0;
+            for j in (0..=i).rev() {
+                mx = mx.max(nums[j]);
+                sum += nums[j];
+                let waste = mx * (i - j + 1) as i32 - sum;
+                if j == 0 {
+                    for r in 0..=k {
+                        dp[i][r] = dp[i][r].min(waste);
+                    }
+                } else {
+                    for r in 1..=k {
+                        if dp[j - 1][r - 1] != i32.MAX {
+                            dp[i][r] = dp[i][r].min(dp[j - 1][r - 1] + waste);
+                        }
+                    }
+                }
+            }
+        }
+        dp[n - 1][k]
+    }
+}
+
+fn a4_min_space_wasted_k_resizing(nums: Vec[i64], k: i64) -> i64 {
+    let narrow: Vec[i32] = nums.iter().map(|x| *x as i32).collect();
+    A4Solution.min_space_wasted_k_resizing(narrow, k as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every set of at most `k` times to resize at tried, each a bit of `cuts`
+// over the times 1 to n - 1; each stretch between them held at its largest
+// count or at one more, each a bit of `extra`; the least total waste kept
+fn literal(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = i64.MAX;
+    for cuts in 0..(1 << (n - 1)) {
+        if cuts.count_ones() > k {
+            continue;
+        }
+        let mut starts: Vec[i64] = [0];
+        for t in 1..n {
+            if (cuts >> (t - 1)) & 1 == 1 {
+                starts.push(t);
+            }
+        }
+        starts.push(n);
+        let stretches = starts.len() - 1;
+        for extra in 0..(1 << stretches) {
+            let mut waste = 0;
+            for s in 0..stretches {
+                let mut size = 0;
+                for t in starts[s]..starts[s + 1] {
+                    size = size.max(nums[t]);
+                }
+                size += (extra >> s) & 1;
+                for t in starts[s]..starts[s + 1] {
+                    waste += size - nums[t];
+                }
+            }
+            best = best.min(waste);
+        }
+    }
+    best
+}
+
+fn arm(i: i64, nums: Vec[i64], k: i64) -> i64 {
+    match i {
+        0 => a0_min_space_wasted_k_resizing(nums, k),
+        1 => a1_min_space_wasted_k_resizing_memo(nums, k),
+        2 => a2_min_space_wasted_k_resizing_cost(nums, k),
+        3 => a3_min_space_wasted_k_resizing_rolling(nums, k),
+        _ => a4_min_space_wasted_k_resizing(nums, k),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64], k: i64) {
+    t.cases += 1;
+    let star = arm(0, nums, k);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums, k);
+    let n = nums.len();
+    let reversed: Vec[i64] = nums.iter().rev().collect();
+    let raised: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+    let tripled: Vec[i64] = nums.iter().map(|x| 3 * x).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums} with k = {k}";
+        let got = arm(i, nums, k);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: one more resize, where there is a time for it, never wastes
+        // more
+        expect(mut t, 2, k + 1 >= n or arm(i, nums, k + 1) <= got, f"P2 {what}");
+        // P3: the times reversed waste the same
+        expect(mut t, 3, arm(i, reversed, k) == got, f"P3 {what}");
+        // P4: every count 5 more wastes the same, each stretch's size 5 more
+        expect(mut t, 4, arm(i, raised, k) == got, f"P4 {what}");
+        // P5: every count tripled triples the waste
+        expect(mut t, 5, arm(i, tripled, k) == 3 * got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 7 counts up to 20, with 0 to n - 1 resizes
+    let mut seed = 1959;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 7;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let k = next_random(mut seed) % n;
+        check_case(mut t, nums, k);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

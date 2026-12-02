@@ -1,0 +1,69 @@
+// LeetCode #1959: Minimum Total Space Wasted With K Resizing Operations --
+// each stretch's waste tabled first, then the stretches laid by a table
+// over the times and the resizes used. O(n^2 k)
+
+fn min_space_wasted_k_resizing_cost(nums: Vec[i64], k: i64) -> i64 {
+    // each stretch's waste `cost[l][r]` tabled first, then the stretches
+    // laid by a table over the times and the resizes used
+    let n = nums.len();
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for l in 0..n {
+        let mut largest = 0;
+        let mut sum = 0;
+        for r in l..n {
+            largest = largest.max(nums[r]);
+            sum += nums[r];
+            cost[l][r] = largest * (r - l + 1) - sum;
+        }
+    }
+    // `dp[r][j]`: the least waste over times `0..=r` with `j` resizes
+    let mut dp: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(k + 1, i64.MAX));
+    for r in 0..n {
+        dp[r][0] = cost[0][r];
+        for j in 1..k + 1 {
+            for l in 1..r + 1 {
+                if dp[l - 1][j - 1] != i64.MAX {
+                    dp[r][j] = dp[r][j].min(dp[l - 1][j - 1] + cost[l][r]);
+                }
+            }
+        }
+    }
+    dp[n - 1].iter().min().unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_space_wasted_k_resizing_cost([10, 20], 0)} {min_space_wasted_k_resizing_cost([10, 20, 30], 1)} {min_space_wasted_k_resizing_cost([10, 20, 15, 30, 20], 2)}");
+    // the edges: one time; every count the same; a resize at every time;
+    // rising counts and no resize; and falling counts with one resize, best
+    // made before the last
+    println(f"{min_space_wasted_k_resizing_cost([7], 0)} {min_space_wasted_k_resizing_cost([5, 5, 5, 5], 0)} {min_space_wasted_k_resizing_cost([3, 1, 4, 1, 5], 4)} {min_space_wasted_k_resizing_cost([1, 2, 3, 4, 5], 0)} {min_space_wasted_k_resizing_cost([9, 8, 7, 1], 1)}");
+    // the constraints' most: 200 times of random counts up to 10^6 with
+    // 0, 1, 10, 100 and 199 resizes, and 200 rising counts with 0 and 50
+    let mut seed = 1959;
+    let random: Vec[i64] = (0..200).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+    let rising: Vec[i64] = (0..200).map(|i| 5000 * (i + 1)).collect();
+    let mut most: Vec[String] = Vec.new();
+    for k in [0, 1, 10, 100, 199].iter() {
+        most.push(min_space_wasted_k_resizing_cost(random, k).to_string());
+    }
+    most.push(min_space_wasted_k_resizing_cost(rising, 0).to_string());
+    most.push(min_space_wasted_k_resizing_cost(rising, 50).to_string());
+    println(f"the most: {most.join(" ")}");
+    // 3000 random cases of 1 to 8 counts up to 20, with 0 to n - 1 resizes
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let k = next_random(mut seed) % n;
+        check = (check * 31 + min_space_wasted_k_resizing_cost(nums, k)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
