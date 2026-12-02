@@ -1,0 +1,172 @@
+// bench: LeetCode #1932 Merge BSTs to Create Single BST, the ★ arm. Ten
+// sets of pieces of random search trees of 20000 values from 1 to 50000
+// are drawn once; each of 100 calls builds the trees of the set the
+// checksum so far picks and merges them, and the merged tree, walked in
+// level order, is folded into the checksum.
+
+fn can_merge(trees: Vec[TreeNode]) -> Option[TreeNode] {
+    // every root by its value, and every leaf's value; the merged tree's
+    // root is the one root that is no tree's leaf
+    let mut by_root: Map[i32, TreeNode] = Map.new();
+    let mut leaves: Set[i32] = Set.new();
+    for t in trees.iter() {
+        by_root.insert(t.val, t);
+        if let Some(l) = t.left {
+            leaves.insert(l.val);
+        }
+        if let Some(r) = t.right {
+            leaves.insert(r.val);
+        }
+    }
+    let mut top: Option[TreeNode] = None;
+    for t in trees.iter() {
+        if not leaves.contains(t.val) {
+            if top.is_some() {
+                return None;
+            }
+            top = Some(t);
+        }
+    }
+    let root = top?;
+    by_root.remove(root.val);
+    // grow down from the root, and every tree must have been used
+    if grow(root, i64.MIN, i64.MAX, mut by_root) and by_root.is_empty() { Some(root) } else { None }
+}
+
+// a leaf that is some tree's root takes that tree's children; every value
+// must lie strictly between the bounds its ancestors set
+fn grow(node: TreeNode, lo: i64, hi: i64, by_root: mut ref Map[i32, TreeNode]) -> bool {
+    let v = node.val as i64;
+    if v <= lo or v >= hi {
+        return false;
+    }
+    if node.left.is_none() and node.right.is_none() {
+        if let Some(t) = by_root.remove(node.val) {
+            node.left = t.left;
+            node.right = t.right;
+        }
+    }
+    let left_ok = match node.left {
+        Some(l) => grow(l, lo, v, mut by_root),
+        None => true,
+    };
+    left_ok and match node.right {
+        Some(r) => grow(r, v, hi, mut by_root),
+        None => true,
+    }
+}
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(val: i64) -> TreeNode {
+    TreeNode { val: val as i32, left: None, right: None }
+}
+
+fn small_tree(spec: Vec[i64]) -> TreeNode {
+    let root = leaf(spec[0]);
+    if spec.len() > 1 and spec[1] != -1 {
+        root.left = Some(leaf(spec[1]));
+    }
+    if spec.len() > 2 and spec[2] != -1 {
+        root.right = Some(leaf(spec[2]));
+    }
+    root
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the pieces of a random search tree of `n` values from 1 to `top`, shuffled,
+// and in one set of six a left leaf given another value below its root
+fn random_pieces(seed: mut ref i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    let mut values: Vec[i64] = Vec.new();
+    let mut taken: Vec[bool] = Vec.filled(top + 1, false);
+    while values.len() < n {
+        let v = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top;
+        if not taken[v] {
+            taken[v] = true;
+            values.push(v);
+        }
+    }
+    let mut left: Vec[i64] = Vec.filled(n, -1);
+    let mut right: Vec[i64] = Vec.filled(n, -1);
+    for i in 1..n {
+        let mut at = 0;
+        loop {
+            if values[i] < values[at] {
+                if left[at] == -1 {
+                    left[at] = i;
+                    break;
+                }
+                at = left[at];
+            } else {
+                if right[at] == -1 {
+                    right[at] = i;
+                    break;
+                }
+                at = right[at];
+            }
+        }
+    }
+    let mut pieces: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        if i == 0 or left[i] != -1 or right[i] != -1 {
+            let l = if left[i] == -1 { -1 } else { values[left[i]] };
+            let r = if right[i] == -1 { -1 } else { values[right[i]] };
+            if r != -1 {
+                pieces.push([values[i], l, r].to_vec());
+            } else {
+                pieces.push([values[i], l].to_vec());
+            }
+        }
+    }
+    for i in (1..pieces.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        pieces.swap(i, j);
+    }
+    if next_random(mut seed) % 6 == 1 {
+        let p = next_random(mut seed) % pieces.len();
+        // a left leaf given another value below the root
+        let root = pieces[p][0];
+        pieces[p][1] = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % (root - 1);
+    }
+    pieces
+}
+
+// the merged tree's values in level order folded to one number, 0 for none
+fn fold_tree(root: Option[TreeNode]) -> i64 {
+    let mut h = 0;
+    let mut queue: VecDeque[TreeNode] = VecDeque.new();
+    if let Some(r) = root {
+        queue.push_back(r);
+    }
+    while let Some(n) = queue.pop_front() {
+        h = (h * 31 + n.val) % 1000000007;
+        if let Some(l) = n.left {
+            queue.push_back(l);
+        }
+        if let Some(r) = n.right {
+            queue.push_back(r);
+        }
+    }
+    h
+}
+
+fn main() {
+    let mut seed = 1932;
+    let mut sets: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..10 {
+        sets.push(random_pieces(mut seed, 20000, 50000));
+    }
+    let mut check = 0;
+    for _ in 0..100 {
+        let trees: Vec[TreeNode] = sets[check % 10].iter().map(|p| small_tree(p)).collect();
+        check = (check * 31 + fold_tree(can_merge(trees)) + 1) % 1000000007;
+    }
+    println(f"100 calls: checksum {check}");
+}
