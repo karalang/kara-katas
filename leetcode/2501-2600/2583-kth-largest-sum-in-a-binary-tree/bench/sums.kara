@@ -1,0 +1,111 @@
+// LeetCode #2583: Kth Largest Sum in a Binary Tree -- the ★ arm, benched. The
+// tree walked level by level, each level a `Vec` of nodes whose values
+// are summed while the next level is gathered from their children; the
+// sums sorted from largest, and the k-th taken, or -1 when the tree has
+// fewer than k levels. O(n + h log h).
+
+fn kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    let mut level: Vec[TreeNode] = Vec.new();
+    if let Some(r) = root {
+        level.push(r);
+    }
+    while not level.is_empty() {
+        let mut sum = 0;
+        let mut next: Vec[TreeNode] = Vec.new();
+        for node in level.iter() {
+            sum += node.val;
+            if let Some(c) = node.left {
+                next.push(c);
+            }
+            if let Some(c) = node.right {
+                next.push(c);
+            }
+        }
+        sums.push(sum);
+        level = next;
+    }
+    if sums.len() < k {
+        return -1;
+    }
+    sums.sort_by(|a, b| b.cmp(a));
+    sums[k - 1]
+}
+
+// ---- bench ----------------------------------------------------------------
+
+// LeetCode's own node: an `i32` value
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i64) -> TreeNode {
+    TreeNode { val: v as i32, left: None, right: None }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+// `n` nodes with values drawn from 1 to 10^6, each after the first hung
+// below a random earlier one: from it, a random side is taken down until
+// a free one is found. The root is the first node.
+fn random_nodes(n: i64, seed: mut ref i64) -> Vec[TreeNode] {
+    let nodes: Vec[TreeNode] = (0..n).map(|_| leaf(wide(mut seed) % 1000000 + 1)).collect();
+    for k in 1..n {
+        let mut at = nodes[wide(mut seed) % k];
+        loop {
+            if next_random(mut seed) % 2 == 0 {
+                match at.left {
+                    Some(c) => at = c,
+                    None => {
+                        at.left = Some(nodes[k]);
+                        break;
+                    }
+                }
+            } else {
+                match at.right {
+                    Some(c) => at = c,
+                    None => {
+                        at.right = Some(nodes[k]);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    nodes
+}
+
+fn main() {
+    // 4 trees of 100000 nodes with values to 10^6, built once; then 40
+    // passes, each setting one node of every tree (picked by the
+    // generator) to a new value, then asking every tree, from an offset
+    // the checksum picks, for a k from 1 to 20, and folding each answer
+    // plus the pass into the checksum
+    let mut seed = 2583;
+    let trees: Vec[Vec[TreeNode]] = (0..4).map(|_| random_nodes(100000, mut seed)).collect();
+    let count = trees.len();
+    let mut check = 0;
+    for pass in 0..40 {
+        for t in 0..count {
+            let node = trees[t][wide(mut seed) % 100000];
+            node.val = (wide(mut seed) % 1000000 + 1) as i32;
+        }
+        let start = check % count;
+        for i in 0..count {
+            let k = next_random(mut seed) % 20 + 1;
+            let sum = kth_largest_level_sum(Some(trees[(start + i) % count][0]), k);
+            check = (check * 31 + sum + 1 + pass) % 1000000007;
+        }
+    }
+    println(f"40 passes over 4 trees of 100000 nodes: checksum {check}");
+}

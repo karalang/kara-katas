@@ -1,0 +1,351 @@
+// LeetCode #2583: Kth Largest Sum in a Binary Tree -- the differential.
+// The six arms against the statement read literally: every node listed
+// with its level, found by walking down from the root; each level's sum
+// taken over the nodes listed at it; and the k-th largest the sum with
+// fewer than k sums above it and at least k at or above it, or -1 when
+// there are fewer than k levels. 400 random trees of 1 to 12 nodes with
+// values to 9, so that equal sums are common, every one drawn before any
+// arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the tree mirrored, left and right swapped at every node: the same
+//     answer
+// P3  k + 1: no larger answer
+// P4  every value doubled: twice the answer, or -1 again
+// P5  a root of 1000 put on above the tree, the old root its left child:
+//     the answer for k + 1 is the old answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(root: Option[TreeNode], k: i64) -> i64 {
+    let mut listed: Vec[(i64, i64)] = Vec.new();
+    let mut stack: Vec[(TreeNode, i64)] = Vec.new();
+    if let Some(r) = root {
+        stack.push((r, 0));
+    }
+    while let Some((node, level)) = stack.pop() {
+        listed.push((level, node.val));
+        if let Some(c) = node.left {
+            stack.push((c, level + 1));
+        }
+        if let Some(c) = node.right {
+            stack.push((c, level + 1));
+        }
+    }
+    let levels = listed.iter().map(|(level, _)| level + 1).max().unwrap_or(0);
+    let sums: Vec[i64] = (0..levels).map(|l| listed.iter().filter(|(level, _)| level == l).map(|(_, v)| v).sum()).collect();
+    for s in sums.iter() {
+        let above = sums.iter().filter(|t| t > s).count();
+        let at_or_above = sums.iter().filter(|t| t >= s).count();
+        if above < k and k <= at_or_above {
+            return s;
+        }
+    }
+    -1
+}
+
+// ---- star (sums.kara) ----------------------------------------------------
+
+fn star_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    let mut level: Vec[TreeNode] = Vec.new();
+    if let Some(r) = root {
+        level.push(r);
+    }
+    while not level.is_empty() {
+        let mut sum = 0;
+        let mut next: Vec[TreeNode] = Vec.new();
+        for node in level.iter() {
+            sum += node.val;
+            if let Some(c) = node.left {
+                next.push(c);
+            }
+            if let Some(c) = node.right {
+                next.push(c);
+            }
+        }
+        sums.push(sum);
+        level = next;
+    }
+    if sums.len() < k {
+        return -1;
+    }
+    sums.sort_by(|a, b| b.cmp(a));
+    sums[k - 1]
+}
+
+// ---- heap (sums_heap.kara) -----------------------------------------------
+
+fn heap_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut best: PriorityQueue[i64] = PriorityQueue.new();
+    let mut queue: VecDeque[TreeNode] = VecDeque.new();
+    if let Some(r) = root {
+        queue.push_back(r);
+    }
+    while not queue.is_empty() {
+        let mut sum = 0;
+        for _ in 0..queue.len() {
+            let node = queue.pop_front().unwrap();
+            sum += node.val;
+            if let Some(c) = node.left {
+                queue.push_back(c);
+            }
+            if let Some(c) = node.right {
+                queue.push_back(c);
+            }
+        }
+        best.push(sum);
+        if best.len() > k {
+            best.pop();
+        }
+    }
+    if best.len() < k {
+        return -1;
+    }
+    best.peek().unwrap()
+}
+
+// ---- naive (sums_naive.kara) ---------------------------------------------
+
+fn naive_sum_at(node: Option[TreeNode], depth: i64) -> Option[i64] {
+    match node {
+        None => None,
+        Some(n) => {
+            if depth == 0 {
+                return Some(n.val as i64);
+            }
+            let left = naive_sum_at(n.left, depth - 1);
+            let right = naive_sum_at(n.right, depth - 1);
+            match (left, right) {
+                (None, None) => None,
+                (l, r) => Some(l.unwrap_or(0) + r.unwrap_or(0)),
+            }
+        },
+    }
+}
+
+fn naive_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    let mut depth = 0;
+    while let Some(sum) = naive_sum_at(root, depth) {
+        sums.push(sum);
+        depth += 1;
+    }
+    if sums.len() < k {
+        return -1;
+    }
+    for _ in 1..k {
+        let mut at = 0;
+        for i in 1..sums.len() {
+            if sums[i] > sums[at] {
+                at = i;
+            }
+        }
+        sums.remove(at);
+    }
+    sums.iter().max().unwrap()
+}
+
+// ---- rec (sums_rec.kara) -------------------------------------------------
+
+fn rec_add_level(node: Option[TreeNode], depth: i64, sums: mut ref Vec[i64]) {
+    if let Some(n) = node {
+        if depth == sums.len() {
+            sums.push(0);
+        }
+        sums[depth] += n.val;
+        rec_add_level(n.left, depth + 1, mut sums);
+        rec_add_level(n.right, depth + 1, mut sums);
+    }
+}
+
+fn rec_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    rec_add_level(root, 0, mut sums);
+    sums.sort();
+    if k > sums.len() { -1 } else { sums[sums.len() - k] }
+}
+
+// ---- iter (sums_iter.kara) -----------------------------------------------
+
+fn iter_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    let mut level: Vec[TreeNode] = root.into_iter().collect();
+    while not level.is_empty() {
+        sums.push(level.iter().map(|n| n.val as i64).sum());
+        level = level.iter().flat_map(|n| [n.left, n.right].into_iter()).filter_map(|v| v).collect();
+    }
+    sums.sort();
+    sums.iter().rev().nth(k - 1).unwrap_or(-1)
+}
+
+// ---- solution (sums_solution.kara) ---------------------------------------
+
+impl Solution {
+    pub fn kth_largest_level_sum(root: Option[TreeNode], k: i32) -> i64 {
+        let mut sums: Vec[i64] = Vec.new();
+        let mut q = VecDeque.new();
+        if let Some(r) = root {
+            q.push_back(r);
+        }
+        while not q.is_empty() {
+            let mut s = 0;
+            for _ in 0..q.len() {
+                let node = q.pop_front().unwrap();
+                s += node.val;
+                if let Some(l) = node.left.clone() {
+                    q.push_back(l);
+                }
+                if let Some(r) = node.right.clone() {
+                    q.push_back(r);
+                }
+            }
+            sums.push(s);
+        }
+        if sums.len() < k {
+            return -1;
+        }
+        sums.sort_by(|a, b| b.cmp(a));
+        sums[k as i64 - 1]
+    }
+}
+
+struct Solution {}
+
+fn solution_kth_largest_level_sum(root: Option[TreeNode], k: i64) -> i64 {
+    Solution.kth_largest_level_sum(root, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+// LeetCode's own node: an `i32` value
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i64) -> TreeNode {
+    TreeNode { val: v as i32, left: None, right: None }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` nodes with values drawn from 1 to `top`, each after the first hung
+// below a random earlier one: from it, a random side is taken down until
+// a free one is found
+fn random_tree(n: i64, top: i64, seed: mut ref i64) -> Option[TreeNode] {
+    let nodes: Vec[TreeNode] = (0..n).map(|_| leaf((next_random(mut seed) * 32768 + next_random(mut seed)) % top + 1)).collect();
+    for k in 1..n {
+        let mut at = nodes[(next_random(mut seed) * 32768 + next_random(mut seed)) % k];
+        loop {
+            if next_random(mut seed) % 2 == 0 {
+                match at.left {
+                    Some(c) => at = c,
+                    None => {
+                        at.left = Some(nodes[k]);
+                        break;
+                    }
+                }
+            } else {
+                match at.right {
+                    Some(c) => at = c,
+                    None => {
+                        at.right = Some(nodes[k]);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Some(nodes[0])
+}
+
+// a fresh copy of the tree, every value times `scale`, the two sides
+// swapped at every node when `flip`
+fn rebuilt(node: Option[TreeNode], scale: i64, flip: bool) -> Option[TreeNode] {
+    match node {
+        None => None,
+        Some(n) => {
+            let left = rebuilt(n.left, scale, flip);
+            let right = rebuilt(n.right, scale, flip);
+            let (left, right) = if flip { (right, left) } else { (left, right) };
+            Some(TreeNode { val: n.val * scale as i32, left: left, right: right })
+        },
+    }
+}
+
+fn answer(arm: i64, root: Option[TreeNode], k: i64) -> i64 {
+    match arm {
+        0 => star_kth_largest_level_sum(root, k),
+        1 => heap_kth_largest_level_sum(root, k),
+        2 => naive_kth_largest_level_sum(root, k),
+        3 => rec_kth_largest_level_sum(root, k),
+        4 => iter_kth_largest_level_sum(root, k),
+        _ => solution_kth_largest_level_sum(root, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "heap", "naive", "rec", "iter", "solution"];
+    let mut seed = 2583;
+    let mut problems: Vec[(Option[TreeNode], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 12 + 1;
+        let tree = random_tree(n, 9, mut seed);
+        let k = next_random(mut seed) % 6 + 1;
+        problems.push((tree, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (i, (tree, k)) in problems.iter().enumerate() {
+        let truth = literal(tree, k);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        let mirrored = rebuilt(tree, 1, true);
+        let doubled = rebuilt(tree, 2, false);
+        let raised = Some(TreeNode { val: 1000, left: rebuilt(tree, 1, false), right: None });
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, tree, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let twice = answer(arm, doubled, k);
+            let verdicts = [
+                a == truth,
+                answer(arm, mirrored, k) == a,
+                answer(arm, tree, k + 1) <= a,
+                if a == -1 { twice == -1 } else { twice == 2 * a },
+                answer(arm, raised, k + 1) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"tree {i}, k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} trees, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
