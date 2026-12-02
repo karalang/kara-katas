@@ -1,0 +1,93 @@
+// LeetCode #3044 -- a Rust solution as LeetCode's Rust users write it:
+// a `const DIRS: [(i32, i32); 8]`, each ray walked with `as usize`
+// casts, the primes over 10 counted in a `HashMap<i32, i32>` and the
+// winner kept by comparing `(cnt, p)`, carried to Kāra by `karac fix`.
+
+const DIRS: Array[(i32, i32), 8] = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+
+fn is_prime(n: i32) -> bool {
+    if n < 2 {
+        return false;
+    }
+    let mut i = 2;
+    while i * i <= n {
+        if n % i == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn most_frequent_prime(mat: Vec[Vec[i32]]) -> i32 {
+        let (m, n) = (mat.len() as i32, mat[0].len() as i32);
+        let mut cnt: Map[i32, i32] = Map.new();
+        for i in 0..m {
+            for j in 0..n {
+                for (dx, dy) in DIRS.iter() {
+                    let mut (x, y) = (i + dx, j + dy);
+                    let mut v = mat[i as usize][j as usize];
+                    while x >= 0 and x < m and y >= 0 and y < n {
+                        v = v * 10 + mat[x as usize][y as usize];
+                        if v > 10 and is_prime(v) {
+                            *cnt.entry(v).or_insert(0) += 1;
+                        }
+                        x += dx;
+                        y += dy;
+                    }
+                }
+            }
+        }
+        let mut ans = -1;
+        let mut best = 0;
+        for (p, c) in cnt.iter() {
+            if c > best or (c == best and p > ans) {
+                best = c;
+                ans = p;
+            }
+        }
+        ans
+    }
+}
+
+fn most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let grid: Vec[Vec[i32]] = mat.iter().map(|row| row.iter().map(|d| d as i32).collect()).collect();
+    Solution.most_frequent_prime(grid)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; a 6 by 6 grid of ones, LeetCode's
+    // largest, and a 6 by 6 grid of 1 to 9 in turn; then 2000 random
+    // grids of 1 to 6 by 1 to 6 digits, drawn from 1 to 9 or from the
+    // odd ones only
+    println(f"{most_frequent_prime([[1, 1], [9, 9], [1, 1]])} {most_frequent_prime([[7]])} {most_frequent_prime([[9, 7, 8], [4, 6, 5], [2, 8, 6]])}");
+    let ones: Vec[Vec[i64]] = (0..6).map(|_| Vec.filled(6, 1)).collect();
+    let turns: Vec[Vec[i64]] = (0..6).map(|i| (0..6).map(|j| 1 + (i * 6 + j) % 9).collect()).collect();
+    println(f"{most_frequent_prime(ones)} {most_frequent_prime(turns)}");
+    let mut seed = 3044;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let odd = next_random(mut seed) % 2 == 0;
+        let mat: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| {
+            let d = next_random(mut seed) % 9;
+            if odd { d / 2 * 2 + 1 } else { 1 + d }
+        }).collect()).collect();
+        let prime = most_frequent_prime(mat);
+        total += prime;
+        check = (check * 31 + prime + 1) % 1000000007;
+    }
+    println(f"2000 random grids: prime sum {total}, checksum {check}");
+}

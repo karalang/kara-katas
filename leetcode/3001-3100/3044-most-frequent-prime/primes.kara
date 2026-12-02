@@ -1,0 +1,89 @@
+// LeetCode #3044: Most Frequent Prime -- ★: from every cell, in each of
+// the eight directions, the number grown one digit a step until the
+// edge, every value over 10 tested by trial division and counted in a
+// map when prime; the most counted wins, the larger on a tie.
+// O(m n max(m, n) 8 sqrt(10^6))
+fn is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut counts: Map[i64, i64] = Map.new();
+    for i in 0..m {
+        for j in 0..n {
+            for di in -1..=1 {
+                for dj in -1..=1 {
+                    if di == 0 and dj == 0 {
+                        continue;
+                    }
+                    let mut value = mat[i][j];
+                    let mut r = i + di;
+                    let mut c = j + dj;
+                    while r >= 0 and r < m and c >= 0 and c < n {
+                        value = value * 10 + mat[r][c];
+                        if value > 10 and is_prime(value) {
+                            *counts.entry(value).or_insert(0) += 1;
+                        }
+                        r += di;
+                        c += dj;
+                    }
+                }
+            }
+        }
+    }
+    let mut best = -1;
+    let mut most = 0;
+    for (p, count) in counts.iter() {
+        if *count > most or (*count == most and *p > best) {
+            best = *p;
+            most = *count;
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; a 6 by 6 grid of ones, LeetCode's
+    // largest, and a 6 by 6 grid of 1 to 9 in turn; then 2000 random
+    // grids of 1 to 6 by 1 to 6 digits, drawn from 1 to 9 or from the
+    // odd ones only
+    println(f"{most_frequent_prime([[1, 1], [9, 9], [1, 1]])} {most_frequent_prime([[7]])} {most_frequent_prime([[9, 7, 8], [4, 6, 5], [2, 8, 6]])}");
+    let ones: Vec[Vec[i64]] = (0..6).map(|_| Vec.filled(6, 1)).collect();
+    let turns: Vec[Vec[i64]] = (0..6).map(|i| (0..6).map(|j| 1 + (i * 6 + j) % 9).collect()).collect();
+    println(f"{most_frequent_prime(ones)} {most_frequent_prime(turns)}");
+    let mut seed = 3044;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let odd = next_random(mut seed) % 2 == 0;
+        let mat: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| {
+            let d = next_random(mut seed) % 9;
+            if odd { d / 2 * 2 + 1 } else { 1 + d }
+        }).collect()).collect();
+        let prime = most_frequent_prime(mat);
+        total += prime;
+        check = (check * 31 + prime + 1) % 1000000007;
+    }
+    println(f"2000 random grids: prime sum {total}, checksum {check}");
+}

@@ -1,0 +1,396 @@
+// LeetCode #3044: Most Frequent Prime -- the differential. The five arms
+// against the statement read literally: every cell, every one of the
+// eight directions and every length from 2 to the edge, the digits
+// written out as text and read back as a number, the ones over 10 with
+// no divisor from 2 to their square root kept in a list, and the prime
+// listed most often taken, the larger on a tie. 2000 random grids of 1
+// to 4 by 1 to 4 digits, from 1 to 9 or from the odd ones, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the grid transposed: the same answer
+// P3  the grid mirrored left to right: the same answer
+// P4  the grid turned half a turn: the same answer
+// P5  the answer is -1 or a prime over 10 of at most max(m, n) digits
+// P6  each arm agrees with at least three of the other four
+
+fn literal_prime(x: i64) -> bool {
+    x >= 2 and (2..x).take_while(|d| d * d <= x).all(|d| x % d != 0)
+}
+
+fn literal(mat: ref Vec[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut primes: Vec[i64] = Vec.new();
+    for i in 0..m {
+        for j in 0..n {
+            for di in [-1, 0, 1] {
+                for dj in [-1, 0, 1] {
+                    if di == 0 and dj == 0 {
+                        continue;
+                    }
+                    for len in 2..7 {
+                        let r = i + (len - 1) * di;
+                        let c = j + (len - 1) * dj;
+                        if r < 0 or r >= m or c < 0 or c >= n {
+                            break;
+                        }
+                        let mut text = String.new();
+                        for k in 0..len {
+                            text.push_str(mat[i + k * di][j + k * dj].to_string());
+                        }
+                        let x = i64.parse(text).unwrap();
+                        if x > 10 and literal_prime(x) {
+                            primes.push(x);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut best = -1;
+    let mut most = 0;
+    for p in primes.iter() {
+        let count = primes.iter().filter(|q| *q == *p).count();
+        if count > most or (count == most and *p > best) {
+            best = *p;
+            most = count;
+        }
+    }
+    best
+}
+
+
+// ---- star (a_primes.kara) -------------------------------------------
+
+fn star_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn star_most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut counts: Map[i64, i64] = Map.new();
+    for i in 0..m {
+        for j in 0..n {
+            for di in -1..=1 {
+                for dj in -1..=1 {
+                    if di == 0 and dj == 0 {
+                        continue;
+                    }
+                    let mut value = mat[i][j];
+                    let mut r = i + di;
+                    let mut c = j + dj;
+                    while r >= 0 and r < m and c >= 0 and c < n {
+                        value = value * 10 + mat[r][c];
+                        if value > 10 and star_is_prime(value) {
+                            *counts.entry(value).or_insert(0) += 1;
+                        }
+                        r += di;
+                        c += dj;
+                    }
+                }
+            }
+        }
+    }
+    let mut best = -1;
+    let mut most = 0;
+    for (p, count) in counts.iter() {
+        if *count > most or (*count == most and *p > best) {
+            best = *p;
+            most = *count;
+        }
+    }
+    best
+}
+
+
+// ---- sorted (a_primes_sorted.kara) ----------------------------------
+
+fn sorted_is_prime(x: i64) -> bool {
+    if x < 4 {
+        return x >= 2;
+    }
+    if x % 2 == 0 or x % 3 == 0 {
+        return false;
+    }
+    let mut d = 5;
+    while d * d <= x {
+        if x % d == 0 or x % (d + 2) == 0 {
+            return false;
+        }
+        d += 6;
+    }
+    true
+}
+
+fn sorted_most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut grown: Vec[i64] = Vec.new();
+    for i in 0..m {
+        for j in 0..n {
+            for (di, dj) in [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)] {
+                let mut value = mat[i][j];
+                let mut (r, c) = (i + di, j + dj);
+                while r >= 0 and r < m and c >= 0 and c < n {
+                    value = value * 10 + mat[r][c];
+                    if value > 10 {
+                        grown.push(value);
+                    }
+                    r += di;
+                    c += dj;
+                }
+            }
+        }
+    }
+    grown.sort();
+    let mut best = -1;
+    let mut most = 0;
+    let mut start = 0;
+    while start < grown.len() {
+        let mut end = start;
+        while end < grown.len() and grown[end] == grown[start] {
+            end += 1;
+        }
+        if end - start >= most and sorted_is_prime(grown[start]) {
+            best = grown[start];
+            most = end - start;
+        }
+        start = end;
+    }
+    best
+}
+
+
+// ---- iter (a_primes_iter.kara) --------------------------------------
+
+fn iter_is_prime(x: i64) -> bool {
+    x >= 2 and (2..).take_while(|d| d * d <= x).all(|d| x % d != 0)
+}
+
+fn iter_most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for i in 0..m {
+        for j in 0..n {
+            for (di, dj) in directions.iter() {
+                let primes = (1..)
+                    .map(|k| (i + k * di, j + k * dj))
+                    .take_while(|(r, c)| r >= 0 and r < m and c >= 0 and c < n)
+                    .scan(mat[i][j], |value, (r, c)| { let value = value * 10 + mat[r][c]; Some((value, value)) })
+                    .filter(|v| *v > 10 and iter_is_prime(*v));
+                for p in primes {
+                    *counts.entry(p).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    counts.iter().max_by_key(|(p, count)| (*count, *p)).map(|(p, _)| *p).unwrap_or(-1)
+}
+
+
+// ---- ray (a_primes_ray.kara) ----------------------------------------
+
+fn ray_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn ray_walk(mat: ref Vec[Vec[i64]], r: i64, c: i64, dr: i64, dc: i64, value: i64, counts: mut ref Vec[(i64, i64)]) {
+    if r < 0 or r >= mat.len() or c < 0 or c >= mat[0].len() {
+        return;
+    }
+    let grown = value * 10 + mat[r][c];
+    if grown > 10 and ray_is_prime(grown) {
+        match counts.iter().position(|(p, _)| *p == grown) {
+            Some(k) => counts[k].1 += 1,
+            None => counts.push((grown, 1)),
+        }
+    }
+    ray_walk(mat, r + dr, c + dc, dr, dc, grown, mut counts);
+}
+
+fn ray_most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let mut counts: Vec[(i64, i64)] = Vec.new();
+    for i in 0..mat.len() {
+        for j in 0..mat[0].len() {
+            for dr in -1..=1 {
+                for dc in -1..=1 {
+                    if dr != 0 or dc != 0 {
+                        ray_walk(mat, i + dr, j + dc, dr, dc, mat[i][j], mut counts);
+                    }
+                }
+            }
+        }
+    }
+    let mut best = -1;
+    let mut most = 0;
+    for (p, count) in counts.iter() {
+        if count > most or (count == most and p > best) {
+            best = p;
+            most = count;
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_primes_solution.kara) ------------------------------
+
+const SOLUTION_DIRS: Array[(i32, i32), 8] = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)];
+
+fn solution_is_prime(n: i32) -> bool {
+    if n < 2 {
+        return false;
+    }
+    let mut i = 2;
+    while i * i <= n {
+        if n % i == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn most_frequent_prime(mat: Vec[Vec[i32]]) -> i32 {
+        let (m, n) = (mat.len() as i32, mat[0].len() as i32);
+        let mut cnt: Map[i32, i32] = Map.new();
+        for i in 0..m {
+            for j in 0..n {
+                for (dx, dy) in SOLUTION_DIRS.iter() {
+                    let mut (x, y) = (i + dx, j + dy);
+                    let mut v = mat[i as usize][j as usize];
+                    while x >= 0 and x < m and y >= 0 and y < n {
+                        v = v * 10 + mat[x as usize][y as usize];
+                        if v > 10 and solution_is_prime(v) {
+                            *cnt.entry(v).or_insert(0) += 1;
+                        }
+                        x += dx;
+                        y += dy;
+                    }
+                }
+            }
+        }
+        let mut ans = -1;
+        let mut best = 0;
+        for (p, c) in cnt.iter() {
+            if c > best or (c == best and p > ans) {
+                best = c;
+                ans = p;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_most_frequent_prime(mat: ref Vec[Vec[i64]]) -> i64 {
+    let grid: Vec[Vec[i32]] = mat.iter().map(|row| row.iter().map(|d| d as i32).collect()).collect();
+    Solution.most_frequent_prime(grid)
+}
+
+
+fn answer(arm: i64, mat: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_most_frequent_prime(mat),
+        1 => sorted_most_frequent_prime(mat),
+        2 => iter_most_frequent_prime(mat),
+        3 => ray_most_frequent_prime(mat),
+        _ => solution_most_frequent_prime(mat),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "iter", "ray", "solution"];
+    let mut seed = 3044;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        let odd = next_random(mut seed) % 2 == 0;
+        let mat: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| {
+            let d = next_random(mut seed) % 9;
+            if odd { d / 2 * 2 + 1 } else { 1 + d }
+        }).collect()).collect();
+        cases.push(mat);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, mat) in cases.iter().enumerate() {
+        let m = mat.len();
+        let n = mat[0].len();
+        let want = literal(mat);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| mat[i][j]).collect()).collect();
+        let mirrored: Vec[Vec[i64]] = mat.iter().map(|row| row.iter().rev().map(|d| *d).collect()).collect();
+        let turned: Vec[Vec[i64]] = mat.iter().rev().map(|row| row.iter().rev().map(|d| *d).collect()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, mat)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, mirrored) == g,
+                answer(arm, turned) == g,
+                g == -1 or (g > 10 and literal_prime(g) and g.to_string().len() <= m.max(n)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {mat}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, prime sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
