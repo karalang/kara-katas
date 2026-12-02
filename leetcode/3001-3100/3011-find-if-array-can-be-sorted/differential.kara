@@ -1,0 +1,231 @@
+// LeetCode #3011: Find if Array Can Be Sorted -- the differential. The
+// five arms against the statement read literally: every array reachable
+// from nums by swapping two neighbours with the same number of set bits,
+// found breadth first with a `Set` of the arrays seen, and whether any of
+// them is sorted. 2000 random arrays of 1 to 6 values from the powers of
+// two up to 8, from 1 to 3, from 1 to 8 or from 1 to 16, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every value doubled, which keeps its set bits: the same answer
+// P3  the array sorted first: true
+// P4  the array's largest value put at the end: the same answer
+// P5  true when every value has one set-bit count, or the array already
+//     rises
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> bool {
+    let mut seen: Set[Vec[i64]] = Set.new();
+    let mut queue: VecDeque[Vec[i64]] = VecDeque.new();
+    seen.insert(nums.clone());
+    queue.push_back(nums.clone());
+    while let Some(v) = queue.pop_front() {
+        if (1..v.len()).all(|i| v[i - 1] <= v[i]) {
+            return true;
+        }
+        for i in 1..v.len() {
+            if v[i - 1].count_ones() == v[i].count_ones() {
+                let mut next = v.clone();
+                next.swap(i - 1, i);
+                if not seen.contains(next) {
+                    seen.insert(next.clone());
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    false
+}
+
+
+// ---- star (a_sortable.kara) -----------------------------------------
+
+fn star_can_sort_array(nums: ref Vec[i64]) -> bool {
+    let mut before = 0;
+    let mut low = nums[0];
+    let mut high = nums[0];
+    for i in 1..nums.len() {
+        if nums[i].count_ones() == nums[i - 1].count_ones() {
+            low = low.min(nums[i]);
+            high = high.max(nums[i]);
+        } else {
+            if low < before {
+                return false;
+            }
+            before = high;
+            low = nums[i];
+            high = nums[i];
+        }
+    }
+    low >= before
+}
+
+
+// ---- bubble (a_sortable_bubble.kara) --------------------------------
+
+fn bubble_can_sort_array(nums: ref Vec[i64]) -> bool {
+    let mut v = nums.clone();
+    let mut swapped = true;
+    while swapped {
+        swapped = false;
+        for i in 1..v.len() {
+            if v[i - 1] > v[i] and v[i - 1].count_ones() == v[i].count_ones() {
+                v.swap(i - 1, i);
+                swapped = true;
+            }
+        }
+    }
+    v.windows(2).into_iter().all(|w| w[0] <= w[1])
+}
+
+
+// ---- runs (a_sortable_runs.kara) ------------------------------------
+
+fn runs_can_sort_array(nums: ref Vec[i64]) -> bool {
+    let mut v = nums.clone();
+    let n = v.len();
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n and v[end].count_ones() == v[start].count_ones() {
+            end += 1;
+        }
+        v[start..end].sort();
+        start = end;
+    }
+    v.windows(2).into_iter().all(|w| w[0] <= w[1])
+}
+
+
+// ---- pairs (a_sortable_pairs.kara) ----------------------------------
+
+fn pairs_can_sort_array(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            if nums[i] > nums[j] {
+                let bits = nums[i].count_ones();
+                if nums[i..j + 1].iter().any(|x| x.count_ones() != bits) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+
+// ---- solution (a_sortable_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_sort_array(nums: Vec[i32]) -> bool {
+        let mut prev_max = i32.MIN;
+        for chunk in nums.chunk_by(|a, b| a.count_ones() == b.count_ones()) {
+            let mn = *chunk.iter().min().unwrap();
+            let mx = *chunk.iter().max().unwrap();
+            if mn < prev_max {
+                return false;
+            }
+            prev_max = mx;
+        }
+        true
+    }
+}
+
+fn solution_can_sort_array(nums: ref Vec[i64]) -> bool {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.can_sort_array(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> bool {
+    match arm {
+        0 => star_can_sort_array(nums),
+        1 => bubble_can_sort_array(nums),
+        2 => runs_can_sort_array(nums),
+        3 => pairs_can_sort_array(nums),
+        _ => solution_can_sort_array(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bubble", "runs", "pairs", "solution"];
+    let mut seed = 3011;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let kind = next_random(mut seed) % 4;
+        cases.push((0..n).map(|_| match kind {
+            0 => 1 << (next_random(mut seed) % 4),
+            1 => 1 + next_random(mut seed) % 3,
+            2 => 1 + next_random(mut seed) % 8,
+            _ => 1 + next_random(mut seed) % 16,
+        }).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut yes = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        if want {
+            yes += 1;
+        }
+        check = (check * 31 + if want { 2 } else { 1 }) % 1000000007;
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let mut longer = nums.clone();
+        longer.push(sorted[sorted.len() - 1]);
+        let one_count = nums.iter().all(|x| x.count_ones() == nums[0].count_ones());
+        let rising = (1..nums.len()).all(|i| nums[i - 1] <= nums[i]);
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let can = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == can {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                can == want,
+                answer(arm, doubled) == can,
+                answer(arm, sorted),
+                answer(arm, longer) == can,
+                can or not (one_count or rising),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {can}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {yes} sortable: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
