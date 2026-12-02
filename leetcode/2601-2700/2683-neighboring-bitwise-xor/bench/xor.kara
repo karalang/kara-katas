@@ -1,0 +1,43 @@
+// LeetCode #2683: Neighboring Bitwise XOR -- benchmark. The ★ arm's test:
+// the derived values XORed together, an original existing when that is
+// 0. The same workload as xor.rs, xor.c, go-seq/main.go and xor.py.
+
+fn does_valid_array_exist(derived: Slice[i64]) -> bool {
+    let mut x = 0;
+    for d in derived.iter() {
+        x ^= d;
+    }
+    x == 0
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn place(seed: mut ref i64, n: i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % n
+}
+
+fn main() {
+    // 1000000 derived values, drawn once; then 500 passes, each flipping
+    // 1 to 1000 values the generator picks and asking whether an original
+    // exists, the answer folded into the checksum with the pass
+    let n = 1000000;
+    let mut seed = 2683;
+    let mut derived: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        derived.push(next_random(mut seed) % 2);
+    }
+    let mut check = 0;
+    for pass in 0..500 {
+        let flips = next_random(mut seed) % 1000 + 1;
+        for _ in 0..flips {
+            let i = place(mut seed, n);
+            derived[i] = 1 - derived[i];
+        }
+        let a = does_valid_array_exist(derived);
+        check = (check * 1009 + (if a { 2 } else { 1 }) + pass) % 1000000007;
+    }
+    println(f"500 passes over 1000000 values: checksum {check}");
+}
