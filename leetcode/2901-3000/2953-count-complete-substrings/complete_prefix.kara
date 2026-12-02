@@ -1,0 +1,74 @@
+// LeetCode #2953: Count Complete Substrings -- prefix counts: a table of
+// how many of each letter come before every position, so any window's
+// counts are one subtraction per letter; a window of m * k letters in a
+// run of near neighbours is complete when every letter's count is 0 or
+// k. O(26 * 26 n).
+fn count_complete_substrings(word: Str, k: i64) -> i64 {
+    let letters: Vec[i64] = word.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let n = letters.len();
+    let mut before: Vec[Vec[i64]] = [Vec.filled(26, 0)].to_vec();
+    for p in 0..n {
+        let mut row = before[p].clone();
+        row[letters[p]] += 1;
+        before.push(row);
+    }
+    // where the run of near neighbours holding each position starts
+    let mut run_start: Vec[i64] = Vec.filled(n, 0);
+    for p in 1..n {
+        run_start[p] = if (letters[p] - letters[p - 1]).abs() <= 2 { run_start[p - 1] } else { p };
+    }
+    let mut total = 0;
+    for last in 0..n {
+        for m in 1..27 {
+            let size = m * k;
+            let first = last + 1 - size;
+            if first < run_start[last] {
+                break;
+            }
+            let fits = (0..26).all(|c| {
+                let have = before[last + 1][c] - before[first][c];
+                have == 0 or have == k
+            });
+            if fits {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters from the first `kinds` of the alphabet
+fn random_text(seed: mut ref i64, n: i64, kinds: i64) -> String {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; 10^4 letters from "abc" with k = 2, and
+    // 10^4 a's with k = 100; then 20000 random cases of 1 to 60 letters
+    // from the first 3, 6 or 26, with k from 1 to 1, 3 or 5
+    println(f"{count_complete_substrings("igigee", 2)} {count_complete_substrings("aaabbbccc", 3)}");
+    let mut seed = 2953;
+    let long = random_text(mut seed, 10000, 3);
+    let same: String = (0..10000).map(|_| 'a').collect();
+    println(f"{count_complete_substrings(long, 2)} {count_complete_substrings(same, 100)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let kinds = [3, 6, 26][next_random(mut seed) % 3];
+        let text = random_text(mut seed, n, kinds);
+        let k = 1 + next_random(mut seed) % [1, 3, 5][next_random(mut seed) % 3];
+        let found = count_complete_substrings(text, k);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random cases: {total} complete, checksum {check}");
+}

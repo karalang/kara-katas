@@ -1,0 +1,347 @@
+// LeetCode #2953: Count Complete Substrings -- the differential. The
+// five arms against the statement read literally: every substring taken
+// in turn, its letters counted and its neighbours compared. 1500 random
+// cases of 1 to 12 letters from the first 3, 6 or 25 of the alphabet
+// with k from 1 to 3, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the word reversed: the same count
+// P3  every letter one along the alphabet: the same count
+// P4  the alphabet mirrored (a for z, b for y, ...): the same count
+// P5  no more than the substrings whose length is a multiple of k
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: Str, k: i64) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let n = letters.len();
+    let mut found = 0;
+    for i in 0..n {
+        for j in i..n {
+            let piece = ref letters[i..j + 1];
+            let mut counted = true;
+            for c in piece.iter() {
+                if piece.iter().filter(|d| *d == c).count() != k {
+                    counted = false;
+                }
+            }
+            let mut near = true;
+            for t in 1..piece.len() {
+                if (piece[t] as i64 - piece[t - 1] as i64).abs() > 2 {
+                    near = false;
+                }
+            }
+            if counted and near {
+                found += 1;
+            }
+        }
+    }
+    found
+}
+
+fn mapped(word: Str, f: Fn(i64) -> i64) -> String {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    word.bytes().iter().map(|b| alphabet[f(b - b'a')]).collect()
+}
+
+
+// ---- star (a_complete.kara) -----------------------------------------
+
+fn star_count_complete_substrings(word: Str, k: i64) -> i64 {
+    let s = word.bytes();
+    let n = s.len();
+    let mut total = 0;
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n and (s[end] as i64 - s[end - 1] as i64).abs() <= 2 {
+            end += 1;
+        }
+        for m in 1..27 {
+            let size = m * k;
+            if size > end - start {
+                break;
+            }
+            let mut counts = [0; 26];
+            let mut exact = 0;
+            for p in start..end {
+                let c = (s[p] - b'a') as i64;
+                counts[c] += 1;
+                if counts[c] == k {
+                    exact += 1;
+                } else if counts[c] == k + 1 {
+                    exact -= 1;
+                }
+                if p - start >= size {
+                    let d = (s[p - size] - b'a') as i64;
+                    if counts[d] == k {
+                        exact -= 1;
+                    } else if counts[d] == k + 1 {
+                        exact += 1;
+                    }
+                    counts[d] -= 1;
+                }
+                if p - start + 1 >= size and exact == m {
+                    total += 1;
+                }
+            }
+        }
+        start = end;
+    }
+    total
+}
+
+
+// ---- prefix (a_complete_prefix.kara) --------------------------------
+
+fn prefix_count_complete_substrings(word: Str, k: i64) -> i64 {
+    let letters: Vec[i64] = word.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let n = letters.len();
+    let mut before: Vec[Vec[i64]] = [Vec.filled(26, 0)].to_vec();
+    for p in 0..n {
+        let mut row = before[p].clone();
+        row[letters[p]] += 1;
+        before.push(row);
+    }
+    // where the run of near neighbours holding each position starts
+    let mut run_start: Vec[i64] = Vec.filled(n, 0);
+    for p in 1..n {
+        run_start[p] = if (letters[p] - letters[p - 1]).abs() <= 2 { run_start[p - 1] } else { p };
+    }
+    let mut total = 0;
+    for last in 0..n {
+        for m in 1..27 {
+            let size = m * k;
+            let first = last + 1 - size;
+            if first < run_start[last] {
+                break;
+            }
+            let fits = (0..26).all(|c| {
+                let have = before[last + 1][c] - before[first][c];
+                have == 0 or have == k
+            });
+            if fits {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+
+// ---- map (a_complete_map.kara) --------------------------------------
+
+fn map_count_complete_substrings(word: Str, k: i64) -> i64 {
+    let chars: Vec[char] = word.chars().collect();
+    let mut runs: Vec[Vec[char]] = Vec.new();
+    for (p, c) in chars.iter().enumerate() {
+        if p == 0 or (c as i64 - chars[p - 1] as i64).abs() > 2 {
+            runs.push(Vec.new());
+        }
+        let last = runs.len() - 1;
+        runs[last].push(c);
+    }
+    let mut total = 0;
+    for run in runs.iter() {
+        for m in 1..27 {
+            let size = m * k;
+            if size > run.len() {
+                break;
+            }
+            let mut counts: Map[char, i64] = Map.new();
+            for p in 0..run.len() {
+                *counts.entry(run[p]).or_insert(0) += 1;
+                if p >= size {
+                    let gone = run[p - size];
+                    counts[gone] -= 1;
+                    if counts[gone] == 0 {
+                        counts.remove(gone);
+                    }
+                }
+                if p + 1 >= size and counts.len() == m and counts.values().all(|c| c == k) {
+                    total += 1;
+                }
+            }
+        }
+    }
+    total
+}
+
+
+// ---- grow (a_complete_grow.kara) ------------------------------------
+
+fn grow_count_complete_substrings(word: Str, k: i64) -> i64 {
+    let s = word.bytes();
+    let n = s.len();
+    let mut total = 0;
+    for first in 0..n {
+        let mut counts: Vec[i64] = Vec.filled(26, 0);
+        let mut distinct = 0;
+        let mut exact = 0;
+        for last in first..n {
+            if last > first and (s[last] as i64 - s[last - 1] as i64).abs() > 2 {
+                break;
+            }
+            let c = (s[last] - b'a') as i64;
+            counts[c] += 1;
+            if counts[c] > k {
+                break;
+            }
+            if counts[c] == 1 {
+                distinct += 1;
+            }
+            if counts[c] == k {
+                exact += 1;
+            }
+            if exact == distinct {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+
+// ---- solution (a_complete_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_complete_substrings(word: String, k: i32) -> i32 {
+        let s = word.bytes();
+        let n = s.len();
+        let k = k as i64;
+        let mut ans = 0;
+        let mut i = 0;
+        while i < n {
+            let mut j = i + 1;
+            while j < n and (s[j] as i32 - s[j - 1] as i32).abs() <= 2 {
+                j += 1;
+            }
+            for m in 1..=26 {
+                let len = m * k;
+                if len > j - i {
+                    break;
+                }
+                let mut cnt = [0; 26];
+                let mut good = 0;
+                for p in i..j {
+                    let c = (s[p] - b'a') as i64;
+                    cnt[c] += 1;
+                    if cnt[c] == k {
+                        good += 1;
+                    } else if cnt[c] == k + 1 {
+                        good -= 1;
+                    }
+                    if p >= i + len {
+                        let d = (s[p - len] - b'a') as i64;
+                        if cnt[d] == k {
+                            good -= 1;
+                        } else if cnt[d] == k + 1 {
+                            good += 1;
+                        }
+                        cnt[d] -= 1;
+                    }
+                    if p + 1 >= i + len and good == m {
+                        ans += 1;
+                    }
+                }
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+fn solution_count_complete_substrings(word: Str, k: i64) -> i64 {
+    Solution.count_complete_substrings(word.to_string(), k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, word: Str, k: i64) -> i64 {
+    match arm {
+        0 => star_count_complete_substrings(word, k),
+        1 => prefix_count_complete_substrings(word, k),
+        2 => map_count_complete_substrings(word, k),
+        3 => grow_count_complete_substrings(word, k),
+        _ => solution_count_complete_substrings(word, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "prefix", "map", "grow", "solution"];
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 2953;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let kinds = [3, 6, 25][next_random(mut seed) % 3];
+        let word: String = (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect();
+        let k = 1 + next_random(mut seed) % 3;
+        cases.push((word, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (word, k)) in cases.iter().enumerate() {
+        let want = literal(word, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = word.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word, k)).collect();
+        let reversed: String = word.chars().rev().collect();
+        let shifted = mapped(word, |x| x + 1);
+        let mirrored = mapped(word, |x| 25 - x);
+        let mut multiples = 0;
+        for len in 1..n + 1 {
+            if len % k == 0 {
+                multiples += n - len + 1;
+            }
+        }
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed, k) == found,
+                answer(arm, shifted, k) == found,
+                answer(arm, mirrored, k) == found,
+                found >= 0 and found <= multiples,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {word} k {k}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} complete: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

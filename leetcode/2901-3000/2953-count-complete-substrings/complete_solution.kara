@@ -1,0 +1,92 @@
+// LeetCode #2953: Count Complete Substrings -- a Rust solution as
+// LeetCode's Rust users write it, carried to Kāra by `karac fix`: the
+// word as bytes, runs found with a `while`, and for each m a window
+// slid with a `[usize; 26]` of counts.
+struct Solution {}
+
+impl Solution {
+    pub fn count_complete_substrings(word: String, k: i32) -> i32 {
+        let s = word.bytes();
+        let n = s.len();
+        let k = k as i64;
+        let mut ans = 0;
+        let mut i = 0;
+        while i < n {
+            let mut j = i + 1;
+            while j < n and (s[j] as i32 - s[j - 1] as i32).abs() <= 2 {
+                j += 1;
+            }
+            for m in 1..=26 {
+                let len = m * k;
+                if len > j - i {
+                    break;
+                }
+                let mut cnt = [0; 26];
+                let mut good = 0;
+                for p in i..j {
+                    let c = (s[p] - b'a') as i64;
+                    cnt[c] += 1;
+                    if cnt[c] == k {
+                        good += 1;
+                    } else if cnt[c] == k + 1 {
+                        good -= 1;
+                    }
+                    if p >= i + len {
+                        let d = (s[p - len] - b'a') as i64;
+                        if cnt[d] == k {
+                            good -= 1;
+                        } else if cnt[d] == k + 1 {
+                            good += 1;
+                        }
+                        cnt[d] -= 1;
+                    }
+                    if p + 1 >= i + len and good == m {
+                        ans += 1;
+                    }
+                }
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+fn count_complete_substrings(word: Str, k: i64) -> i64 {
+    Solution.count_complete_substrings(word.to_string(), k as i32)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters from the first `kinds` of the alphabet
+fn random_text(seed: mut ref i64, n: i64, kinds: i64) -> String {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; 10^4 letters from "abc" with k = 2, and
+    // 10^4 a's with k = 100; then 20000 random cases of 1 to 60 letters
+    // from the first 3, 6 or 26, with k from 1 to 1, 3 or 5
+    println(f"{count_complete_substrings("igigee", 2)} {count_complete_substrings("aaabbbccc", 3)}");
+    let mut seed = 2953;
+    let long = random_text(mut seed, 10000, 3);
+    let same: String = (0..10000).map(|_| 'a').collect();
+    println(f"{count_complete_substrings(long, 2)} {count_complete_substrings(same, 100)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let kinds = [3, 6, 26][next_random(mut seed) % 3];
+        let text = random_text(mut seed, n, kinds);
+        let k = 1 + next_random(mut seed) % [1, 3, 5][next_random(mut seed) % 3];
+        let found = count_complete_substrings(text, k);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random cases: {total} complete, checksum {check}");
+}
