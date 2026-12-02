@@ -1,0 +1,75 @@
+// LeetCode #3144 -- ★: the fewest pieces for each prefix, the last
+// piece grown leftwards one letter at a time with its counts, its
+// largest count and its number of distinct letters kept as it grows; it
+// is balanced exactly when the largest count times the distinct letters
+// is its length. O(n^2)
+
+fn minimum_substrings_in_partition(s: ref String) -> i64 {
+    let letters = s.bytes();
+    let n = letters.len();
+    let mut fewest: Vec[i64] = Vec.filled(n + 1, n);
+    fewest[0] = 0;
+    for end in 1..=n {
+        let mut counts = [0; 26];
+        let mut largest = 0;
+        let mut distinct = 0;
+        let mut start = end;
+        while start > 0 {
+            start -= 1;
+            let letter = (letters[start] - b'a') as i64;
+            if counts[letter] == 0 {
+                distinct += 1;
+            }
+            counts[letter] += 1;
+            largest = largest.max(counts[letter]);
+            if largest * distinct == end - start {
+                fewest[end] = fewest[end].min(fewest[start] + 1);
+            }
+        }
+    }
+    fewest[n]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw_text(n: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples; three strings of 1000 letters, the
+    // constraints' longest: from 2 letters, from all 26, and "abc"
+    // repeated; then 3000 random strings of 1 to 12 letters from the
+    // first 1 to 4, the answers folded into a checksum
+    let first = minimum_substrings_in_partition("fabccddg".to_string());
+    let second = minimum_substrings_in_partition("abababaccddb".to_string());
+    println(f"{first} {second}");
+    let mut seed = 3144;
+    let pair = draw_text(1000, 2, mut seed);
+    let all = draw_text(1000, 26, mut seed);
+    let mut cycle = String.new();
+    for i in 0..999 {
+        cycle.push((b'a' + (i % 3) as u8) as char);
+    }
+    cycle.push('a');
+    println(f"1000 letters: {minimum_substrings_in_partition(pair)} {minimum_substrings_in_partition(all)} {minimum_substrings_in_partition(cycle)}");
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let letters = 1 + next_random(mut seed) % 4;
+        let got = minimum_substrings_in_partition(draw_text(n, letters, mut seed));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random strings: {total} pieces in all, checksum {check}");
+}

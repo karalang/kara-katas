@@ -1,0 +1,273 @@
+// LeetCode #3144: Minimum Substring Partition of Equal Character
+// Frequency -- the differential. The five arms against the statement
+// read literally: every way of cutting the string (each of the n - 1
+// gaps cut or not, as the bits of a mask) is tried, each piece's 26
+// counts compared, and the fewest pieces of a cutting whose pieces are
+// all balanced wins. 2000 random strings of 1 to 10 letters from the
+// first 1 to 4, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the string reversed: the same answer
+// P3  every letter renamed five letters on: the same answer
+// P4  the string written twice: at most twice the pieces
+// P5  a 'z' appended: the same number of pieces or one more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let n = letters.len();
+    let mut best = i64.MAX;
+    for cuts in 0..(1 << (n - 1)) {
+        let mut pieces = 0;
+        let mut all_balanced = true;
+        let mut counts: Vec[i64] = Vec.filled(26, 0);
+        for i in 0..n {
+            counts[letters[i]] += 1;
+            if i == n - 1 or (cuts >> i) & 1 == 1 {
+                let present: Vec[i64] = counts.iter().filter(|c| c > 0).collect();
+                if present.iter().any(|c| c != present[0]) {
+                    all_balanced = false;
+                }
+                pieces += 1;
+                counts = Vec.filled(26, 0);
+            }
+        }
+        if all_balanced {
+            best = best.min(pieces);
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_minimum_substrings_in_partition(s),
+        1 => forward_minimum_substrings_in_partition(s),
+        2 => memo_minimum_substrings_in_partition(s),
+        3 => prefix_minimum_substrings_in_partition(s),
+        _ => solution_minimum_substrings_in_partition(s),
+    }
+}
+
+
+// ---- star (a_partition.kara) ----------------------------------------
+
+fn star_minimum_substrings_in_partition(s: ref String) -> i64 {
+    let letters = s.bytes();
+    let n = letters.len();
+    let mut fewest: Vec[i64] = Vec.filled(n + 1, n);
+    fewest[0] = 0;
+    for end in 1..=n {
+        let mut counts = [0; 26];
+        let mut largest = 0;
+        let mut distinct = 0;
+        let mut start = end;
+        while start > 0 {
+            start -= 1;
+            let letter = (letters[start] - b'a') as i64;
+            if counts[letter] == 0 {
+                distinct += 1;
+            }
+            counts[letter] += 1;
+            largest = largest.max(counts[letter]);
+            if largest * distinct == end - start {
+                fewest[end] = fewest[end].min(fewest[start] + 1);
+            }
+        }
+    }
+    fewest[n]
+}
+
+
+// ---- forward (a_partition_forward.kara) -----------------------------
+
+fn forward_minimum_substrings_in_partition(s: ref String) -> i64 {
+    let letters: Vec[char] = s.chars().collect();
+    let n = letters.len();
+    let mut fewest: Vec[i64] = Vec.filled(n + 1, i64.MAX);
+    fewest[0] = 0;
+    for start in 0..n {
+        let mut counts: Map[char, i64] = Map.new();
+        let mut largest = 0;
+        for end in start..n {
+            let count = counts.get(letters[end]).unwrap_or(0) + 1;
+            counts.insert(letters[end], count);
+            largest = largest.max(count);
+            if largest * counts.len() == end - start + 1 {
+                fewest[end + 1] = fewest[end + 1].min(fewest[start] + 1);
+            }
+        }
+    }
+    fewest[n]
+}
+
+
+// ---- memo (a_partition_memo.kara) -----------------------------------
+
+fn memo_balanced(counts: ref Vec[i64]) -> bool {
+    let present: Vec[i64] = counts.iter().filter(|c| c > 0).collect();
+    present.iter().all(|c| c == present[0])
+}
+
+fn memo_fewest_from(i: i64, letters: ref Vec[i64], memo: mut ref Vec[Option[i64]]) -> i64 {
+    let n = letters.len();
+    if i == n {
+        return 0;
+    }
+    if let Some(known) = memo[i] {
+        return known;
+    }
+    let mut counts: Vec[i64] = Vec.filled(26, 0);
+    let mut best = i64.MAX;
+    for end in i..n {
+        counts[letters[end]] += 1;
+        if memo_balanced(counts) {
+            best = best.min(1 + memo_fewest_from(end + 1, letters, mut memo));
+        }
+    }
+    memo[i] = Some(best);
+    best
+}
+
+fn memo_minimum_substrings_in_partition(s: ref String) -> i64 {
+    let letters: Vec[i64] = s.bytes().iter().map(|b| (b - b'a') as i64).collect();
+    let mut memo: Vec[Option[i64]] = Vec.filled(letters.len(), None);
+    memo_fewest_from(0, letters, mut memo)
+}
+
+
+// ---- prefix (a_partition_prefix.kara) -------------------------------
+
+fn prefix_minimum_substrings_in_partition(s: ref String) -> i64 {
+    let letters = s.bytes();
+    let n = letters.len();
+    let mut prefix: Vec[Vec[i64]] = [Vec.filled(26, 0)];
+    for i in 0..n {
+        let mut row = prefix[i].clone();
+        row[letters[i] - b'a'] += 1;
+        prefix.push(row);
+    }
+    let mut fewest: Vec[i64] = Vec.filled(n + 1, n);
+    fewest[0] = 0;
+    for end in 1..=n {
+        for start in 0..end {
+            let mut least = i64.MAX;
+            let mut most = 0;
+            for letter in 0..26 {
+                let count = prefix[end][letter] - prefix[start][letter];
+                if count > 0 {
+                    least = least.min(count);
+                    most = most.max(count);
+                }
+            }
+            if least == most {
+                fewest[end] = fewest[end].min(fewest[start] + 1);
+            }
+        }
+    }
+    fewest[n]
+}
+
+
+// ---- solution (a_partition_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_substrings_in_partition(s: String) -> i32 {
+        let s = s.bytes();
+        let n = s.len();
+        let mut dp = Vec.filled(n + 1, i32.MAX);
+        dp[0] = 0;
+        for i in 1..=n {
+            let mut cnt = [0; 26];
+            let mut mx = 0;
+            let mut k = 0;
+            for j in (0..i).rev() {
+                let c = (s[j] - b'a') as usize;
+                cnt[c] += 1;
+                if cnt[c] == 1 {
+                    k += 1;
+                }
+                mx = mx.max(cnt[c]);
+                if mx * k == i - j and dp[j] != i32.MAX {
+                    dp[i] = dp[i].min(dp[j] + 1);
+                }
+            }
+        }
+        dp[n]
+    }
+}
+
+fn solution_minimum_substrings_in_partition(s: ref String) -> i64 {
+    Solution.minimum_substrings_in_partition(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "forward", "memo", "prefix", "solution"];
+    let mut seed = 3144;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 10;
+        let letters = 1 + next_random(mut seed) % 4;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+        }
+        s
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: String = s.chars().rev().collect();
+        let renamed: String = s.bytes().iter().map(|b| (b'a' + (b - b'a' + 5) % 26) as char).collect();
+        let twice = f"{s}{s}";
+        let longer = f"{s}z";
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let with_z = answer(arm, longer);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, renamed) == g,
+                answer(arm, twice) <= 2 * g,
+                with_z == g or with_z == g + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {total} pieces in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
