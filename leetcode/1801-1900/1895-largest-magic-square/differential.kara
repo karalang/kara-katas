@@ -1,0 +1,354 @@
+// LeetCode #1895: Largest Magic Square --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- largest_magic_square.kara ----
+fn a0_largest_magic_square(grid: Vec[Vec[i64]]) -> i64 {
+    // running sums along each row, column and both diagonals, so every
+    // line of a square is one subtraction; the sizes tried largest first
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut row: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut col: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut down: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    let mut up: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    for i in 0..m {
+        for j in 0..n {
+            let v = grid[i][j];
+            row[i + 1][j + 1] = row[i + 1][j] + v;
+            col[i + 1][j + 1] = col[i][j + 1] + v;
+            // `down` runs to the lower right, `up` to the lower left, each
+            // cell's sum read at (i + 1, j + 1)
+            down[i + 1][j + 1] = down[i][j] + v;
+            up[i + 1][j + 1] = up[i][j + 2] + v;
+        }
+    }
+    let mut k = m.min(n);
+    while k > 1 {
+        for i in 0..m - k + 1 {
+            for j in 0..n - k + 1 {
+                let target = down[i + k][j + k] - down[i][j];
+                let mut magic = up[i + k][j + 1] - up[i][j + k + 1] == target;
+                for d in 0..k {
+                    if not magic {
+                        break;
+                    }
+                    magic = row[i + d + 1][j + k] - row[i + d + 1][j] == target and col[i + k][j + d + 1] - col[i][j + d + 1] == target;
+                }
+                if magic {
+                    return k;
+                }
+            }
+        }
+        k -= 1;
+    }
+    1
+}
+
+// ---- largest_magic_square_brute.kara ----
+fn a1_largest_magic_square(grid: Vec[Vec[i64]]) -> i64 {
+    // every square, largest sizes first, its lines summed cell by cell
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut k = m.min(n);
+    while k > 1 {
+        for i in 0..m - k + 1 {
+            for j in 0..n - k + 1 {
+                let mut sums: Vec[i64] = Vec.new();
+                let mut down = 0;
+                let mut up = 0;
+                for d in 0..k {
+                    down += grid[i + d][j + d];
+                    up += grid[i + d][j + k - 1 - d];
+                    let mut r = 0;
+                    let mut c = 0;
+                    for e in 0..k {
+                        r += grid[i + d][j + e];
+                        c += grid[i + e][j + d];
+                    }
+                    sums.push(r);
+                    sums.push(c);
+                }
+                sums.push(down);
+                sums.push(up);
+                if sums.iter().all(|s| s == sums[0]) {
+                    return k;
+                }
+            }
+        }
+        k -= 1;
+    }
+    1
+}
+
+// ---- largest_magic_square_rowcol.kara ----
+fn a2_largest_magic_square(grid: Vec[Vec[i64]]) -> i64 {
+    // running sums along rows and columns only; a square's two diagonals
+    // are summed directly, and only once its rows and columns agree
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut row: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n + 1, 0));
+    let mut col: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n, 0));
+    for i in 0..m {
+        for j in 0..n {
+            row[i][j + 1] = row[i][j] + grid[i][j];
+            col[i + 1][j] = col[i][j] + grid[i][j];
+        }
+    }
+    let mut k = m.min(n);
+    while k > 1 {
+        for i in 0..m - k + 1 {
+            for j in 0..n - k + 1 {
+                let target = row[i][j + k] - row[i][j];
+                let lines = (0..k).all(|d| row[i + d][j + k] - row[i + d][j] == target and col[i + k][j + d] - col[i][j + d] == target);
+                if lines {
+                    let mut down = 0;
+                    let mut up = 0;
+                    for d in 0..k {
+                        down += grid[i + d][j + d];
+                        up += grid[i + d][j + k - 1 - d];
+                    }
+                    if down == target and up == target {
+                        return k;
+                    }
+                }
+            }
+        }
+        k -= 1;
+    }
+    1
+}
+
+// ---- largest_magic_square_iter.kara ----
+fn a3_largest_magic_square(grid: Vec[Vec[i64]]) -> i64 {
+    // each square's lines as iterator sums, every size tried, and the
+    // largest magic one kept by `max`
+    let m = grid.len();
+    let n = grid[0].len();
+    let magic = |i: i64, j: i64, k: i64| {
+        let target: i64 = (0..k).map(|d| grid[i + d][j + d]).sum();
+        let up: i64 = (0..k).map(|d| grid[i + d][j + k - 1 - d]).sum();
+        up == target
+            and (0..k).all(|d| (0..k).map(|e| grid[i + d][j + e]).sum() == target)
+            and (0..k).all(|d| (0..k).map(|e| grid[i + e][j + d]).sum() == target)
+    };
+    (1..m.min(n) + 1)
+        .filter(|k| (0..m - k + 1).any(|i| (0..n - k + 1).any(|j| magic(i, j, k))))
+        .max()
+        .unwrap()
+}
+
+// ---- largest_magic_square_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn largest_magic_square(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut row = Vec.filled(m, Vec.filled(n + 1, 0));
+        let mut col = Vec.filled(m + 1, Vec.filled(n, 0));
+        for i in 0..m {
+            for j in 0..n {
+                row[i][j + 1] = row[i][j] + grid[i][j];
+                col[i + 1][j] = col[i][j] + grid[i][j];
+            }
+        }
+        for k in (2..=m.min(n)).rev() {
+            for i in 0..=m - k {
+                for j in 0..=n - k {
+                    let target = row[i][j + k] - row[i][j];
+                    let mut ok = true;
+                    for r in i..i + k {
+                        if row[r][j + k] - row[r][j] != target {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if not ok {
+                        continue;
+                    }
+                    for c in j..j + k {
+                        if col[i + k][c] - col[i][c] != target {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if not ok {
+                        continue;
+                    }
+                    let mut d1 = 0;
+                    let mut d2 = 0;
+                    for t in 0..k {
+                        d1 += grid[i + t][j + t];
+                        d2 += grid[i + t][j + k - 1 - t];
+                    }
+                    if d1 == target and d2 == target {
+                        return k as i32;
+                    }
+                }
+            }
+        }
+        1
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every k by k subgrid, every row, every column and both diagonals summed
+// cell by cell; the largest k whose sums are all one
+fn literal(grid: Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut best = 1;
+    for k in 2..m.min(n) + 1 {
+        for i in 0..m - k + 1 {
+            for j in 0..n - k + 1 {
+                let mut sums: Vec[i64] = Vec.new();
+                for d in 0..k {
+                    let mut r = 0;
+                    let mut c = 0;
+                    for e in 0..k {
+                        r += grid[i + d][j + e];
+                        c += grid[i + e][j + d];
+                    }
+                    sums.push(r);
+                    sums.push(c);
+                }
+                let mut down = 0;
+                let mut up = 0;
+                for d in 0..k {
+                    down += grid[i + d][j + d];
+                    up += grid[i + d][j + k - 1 - d];
+                }
+                sums.push(down);
+                sums.push(up);
+                let mut same = true;
+                for s in sums.iter() {
+                    if s != sums[0] {
+                        same = false;
+                    }
+                }
+                if same {
+                    best = k;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, grid: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_largest_magic_square(grid),
+        1 => a1_largest_magic_square(grid),
+        2 => a2_largest_magic_square(grid),
+        3 => a3_largest_magic_square(grid),
+        _ => {
+            let narrow: Vec[Vec[i32]] = grid.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.largest_magic_square(narrow)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(m: i64, n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect()
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, grid: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, grid);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(grid);
+    let m = grid.len();
+    let n = grid[0].len();
+    let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..m).map(|i| grid[i][j]).collect()).collect();
+    let mirrored: Vec[Vec[i64]] = grid.iter().map(|r| r.iter().rev().cloned().collect()).collect();
+    let raised: Vec[Vec[i64]] = grid.iter().map(|r| r.iter().map(|x| x + 5).collect()).collect();
+    let shorter: Vec[Vec[i64]] = if m > 1 { grid[..m - 1].to_vec() } else { grid.clone() };
+    for i in 0..5 {
+        let what = f"arm {i} on {grid}";
+        let got = arm(i, grid);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the grid across its diagonal has the same largest square
+        expect(mut t, 2, arm(i, transposed) == got, f"P2 {what}");
+        // P3: the grid in a mirror has the same largest square
+        expect(mut t, 3, arm(i, mirrored) == got, f"P3 {what}");
+        // P4: every value five higher keeps every magic square magic
+        expect(mut t, 4, arm(i, raised) == got, f"P4 {what}");
+        // P5: between 1 and the smaller side, and no larger without the
+        // last row
+        expect(mut t, 5, got >= 1 and got <= m.min(n) and arm(i, shorter) <= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 5 by 1 to 5, every value from 1 to 3: one
+    // in four with a Lo Shu square set at a random place, and one in four
+    // with a Latin square of 2 to 4 set there, each row and column holding
+    // the same values, so every line but one diagonal agrees
+    let mut seed = 1895;
+    let lo_shu = [[2, 7, 6].to_vec(), [9, 5, 1].to_vec(), [4, 3, 8].to_vec()];
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % 5;
+        let mut grid = random_grid(m, n, 3, mut seed);
+        let kind = next_random(mut seed) % 4;
+        if kind == 0 and m >= 3 and n >= 3 {
+            let i = next_random(mut seed) % (m - 2);
+            let j = next_random(mut seed) % (n - 2);
+            for d in 0..3 {
+                for e in 0..3 {
+                    grid[i + d][j + e] = lo_shu[d][e];
+                }
+            }
+        } else if kind == 1 and m >= 2 and n >= 2 {
+            let s = 2 + next_random(mut seed) % (m.min(n) - 1);
+            let i = next_random(mut seed) % (m - s + 1);
+            let j = next_random(mut seed) % (n - s + 1);
+            let values: Vec[i64] = (0..s).map(|_| 1 + next_random(mut seed) % 3).collect();
+            // the values along each row shifted one place on each row, to
+            // the right or to the left
+            let turn = next_random(mut seed) % 2;
+            for d in 0..s {
+                for e in 0..s {
+                    let at = if turn == 0 { (d + e) % s } else { (d + s - e) % s };
+                    grid[i + d][j + e] = values[at];
+                }
+            }
+        }
+        check_case(mut t, grid);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

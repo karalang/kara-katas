@@ -1,0 +1,102 @@
+// LeetCode #1895: Largest Magic Square --
+// the ★ arm: running sums along rows, columns and both diagonals, sizes
+// tried largest first. O(m n min(m, n)^2)
+
+fn largest_magic_square(grid: Vec[Vec[i64]]) -> i64 {
+    // running sums along each row, column and both diagonals, so every
+    // line of a square is one subtraction; the sizes tried largest first
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut row: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut col: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut down: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    let mut up: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 2, 0));
+    for i in 0..m {
+        for j in 0..n {
+            let v = grid[i][j];
+            row[i + 1][j + 1] = row[i + 1][j] + v;
+            col[i + 1][j + 1] = col[i][j + 1] + v;
+            // `down` runs to the lower right, `up` to the lower left, each
+            // cell's sum read at (i + 1, j + 1)
+            down[i + 1][j + 1] = down[i][j] + v;
+            up[i + 1][j + 1] = up[i][j + 2] + v;
+        }
+    }
+    let mut k = m.min(n);
+    while k > 1 {
+        for i in 0..m - k + 1 {
+            for j in 0..n - k + 1 {
+                let target = down[i + k][j + k] - down[i][j];
+                let mut magic = up[i + k][j + 1] - up[i][j + k + 1] == target;
+                for d in 0..k {
+                    if not magic {
+                        break;
+                    }
+                    magic = row[i + d + 1][j + k] - row[i + d + 1][j] == target and col[i + k][j + d + 1] - col[i][j + d + 1] == target;
+                }
+                if magic {
+                    return k;
+                }
+            }
+        }
+        k -= 1;
+    }
+    1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid(rows: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    rows.to_vec()
+}
+
+fn random_grid(m: i64, n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    let e1 = largest_magic_square(grid([[7, 1, 4, 5, 6].to_vec(), [2, 5, 1, 6, 4].to_vec(), [1, 5, 4, 3, 2].to_vec(), [1, 2, 7, 3, 4].to_vec()][..]));
+    let e2 = largest_magic_square(grid([[5, 1, 3, 1].to_vec(), [9, 3, 3, 1].to_vec(), [1, 3, 3, 8].to_vec()][..]));
+    println(f"{e1} {e2}");
+    // the edges: one cell; a 2 by 2 of equal cells and one of four
+    // different; the Lo Shu square, alone and set in a border; one row;
+    // rows and columns that agree with diagonals that do not
+    let lo_shu = [[2, 7, 6].to_vec(), [9, 5, 1].to_vec(), [4, 3, 8].to_vec()];
+    let edges = [
+        largest_magic_square(grid([[9].to_vec()][..])),
+        largest_magic_square(grid([[3, 3].to_vec(), [3, 3].to_vec()][..])),
+        largest_magic_square(grid([[1, 2].to_vec(), [3, 4].to_vec()][..])),
+        largest_magic_square(grid(lo_shu[..])),
+        largest_magic_square(grid([[1, 1, 1, 1].to_vec(), [1, 2, 7, 6].to_vec(), [1, 9, 5, 1].to_vec(), [1, 4, 3, 8].to_vec()][..])),
+        largest_magic_square(grid([[1, 2, 3, 4, 5].to_vec()][..])),
+        largest_magic_square(grid([[1, 2].to_vec(), [2, 1].to_vec()][..])),
+    ];
+    let shown: Vec[String] = edges.iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    // the constraints' most: 50 by 50 of one value; 50 by 50 at random up to
+    // 10^6; and 50 by 50 at random from 1 to 2
+    let mut seed = 1895;
+    let a = largest_magic_square(Vec.filled(50, Vec.filled(50, 1000000)));
+    let b = largest_magic_square(random_grid(50, 50, 1000000, mut seed));
+    let c = largest_magic_square(random_grid(50, 50, 2, mut seed));
+    println(f"the most: {a} {b} {c}");
+    // 3000 random cases of 1 to 5 by 1 to 5, every value from 1 to 3
+    let mut ones = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % 5;
+        let k = largest_magic_square(random_grid(m, n, 3, mut seed));
+        if k == 1 {
+            ones += 1;
+        }
+        check = (check * 31 + k) % 1000000007;
+    }
+    println(f"3000 random cases: {ones} with none larger than 1, checksum {check}");
+}
