@@ -123,8 +123,9 @@ surviving: the ★ arm's shift starting from 1 (every number is at least
 text arm that reduced to the same index. They became M5 and M7.
 
 Fourteen are not kept, and none survives. Eleven fail exactly as
-another edit: the middle number dropped in the ★, rec arms and the
-template, and a lone number counted twice (M3, M17, M27, M13, as M24);
+another edit: the middle number dropped in the ★ and rec arms and
+the template, and the naive arm's lone number counted twice (M3, M17,
+M27, M13, as M24);
 the pair joined the other way in the text and iter arms and the
 template (M6, M23, M28, as M2); the pairs summed and the last dropped
 (M4, M15, alike); the iter arm's middle of an even length added (M22,
