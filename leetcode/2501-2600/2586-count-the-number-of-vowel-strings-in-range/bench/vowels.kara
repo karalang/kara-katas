@@ -1,0 +1,80 @@
+// LeetCode #2586: Count the Number of Vowel Strings in Range -- the ★
+// arm, benched. Each word from `left` to `right` is read at its first
+// and last character, and counted when both are vowels. O(right - left).
+
+fn is_vowel(c: char) -> bool {
+    match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => true,
+        _ => false,
+    }
+}
+
+fn vowel_strings(words: Slice[String], left: i64, right: i64) -> i64 {
+    let mut count = 0;
+    for i in left..right + 1 {
+        let word = ref words[i];
+        let first = word.chars().next().unwrap();
+        let last = word.chars().last().unwrap();
+        if is_vowel(first) and is_vowel(last) {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+// a word of `len` letters, every other draw a vowel so both kinds of
+// ends are common
+fn random_word(len: i64, seed: mut ref i64) -> String {
+    let vowels = "aeiou";
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut word = String.new();
+    for _ in 0..len {
+        if next_random(mut seed) % 2 == 0 {
+            word.push(vowels.chars().nth(next_random(mut seed) % 5).unwrap());
+        } else {
+            word.push(letters.chars().nth(next_random(mut seed) % 26).unwrap());
+        }
+    }
+    word
+}
+
+fn main() {
+    // 4 lists of 100000 words of 1 to 10 letters, built once; then 50
+    // passes, each setting one word of every list (picked by the
+    // generator) to a new one, then asking every list, from an offset the
+    // checksum picks, about a range drawn from the generator, and folding
+    // each count plus the pass into the checksum
+    let mut seed = 2586;
+    let mut lists: Vec[Vec[String]] = Vec.new();
+    for _ in 0..4 {
+        let words: Vec[String] = (0..100000).map(|_| random_word(next_random(mut seed) % 10 + 1, mut seed)).collect();
+        lists.push(words);
+    }
+    let count = lists.len();
+    let mut check = 0;
+    for pass in 0..50 {
+        for l in 0..count {
+            let at = wide(mut seed) % 100000;
+            lists[l][at] = random_word(next_random(mut seed) % 10 + 1, mut seed);
+        }
+        let start = check % count;
+        for i in 0..count {
+            let a = wide(mut seed) % 100000;
+            let b = wide(mut seed) % 100000;
+            check = (check * 31 + vowel_strings(lists[(start + i) % count], a.min(b), a.max(b)) + pass) % 1000000007;
+        }
+    }
+    println(f"50 passes over 4 lists of 100000 words: checksum {check}");
+}
