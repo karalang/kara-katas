@@ -1,0 +1,68 @@
+// LeetCode #2911: Minimum Changes to Make K Semi-palindromes -- each
+// residue class as an iterator: `step_by(d)` walks it, a reversed copy
+// is zipped against it, and the mismatches counted with `filter` and
+// `count` are twice the changes. The costs and the split as in the ★
+// arm, the divisors from `filter` over `1..len`. O(n³) and O(n² k).
+fn class_changes(b: Slice[u8], d: i64) -> i64 {
+    let mut changes = 0;
+    for r in 0..d {
+        let class: Vec[u8] = b.iter().skip(r).step_by(d).collect();
+        let mismatched = class.iter().zip(class.iter().rev()).filter(|(x, y)| x != y).count();
+        changes += mismatched / 2;
+    }
+    changes
+}
+
+fn minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let cost: Vec[Vec[i64]] = (0..n + 1).map(|i| {
+        (0..n + 1).map(|j| {
+            if j < i + 2 {
+                return n;
+            }
+            let len = j - i;
+            (1..len).filter(|d| len % d == 0).map(|d| class_changes(b[i..j], d)).min() ?? n
+        }).collect()
+    }).collect();
+    let none = n + 1;
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(k + 1, none));
+    best[0][0] = 0;
+    for j in 2..n + 1 {
+        for p in 1..k + 1 {
+            best[j][p] = (0..j - 1).filter(|i| best[i][p - 1] < none).map(|i| best[i][p - 1] + cost[i][j]).min() ?? none;
+        }
+    }
+    best[n][k]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; then 300 random strings of 2 to 60
+    // letters and 3 of 200, LeetCode's most, over a random alphabet of 1
+    // to 26 letters, with k from 1 to half the length; every answer
+    // folded into a checksum
+    println(f"{minimum_changes("abcac", 2)} {minimum_changes("abcdef", 2)} {minimum_changes("aabbaa", 3)}");
+    let mut seed = 2911;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..303 {
+        let n = if c < 300 { 2 + next_random(mut seed) % 59 } else { 200 };
+        let letters = 1 + next_random(mut seed) % 26;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+        }
+        let k = 1 + next_random(mut seed) % (n / 2);
+        let changes = minimum_changes(s, k);
+        total += changes;
+        check = (check * 31 + changes) % 1000000007;
+    }
+    println(f"303 random cases: changes total {total}, checksum {check}");
+}

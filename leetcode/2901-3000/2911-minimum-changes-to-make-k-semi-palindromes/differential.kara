@@ -1,0 +1,406 @@
+// LeetCode #2911: Minimum Changes to Make K Semi-palindromes -- the
+// differential. The five arms against the statement read literally:
+// every way to cut the string into k parts, each part tried against
+// every d with 1 <= d < len and len % d == 0, its residue classes built
+// as strings and each compared with its reverse, half the mismatched
+// positions being the changes. 1500 random strings of 2 to 12 letters,
+// then 50 of up to 40 that the literal reading is not asked, over a
+// random alphabet of 1 to 4 letters, with k from 1 to half the length,
+// all drawn before any arm answers.
+//
+// P1  up to 12 letters, the answer is the literal reading's
+// P2  the string reversed: the same answer
+// P3  every letter moved one along the alphabet: the same answer
+// P4  the string written twice, cut into 2k parts: at most twice the
+//     answer
+// P5  the answer is between 0 and half the length, each part's
+//     palindrome (d = 1) costing at most half its letters
+// P6  each arm agrees with at least three of the other four
+
+fn literal_part(part: Vec[u8]) -> i64 {
+    let len = part.len();
+    let mut fewest = -1;
+    for d in 1..len {
+        if len % d == 0 {
+            let mut changes = 0;
+            for r in 0..d {
+                let class: Vec[u8] = (0..len).filter(|t| t % d == r).map(|t| part[t]).collect();
+                let mut back = class.clone();
+                back.reverse();
+                let mismatched = (0..class.len()).filter(|t| class[t] != back[t]).count();
+                changes += mismatched / 2;
+            }
+            if fewest < 0 or changes < fewest {
+                fewest = changes;
+            }
+        }
+    }
+    fewest
+}
+
+fn literal(s: String, k: i64) -> i64 {
+    let b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut best = -1;
+    // each subset of the n - 1 gaps with k - 1 members is a way to cut
+    for mask in 0..(1 << (n - 1)) {
+        let mut cuts: Vec[i64] = [0];
+        for g in 0..n - 1 {
+            if (mask >> g) & 1 == 1 {
+                cuts.push(g + 1);
+            }
+        }
+        cuts.push(n);
+        if cuts.len() != k + 1 {
+            continue;
+        }
+        let mut total = 0;
+        let mut fits = true;
+        for p in 0..k {
+            let cost = literal_part(b[cuts[p]..cuts[p + 1]].to_vec());
+            if cost < 0 {
+                fits = false;
+            } else {
+                total += cost;
+            }
+        }
+        if fits and (best < 0 or total < best) {
+            best = total;
+        }
+    }
+    best
+}
+
+
+// ---- star (semi.kara) -----------------------------------------------
+
+const STAR_NONE: i64 = 1000000000;
+
+fn star_minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, STAR_NONE));
+    for i in 0..n {
+        for j in i + 2..n + 1 {
+            let len = j - i;
+            for d in 1..len {
+                if len % d != 0 {
+                    continue;
+                }
+                let mut changes = 0;
+                for r in 0..d {
+                    let mut lo = i + r;
+                    let mut hi = j - d + r;
+                    while lo < hi {
+                        if b[lo] != b[hi] {
+                            changes += 1;
+                        }
+                        lo += d;
+                        hi -= d;
+                    }
+                }
+                cost[i][j] = cost[i][j].min(changes);
+            }
+        }
+    }
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(k + 1, STAR_NONE));
+    best[0][0] = 0;
+    for j in 2..n + 1 {
+        for p in 1..k + 1 {
+            for i in 2 * (p - 1)..j - 1 {
+                if best[i][p - 1] < STAR_NONE {
+                    best[j][p] = best[j][p].min(best[i][p - 1] + cost[i][j]);
+                }
+            }
+        }
+    }
+    best[n][k]
+}
+
+
+// ---- memo (semi_memo.kara) ------------------------------------------
+
+fn memo_part_cost(b: Vec[u8], i: i64, j: i64, costs: mut ref Map[(i64, i64), i64]) -> i64 {
+    if let Some(c) = costs.get((i, j)) {
+        return c;
+    }
+    let len = j - i;
+    let mut fewest = len;
+    for d in 1..len {
+        if len % d == 0 {
+            let mut changes = 0;
+            for r in 0..d {
+                let class: Vec[u8] = (0..len / d).map(|t| b[i + r + t * d]).collect();
+                let m = class.len();
+                for t in 0..m / 2 {
+                    if class[t] != class[m - 1 - t] {
+                        changes += 1;
+                    }
+                }
+            }
+            fewest = fewest.min(changes);
+        }
+    }
+    costs.insert((i, j), fewest);
+    fewest
+}
+
+fn memo_split(b: Vec[u8], i: i64, p: i64, costs: mut ref Map[(i64, i64), i64], memo: mut ref Map[(i64, i64), i64]) -> Option[i64] {
+    let n = b.len();
+    if p == 0 {
+        return if i == n { Some(0) } else { None };
+    }
+    if n - i < 2 * p {
+        return None;
+    }
+    if let Some(known) = memo.get((i, p)) {
+        return Some(known);
+    }
+    let mut best: Option[i64] = None;
+    for j in i + 2..n - 2 * (p - 1) + 1 {
+        if let Some(rest) = memo_split(b, j, p - 1, mut costs, mut memo) {
+            let total = memo_part_cost(b, i, j, mut costs) + rest;
+            best = Some(best.map_or(total, |x| x.min(total)));
+        }
+    }
+    if let Some(found) = best {
+        memo.insert((i, p), found);
+    }
+    best
+}
+
+fn memo_minimum_changes(s: String, k: i64) -> i64 {
+    let b: Vec[u8] = s.bytes().to_vec();
+    let mut costs: Map[(i64, i64), i64] = Map.new();
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    memo_split(b, 0, k, mut costs, mut memo) ?? -1
+}
+
+
+// ---- sieve (semi_sieve.kara) ----------------------------------------
+
+fn sieve_minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut divisors: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.new());
+    for d in 1..n + 1 {
+        let mut m = 2 * d;
+        while m <= n {
+            divisors[m].push(d);
+            m += d;
+        }
+    }
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for i in 0..n {
+        for j in i + 2..n + 1 {
+            let len = j - i;
+            let mut fewest = len;
+            for d in divisors[len].iter() {
+                let rows = len / d;
+                let mut changes = 0;
+                // position t is row t / d, column t % d; its mirror is
+                // the same column, row rows - 1 - t / d
+                for t in 0..len {
+                    let mirror = (rows - 1 - t / d) * d + t % d;
+                    if t < mirror and b[i + t] != b[i + mirror] {
+                        changes += 1;
+                    }
+                }
+                fewest = fewest.min(changes);
+            }
+            cost[i][j] = fewest;
+        }
+    }
+    let none = n + 1;
+    let mut previous: Vec[i64] = Vec.filled(n + 1, none);
+    previous[0] = 0;
+    for _ in 0..k {
+        let mut current: Vec[i64] = Vec.filled(n + 1, none);
+        for j in 2..n + 1 {
+            for i in 0..j - 1 {
+                if previous[i] < none {
+                    current[j] = current[j].min(previous[i] + cost[i][j]);
+                }
+            }
+        }
+        previous = current;
+    }
+    previous[n]
+}
+
+
+// ---- iter (semi_iter.kara) ------------------------------------------
+
+fn iter_class_changes(b: Slice[u8], d: i64) -> i64 {
+    let mut changes = 0;
+    for r in 0..d {
+        let class: Vec[u8] = b.iter().skip(r).step_by(d).collect();
+        let mismatched = class.iter().zip(class.iter().rev()).filter(|(x, y)| x != y).count();
+        changes += mismatched / 2;
+    }
+    changes
+}
+
+fn iter_minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let cost: Vec[Vec[i64]] = (0..n + 1).map(|i| {
+        (0..n + 1).map(|j| {
+            if j < i + 2 {
+                return n;
+            }
+            let len = j - i;
+            (1..len).filter(|d| len % d == 0).map(|d| iter_class_changes(b[i..j], d)).min() ?? n
+        }).collect()
+    }).collect();
+    let none = n + 1;
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(k + 1, none));
+    best[0][0] = 0;
+    for j in 2..n + 1 {
+        for p in 1..k + 1 {
+            best[j][p] = (0..j - 1).filter(|i| best[i][p - 1] < none).map(|i| best[i][p - 1] + cost[i][j]).min() ?? none;
+        }
+    }
+    best[n][k]
+}
+
+
+// ---- solution (semi_solution.kara) ----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_changes(s: String, k: i32) -> i32 {
+        let s = s.bytes();
+        let n = s.len();
+        let k = k as i64;
+        let inf = i32.MAX / 2;
+        let mut cost = Vec.filled(n + 1, Vec.filled(n + 1, inf));
+        for i in 0..n {
+            for j in i + 2..=n {
+                let len = j - i;
+                for d in 1..len {
+                    if len % d != 0 {
+                        continue;
+                    }
+                    let mut c: i32 = 0;
+                    for r in 0..d {
+                        let mut (l, h) = (i + r, j - d + r);
+                        while l < h {
+                            if s[l] != s[h] {
+                                c += 1;
+                            }
+                            l += d;
+                            h -= d;
+                        }
+                    }
+                    cost[i][j] = cost[i][j].min(c);
+                }
+            }
+        }
+        let mut dp = Vec.filled(n + 1, Vec.filled(k + 1, inf));
+        dp[0][0] = 0;
+        for j in 1..=n {
+            for p in 1..=k {
+                for i in 0..j {
+                    if dp[i][p - 1] < inf and cost[i][j] < inf {
+                        dp[j][p] = dp[j][p].min(dp[i][p - 1] + cost[i][j]);
+                    }
+                }
+            }
+        }
+        dp[n][k]
+    }
+}
+
+fn solution_minimum_changes(s: String, k: i64) -> i64 {
+    Solution.minimum_changes(s, k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, s: String, k: i64) -> i64 {
+    match arm {
+        0 => star_minimum_changes(s, k),
+        1 => memo_minimum_changes(s, k),
+        2 => sieve_minimum_changes(s, k),
+        3 => iter_minimum_changes(s, k),
+        _ => solution_minimum_changes(s, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "sieve", "iter", "solution"];
+    let mut seed = 2911;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for c in 0..1550 {
+        let n = if c < 1500 { 2 + next_random(mut seed) % 11 } else { 13 + next_random(mut seed) % 28 };
+        let letters = 1 + next_random(mut seed) % 4;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+        }
+        let k = 1 + next_random(mut seed) % (n / 2);
+        cases.push((s, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (s, k)) in cases.iter().enumerate() {
+        let n = s.len();
+        let want = if c < 1500 { literal(s, k) } else { -1 };
+        if c < 1500 {
+            total += want;
+            check = (check * 31 + want) % 1000000007;
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        let reversed: String = s.chars().rev().collect();
+        let moved: String = s.chars().map(|ch| char.try_from(ch as u32 + 1).ok().unwrap()).collect();
+        let twice = f"{s}{s}";
+        for arm in 0..5 {
+            let changes = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == changes {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                c >= 1500 or changes == want,
+                answer(arm, reversed, k) == changes,
+                answer(arm, moved, k) == changes,
+                answer(arm, twice, 2 * k) <= 2 * changes,
+                changes >= 0 and changes <= n / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} \"{s}\" k {k}, arm {names[arm]}: P{q + 1} fails, gave {changes}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, changes total {total} over the first 1500: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

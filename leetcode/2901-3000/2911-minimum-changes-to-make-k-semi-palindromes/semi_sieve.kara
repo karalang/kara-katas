@@ -1,0 +1,86 @@
+// LeetCode #2911: Minimum Changes to Make K Semi-palindromes -- the proper
+// divisors of every length listed once by a sieve, each `d` added to the
+// lists of its multiples, so no length tries a `d` that does not divide
+// it; a substring's cost for `d` pairs position `t` with the one that
+// mirrors it inside its own class. The split is a one-dimensional table
+// redone once per part, keeping only the previous part's row. O(n³) and
+// O(n² k).
+fn minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut divisors: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.new());
+    for d in 1..n + 1 {
+        let mut m = 2 * d;
+        while m <= n {
+            divisors[m].push(d);
+            m += d;
+        }
+    }
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for i in 0..n {
+        for j in i + 2..n + 1 {
+            let len = j - i;
+            let mut fewest = len;
+            for d in divisors[len].iter() {
+                let rows = len / d;
+                let mut changes = 0;
+                // position t is row t / d, column t % d; its mirror is
+                // the same column, row rows - 1 - t / d
+                for t in 0..len {
+                    let mirror = (rows - 1 - t / d) * d + t % d;
+                    if t < mirror and b[i + t] != b[i + mirror] {
+                        changes += 1;
+                    }
+                }
+                fewest = fewest.min(changes);
+            }
+            cost[i][j] = fewest;
+        }
+    }
+    let none = n + 1;
+    let mut previous: Vec[i64] = Vec.filled(n + 1, none);
+    previous[0] = 0;
+    for _ in 0..k {
+        let mut current: Vec[i64] = Vec.filled(n + 1, none);
+        for j in 2..n + 1 {
+            for i in 0..j - 1 {
+                if previous[i] < none {
+                    current[j] = current[j].min(previous[i] + cost[i][j]);
+                }
+            }
+        }
+        previous = current;
+    }
+    previous[n]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; then 300 random strings of 2 to 60
+    // letters and 3 of 200, LeetCode's most, over a random alphabet of 1
+    // to 26 letters, with k from 1 to half the length; every answer
+    // folded into a checksum
+    println(f"{minimum_changes("abcac", 2)} {minimum_changes("abcdef", 2)} {minimum_changes("aabbaa", 3)}");
+    let mut seed = 2911;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..303 {
+        let n = if c < 300 { 2 + next_random(mut seed) % 59 } else { 200 };
+        let letters = 1 + next_random(mut seed) % 26;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+        }
+        let k = 1 + next_random(mut seed) % (n / 2);
+        let changes = minimum_changes(s, k);
+        total += changes;
+        check = (check * 31 + changes) % 1000000007;
+    }
+    println(f"303 random cases: changes total {total}, checksum {check}");
+}

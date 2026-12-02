@@ -1,0 +1,81 @@
+// LeetCode #2911: Minimum Changes to Make K Semi-palindromes -- ★: the
+// cost of every substring first. A substring of length `len` is a
+// semi-palindrome for a divisor `d < len` when each residue class modulo
+// `d` reads the same both ways, so its cost is the fewest changes over
+// those divisors, the classes' mismatched pairs counted from both ends.
+// Then `best[j][p]` is the fewest changes to split the first `j` letters
+// into `p` parts, each part at least 2 letters long. O(n³) for the
+// costs over all divisors, O(n² k) for the split.
+const NONE: i64 = 1000000000;
+
+fn minimum_changes(s: String, k: i64) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, NONE));
+    for i in 0..n {
+        for j in i + 2..n + 1 {
+            let len = j - i;
+            for d in 1..len {
+                if len % d != 0 {
+                    continue;
+                }
+                let mut changes = 0;
+                for r in 0..d {
+                    let mut lo = i + r;
+                    let mut hi = j - d + r;
+                    while lo < hi {
+                        if b[lo] != b[hi] {
+                            changes += 1;
+                        }
+                        lo += d;
+                        hi -= d;
+                    }
+                }
+                cost[i][j] = cost[i][j].min(changes);
+            }
+        }
+    }
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(k + 1, NONE));
+    best[0][0] = 0;
+    for j in 2..n + 1 {
+        for p in 1..k + 1 {
+            for i in 2 * (p - 1)..j - 1 {
+                if best[i][p - 1] < NONE {
+                    best[j][p] = best[j][p].min(best[i][p - 1] + cost[i][j]);
+                }
+            }
+        }
+    }
+    best[n][k]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; then 300 random strings of 2 to 60
+    // letters and 3 of 200, LeetCode's most, over a random alphabet of 1
+    // to 26 letters, with k from 1 to half the length; every answer
+    // folded into a checksum
+    println(f"{minimum_changes("abcac", 2)} {minimum_changes("abcdef", 2)} {minimum_changes("aabbaa", 3)}");
+    let mut seed = 2911;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..303 {
+        let n = if c < 300 { 2 + next_random(mut seed) % 59 } else { 200 };
+        let letters = 1 + next_random(mut seed) % 26;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+        }
+        let k = 1 + next_random(mut seed) % (n / 2);
+        let changes = minimum_changes(s, k);
+        total += changes;
+        check = (check * 31 + changes) % 1000000007;
+    }
+    println(f"303 random cases: changes total {total}, checksum {check}");
+}
