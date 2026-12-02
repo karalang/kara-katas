@@ -1,0 +1,205 @@
+// LeetCode #3183: The Number of Ways to Make the Sum -- the
+// differential. The five arms against the statement read literally:
+// every count of 4s (0 to 2), of 6s and of 2s that does not pass n is
+// tried, the 1s making up the rest, and the multisets are counted. Every
+// n from 1 to 300.
+//
+// P1  the count is the literal reading's
+// P2  n one more: at least as many ways (a 1 added to each)
+// P3  at least the n / 2 + 1 ways of 1s and 2s alone
+// P4  n six more (from 7 on): six more counts by the ways of 1s and 2s
+//     alone for n, n - 4 and n - 8, the ways with no 6 among them
+// P5  above 0 and below the modulus
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64) -> i64 {
+    let mut count = 0;
+    for fours in 0..=2 {
+        for sixes in 0..=n / 6 {
+            for twos in 0..=n / 2 {
+                if 4 * fours + 6 * sixes + 2 * twos <= n {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_number_of_ways(n),
+        1 => count_number_of_ways(n),
+        2 => fours_number_of_ways(n),
+        3 => formula_number_of_ways(n),
+        _ => solution_number_of_ways(n),
+    }
+}
+
+
+// ---- star (a_ways.kara) ---------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_number_of_ways(n: i64) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(n + 1, 0);
+    ways[0] = 1;
+    for coin in [1, 2, 6] {
+        for sum in coin..=n {
+            ways[sum] = (ways[sum] + ways[sum - coin]) % STAR_MOD;
+        }
+    }
+    let mut answer = ways[n];
+    for fours in 1..=2 {
+        if n >= 4 * fours {
+            answer = (answer + ways[n - 4 * fours]) % STAR_MOD;
+        }
+    }
+    answer
+}
+
+
+// ---- count (a_ways_count.kara) --------------------------------------
+
+const COUNT_MOD: i64 = 1000000007;
+
+fn count_with_one_two_six(m: i64) -> i64 {
+    let mut ways = 0;
+    let mut rest = m;
+    while rest >= 0 {
+        ways = (ways + rest / 2 + 1) % COUNT_MOD;
+        rest -= 6;
+    }
+    ways
+}
+
+fn count_number_of_ways(n: i64) -> i64 {
+    [0, 4, 8].iter().filter(|f| f <= n).map(|f| count_with_one_two_six(n - f)).fold(0, |a, w| (a + w) % COUNT_MOD)
+}
+
+
+// ---- fours (a_ways_fours.kara) --------------------------------------
+
+const FOURS_MOD: i64 = 1000000007;
+
+fn fours_number_of_ways(n: i64) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(n + 1, 0);
+    for start in [0, 4, 8] {
+        if start <= n {
+            ways[start] = 1;
+        }
+    }
+    for coin in [1, 2, 6] {
+        for sum in coin..=n {
+            ways[sum] = (ways[sum] + ways[sum - coin]) % FOURS_MOD;
+        }
+    }
+    ways[n]
+}
+
+
+// ---- formula (a_ways_formula.kara) ----------------------------------
+
+const FORMULA_MOD: i64 = 1000000007;
+
+fn formula_with_one_two_six(m: i64) -> i64 {
+    let q = m / 6;
+    let r = m % 6;
+    (3 * q * (q + 1) / 2 + (q + 1) * (r / 2 + 1)) % FORMULA_MOD
+}
+
+fn formula_number_of_ways(n: i64) -> i64 {
+    let mut answer = 0;
+    let mut fours = 0;
+    while fours <= 2 and 4 * fours <= n {
+        answer = (answer + formula_with_one_two_six(n - 4 * fours)) % FORMULA_MOD;
+        fours += 1;
+    }
+    answer
+}
+
+
+// ---- solution (a_ways_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_ways(n: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = n as i64;
+        let mut f = Vec.filled(n + 1, 0);
+        f[0] = 1;
+        for c in [1, 2, 6] {
+            for i in c..=n {
+                f[i] = (f[i] + f[i - c]) % MOD;
+            }
+        }
+        let mut ans = f[n];
+        if n >= 4 {
+            ans = (ans + f[n - 4]) % MOD;
+        }
+        if n >= 8 {
+            ans = (ans + f[n - 8]) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn solution_number_of_ways(n: i64) -> i64 {
+    Solution.number_of_ways(n as i32)
+}
+
+
+// the ways of 1s and 2s alone for m, 0 when m is below 0
+fn ones_and_twos(m: i64) -> i64 {
+    if m < 0 { 0 } else { m / 2 + 1 }
+}
+
+fn main() {
+    let names = ["star", "count", "fours", "formula", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for n in 1..=300 {
+        let want = literal(n);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let no_six = ones_and_twos(n) + ones_and_twos(n - 4) + ones_and_twos(n - 8);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, n + 1) >= g,
+                g >= n / 2 + 1,
+                n < 7 or g - answer(arm, n - 6) == no_six,
+                g > 0 and g < 1000000007,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"300 sums, ways sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
