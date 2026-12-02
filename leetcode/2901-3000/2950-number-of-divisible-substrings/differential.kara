@@ -1,0 +1,295 @@
+// LeetCode #2950: Number of Divisible Substrings -- the differential.
+// The five arms against the statement read literally: every substring
+// cut out, each letter's digit found by searching the keypad's groups,
+// kept when the digits' sum is divisible by the length. 1000 random
+// cases of 1 to 14 letters from the first 3, 9 or 23 of the alphabet
+// (`a` to `w`, so every letter has a key above it), all drawn before any
+// arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the word reversed: the same answer
+// P3  every letter swapped for another on its key: the same answer
+// P4  every letter moved to the first letter of the next key: the same answer
+// P5  at least one per letter, at most one per substring
+// P6  each arm agrees with at least three of the other four
+
+fn keypad() -> Vec[String] {
+    ["ab", "cde", "fgh", "ijk", "lmn", "opq", "rst", "uvw", "xyz"].iter().map(|g| g.to_string()).collect()
+}
+
+fn literal(word: Str) -> i64 {
+    let keys = keypad();
+    let letters: Vec[char] = word.chars().collect();
+    let n = letters.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let mut sum = 0;
+            for c in letters[i..j].iter() {
+                for (d, group) in keys.iter().enumerate() {
+                    if group.contains(c.to_string()) {
+                        sum += d + 1;
+                    }
+                }
+            }
+            if sum % (j - i) == 0 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_divisible.kara) ----------------------------------------
+
+fn star_mapped(c: u8) -> i64 {
+    // ab cde fgh ijk lmn opq rst uvw xyz
+    let groups = [2, 3, 3, 3, 3, 3, 3, 3, 3];
+    let mut at = (c - b'a') as i64;
+    let mut digit = 1;
+    while at >= groups[digit - 1] {
+        at -= groups[digit - 1];
+        digit += 1;
+    }
+    digit
+}
+
+fn star_count_divisible_substrings(word: Str) -> i64 {
+    let values: Vec[i64] = word.bytes().iter().map(|c| star_mapped(c)).collect();
+    let n = values.len();
+    let mut count = 0;
+    for start in 0..n {
+        let mut sum = 0;
+        for end in start..n {
+            sum += values[end];
+            if sum % (end - start + 1) == 0 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- mean (a_divisible_mean.kara) -----------------------------------
+
+fn mean_count_divisible_substrings(word: Str) -> i64 {
+    let keypad = ["ab", "cde", "fgh", "ijk", "lmn", "opq", "rst", "uvw", "xyz"];
+    let mut digit_of: Map[char, i64] = Map.new();
+    for (d, letters) in keypad.iter().enumerate() {
+        for c in letters.chars() {
+            digit_of.insert(c, d + 1);
+        }
+    }
+    let values: Vec[i64] = word.chars().map(|c| digit_of[c]).collect();
+    let mut count = 0;
+    for mean in 1..10 {
+        let mut seen: Map[i64, i64] = Map.new();
+        seen.insert(0, 1);
+        let mut sum = 0;
+        for v in values.iter() {
+            sum += v - mean;
+            let before = seen.get(sum).cloned() ?? 0;
+            count += before;
+            seen.insert(sum, before + 1);
+        }
+    }
+    count
+}
+
+
+// ---- prefix (a_divisible_prefix.kara) -------------------------------
+
+fn prefix_count_divisible_substrings(word: Str) -> i64 {
+    let digits = "11222333444555666777888999";
+    let values: Vec[i64] = word.chars().map(|c| {
+        let at = c as i64 - 'a' as i64;
+        digits.chars().nth(at).map(|d| d as i64 - '0' as i64) ?? 0
+    }).collect();
+    let mut before: Vec[i64] = [0].to_vec();
+    before.extend(values.iter().scan(0, |total, v| {
+        let total = total + v;
+        Some((total, total))
+    }));
+    let n = values.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            if (before[j] - before[i]) % (j - i) == 0 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- table (a_divisible_table.kara) ---------------------------------
+
+fn table_count_divisible_substrings(word: Str) -> i64 {
+    let values: Vec[i64] = word.bytes().iter().map(|c| {
+        let at = (c - b'a') as i64;
+        if at < 2 { 1 } else { 2 + (at - 2) / 3 }
+    }).collect();
+    let n = values.len();
+    let offset = 8 * n;
+    let mut seen: Vec[i64] = Vec.filled(16 * n + 1, 0);
+    let mut count = 0;
+    for mean in 1..10 {
+        let mut sum = offset;
+        seen[sum] += 1;
+        for v in values.iter() {
+            sum += v - mean;
+            count += seen[sum];
+            seen[sum] += 1;
+        }
+        let mut sum = offset;
+        seen[sum] = 0;
+        for v in values.iter() {
+            sum += v - mean;
+            seen[sum] = 0;
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_divisible_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_divisible_substrings(word: String) -> i32 {
+        let groups = ["ab", "cde", "fgh", "ijk", "lmn", "opq", "rst", "uvw", "xyz"];
+        let mut map = [0i32; 26];
+        for (i, g) in groups.iter().enumerate() {
+            for c in g.bytes() {
+                map[(c - b'a') as usize] = i as i32 + 1;
+            }
+        }
+        let s = word.bytes();
+        let n = s.len();
+        let mut ans = 0;
+        for i in 0..n {
+            let mut sum = 0;
+            for j in i..n {
+                sum += map[(s[j] - b'a') as usize];
+                if sum % (j - i + 1) as i32 == 0 {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_divisible_substrings(word: Str) -> i64 {
+    Solution.count_divisible_substrings(word.to_string())
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, word: Str) -> i64 {
+    match arm {
+        0 => star_count_divisible_substrings(word),
+        1 => mean_count_divisible_substrings(word),
+        2 => prefix_count_divisible_substrings(word),
+        3 => table_count_divisible_substrings(word),
+        _ => solution_count_divisible_substrings(word),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the letter after `c` on its key, wrapping to the key's first
+fn same_key(c: char) -> char {
+    for group in keypad().iter() {
+        let letters: Vec[char] = group.chars().collect();
+        for t in 0..letters.len() {
+            if letters[t] == c {
+                return letters[(t + 1) % letters.len()];
+            }
+        }
+    }
+    c
+}
+
+// the first letter of the key above `c`'s
+fn next_key(c: char) -> char {
+    let keys = keypad();
+    for d in 0..keys.len() - 1 {
+        if keys[d].contains(c.to_string()) {
+            return keys[d + 1].chars().next() ?? c;
+        }
+    }
+    c
+}
+
+fn main() {
+    let names = ["star", "mean", "prefix", "table", "solution"];
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 2950;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let kinds = [3, 9, 23][next_random(mut seed) % 3];
+        cases.push((0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, word) in cases.iter().enumerate() {
+        let want = literal(word);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = word.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word)).collect();
+        let reversed: String = word.chars().rev().collect();
+        let swapped: String = word.chars().map(same_key).collect();
+        let raised: String = word.chars().map(next_key).collect();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed) == found,
+                answer(arm, swapped) == found,
+                answer(arm, raised) == found,
+                found >= n and found <= n * (n + 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {word}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} divisible: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,65 @@
+// LeetCode #2950: Number of Divisible Substrings -- the mean counted in
+// a table instead of a map: for each mean `a` the prefix sums of `value
+// - a` stay within `-8n` to `8n`, so a `Vec` of counts offset by `8n`
+// holds them, cleared for each mean by walking the prefixes again.
+// O(9n).
+fn count_divisible_substrings(word: Str) -> i64 {
+    let values: Vec[i64] = word.bytes().iter().map(|c| {
+        let at = (c - b'a') as i64;
+        if at < 2 { 1 } else { 2 + (at - 2) / 3 }
+    }).collect();
+    let n = values.len();
+    let offset = 8 * n;
+    let mut seen: Vec[i64] = Vec.filled(16 * n + 1, 0);
+    let mut count = 0;
+    for mean in 1..10 {
+        let mut sum = offset;
+        seen[sum] += 1;
+        for v in values.iter() {
+            sum += v - mean;
+            count += seen[sum];
+            seen[sum] += 1;
+        }
+        let mut sum = offset;
+        seen[sum] = 0;
+        for v in values.iter() {
+            sum += v - mean;
+            seen[sum] = 0;
+        }
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64, kinds: i64) -> String {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    (0..n).map(|_| alphabet[next_random(mut seed) % kinds]).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; 2000 letters, LeetCode's most, at random
+    // and all 'z'; then 2000 random cases of 1 to 200 letters from the
+    // first 2, 8 or 26 of the alphabet
+    println(f"{count_divisible_substrings("asdf")} {count_divisible_substrings("bdh")} {count_divisible_substrings("abcd")}");
+    let mut seed = 2950;
+    let long = random_word(mut seed, 2000, 26);
+    let flat: String = (0..2000).map(|_| 'z').collect();
+    println(f"{count_divisible_substrings(long)} {count_divisible_substrings(flat)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 200;
+        let kinds = [2, 8, 26][next_random(mut seed) % 3];
+        let word = random_word(mut seed, n, kinds);
+        let found = count_divisible_substrings(word);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"2000 random cases: {total} divisible, checksum {check}");
+}
