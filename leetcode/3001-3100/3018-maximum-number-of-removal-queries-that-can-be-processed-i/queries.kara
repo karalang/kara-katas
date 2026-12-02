@@ -1,0 +1,64 @@
+// LeetCode #3018: Maximum Number of Removal Queries That Can Be
+// Processed I -- ★: the subsequence taken at the start is the same as
+// letting a removal skip a value that is too small, so the state is only
+// how much has gone from each end. best[i][j] is the most queries
+// answered with nums[i..=j] still left, each state reached from one more
+// value on the left or on the right, that value answering the next query
+// when it is big enough; the last value left answers one more. O(n^2)
+fn maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let (n, m) = (nums.len(), queries.len());
+    let answers = |done: i64, value: i64| if done < m and value >= queries[done] { done + 1 } else { done };
+    let mut best: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in (i..n).rev() {
+            let mut here = 0;
+            if i > 0 {
+                here = here.max(answers(best[i - 1][j], nums[i - 1]));
+            }
+            if j + 1 < n {
+                here = here.max(answers(best[i][j + 1], nums[j + 1]));
+            }
+            best[i][j] = here;
+        }
+    }
+    (0..n).map(|i| answers(best[i][i], nums[i])).max().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 values and 1000 queries, LeetCode's
+    // most: every value above every query, and the values 1 to 1000
+    // against 1000 queries of 500; then 2000 random cases of 1 to
+    // 40 values and queries up to 3, 10 or 1000
+    let first = maximum_processable_queries([1, 2, 3, 4, 5], [1, 2, 3, 4, 6]);
+    let second = maximum_processable_queries([2, 3, 2], [2, 2, 3]);
+    let third = maximum_processable_queries([3, 4, 3], [4, 3, 2]);
+    println(f"{first} {second} {third}");
+    let high: Vec[i64] = (0..1000).map(|_| 1000000000).collect();
+    let ones: Vec[i64] = (0..1000).map(|_| 1).collect();
+    let rising: Vec[i64] = (1..1001).collect();
+    let halves: Vec[i64] = (0..1000).map(|_| 500).collect();
+    let all = maximum_processable_queries(high, ones);
+    let crossed = maximum_processable_queries(rising, halves);
+    println(f"{all} {crossed}");
+    let mut seed = 3018;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let m = 1 + next_random(mut seed) % 40;
+        let top = [3, 10, 1000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let queries: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % top).collect();
+        let done = maximum_processable_queries(nums, queries);
+        total += done;
+        check = (check * 31 + done) % 1000000007;
+    }
+    println(f"2000 random cases: {total} queries, checksum {check}");
+}

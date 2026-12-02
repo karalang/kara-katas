@@ -1,0 +1,275 @@
+// LeetCode #3018: Maximum Number of Removal Queries That Can Be
+// Processed I -- the differential. The five arms against the statement
+// read literally: every subsequence of nums taken at the start, then the
+// queries in order, each one ending the processing when both ends are
+// below it and otherwise trying the first and the last element that are
+// big enough, every way, and the most queries processed kept. 2000
+// random cases of 1 to 6 values and 1 to 6 queries up to 2, 4 or 9, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  nums reversed: the same answer
+// P3  every value and query doubled: the same answer
+// P4  a value above every query put at the front: at least as many,
+//     and at least 1
+// P5  0 <= the answer <= min(n, m)
+// P6  each arm agrees with at least three of the other four
+
+fn play(left: ref Vec[i64], queries: ref Vec[i64], done: i64) -> i64 {
+    if done == queries.len() or left.is_empty() {
+        return done;
+    }
+    let q = queries[done];
+    let mut best = done;
+    if left[0] >= q {
+        best = best.max(play(left[1..].to_vec(), queries, done + 1));
+    }
+    if left[left.len() - 1] >= q {
+        best = best.max(play(left[..left.len() - 1].to_vec(), queries, done + 1));
+    }
+    best
+}
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for mask in 0..1 << n {
+        let kept: Vec[i64] = (0..n).filter(|i| mask >> i & 1 == 1).map(|i| nums[i]).collect();
+        best = best.max(play(kept, queries, 0));
+    }
+    best
+}
+
+
+// ---- star (a_queries.kara) ------------------------------------------
+
+fn star_maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let (n, m) = (nums.len(), queries.len());
+    let answers = |done: i64, value: i64| if done < m and value >= queries[done] { done + 1 } else { done };
+    let mut best: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for i in 0..n {
+        for j in (i..n).rev() {
+            let mut here = 0;
+            if i > 0 {
+                here = here.max(answers(best[i - 1][j], nums[i - 1]));
+            }
+            if j + 1 < n {
+                here = here.max(answers(best[i][j + 1], nums[j + 1]));
+            }
+            best[i][j] = here;
+        }
+    }
+    (0..n).map(|i| answers(best[i][i], nums[i])).max().unwrap()
+}
+
+
+// ---- memo (a_queries_memo.kara) -------------------------------------
+
+fn memo_reach(i: i64, j: i64, nums: ref Vec[i64], queries: ref Vec[i64], memo: mut ref Vec[Vec[Option[i64]]]) -> i64 {
+    if let Some(known) = memo[i][j] {
+        return known;
+    }
+    let n = nums.len();
+    let mut here = 0;
+    if i > 0 {
+        here = here.max(memo_answer(memo_reach(i - 1, j, nums, queries, mut memo), nums[i - 1], queries));
+    }
+    if j + 1 < n {
+        here = here.max(memo_answer(memo_reach(i, j + 1, nums, queries, mut memo), nums[j + 1], queries));
+    }
+    memo[i][j] = Some(here);
+    here
+}
+
+fn memo_answer(done: i64, value: i64, queries: ref Vec[i64]) -> i64 {
+    if done < queries.len() and value >= queries[done] {
+        done + 1
+    } else {
+        done
+    }
+}
+
+fn memo_maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut memo: Vec[Vec[Option[i64]]] = Vec.filled(n, Vec.filled(n, None));
+    (0..n).map(|i| memo_answer(memo_reach(i, i, nums, queries, mut memo), nums[i], queries)).max().unwrap()
+}
+
+
+// ---- layers (a_queries_layers.kara) ---------------------------------
+
+fn layers_maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let (n, m) = (nums.len(), queries.len());
+    let mut layer = [0];
+    let mut best = 0;
+    for r in 0..n {
+        let mut next = Vec.filled(r + 2, 0);
+        for k in 0..r + 1 {
+            let done = layer[k];
+            best = best.max(done);
+            let gain_left = if done < m and nums[k] >= queries[done] { 1 } else { 0 };
+            let gain_right = if done < m and nums[n - 1 - (r - k)] >= queries[done] { 1 } else { 0 };
+            next[k + 1] = next[k + 1].max(done + gain_left);
+            next[k] = next[k].max(done + gain_right);
+        }
+        layer = next;
+    }
+    best.max(layer.iter().max().unwrap())
+}
+
+
+// ---- queue (a_queries_queue.kara) -----------------------------------
+
+fn queue_maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let (n, m) = (nums.len(), queries.len());
+    let mut best: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    let mut queued: Set[(i64, i64)] = Set.new();
+    let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+    queue.push_back((0, n - 1));
+    queued.insert((0, n - 1));
+    let mut most = 0;
+    while let Some((i, j)) = queue.pop_front() {
+        let done = best[i][j];
+        if i == j {
+            let last = if done < m and nums[i] >= queries[done] { done + 1 } else { done };
+            most = most.max(last);
+            continue;
+        }
+        for (ni, nj, value) in [(i + 1, j, nums[i]), (i, j - 1, nums[j])] {
+            let next = if done < m and value >= queries[done] { done + 1 } else { done };
+            best[ni][nj] = best[ni][nj].max(next);
+            if not queued.contains((ni, nj)) {
+                queued.insert((ni, nj));
+                queue.push_back((ni, nj));
+            }
+        }
+    }
+    most
+}
+
+
+// ---- solution (a_queries_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_processable_queries(nums: Vec[i32], queries: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let m = queries.len();
+        let mut f = Vec.filled(n, Vec.filled(n, 0));
+        for i in 0..n {
+            for j in (i..n).rev() {
+                if i > 0 {
+                    let k = f[i - 1][j];
+                    f[i][j] = f[i][j].max(k + if k < m and nums[i - 1] >= queries[k] { 1 } else { 0 });
+                }
+                if j + 1 < n {
+                    let k = f[i][j + 1];
+                    f[i][j] = f[i][j].max(k + if k < m and nums[j + 1] >= queries[k] { 1 } else { 0 });
+                }
+                if f[i][j] == m {
+                    return m as i32;
+                }
+            }
+        }
+        let mut ans = 0;
+        for i in 0..n {
+            let k = f[i][i];
+            ans = ans.max(k + if k < m and nums[i] >= queries[k] { 1 } else { 0 });
+        }
+        ans as i32
+    }
+}
+
+fn solution_maximum_processable_queries(nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = queries.iter().map(|x| x as i32).collect();
+    Solution.maximum_processable_queries(a, b)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_processable_queries(nums, queries),
+        1 => memo_maximum_processable_queries(nums, queries),
+        2 => layers_maximum_processable_queries(nums, queries),
+        3 => queue_maximum_processable_queries(nums, queries),
+        _ => solution_maximum_processable_queries(nums, queries),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "layers", "queue", "solution"];
+    let mut seed = 3018;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let m = 1 + next_random(mut seed) % 6;
+        let top = [2, 4, 9][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let queries: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push((nums, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, queries)) in cases.iter().enumerate() {
+        let want = literal(nums, queries);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let (n, m) = (nums.len(), queries.len());
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let doubled_queries: Vec[i64] = queries.iter().map(|q| 2 * q).collect();
+        let mut fronted = [100].to_vec();
+        fronted.extend(nums.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, queries)).collect();
+        for arm in 0..5 {
+            let done = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == done {
+                    same += 1;
+                }
+            }
+            let more = answer(arm, fronted, queries);
+            let verdicts = [
+                done == want,
+                answer(arm, reversed, queries) == done,
+                answer(arm, doubled, doubled_queries) == done,
+                more >= done and more >= 1,
+                done >= 0 and done <= n.min(m),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} {queries}, arm {names[arm]}: P{q + 1} fails, gave {done}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, queries {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
