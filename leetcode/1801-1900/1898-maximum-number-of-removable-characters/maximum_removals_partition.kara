@@ -1,0 +1,109 @@
+// LeetCode #1898: Maximum Number of Removable Characters --
+// `partition_point` over the counts from none to all, the test a
+// closure. O(n log m)
+
+fn maximum_removals(s: String, p: String, removable: Vec[i64]) -> i64 {
+    let s = s.bytes();
+    let p = p.bytes();
+    let mut turn = Vec.filled(s.len(), removable.len());
+    for (i, r) in removable.iter().enumerate() {
+        turn[r] = i;
+    }
+    // every count of removals from none to all, in order; those that keep
+    // `p` a subsequence come first, so the answer is one before the first
+    // that does not
+    let counts: Vec[i64] = (0..removable.len() + 1).collect();
+    counts.partition_point(|k| {
+        let mut j = 0;
+        for i in 0..s.len() {
+            if j < p.len() and turn[i] >= k and s[i] == p[j] {
+                j += 1;
+            }
+        }
+        j == p.len()
+    }) - 1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the places `0..n` in a random order
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut v: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        v.swap(i, j);
+    }
+    v
+}
+
+fn removals(s: Str, p: Str, removable: Vec[i64]) -> i64 {
+    maximum_removals(s.to_string(), p.to_string(), removable)
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{removals("abcacb", "ab", [3, 1, 0].to_vec())} {removals("abcbddddd", "abcd", [3, 2, 1, 4, 5, 6].to_vec())} {removals("abcab", "abc", [0, 1, 2, 3, 4].to_vec())}");
+    // the edges: no removals; `p` all of `s`; every other letter removed
+    // first; one letter of four kept; the one letter kept after a removal;
+    // the only `a` removed first; two removals that leave `ab`
+    let edges = [removals("abc", "abc", Vec.new()), removals("abc", "abc", [0, 1].to_vec()), removals("axbxc", "abc", [1, 3, 0].to_vec()), removals("aaaa", "a", [0, 1, 2].to_vec()), removals("ab", "b", [0].to_vec()), removals("ba", "a", [1, 0].to_vec()), removals("abab", "ab", [0, 1, 2].to_vec())];
+    let line: Vec[String] = edges.iter().map(|k| f"{k}").collect();
+    println(line.join(" "));
+    // the constraints' most: 10^5 a's keeping 50000 with the places removed
+    // in order; `abc` 33333 times keeping `abc`; and 10^5 random letters
+    // keeping every thousandth; the last two removing all but one place in
+    // a random order
+    let mut seed = 1898;
+    let first = removals("a".repeat(100000), "a".repeat(50000), (0..99999).collect());
+    let mut order = shuffled(99999, mut seed);
+    order.pop();
+    let second = removals("abc".repeat(33333), "abc", order);
+    let mut s = String.new();
+    for _ in 0..100000 {
+        s.push(if next_random(mut seed) % 2 == 0 { 'a' } else { 'b' });
+    }
+    let mut p = String.new();
+    for i in 0..100 {
+        p.push_str(s.substring(i * 1000, i * 1000 + 1));
+    }
+    let mut order = shuffled(100000, mut seed);
+    order.pop();
+    let third = removals(s, p, order);
+    println(f"the most: {first} {second} {third}");
+    // 3000 random cases: `s` of 1 to 12 letters a and b, `p` each of its
+    // letters kept at random, and a random number of its places removed in
+    // a random order
+    let mut all = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % 2 == 0 { 'a' } else { 'b' });
+        }
+        let mut p = String.new();
+        for i in 0..n {
+            if next_random(mut seed) % 2 == 0 {
+                p.push_str(s.substring(i, i + 1));
+            }
+        }
+        if p.len() == 0 {
+            let i = next_random(mut seed) % n;
+            p.push_str(s.substring(i, i + 1));
+        }
+        let mut order = shuffled(n, mut seed);
+        let m = next_random(mut seed) % n;
+        order.truncate(m);
+        let k = maximum_removals(s, p, order);
+        if k == m {
+            all += 1;
+        }
+        check = (check * 31 + k) % 1000000007;
+    }
+    println(f"3000 random cases: {all} with every removal made, checksum {check}");
+}

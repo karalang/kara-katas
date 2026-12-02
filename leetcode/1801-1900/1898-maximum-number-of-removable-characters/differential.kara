@@ -1,0 +1,323 @@
+// LeetCode #1898: Maximum Number of Removable Characters --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- maximum_removals.kara ----
+fn a0_maximum_removals(s: String, p: String, removable: Vec[i64]) -> i64 {
+    let s = s.bytes();
+    let p = p.bytes();
+    // each place's turn in the removals, or past the last turn when it is
+    // never removed: the first `k` removals take the places whose turn is
+    // below `k`
+    let mut turn = Vec.filled(s.len(), removable.len());
+    for (i, r) in removable.iter().enumerate() {
+        turn[r] = i;
+    }
+    // with the first `k` removals made, `p` is still a subsequence when a
+    // greedy walk of what is left of `s` meets every letter of `p` in turn
+    let keeps = |k: i64| {
+        let mut j = 0;
+        for i in 0..s.len() {
+            if j < p.len() and turn[i] >= k and s[i] == p[j] {
+                j += 1;
+            }
+        }
+        j == p.len()
+    };
+    // the largest `k` that keeps it, by halving: the answer lies in
+    // `lo..=hi` and `keeps(lo)` holds throughout
+    let mut lo = 0;
+    let mut hi = removable.len();
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if keeps(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- maximum_removals_mask.kara ----
+fn a1_subsequence_after(s: Slice[u8], p: Slice[u8], removable: Vec[i64], k: i64) -> bool {
+    // the first `k` removals marked, then a greedy walk of the rest of `s`
+    let mut gone = Vec.filled(s.len(), false);
+    for r in removable.iter().take(k) {
+        gone[r] = true;
+    }
+    let mut j = 0;
+    for i in 0..s.len() {
+        if j < p.len() and not gone[i] and s[i] == p[j] {
+            j += 1;
+        }
+    }
+    j == p.len()
+}
+
+fn a1_maximum_removals(s: String, p: String, removable: Vec[i64]) -> i64 {
+    // halving over `k`, each test marking its own removals afresh: the
+    // answer lies in `lo..=hi`
+    let mut lo = 0;
+    let mut hi = removable.len();
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if a1_subsequence_after(s.bytes(), p.bytes(), removable, mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- maximum_removals_gallop.kara ----
+fn a2_keeps(s: Slice[u8], p: Slice[u8], turn: Vec[i64], k: i64) -> bool {
+    let mut j = 0;
+    for i in 0..s.len() {
+        if j < p.len() and turn[i] >= k and s[i] == p[j] {
+            j += 1;
+        }
+    }
+    j == p.len()
+}
+
+fn a2_maximum_removals(s: String, p: String, removable: Vec[i64]) -> i64 {
+    let s = s.bytes();
+    let p = p.bytes();
+    let m = removable.len();
+    let mut turn = Vec.filled(s.len(), m);
+    for (i, r) in removable.iter().enumerate() {
+        turn[r] = i;
+    }
+    // galloping: `k` doubled while the removals still keep `p`, so the
+    // answer is pinned between the last `k` that keeps it and the first
+    // that does not, then halving between them
+    let mut good = 0;
+    let mut step = 1;
+    while good + step <= m and a2_keeps(s, p, turn, good + step) {
+        good += step;
+        step *= 2;
+    }
+    let mut bad = (good + step).min(m + 1);
+    while bad - good > 1 {
+        let mid = (good + bad) / 2;
+        if a2_keeps(s, p, turn, mid) {
+            good = mid;
+        } else {
+            bad = mid;
+        }
+    }
+    good
+}
+
+// ---- maximum_removals_partition.kara ----
+fn a3_maximum_removals(s: String, p: String, removable: Vec[i64]) -> i64 {
+    let s = s.bytes();
+    let p = p.bytes();
+    let mut turn = Vec.filled(s.len(), removable.len());
+    for (i, r) in removable.iter().enumerate() {
+        turn[r] = i;
+    }
+    // every count of removals from none to all, in order; those that keep
+    // `p` a subsequence come first, so the answer is one before the first
+    // that does not
+    let counts: Vec[i64] = (0..removable.len() + 1).collect();
+    counts.partition_point(|k| {
+        let mut j = 0;
+        for i in 0..s.len() {
+            if j < p.len() and turn[i] >= k and s[i] == p[j] {
+                j += 1;
+            }
+        }
+        j == p.len()
+    }) - 1
+}
+
+// ---- maximum_removals_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn maximum_removals(s: String, p: String, removable: Vec[i32]) -> i32 {
+        let s = s.bytes();
+        let p = p.bytes();
+        let n = s.len();
+        let mut removed_at = Vec.filled(n, i64.MAX);
+        for (i, r) in removable.iter().enumerate() {
+            removed_at[r] = i;
+        }
+        let check = |k: i64| {
+            let mut j = 0;
+            for i in 0..n {
+                if removed_at[i] >= k and j < p.len() and s[i] == p[j] {
+                    j += 1;
+                }
+            }
+            j == p.len()
+        };
+        let mut (lo, hi) = (0, removable.len());
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if check(mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// `p` is a subsequence of `s` when some set of places of `s`, in order,
+// reads `p`: every set of `p.len()` places tried
+fn is_subsequence(s: Vec[u8], p: Vec[u8]) -> bool {
+    let n = s.len();
+    for mask in 0..(1 << n) {
+        let mut picked: Vec[u8] = Vec.new();
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                picked.push(s[i]);
+            }
+        }
+        if picked == p {
+            return true;
+        }
+    }
+    false
+}
+
+// every `k` from none to every removal tried, the first `k` places marked
+// and the rest of `s` kept, and the largest that leaves `p` a subsequence
+fn literal(s: Str, p: Str, removable: Vec[i64]) -> i64 {
+    let mut best = -1;
+    for k in 0..removable.len() + 1 {
+        let mut left: Vec[u8] = Vec.new();
+        for i in 0..s.len() {
+            if not removable.iter().take(k).any(|r| r == i) {
+                left.push(s.bytes()[i]);
+            }
+        }
+        if is_subsequence(left, p.bytes().to_vec()) {
+            best = k;
+        }
+    }
+    best
+}
+
+fn arm(i: i64, s: Str, p: Str, removable: Vec[i64]) -> i64 {
+    let s = s.to_string();
+    let p = p.to_string();
+    match i {
+        0 => a0_maximum_removals(s, p, removable),
+        1 => a1_maximum_removals(s, p, removable),
+        2 => a2_maximum_removals(s, p, removable),
+        3 => a3_maximum_removals(s, p, removable),
+        _ => A4Solution.maximum_removals(s, p, removable.iter().map(|r| r as i32).collect()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut v: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        v.swap(i, j);
+    }
+    v
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String, p: String, order: Vec[i64], m: i64) {
+    t.cases += 1;
+    let n = s.len();
+    let removable: Vec[i64] = order.iter().take(m).collect();
+    let star = arm(0, s, p, removable);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(s, p, removable);
+    let s_back: String = s.chars().rev().collect();
+    let p_back: String = p.chars().rev().collect();
+    let removable_back: Vec[i64] = removable.iter().map(|r| n - 1 - r).collect();
+    let mut first_c: Vec[i64] = [n].to_vec();
+    for r in removable.iter() {
+        first_c.push(r);
+    }
+    let with_c = f"{s}c";
+    for i in 0..5 {
+        let what = f"arm {i} on {s} {p} {removable}";
+        let got = arm(i, s, p, removable);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the removals cut to the answer are all made
+        let cut: Vec[i64] = removable.iter().take(got).collect();
+        expect(mut t, 2, got >= 0 and got <= m and arm(i, s, p, cut) == got, f"P2 {what}");
+        // P3: `s` and `p` written backwards, each place mirrored, the same
+        expect(mut t, 3, arm(i, s_back, p_back, removable_back) == got, f"P3 {what}");
+        // P4: a `c`, in no `p`, put at the end of `s` and removed first adds
+        // one
+        expect(mut t, 4, arm(i, with_c, p, first_c) == got + 1, f"P4 {what}");
+        // P5: every place not yet removed added at the end of the
+        // removals: the same answer when it was below their count, and no
+        // less, and below every place, when it was not
+        let more = arm(i, s, p, order);
+        expect(mut t, 5, if got < m { more == got } else { more >= got and more < n }, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: `s` of 1 to 8 letters a and b, `p` each of its
+    // letters kept at random, and a random number of its places removed in
+    // a random order
+    let mut seed = 1898;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % 2 == 0 { 'a' } else { 'b' });
+        }
+        let mut p = String.new();
+        for i in 0..n {
+            if next_random(mut seed) % 2 == 0 {
+                p.push_str(s.substring(i, i + 1));
+            }
+        }
+        if p.len() == 0 {
+            let i = next_random(mut seed) % n;
+            p.push_str(s.substring(i, i + 1));
+        }
+        let order = shuffled(n, mut seed);
+        let m = next_random(mut seed) % n;
+        check_case(mut t, s, p, order, m);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
