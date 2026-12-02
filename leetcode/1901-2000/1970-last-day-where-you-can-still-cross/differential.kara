@@ -1,0 +1,434 @@
+// LeetCode #1970: Last Day Where You Can Still Cross --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- latest_day_to_cross.kara ----
+fn a0_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut y = x;
+    while parent[y] != root {
+        let next = parent[y];
+        parent[y] = root;
+        y = next;
+    }
+    root
+}
+
+fn a0_latest_day_to_cross(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    // the days run backwards, each cell turned back to land and joined to
+    // its land neighbours in a union-find, with two more nodes joined to
+    // every cell of the top row and the bottom row; the first day, counted
+    // back, on which top and bottom meet is the last one a walk can cross
+    let n = row * col;
+    let top = n;
+    let bottom = n + 1;
+    let mut parent: Vec[i64] = (0..n + 2).collect();
+    let mut land: Vec[bool] = Vec.filled(n, false);
+    let steps = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+    for day in (0..n).rev() {
+        let r = cells[day][0] - 1;
+        let c = cells[day][1] - 1;
+        let at = r * col + c;
+        land[at] = true;
+        if r == 0 {
+            let a = a0_find(mut parent, at);
+            parent[a] = a0_find(mut parent, top);
+        }
+        if r == row - 1 {
+            let a = a0_find(mut parent, at);
+            parent[a] = a0_find(mut parent, bottom);
+        }
+        for (dr, dc) in steps.iter() {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr >= 0 and nr < row and nc >= 0 and nc < col and land[nr * col + nc] {
+                let a = a0_find(mut parent, at);
+                parent[a] = a0_find(mut parent, nr * col + nc);
+            }
+        }
+        if a0_find(mut parent, top) == a0_find(mut parent, bottom) {
+            return day;
+        }
+    }
+    0
+}
+
+// ---- latest_day_to_cross_binary.kara ----
+fn a1_can_cross(row: i64, col: i64, cells: Vec[Vec[i64]], day: i64) -> bool {
+    let mut water: Vec[bool] = Vec.filled(row * col, false);
+    for i in 0..day {
+        water[(cells[i][0] - 1) * col + cells[i][1] - 1] = true;
+    }
+    let mut seen: Vec[bool] = Vec.filled(row * col, false);
+    let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+    for c in 0..col {
+        if not water[c] {
+            seen[c] = true;
+            queue.push_back((0, c));
+        }
+    }
+    let steps = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+    while let Some((r, c)) = queue.pop_front() {
+        if r == row - 1 {
+            return true;
+        }
+        for (dr, dc) in steps.iter() {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr >= 0 and nr < row and nc >= 0 and nc < col {
+                let at = nr * col + nc;
+                if not water[at] and not seen[at] {
+                    seen[at] = true;
+                    queue.push_back((nr, nc));
+                }
+            }
+        }
+    }
+    false
+}
+
+fn a1_latest_day_to_cross_binary(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    // crossing only gets harder as the days pass, so the last day it can be
+    // done is found by a binary search over the days, each tried by a
+    // breadth-first search. O(rc log rc)
+    let mut lo = 0;
+    let mut hi = row * col;
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if a1_can_cross(row, col, cells, mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- latest_day_to_cross_water.kara ----
+fn a2_root_of(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut y = x;
+    while parent[y] != root {
+        let next = parent[y];
+        parent[y] = root;
+        y = next;
+    }
+    root
+}
+
+fn a2_latest_day_to_cross_water(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    // the days run forwards, each flooded cell joined to the flooded cells
+    // around it, diagonals too, in a union-find with two more nodes for the
+    // left and the right edge; the walk is cut on the day the water first
+    // joins the two edges, and the day before is the last to cross
+    let n = row * col;
+    let left = n;
+    let right = n + 1;
+    let mut parent: Vec[i64] = (0..n + 2).collect();
+    let mut water: Vec[bool] = Vec.filled(n, false);
+    for day in 0..n {
+        let r = cells[day][0] - 1;
+        let c = cells[day][1] - 1;
+        let at = r * col + c;
+        water[at] = true;
+        if c == 0 {
+            let a = a2_root_of(mut parent, at);
+            parent[a] = a2_root_of(mut parent, left);
+        }
+        if c == col - 1 {
+            let a = a2_root_of(mut parent, at);
+            parent[a] = a2_root_of(mut parent, right);
+        }
+        for dr in -1..2 {
+            for dc in -1..2 {
+                let nr = r + dr;
+                let nc = c + dc;
+                if nr >= 0 and nr < row and nc >= 0 and nc < col and water[nr * col + nc] {
+                    let a = a2_root_of(mut parent, at);
+                    parent[a] = a2_root_of(mut parent, nr * col + nc);
+                }
+            }
+        }
+        if a2_root_of(mut parent, left) == a2_root_of(mut parent, right) {
+            return day;
+        }
+    }
+    n
+}
+
+// ---- latest_day_to_cross_widest.kara ----
+fn a3_latest_day_to_cross_widest(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    // each cell's flooding day, and the walk from the top to the bottom
+    // whose earliest-flooded cell floods latest, found as a widest path:
+    // cells taken from a largest-first priority queue by the best such day
+    // that reaches them; the walk lasts until the day before that cell
+    // floods
+    let n = row * col;
+    let mut flood: Vec[i64] = Vec.filled(n, 0);
+    for day in 0..n {
+        flood[(cells[day][0] - 1) * col + cells[day][1] - 1] = day;
+    }
+    let mut best: Vec[i64] = Vec.filled(n, -1);
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.max_first();
+    for c in 0..col {
+        best[c] = flood[c];
+        heap.push((flood[c], c));
+    }
+    let steps = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+    while let Some((width, at)) = heap.pop() {
+        if width < best[at] {
+            continue;
+        }
+        let r = at / col;
+        let c = at % col;
+        if r == row - 1 {
+            return width;
+        }
+        for (dr, dc) in steps.iter() {
+            let nr = r + dr;
+            let nc = c + dc;
+            if nr >= 0 and nr < row and nc >= 0 and nc < col {
+                let next = nr * col + nc;
+                let w = width.min(flood[next]);
+                if w > best[next] {
+                    best[next] = w;
+                    heap.push((w, next));
+                }
+            }
+        }
+    }
+    0
+}
+
+// ---- latest_day_to_cross_solution.kara ----
+struct A4UnionFind {
+    parent: Vec[i64],
+    rank: Vec[i64],
+}
+
+impl A4UnionFind {
+    fn new(n: i64) -> Self {
+        A4UnionFind { parent: (0..n).collect(), rank: Vec.filled(n, 0) }
+    }
+
+    fn find(mut ref self, x: i64) -> i64 {
+        if self.parent[x] != x {
+            self.parent[x] = self.find(self.parent[x]);
+        }
+        self.parent[x]
+    }
+
+    fn union(mut ref self, a: i64, b: i64) {
+        let (ra, rb) = (self.find(a), self.find(b));
+        if ra == rb {
+            return;
+        }
+        if self.rank[ra] < self.rank[rb] {
+            self.parent[ra] = rb;
+        } else if self.rank[ra] > self.rank[rb] {
+            self.parent[rb] = ra;
+        } else {
+            self.parent[rb] = ra;
+            self.rank[ra] += 1;
+        }
+    }
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn latest_day_to_cross(row: i32, col: i32, cells: Vec[Vec[i32]]) -> i32 {
+        let (row, col) = (row as i64, col as i64);
+        let n = row * col;
+        let (top, bottom) = (n, n + 1);
+        let mut uf = A4UnionFind.new(n + 2);
+        let mut land = Vec.filled(n, false);
+        let dirs: Array[(i32, i32), 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
+        for day in (0..n).rev() {
+            let r = cells[day][0] as i64 - 1;
+            let c = cells[day][1] as i64 - 1;
+            let idx = r * col + c;
+            land[idx] = true;
+            if r == 0 {
+                uf.union(idx, top);
+            }
+            if r == row - 1 {
+                uf.union(idx, bottom);
+            }
+            for (dr, dc) in dirs.iter() {
+                let nr = r as i32 + dr;
+                let nc = c as i32 + dc;
+                if nr >= 0 and nr < row as i32 and nc >= 0 and nc < col as i32 {
+                    let nidx = nr * col + nc;
+                    if land[nidx] {
+                        uf.union(idx, nidx);
+                    }
+                }
+            }
+            if uf.find(top) == uf.find(bottom) {
+                return day as i32;
+            }
+        }
+        0
+    }
+}
+
+fn a4_latest_day_to_cross(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    let c: Vec[Vec[i32]] = cells.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    A4Solution.latest_day_to_cross(row as i32, col as i32, c)
+}
+// ---- the statement read literally ----------------------------------------
+
+// for each day, the grid with the first `day` cells flooded, and a search
+// from every land cell of the top row for one in the bottom row; the last
+// day that has one
+fn literal(row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    let mut last = 0;
+    for day in 0..row * col + 1 {
+        let mut grid: Vec[Vec[bool]] = Vec.new();
+        for _ in 0..row {
+            grid.push(Vec.filled(col, true));
+        }
+        for i in 0..day {
+            grid[cells[i][0] - 1][cells[i][1] - 1] = false;
+        }
+        let mut stack: Vec[(i64, i64)] = Vec.new();
+        let mut seen: Set[(i64, i64)] = Set.new();
+        for c in 0..col {
+            if grid[0][c] {
+                stack.push((0, c));
+                seen.insert((0, c));
+            }
+        }
+        let mut crosses = false;
+        while let Some((r, c)) = stack.pop() {
+            if r == row - 1 {
+                crosses = true;
+            }
+            for (dr, dc) in [(0, 1), (0, -1), (1, 0), (-1, 0)].iter() {
+                let nr = r + dr;
+                let nc = c + dc;
+                if nr >= 0 and nr < row and nc >= 0 and nc < col and grid[nr][nc] and not seen.contains((nr, nc)) {
+                    seen.insert((nr, nc));
+                    stack.push((nr, nc));
+                }
+            }
+        }
+        if crosses {
+            last = day;
+        }
+    }
+    last
+}
+
+fn arm(i: i64, row: i64, col: i64, cells: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_latest_day_to_cross(row, col, cells),
+        1 => a1_latest_day_to_cross_binary(row, col, cells),
+        2 => a2_latest_day_to_cross_water(row, col, cells),
+        3 => a3_latest_day_to_cross_widest(row, col, cells),
+        _ => a4_latest_day_to_cross(row, col, cells),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_cells(seed: mut ref i64, row: i64, col: i64) -> Vec[Vec[i64]] {
+    let mut cells: Vec[Vec[i64]] = Vec.new();
+    for r in 1..row + 1 {
+        for c in 1..col + 1 {
+            cells.push([r, c]);
+        }
+    }
+    for i in (1..cells.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        cells.swap(i, j);
+    }
+    cells
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, row: i64, col: i64, cells: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, row, col, cells);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(row, col, cells);
+    let n = row * col;
+    let upside_down: Vec[Vec[i64]] = cells.iter().map(|p| [row + 1 - p[0], p[1]]).collect();
+    let mirrored: Vec[Vec[i64]] = cells.iter().map(|p| [p[0], col + 1 - p[1]]).collect();
+    // the cells before the last day to cross, and those after the one that
+    // ends it, each in reverse order
+    let mut before = cells[0..star].to_vec();
+    before.reverse();
+    let mut after = cells[star + 1..n].to_vec();
+    after.reverse();
+    let mut shuffled = before;
+    shuffled.push(cells[star].clone());
+    for p in after.iter() {
+        shuffled.push(p.clone());
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {row}x{col} {cells}";
+        let got = arm(i, row, col, cells);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the grid turned upside down gives the same
+        expect(mut t, 2, arm(i, row, col, upside_down) == got, f"P2 {what}");
+        // P3: the grid mirrored left to right gives the same
+        expect(mut t, 3, arm(i, row, col, mirrored) == got, f"P3 {what}");
+        // P4: water cuts every walk only once it spans the width, `col`
+        // cells at least, and a walk needs `row` cells of land
+        expect(mut t, 4, got >= col - 1 and got <= n - row, f"P4 {what}");
+        // P5: the cells flooded before the ★ arm's day, and those after the
+        // next, each reordered, give the same
+        expect(mut t, 5, arm(i, row, col, shuffled) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 4 rows and 2 to 4 columns
+    let mut seed = 1970;
+    for _ in 0..2000 {
+        let row = 2 + next_random(mut seed) % 3;
+        let col = 2 + next_random(mut seed) % 3;
+        let cells = random_cells(mut seed, row, col);
+        check_case(mut t, row, col, cells);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
