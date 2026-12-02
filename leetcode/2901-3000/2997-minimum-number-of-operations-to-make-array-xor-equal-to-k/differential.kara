@@ -1,0 +1,197 @@
+// LeetCode #2997: Minimum Number of Operations to Make Array XOR Equal
+// to K -- the differential. The five arms against the statement read
+// literally: a breadth-first search over the arrays one flip apart,
+// flipping bits 0 to 2 of any number, one bit past the highest any
+// number or k holds, from `nums` until an array whose XOR is k. 2000
+// random lists of 1 to 3 numbers below 4 with k below 4, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers in reverse order: the same answer
+// P3  k and the first number both XORed with the same mask: the same
+//     answer
+// P4  every number and k shifted left by 3: the same answer
+// P5  k replaced by the XOR of the numbers: 0; and the first number
+//     with bit 4 flipped: one more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    // an array as base-8 digits, number i at digit i
+    let mut start = 0;
+    for i in 0..n {
+        start += nums[i] << (3 * i);
+    }
+    let mut dist: Vec[i64] = Vec.filled(1 << (3 * n), -1);
+    dist[start] = 0;
+    let mut queue: Vec[i64] = [start].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let at = queue[head];
+        head += 1;
+        let mut x = 0;
+        for i in 0..n {
+            x ^= at >> (3 * i) & 7;
+        }
+        if x == k {
+            return dist[at];
+        }
+        for i in 0..n {
+            for b in 0..3 {
+                let next = at ^ (1 << (3 * i + b));
+                if dist[next] < 0 {
+                    dist[next] = dist[at] + 1;
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- star (a_flips.kara) --------------------------------------------
+
+fn star_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut x = k;
+    for v in nums.iter() {
+        x ^= v;
+    }
+    x.count_ones()
+}
+
+
+// ---- bits (a_flips_bits.kara) ---------------------------------------
+
+fn bits_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut flips = 0;
+    for b in 0..21 {
+        let ones = nums.iter().filter(|v| v >> b & 1 == 1).count();
+        if ones % 2 != k >> b & 1 {
+            flips += 1;
+        }
+    }
+    flips
+}
+
+
+// ---- clear (a_flips_clear.kara) -------------------------------------
+
+fn clear_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut x = nums.iter().fold(k, |acc, v| acc ^ v);
+    let mut flips = 0;
+    while x != 0 {
+        x &= x - 1;
+        flips += 1;
+    }
+    flips
+}
+
+
+// ---- binary (a_flips_binary.kara) -----------------------------------
+
+fn binary_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let x = nums.iter().fold(k, |acc, v| acc ^ v);
+    f"{x:b}".chars().filter(|c| c == '1').count()
+}
+
+
+// ---- solution (a_flips_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(nums: Vec[i32], k: i32) -> i32 {
+        nums.iter().fold(k, |acc, x| acc ^ x).count_ones() as i32
+    }
+}
+
+fn solution_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    Solution.min_operations(nums.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_min_operations(nums, k),
+        1 => bits_min_operations(nums, k),
+        2 => clear_min_operations(nums, k),
+        3 => binary_min_operations(nums, k),
+        _ => solution_min_operations(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bits", "clear", "binary", "solution"];
+    let mut seed = 2997;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 3;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 4).collect();
+        let k = next_random(mut seed) % 4;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mask = 1 + c % 7;
+        let mut masked = nums.clone();
+        masked[0] ^= mask;
+        let shifted: Vec[i64] = nums.iter().map(|v| v << 3).collect();
+        let xor = nums.iter().fold(0, |a, v| a ^ v);
+        let mut flipped = nums.clone();
+        flipped[0] ^= 16;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..5 {
+            let flips = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == flips {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                flips == want,
+                answer(arm, reversed, k) == flips,
+                answer(arm, masked, k ^ mask) == flips,
+                answer(arm, shifted, k << 3) == flips,
+                answer(arm, nums, xor) == 0 and answer(arm, flipped, k) == flips + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {flips}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} lists, flips {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
