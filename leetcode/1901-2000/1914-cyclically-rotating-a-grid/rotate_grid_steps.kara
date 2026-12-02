@@ -1,0 +1,96 @@
+// LeetCode #1914: Cyclically Rotating a Grid --
+// each layer turned one place at a time, `k` modulo its length
+// times. O(m n (m + n))
+
+fn rotate_grid(grid: Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    // each layer turned counter-clockwise one place at a time, as many
+    // times as `k` leaves over a whole turn: the top row moves left, the
+    // left column down, the bottom row right and the right column up
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut g = grid.clone();
+    for layer in 0..m.min(n) / 2 {
+        let (top, left, bottom, right) = (layer, layer, m - 1 - layer, n - 1 - layer);
+        let len = 2 * (bottom - top + right - left);
+        for _ in 0..k % len {
+            let corner = g[top][left];
+            for j in left..right {
+                g[top][j] = g[top][j + 1];
+            }
+            for i in top..bottom {
+                g[i][right] = g[i + 1][right];
+            }
+            for j in (left + 1..right + 1).rev() {
+                g[bottom][j] = g[bottom][j - 1];
+            }
+            for i in (top + 2..bottom + 1).rev() {
+                g[i][left] = g[i - 1][left];
+            }
+            g[top + 1][left] = corner;
+        }
+    }
+    g
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid_of(m: i64, n: i64, seed: mut ref i64, top: i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        grid.push((0..n).map(|_| 1 + next_random(mut seed) % top).collect());
+    }
+    grid
+}
+
+fn fold(check: i64, grid: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for row in grid.iter() {
+        for x in row.iter() {
+            c = (c * 31 + x) % 1000000007;
+        }
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's two examples
+    let one = [[40, 10].to_vec(), [30, 20].to_vec()].to_vec();
+    let two = [[1, 2, 3, 4].to_vec(), [5, 6, 7, 8].to_vec(), [9, 10, 11, 12].to_vec(), [13, 14, 15, 16].to_vec()].to_vec();
+    println(f"{rotate_grid(one, 1)} {rotate_grid(two, 2)}");
+    // the edges: 2 x 2 turned a whole turn, and 10^9 times; one row of
+    // layer 2 x 6, and 6 x 2; a 4 x 4 turned 12 times, a whole turn of its
+    // outer layer and three of its inner one; and a 4 x 6 turned 5 times
+    let mut seed = 1914;
+    let square = [[1, 2].to_vec(), [3, 4].to_vec()].to_vec();
+    let wide = [[1, 2, 3, 4, 5, 6].to_vec(), [7, 8, 9, 10, 11, 12].to_vec()].to_vec();
+    let tall: Vec[Vec[i64]] = (0..6).map(|i| [2 * i + 1, 2 * i + 2].to_vec()).collect();
+    println(f"{rotate_grid(square, 4)} {rotate_grid(square, 1000000000)} {rotate_grid(wide, 3)} {rotate_grid(tall, 3)}");
+    let sixteen: Vec[Vec[i64]] = (0..4).map(|i| (0..4).map(|j| 4 * i + j + 1).collect()).collect();
+    let rect: Vec[Vec[i64]] = (0..4).map(|i| (0..6).map(|j| 6 * i + j + 1).collect()).collect();
+    println(f"{rotate_grid(sixteen, 12)} {rotate_grid(rect, 5)}");
+    // the constraints' most: 50 x 50 numbers at random up to 5000, turned
+    // 10^9 times and once
+    let big = grid_of(50, 50, mut seed, 5000);
+    println(f"the most: {fold(0, rotate_grid(big, 1000000000))} {fold(0, rotate_grid(big, 1))}");
+    // 3000 random cases: 2 to 8 rows and columns, both even, numbers from
+    // 1 to 9, turned 1 to 40 times
+    let mut same = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 2 + 2 * (next_random(mut seed) % 4);
+        let n = 2 + 2 * (next_random(mut seed) % 4);
+        let grid = grid_of(m, n, mut seed, 9);
+        let k = 1 + next_random(mut seed) % 40;
+        let turned = rotate_grid(grid, k);
+        if turned == grid {
+            same += 1;
+        }
+        check = fold(check, turned);
+    }
+    println(f"3000 random cases: {same} left as they were, checksum {check}");
+}
