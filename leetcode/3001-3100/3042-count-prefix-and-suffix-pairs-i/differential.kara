@@ -1,0 +1,251 @@
+// LeetCode #3042: Count Prefix and Suffix Pairs I -- the differential.
+// The five arms against the statement read literally: for every pair
+// i < j, every prefix and every suffix of words[j] written out, and the
+// pair counted when words[i] is among the prefixes and among the
+// suffixes. 2000 random lists of 1 to 8 words of 1 to 4 letters from
+// the first 1, 2 or 3, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every word reversed: the same answer
+// P3  every letter moved one along the alphabet: the same answer
+// P4  the word "zq" added at the end: the same answer
+// P5  0 <= the answer <= n (n - 1) / 2, and no fewer than the pairs of
+//     equal words
+// P6  each arm agrees with at least three of the other four
+
+fn literal(words: ref Vec[String]) -> i64 {
+    let mut count = 0;
+    for j in 0..words.len() {
+        let w = words[j].clone();
+        let n = w.len();
+        let prefixes: Vec[String] = (0..n + 1).map(|l| w[0..l].to_string()).collect();
+        let suffixes: Vec[String] = (0..n + 1).map(|l| w[l..n].to_string()).collect();
+        for i in 0..j {
+            if prefixes.contains(words[i]) and suffixes.contains(words[i]) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_pairs.kara) --------------------------------------------
+
+fn star_count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    let mut count = 0;
+    for j in 0..words.len() {
+        for i in 0..j {
+            if words[j].starts_with(words[i]) and words[j].ends_with(words[i]) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- bytes (a_pairs_bytes.kara) -------------------------------------
+
+fn bytes_count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    let bytes: Vec[Vec[u8]] = words.iter().map(|w| w.bytes()).map(|c| c.to_vec()).collect();
+    let mut count = 0;
+    for j in 0..bytes.len() {
+        for i in 0..j {
+            let (m, n) = (bytes[i].len(), bytes[j].len());
+            if m > n {
+                continue;
+            }
+            let mut fits = true;
+            for k in 0..m {
+                if bytes[i][k] != bytes[j][k] or bytes[i][k] != bytes[j][n - m + k] {
+                    fits = false;
+                    break;
+                }
+            }
+            if fits {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- borders (a_pairs_borders.kara) ---------------------------------
+
+fn borders_count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    let mut seen: Map[String, i64] = Map.new();
+    let mut count = 0;
+    for w in words.iter() {
+        let n = w.len();
+        for len in 1..n + 1 {
+            let border = w[0..len].to_string();
+            if border == w[n - len..n] {
+                count += seen.get(border).cloned().unwrap_or(0);
+            }
+        }
+        *seen.entry(w.clone()).or_insert(0) += 1;
+    }
+    count
+}
+
+
+// ---- trie (a_pairs_trie.kara) ---------------------------------------
+
+struct Node {
+    next: Map[(char, char), i64],
+    ends: i64,
+}
+
+fn trie_count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    let mut nodes: Vec[Node] = [Node { next: Map.new(), ends: 0 }];
+    let mut count = 0;
+    for w in words.iter() {
+        let letters: Vec[char] = w.chars().collect();
+        let n = letters.len();
+        let mut at = 0;
+        for k in 0..n {
+            let key = (letters[k], letters[n - 1 - k]);
+            let child = match nodes[at].next.get(key) {
+                Some(c) => *c,
+                None => {
+                    nodes.push(Node { next: Map.new(), ends: 0 });
+                    let c = nodes.len() - 1;
+                    nodes[at].next.insert(key, c);
+                    c
+                }
+            };
+            at = child;
+            count += nodes[at].ends;
+        }
+        nodes[at].ends += 1;
+    }
+    count
+}
+
+
+// ---- solution (a_pairs_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_prefix_suffix_pairs(words: Vec[String]) -> i32 {
+        let n = words.len();
+        let mut ans = 0;
+        for i in 0..n {
+            for j in i + 1..n {
+                if words[j].starts_with(words[i]) and words[j].ends_with(words[i]) {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    Solution.count_prefix_suffix_pairs(words)
+}
+
+
+fn answer(arm: i64, words: ref Vec[String]) -> i64 {
+    match arm {
+        0 => star_count_prefix_suffix_pairs(words),
+        1 => bytes_count_prefix_suffix_pairs(words),
+        2 => borders_count_prefix_suffix_pairs(words),
+        3 => trie_count_prefix_suffix_pairs(words),
+        _ => solution_count_prefix_suffix_pairs(words),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bytes", "borders", "trie", "solution"];
+    let alphabet = "abcd";
+    let mut seed = 3042;
+    let mut cases: Vec[Vec[String]] = Vec.new();
+    for _ in 0..2000 {
+        let letters = [1, 2, 3][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 8;
+        let mut words: Vec[String] = Vec.new();
+        for _ in 0..n {
+            let len = 1 + next_random(mut seed) % 4;
+            let mut w = String.new();
+            for _ in 0..len {
+                let k = next_random(mut seed) % letters;
+                w.push_str(alphabet[k..k + 1]);
+            }
+            words.push(w);
+        }
+        cases.push(words);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, words) in cases.iter().enumerate() {
+        let n = words.len();
+        let want = literal(words);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[String] = words.iter().map(|w| w.chars().rev().collect()).collect();
+        let shifted: Vec[String] = words.iter().map(|w| {
+            let mut s = String.new();
+            for b in w.bytes() {
+                let k = b - b'a' + 1;
+                s.push_str(alphabet[k..k + 1]);
+            }
+            s
+        }).collect();
+        let mut more = words.clone();
+        more.push("zq".to_string());
+        let mut equal = 0;
+        for j in 0..n {
+            for i in 0..j {
+                if words[i] == words[j] {
+                    equal += 1;
+                }
+            }
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, words)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, shifted) == g,
+                answer(arm, more) == g,
+                g >= equal and g <= n * (n - 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {words}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} lists, {total} pairs: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

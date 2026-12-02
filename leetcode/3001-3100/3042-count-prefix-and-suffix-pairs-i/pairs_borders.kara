@@ -1,0 +1,62 @@
+// LeetCode #3042 -- by borders: a word that is both prefix and suffix of
+// words[j] is one of its borders, so the words seen so far are counted
+// in a `Map`, and for each word every length L whose first L letters
+// equal its last L letters looks its border up there before the word
+// itself is added. O(n L^2)
+fn count_prefix_suffix_pairs(words: ref Vec[String]) -> i64 {
+    let mut seen: Map[String, i64] = Map.new();
+    let mut count = 0;
+    for w in words.iter() {
+        let n = w.len();
+        for len in 1..n + 1 {
+            let border = w[0..len].to_string();
+            if border == w[n - len..n] {
+                count += seen.get(border).cloned().unwrap_or(0);
+            }
+        }
+        *seen.entry(w.clone()).or_insert(0) += 1;
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 50 words, LeetCode's most, "a" to
+    // "aaaaaaaaaa" five times over, and 50 words of 10 letters from a
+    // and b; then 20000 random lists of 1 to 50 words of 1 to 2, 5 or 10
+    // letters from the first 1, 2 or 3, so that pairs happen
+    let ex = |ws: ref Vec[Str]| count_prefix_suffix_pairs(ws.iter().map(|w| w.to_string()).collect());
+    println(f"{ex(["a", "aba", "ababa", "aa"])} {ex(["pa", "papa", "ma", "mama"])} {ex(["abab", "ab"])}");
+    let runs: Vec[String] = (0..50).map(|i| "a".repeat(1 + i % 10)).collect();
+    let mut seed = 3042;
+    let ab: Vec[String] = (0..50).map(|_| (0..10).map(|_| if next_random(mut seed) % 2 == 0 { 'a' } else { 'b' }).collect()).collect();
+    println(f"{count_prefix_suffix_pairs(runs)} {count_prefix_suffix_pairs(ab)}");
+    let alphabet = "abc";
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let letters = [1, 2, 3][next_random(mut seed) % 3];
+        let longest = [2, 5, 10][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 50;
+        let mut words: Vec[String] = Vec.new();
+        for _ in 0..n {
+            let len = 1 + next_random(mut seed) % longest;
+            let mut w = String.new();
+            for _ in 0..len {
+                let k = next_random(mut seed) % letters;
+                w.push_str(alphabet[k..k + 1]);
+            }
+            words.push(w);
+        }
+        let pairs = count_prefix_suffix_pairs(words);
+        total += pairs;
+        check = (check * 31 + pairs) % 1000000007;
+    }
+    println(f"20000 random lists: {total} pairs, checksum {check}");
+}
