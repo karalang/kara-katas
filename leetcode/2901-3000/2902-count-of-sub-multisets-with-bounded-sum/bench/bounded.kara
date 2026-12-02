@@ -1,0 +1,69 @@
+// LeetCode #2902: Count of Sub-Multisets With Bounded Sum -- the bench:
+// the ★ arm over 10 cases of 200 numbers from 0 to 199, a sum near
+// LeetCode's most of 2 * 10^4, each with a random range of sums, all
+// drawn first, then each answered 4 times.
+
+const MOD: i64 = 1000000007;
+
+fn count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut times: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        times[x] = (times.get(x) ?? 0) + 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(total + 1, 0);
+    ways[0] = 1;
+    for (v, c) in times.iter() {
+        if v == 0 {
+            continue;
+        }
+        let mut next: Vec[i64] = Vec.filled(total + 1, 0);
+        for s in 0..total + 1 {
+            let mut running = ways[s];
+            if s >= v {
+                running += next[s - v];
+            }
+            if s >= (c + 1) * v {
+                running -= ways[s - (c + 1) * v];
+            }
+            next[s] = (running % MOD + MOD) % MOD;
+        }
+        ways = next;
+    }
+    let zeros = times.get(0) ?? 0;
+    let mut count = 0;
+    for s in l..r.min(total) + 1 {
+        count = (count + ways[s]) % MOD;
+    }
+    count * (zeros + 1) % MOD
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 10;
+    let rounds = 4;
+    let n = 200;
+    let mut seed = 2902;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..count {
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 200).collect();
+        let sum: i64 = nums.iter().sum();
+        let l = next_random(mut seed) % (sum / 2);
+        let r = l + next_random(mut seed) % (sum - l + 1);
+        cases.push((nums, l, r));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for round in 0..rounds {
+        for (nums, l, r) in cases.iter() {
+            let got = count_sub_multisets(nums, l, r);
+            total = (total + got) % MOD;
+            check = (check * 31 + got + round) % MOD;
+        }
+    }
+    println(f"{count} cases of {n}, {rounds} rounds: counts total {total}, checksum {check}");
+}

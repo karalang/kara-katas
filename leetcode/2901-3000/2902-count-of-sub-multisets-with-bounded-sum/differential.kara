@@ -1,0 +1,323 @@
+// LeetCode #2902: Count of Sub-Multisets With Bounded Sum -- the
+// differential. The five arms, against the statement read literally:
+// every sub-multiset listed as how many copies of each distinct value it
+// takes, 0 up to the number present, and those whose sum is in range
+// counted. 2000 random cases of 1 to 8 numbers from 0 to 6, then 50 of
+// up to 200 numbers from 0 to 40, each with a random range of sums, all
+// drawn before any arm answers; the literal reading is asked only of the
+// first 2000.
+//
+// P1  up to 8 numbers, the count is the literal reading's
+// P2  every sum from 0 to the total: the product of one more than each
+//     distinct value's number of copies
+// P3  the range cut in two at its middle: the two counts add up to it
+// P4  the range mirrored, every sum s read as total - s: the same count,
+//     each sub-multiset paired with what it leaves
+// P5  one more zero: the count times (z + 2) / (z + 1), for z zeros
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let mut values: Vec[i64] = nums.clone();
+    values.sort();
+    values.dedup();
+    let copies: Vec[i64] = values.iter().map(|v| nums.iter().filter(|x| x == v).count()).collect();
+    let mut taking: Vec[i64] = Vec.filled(values.len(), 0);
+    let mut count = 0;
+    loop {
+        let sum: i64 = (0..values.len()).map(|k| values[k] * taking[k]).sum();
+        if l <= sum and sum <= r {
+            count += 1;
+        }
+        // the next way to take copies, as a number with mixed digits
+        let mut k = 0;
+        while k < values.len() and taking[k] == copies[k] {
+            taking[k] = 0;
+            k += 1;
+        }
+        if k == values.len() {
+            break;
+        }
+        taking[k] += 1;
+    }
+    count
+}
+
+
+// ---- star (bounded.kara) --------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut times: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        times[x] = (times.get(x) ?? 0) + 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(total + 1, 0);
+    ways[0] = 1;
+    for (v, c) in times.iter() {
+        if v == 0 {
+            continue;
+        }
+        let mut next: Vec[i64] = Vec.filled(total + 1, 0);
+        for s in 0..total + 1 {
+            let mut running = ways[s];
+            if s >= v {
+                running += next[s - v];
+            }
+            if s >= (c + 1) * v {
+                running -= ways[s - (c + 1) * v];
+            }
+            next[s] = (running % STAR_MOD + STAR_MOD) % STAR_MOD;
+        }
+        ways = next;
+    }
+    let zeros = times.get(0) ?? 0;
+    let mut count = 0;
+    for s in l..r.min(total) + 1 {
+        count = (count + ways[s]) % STAR_MOD;
+    }
+    count * (zeros + 1) % STAR_MOD
+}
+
+
+// ---- prefix (bounded_prefix.kara) -----------------------------------
+
+const PREFIX_MOD: i64 = 1000000007;
+
+fn prefix_count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut times: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        *times.entry(x).or_insert(0) += 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(total + 1, 0);
+    ways[0] = 1;
+    for (v, c) in times.iter() {
+        if v == 0 {
+            continue;
+        }
+        let mut prefix: Vec[i64] = ways.clone();
+        for s in v..total + 1 {
+            prefix[s] = (prefix[s] + prefix[s - v]) % PREFIX_MOD;
+        }
+        for s in 0..total + 1 {
+            let past = if s >= (c + 1) * v { prefix[s - (c + 1) * v] } else { 0 };
+            ways[s] = (prefix[s] - past + PREFIX_MOD) % PREFIX_MOD;
+        }
+    }
+    let zeros = times.get(0) ?? 0;
+    let end = r.min(total) + 1;
+    let within: i64 = ways[l.min(end)..end].iter().fold(0, |acc, w| (acc + w) % PREFIX_MOD);
+    within * (zeros + 1) % PREFIX_MOD
+}
+
+
+// ---- subtract (bounded_subtract.kara) -------------------------------
+
+const SUBTRACT_MOD: i64 = 1000000007;
+
+fn subtract_count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut ways: Vec[i64] = Vec.filled(total + 1, 0);
+    ways[0] = 1;
+    let mut zeros = 0;
+    let mut i = 0;
+    while i < sorted.len() {
+        let v = sorted[i];
+        let mut c = 0;
+        while i < sorted.len() and sorted[i] == v {
+            c += 1;
+            i += 1;
+        }
+        if v == 0 {
+            zeros = c;
+            continue;
+        }
+        for s in v..total + 1 {
+            ways[s] = (ways[s] + ways[s - v]) % SUBTRACT_MOD;
+        }
+        let cut = (c + 1) * v;
+        for s in (cut..total + 1).rev() {
+            ways[s] = (ways[s] - ways[s - cut] + SUBTRACT_MOD) % SUBTRACT_MOD;
+        }
+    }
+    let mut count = 0;
+    let mut s = l;
+    while s <= r and s <= total {
+        count = (count + ways[s]) % SUBTRACT_MOD;
+        s += 1;
+    }
+    count * (zeros + 1) % SUBTRACT_MOD
+}
+
+
+// ---- copies (bounded_copies.kara) -----------------------------------
+
+const COPIES_MOD: i64 = 1000000007;
+
+fn copies_count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut ways: Vec[i64] = Vec.filled(total + 1, 0);
+    ways[0] = 1;
+    let mut taken: Vec[i64] = Vec.new();
+    for k in 0..sorted.len() {
+        let v = sorted[k];
+        if k == 0 or sorted[k - 1] != v {
+            // the first copy of v: any count so far may take it
+            taken = ways.clone();
+        }
+        // this copy taken: the counts that took the copy before, v higher
+        let mut moved: Vec[i64] = Vec.filled(total + 1, 0);
+        for s in v..total + 1 {
+            moved[s] = taken[s - v];
+        }
+        for s in 0..total + 1 {
+            ways[s] = (ways[s] + moved[s]) % COPIES_MOD;
+        }
+        taken = moved;
+    }
+    let mut count = 0;
+    for s in l..r.min(total) + 1 {
+        count = (count + ways[s]) % COPIES_MOD;
+    }
+    count
+}
+
+
+// ---- solution (bounded_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_sub_multisets(nums: Vec[i32], l: i32, r: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let total: i64 = nums.iter().map(|x| x as i64).sum();
+        let mut cnt: Map[i64, i64] = Map.new();
+        for x in ref nums {
+            *cnt.entry(x).or_insert(0) += 1;
+        }
+        let zeros = cnt.remove(0).unwrap_or(0);
+        let mut dp = Vec.filled(total + 1, 0);
+        dp[0] = 1;
+        for (v, c) in cnt.iter() {
+            let mut ndp = dp.clone();
+            for s in v..=total {
+                ndp[s] = (ndp[s] + ndp[s - v]) % MOD;
+                if s >= (c + 1) * v {
+                    ndp[s] = (ndp[s] - dp[s - (c + 1) * v] + MOD) % MOD;
+                }
+            }
+            dp = ndp;
+        }
+        let mut ans = 0;
+        for s in l as i64..=(r as i64).min(total) {
+            ans = (ans + dp[s]) % MOD;
+        }
+        (ans * (zeros + 1) % MOD) as i32
+    }
+}
+
+fn solution_count_sub_multisets(nums: Vec[i64], l: i64, r: i64) -> i64 {
+    Solution.count_sub_multisets(nums.iter().map(|x| x as i32).collect(), l as i32, r as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+const P: i64 = 1000000007;
+
+fn answer(arm: i64, nums: Vec[i64], l: i64, r: i64) -> i64 {
+    match arm {
+        0 => star_count_sub_multisets(nums, l, r),
+        1 => prefix_count_sub_multisets(nums, l, r),
+        2 => subtract_count_sub_multisets(nums, l, r),
+        3 => copies_count_sub_multisets(nums, l, r),
+        _ => solution_count_sub_multisets(nums, l, r),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "prefix", "subtract", "copies", "solution"];
+    let mut seed = 2902;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for k in 0..2050 {
+        let small = k < 2000;
+        let n = if small { next_random(mut seed) % 8 + 1 } else { next_random(mut seed) % 200 + 1 };
+        let top_value = if small { 7 } else { 41 };
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % top_value).collect();
+        let sum: i64 = nums.iter().sum();
+        let l = next_random(mut seed) % (sum + 2);
+        let r = l + next_random(mut seed) % (sum + 2 - l);
+        cases.push((nums, l, r));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (k, (nums, l, r)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, l, r)).collect();
+        let want = if k < 2000 { literal(nums, l, r) } else { got[0] };
+        total = (total + want) % P;
+        check = (check * 31 + want) % P;
+        let sum: i64 = nums.iter().sum();
+        let mut values: Vec[i64] = nums.clone();
+        values.sort();
+        values.dedup();
+        let every = values.iter().fold(1, |acc, v| acc * (nums.iter().filter(|x| x == v).count() + 1) % P);
+        let zeros = nums.iter().filter(|x| x == 0).count();
+        let mut more = nums.clone();
+        more.push(0);
+        let middle = (l + r) / 2;
+        let top = r.min(sum);
+        for arm in 0..5 {
+            let value = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == value {
+                    same += 1;
+                }
+            }
+            let mirrored = if l > sum { value == 0 } else { answer(arm, nums, sum - top, sum - l) == value };
+            let verdicts = [
+                k >= 2000 or value == want,
+                answer(arm, nums, 0, sum) == every,
+                (answer(arm, nums, l, middle) + answer(arm, nums, middle + 1, r)) % P == value,
+                mirrored,
+                answer(arm, more, l, r) * (zeros + 1) % P == value * (zeros + 2) % P,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} n {n}, arm {names[arm]}: P{q + 1} fails, gave {value}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, counts total {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
