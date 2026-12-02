@@ -1,0 +1,3 @@
+module make_fancy_string_bench
+
+go 1.24

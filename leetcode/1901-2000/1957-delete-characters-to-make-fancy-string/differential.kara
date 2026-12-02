@@ -1,0 +1,243 @@
+// LeetCode #1957: Delete Characters to Make Fancy String --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- make_fancy_string.kara ----
+fn a0_make_fancy_string(s: String) -> String {
+    // a character is kept unless the last two kept are both the same as it
+    let mut out = String.new();
+    let mut last = ' ';
+    let mut run = 0;
+    for c in s.chars() {
+        if c == last {
+            run += 1;
+        } else {
+            last = c;
+            run = 1;
+        }
+        if run <= 2 {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// ---- make_fancy_string_bytes.kara ----
+fn a1_make_fancy_string_bytes(s: String) -> String {
+    // the bytes kept in a `Vec`, each compared with the two kept before it
+    let mut kept: Vec[u8] = Vec.new();
+    for b in s.bytes().iter() {
+        let n = kept.len();
+        if n < 2 or kept[n - 1] != b or kept[n - 2] != b {
+            kept.push(b);
+        }
+    }
+    String.from_utf8(kept).unwrap()
+}
+
+// ---- make_fancy_string_runs.kara ----
+fn a2_make_fancy_string_runs(s: String) -> String {
+    // the string cut into runs of one character, each run written at most
+    // twice
+    let chars: Vec[char] = s.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        let mut j = i;
+        while j < chars.len() and chars[j] == chars[i] {
+            j += 1;
+        }
+        for _ in 0..(j - i).min(2) {
+            out.push(chars[i]);
+        }
+        i = j;
+    }
+    out
+}
+
+// ---- make_fancy_string_filter.kara ----
+fn a3_make_fancy_string_filter(s: String) -> String {
+    // the characters of the original string filtered by position: one goes
+    // when the two before it in the original are the same as it, as then
+    // it is the third or later of its run, and every run keeps its first two
+    let chars: Vec[char] = s.chars().collect();
+    chars.iter().enumerate().filter(|(i, c)| i < 2 or chars[i - 1] != c or chars[i - 2] != c).map(|(_, c)| c).collect()
+}
+
+// ---- make_fancy_string_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn make_fancy_string(s: String) -> String {
+        let mut res: Vec[char] = Vec.new();
+        for c in s.chars() {
+            let n = res.len();
+            if n >= 2 and res[n - 1] == c and res[n - 2] == c {
+                continue;
+            }
+            res.push(c);
+        }
+        res.into_iter().collect()
+    }
+}
+
+fn a4_make_fancy_string(s: String) -> String {
+    A4Solution.make_fancy_string(s)
+}
+// ---- the statement read literally ----------------------------------------
+
+// no three equal characters in a row
+fn is_fancy(t: Vec[char]) -> bool {
+    for i in 2..t.len() {
+        if t[i] == t[i - 1] and t[i] == t[i - 2] {
+            return false;
+        }
+    }
+    true
+}
+
+// every set of positions kept tried, the fancy strings left by the fewest
+// deletions gathered in a `Set`, which the statement says holds one
+fn literal(s: String) -> (String, i64) {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut fewest = n + 1;
+    let mut found: Set[String] = Set.new();
+    for mask in 0..(1 << n) {
+        let kept: Vec[char] = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| chars[i]).collect();
+        let deleted = n - kept.len();
+        if deleted <= fewest and is_fancy(kept) {
+            if deleted < fewest {
+                fewest = deleted;
+                found = Set.new();
+            }
+            let text: String = kept.iter().collect();
+            found.insert(text);
+        }
+    }
+    let mut answer = String.new();
+    for f in found.iter() {
+        answer = f.clone();
+    }
+    (answer, found.len())
+}
+
+fn arm(i: i64, s: String) -> String {
+    match i {
+        0 => a0_make_fancy_string(s),
+        1 => a1_make_fancy_string_bytes(s),
+        2 => a2_make_fancy_string_runs(s),
+        3 => a3_make_fancy_string_filter(s),
+        _ => a4_make_fancy_string(s),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_letters(seed: mut ref i64, n: i64, k: i64, stay: i64) -> String {
+    let mut s = String.new();
+    let mut c = next_random(mut seed) % k;
+    for _ in 0..n {
+        if next_random(mut seed) % stay == 0 {
+            c = next_random(mut seed) % k;
+        }
+        s.push((b'a' + c as u8) as char);
+    }
+    s
+}
+
+fn fold(s: String) -> i64 {
+    let mut h = s.len();
+    for b in s.bytes().iter() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// `t` is what is left of `s` after some deletions
+fn is_subsequence(t: String, s: String) -> bool {
+    let tc: Vec[char] = t.chars().collect();
+    let mut j = 0;
+    for c in s.chars() {
+        if j < tc.len() and tc[j] == c {
+            j += 1;
+        }
+    }
+    j == tc.len()
+}
+
+fn reversed(s: String) -> String {
+    s.chars().rev().collect()
+}
+
+// each letter renamed, `a` to `z`, `b` to `y`, and on
+fn renamed(s: String) -> String {
+    s.chars().map(|c| (b'a' + b'z' - c as u32 as u8) as char).collect()
+}
+
+fn check_case(t: mut ref Tally, s: String) {
+    t.cases += 1;
+    let star = arm(0, s);
+    t.check = (t.check * 31 + fold(star)) % 1000000007;
+    let (want, ways) = literal(s);
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally, whose fewest deletions leave
+        // one string
+        expect(mut t, 1, got == want and ways == 1, f"P1 {what}");
+        // P2: the answer is fancy, and what is left of `s` after deletions
+        let chars: Vec[char] = got.chars().collect();
+        expect(mut t, 2, is_fancy(chars) and is_subsequence(got, s), f"P2 {what}");
+        // P3: a fancy string is left as it is
+        expect(mut t, 3, arm(i, got) == got, f"P3 {what}");
+        // P4: the string reversed leaves the answer reversed
+        expect(mut t, 4, arm(i, reversed(s)) == reversed(got), f"P4 {what}");
+        // P5: the letters renamed leave the answer renamed
+        expect(mut t, 5, arm(i, renamed(s)) == renamed(got), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 9 letters from the first 1 to 3, the letter
+    // changed one time in 3
+    let mut seed = 1957;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let k = 1 + next_random(mut seed) % 3;
+        let s = random_letters(mut seed, n, k, 3);
+        check_case(mut t, s);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

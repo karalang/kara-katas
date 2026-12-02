@@ -1,0 +1,88 @@
+// LeetCode #1957: Delete Characters to Make Fancy String --
+// the ★ arm: the length of the run each character ends kept as it is
+// read, and the character written only while that run is at most 2. O(n)
+
+fn make_fancy_string(s: String) -> String {
+    // a character is kept unless the last two kept are both the same as it
+    let mut out = String.new();
+    let mut last = ' ';
+    let mut run = 0;
+    for c in s.chars() {
+        if c == last {
+            run += 1;
+        } else {
+            last = c;
+            run = 1;
+        }
+        if run <= 2 {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random string of `n` letters from the first `k`, the letter changed
+// only one time in `stay`, so that runs grow long
+fn random_letters(seed: mut ref i64, n: i64, k: i64, stay: i64) -> String {
+    let mut s = String.new();
+    let mut c = next_random(mut seed) % k;
+    for _ in 0..n {
+        if next_random(mut seed) % stay == 0 {
+            c = next_random(mut seed) % k;
+        }
+        s.push((b'a' + c as u8) as char);
+    }
+    s
+}
+
+fn fold(s: String) -> i64 {
+    let mut h = s.len();
+    for b in s.bytes().iter() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{make_fancy_string("leeetcode")} {make_fancy_string("aaabaaaa")} {make_fancy_string("aab")}");
+    // the edges: one letter; two the same; three the same; a long run;
+    // runs that alternate; and a run at each end
+    println(f"{make_fancy_string("z")} {make_fancy_string("zz")} {make_fancy_string("zzz")} {make_fancy_string("qqqqqqqqqq")} {make_fancy_string("abababab")} {make_fancy_string("aaaxyzzzz")}");
+    // the constraints' most: 10^5 of one letter; the alphabet in runs of
+    // 1 to 5; and random letters in long runs
+    let mut seed = 1957;
+    let one = "k".repeat(100000);
+    let mut steps = String.new();
+    let mut i = 0;
+    while steps.len() < 100000 {
+        for _ in 0..(1 + i % 5) {
+            steps.push((b'a' + (i % 26) as u8) as char);
+        }
+        i += 1;
+    }
+    let random = random_letters(mut seed, 100000, 26, 4);
+    let a = make_fancy_string(one);
+    let b = make_fancy_string(steps);
+    let c = make_fancy_string(random);
+    println(f"the most: {a.len()} {b.len()} {c.len()}, checksum {(fold(a) * 7 + fold(b) * 3 + fold(c)) % 1000000007}");
+    // 3000 random cases of 1 to 20 letters from the first 1 to 3
+    let mut check = 0;
+    let mut deleted = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let k = 1 + next_random(mut seed) % 3;
+        let s = random_letters(mut seed, n, k, 3);
+        let got = make_fancy_string(s);
+        deleted += n - got.len();
+        check = (check * 31 + fold(got)) % 1000000007;
+    }
+    println(f"3000 random cases: {deleted} deleted, checksum {check}");
+}
