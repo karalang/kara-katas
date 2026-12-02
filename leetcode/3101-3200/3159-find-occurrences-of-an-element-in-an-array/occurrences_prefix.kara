@@ -1,0 +1,85 @@
+// LeetCode #3159 -- prefix: seen[i] counts the copies of x among the
+// first i values, a count that never falls; the q-th occurrence sits
+// at the first i whose count reaches q, less one, found by bisection,
+// and there is none when the whole array has fewer than q. O(n + q log n)
+
+fn occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut seen: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        seen[i + 1] = seen[i] + if nums[i] == x { 1 } else { 0 };
+    }
+    queries.iter().map(|q| {
+        if seen[n] < q {
+            return -1;
+        }
+        // seen[low] < q <= seen[high]
+        let mut low = 0;
+        let mut high = n;
+        while high - low > 1 {
+            let mid = (low + high) / 2;
+            if seen[mid] >= q {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        high - 1
+    }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn summary(answer: ref Vec[i64], check: i64) -> (i64, i64) {
+    let mut found = 0;
+    let mut c = check;
+    for a in answer.iter() {
+        if a >= 0 {
+            found += 1;
+        }
+        c = (c * 31 + a + 1) % 1000000007;
+    }
+    (found, c)
+}
+
+fn main() {
+    // LeetCode's two examples; three arrays of 100000 values, the
+    // constraints' most, of 1 to 2, 1 to 100 and 1 to 10^4, each with
+    // 100000 queries for x = 1 of up to 10^5, the most, up to the count
+    // of x and a little past it, and up to 100; then 3000 random arrays
+    // of 1 to 12 values of 1 to 3 with 1 to 8 queries of 1 to 10, the
+    // occurrences found counted and folded into a checksum
+    println(f"{occurrences_of_element([1, 3, 1, 7], [1, 3, 2, 4], 1)} {occurrences_of_element([1, 2, 3], [10], 5)}");
+    let mut seed = 3159;
+    let mut line: Vec[String] = Vec.new();
+    for (top, reach) in [(2, 100000), (100, 1100), (10000, 100)].iter() {
+        let nums: Vec[i64] = (0..100000).map(|_| 1 + draw(top, mut seed)).collect();
+        let queries: Vec[i64] = (0..100000).map(|_| 1 + draw(reach, mut seed)).collect();
+        let (found, check) = summary(occurrences_of_element(nums, queries, 1), 0);
+        line.push(f"{found} ({check})");
+    }
+    println(line.join(" "));
+    let mut found = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 3).collect();
+        let q = 1 + next_random(mut seed) % 8;
+        let queries: Vec[i64] = (0..q).map(|_| 1 + next_random(mut seed) % 10).collect();
+        let x = 1 + next_random(mut seed) % 4;
+        let (f, c) = summary(occurrences_of_element(nums, queries, x), check);
+        found += f;
+        check = c;
+    }
+    println(f"3000 random arrays: {found} found, checksum {check}");
+}

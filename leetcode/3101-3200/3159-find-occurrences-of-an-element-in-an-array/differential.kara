@@ -1,0 +1,252 @@
+// LeetCode #3159: Find Occurrences of an Element in an Array -- the
+// differential. The five arms against the statement read literally: for
+// each query q the array is walked from the start, the copies of x
+// counted, and the index where the count reaches q is the answer, -1
+// when the walk ends first. 2000 random arrays of 1 to 12 values of 1
+// to 3 with 1 to 8 queries of 1 to 10 and x of 1 to 4, all drawn before
+// any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  every value and x raised by 7: the same answers
+// P3  a value other than x put in front: every found index one later
+// P4  the array written twice and each query asked c later, c the
+//     copies of x: every found index n later
+// P5  a found index holds x, and -1 exactly when q is more than the
+//     copies of x
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut found = -1;
+        let mut count = 0;
+        for i in 0..nums.len() {
+            if nums[i] == x {
+                count += 1;
+                if count == q {
+                    found = i;
+                    break;
+                }
+            }
+        }
+        answer.push(found);
+    }
+    answer
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    match arm {
+        0 => star_occurrences_of_element(nums, queries, x),
+        1 => prefix_occurrences_of_element(nums, queries, x),
+        2 => offline_occurrences_of_element(nums, queries, x),
+        3 => blocks_occurrences_of_element(nums, queries, x),
+        _ => solution_occurrences_of_element(nums, queries, x),
+    }
+}
+
+
+// ---- star (a_occurrences.kara) --------------------------------------
+
+fn star_occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let mut at: Vec[i64] = Vec.new();
+    for (i, v) in nums.iter().enumerate() {
+        if v == x {
+            at.push(i);
+        }
+    }
+    queries.iter().map(|q| if q <= at.len() { at[q - 1] } else { -1 }).collect()
+}
+
+
+// ---- prefix (a_occurrences_prefix.kara) -----------------------------
+
+fn prefix_occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut seen: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        seen[i + 1] = seen[i] + if nums[i] == x { 1 } else { 0 };
+    }
+    queries.iter().map(|q| {
+        if seen[n] < q {
+            return -1;
+        }
+        // seen[low] < q <= seen[high]
+        let mut low = 0;
+        let mut high = n;
+        while high - low > 1 {
+            let mid = (low + high) / 2;
+            if seen[mid] >= q {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        high - 1
+    }).collect()
+}
+
+
+// ---- offline (a_occurrences_offline.kara) ---------------------------
+
+fn offline_occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let mut order: Vec[i64] = (0..queries.len()).collect();
+    order.sort_by_key(|k| queries[k]);
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut i = 0;
+    let mut count = 0;
+    for k in order.iter() {
+        while i < nums.len() and count < queries[k] {
+            if nums[i] == x {
+                count += 1;
+            }
+            i += 1;
+        }
+        if count == queries[k] {
+            answer[k] = i - 1;
+        }
+    }
+    answer
+}
+
+
+// ---- blocks (a_occurrences_blocks.kara) -----------------------------
+
+fn blocks_occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let size = 256;
+    let blocks = (nums.len() + size - 1) / size;
+    let mut in_block: Vec[i64] = Vec.filled(blocks, 0);
+    for (i, v) in nums.iter().enumerate() {
+        if v == x {
+            in_block[i / size] += 1;
+        }
+    }
+    queries.iter().map(|q| {
+        let mut left = q;
+        let mut b = 0;
+        while b < blocks and in_block[b] < left {
+            left -= in_block[b];
+            b += 1;
+        }
+        if b == blocks {
+            return -1;
+        }
+        let mut i = b * size;
+        loop {
+            if nums[i] == x {
+                left -= 1;
+                if left == 0 {
+                    return i;
+                }
+            }
+            i += 1;
+        }
+    }).collect()
+}
+
+
+// ---- solution (a_occurrences_solution.kara) -------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn occurrences_of_element(nums: Vec[i32], queries: Vec[i32], x: i32) -> Vec[i32] {
+        let ids: Vec[i64] = nums
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v == x)
+            .map(|(i, _)| i)
+            .collect();
+        queries
+            .iter()
+            .map(|q| {
+                if q > ids.len() {
+                    -1
+                } else {
+                    ids[q - 1] as i32
+                }
+            })
+            .collect()
+    }
+}
+
+fn solution_occurrences_of_element(nums: ref Vec[i64], queries: ref Vec[i64], x: i64) -> Vec[i64] {
+    let to32: Fn(ref Vec[i64]) -> Vec[i32] = |v: ref Vec[i64]| { v.iter().map(|a| a as i32).collect() };
+    Solution.occurrences_of_element(to32(nums), to32(queries), x as i32).iter().map(|a| a as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "prefix", "offline", "blocks", "solution"];
+    let mut seed = 3159;
+    let cases: Vec[(Vec[i64], Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 3).collect();
+        let q = 1 + next_random(mut seed) % 8;
+        let queries: Vec[i64] = (0..q).map(|_| 1 + next_random(mut seed) % 10).collect();
+        let x = 1 + next_random(mut seed) % 4;
+        (nums, queries, x)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut found = 0;
+    for (case, (nums, queries, x)) in cases.iter().enumerate() {
+        let want = literal(nums, queries, x);
+        for w in want.iter() {
+            if w >= 0 {
+                found += 1;
+            }
+            check = (check * 31 + w + 1) % 1000000007;
+        }
+        let n = nums.len();
+        let copies = nums.iter().filter(|v| v == x).count();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 7).collect();
+        let mut fronted: Vec[i64] = [x + 1];
+        fronted.extend(nums.iter());
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let later: Vec[i64] = queries.iter().map(|q| q + copies).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, queries, x)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let shifted: Vec[i64] = g.iter().map(|a| if a >= 0 { a + 1 } else { -1 }).collect();
+            let doubled: Vec[i64] = g.iter().map(|a| if a >= 0 { a + n } else { -1 }).collect();
+            let verdicts = [
+                g == want,
+                answer(arm, raised, queries, x + 7) == g,
+                answer(arm, fronted, queries, x) == shifted,
+                answer(arm, twice, later, x) == doubled,
+                g.len() == queries.len() and (0..g.len()).all(|k| if g[k] >= 0 { g[k] < n and nums[g[k]] == x } else { g[k] == -1 and queries[k] > copies }),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({nums}, {queries}, {x}), arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {found} found: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
