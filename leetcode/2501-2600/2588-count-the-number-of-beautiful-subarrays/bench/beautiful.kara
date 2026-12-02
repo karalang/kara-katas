@@ -1,0 +1,56 @@
+// LeetCode #2588: Count the Number of Beautiful Subarrays -- the ★ arm,
+// benched. A subarray is beautiful when its XOR is 0, so count, for each
+// prefix XOR, the earlier prefixes with the same value in a Map. O(n).
+
+fn beautiful_subarrays(nums: Slice[i64]) -> i64 {
+    let mut seen: Map[i64, i64] = Map.new();
+    seen[0] = 1;
+    let mut prefix = 0;
+    let mut count = 0;
+    for x in nums.iter() {
+        prefix ^= x;
+        let earlier = seen.get(prefix).unwrap_or(0);
+        count += earlier;
+        seen[prefix] = earlier + 1;
+    }
+    count
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 4 arrays of 100000 values below 1024 (so the 1024 possible prefix
+    // XORs repeat often), built once; then 30 passes, each setting one
+    // value of every array (picked by the generator) to a new one, then
+    // asking every array, from an offset the checksum picks, and folding
+    // each count plus the pass into the checksum
+    let mut seed = 2588;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..4 {
+        let nums: Vec[i64] = (0..100000).map(|_| next_random(mut seed) % 1024).collect();
+        arrays.push(nums);
+    }
+    let count = arrays.len();
+    let mut check = 0;
+    for pass in 0..30 {
+        for a in 0..count {
+            let at = wide(mut seed) % 100000;
+            arrays[a][at] = next_random(mut seed) % 1024;
+        }
+        let start = check % count;
+        for i in 0..count {
+            check = (check * 31 + beautiful_subarrays(arrays[(start + i) % count]) + pass) % 1000000007;
+        }
+    }
+    println(f"30 passes over 4 arrays of 100000 values: checksum {check}");
+}
