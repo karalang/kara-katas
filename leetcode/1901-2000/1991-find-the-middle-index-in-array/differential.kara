@@ -1,0 +1,203 @@
+// LeetCode #1991: Find the Middle Index in Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- find_middle_index.kara ----
+fn a0_find_middle_index(nums: Vec[i64]) -> i64 {
+    // the sum to the left of each place kept as the walk goes, and the sum
+    // to its right the total less that and the place's own value; the
+    // first place where the two agree
+    let total: i64 = nums.iter().sum();
+    let mut left = 0;
+    for i in 0..nums.len() {
+        if left == total - left - nums[i] {
+            return i;
+        }
+        left += nums[i];
+    }
+    -1
+}
+
+// ---- find_middle_index_prefix.kara ----
+fn a1_find_middle_index_prefix(nums: Vec[i64]) -> i64 {
+    // a list of prefix sums, `prefix[i]` the sum of the first i values;
+    // the sum left of `i` is `prefix[i]` and right of it `prefix[n]` less
+    // `prefix[i + 1]`
+    let n = nums.len();
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + nums[i];
+    }
+    for i in 0..n {
+        if prefix[i] == prefix[n] - prefix[i + 1] {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- find_middle_index_slices.kara ----
+fn a2_find_middle_index_slices(nums: Vec[i64]) -> i64 {
+    // each place tried in turn, the two sides summed afresh from slices of
+    // the list. O(n^2)
+    for i in 0..nums.len() {
+        let left: i64 = nums[0..i].iter().sum();
+        let right: i64 = nums[i + 1..].iter().sum();
+        if left == right {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- find_middle_index_scan.kara ----
+fn a3_find_middle_index_scan(nums: Vec[i64]) -> i64 {
+    // the sums to the left of each place made by `scan`, then `position`
+    // finds the first place whose left sum, doubled, is the total less its
+    // own value
+    let total: i64 = nums.iter().sum();
+    let lefts: Vec[i64] = nums.iter().scan(0, |acc, v| { let before = acc; let acc = acc + v; Some((acc, before)) }).collect();
+    match (0..nums.len()).position(|i| 2 * lefts[i] == total - nums[i]) {
+        Some(i) => i,
+        None => -1,
+    }
+}
+
+// ---- find_middle_index_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn find_middle_index(nums: Vec[i32]) -> i32 {
+        let total: i32 = nums.iter().sum();
+        let mut left = 0;
+        for (i, x) in nums.iter().enumerate() {
+            if left * 2 + x == total {
+                return i as i32;
+            }
+            left += x;
+        }
+        -1
+    }
+}
+
+fn a4_find_middle_index_solution(nums: Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    A4Solution.find_middle_index(v)
+}
+// ---- the statement read literally ----------------------------------------
+
+// each place's two sides summed afresh by loops, and the leftmost place
+// where they agree
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    for i in 0..n {
+        let mut left = 0;
+        for j in 0..i {
+            left += nums[j];
+        }
+        let mut right = 0;
+        for j in i + 1..n {
+            right += nums[j];
+        }
+        if left == right {
+            return i;
+        }
+    }
+    -1
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_find_middle_index(nums),
+        1 => a1_find_middle_index_prefix(nums),
+        2 => a2_find_middle_index_slices(nums),
+        3 => a3_find_middle_index_scan(nums),
+        _ => a4_find_middle_index_solution(nums),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let n = nums.len();
+    let want = literal(nums);
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star + 2) % 1000000007;
+    let total: i64 = nums.iter().sum();
+    let negated: Vec[i64] = nums.iter().map(|v| -v).collect();
+    let doubled: Vec[i64] = nums.iter().map(|v| 2 * v).collect();
+    let mut reversed = nums.clone();
+    reversed.reverse();
+    let mut zero_after = nums.clone();
+    zero_after.push(0);
+    let mut zero_before: Vec[i64] = [0];
+    zero_before.extend(nums.iter());
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: every value negated, or doubled, gives the same
+        expect(mut t, 2, arm(i, negated) == got and arm(i, doubled) == got, f"P2 {what}");
+        // P3: reversed, a middle at `i` is one at `n - 1 - i`, so the
+        // reversed list's first middle is there or before it, and there
+        // is none only if there was none
+        let back = arm(i, reversed);
+        let mirrored = if got == -1 { back == -1 } else { back != -1 and back <= n - 1 - got };
+        expect(mut t, 3, mirrored, f"P3 {what}");
+        // P4: a 0 after the last value keeps every side's sum, so the same
+        // middle, or the new last place when there was none and the total
+        // is 0
+        let after = if got != -1 { got } else if total == 0 { n } else { -1 };
+        expect(mut t, 4, arm(i, zero_after) == after, f"P4 {what}");
+        // P5: a 0 before the first value is itself a middle when the total
+        // is 0, and otherwise moves the middle one place along
+        let before = if total == 0 { 0 } else if got == -1 { -1 } else { got + 1 };
+        expect(mut t, 5, arm(i, zero_before) == before, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 values, from -3 to 3 in every other
+    // case, so that middles are common, and from -1000 to 1000 in the rest
+    let mut seed = 1991;
+    for c in 0..2000 {
+        let limit = if c % 2 == 0 { 3 } else { 1000 };
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (2 * limit + 1) - limit).collect();
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
