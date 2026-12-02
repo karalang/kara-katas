@@ -1,0 +1,200 @@
+// LeetCode #3096: Minimum Levels to Gain More Points -- the
+// differential. The five arms against the statement read literally:
+// for each number of levels Alice plays, from 1 up while Bob keeps at
+// least one, each player's levels counted as cleared and failed and the
+// points taken as cleared minus failed; the first count where Alice has
+// more. 2000 random runs of 2 to 12 levels, possible with chance 1/4,
+// 1/2 or 3/4, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1, or between 1 and n - 1
+// P3  an impossible level added at the end: no later answer (unless -1)
+// P4  at the answer Alice beats Bob, and one level earlier she does not
+// P5  every level possible: n / 2 + 1 when that is below n, else -1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(possible: ref Vec[i64]) -> i64 {
+    let n = possible.len();
+    for take in 1..n {
+        let alice_cleared = possible[..take].iter().filter(|p| p == 1).count();
+        let alice_failed = take - alice_cleared;
+        let bob_cleared = possible[take..].iter().filter(|p| p == 1).count();
+        let bob_failed = n - take - bob_cleared;
+        if alice_cleared - alice_failed > bob_cleared - bob_failed {
+            return take;
+        }
+    }
+    -1
+}
+
+fn points(levels: Slice[i64]) -> i64 {
+    levels.iter().map(|p| if p == 1 { 1 } else { -1 }).sum()
+}
+
+fn answer(arm: i64, possible: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_levels(possible),
+        1 => brute_minimum_levels(possible),
+        2 => suffix_minimum_levels(possible),
+        3 => scan_minimum_levels(possible),
+        _ => solution_minimum_levels(possible),
+    }
+}
+
+
+// ---- star (a_levels.kara) -------------------------------------------
+
+fn star_minimum_levels(possible: ref Vec[i64]) -> i64 {
+    let total: i64 = possible.iter().map(|p| 2 * p - 1).sum();
+    let mut alice = 0;
+    for i in 0..possible.len() - 1 {
+        alice += 2 * possible[i] - 1;
+        if alice > total - alice {
+            return i + 1;
+        }
+    }
+    -1
+}
+
+
+// ---- brute (a_levels_brute.kara) ------------------------------------
+
+fn brute_minimum_levels(possible: ref Vec[i64]) -> i64 {
+    let n = possible.len();
+    for take in 1..n {
+        let alice: i64 = possible[..take].iter().map(|p| if p == 1 { 1 } else { -1 }).sum();
+        let bob: i64 = possible[take..].iter().map(|p| if p == 1 { 1 } else { -1 }).sum();
+        if alice > bob {
+            return take;
+        }
+    }
+    -1
+}
+
+
+// ---- suffix (a_levels_suffix.kara) ----------------------------------
+
+fn suffix_minimum_levels(possible: ref Vec[i64]) -> i64 {
+    let n = possible.len();
+    let mut before: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut after: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        before[i + 1] = before[i] + if possible[i] == 1 { 1 } else { -1 };
+    }
+    for i in (0..n).rev() {
+        after[i] = after[i + 1] + if possible[i] == 1 { 1 } else { -1 };
+    }
+    (1..n).find(|i| before[i] > after[i]).unwrap_or(-1)
+}
+
+
+// ---- scan (a_levels_scan.kara) --------------------------------------
+
+fn scan_minimum_levels(possible: ref Vec[i64]) -> i64 {
+    let n = possible.len();
+    let total: i64 = possible.iter().map(|p| 2 * p - 1).sum();
+    possible[..n - 1]
+        .iter()
+        .scan(0, |score, p| {
+            let score = score + (2 * p - 1);
+            Some((score, score))
+        })
+        .position(|alice| 2 * alice > total)
+        .map(|i| i + 1)
+        .unwrap_or(-1)
+}
+
+
+// ---- solution (a_levels_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_levels(possible: Vec[i32]) -> i32 {
+        let n = possible.len();
+        let total: i32 = possible.iter().map(|x| if x == 1 { 1 } else { -1 }).sum();
+        let mut cur = 0;
+        for i in 0..n - 1 {
+            cur += if possible[i] == 1 { 1 } else { -1 };
+            if cur > total - cur {
+                return (i + 1) as i32;
+            }
+        }
+        -1
+    }
+}
+
+fn solution_minimum_levels(possible: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = possible.iter().map(|x| x as i32).collect();
+    Solution.minimum_levels(v)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "suffix", "scan", "solution"];
+    let mut seed = 3096;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let chance = 1 + next_random(mut seed) % 3;
+        cases.push((0..n).map(|_| if next_random(mut seed) % 4 < chance { 1 } else { 0 }).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, possible) in cases.iter().enumerate() {
+        let want = literal(possible);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = possible.len();
+        let mut longer = possible.clone();
+        longer.push(0);
+        let all: Vec[i64] = Vec.filled(n, 1);
+        let all_want = if n / 2 + 1 < n { n / 2 + 1 } else { -1 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, possible)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let later = answer(arm, longer);
+            let tight = g == -1
+                or (points(possible[..g]) > points(possible[g..])
+                    and (g == 1 or points(possible[..g - 1]) <= points(possible[g - 1..])));
+            let verdicts = [
+                g == want,
+                g == -1 or (g >= 1 and g <= n - 1),
+                g == -1 or (later != -1 and later <= g),
+                tight,
+                answer(arm, all) == all_want,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {possible}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} runs, answer sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
