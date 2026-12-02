@@ -1,0 +1,236 @@
+// LeetCode #1871: Jump Game VII --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- can_reach.kara ----
+fn a0_can_reach(s: String, min_jump: i64, max_jump: i64) -> bool {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    let mut reach: Vec[bool] = Vec.filled(n, false);
+    reach[0] = true;
+    // how many reachable places lie in the window `i - max_jump ..= i -
+    // min_jump` that a jump to `i` can start from
+    let mut open = 0;
+    for i in 1..n {
+        if i >= min_jump and reach[i - min_jump] {
+            open += 1;
+        }
+        if i > max_jump and reach[i - max_jump - 1] {
+            open -= 1;
+        }
+        reach[i] = open > 0 and c[i] == '0';
+    }
+    reach[n - 1]
+}
+
+// ---- can_reach_prefix.kara ----
+fn a1_can_reach(s: String, min_jump: i64, max_jump: i64) -> bool {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    // `before[i]`: how many of the places `0..i` are reachable
+    let mut before: Vec[i64] = Vec.filled(n + 1, 0);
+    before[1] = 1;
+    let mut last = true;
+    for i in 1..n {
+        let from = (i - max_jump).max(0);
+        let to = i - min_jump;
+        last = c[i] == '0' and to >= 0 and before[to + 1] - before[from] > 0;
+        before[i + 1] = before[i] + if last { 1 } else { 0 };
+    }
+    last
+}
+
+// ---- can_reach_farthest.kara ----
+fn a2_can_reach(s: String, min_jump: i64, max_jump: i64) -> bool {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    // a queue of the places reached, in order; each place scans only the
+    // landings past the farthest any earlier place has scanned
+    let mut queue: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    let mut farthest = 0;
+    while head < queue.len() {
+        let i = queue[head];
+        head += 1;
+        if i == n - 1 {
+            return true;
+        }
+        let start = (i + min_jump).max(farthest + 1);
+        let end = (i + max_jump).min(n - 1);
+        for j in start..=end {
+            if c[j] == '0' {
+                queue.push(j);
+            }
+        }
+        farthest = farthest.max(end);
+    }
+    false
+}
+
+// ---- can_reach_ranges.kara ----
+fn a3_can_reach(s: String, min_jump: i64, max_jump: i64) -> bool {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    // each reachable place opens the range of landings `i + min_jump ..=
+    // i + max_jump`: +1 where it starts, -1 past its end, and the running
+    // sum counts the ranges open at each place
+    let mut change: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut open = 0;
+    let mut reached = false;
+    for i in 0..n {
+        open += change[i];
+        reached = i == 0 or (open > 0 and c[i] == '0');
+        if reached and i + min_jump < n {
+            change[i + min_jump] += 1;
+            change[(i + max_jump + 1).min(n)] -= 1;
+        }
+    }
+    reached
+}
+
+// ---- can_reach_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn can_reach(s: String, min_jump: i32, max_jump: i32) -> bool {
+        let s = s.bytes();
+        let n = s.len();
+        let (lo, hi) = (min_jump as i64, max_jump as i64);
+        let mut dp = Vec.filled(n, false);
+        dp[0] = true;
+        let mut cnt = 0;
+        for i in 1..n {
+            if i >= lo and dp[i - lo] {
+                cnt += 1;
+            }
+            if i > hi and dp[i - hi - 1] {
+                cnt -= 1;
+            }
+            dp[i] = cnt > 0 and s[i] == b'0';
+        }
+        dp[n - 1]
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: every place reached so far tries every jump
+// it may take, from `min_jump` to `max_jump` places, onto a zero inside the
+// string, until no new place is reached
+fn literal(s: String, min_jump: i64, max_jump: i64) -> bool {
+    let b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut reached: Vec[bool] = Vec.filled(n, false);
+    reached[0] = true;
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for i in 0..n {
+            if not reached[i] {
+                continue;
+            }
+            for j in i + min_jump..i + max_jump + 1 {
+                if j < n and b[j] == b'0' and not reached[j] {
+                    reached[j] = true;
+                    grew = true;
+                }
+            }
+        }
+    }
+    reached[n - 1]
+}
+
+fn arm(i: i64, s: String, min_jump: i64, max_jump: i64) -> bool {
+    match i {
+        0 => a0_can_reach(s, min_jump, max_jump),
+        1 => a1_can_reach(s, min_jump, max_jump),
+        2 => a2_can_reach(s, min_jump, max_jump),
+        3 => a3_can_reach(s, min_jump, max_jump),
+        _ => A4Solution.can_reach(s.to_string(), min_jump as i32, max_jump as i32),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String, min_jump: i64, max_jump: i64) {
+    t.cases += 1;
+    let n = s.len();
+    let star = arm(0, s, min_jump, max_jump);
+    t.check = (t.check * 31 + if star { 2 } else { 1 }) % 1000000007;
+    let want = literal(s, min_jump, max_jump);
+    let ends_open = s.ends_with("0");
+    let reversed: String = s.chars().rev().collect();
+    // the first one after the start turned into a zero, when there is one
+    let opened: String = match s.find("1") {
+        Some(k) => s[..k].to_string() + "0" + s[k + 1..].to_string(),
+        None => s.clone(),
+    };
+    let bridged = s.clone() + "1".repeat(max_jump - 1) + "0";
+    let walled = s.clone() + "1".repeat(max_jump) + "0";
+    for i in 0..5 {
+        let what = f"arm {i} on {s}, {min_jump} to {max_jump}";
+        let got = arm(i, s, min_jump, max_jump);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: with a zero at both ends, the string reversed gives the same
+        // answer, every path walked backwards
+        expect(mut t, 2, not ends_open or arm(i, reversed, min_jump, max_jump) == got, f"P2 {what}");
+        // P3: a longest jump one longer, or a one turned into a zero, never
+        // takes a reachable end away
+        let longer = max_jump + 1 >= n or arm(i, s, min_jump, max_jump + 1);
+        expect(mut t, 3, not got or (longer and arm(i, opened, min_jump, max_jump)), f"P3 {what}");
+        // P4: no end is reached through a closed end
+        expect(mut t, 4, ends_open or not got, f"P4 {what}");
+        // P5: after `max_jump - 1` more ones and a zero, the new end is
+        // reached exactly when the old one was, by one longest jump from
+        // it; after `max_jump` ones, never
+        let past = arm(i, bridged, min_jump, max_jump) == got and not arm(i, walled, min_jump, max_jump);
+        expect(mut t, 5, past, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 20 places, each place after the first a
+    // zero with a chance drawn per case, and jumps drawn inside the string
+    let mut seed = 1871;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 19;
+        let lean = 1 + next_random(mut seed) % 9;
+        let mut s = "0".to_string();
+        for _ in 1..n {
+            s.push(if next_random(mut seed) % 10 < lean { '0' } else { '1' });
+        }
+        let min_jump = 1 + next_random(mut seed) % (n - 1);
+        let max_jump = min_jump + next_random(mut seed) % (n - min_jump);
+        check_case(mut t, s, min_jump, max_jump);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
