@@ -1,0 +1,79 @@
+// LeetCode #2972: Count the Number of Incremovable Subarrays II -- two
+// pointers from the suffix side: for each kept suffix j + 1..n, from the
+// empty one down to the start of the rising suffix, the kept prefixes
+// are 0..i for every i up to the last whose prefix rises and ends below
+// nums[j + 1]; that bound only falls as the suffix grows leftward. O(n).
+fn incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut a = 0;
+    while a + 1 < n and nums[a] < nums[a + 1] {
+        a += 1;
+    }
+    if a == n - 1 {
+        return n * (n + 1) / 2;
+    }
+    // prefixes 0..i for i in 0..=a + 1 rise; with the empty suffix all of them count
+    let mut count = a + 2;
+    let mut top = a + 1;
+    let mut k = n - 1;
+    loop {
+        // the suffix k..n is kept: prefixes 0..i with i <= top and nums[i - 1] < nums[k]
+        while top > 0 and nums[top - 1] >= nums[k] {
+            top -= 1;
+        }
+        count += top + 1;
+        if k == 0 or nums[k - 1] >= nums[k] {
+            break;
+        }
+        k -= 1;
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// rising by 1 to 3, then one place pushed down
+fn dented(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut v: Vec[i64] = Vec.new();
+    let mut x = 0;
+    for _ in 0..n {
+        x += 1 + next_random(mut seed) % 3;
+        v.push(x);
+    }
+    let at = next_random(mut seed) % n;
+    v[at] = (v[at] - 5).max(1);
+    v
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, rising,
+    // drawn up to 10^9, and rising with one dent; then 20000 random cases
+    // of 1 to 60 numbers, two thirds drawn up to 5, 20 or 10^9 and a
+    // third rising with one dent
+    println(f"{incremovable_subarray_count([1, 2, 3, 4])} {incremovable_subarray_count([6, 5, 7, 8])} {incremovable_subarray_count([8, 7, 6, 6])}");
+    let mut seed = 2972;
+    let rising: Vec[i64] = (1..100001).collect();
+    let drawn: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let dent = dented(100000, mut seed);
+    println(f"{incremovable_subarray_count(rising)} {incremovable_subarray_count(drawn)} {incremovable_subarray_count(dent)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let nums: Vec[i64] = if next_random(mut seed) % 3 == 2 {
+            dented(n, mut seed)
+        } else {
+            let top = [5, 20, 1000000000][next_random(mut seed) % 3];
+            (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()
+        };
+        let found = incremovable_subarray_count(nums);
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random cases: {total} subarrays, checksum {check}");
+}

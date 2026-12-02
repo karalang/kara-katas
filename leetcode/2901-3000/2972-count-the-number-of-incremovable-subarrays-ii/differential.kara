@@ -1,0 +1,279 @@
+// LeetCode #2972: Count the Number of Incremovable Subarrays II -- the
+// differential. The five arms against the statement read literally:
+// every non-empty subarray taken out in turn, what is left gathered
+// into a new list, and the subarray counted when that list rises
+// strictly, an empty list rising. 2000 random cases of 1 to 10 numbers,
+// two thirds drawn up to 4, 10 or 30 and a third rising by 1 to 3 with
+// one place pushed down, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed and each x made 100 - x: the same count
+// P3  every number plus 7: the same count
+// P4  every number doubled: the same count
+// P5  from 1, the whole array, to n(n + 1)/2, reached whenever the
+//     numbers rise
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i..n {
+            let mut left: Vec[i64] = Vec.new();
+            for t in 0..n {
+                if t < i or t > j {
+                    left.push(nums[t]);
+                }
+            }
+            let mut rising = true;
+            for t in 1..left.len() {
+                if left[t - 1] >= left[t] {
+                    rising = false;
+                }
+            }
+            if rising {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_removable.kara) ----------------------------------------
+
+fn star_incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut a = 0;
+    while a + 1 < n and nums[a] < nums[a + 1] {
+        a += 1;
+    }
+    if a == n - 1 {
+        return n * (n + 1) / 2;
+    }
+    let mut k = n - 1;
+    while nums[k - 1] < nums[k] {
+        k -= 1;
+    }
+    let mut count = 0;
+    for i in 0..a + 2 {
+        while i > 0 and k < n and nums[k] <= nums[i - 1] {
+            k += 1;
+        }
+        // suffix starts k..n, and the empty suffix
+        count += n - k + 1;
+    }
+    count
+}
+
+
+// ---- search (a_removable_search.kara) -------------------------------
+
+fn search_incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut start = n - 1;
+    while start > 0 and nums[start - 1] < nums[start] {
+        start -= 1;
+    }
+    if start == 0 {
+        return n * (n + 1) / 2;
+    }
+    let suffix = nums[start..n];
+    let mut count = 0;
+    for i in 0..n {
+        if i >= 2 and nums[i - 2] >= nums[i - 1] {
+            break;
+        }
+        let p = if i == 0 { 0 } else { suffix.partition_point(|x| *x <= nums[i - 1]) };
+        count += n - (start + p) + 1;
+    }
+    count
+}
+
+
+// ---- back (a_removable_back.kara) -----------------------------------
+
+fn back_incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut a = 0;
+    while a + 1 < n and nums[a] < nums[a + 1] {
+        a += 1;
+    }
+    if a == n - 1 {
+        return n * (n + 1) / 2;
+    }
+    // prefixes 0..i for i in 0..=a + 1 rise; with the empty suffix all of them count
+    let mut count = a + 2;
+    let mut top = a + 1;
+    let mut k = n - 1;
+    loop {
+        // the suffix k..n is kept: prefixes 0..i with i <= top and nums[i - 1] < nums[k]
+        while top > 0 and nums[top - 1] >= nums[k] {
+            top -= 1;
+        }
+        count += top + 1;
+        if k == 0 or nums[k - 1] >= nums[k] {
+            break;
+        }
+        k -= 1;
+    }
+    count
+}
+
+
+// ---- prefix (a_removable_prefix.kara) -------------------------------
+
+fn prefix_incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut a = 0;
+    while a + 1 < n and nums[a] < nums[a + 1] {
+        a += 1;
+    }
+    if a == n - 1 {
+        return n * (n + 1) / 2;
+    }
+    let prefix = nums[0..a + 1];
+    let mut count = a + 2;
+    let mut k = n - 1;
+    while k > a {
+        count += prefix.partition_point(|x| *x < nums[k]) + 1;
+        if nums[k - 1] >= nums[k] {
+            break;
+        }
+        k -= 1;
+    }
+    count
+}
+
+
+// ---- solution (a_removable_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn incremovable_subarray_count(nums: Vec[i32]) -> i64 {
+        let n = nums.len();
+        let mut i = 0;
+        while i + 1 < n and nums[i] < nums[i + 1] {
+            i += 1;
+        }
+        if i == n - 1 {
+            return (n * (n + 1) / 2);
+        }
+        let mut ans = i + 2;
+        let mut i = i;
+        let mut j = n - 1;
+        loop {
+            while i >= 0 and nums[i as usize] >= nums[j] {
+                i -= 1;
+            }
+            ans += i + 2;
+            if j == 0 or nums[j - 1] >= nums[j] {
+                break;
+            }
+            j -= 1;
+        }
+        ans
+    }
+}
+
+fn solution_incremovable_subarray_count(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.incremovable_subarray_count(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_incremovable_subarray_count(nums),
+        1 => search_incremovable_subarray_count(nums),
+        2 => back_incremovable_subarray_count(nums),
+        3 => prefix_incremovable_subarray_count(nums),
+        _ => solution_incremovable_subarray_count(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "search", "back", "prefix", "solution"];
+    let mut seed = 2972;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = if next_random(mut seed) % 3 == 2 {
+            // rising by 1 to 3, then one place pushed down
+            let mut v: Vec[i64] = Vec.new();
+            let mut x = 0;
+            for _ in 0..n {
+                x += 1 + next_random(mut seed) % 3;
+                v.push(x);
+            }
+            let at = next_random(mut seed) % n;
+            v[at] = (v[at] - 5).max(1);
+            v
+        } else {
+            let top = [4, 10, 30][next_random(mut seed) % 3];
+            (0..n).map(|_| 1 + next_random(mut seed) % top).collect()
+        };
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let mirrored: Vec[i64] = nums.iter().rev().map(|x| 100 - x).collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        let rises = (1..n).all(|t| nums[t - 1] < nums[t]);
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, mirrored) == found,
+                answer(arm, raised) == found,
+                answer(arm, doubled) == found,
+                found >= 1 and found <= n * (n + 1) / 2 and (found == n * (n + 1) / 2 or not rises),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} subarrays: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
