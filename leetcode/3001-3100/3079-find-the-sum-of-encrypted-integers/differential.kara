@@ -1,0 +1,195 @@
+// LeetCode #3079: Find the Sum of Encrypted Integers -- the
+// differential. The five arms against the statement read literally:
+// each value written out, every digit replaced by its largest digit
+// with `replace`, the text parsed back, and the results summed. 2000
+// random arrays of 1 to 12 values from 1 up to 9, 100 or 1000, all
+// drawn before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  the values in reverse order: the same sum
+// P3  every value given twice: the sum doubled
+// P4  a 9 appended: the sum plus 9
+// P5  every value replaced by its own encryption: the same sum
+// P6  each arm agrees with at least three of the other four
+
+fn encrypt(x: i64) -> i64 {
+    let mut text = f"{x}";
+    let largest = text.chars().max().unwrap().to_string();
+    for d in "0123456789".chars() {
+        text = text.replace(d.to_string(), largest);
+    }
+    i64.parse(text).unwrap()
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    nums.iter().map(|x| encrypt(*x)).sum()
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_sum_of_encrypted_int(nums),
+        1 => text_sum_of_encrypted_int(nums),
+        2 => recursive_sum_of_encrypted_int(nums),
+        3 => fold_sum_of_encrypted_int(nums),
+        _ => solution_sum_of_encrypted_int(nums),
+    }
+}
+
+
+// ---- star (a_encrypted.kara) ----------------------------------------
+
+fn star_sum_of_encrypted_int(nums: ref Vec[i64]) -> i64 {
+    let mut sum = 0;
+    for x in nums.iter() {
+        let mut rest = *x;
+        let mut largest = 0;
+        let mut ones = 0;
+        while rest > 0 {
+            largest = largest.max(rest % 10);
+            ones = ones * 10 + 1;
+            rest /= 10;
+        }
+        sum += largest * ones;
+    }
+    sum
+}
+
+
+// ---- text (a_encrypted_text.kara) -----------------------------------
+
+fn text_sum_of_encrypted_int(nums: ref Vec[i64]) -> i64 {
+    nums.iter()
+        .map(|x| {
+            let text = f"{x}";
+            let largest = text.chars().max().unwrap();
+            let encrypted: String = text.chars().map(|_| largest).collect();
+            i64.parse(encrypted).unwrap()
+        })
+        .sum()
+}
+
+
+// ---- recursive (a_encrypted_recursive.kara) -------------------------
+
+fn recursive_largest_digit(x: i64) -> i64 {
+    if x < 10 { x } else { (x % 10).max(recursive_largest_digit(x / 10)) }
+}
+
+fn recursive_width(x: i64) -> i64 {
+    if x < 10 { 1 } else { 1 + recursive_width(x / 10) }
+}
+
+fn recursive_repeated(digit: i64, times: i64) -> i64 {
+    if times == 0 { 0 } else { recursive_repeated(digit, times - 1) * 10 + digit }
+}
+
+fn recursive_sum_of_encrypted_int(nums: ref Vec[i64]) -> i64 {
+    nums.iter().map(|x| recursive_repeated(recursive_largest_digit(*x), recursive_width(*x))).sum()
+}
+
+
+// ---- fold (a_encrypted_fold.kara) -----------------------------------
+
+fn fold_sum_of_encrypted_int(nums: ref Vec[i64]) -> i64 {
+    let mut sum = 0;
+    for x in nums.iter() {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut rest = *x;
+        while rest > 0 {
+            digits.push(rest % 10);
+            rest /= 10;
+        }
+        let largest = *digits.iter().max().unwrap();
+        sum += digits.iter().fold(0, |acc, _| acc * 10 + largest);
+    }
+    sum
+}
+
+
+// ---- solution (a_encrypted_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sum_of_encrypted_int(nums: Vec[i32]) -> i32 {
+        nums.iter()
+            .map(|x| {
+                let s = x.to_string();
+                let mx = s.chars().max().unwrap().to_digit(10).unwrap() as i32;
+                (0..s.len()).fold(0, |acc, _| acc * 10 + mx)
+            })
+            .sum() as i32
+    }
+}
+
+fn solution_sum_of_encrypted_int(nums: ref Vec[i64]) -> i64 {
+    Solution.sum_of_encrypted_int(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "text", "recursive", "fold", "solution"];
+    let mut seed = 3079;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let top = [9, 100, 1000][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 12;
+        cases.push((0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want % 1000000007) % 1000000007;
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        let mut twice = nums.clone();
+        twice.extend(nums.clone());
+        let mut nine = nums.clone();
+        nine.push(9);
+        let encrypted: Vec[i64] = nums.iter().map(|x| encrypt(*x)).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, twice) == 2 * g,
+                answer(arm, nine) == g + 9,
+                answer(arm, encrypted) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
