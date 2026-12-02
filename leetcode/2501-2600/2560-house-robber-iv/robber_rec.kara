@@ -1,0 +1,71 @@
+// LeetCode #2560: House Robber IV -- recursion with a memo: the least
+// capability to rob `k` more houses from house `i` on is the lesser of
+// skipping house `i` and robbing it (its amount against the least
+// capability for `k - 1` from `i + 2`). O(n k).
+
+const NONE: i64 = 9223372036854775807;
+
+fn least(nums: Slice[i64], i: i64, k: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    if i >= nums.len() {
+        return NONE;
+    }
+    if memo[i][k] >= 0 {
+        return memo[i][k];
+    }
+    let skip = least(nums, i + 1, k, mut memo);
+    let rest = least(nums, i + 2, k - 1, mut memo);
+    let take = if rest == NONE { NONE } else { nums[i].max(rest) };
+    let best = skip.min(take);
+    memo[i][k] = best;
+    best
+}
+
+fn min_capability(nums: Slice[i64], k: i64) -> i64 {
+    let mut memo = Vec.filled(nums.len(), Vec.filled(k + 1, -1));
+    least(nums, 0, k, mut memo)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then five more
+    let fixed: Vec[(Vec[i64], i64)] = [
+        ([2, 3, 5, 9].to_vec(), 2),
+        ([2, 7, 9, 3, 1].to_vec(), 2),
+        ([4].to_vec(), 1),
+        ([5, 1, 5].to_vec(), 2),
+        ([1, 100, 1, 100, 1].to_vec(), 3),
+        ([9, 8, 7, 6, 5, 4].to_vec(), 3),
+        ([1000000000, 1, 1000000000].to_vec(), 1),
+    ];
+    for (nums, k) in fixed.iter() {
+        println(f"{nums}, k = {k} -> {min_capability(nums, k)}");
+    }
+    // 2000 cases of 1 to 10 houses to 20, and 20 of 1 to 300 houses to
+    // 10^9, each with a k from 1 to (n + 1) / 2: the total and a checksum
+    let mut seed = 2560;
+    for (count, most, top) in [(2000, 10, 20), (20, 300, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let k = next_random(mut seed) % ((n + 1) / 2) + 1;
+            let nums: Vec[i64] = (0..n).map(|_| wide_random(mut seed) % top + 1).collect();
+            let answer = min_capability(nums, k);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} cases of up to {most} houses: total {total}, checksum {check}");
+    }
+}
