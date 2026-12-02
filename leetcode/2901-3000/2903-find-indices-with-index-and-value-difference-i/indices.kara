@@ -1,0 +1,72 @@
+// LeetCode #2903: Find Indices With Index and Value Difference I -- ★:
+// every pair tried, `i` first and then `j` from `i` on, and the first
+// pair far enough apart in both index and value returned. With at most
+// 100 numbers, O(n^2) is all the problem asks.
+
+fn find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    for i in 0..nums.len() {
+        for j in i + index_difference..nums.len() {
+            if (nums[i] - nums[j]).abs() >= value_difference {
+                return [i, j];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The statement takes any pair that works, and the arms may find
+// different ones, so the harness prints what every right answer shares:
+// whether a pair was found, and that the one given works.
+fn judge(nums: Vec[i64], index_difference: i64, value_difference: i64, got: Vec[i64]) -> String {
+    let n = nums.len();
+    let exists = (0..n).any(|i| (0..n).any(|j| (i - j).abs() >= index_difference and (nums[i] - nums[j]).abs() >= value_difference));
+    if got.len() != 2 {
+        return "malformed";
+    }
+    let (i, j) = (got[0], got[1]);
+    if i == -1 and j == -1 {
+        return if exists { "missed" } else { "none" };
+    }
+    let works = i >= 0 and j >= 0 and i < n and j < n
+        and (i - j).abs() >= index_difference
+        and (nums[i] - nums[j]).abs() >= value_difference;
+    if works { "found" } else { "wrong" }
+}
+
+fn main() {
+    // LeetCode's three examples; 100 numbers, LeetCode's most, rising by
+    // one from 0 with the widest gaps asked; then 20000 random cases of 1
+    // to 100 numbers from 0 to 50 with random differences
+    let examples = [([5, 1, 4, 1], 2, 4), ([2, 1], 0, 0), ([1, 2, 3], 2, 4)];
+    let mut said: Vec[String] = Vec.new();
+    for (nums, d, v) in examples.iter() {
+        said.push(judge(nums.to_vec(), d, v, find_indices(nums.to_vec(), d, v)));
+    }
+    println(said.join(" "));
+    let rising: Vec[i64] = (0..100).collect();
+    let mut wide: Vec[String] = Vec.new();
+    for (d, v) in [(99, 99), (99, 100), (100, 0), (50, 50)].iter() {
+        wide.push(judge(rising, d, v, find_indices(rising, d, v)));
+    }
+    println(wide.join(" "));
+    let mut seed = 2903;
+    let mut tally: SortedMap[String, i64] = SortedMap.new();
+    for _ in 0..20000 {
+        let n = next_random(mut seed) % 100 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 51).collect();
+        let d = next_random(mut seed) % (n + 1);
+        let v = next_random(mut seed) % 51;
+        let verdict = judge(nums, d, v, find_indices(nums, d, v));
+        let value = (tally.get(verdict) ?? 0) + 1;
+        tally[verdict] = value;
+    }
+    let parts: Vec[String] = tally.iter().map(|(k, c)| f"{k} {c}").collect();
+    println(f"20000 random cases: {parts.join(", ")}");
+}

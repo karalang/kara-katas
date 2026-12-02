@@ -1,0 +1,219 @@
+// LeetCode #2903: Find Indices With Index and Value Difference I -- the
+// differential. The five arms, against the statement read literally:
+// every pair of indices, `i` equal to `j` too, tried for being far
+// enough apart in both index and value. The statement takes any pair
+// that works, so each arm is judged on whether it found one when one
+// exists and on the pair it gives. 3000 random cases of 1 to 100
+// numbers from 0 to 50 with random differences, all drawn before any arm
+// answers.
+//
+// P1  a pair is given exactly when the literal reading finds one
+// P2  a pair given is within the array and far enough apart in both
+// P3  the numbers reversed: a pair found exactly when it was before
+// P4  7 added to every number: a pair found exactly when it was before
+// P5  the value difference one larger: no pair found where none was
+// P6  each arm agrees with at least three of the other four on whether
+//     a pair exists
+
+fn literal(nums: Vec[i64], index_difference: i64, value_difference: i64) -> bool {
+    let n = nums.len();
+    let mut any = false;
+    for i in 0..n {
+        for j in 0..n {
+            if (i - j).abs() >= index_difference and (nums[i] - nums[j]).abs() >= value_difference {
+                any = true;
+            }
+        }
+    }
+    any
+}
+
+
+// ---- star (indices.kara) --------------------------------------------
+
+fn star_find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    for i in 0..nums.len() {
+        for j in i + index_difference..nums.len() {
+            if (nums[i] - nums[j]).abs() >= value_difference {
+                return [i, j];
+            }
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- extremes (indices_extremes.kara) -------------------------------
+
+fn extremes_find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    let mut low = 0;
+    let mut high = 0;
+    for j in index_difference..nums.len() {
+        let i = j - index_difference;
+        if nums[i] < nums[low] {
+            low = i;
+        }
+        if nums[i] > nums[high] {
+            high = i;
+        }
+        if nums[j] - nums[low] >= value_difference {
+            return [low, j];
+        }
+        if nums[high] - nums[j] >= value_difference {
+            return [high, j];
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- suffix (indices_suffix.kara) -----------------------------------
+
+fn suffix_find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut low_at: Vec[i64] = Vec.filled(n, n - 1);
+    let mut high_at: Vec[i64] = Vec.filled(n, n - 1);
+    for k in (0..n - 1).rev() {
+        low_at[k] = if nums[k] < nums[low_at[k + 1]] { k } else { low_at[k + 1] };
+        high_at[k] = if nums[k] > nums[high_at[k + 1]] { k } else { high_at[k + 1] };
+    }
+    for i in 0..n - index_difference {
+        let (low, high) = (low_at[i + index_difference], high_at[i + index_difference]);
+        if (nums[i] - nums[low]).abs() >= value_difference {
+            return [i, low];
+        }
+        if (nums[i] - nums[high]).abs() >= value_difference {
+            return [i, high];
+        }
+    }
+    [-1, -1]
+}
+
+
+// ---- search (indices_search.kara) -----------------------------------
+
+fn search_find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    let n = nums.len();
+    (0..n)
+        .flat_map(|i| (i + index_difference..n).map(|j| (i, j)))
+        .find(|(i, j)| (nums[i] - nums[j]).abs() >= value_difference)
+        .map_or([-1, -1], |(i, j)| [i, j])
+}
+
+
+// ---- solution (indices_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_indices(nums: Vec[i32], index_difference: i32, value_difference: i32) -> Vec[i32] {
+        let n = nums.len();
+        for i in 0..n {
+            for j in 0..n {
+                if (i as i32 - j as i32).abs() >= index_difference and (nums[i] - nums[j]).abs() >= value_difference {
+                    return [i as i32, j as i32];
+                }
+            }
+        }
+        [-1, -1]
+    }
+}
+
+fn solution_find_indices(nums: Vec[i64], index_difference: i64, value_difference: i64) -> Vec[i64] {
+    Solution.find_indices(nums.iter().map(|x| x as i32).collect(), index_difference as i32, value_difference as i32)
+        .iter()
+        .map(|x| x as i64)
+        .collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64], d: i64, v: i64) -> Vec[i64] {
+    match arm {
+        0 => star_find_indices(nums, d, v),
+        1 => extremes_find_indices(nums, d, v),
+        2 => suffix_find_indices(nums, d, v),
+        3 => search_find_indices(nums, d, v),
+        _ => solution_find_indices(nums, d, v),
+    }
+}
+
+fn found(got: Vec[i64]) -> bool {
+    not (got.len() == 2 and got[0] == -1 and got[1] == -1)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "extremes", "suffix", "search", "solution"];
+    let mut seed = 2903;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..3000 {
+        let n = next_random(mut seed) % 100 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 51).collect();
+        let d = next_random(mut seed) % (n + 1);
+        let v = next_random(mut seed) % 51;
+        cases.push((nums, d, v));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut exist = 0;
+    for (k, (nums, d, v)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums, d, v);
+        if want {
+            exist += 1;
+        }
+        check = (check * 31 + if want { 1 } else { 0 } + d) % 1000000007;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, d, v)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        for arm in 0..5 {
+            let pair = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and found(got[o]) == found(pair) {
+                    same += 1;
+                }
+            }
+            let works = not found(pair) or (pair.len() == 2
+                and pair[0] >= 0 and pair[1] >= 0 and pair[0] < n and pair[1] < n
+                and (pair[0] - pair[1]).abs() >= d
+                and (nums[pair[0]] - nums[pair[1]]).abs() >= v);
+            let verdicts = [
+                found(pair) == want,
+                works,
+                found(answer(arm, reversed, d, v)) == found(pair),
+                found(answer(arm, shifted, d, v)) == found(pair),
+                found(pair) or not found(answer(arm, nums, d, v + 1)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} n {n}, arm {names[arm]}: P{q + 1} fails, gave {pair[0]} {pair[1]}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {exist} with a pair: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
