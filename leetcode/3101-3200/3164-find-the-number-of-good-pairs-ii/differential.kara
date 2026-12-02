@@ -1,0 +1,287 @@
+// LeetCode #3164: Find the Number of Good Pairs II -- the differential.
+// The five arms against the statement read literally: a pair (i, j) is
+// good when nums1[i] is nums2[j] * k times some whole number, searched
+// from 1 up to nums1[i], and every pair is tried. 2000 random cases of 1
+// to 8 values of 1 to 30 on each side with k of 1 to 4, all drawn before
+// any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  both arrays reversed: the same count
+// P3  nums1 and k tripled: the same count
+// P4  nums2 times k and k made 1: the same count
+// P5  nums2 written twice: twice the count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let mut good = 0;
+    for a in nums1.iter() {
+        for b in nums2.iter() {
+            if (1..=a).any(|t| b * k * t == a) {
+                good += 1;
+            }
+        }
+    }
+    good
+}
+
+fn answer(arm: i64, nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_number_of_pairs(nums1, nums2, k),
+        1 => sieve_number_of_pairs(nums1, nums2, k),
+        2 => spf_number_of_pairs(nums1, nums2, k),
+        3 => counted_number_of_pairs(nums1, nums2, k),
+        _ => solution_number_of_pairs(nums1, nums2, k),
+    }
+}
+
+
+// ---- star (a_pairs.kara) --------------------------------------------
+
+fn star_number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let top = nums1.iter().map(|a| a / k).max().unwrap();
+    let mut quotients: Vec[i64] = Vec.filled(top + 1, 0);
+    for a in nums1.iter() {
+        if a % k == 0 {
+            quotients[a / k] += 1;
+        }
+    }
+    let mut copies: Vec[i64] = Vec.filled(top + 1, 0);
+    for b in nums2.iter() {
+        if b <= top {
+            copies[b] += 1;
+        }
+    }
+    let mut good = 0;
+    for b in 1..=top {
+        if copies[b] == 0 {
+            continue;
+        }
+        let mut multiple = b;
+        while multiple <= top {
+            good += copies[b] * quotients[multiple];
+            multiple += b;
+        }
+    }
+    good
+}
+
+
+// ---- sieve (a_pairs_sieve.kara) -------------------------------------
+
+fn sieve_number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let quotients: Vec[i64] = nums1.iter().filter(|a| a % k == 0).map(|a| a / k).collect();
+    if quotients.is_empty() {
+        return 0;
+    }
+    let top = quotients.iter().max().unwrap();
+    let mut tally: Vec[i64] = Vec.filled(top + 1, 0);
+    for q in quotients.iter() {
+        tally[q] += 1;
+    }
+    let mut divided: Vec[i64] = Vec.filled(top + 1, 0);
+    for d in 1..=top {
+        let mut multiple = d;
+        while multiple <= top {
+            divided[d] += tally[multiple];
+            multiple += d;
+        }
+    }
+    nums2.iter().filter(|b| b <= top).map(|b| divided[b]).sum()
+}
+
+
+// ---- spf (a_pairs_spf.kara) -----------------------------------------
+
+fn spf_smallest_factors(top: i64) -> Vec[i64] {
+    let mut spf: Vec[i64] = (0..=top).collect();
+    let mut p = 2;
+    while p * p <= top {
+        if spf[p] == p {
+            let mut multiple = p * p;
+            while multiple <= top {
+                if spf[multiple] == multiple {
+                    spf[multiple] = p;
+                }
+                multiple += p;
+            }
+        }
+        p += 1;
+    }
+    spf
+}
+
+fn spf_divisors(q: i64, spf: ref Vec[i64]) -> Vec[i64] {
+    let mut all: Vec[i64] = [1];
+    let mut rest = q;
+    while rest > 1 {
+        let p = spf[rest];
+        let mut power = 0;
+        while rest % p == 0 {
+            rest /= p;
+            power += 1;
+        }
+        let before = all.len();
+        let mut scale = 1;
+        for _ in 0..power {
+            scale *= p;
+            for i in 0..before {
+                all.push(all[i] * scale);
+            }
+        }
+    }
+    all
+}
+
+fn spf_number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let top = nums1.iter().map(|a| a / k).max().unwrap();
+    let spf = spf_smallest_factors(top);
+    let mut tally: Vec[i64] = Vec.filled(top + 1, 0);
+    for b in nums2.iter() {
+        if b <= top {
+            tally[b] += 1;
+        }
+    }
+    let mut good = 0;
+    for a in nums1.iter() {
+        if a % k == 0 {
+            for d in spf_divisors(a / k, spf).iter() {
+                good += tally[d];
+            }
+        }
+    }
+    good
+}
+
+
+// ---- counted (a_pairs_counted.kara) ---------------------------------
+
+fn counted_number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let tally = |values: Vec[i64]| {
+        let mut counts: Map[i64, i64] = Map.new();
+        for v in values.iter() {
+            counts.insert(v, counts.get(v).unwrap_or(0) + 1);
+        }
+        counts
+    };
+    let quotients = tally(nums1.iter().filter(|a| a % k == 0).map(|a| a / k).collect());
+    let copies = tally(nums2);
+    let top = quotients.keys().max() ?? 0;
+    let mut good = 0;
+    for (b, c) in copies.iter() {
+        let mut multiple = b;
+        while multiple <= top {
+            good += c * quotients.get(multiple).unwrap_or(0);
+            multiple += b;
+        }
+    }
+    good
+}
+
+
+// ---- solution (a_pairs_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_pairs(nums1: Vec[i32], nums2: Vec[i32], k: i32) -> i64 {
+        let mut cnt1: Map[i32, i64] = Map.new();
+        for x in ref nums1 {
+            if x % k == 0 {
+                *cnt1.entry(x / k).or_insert(0) += 1;
+            }
+        }
+        if cnt1.is_empty() {
+            return 0;
+        }
+        let mut cnt2: Map[i32, i64] = Map.new();
+        for x in ref nums2 {
+            *cnt2.entry(x).or_insert(0) += 1;
+        }
+        let mx = *cnt1.keys().max().unwrap();
+        let mut ans: i64 = 0;
+        for (x, v) in cnt2.iter() {
+            let mut y = x;
+            while y <= mx {
+                if let Some(c) = cnt1.get(y).cloned() {
+                    ans += c * v;
+                }
+                y += x;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    Solution.number_of_pairs(a, b, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sieve", "spf", "counted", "solution"];
+    let mut seed = 3164;
+    let cases: Vec[(Vec[i64], Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 8;
+        let nums1: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let nums2: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let k = 1 + next_random(mut seed) % 4;
+        (nums1, nums2, k)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums1, nums2, k)) in cases.iter().enumerate() {
+        let want = literal(nums1, nums2, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed1: Vec[i64] = nums1.iter().rev().collect();
+        let reversed2: Vec[i64] = nums2.iter().rev().collect();
+        let tripled: Vec[i64] = nums1.iter().map(|a| 3 * a).collect();
+        let scaled: Vec[i64] = nums2.iter().map(|b| b * k).collect();
+        let twice: Vec[i64] = nums2.iter().chain(nums2.iter()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums1, nums2, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed1, reversed2, k) == g,
+                answer(arm, tripled, nums2, 3 * k) == g,
+                answer(arm, nums1, scaled, 1) == g,
+                answer(arm, nums1, twice, k) == 2 * g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums1} {nums2} k {k}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} good pairs: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
