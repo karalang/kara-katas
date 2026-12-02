@@ -1,0 +1,98 @@
+// LeetCode #3037 -- Shift-And over 64-bit words: bit j of the state is
+// set while the last j + 1 bits read equal the pattern's first j + 1;
+// each bit read shifts the state up one place across its words, sets
+// bit 0, and keeps only the places where the pattern holds that bit,
+// from two masks built once. A match is bit m - 1 set. O(n m / 64)
+fn find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let words = (m + 63) / 64;
+    let mut masks: Vec[Vec[u64]] = Vec.filled(2, Vec.filled(words, 0));
+    for (j, b) in pattern.iter().enumerate() {
+        masks[b][j / 64] |= 1 << (j % 64);
+    }
+    let mut state: Vec[u64] = Vec.filled(words, 0);
+    let (last, bit_last) = ((m - 1) / 64, (m - 1) % 64);
+    let mut read = 0;
+    loop {
+        let bit = stream.next();
+        read += 1;
+        let mut carry = 1;
+        for w in 0..words {
+            let out = state[w] >> 63;
+            state[w] = ((state[w] << 1) | carry) & masks[bit][w];
+            carry = out;
+        }
+        if (state[last] >> bit_last) & 1 == 1 {
+            return read - m;
+        }
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+// LeetCode's stream: the bits given, repeated without end, read one at
+// a time with `next`
+struct InfiniteStream {
+    bits: Vec[i64],
+    at: i64,
+}
+
+impl InfiniteStream {
+    fn new(bits: own Vec[i64]) -> InfiniteStream {
+        InfiniteStream { bits: bits, at: 0 }
+    }
+
+    fn next(mut ref self) -> i64 {
+        let bit = self.bits[self.at % self.bits.len()];
+        self.at += 1;
+        bit
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn find_in(bits: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let mut stream = InfiniteStream.new(bits.clone());
+    find_pattern(mut stream, pattern)
+}
+
+fn main() {
+    // LeetCode's three examples; a 10000-bit pattern, LeetCode's
+    // longest, all ones but its last, in a stream of runs of 9998 ones
+    // that first shows it at 89991, within the 10^5 bits LeetCode
+    // promises; then 20000 random streams of 1 to 300 bits repeating,
+    // and a pattern of 1 to 12, 70 or 200 bits cut from somewhere in
+    // them
+    let first = find_in([1, 1, 1, 0, 1, 1, 1], [0, 1]);
+    let second = find_in([0, 0, 0, 0], [0]);
+    let third = find_in([1, 0, 1, 1, 0, 1, 1, 0, 1], [1, 1, 0, 1]);
+    println(f"{first} {second} {third}");
+    let mut long_bits: Vec[i64] = Vec.new();
+    for i in 0..89991 {
+        long_bits.push(if i % 9999 == 9998 { 0 } else { 1 });
+    }
+    for _ in 0..9999 {
+        long_bits.push(1);
+    }
+    long_bits.push(0);
+    let pattern: Vec[i64] = (0..10000).map(|i| if i == 9999 { 0 } else { 1 }).collect();
+    println(f"{find_in(long_bits, pattern)}");
+    let mut seed = 3037;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 300;
+        let ones = 1 + next_random(mut seed) % 3;
+        let bits: Vec[i64] = (0..n).map(|_| if next_random(mut seed) % 4 < ones { 1 } else { 0 }).collect();
+        let len = 1 + next_random(mut seed) % [12, 70, 200][next_random(mut seed) % 3];
+        let from = next_random(mut seed) % n;
+        let pattern: Vec[i64] = (0..len).map(|i| bits[(from + i) % n]).collect();
+        let at = find_in(bits, pattern);
+        total += at;
+        check = (check * 31 + at) % 1000000007;
+    }
+    println(f"20000 random streams: index sum {total}, checksum {check}");
+}

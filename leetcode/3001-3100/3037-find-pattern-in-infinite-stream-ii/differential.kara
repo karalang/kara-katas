@@ -1,0 +1,302 @@
+// LeetCode #3037: Find Pattern in Infinite Stream II -- the
+// differential. The five arms against the statement read literally:
+// enough of the stream read into a `Vec` to hold the pattern's first
+// appearance, and every starting index tried in turn, the pattern
+// compared bit by bit, the first that matches kept. 2000 random streams
+// of 1 to 8 or 70 bits repeating and a pattern of 1 to 6 or 140 bits
+// cut from them, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the stream started at the answer: 0
+// P3  every bit flipped, in the stream and the pattern: the same index
+// P4  the stream's bits given twice over, the same stream: the same
+//     index
+// P5  0 <= the index < the stream's period
+// P6  each arm agrees with at least three of the other four
+
+// LeetCode's stream: the bits given, repeated without end, read one at
+// a time with `next`
+struct InfiniteStream {
+    bits: Vec[i64],
+    at: i64,
+}
+
+impl InfiniteStream {
+    fn new(bits: own Vec[i64]) -> InfiniteStream {
+        InfiniteStream { bits: bits, at: 0 }
+    }
+
+    fn next(mut ref self) -> i64 {
+        let bit = self.bits[self.at % self.bits.len()];
+        self.at += 1;
+        bit
+    }
+}
+
+fn literal(bits: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let (n, m) = (bits.len(), pattern.len());
+    let mut stream = InfiniteStream.new(bits.clone());
+    let read: Vec[i64] = (0..2 * (n + m)).map(|_| stream.next()).collect();
+    for start in 0..read.len() - m + 1 {
+        let mut all = true;
+        for j in 0..m {
+            if read[start + j] != pattern[j] {
+                all = false;
+            }
+        }
+        if all {
+            return start;
+        }
+    }
+    -1
+}
+
+
+// ---- star (a_stream.kara) -------------------------------------------
+
+fn star_find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let mut fail = Vec.filled(m, 0);
+    let mut k = 0;
+    for i in 1..m {
+        while k > 0 and pattern[i] != pattern[k] {
+            k = fail[k - 1];
+        }
+        if pattern[i] == pattern[k] {
+            k += 1;
+        }
+        fail[i] = k;
+    }
+    let mut matched = 0;
+    let mut read = 0;
+    loop {
+        let bit = stream.next();
+        read += 1;
+        while matched > 0 and bit != pattern[matched] {
+            matched = fail[matched - 1];
+        }
+        if bit == pattern[matched] {
+            matched += 1;
+        }
+        if matched == m {
+            return read - m;
+        }
+    }
+}
+
+
+// ---- automaton (a_stream_automaton.kara) ----------------------------
+
+fn automaton_find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let mut go: Vec[Array[i64, 2]] = Vec.filled(m + 1, [0, 0]);
+    go[0][pattern[0]] = 1;
+    let mut back = 0;
+    for state in 1..m + 1 {
+        go[state] = go[back];
+        if state < m {
+            go[state][pattern[state]] = state + 1;
+            back = go[back][pattern[state]];
+        }
+    }
+    let mut state = 0;
+    let mut read = 0;
+    while state < m {
+        state = go[state][stream.next()];
+        read += 1;
+    }
+    read - m
+}
+
+
+// ---- hash (a_stream_hash.kara) --------------------------------------
+
+fn hash_find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let p = 1000000007;
+    let m = pattern.len();
+    let want = pattern.iter().fold(0, |h, b| (h * 2 + b) % p);
+    let mut top = 1;
+    for _ in 1..m {
+        top = top * 2 % p;
+    }
+    let mut window: VecDeque[i64] = VecDeque.new();
+    let mut have = 0;
+    let mut read = 0;
+    loop {
+        let bit = stream.next();
+        read += 1;
+        if window.len() == m {
+            let old = window.pop_front().unwrap();
+            have = (have - old * top % p + p) % p;
+        }
+        window.push_back(bit);
+        have = (have * 2 + bit) % p;
+        if window.len() == m and have == want and window.iter().zip(pattern.iter()).all(|(a, b)| a == b) {
+            return read - m;
+        }
+    }
+}
+
+
+// ---- bitap (a_stream_bitap.kara) ------------------------------------
+
+fn bitap_find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let m = pattern.len();
+    let words = (m + 63) / 64;
+    let mut masks: Vec[Vec[u64]] = Vec.filled(2, Vec.filled(words, 0));
+    for (j, b) in pattern.iter().enumerate() {
+        masks[b][j / 64] |= 1 << (j % 64);
+    }
+    let mut state: Vec[u64] = Vec.filled(words, 0);
+    let (last, bit_last) = ((m - 1) / 64, (m - 1) % 64);
+    let mut read = 0;
+    loop {
+        let bit = stream.next();
+        read += 1;
+        let mut carry = 1;
+        for w in 0..words {
+            let out = state[w] >> 63;
+            state[w] = ((state[w] << 1) | carry) & masks[bit][w];
+            carry = out;
+        }
+        if (state[last] >> bit_last) & 1 == 1 {
+            return read - m;
+        }
+    }
+}
+
+
+// ---- solution (a_stream_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_pattern(stream: own Option[InfiniteStream], pattern: Vec[i32]) -> i32 {
+        let mut stream = stream;
+        let s = stream.as_mut().unwrap();
+        let m = pattern.len();
+        let mut lps = Vec.filled(m, 0);
+        let mut len = 0;
+        let mut i = 1;
+        while i < m {
+            if pattern[i] == pattern[len] {
+                len += 1;
+                lps[i] = len;
+                i += 1;
+            } else if len > 0 {
+                len = lps[len - 1];
+            } else {
+                lps[i] = 0;
+                i += 1;
+            }
+        }
+        let mut j = 0;
+        let mut idx = 0;
+        loop {
+            let b = s.next();
+            while j > 0 and b != pattern[j] {
+                j = lps[j - 1];
+            }
+            if b == pattern[j] {
+                j += 1;
+            }
+            idx += 1;
+            if j == m {
+                return (idx - m) as i32;
+            }
+        }
+    }
+}
+
+fn solution_find_pattern(stream: mut ref InfiniteStream, pattern: ref Vec[i64]) -> i64 {
+    let copy = InfiniteStream { bits: stream.bits.clone(), at: stream.at };
+    let p: Vec[i32] = pattern.iter().map(|b| b as i32).collect();
+    Solution.find_pattern(Some(copy), p)
+}
+
+
+fn answer(arm: i64, bits: ref Vec[i64], pattern: ref Vec[i64]) -> i64 {
+    let mut stream = InfiniteStream.new(bits.clone());
+    match arm {
+        0 => star_find_pattern(mut stream, pattern),
+        1 => automaton_find_pattern(mut stream, pattern),
+        2 => hash_find_pattern(mut stream, pattern),
+        3 => bitap_find_pattern(mut stream, pattern),
+        _ => solution_find_pattern(mut stream, pattern),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "automaton", "hash", "bitap", "solution"];
+    let mut seed = 3037;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % [8, 70][next_random(mut seed) % 2];
+        let bits: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 2).collect();
+        let len = 1 + next_random(mut seed) % [6, 140][next_random(mut seed) % 2];
+        let from = next_random(mut seed) % n;
+        let pattern: Vec[i64] = (0..len).map(|i| bits[(from + i) % n]).collect();
+        cases.push((bits, pattern));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (bits, pattern)) in cases.iter().enumerate() {
+        let want = literal(bits, pattern);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = bits.len();
+        let flipped: Vec[i64] = bits.iter().map(|b| 1 - b).collect();
+        let flipped_pattern: Vec[i64] = pattern.iter().map(|b| 1 - b).collect();
+        let mut twice = bits.clone();
+        twice.extend(bits.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, bits, pattern)).collect();
+        for arm in 0..5 {
+            let at = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == at {
+                    same += 1;
+                }
+            }
+            let inside = at >= 0 and at < n;
+            let started: Vec[i64] = if inside { (0..n).map(|i| bits[(at + i) % n]).collect() } else { bits.clone() };
+            let verdicts = [
+                at == want,
+                inside and answer(arm, started, pattern) == 0,
+                answer(arm, flipped, flipped_pattern) == at,
+                answer(arm, twice, pattern) == at,
+                inside,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {bits} {pattern}, arm {names[arm]}: P{q + 1} fails, gave {at}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} streams, index sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
