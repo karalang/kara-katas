@@ -1,0 +1,287 @@
+// LeetCode #1883: Minimum Skips to Arrive at Meeting On Time --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_skips.kara ----
+fn a0_min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    // times kept in units of 1 / speed hours, so every sum is exact:
+    // `best[i][j]` is the least time to finish the first `i` roads with
+    // `j` rests skipped; a rest taken waits to the next whole hour
+    let n = dist.len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, i64.MAX));
+    best[0][0] = 0;
+    for i in 0..n {
+        for j in 0..i + 1 {
+            if best[i][j] == i64.MAX {
+                continue;
+            }
+            let arrive = best[i][j] + dist[i];
+            // rest after road `i`, except after the last
+            let rested = if i + 1 == n { arrive } else { (arrive + speed - 1) / speed * speed };
+            best[i + 1][j] = best[i + 1][j].min(rested);
+            best[i + 1][j + 1] = best[i + 1][j + 1].min(arrive);
+        }
+    }
+    for j in 0..n + 1 {
+        if best[n][j] <= hours_before * speed {
+            return j;
+        }
+    }
+    -1
+}
+
+// ---- min_skips_rolling.kara ----
+fn a1_min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    // the ★ arm's table one row at a time, the skip counts walked downward
+    // so each entry still reads the road before
+    let n = dist.len();
+    let mut best: Vec[i64] = Vec.filled(n + 1, i64.MAX);
+    best[0] = 0;
+    for i in 0..n {
+        let last = i + 1 == n;
+        for j in (0..i + 1).rev() {
+            if best[j] == i64.MAX {
+                continue;
+            }
+            let arrive = best[j] + dist[i];
+            best[j + 1] = best[j + 1].min(arrive);
+            best[j] = if last { arrive } else { (arrive + speed - 1) / speed * speed };
+        }
+    }
+    let limit = hours_before * speed;
+    match best.iter().position(|t| t <= limit) {
+        Some(j) => j,
+        None => -1,
+    }
+}
+
+// ---- min_skips_memo.kara ----
+fn a2_finish(i: i64, j: i64, dist: Vec[i64], speed: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if i == 0 {
+        return if j == 0 { 0 } else { i64.MAX };
+    }
+    if j > i {
+        return i64.MAX;
+    }
+    if memo[i][j] >= 0 {
+        return memo[i][j];
+    }
+    // road `i - 1` ends the first `i`; before it, a rest was taken (the
+    // time rounded up to a whole hour) or skipped
+    let mut best = i64.MAX;
+    let taken = a2_finish(i - 1, j, dist, speed, mut memo);
+    if taken != i64.MAX {
+        let start = if i - 1 == 0 { taken } else { (taken + speed - 1) / speed * speed };
+        best = best.min(start + dist[i - 1]);
+    }
+    if j > 0 {
+        let skipped = a2_finish(i - 1, j - 1, dist, speed, mut memo);
+        if skipped != i64.MAX and i - 1 > 0 {
+            best = best.min(skipped + dist[i - 1]);
+        }
+    }
+    memo[i][j] = best;
+    best
+}
+
+fn a2_min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    let n = dist.len();
+    let mut memo: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, -1));
+    for j in 0..n {
+        if a2_finish(n, j, dist, speed, mut memo) <= hours_before * speed {
+            return j;
+        }
+    }
+    -1
+}
+
+// ---- min_skips_binary.kara ----
+fn a3_on_time(dist: Vec[i64], speed: i64, limit: i64, k: i64) -> bool {
+    let n = dist.len();
+    let mut best: Vec[i64] = Vec.filled(k + 1, i64.MAX);
+    best[0] = 0;
+    for i in 0..n {
+        let mut next: Vec[i64] = Vec.filled(k + 1, i64.MAX);
+        for j in 0..k + 1 {
+            if best[j] == i64.MAX {
+                continue;
+            }
+            let arrive = best[j] + dist[i];
+            let rested = if i + 1 == n { arrive } else { (arrive + speed - 1) / speed * speed };
+            next[j] = next[j].min(rested);
+            if j < k {
+                next[j + 1] = next[j + 1].min(arrive);
+            }
+        }
+        best = next;
+    }
+    best.iter().any(|t| t <= limit)
+}
+
+fn a3_min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    // the fewest skips by binary search: more skips never arrive later
+    let n = dist.len();
+    let limit = hours_before * speed;
+    if not a3_on_time(dist, speed, limit, n - 1) {
+        return -1;
+    }
+    let mut lo = 0;
+    let mut hi = n - 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a3_on_time(dist, speed, limit, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- min_skips_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_skips(dist: Vec[i32], speed: i32, hours_before: i32) -> i32 {
+        let n = dist.len();
+        let eps = 1e-8;
+        let mut dp = Vec.filled(n + 1, Vec.filled(n + 1, f64.MAX));
+        dp[0][0] = 0.0;
+        for i in 1..=n {
+            let t = dist[i - 1] as f64 / speed as f64;
+            for j in 0..=i {
+                if j < i {
+                    dp[i][j] = dp[i][j].min((dp[i - 1][j] + t - eps).ceil());
+                }
+                if j > 0 {
+                    dp[i][j] = dp[i][j].min(dp[i - 1][j - 1] + t);
+                }
+            }
+        }
+        for j in 0..=n {
+            if dp[n][j] <= hours_before as f64 + eps {
+                return j as i32;
+            }
+        }
+        -1
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every choice of rests to skip tried, the time kept in units of 1 / speed
+// hours; after each road but the last, a rest not skipped waits for the next
+// whole hour unless the time is one already
+fn literal(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    let n = dist.len();
+    let mut fewest = -1;
+    for skips in 0..(1 << (n - 1)) {
+        let mut time = 0;
+        for i in 0..n {
+            time += dist[i];
+            let rest = i + 1 < n and (skips >> i) & 1 == 0;
+            if rest and time % speed != 0 {
+                time = (time / speed + 1) * speed;
+            }
+        }
+        let count = (0..n - 1).filter(|i| (skips >> i) & 1 == 1).count();
+        if time <= hours_before * speed and (fewest < 0 or count < fewest) {
+            fewest = count;
+        }
+    }
+    fewest
+}
+
+fn arm(i: i64, dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    match i {
+        0 => a0_min_skips(dist, speed, hours_before),
+        1 => a1_min_skips(dist, speed, hours_before),
+        2 => a2_min_skips(dist, speed, hours_before),
+        3 => a3_min_skips(dist, speed, hours_before),
+        _ => {
+            let d: Vec[i32] = dist.iter().map(|x| x as i32).collect();
+            A4Solution.min_skips(d, speed as i32, hours_before as i32)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// -1, never on time, read as more skips than any
+fn rank(r: i64) -> i64 {
+    if r < 0 { 1000000 } else { r }
+}
+
+fn check_case(t: mut ref Tally, dist: Vec[i64], speed: i64, hours: i64) {
+    t.cases += 1;
+    let star = arm(0, dist, speed, hours);
+    t.check = (t.check * 31 + star + 2) % 1000000007;
+    let want = literal(dist, speed, hours);
+    let n = dist.len();
+    let total: i64 = dist.iter().sum();
+    let tripled: Vec[i64] = dist.iter().map(|d| 3 * d).collect();
+    let mut hour_first: Vec[i64] = [speed].to_vec();
+    hour_first.extend(dist.iter().cloned());
+    for i in 0..5 {
+        let what = f"arm {i} on {dist}, speed {speed}, {hours} hours";
+        let got = arm(i, dist, speed, hours);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: every road and the speed three times over take the same times
+        expect(mut t, 2, arm(i, tripled, 3 * speed, hours) == got, f"P2 {what}");
+        // P3: an hour more needs no more skips, and as many hours as the
+        // roads are long need none
+        let more = arm(i, dist, speed, hours + 1);
+        expect(mut t, 3, rank(more) <= rank(got) and arm(i, dist, speed, total) == 0, f"P3 {what}");
+        // P4: from -1 to one fewer than the roads, and -1 exactly when even
+        // skipping every rest arrives late
+        let late = total > hours * speed;
+        expect(mut t, 4, got >= -1 and got < n and (got == -1) == late, f"P4 {what}");
+        // P5: a road of exactly one hour first, and one hour more, leave every
+        // later rest where it was
+        expect(mut t, 5, arm(i, hour_first, speed, hours + 1) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 7 roads of 1 to 9, a speed of 1 to 6 and
+    // 1 to 15 hours
+    let mut seed = 1883;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 7;
+        let dist: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let speed = 1 + next_random(mut seed) % 6;
+        let hours = 1 + next_random(mut seed) % 15;
+        check_case(mut t, dist, speed, hours);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

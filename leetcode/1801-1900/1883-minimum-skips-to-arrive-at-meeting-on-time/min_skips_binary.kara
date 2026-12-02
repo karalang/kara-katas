@@ -1,0 +1,101 @@
+// LeetCode #1883: Minimum Skips to Arrive at Meeting On Time --
+// a binary search over the number of skips, each probe a table with the
+// skips capped. O(n^2 log n)
+
+// whether the roads can be finished by `limit`, in units of 1 / speed
+// hours, skipping at most `k` rests: a table over the skips used so far,
+// capped at `k`
+fn on_time(dist: Vec[i64], speed: i64, limit: i64, k: i64) -> bool {
+    let n = dist.len();
+    let mut best: Vec[i64] = Vec.filled(k + 1, i64.MAX);
+    best[0] = 0;
+    for i in 0..n {
+        let mut next: Vec[i64] = Vec.filled(k + 1, i64.MAX);
+        for j in 0..k + 1 {
+            if best[j] == i64.MAX {
+                continue;
+            }
+            let arrive = best[j] + dist[i];
+            let rested = if i + 1 == n { arrive } else { (arrive + speed - 1) / speed * speed };
+            next[j] = next[j].min(rested);
+            if j < k {
+                next[j + 1] = next[j + 1].min(arrive);
+            }
+        }
+        best = next;
+    }
+    best.iter().any(|t| t <= limit)
+}
+
+fn min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    // the fewest skips by binary search: more skips never arrive later
+    let n = dist.len();
+    let limit = hours_before * speed;
+    if not on_time(dist, speed, limit, n - 1) {
+        return -1;
+    }
+    let mut lo = 0;
+    let mut hi = n - 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if on_time(dist, speed, limit, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_skips([1, 3, 2].to_vec(), 4, 2)} {min_skips([7, 3, 5, 5].to_vec(), 2, 10)} {min_skips([7, 3, 5, 5].to_vec(), 1, 10)}");
+    // the edges: one road just in time and just late; two half-hour roads
+    // in one hour; three third-hour roads; a rest that costs half an hour;
+    // three short roads that only skipping every rest gets in
+    let edges = [
+        min_skips([5].to_vec(), 5, 1),
+        min_skips([6].to_vec(), 5, 1),
+        min_skips([1, 1].to_vec(), 2, 1),
+        min_skips([1, 1, 1].to_vec(), 3, 1),
+        min_skips([3, 3, 3].to_vec(), 2, 5),
+        min_skips(Vec.filled(3, 100000), 1000000, 1),
+    ];
+    let shown: Vec[String] = edges.iter().map(|x| f"{x}").collect();
+    println(shown.join(" "));
+    // the constraints' most: 1000 random roads up to 10^5 at speed 10^6 in
+    // 10^7 hours, at speed 7 with one hour more than driving takes, at
+    // speed 1000 with 500 more; and 1000 roads of a tenth of an hour each
+    // in 100 hours
+    let mut seed = 1883;
+    let dist: Vec[i64] = (0..1000).map(|_| 1 + next_random(mut seed) % 100000).collect();
+    let total: i64 = dist.iter().sum();
+    let a = min_skips(dist, 1000000, 10000000);
+    let b = min_skips(dist, 7, total / 7 + 1);
+    let c = min_skips(dist, 1000, total / 1000 + 500);
+    let d = min_skips(Vec.filled(1000, 100000), 1000000, 100);
+    println(f"the most: {a} {b} {c} {d}");
+    // 3000 random cases of 1 to 8 roads of 1 to 9, a speed of 1 to 6 and
+    // 1 to 15 hours
+    let mut check = 0;
+    let mut never = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let dist: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let speed = 1 + next_random(mut seed) % 6;
+        let hours = 1 + next_random(mut seed) % 15;
+        let r = min_skips(dist, speed, hours);
+        if r < 0 {
+            never += 1;
+        }
+        check = (check * 31 + r + 2) % 1000000007;
+    }
+    println(f"3000 random cases: {never} never on time, checksum {check}");
+}

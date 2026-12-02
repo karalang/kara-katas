@@ -1,0 +1,52 @@
+// LeetCode #1883: Minimum Skips to Arrive at Meeting On Time -- the bench:
+// the ★ arm over 100 calls on 20 cases of 1000 roads up to 10^5 long, built
+// once, each with its own speed and a deadline between driving's time and
+// that with every rest, each call's case drawn from the checksum so far.
+// Each call is handed the list itself, not a copy.
+
+fn min_skips(dist: Vec[i64], speed: i64, hours_before: i64) -> i64 {
+    let n = dist.len();
+    let mut best: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, i64.MAX));
+    best[0][0] = 0;
+    for i in 0..n {
+        for j in 0..i + 1 {
+            if best[i][j] == i64.MAX {
+                continue;
+            }
+            let arrive = best[i][j] + dist[i];
+            let rested = if i + 1 == n { arrive } else { (arrive + speed - 1) / speed * speed };
+            best[i + 1][j] = best[i + 1][j].min(rested);
+            best[i + 1][j + 1] = best[i + 1][j + 1].min(arrive);
+        }
+    }
+    for j in 0..n + 1 {
+        if best[n][j] <= hours_before * speed {
+            return j;
+        }
+    }
+    -1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1883;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..20 {
+        let dist: Vec[i64] = (0..1000).map(|_| 1 + next_random(mut seed) % 100000).collect();
+        let speed = 1 + next_random(mut seed) % 1000;
+        let total: i64 = dist.iter().sum();
+        let hours = total / speed + 1 + next_random(mut seed) % 1000;
+        cases.push((dist, speed, hours));
+    }
+    let mut check = 0;
+    for call in 0..100 {
+        let (dist, speed, hours) = ref cases[(check * 7 + call) % 20];
+        let r = min_skips(dist, speed, hours);
+        check = (check * 31 + r + 2) % 1000000007;
+    }
+    println(f"100 calls: checksum {check}");
+}
