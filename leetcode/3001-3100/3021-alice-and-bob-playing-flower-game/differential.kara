@@ -1,0 +1,179 @@
+// LeetCode #3021: Alice and Bob Playing Flower Game -- the
+// differential. The five arms against the statement read literally:
+// for every x in [1, n] and y in [1, m], the game played out by search,
+// each turn taking one flower from either lane, the player who takes
+// the last one winning, Alice first and both playing to win, with a
+// `Map` memo of who wins from each position; the pairs Alice wins
+// counted. 2000 random games of 1 to 9 flowers each way, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  n and m swapped: the same count
+// P3  two more flowers in the first lane: m more pairs
+// P4  the first lane doubled: n * m pairs
+// P5  0 <= the count <= n * m
+// P6  each arm agrees with at least three of the other four
+
+fn mover_wins(x: i64, y: i64, memo: mut ref Map[(i64, i64), bool]) -> bool {
+    // the player to move faces x and y flowers, at least one left
+    if let Some(known) = memo.get((x, y)) {
+        return *known;
+    }
+    let mut wins = false;
+    for (nx, ny) in [(x - 1, y), (x, y - 1)] {
+        if nx < 0 or ny < 0 {
+            continue;
+        }
+        if nx == 0 and ny == 0 {
+            wins = true;
+        } else if not mover_wins(nx, ny, mut memo) {
+            wins = true;
+        }
+    }
+    memo.insert((x, y), wins);
+    wins
+}
+
+fn literal(n: i64, m: i64) -> i64 {
+    let mut memo: Map[(i64, i64), bool] = Map.new();
+    let mut pairs = 0;
+    for x in 1..n + 1 {
+        for y in 1..m + 1 {
+            if mover_wins(x, y, mut memo) {
+                pairs += 1;
+            }
+        }
+    }
+    pairs
+}
+
+
+// ---- star (a_flowers.kara) ------------------------------------------
+
+fn star_flower_game(n: i64, m: i64) -> i64 {
+    n * m / 2
+}
+
+
+// ---- parity (a_flowers_parity.kara) ---------------------------------
+
+fn parity_flower_game(n: i64, m: i64) -> i64 {
+    let (odd_x, even_x) = ((n + 1) / 2, n / 2);
+    let (odd_y, even_y) = ((m + 1) / 2, m / 2);
+    odd_x * even_y + even_x * odd_y
+}
+
+
+// ---- lanes (a_flowers_lanes.kara) -----------------------------------
+
+fn lanes_flower_game(n: i64, m: i64) -> i64 {
+    (1..n + 1).map(|x| if x % 2 == 1 { m / 2 } else { (m + 1) / 2 }).sum()
+}
+
+
+// ---- sums (a_flowers_sums.kara) -------------------------------------
+
+fn sums_flower_game(n: i64, m: i64) -> i64 {
+    let mut pairs = 0;
+    let mut s = 3;
+    while s <= n + m {
+        let (low, high) = (1.max(s - m), n.min(s - 1));
+        if low <= high {
+            pairs += high - low + 1;
+        }
+        s += 2;
+    }
+    pairs
+}
+
+
+// ---- solution (a_flowers_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn flower_game(n: i32, m: i32) -> i64 {
+        (n as i64 * m as i64) / 2
+    }
+}
+
+fn solution_flower_game(n: i64, m: i64) -> i64 {
+    Solution.flower_game(n as i32, m as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, m: i64) -> i64 {
+    match arm {
+        0 => star_flower_game(n, m),
+        1 => parity_flower_game(n, m),
+        2 => lanes_flower_game(n, m),
+        3 => sums_flower_game(n, m),
+        _ => solution_flower_game(n, m),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "parity", "lanes", "sums", "solution"];
+    let mut seed = 3021;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % 9;
+        cases.push((n, m));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (n, m)) in cases.iter().enumerate() {
+        let want = literal(n, m);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, m)).collect();
+        for arm in 0..5 {
+            let pairs = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == pairs {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                pairs == want,
+                answer(arm, m, n) == pairs,
+                answer(arm, n + 2, m) == pairs + m,
+                answer(arm, 2 * n, m) == n * m,
+                pairs >= 0 and pairs <= n * m,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n={n} m={m}, arm {names[arm]}: P{q + 1} fails, gave {pairs}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} games, pairs {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
