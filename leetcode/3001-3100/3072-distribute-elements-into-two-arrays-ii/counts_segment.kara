@@ -1,0 +1,105 @@
+// LeetCode #3072 -- segment trees: one bottom-up tree of counts over the
+// ranks per array, a leaf raised and its ancestors with it, and
+// greaterCount a sum over the ranks above the value's, read pairwise up
+// the tree. O(n log n)
+
+struct Counts {
+    size: i64,
+    tree: Vec[i64],
+}
+
+impl Counts {
+    fn new(size: i64) -> Counts {
+        Counts { size: size, tree: Vec.filled(2 * size, 0) }
+    }
+
+    fn add(mut ref self, rank: i64) {
+        let mut i = rank + self.size;
+        while i > 0 {
+            self.tree[i] += 1;
+            i /= 2;
+        }
+    }
+
+    // the count over ranks in [lo, hi)
+    fn sum(self, lo: i64, hi: i64) -> i64 {
+        let mut l = lo + self.size;
+        let mut r = hi + self.size;
+        let mut total = 0;
+        while l < r {
+            if l % 2 == 1 {
+                total += self.tree[l];
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                total += self.tree[r];
+            }
+            l /= 2;
+            r /= 2;
+        }
+        total
+    }
+}
+
+fn result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut ranks = nums.clone();
+    ranks.sort();
+    ranks.dedup();
+    let size = ranks.len();
+    let mut counts1 = Counts.new(size);
+    let mut counts2 = Counts.new(size);
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    counts1.add(ranks.partition_point(|r| *r < nums[0]));
+    counts2.add(ranks.partition_point(|r| *r < nums[1]));
+    for v in nums.iter().skip(2) {
+        let r = ranks.partition_point(|x| *x < *v);
+        let greater1 = counts1.sum(r + 1, size);
+        let greater2 = counts2.sum(r + 1, size);
+        if greater1 > greater2 or (greater1 == greater2 and arr1.len() <= arr2.len()) {
+            arr1.push(*v);
+            counts1.add(r);
+        } else {
+            arr2.push(*v);
+            counts2.add(r);
+        }
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(result: ref Vec[i64]) -> i64 {
+    let mut check = 0;
+    for (i, v) in result.iter().enumerate() {
+        check = (check * 31 + *v % 1000003 * (i + 1)) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's three examples; 5000 values rising, falling, and drawn
+    // up to 10^9; then 2000 random arrays of 3 to 60 values from 1 up to
+    // 3, 50 or 10^9
+    println(f"{result_array([2, 1, 3, 3])} {result_array([5, 14, 3, 1, 2])} {result_array([3, 3, 3, 3])}");
+    let rising: Vec[i64] = (1..=5000).collect();
+    let falling: Vec[i64] = (1..=5000).rev().collect();
+    let mut seed = 3072;
+    let drawn: Vec[i64] = (0..5000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    println(f"{fold(result_array(rising))} {fold(result_array(falling))} {fold(result_array(drawn))}");
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 58;
+        let top = [3, 50, 1000000000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        check = (check * 31 + fold(result_array(nums))) % 1000000007;
+    }
+    println(f"2000 random arrays: checksum {check}");
+}

@@ -1,0 +1,372 @@
+// LeetCode #3072: Distribute Elements Into Two Arrays II -- the
+// differential. The five arms against the statement read literally:
+// each value from the third on is held against both arrays, the
+// values greater than it counted one by one in each, and it goes where
+// the statement's three rules send it. 2000 random arrays of 3 to 12
+// values from 1 up to 3, 10 or 1000, all drawn before any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  the result is a rearrangement of the values
+// P3  the result starts with the first value
+// P4  every value doubled: the result doubled
+// P5  a value above all the others added at the end: it goes to the
+//     shorter array, or to arr1 when they are as long
+// P6  each arm agrees with at least three of the other four
+
+fn literal_parts(nums: ref Vec[i64]) -> (Vec[i64], Vec[i64]) {
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    for i in 2..nums.len() {
+        let v = nums[i];
+        let mut greater1 = 0;
+        for x in arr1.iter() {
+            if *x > v {
+                greater1 += 1;
+            }
+        }
+        let mut greater2 = 0;
+        for x in arr2.iter() {
+            if *x > v {
+                greater2 += 1;
+            }
+        }
+        if greater1 > greater2 {
+            arr1.push(v);
+        } else if greater1 < greater2 {
+            arr2.push(v);
+        } else if arr1.len() < arr2.len() {
+            arr1.push(v);
+        } else if arr1.len() > arr2.len() {
+            arr2.push(v);
+        } else {
+            arr1.push(v);
+        }
+    }
+    (arr1, arr2)
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_result_array(nums),
+        1 => sorted_result_array(nums),
+        2 => multiset_result_array(nums),
+        3 => segment_result_array(nums),
+        _ => solution_result_array(nums),
+    }
+}
+
+
+// ---- star (a_counts.kara) -------------------------------------------
+
+fn star_add(tree: mut ref Vec[i64], rank: i64) {
+    let mut i = rank;
+    while i < tree.len() {
+        tree[i] += 1;
+        i += i & -i;
+    }
+}
+
+fn star_at_most(tree: ref Vec[i64], rank: i64) -> i64 {
+    let mut i = rank;
+    let mut sum = 0;
+    while i > 0 {
+        sum += tree[i];
+        i -= i & -i;
+    }
+    sum
+}
+
+fn star_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut ranks = nums.clone();
+    ranks.sort();
+    ranks.dedup();
+    let rank_of = |v: i64| ranks.partition_point(|r| *r < v) + 1;
+    let mut tree1 = Vec.filled(ranks.len() + 1, 0);
+    let mut tree2 = Vec.filled(ranks.len() + 1, 0);
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    star_add(mut tree1, rank_of(nums[0]));
+    star_add(mut tree2, rank_of(nums[1]));
+    for v in nums.iter().skip(2) {
+        let r = rank_of(*v);
+        let greater1 = arr1.len() - star_at_most(tree1, r);
+        let greater2 = arr2.len() - star_at_most(tree2, r);
+        if greater1 > greater2 or (greater1 == greater2 and arr1.len() <= arr2.len()) {
+            arr1.push(*v);
+            star_add(mut tree1, r);
+        } else {
+            arr2.push(*v);
+            star_add(mut tree2, r);
+        }
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- sorted (a_counts_sorted.kara) ----------------------------------
+
+fn sorted_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    let mut sorted1: Vec[i64] = [nums[0]];
+    let mut sorted2: Vec[i64] = [nums[1]];
+    for v in nums.iter().skip(2) {
+        let greater1 = sorted1.len() - sorted1.partition_point(|s| *s <= *v);
+        let greater2 = sorted2.len() - sorted2.partition_point(|s| *s <= *v);
+        let to_first = greater1 > greater2 or (greater1 == greater2 and arr1.len() <= arr2.len());
+        let (arr, sorted) = if to_first { (mut ref arr1, mut ref sorted1) } else { (mut ref arr2, mut ref sorted2) };
+        arr.push(*v);
+        let at = sorted.partition_point(|s| *s <= *v);
+        sorted.insert(at, *v);
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- multiset (a_counts_multiset.kara) ------------------------------
+
+fn multiset_greater(counts: ref SortedMap[i64, i64], v: i64) -> i64 {
+    counts.range_from(v + 1).map(|(_, c)| *c).sum()
+}
+
+fn multiset_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    let mut counts1: SortedMap[i64, i64] = SortedMap.new();
+    let mut counts2: SortedMap[i64, i64] = SortedMap.new();
+    counts1.insert(nums[0], 1);
+    *counts2.entry(nums[1]).or_insert(0) += 1;
+    for v in nums.iter().skip(2) {
+        let greater1 = multiset_greater(counts1, *v);
+        let greater2 = multiset_greater(counts2, *v);
+        if greater1 > greater2 or (greater1 == greater2 and arr1.len() <= arr2.len()) {
+            arr1.push(*v);
+            *counts1.entry(*v).or_insert(0) += 1;
+        } else {
+            arr2.push(*v);
+            *counts2.entry(*v).or_insert(0) += 1;
+        }
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- segment (a_counts_segment.kara) --------------------------------
+
+struct Counts {
+    size: i64,
+    tree: Vec[i64],
+}
+
+impl Counts {
+    fn new(size: i64) -> Counts {
+        Counts { size: size, tree: Vec.filled(2 * size, 0) }
+    }
+
+    fn add(mut ref self, rank: i64) {
+        let mut i = rank + self.size;
+        while i > 0 {
+            self.tree[i] += 1;
+            i /= 2;
+        }
+    }
+
+    // the count over ranks in [lo, hi)
+    fn sum(self, lo: i64, hi: i64) -> i64 {
+        let mut l = lo + self.size;
+        let mut r = hi + self.size;
+        let mut total = 0;
+        while l < r {
+            if l % 2 == 1 {
+                total += self.tree[l];
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                total += self.tree[r];
+            }
+            l /= 2;
+            r /= 2;
+        }
+        total
+    }
+}
+
+fn segment_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut ranks = nums.clone();
+    ranks.sort();
+    ranks.dedup();
+    let size = ranks.len();
+    let mut counts1 = Counts.new(size);
+    let mut counts2 = Counts.new(size);
+    let mut arr1: Vec[i64] = [nums[0]];
+    let mut arr2: Vec[i64] = [nums[1]];
+    counts1.add(ranks.partition_point(|r| *r < nums[0]));
+    counts2.add(ranks.partition_point(|r| *r < nums[1]));
+    for v in nums.iter().skip(2) {
+        let r = ranks.partition_point(|x| *x < *v);
+        let greater1 = counts1.sum(r + 1, size);
+        let greater2 = counts2.sum(r + 1, size);
+        if greater1 > greater2 or (greater1 == greater2 and arr1.len() <= arr2.len()) {
+            arr1.push(*v);
+            counts1.add(r);
+        } else {
+            arr2.push(*v);
+            counts2.add(r);
+        }
+    }
+    arr1.extend(arr2);
+    arr1
+}
+
+
+// ---- solution (a_counts_solution.kara) ------------------------------
+
+struct BinaryIndexedTree {
+    n: i64,
+    c: Vec[i32],
+}
+
+impl BinaryIndexedTree {
+    fn new(n: i64) -> Self {
+        BinaryIndexedTree { n, c: Vec.filled(n + 1, 0) }
+    }
+
+    fn update(mut ref self, x: i64, delta: i32) {
+        let mut x = x;
+        while x <= self.n {
+            self.c[x] += delta;
+            x += x & x.wrapping_neg();
+        }
+    }
+
+    fn query(self, x: i64) -> i32 {
+        let mut x = x;
+        let mut s: i32 = 0;
+        while x > 0 {
+            s += self.c[x];
+            x -= x & x.wrapping_neg();
+        }
+        s
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn result_array(nums: Vec[i32]) -> Vec[i32] {
+        let mut st = nums.clone();
+        st.sort();
+        st.dedup();
+        let m = st.len();
+        let mut tree1 = BinaryIndexedTree.new(m + 1);
+        let mut tree2 = BinaryIndexedTree.new(m + 1);
+        let idx = |x: i32| st.binary_search(x).unwrap() + 1;
+        tree1.update(idx(nums[0]), 1);
+        tree2.update(idx(nums[1]), 1);
+        let mut arr1 = [nums[0]];
+        let mut arr2 = [nums[1]];
+        for x in nums.iter().skip(2) {
+            let i = idx(x);
+            let a = arr1.len() as i32 - tree1.query(i);
+            let b = arr2.len() as i32 - tree2.query(i);
+            if a > b or (a == b and arr1.len() <= arr2.len()) {
+                arr1.push(x);
+                tree1.update(i, 1);
+            } else {
+                arr2.push(x);
+                tree2.update(i, 1);
+            }
+        }
+        arr1.extend(arr2);
+        arr1
+    }
+}
+
+fn solution_result_array(nums: ref Vec[i64]) -> Vec[i64] {
+    Solution.result_array(nums.iter().map(|x| x as i32).collect()).into_iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "multiset", "segment", "solution"];
+    let mut seed = 3072;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 3 + next_random(mut seed) % 10;
+        let top = [3, 10, 1000][next_random(mut seed) % 3];
+        (0..n).map(|_| 1 + next_random(mut seed) % top).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let (arr1, arr2) = literal_parts(nums);
+        let mut want = arr1.clone();
+        want.extend(arr2.iter());
+        total += arr1.len();
+        for (i, v) in want.iter().enumerate() {
+            check = (check * 31 + *v * (i + 1)) % 1000000007;
+        }
+        let mut sorted_nums = nums.clone();
+        sorted_nums.sort();
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * *v).collect();
+        let big = nums.iter().max().unwrap() + 1;
+        let mut with_big = nums.clone();
+        with_big.push(big);
+        let mut big_want = arr1.clone();
+        if arr1.len() <= arr2.len() {
+            big_want.push(big);
+            big_want.extend(arr2.iter());
+        } else {
+            big_want.extend(arr2.iter());
+            big_want.push(big);
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut sorted_g = g.clone();
+            sorted_g.sort();
+            let twice: Vec[i64] = g.iter().map(|v| 2 * *v).collect();
+            let verdicts = [
+                g == want,
+                sorted_g == sorted_nums,
+                g.len() > 0 and g[0] == nums[0],
+                answer(arm, doubled) == twice,
+                answer(arm, with_big) == big_want,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, arr1 length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
