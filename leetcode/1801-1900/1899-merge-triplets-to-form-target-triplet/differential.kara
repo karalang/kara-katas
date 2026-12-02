@@ -1,0 +1,210 @@
+// LeetCode #1899: Merge Triplets to Form Target Triplet --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- merge_triplets.kara ----
+fn a0_merge_triplets(triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    // a merge takes the larger of each place, so a triplet above the target
+    // anywhere can never be used; every other one can be merged in freely,
+    // and the target is reached when each of its places is met by one of
+    // them
+    let mut met = [false; 3];
+    for t in triplets.iter() {
+        if t[0] <= target[0] and t[1] <= target[1] and t[2] <= target[2] {
+            for i in 0..3 {
+                if t[i] == target[i] {
+                    met[i] = true;
+                }
+            }
+        }
+    }
+    met[0] and met[1] and met[2]
+}
+
+// ---- merge_triplets_fold.kara ----
+fn a1_merge_triplets(triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    // every triplet within the target merged in, as the merge itself does:
+    // the larger of each place; the target is reached when the merge is it
+    let mut merged = [0, 0, 0];
+    for t in triplets.iter() {
+        if (0..3).all(|i| t[i] <= target[i]) {
+            for i in 0..3 {
+                merged[i] = merged[i].max(t[i]);
+            }
+        }
+    }
+    merged[0] == target[0] and merged[1] == target[1] and merged[2] == target[2]
+}
+
+// ---- merge_triplets_iter.kara ----
+fn a2_merge_triplets(triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    // the triplets within the target, and each of the target's places met
+    // by one of them, as one iterator chain per place
+    (0..3).all(|i| triplets.iter().any(|t| t[i] == target[i] and (0..3).all(|j| t[j] <= target[j])))
+}
+
+// ---- merge_triplets_bits.kara ----
+fn a3_merge_triplets(triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    // a bit for each place of the target that a usable triplet meets, the
+    // bits of every triplet or-ed together, and all three needed
+    let mut seen = 0;
+    for t in triplets.iter() {
+        let mut bits = 0;
+        let mut usable = true;
+        for i in 0..3 {
+            if t[i] > target[i] {
+                usable = false;
+            } else if t[i] == target[i] {
+                bits |= 1 << i;
+            }
+        }
+        if usable {
+            seen |= bits;
+        }
+    }
+    seen == 7
+}
+
+// ---- merge_triplets_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn merge_triplets(triplets: Vec[Vec[i32]], target: Vec[i32]) -> bool {
+        let mut res = [false; 3];
+        for t in triplets.iter() {
+            if t[0] <= target[0] and t[1] <= target[1] and t[2] <= target[2] {
+                for i in 0..3 {
+                    if t[i] == target[i] {
+                        res[i] = true;
+                    }
+                }
+            }
+        }
+        res.iter().all(|x| x)
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// an operation merges one triplet into another, so repeated operations can
+// merge any set of the triplets into one of them, and a triplet can only
+// ever become such a merge: every non-empty set of the triplets merged, and
+// the target reached when one of the merges is it
+fn literal(triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    let n = triplets.len();
+    for mask in 1..(1 << n) {
+        let mut merged = [0, 0, 0].to_vec();
+        for k in 0..n {
+            if (mask >> k) & 1 == 1 {
+                for i in 0..3 {
+                    merged[i] = merged[i].max(triplets[k][i]);
+                }
+            }
+        }
+        if merged == target {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, triplets: Vec[Vec[i64]], target: Vec[i64]) -> bool {
+    match i {
+        0 => a0_merge_triplets(triplets, target),
+        1 => a1_merge_triplets(triplets, target),
+        2 => a2_merge_triplets(triplets, target),
+        3 => a3_merge_triplets(triplets, target),
+        _ => {
+            let narrow: Vec[Vec[i32]] = triplets.iter().map(|t| t.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.merge_triplets(narrow, target.iter().map(|x| x as i32).collect())
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_triplets(n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut ts: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let mut t: Vec[i64] = Vec.new();
+        for _ in 0..3 {
+            t.push(1 + next_random(mut seed) % top);
+        }
+        ts.push(t);
+    }
+    ts
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, ts: Vec[Vec[i64]], target: Vec[i64]) {
+    t.cases += 1;
+    let n = ts.len();
+    let star = arm(0, ts, target);
+    t.check = (t.check * 31 + n * 2 + if star { 1 } else { 0 }) % 1000000007;
+    let want = literal(ts, target);
+    let reversed: Vec[Vec[i64]] = ts.iter().rev().map(|x| x.clone()).collect();
+    let rotate = |v: Vec[i64]| [v[1], v[2], v[0]].to_vec();
+    let rotated: Vec[Vec[i64]] = ts.iter().map(|x| rotate(x)).collect();
+    let rotated_target = rotate(target);
+    let mut with_target = ts.clone();
+    with_target.push(target.clone());
+    let mut with_above = ts.clone();
+    with_above.push([target[0] + 1, target[1], target[2]].to_vec());
+    for i in 0..5 {
+        let what = f"arm {i} on {ts} to {target}";
+        let got = arm(i, ts, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the triplets in reverse order, the same
+        expect(mut t, 2, arm(i, reversed, target) == got, f"P2 {what}");
+        // P3: every triplet's places and the target's rotated alike, the
+        // same
+        expect(mut t, 3, arm(i, rotated, rotated_target) == got, f"P3 {what}");
+        // P4: the target itself among the triplets is reached
+        expect(mut t, 4, arm(i, with_target, target), f"P4 {what}");
+        // P5: a triplet above the target in one place, added, changes
+        // nothing
+        expect(mut t, 5, arm(i, with_above, target) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 triplets, each place and the target's
+    // drawn from 1 to 3
+    let mut seed = 1899;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let ts = random_triplets(n, 3, mut seed);
+        let target = random_triplets(1, 3, mut seed)[0].clone();
+        check_case(mut t, ts, target);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
