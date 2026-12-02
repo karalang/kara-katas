@@ -1,0 +1,68 @@
+// LeetCode #2927: Distribute Candies Among Children III -- by region of
+// `n`. Giving each child `limit - x` in place of `x` maps the ways for
+// `n` onto the ways for `3 * limit - n`, so a count past the middle is
+// read from its mirror. Up to `limit` no child can go over, `C(n + 2,
+// 2)`; from there to the middle at most one can, and the ways where a
+// given child does are `C(n - limit + 1, 2)`. O(1).
+enum Region {
+    Free,
+    OneOver,
+    Mirrored(i64),
+    Over,
+}
+
+fn region(n: i64, limit: i64) -> Region {
+    if n > 3 * limit {
+        Region.Over
+    } else if 2 * n > 3 * limit {
+        Region.Mirrored(3 * limit - n)
+    } else if n <= limit {
+        Region.Free
+    } else {
+        Region.OneOver
+    }
+}
+
+fn pairs(m: i64) -> i64 {
+    // C(m, 2)
+    m * (m - 1) / 2
+}
+
+fn distribute_candies(n: i64, limit: i64) -> i64 {
+    match region(n, limit) {
+        Region.Over => 0,
+        Region.Free => pairs(n + 2),
+        Region.OneOver => pairs(n + 2) - 3 * pairs(n - limit + 1),
+        Region.Mirrored(m) => distribute_candies(m, limit),
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 10^8 candies with a limit of 10^8,
+    // LeetCode's most, and with limits of 1 and 33333334; then 20000
+    // random cases with candies and a limit each up to a bound of 10,
+    // 1000 or 10^8; every answer folded into a checksum
+    println(f"{distribute_candies(5, 2)} {distribute_candies(3, 3)}");
+    println(f"{distribute_candies(100000000, 100000000)} {distribute_candies(100000000, 1)} {distribute_candies(100000000, 33333334)}");
+    let mut seed = 2927;
+    let mut zero = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let top = [10, 1000, 100000000][next_random(mut seed) % 3];
+        let n = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top;
+        let limit = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top;
+        let ways = distribute_candies(n, limit);
+        if ways == 0 {
+            zero += 1;
+        }
+        check = (check * 31 + ways % 1000000007) % 1000000007;
+    }
+    println(f"20000 random cases: {zero} with no way, checksum {check}");
+}
