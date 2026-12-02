@@ -1,0 +1,207 @@
+// LeetCode #1876: Substrings of Size Three with Distinct Characters --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- count_good_substrings.kara ----
+fn a0_count_good_substrings(s: String) -> i64 {
+    let c: Vec[char] = s.chars().collect();
+    let mut good = 0;
+    for w in c.windows(3) {
+        if w[0] != w[1] and w[1] != w[2] and w[0] != w[2] {
+            good += 1;
+        }
+    }
+    good
+}
+
+// ---- count_good_substrings_set.kara ----
+fn a1_count_good_substrings(s: String) -> i64 {
+    let c: Vec[char] = s.chars().collect();
+    let mut good = 0;
+    for i in 0..c.len() - 2 {
+        let mut seen: Set[char] = Set.new();
+        for k in i..i + 3 {
+            seen.insert(c[k]);
+        }
+        if seen.len() == 3 {
+            good += 1;
+        }
+    }
+    good
+}
+
+// ---- count_good_substrings_counts.kara ----
+fn a2_count_good_substrings(s: String) -> i64 {
+    // a window of three slid along the string, with how many times each
+    // letter is in it and how many letters are in it more than once
+    let b: Vec[u8] = s.bytes().to_vec();
+    let n = b.len();
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    let mut repeated = 0;
+    let mut good = 0;
+    for i in 0..n {
+        let enter = (b[i] - b'a') as i64;
+        count[enter] += 1;
+        if count[enter] == 2 {
+            repeated += 1;
+        }
+        if i >= 3 {
+            let leave = (b[i - 3] - b'a') as i64;
+            if count[leave] == 2 {
+                repeated -= 1;
+            }
+            count[leave] -= 1;
+        }
+        if i >= 2 and repeated == 0 {
+            good += 1;
+        }
+    }
+    good
+}
+
+// ---- count_good_substrings_slices.kara ----
+fn a3_count_good_substrings(s: String) -> i64 {
+    // each substring of three, as a `Str` view, good when no letter of it
+    // shows up again later in it
+    let n = s.len();
+    let mut good = 0;
+    for i in 0..n - 2 {
+        let three = s[i..i + 3];
+        let first = three[0..1];
+        let second = three[1..2];
+        if not three[1..].contains(first) and not three[2..].contains(second) {
+            good += 1;
+        }
+    }
+    good
+}
+
+// ---- count_good_substrings_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_good_substrings(s: String) -> i32 {
+        s.bytes()
+            .windows(3).into_iter()
+            .filter(|w| w[0] != w[1] and w[1] != w[2] and w[0] != w[2])
+            .count() as i32
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: every substring tried, and those of length
+// three counted when no two of their places hold the same letter
+fn literal(s: String) -> i64 {
+    let c: Vec[char] = s.chars().collect();
+    let n = c.len();
+    let mut good = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            if j - i != 3 {
+                continue;
+            }
+            let mut distinct = true;
+            for x in i..j {
+                for y in x + 1..j {
+                    if c[x] == c[y] {
+                        distinct = false;
+                    }
+                }
+            }
+            if distinct {
+                good += 1;
+            }
+        }
+    }
+    good
+}
+
+fn arm(i: i64, s: String) -> i64 {
+    match i {
+        0 => a0_count_good_substrings(s),
+        1 => a1_count_good_substrings(s),
+        2 => a2_count_good_substrings(s),
+        3 => a3_count_good_substrings(s),
+        _ => A4Solution.count_good_substrings(s.to_string()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String) {
+    t.cases += 1;
+    let n = s.len();
+    let star = arm(0, s);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(s);
+    let reversed: String = s.chars().rev().collect();
+    let shifted: String = s.bytes().iter().map(|b| (b'a' + (b - b'a' + 1) % 26) as char).collect();
+    let mut doubled = String.new();
+    for c in s.chars() {
+        doubled.push(c);
+        doubled.push(c);
+    }
+    let last = s[n - 1..].to_string();
+    let again = s.clone() + last;
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the string reversed has the same good substrings, reversed
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: every letter moved one on in the alphabet, `z` to `a`, keeps
+        // which letters are equal
+        expect(mut t, 3, arm(i, shifted) == got, f"P3 {what}");
+        // P4: at most one for each start, and none once every letter is
+        // written twice
+        expect(mut t, 4, got <= (n - 2).max(0) and arm(i, doubled) == 0, f"P4 {what}");
+        // P5: the last letter written again adds only a window with it
+        // twice
+        expect(mut t, 5, arm(i, again) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random strings of 1 to 30 letters from the first 2 to 26
+    let mut seed = 1876;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let letters = 2 + next_random(mut seed) % 25;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+        }
+        check_case(mut t, s);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
