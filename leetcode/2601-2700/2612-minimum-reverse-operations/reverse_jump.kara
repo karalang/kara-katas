@@ -1,0 +1,87 @@
+// LeetCode #2612: Minimum Reverse Operations -- jump pointers. The same
+// breadth-first search, with the places not yet reached found through
+// `next[i]`, the first open place at or after i of i's parity: a place
+// taken points two on, and the pointers are shortened as they are
+// followed, as in a union-find. O(n α(n)).
+
+fn find(next: mut ref Vec[i64], i: i64) -> i64 {
+    let mut root = i;
+    while next[root] != root {
+        root = next[root];
+    }
+    let mut at = i;
+    while next[at] != root {
+        let after = next[at];
+        next[at] = root;
+        at = after;
+    }
+    root
+}
+
+fn min_reverse_operations(n: i64, p: i64, banned: Slice[i64], k: i64) -> Vec[i64] {
+    let mut steps = Vec.filled(n, -1);
+    // places n and n + 1 stay open, so every search ends
+    let mut next: Vec[i64] = (0..n + 2).collect();
+    let mut close = banned.to_vec();
+    close.push(p);
+    for b in close.iter() {
+        next[b] = b + 2;
+    }
+    steps[p] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(p);
+    while let Some(pos) = queue.pop_front() {
+        let low = 2 * (pos - k + 1).max(0) + k - 1 - pos;
+        let high = 2 * pos.min(n - k) + k - 1 - pos;
+        let mut j = find(mut next, low);
+        while j <= high {
+            steps[j] = steps[pos] + 1;
+            queue.push_back(j);
+            next[j] = j + 2;
+            j = find(mut next, j);
+        }
+    }
+    steps
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then three more: one place, k of 1 with
+    // nothing banned, and k of 2 with nothing banned
+    let fixed = [
+        (4, 0, [1, 2].to_vec(), 4),
+        (5, 0, [2, 4].to_vec(), 3),
+        (4, 2, [0, 1, 3].to_vec(), 1),
+        (1, 0, Vec.new(), 1),
+        (3, 1, Vec.new(), 1),
+        (5, 0, Vec.new(), 2),
+    ];
+    for (n, p, banned, k) in fixed.iter() {
+        println(f"n {n}, p {p}, banned {banned}, k {k} -> {min_reverse_operations(n, p, banned, k)}");
+    }
+    // 2000 random arrays of 1 to 12 places, and 3 of 2000, each with a
+    // random start, k from 1 to n, and each other place banned one time in
+    // four: the total of the answers and a checksum
+    let mut seed = 2612;
+    for (count, most) in [(2000, 12), (3, 2000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let p = next_random(mut seed) % n;
+            let k = next_random(mut seed) % n + 1;
+            let banned: Vec[i64] = (0..n).filter(|i| next_random(mut seed) % 4 == 0 and i != p).collect();
+            for steps in min_reverse_operations(n, p, banned, k).iter() {
+                total += steps;
+                check = (check * 31 + steps + 1) % 1000000007;
+            }
+        }
+        println(f"{count} arrays of up to {most} places: total {total}, checksum {check}");
+    }
+}

@@ -1,0 +1,88 @@
+// LeetCode #2612: Minimum Reverse Operations -- LeetCode's Rust template,
+// written as a Rust programmer would: `i32` and `Vec<i32>` in, `use
+// std::collections::{BTreeSet, VecDeque}`, two `BTreeSet<i32>` by parity
+// in an array, `range(lo..=hi)` with `.cloned().collect()`, `usize`
+// indexing and `std::cmp::max`/`min`. Carried by `karac fix`.
+
+impl Solution {
+    pub fn min_reverse_operations(n: i32, p: i32, banned: Vec[i32], k: i32) -> Vec[i32] {
+        let mut ans = Vec.filled(n, -1);
+        let mut is_banned = Vec.filled(n, false);
+        for b in ref banned {
+            is_banned[b as usize] = true;
+        }
+        let mut sets: Array[SortedSet[i32], 2] = [SortedSet.new(), SortedSet.new()];
+        for i in 0..n {
+            if i != p and not is_banned[i as usize] {
+                sets[(i % 2) as usize].insert(i);
+            }
+        }
+        ans[p as usize] = 0;
+        let mut q = VecDeque.new();
+        q.push_back(p);
+        while let Some(i) = q.pop_front() {
+            let lo = max(i - k + 1, k - 1 - i);
+            let hi = min(i + k - 1, 2 * n - k - 1 - i);
+            if lo > hi {
+                continue;
+            }
+            let s = mut ref sets[(lo % 2) as usize];
+            let found: Vec[i32] = s.range_inclusive(lo, hi).cloned().collect();
+            for j in found {
+                s.remove(j);
+                ans[j as usize] = ans[i as usize] + 1;
+                q.push_back(j);
+            }
+        }
+        ans
+    }
+}
+
+struct Solution {}
+
+fn min_reverse_operations(n: i64, p: i64, banned: Slice[i64], k: i64) -> Vec[i64] {
+    let banned: Vec[i32] = banned.iter().map(|b| b as i32).collect();
+    Solution.min_reverse_operations(n as i32, p as i32, banned, k as i32).iter().map(|x| x as i64).collect()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then three more: one place, k of 1 with
+    // nothing banned, and k of 2 with nothing banned
+    let fixed = [
+        (4, 0, [1, 2].to_vec(), 4),
+        (5, 0, [2, 4].to_vec(), 3),
+        (4, 2, [0, 1, 3].to_vec(), 1),
+        (1, 0, Vec.new(), 1),
+        (3, 1, Vec.new(), 1),
+        (5, 0, Vec.new(), 2),
+    ];
+    for (n, p, banned, k) in fixed.iter() {
+        println(f"n {n}, p {p}, banned {banned}, k {k} -> {min_reverse_operations(n, p, banned, k)}");
+    }
+    // 2000 random arrays of 1 to 12 places, and 3 of 2000, each with a
+    // random start, k from 1 to n, and each other place banned one time in
+    // four: the total of the answers and a checksum
+    let mut seed = 2612;
+    for (count, most) in [(2000, 12), (3, 2000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let p = next_random(mut seed) % n;
+            let k = next_random(mut seed) % n + 1;
+            let banned: Vec[i64] = (0..n).filter(|i| next_random(mut seed) % 4 == 0 and i != p).collect();
+            for steps in min_reverse_operations(n, p, banned, k).iter() {
+                total += steps;
+                check = (check * 31 + steps + 1) % 1000000007;
+            }
+        }
+        println(f"{count} arrays of up to {most} places: total {total}, checksum {check}");
+    }
+}

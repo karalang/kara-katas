@@ -1,0 +1,76 @@
+// LeetCode #2612: Minimum Reverse Operations -- benched with the jump
+// pointer arm (reverse_jump.kara): the breadth-first search finds the
+// places not yet reached through `next`, shortened as it is followed.
+// C, Go and Python have no sorted set in their standard libraries, so
+// the ★ arm's `SortedSet`s would not be the same algorithm in all five.
+
+fn find(next: mut ref Vec[i64], i: i64) -> i64 {
+    let mut root = i;
+    while next[root] != root {
+        root = next[root];
+    }
+    let mut at = i;
+    while next[at] != root {
+        let after = next[at];
+        next[at] = root;
+        at = after;
+    }
+    root
+}
+
+fn min_reverse_operations(n: i64, p: i64, banned: Slice[i64], k: i64) -> Vec[i64] {
+    let mut steps = Vec.filled(n, -1);
+    let mut next: Vec[i64] = (0..n + 2).collect();
+    let mut close = banned.to_vec();
+    close.push(p);
+    for b in close.iter() {
+        next[b] = b + 2;
+    }
+    steps[p] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(p);
+    while let Some(pos) = queue.pop_front() {
+        let low = 2 * (pos - k + 1).max(0) + k - 1 - pos;
+        let high = 2 * pos.min(n - k) + k - 1 - pos;
+        let mut j = find(mut next, low);
+        while j <= high {
+            steps[j] = steps[pos] + 1;
+            queue.push_back(j);
+            next[j] = j + 2;
+            j = find(mut next, j);
+        }
+    }
+    steps
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100000 places, one in eight banned, built once, then 40 passes: 10
+    // places the generator picks banned or freed, a new start (freed if
+    // banned) and a new k, the fewest moves to every place asked, and the
+    // total of the answers, each plus 1, and the pass folded in
+    let n = 100000;
+    let mut seed = 2612;
+    let mut is_banned: Vec[bool] = (0..n).map(|_| next_random(mut seed) % 8 == 0).collect();
+    let mut check = 0;
+    for pass in 0..40 {
+        for _ in 0..10 {
+            let i = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+            is_banned[i] = not is_banned[i];
+        }
+        let p = (next_random(mut seed) * 32768 + next_random(mut seed)) % n;
+        is_banned[p] = false;
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) % n + 1;
+        let banned: Vec[i64] = (0..n).filter(|i| is_banned[i]).collect();
+        let mut total = 0;
+        for s in min_reverse_operations(n, p, banned, k).iter() {
+            total += s + 1;
+        }
+        check = (check * 31 + total % 1000000007 + pass) % 1000000007;
+    }
+    println(f"40 passes over 100000 places: checksum {check}");
+}
