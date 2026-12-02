@@ -1,0 +1,411 @@
+// LeetCode #3165: Maximum Sum of Subsequence With Non-adjacent Elements
+// -- the differential. The five arms against the statement read
+// literally: after each query the value is set, and every subset of the
+// indices (as the bits of a mask) with no two adjacent is summed, the
+// empty one giving 0; the best of each query is added up. 2000 random
+// cases of 1 to 12 values and 1 to 5 queries of -20 to 20, all drawn
+// before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  the values and every query's position reversed: the same sum
+// P3  every value doubled: twice the sum
+// P4  a 0 appended to the values: the same sum
+// P5  the last query asked again: the sum grows by that query's best
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let mut values = nums.clone();
+    let n = values.len();
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        values[pos] = x;
+        let mut best = 0;
+        for mask in 0..(1 << n) {
+            if mask & (mask >> 1) != 0 {
+                continue;
+            }
+            let total: i64 = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| values[i]).sum();
+            best = best.max(total);
+        }
+        sum = (sum + best) % 1000000007;
+    }
+    sum
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_maximum_sum_subsequence(nums, queries),
+        1 => bottomup_maximum_sum_subsequence(nums, queries),
+        2 => matrix_maximum_sum_subsequence(nums, queries),
+        3 => blocks_maximum_sum_subsequence(nums, queries),
+        _ => solution_maximum_sum_subsequence(nums, queries),
+    }
+}
+
+
+// ---- star (a_subsequence.kara) --------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+// best[2 * first + last]: `first` / `last` 1 when that end may be taken
+struct Node {
+    best: Array[i64, 4],
+}
+
+fn star_leaf(v: i64) -> Node {
+    Node { best: [0, 0, 0, v.max(0)] }
+}
+
+fn star_join(left: ref Node, right: ref Node) -> Node {
+    let mut best = [0; 4];
+    for first in 0..2 {
+        for last in 0..2 {
+            let through_left = left.best[2 * first + 1] + right.best[last];
+            let through_right = left.best[2 * first] + right.best[2 + last];
+            best[2 * first + last] = through_left.max(through_right);
+        }
+    }
+    Node { best }
+}
+
+fn star_build(tree: mut ref Vec[Node], nums: ref Vec[i64], at: i64, lo: i64, hi: i64) {
+    if lo == hi {
+        tree[at] = star_leaf(nums[lo]);
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    star_build(mut tree, nums, 2 * at, lo, mid);
+    star_build(mut tree, nums, 2 * at + 1, mid + 1, hi);
+    tree[at] = star_join(tree[2 * at], tree[2 * at + 1]);
+}
+
+fn star_update(tree: mut ref Vec[Node], at: i64, lo: i64, hi: i64, pos: i64, v: i64) {
+    if lo == hi {
+        tree[at] = star_leaf(v);
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    if pos <= mid {
+        star_update(mut tree, 2 * at, lo, mid, pos, v);
+    } else {
+        star_update(mut tree, 2 * at + 1, mid + 1, hi, pos, v);
+    }
+    tree[at] = star_join(tree[2 * at], tree[2 * at + 1]);
+}
+
+fn star_maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut tree: Vec[Node] = (0..4 * n).map(|_| star_leaf(0)).collect();
+    star_build(mut tree, nums, 1, 0, n - 1);
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        star_update(mut tree, 1, 0, n - 1, pos, x);
+        sum = (sum + tree[1].best[3]) % STAR_MOD;
+    }
+    sum
+}
+
+
+// ---- bottomup (a_subsequence_bottomup.kara) -------------------------
+
+const BOTTOMUP_MOD: i64 = 1000000007;
+
+// each end free to be taken or not: neither, the last only, the first
+// only, both
+struct Tree {
+    none: Vec[i64],
+    last: Vec[i64],
+    first: Vec[i64],
+    both: Vec[i64],
+}
+
+impl Tree {
+    fn new(size: i64) -> Tree {
+        Tree {
+            none: Vec.filled(2 * size, 0),
+            last: Vec.filled(2 * size, 0),
+            first: Vec.filled(2 * size, 0),
+            both: Vec.filled(2 * size, 0),
+        }
+    }
+
+    fn pull(mut ref self, at: i64) {
+        let (l, r) = (2 * at, 2 * at + 1);
+        self.none[at] = (self.none[l] + self.first[r]).max(self.last[l] + self.none[r]);
+        self.last[at] = (self.none[l] + self.both[r]).max(self.last[l] + self.last[r]);
+        self.first[at] = (self.first[l] + self.first[r]).max(self.both[l] + self.none[r]);
+        self.both[at] = (self.first[l] + self.both[r]).max(self.both[l] + self.last[r]);
+    }
+}
+
+fn bottomup_maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree = Tree.new(size);
+    for i in 0..n {
+        tree.both[size + i] = nums[i].max(0);
+    }
+    for at in (1..size).rev() {
+        tree.pull(at);
+    }
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        let mut at = size + pos;
+        tree.both[at] = x.max(0);
+        at /= 2;
+        while at >= 1 {
+            tree.pull(at);
+            at /= 2;
+        }
+        sum = (sum + tree.both[1]) % BOTTOMUP_MOD;
+    }
+    sum
+}
+
+
+// ---- matrix (a_subsequence_matrix.kara) -----------------------------
+
+const MATRIX_MOD: i64 = 1000000007;
+const MATRIX_NEG: i64 = -1000000000000000;
+
+// row-major 2 x 2: [a, b, c, d] is [[a, b], [c, d]]
+fn matrix_times(x: Array[i64, 4], y: Array[i64, 4]) -> Array[i64, 4] {
+    let at = |i: i64, j: i64| (x[2 * i] + y[j]).max(x[2 * i + 1] + y[2 + j]).max(MATRIX_NEG);
+    [at(0, 0), at(0, 1), at(1, 0), at(1, 1)]
+}
+
+fn matrix_step(v: i64) -> Array[i64, 4] {
+    [0, v, 0, MATRIX_NEG]
+}
+
+fn matrix_maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let identity: Array[i64, 4] = [0, MATRIX_NEG, MATRIX_NEG, 0];
+    let mut tree: Vec[Array[i64, 4]] = Vec.filled(2 * size, identity);
+    for i in 0..n {
+        tree[size + i] = matrix_step(nums[i]);
+    }
+    for at in (1..size).rev() {
+        tree[at] = matrix_times(tree[2 * at + 1], tree[2 * at]);
+    }
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        let mut at = size + pos;
+        tree[at] = matrix_step(x);
+        at /= 2;
+        while at >= 1 {
+            tree[at] = matrix_times(tree[2 * at + 1], tree[2 * at]);
+            at /= 2;
+        }
+        let root = tree[1];
+        sum = (sum + root[0].max(root[1])) % MATRIX_MOD;
+    }
+    sum
+}
+
+
+// ---- blocks (a_subsequence_blocks.kara) -----------------------------
+
+const BLOCKS_MOD: i64 = 1000000007;
+
+// best[2 * first + last] over values[lo..hi]
+fn blocks_scan(values: ref Vec[i64], lo: i64, hi: i64) -> Array[i64, 4] {
+    let mut best: Array[i64, 4] = [0; 4];
+    for first in 0..2 {
+        // the best so far with the newest value left out, and taken
+        let mut out = 0;
+        let mut taken = 0;
+        for i in lo..hi {
+            let allowed = i > lo or first == 1;
+            let take = if allowed { out + values[i] } else { out };
+            out = out.max(taken);
+            taken = take;
+        }
+        best[2 * first] = out;
+        best[2 * first + 1] = out.max(taken);
+    }
+    best
+}
+
+fn blocks_maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut values = nums.clone();
+    let mut width = 1;
+    while width * width < n {
+        width += 1;
+    }
+    let blocks = (n + width - 1) / width;
+    let mut summary: Vec[Array[i64, 4]] = (0..blocks).map(|b| blocks_scan(values, b * width, (b * width + width).min(n))).collect();
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        values[pos] = x;
+        let b = pos / width;
+        summary[b] = blocks_scan(values, b * width, (b * width + width).min(n));
+        // the best over the blocks so far with the last value left out, and free
+        let mut out = 0;
+        let mut free = 0;
+        for block in summary.iter() {
+            let next_out = (out + block[2]).max(free + block[0]);
+            let next_free = (out + block[3]).max(free + block[1]);
+            out = next_out;
+            free = next_free;
+        }
+        sum = (sum + free) % BLOCKS_MOD;
+    }
+    sum
+}
+
+
+// ---- solution (a_subsequence_solution.kara) -------------------------
+
+struct SegmentTree {
+    n: i64,
+    s00: Vec[i64],
+    s01: Vec[i64],
+    s10: Vec[i64],
+    s11: Vec[i64],
+}
+
+impl SegmentTree {
+    fn new(n: i64) -> Self {
+        SegmentTree {
+            n,
+            s00: Vec.filled(n << 2, 0),
+            s01: Vec.filled(n << 2, 0),
+            s10: Vec.filled(n << 2, 0),
+            s11: Vec.filled(n << 2, 0),
+        }
+    }
+
+    fn pushup(mut ref self, k: i64) {
+        let (l, r) = (k << 1, k << 1 | 1);
+        self.s00[k] = (self.s00[l] + self.s10[r]).max(self.s01[l] + self.s00[r]);
+        self.s01[k] = (self.s00[l] + self.s11[r]).max(self.s01[l] + self.s01[r]);
+        self.s10[k] = (self.s10[l] + self.s10[r]).max(self.s11[l] + self.s00[r]);
+        self.s11[k] = (self.s10[l] + self.s11[r]).max(self.s11[l] + self.s01[r]);
+    }
+
+    fn update(mut ref self, k: i64, l: i64, r: i64, x: i64, v: i64) {
+        if l == r {
+            self.s11[k] = v.max(0);
+            return;
+        }
+        let mid = (l + r) >> 1;
+        if x <= mid {
+            self.update(k << 1, l, mid, x, v);
+        } else {
+            self.update(k << 1 | 1, mid + 1, r, x, v);
+        }
+        self.pushup(k);
+    }
+
+    fn query(self) -> i64 {
+        self.s11[1]
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_sum_subsequence(nums: Vec[i32], queries: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = nums.len();
+        let mut tree = SegmentTree.new(n);
+        for (i, x) in nums.iter().enumerate() {
+            tree.update(1, 1, n, i + 1, x);
+        }
+        let mut ans: i64 = 0;
+        for q in queries.iter() {
+            tree.update(1, 1, n, q[0] as i64 + 1, q[1]);
+            ans = (ans + tree.query()) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn solution_maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let queries: Vec[Vec[i32]] = queries.iter().map(|(p, x)| [p as i32, x as i32]).collect();
+    Solution.maximum_sum_subsequence(nums, queries)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bottomup", "matrix", "blocks", "solution"];
+    let mut seed = 3165;
+    let cases: Vec[(Vec[i64], Vec[(i64, i64)])] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 12;
+        let q = 1 + next_random(mut seed) % 5;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let queries: Vec[(i64, i64)] = (0..q).map(|_| (next_random(mut seed) % n, next_random(mut seed) % 41 - 20)).collect();
+        (nums, queries)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, queries)) in cases.iter().enumerate() {
+        let want = literal(nums, queries);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let q = queries.len();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mirrored: Vec[(i64, i64)] = queries.iter().map(|(pos, x)| (n - 1 - pos, x)).collect();
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * v).collect();
+        let doubled_queries: Vec[(i64, i64)] = queries.iter().map(|(pos, x)| (pos, 2 * x)).collect();
+        let mut padded = nums.clone();
+        padded.push(0);
+        let mut again = queries.clone();
+        again.push(queries[q - 1]);
+        let before: Vec[(i64, i64)] = queries[0..q - 1].to_vec();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, queries)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let last = g - answer(arm, nums, before);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, mirrored) == g,
+                answer(arm, doubled, doubled_queries) == 2 * g,
+                answer(arm, padded, queries) == g,
+                answer(arm, nums, again) == g + last,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} {queries}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

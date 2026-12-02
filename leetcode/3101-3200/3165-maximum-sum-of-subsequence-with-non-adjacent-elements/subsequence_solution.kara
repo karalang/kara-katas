@@ -1,0 +1,126 @@
+struct SegmentTree {
+    n: i64,
+    s00: Vec[i64],
+    s01: Vec[i64],
+    s10: Vec[i64],
+    s11: Vec[i64],
+}
+
+impl SegmentTree {
+    fn new(n: i64) -> Self {
+        SegmentTree {
+            n,
+            s00: Vec.filled(n << 2, 0),
+            s01: Vec.filled(n << 2, 0),
+            s10: Vec.filled(n << 2, 0),
+            s11: Vec.filled(n << 2, 0),
+        }
+    }
+
+    fn pushup(mut ref self, k: i64) {
+        let (l, r) = (k << 1, k << 1 | 1);
+        self.s00[k] = (self.s00[l] + self.s10[r]).max(self.s01[l] + self.s00[r]);
+        self.s01[k] = (self.s00[l] + self.s11[r]).max(self.s01[l] + self.s01[r]);
+        self.s10[k] = (self.s10[l] + self.s10[r]).max(self.s11[l] + self.s00[r]);
+        self.s11[k] = (self.s10[l] + self.s11[r]).max(self.s11[l] + self.s01[r]);
+    }
+
+    fn update(mut ref self, k: i64, l: i64, r: i64, x: i64, v: i64) {
+        if l == r {
+            self.s11[k] = v.max(0);
+            return;
+        }
+        let mid = (l + r) >> 1;
+        if x <= mid {
+            self.update(k << 1, l, mid, x, v);
+        } else {
+            self.update(k << 1 | 1, mid + 1, r, x, v);
+        }
+        self.pushup(k);
+    }
+
+    fn query(self) -> i64 {
+        self.s11[1]
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_sum_subsequence(nums: Vec[i32], queries: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = nums.len();
+        let mut tree = SegmentTree.new(n);
+        for (i, x) in nums.iter().enumerate() {
+            tree.update(1, 1, n, i + 1, x);
+        }
+        let mut ans: i64 = 0;
+        for q in queries.iter() {
+            tree.update(1, 1, n, q[0] as i64 + 1, q[1]);
+            ans = (ans + tree.query()) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let queries: Vec[Vec[i32]] = queries.iter().map(|(p, x)| [p as i32, x as i32]).collect();
+    Solution.maximum_sum_subsequence(nums, queries)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// -10^5 to 10^5 from two draws, or from 0 to 10^5 when `sign` says so
+fn value(sign: i64, seed: mut ref i64) -> i64 {
+    let v = (next_random(mut seed) * 32768 + next_random(mut seed)) % 100001;
+    if sign > 0 {
+        v
+    } else if sign < 0 {
+        -v
+    } else if next_random(mut seed) % 2 == 0 {
+        v
+    } else {
+        -v
+    }
+}
+
+fn main() {
+    // LeetCode's two examples; then three cases of 5 * 10^4 values and
+    // 5 * 10^4 queries, the constraints' most, with values of either sign,
+    // all at least 0, and all at most 0; then 3000 random cases of 1 to 8
+    // values and 1 to 8 queries of -20 to 20, folded into a checksum
+    let answers = [
+        maximum_sum_subsequence([3, 5, 9], [(1, -2), (0, -3)]),
+        maximum_sum_subsequence([0, -1], [(0, -5)]),
+    ];
+    println(f"{answers}");
+    let mut seed = 3165;
+    let mut line: Vec[i64] = Vec.new();
+    for sign in [0, 1, -1].iter() {
+        let nums: Vec[i64] = (0..50000).map(|_| value(sign, mut seed)).collect();
+        let queries: Vec[(i64, i64)] = (0..50000).map(|_| {
+            let pos = (next_random(mut seed) * 32768 + next_random(mut seed)) % 50000;
+            (pos, value(sign, mut seed))
+        }).collect();
+        line.push(maximum_sum_subsequence(nums, queries));
+    }
+    println(f"{line}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let q = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let queries: Vec[(i64, i64)] = (0..q).map(|_| (next_random(mut seed) % n, next_random(mut seed) % 41 - 20)).collect();
+        let sum = maximum_sum_subsequence(nums, queries);
+        total += sum;
+        check = (check * 31 + sum) % 1000000007;
+    }
+    println(f"3000 random cases: sum {total}, checksum {check}");
+}

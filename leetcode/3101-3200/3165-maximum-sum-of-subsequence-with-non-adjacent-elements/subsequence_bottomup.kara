@@ -1,0 +1,118 @@
+// LeetCode #3165 -- bottom-up: the same four bests per node, kept in four
+// flat Vecs of a struct over an iterative tree whose leaves sit at
+// size + i, padded with zeros (taking nothing from a pad is free); a
+// query rewrites its leaf and climbs to the root by halving.
+// O((n + q) log n)
+
+const MOD: i64 = 1000000007;
+
+// each end free to be taken or not: neither, the last only, the first
+// only, both
+struct Tree {
+    none: Vec[i64],
+    last: Vec[i64],
+    first: Vec[i64],
+    both: Vec[i64],
+}
+
+impl Tree {
+    fn new(size: i64) -> Tree {
+        Tree {
+            none: Vec.filled(2 * size, 0),
+            last: Vec.filled(2 * size, 0),
+            first: Vec.filled(2 * size, 0),
+            both: Vec.filled(2 * size, 0),
+        }
+    }
+
+    fn pull(mut ref self, at: i64) {
+        let (l, r) = (2 * at, 2 * at + 1);
+        self.none[at] = (self.none[l] + self.first[r]).max(self.last[l] + self.none[r]);
+        self.last[at] = (self.none[l] + self.both[r]).max(self.last[l] + self.last[r]);
+        self.first[at] = (self.first[l] + self.first[r]).max(self.both[l] + self.none[r]);
+        self.both[at] = (self.first[l] + self.both[r]).max(self.both[l] + self.last[r]);
+    }
+}
+
+fn maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree = Tree.new(size);
+    for i in 0..n {
+        tree.both[size + i] = nums[i].max(0);
+    }
+    for at in (1..size).rev() {
+        tree.pull(at);
+    }
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        let mut at = size + pos;
+        tree.both[at] = x.max(0);
+        at /= 2;
+        while at >= 1 {
+            tree.pull(at);
+            at /= 2;
+        }
+        sum = (sum + tree.both[1]) % MOD;
+    }
+    sum
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// -10^5 to 10^5 from two draws, or from 0 to 10^5 when `sign` says so
+fn value(sign: i64, seed: mut ref i64) -> i64 {
+    let v = (next_random(mut seed) * 32768 + next_random(mut seed)) % 100001;
+    if sign > 0 {
+        v
+    } else if sign < 0 {
+        -v
+    } else if next_random(mut seed) % 2 == 0 {
+        v
+    } else {
+        -v
+    }
+}
+
+fn main() {
+    // LeetCode's two examples; then three cases of 5 * 10^4 values and
+    // 5 * 10^4 queries, the constraints' most, with values of either sign,
+    // all at least 0, and all at most 0; then 3000 random cases of 1 to 8
+    // values and 1 to 8 queries of -20 to 20, folded into a checksum
+    let answers = [
+        maximum_sum_subsequence([3, 5, 9], [(1, -2), (0, -3)]),
+        maximum_sum_subsequence([0, -1], [(0, -5)]),
+    ];
+    println(f"{answers}");
+    let mut seed = 3165;
+    let mut line: Vec[i64] = Vec.new();
+    for sign in [0, 1, -1].iter() {
+        let nums: Vec[i64] = (0..50000).map(|_| value(sign, mut seed)).collect();
+        let queries: Vec[(i64, i64)] = (0..50000).map(|_| {
+            let pos = (next_random(mut seed) * 32768 + next_random(mut seed)) % 50000;
+            (pos, value(sign, mut seed))
+        }).collect();
+        line.push(maximum_sum_subsequence(nums, queries));
+    }
+    println(f"{line}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let q = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let queries: Vec[(i64, i64)] = (0..q).map(|_| (next_random(mut seed) % n, next_random(mut seed) % 41 - 20)).collect();
+        let sum = maximum_sum_subsequence(nums, queries);
+        total += sum;
+        check = (check * 31 + sum) % 1000000007;
+    }
+    println(f"3000 random cases: sum {total}, checksum {check}");
+}

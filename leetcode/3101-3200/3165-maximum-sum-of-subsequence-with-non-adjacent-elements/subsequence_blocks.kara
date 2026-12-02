@@ -1,0 +1,109 @@
+// LeetCode #3165 -- blocks: the values cut into blocks of about sqrt(n),
+// each block's four bests (its first and its last value each allowed or
+// not) found by a plain scan, and a query rescans its own block and then
+// joins every block's bests from left to right. O(q sqrt(n))
+
+const MOD: i64 = 1000000007;
+
+// best[2 * first + last] over values[lo..hi]
+fn scan(values: ref Vec[i64], lo: i64, hi: i64) -> Array[i64, 4] {
+    let mut best: Array[i64, 4] = [0; 4];
+    for first in 0..2 {
+        // the best so far with the newest value left out, and taken
+        let mut out = 0;
+        let mut taken = 0;
+        for i in lo..hi {
+            let allowed = i > lo or first == 1;
+            let take = if allowed { out + values[i] } else { out };
+            out = out.max(taken);
+            taken = take;
+        }
+        best[2 * first] = out;
+        best[2 * first + 1] = out.max(taken);
+    }
+    best
+}
+
+fn maximum_sum_subsequence(nums: ref Vec[i64], queries: ref Vec[(i64, i64)]) -> i64 {
+    let n = nums.len();
+    let mut values = nums.clone();
+    let mut width = 1;
+    while width * width < n {
+        width += 1;
+    }
+    let blocks = (n + width - 1) / width;
+    let mut summary: Vec[Array[i64, 4]] = (0..blocks).map(|b| scan(values, b * width, (b * width + width).min(n))).collect();
+    let mut sum = 0;
+    for (pos, x) in queries.iter() {
+        values[pos] = x;
+        let b = pos / width;
+        summary[b] = scan(values, b * width, (b * width + width).min(n));
+        // the best over the blocks so far with the last value left out, and free
+        let mut out = 0;
+        let mut free = 0;
+        for block in summary.iter() {
+            let next_out = (out + block[2]).max(free + block[0]);
+            let next_free = (out + block[3]).max(free + block[1]);
+            out = next_out;
+            free = next_free;
+        }
+        sum = (sum + free) % MOD;
+    }
+    sum
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// -10^5 to 10^5 from two draws, or from 0 to 10^5 when `sign` says so
+fn value(sign: i64, seed: mut ref i64) -> i64 {
+    let v = (next_random(mut seed) * 32768 + next_random(mut seed)) % 100001;
+    if sign > 0 {
+        v
+    } else if sign < 0 {
+        -v
+    } else if next_random(mut seed) % 2 == 0 {
+        v
+    } else {
+        -v
+    }
+}
+
+fn main() {
+    // LeetCode's two examples; then three cases of 5 * 10^4 values and
+    // 5 * 10^4 queries, the constraints' most, with values of either sign,
+    // all at least 0, and all at most 0; then 3000 random cases of 1 to 8
+    // values and 1 to 8 queries of -20 to 20, folded into a checksum
+    let answers = [
+        maximum_sum_subsequence([3, 5, 9], [(1, -2), (0, -3)]),
+        maximum_sum_subsequence([0, -1], [(0, -5)]),
+    ];
+    println(f"{answers}");
+    let mut seed = 3165;
+    let mut line: Vec[i64] = Vec.new();
+    for sign in [0, 1, -1].iter() {
+        let nums: Vec[i64] = (0..50000).map(|_| value(sign, mut seed)).collect();
+        let queries: Vec[(i64, i64)] = (0..50000).map(|_| {
+            let pos = (next_random(mut seed) * 32768 + next_random(mut seed)) % 50000;
+            (pos, value(sign, mut seed))
+        }).collect();
+        line.push(maximum_sum_subsequence(nums, queries));
+    }
+    println(f"{line}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let q = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        let queries: Vec[(i64, i64)] = (0..q).map(|_| (next_random(mut seed) % n, next_random(mut seed) % 41 - 20)).collect();
+        let sum = maximum_sum_subsequence(nums, queries);
+        total += sum;
+        check = (check * 31 + sum) % 1000000007;
+    }
+    println(f"3000 random cases: sum {total}, checksum {check}");
+}
