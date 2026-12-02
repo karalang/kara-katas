@@ -1,0 +1,228 @@
+// LeetCode #3041: Maximize Consecutive Elements in an Array After
+// Modification -- the differential. The five arms against the statement
+// read literally: every way of raising each element by 0 or 1 tried, and
+// for each, the longest stretch of consecutive values among the final
+// values found by walking up from every value present; the longest of
+// all kept. 2000 random arrays of 1 to 9 values from 1 to 3, 6 or 12,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every value plus 10: the same answer
+// P3  the array reversed: the same answer
+// P4  a value 5 above the largest added: the same answer
+// P5  1 <= the answer <= n, and no shorter than the longest stretch of
+//     consecutive values already there
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for mask in 0..1 << n {
+        let finals: Set[i64] = (0..n).map(|i| nums[i] + (mask >> i) % 2).collect();
+        for v in finals.iter() {
+            let mut length = 0;
+            while finals.contains(v + length) {
+                length += 1;
+            }
+            best = best.max(length);
+        }
+    }
+    best
+}
+
+
+// ---- star (a_chain.kara) --------------------------------------------
+
+fn star_max_selected_elements(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut run: Map[i64, i64] = Map.new();
+    let mut best = 0;
+    for a in sorted.iter() {
+        let raised = run.get(a).cloned().unwrap_or(0) + 1;
+        run.insert(a + 1, raised);
+        let kept = run.get(a - 1).cloned().unwrap_or(0) + 1;
+        run.insert(a, kept);
+        best = best.max(raised).max(kept);
+    }
+    best
+}
+
+
+// ---- table (a_chain_table.kara) -------------------------------------
+
+fn table_max_selected_elements(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let top = sorted[sorted.len() - 1];
+    let mut run = Vec.filled(top + 3, 0);
+    let mut best = 0;
+    for a in sorted.iter() {
+        run[a + 1] = run[a] + 1;
+        run[a] = run[a - 1] + 1;
+        best = best.max(run[a]).max(run[a + 1]);
+    }
+    best
+}
+
+
+// ---- counts (a_chain_counts.kara) -----------------------------------
+
+fn counts_max_selected_elements(nums: ref Vec[i64]) -> i64 {
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    // (value, longest run ending at it, longest ending one past it)
+    let mut previous: Option[(i64, i64, i64)] = None;
+    let mut best = 0;
+    for (v, c) in counts.iter() {
+        let (ends_before, raised_into_v) = match previous {
+            Some((p, at, past)) if p == v - 1 => (at, past),
+            Some((p, _, past)) if p == v - 2 => (past, 0),
+            _ => (0, 0),
+        };
+        let kept = ends_before + 1;
+        let at = kept.max(raised_into_v);
+        let mut past = raised_into_v + 1;
+        if c >= 2 {
+            past = past.max(kept + 1);
+        }
+        best = best.max(at).max(past);
+        previous = Some((v, at, past));
+    }
+    best
+}
+
+
+// ---- search (a_chain_search.kara) -----------------------------------
+
+fn search_max_selected_elements(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut targets: Vec[i64] = sorted.iter().flat_map(|v| [v - 1, v, v + 1].into_iter()).collect();
+    targets.sort();
+    targets.dedup();
+    let mut run = Vec.filled(targets.len(), 0);
+    let place = |t: i64| targets.binary_search(t).unwrap();
+    let mut best = 0;
+    for a in sorted.iter() {
+        let (below, at, above) = (place(a - 1), place(a), place(a + 1));
+        run[above] = run[at] + 1;
+        run[at] = run[below] + 1;
+        best = best.max(run[above]).max(run[at]);
+    }
+    best
+}
+
+
+// ---- solution (a_chain_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_selected_elements(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let mut dp: Map[i32, i32] = Map.new();
+        let mut ans: i32 = 0;
+        for x in ref nums {
+            let a = *dp.get(x).unwrap_or(0) + 1;
+            dp.insert(x + 1, a);
+            let b = *dp.get(x - 1).unwrap_or(0) + 1;
+            dp.insert(x, b);
+            ans = ans.max(a).max(b);
+        }
+        ans
+    }
+}
+
+fn solution_max_selected_elements(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_selected_elements(v)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_selected_elements(nums),
+        1 => table_max_selected_elements(nums),
+        2 => counts_max_selected_elements(nums),
+        3 => search_max_selected_elements(nums),
+        _ => solution_max_selected_elements(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "counts", "search", "solution"];
+    let mut seed = 3041;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let most = [3, 6, 12][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 9;
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % most).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let raised: Vec[i64] = nums.iter().map(|x| x + 10).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mut wider = nums.clone();
+        wider.push(nums.iter().max().unwrap() + 5);
+        let present: Set[i64] = nums.iter().cloned().collect();
+        let mut already = 0;
+        for v in present.iter() {
+            let mut length = 0;
+            while present.contains(v + length) {
+                length += 1;
+            }
+            already = already.max(length);
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, raised) == g,
+                answer(arm, reversed) == g,
+                answer(arm, wider) == g,
+                g >= 1 and g <= n and g >= already,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {total} selected: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
