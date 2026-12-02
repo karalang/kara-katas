@@ -1,0 +1,272 @@
+// LeetCode #2606: Find the Substring With Maximum Cost -- the
+// differential. The six arms against the statement read literally: every
+// substring, by its start and end, its cost the sum of its letters'
+// values, each letter's value its index in `chars` if it is there and its
+// place in the alphabet if not, and the empty substring's cost 0; the
+// most of them. 400 random strings of 1 to 8 letters from the first 6,
+// with some of the first 8 letters revalued from -10 to 10, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the string reversed: the same answer
+// P3  every letter revalued at twice its value: twice the answer
+// P4  chars and vals both in reverse order: the same answer
+// P5  the string twice, with a z worth -1000000 between: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let letters: Vec[char] = s.chars().collect();
+    let revalued: Vec[char] = chars.chars().collect();
+    let mut best = 0;
+    for start in 0..letters.len() + 1 {
+        for end in start..letters.len() + 1 {
+            let mut cost = 0;
+            for c in letters[start..end].iter() {
+                let mut value = c as i64 - 'a' as i64 + 1;
+                for j in 0..revalued.len() {
+                    if revalued[j] == c {
+                        value = vals[j];
+                    }
+                }
+                cost += value;
+            }
+            best = best.max(cost);
+        }
+    }
+    best
+}
+
+
+// ---- star (cost.kara) ----------------------------------------------------
+
+fn star_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut value: Vec[i64] = (1..27).collect();
+    for (i, c) in chars.chars().enumerate() {
+        value[c as i64 - 'a' as i64] = vals[i];
+    }
+    let mut best = 0;
+    let mut here = 0;
+    for c in s.chars() {
+        here = (here + value[c as i64 - 'a' as i64]).max(0);
+        best = best.max(here);
+    }
+    best
+}
+
+// ---- prefix (cost_prefix.kara) -------------------------------------------
+
+fn prefix_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut revalued: Map[char, i64] = Map.new();
+    for (i, c) in chars.chars().enumerate() {
+        revalued.insert(c, vals[i]);
+    }
+    let mut prefix = 0;
+    let mut least = 0;
+    let mut best = 0;
+    for c in s.chars() {
+        prefix += match revalued.get(c) {
+            Some(v) => v,
+            None => c as i64 - 'a' as i64 + 1,
+        };
+        best = best.max(prefix - least);
+        least = least.min(prefix);
+    }
+    best
+}
+
+// ---- naive (cost_naive.kara) ---------------------------------------------
+
+fn naive_letter_value(c: char, chars: Slice[char], vals: Slice[i64]) -> i64 {
+    for i in 0..chars.len() {
+        if chars[i] == c {
+            return vals[i];
+        }
+    }
+    c as i64 - 'a' as i64 + 1
+}
+
+fn naive_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let letters: Vec[char] = s.chars().collect();
+    let revalued: Vec[char] = chars.chars().collect();
+    let values: Vec[i64] = letters.iter().map(|c| naive_letter_value(c, revalued, vals)).collect();
+    let mut best = 0;
+    for start in 0..values.len() {
+        let mut cost = 0;
+        for end in start..values.len() {
+            cost += values[end];
+            best = best.max(cost);
+        }
+    }
+    best
+}
+
+// ---- rec (cost_rec.kara) -------------------------------------------------
+
+fn rec_walk(values: Slice[i64], i: i64, here: i64, best: i64) -> i64 {
+    if i == values.len() {
+        return best;
+    }
+    let here = (here + values[i]).max(0);
+    rec_walk(values, i + 1, here, best.max(here))
+}
+
+fn rec_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut value: Vec[i64] = (1..27).collect();
+    for (i, c) in chars.chars().enumerate() {
+        value[c as i64 - 'a' as i64] = vals[i];
+    }
+    let values: Vec[i64] = s.chars().map(|c| value[c as i64 - 'a' as i64]).collect();
+    rec_walk(values, 0, 0, 0)
+}
+
+// ---- iter (cost_iter.kara) -----------------------------------------------
+
+fn iter_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut value: Vec[i64] = (1..27).collect();
+    for (c, v) in chars.chars().zip(vals.iter()) {
+        value[c as i64 - 'a' as i64] = v;
+    }
+    s.chars()
+        .map(|c| value[c as i64 - 'a' as i64])
+        .fold((0, 0), |(here, best), v| {
+            let here = (here + v).max(0);
+            (here, best.max(here))
+        })
+        .1
+}
+
+// ---- solution (cost_solution.kara) ---------------------------------------
+
+impl Solution {
+    pub fn maximum_cost_substring(s: String, chars: String, vals: Vec[i32]) -> i32 {
+        let mut value = [0i32; 26];
+        for i in 0..26 {
+            value[i] = i as i32 + 1;
+        }
+        for (i, b) in chars.bytes().iter().enumerate() {
+            value[(b - b'a') as usize] = vals[i];
+        }
+        let mut best: i32 = 0;
+        let mut here: i32 = 0;
+        for b in s.bytes() {
+            here = max(here + value[(b - b'a') as usize], 0);
+            best = max(best, here);
+        }
+        best
+    }
+}
+
+struct Solution {}
+
+fn solution_maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    Solution.maximum_cost_substring(s.to_string(), chars.to_string(), vals.iter().map(|v| v as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a letter's value, read from the statement as `literal` reads it
+fn value_of(c: char, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut value = c as i64 - 'a' as i64 + 1;
+    for (j, r) in chars.chars().enumerate() {
+        if r == c {
+            value = vals[j];
+        }
+    }
+    value
+}
+
+fn answer(arm: i64, s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_cost_substring(s, chars, vals),
+        1 => prefix_maximum_cost_substring(s, chars, vals),
+        2 => naive_maximum_cost_substring(s, chars, vals),
+        3 => rec_maximum_cost_substring(s, chars, vals),
+        4 => iter_maximum_cost_substring(s, chars, vals),
+        _ => solution_maximum_cost_substring(s, chars, vals),
+    }
+}
+
+fn main() {
+    let names = ["star", "prefix", "naive", "rec", "iter", "solution"];
+    let mut seed = 2606;
+    let mut problems: Vec[(String, String, Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let len = next_random(mut seed) % 8 + 1;
+        let mut s = String.new();
+        for _ in 0..len {
+            s.push((b'a' + (next_random(mut seed) % 6) as u8) as char);
+        }
+        let mut chars: Vec[char] = Vec.new();
+        let mut vals: Vec[i64] = Vec.new();
+        for i in 0..8 {
+            if next_random(mut seed) % 3 == 0 {
+                let at = next_random(mut seed) % (vals.len() + 1);
+                chars.insert(at, (b'a' + i as u8) as char);
+                vals.insert(at, next_random(mut seed) % 21 - 10);
+            }
+        }
+        problems.push((s, chars.iter().collect(), vals));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (s, chars, vals) in problems.iter() {
+        let truth = literal(s, chars, vals);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let backward: String = s.chars().rev().collect();
+        // every letter revalued, at twice what it was worth
+        let every: String = (0..26).map(|i| (b'a' + i as u8) as char).collect();
+        let twice: Vec[i64] = every.chars().map(|c| 2 * value_of(c, chars, vals)).collect();
+        let back_chars: String = chars.chars().rev().collect();
+        let back_vals: Vec[i64] = vals.iter().rev().cloned().collect();
+        let walled = f"{s}z{s}";
+        let mut wall_chars = chars.to_string();
+        wall_chars.push('z');
+        let mut wall_vals = vals.to_vec();
+        wall_vals.push(-1000000);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, s, chars, vals)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, backward, chars, vals) == a,
+                answer(arm, s, every, twice) == 2 * a,
+                answer(arm, s, back_chars, back_vals) == a,
+                answer(arm, walled, wall_chars, wall_vals) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, chars {chars}, vals {vals}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

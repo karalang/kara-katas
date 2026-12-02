@@ -1,0 +1,89 @@
+// LeetCode #2606: Find the Substring With Maximum Cost -- prefix sums:
+// a substring's cost is the prefix sum at its end less the prefix sum at
+// its start, so the best one ending here takes away the least prefix sum
+// seen so far (0, the empty prefix, among them). Letter values from a
+// `Map`. O(n).
+
+fn maximum_cost_substring(s: Str, chars: Str, vals: Slice[i64]) -> i64 {
+    let mut revalued: Map[char, i64] = Map.new();
+    for (i, c) in chars.chars().enumerate() {
+        revalued.insert(c, vals[i]);
+    }
+    let mut prefix = 0;
+    let mut least = 0;
+    let mut best = 0;
+    for c in s.chars() {
+        prefix += match revalued.get(c) {
+            Some(v) => v,
+            None => c as i64 - 'a' as i64 + 1,
+        };
+        best = best.max(prefix - least);
+        least = least.min(prefix);
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `len` letters from the first `letters` of the alphabet
+fn random_word(len: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut word = String.new();
+    for _ in 0..len {
+        word.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    word
+}
+
+// some distinct letters of the alphabet, in a random order, each with a
+// value from -1000 to 1000
+fn random_values(seed: mut ref i64) -> (String, Vec[i64]) {
+    let mut chars: Vec[char] = Vec.new();
+    let mut vals: Vec[i64] = Vec.new();
+    for i in 0..26 {
+        if next_random(mut seed) % 4 == 0 {
+            let at = next_random(mut seed) % (vals.len() + 1);
+            chars.insert(at, (b'a' + i as u8) as char);
+            vals.insert(at, next_random(mut seed) % 2001 - 1000);
+        }
+    }
+    (chars.iter().collect(), vals)
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: no letter revalued, every
+    // letter worth less than nothing, a dear letter between two cheap
+    // ones, and a letter revalued upward
+    let fixed = [
+        ("adaa", "d", [-1000].to_vec()),
+        ("abc", "abc", [-1, -1, -1].to_vec()),
+        ("z", "", Vec.new()),
+        ("aaa", "a", [-5].to_vec()),
+        ("abcab", "b", [-10].to_vec()),
+        ("zz", "z", [1000].to_vec()),
+    ];
+    for (s, chars, vals) in fixed.iter() {
+        println(f"{s}, {chars}, {vals} -> {maximum_cost_substring(s, chars, vals)}");
+    }
+    // 2000 random strings of 1 to 12 letters from the first 5, and 5 of
+    // 3000 letters from all 26, each with random letters revalued: the
+    // total of the answers and a checksum
+    let mut seed = 2606;
+    for (count, longest, letters) in [(2000, 12, 5), (5, 3000, 26)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let len = if count == 5 { longest } else { next_random(mut seed) % longest + 1 };
+            let s = random_word(len, letters, mut seed);
+            let (chars, vals) = random_values(mut seed);
+            let answer = maximum_cost_substring(s, chars, vals);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} strings of up to {longest} letters from {letters}: total {total}, checksum {check}");
+    }
+}
