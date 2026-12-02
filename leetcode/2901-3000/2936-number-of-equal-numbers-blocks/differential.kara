@@ -1,0 +1,281 @@
+// LeetCode #2936: Number of Equal Numbers Blocks -- the differential.
+// The five arms against the statement read literally: the cells written
+// out one by one, and a block counted at the first cell and at every
+// cell whose value differs from the cell before it. 1500 random arrays
+// of 1 to 12 blocks, each 1 to 1, 3 or 20 cells long with a value of its
+// own, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the blocks in reverse order: the same answer
+// P3  every block twice as long: the same answer
+// P4  the array followed by a copy with new values: the answer doubles
+// P5  the answer is at least 1 and at most the number of cells
+// P6  each arm agrees with at least three of the other four
+
+fn literal(lengths: ref Vec[i64], values: ref Vec[i64]) -> i64 {
+    let mut cells: Vec[i64] = Vec.new();
+    for b in 0..lengths.len() {
+        for _ in 0..lengths[b] {
+            cells.push(values[b]);
+        }
+    }
+    let mut blocks = 0;
+    for i in 0..cells.len() {
+        if i == 0 or cells[i] != cells[i - 1] {
+            blocks += 1;
+        }
+    }
+    blocks
+}
+
+
+// ---- star (blocks.kara) ---------------------------------------------
+
+fn star_count_blocks(nums: BigArray) -> i64 {
+    let n = nums.size();
+    let mut blocks = 0;
+    let mut start = 0;
+    while start < n {
+        let value = nums.at(start);
+        let mut lo = start;
+        let mut hi = n - 1;
+        while lo < hi {
+            let mid = lo + (hi - lo + 1) / 2;
+            if nums.at(mid) == value {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        blocks += 1;
+        start = lo + 1;
+    }
+    blocks
+}
+
+
+// ---- gallop (blocks_gallop.kara) ------------------------------------
+
+fn gallop_count_blocks(nums: BigArray) -> i64 {
+    let n = nums.size();
+    let mut blocks = 0;
+    let mut start = 0;
+    while start < n {
+        let value = nums.at(start);
+        // `inside` holds the value; `outside` does not, or is `n`
+        let mut inside = start;
+        let mut step = 1;
+        let mut outside = start + 1;
+        while outside < n and nums.at(outside) == value {
+            inside = outside;
+            step *= 2;
+            outside = (start + step).min(n);
+        }
+        while outside - inside > 1 {
+            let mid = inside + (outside - inside) / 2;
+            if nums.at(mid) == value {
+                inside = mid;
+            } else {
+                outside = mid;
+            }
+        }
+        blocks += 1;
+        start = outside;
+    }
+    blocks
+}
+
+
+// ---- halves (blocks_halves.kara) ------------------------------------
+
+fn halves_blocks_in(nums: ref BigArray, lo: i64, hi: i64) -> i64 {
+    if nums.at(lo) == nums.at(hi) {
+        return 1;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let joined = if nums.at(mid) == nums.at(mid + 1) { 1 } else { 0 };
+    halves_blocks_in(nums, lo, mid) + halves_blocks_in(nums, mid + 1, hi) - joined
+}
+
+fn halves_count_blocks(nums: BigArray) -> i64 {
+    halves_blocks_in(nums, 0, nums.size() - 1)
+}
+
+
+// ---- stack (blocks_stack.kara) --------------------------------------
+
+fn stack_count_blocks(nums: BigArray) -> i64 {
+    let mut boundaries = 0;
+    let mut stack: Vec[(i64, i64)] = [(0, nums.size() - 1)];
+    while let Some((lo, hi)) = stack.pop() {
+        if nums.at(lo) == nums.at(hi) {
+            continue;
+        }
+        if hi == lo + 1 {
+            boundaries += 1;
+            continue;
+        }
+        let mid = lo + (hi - lo) / 2;
+        stack.push((lo, mid));
+        stack.push((mid, hi));
+    }
+    boundaries + 1
+}
+
+
+// ---- solution (blocks_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_blocks(nums: ref BigArray) -> i32 {
+        let n = nums.size();
+        let mut ans = 0;
+        let mut i: i64 = 0;
+        while i < n {
+            let v = nums.at(i);
+            let mut (l, r) = (i, n);
+            while l < r {
+                let m = l + (r - l) / 2;
+                if nums.at(m) != v {
+                    r = m;
+                } else {
+                    l = m + 1;
+                }
+            }
+            ans += 1;
+            i = l;
+        }
+        ans
+    }
+}
+
+fn solution_count_blocks(nums: BigArray) -> i64 {
+    Solution.count_blocks(nums)
+}
+
+// ---- the check ---------------------------------------------------------
+
+// LeetCode's interactive array, held as its blocks: `ends[b]` is one past
+// the last index of block `b`, and `at` finds a cell's block by binary
+// search over the ends.
+struct BigArray {
+    ends: Vec[i64],
+    values: Vec[i64],
+}
+
+impl BigArray {
+    fn from_blocks(lengths: ref Vec[i64], values: ref Vec[i64]) -> BigArray {
+        let mut ends: Vec[i64] = Vec.new();
+        let mut total = 0;
+        for len in lengths.iter() {
+            total += len;
+            ends.push(total);
+        }
+        BigArray { ends: ends, values: values.clone() }
+    }
+
+    fn at(self, index: i64) -> i64 {
+        let mut lo = 0;
+        let mut hi = self.ends.len() - 1;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.ends[mid] > index {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        self.values[lo]
+    }
+
+    fn size(self) -> i64 {
+        self.ends[self.ends.len() - 1]
+    }
+}
+
+fn answer(arm: i64, lengths: ref Vec[i64], values: ref Vec[i64]) -> i64 {
+    let nums = BigArray.from_blocks(lengths, values);
+    match arm {
+        0 => star_count_blocks(nums),
+        1 => gallop_count_blocks(nums),
+        2 => halves_count_blocks(nums),
+        3 => stack_count_blocks(nums),
+        _ => solution_count_blocks(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "gallop", "halves", "stack", "solution"];
+    let mut seed = 2936;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..1500 {
+        let k = 1 + next_random(mut seed) % 12;
+        let top = [1, 3, 20][next_random(mut seed) % 3];
+        let lengths: Vec[i64] = (0..k).map(|_| 1 + next_random(mut seed) % top).collect();
+        let values: Vec[i64] = (0..k).map(|b| 1 + b * 40000 + next_random(mut seed)).collect();
+        cases.push((lengths, values));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut cells = 0;
+    for (c, (lengths, values)) in cases.iter().enumerate() {
+        let want = literal(lengths, values);
+        let size: i64 = lengths.iter().sum();
+        cells += size;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, lengths, values)).collect();
+        let reversed_lengths: Vec[i64] = lengths.iter().rev().cloned().collect();
+        let reversed_values: Vec[i64] = values.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = lengths.iter().map(|x| 2 * x).collect();
+        let mut twice_lengths = lengths.clone();
+        twice_lengths.extend(lengths.iter().cloned());
+        let mut twice_values = values.clone();
+        twice_values.extend(values.iter().map(|v| v + 1000000));
+        for arm in 0..5 {
+            let blocks = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == blocks {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                blocks == want,
+                answer(arm, reversed_lengths, reversed_values) == blocks,
+                answer(arm, doubled, values) == blocks,
+                answer(arm, twice_lengths, twice_values) == 2 * blocks,
+                blocks >= 1 and blocks <= size,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {lengths} {values}, arm {names[arm]}: P{q + 1} fails, gave {blocks}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays of {cells} cells: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

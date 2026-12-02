@@ -1,0 +1,119 @@
+// LeetCode #2936: Number of Equal Numbers Blocks -- a Rust solution as
+// LeetCode's Rust users write it, carried to Kāra by `karac fix`: a
+// `while` over block starts with an upper-bound binary search on `i64`s,
+// `at` taking an `i64` and the count an `i32`.
+struct Solution {}
+
+impl Solution {
+    pub fn count_blocks(nums: ref BigArray) -> i32 {
+        let n = nums.size();
+        let mut ans = 0;
+        let mut i: i64 = 0;
+        while i < n {
+            let v = nums.at(i);
+            let mut (l, r) = (i, n);
+            while l < r {
+                let m = l + (r - l) / 2;
+                if nums.at(m) != v {
+                    r = m;
+                } else {
+                    l = m + 1;
+                }
+            }
+            ans += 1;
+            i = l;
+        }
+        ans
+    }
+}
+
+fn count_blocks(nums: BigArray) -> i64 {
+    Solution.count_blocks(nums)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+// LeetCode's interactive array, held as its blocks: `ends[b]` is one past
+// the last index of block `b`, and `at` finds a cell's block by binary
+// search over the ends.
+struct BigArray {
+    ends: Vec[i64],
+    values: Vec[i64],
+}
+
+impl BigArray {
+    fn from_blocks(lengths: ref Vec[i64], values: ref Vec[i64]) -> BigArray {
+        let mut ends: Vec[i64] = Vec.new();
+        let mut total = 0;
+        for len in lengths.iter() {
+            total += len;
+            ends.push(total);
+        }
+        BigArray { ends: ends, values: values.clone() }
+    }
+
+    fn at(self, index: i64) -> i64 {
+        let mut lo = 0;
+        let mut hi = self.ends.len() - 1;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.ends[mid] > index {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        self.values[lo]
+    }
+
+    fn size(self) -> i64 {
+        self.ends[self.ends.len() - 1]
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn from_cells(cells: Vec[i64]) -> BigArray {
+    let mut lengths: Vec[i64] = Vec.new();
+    let mut values: Vec[i64] = Vec.new();
+    for x in cells.iter() {
+        if values.len() > 0 and values[values.len() - 1] == x {
+            let last = lengths.len() - 1;
+            lengths[last] += 1;
+        } else {
+            lengths.push(1);
+            values.push(x);
+        }
+    }
+    BigArray.from_blocks(lengths, values)
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 blocks filling 10^15 cells,
+    // LeetCode's most; then 3000 random arrays of 1 to 80 blocks, each
+    // block 1 to 1, 1000 or 10^13 cells long with its own value
+    let examples = [[3, 3, 3, 3, 3].to_vec(), [1, 1, 1, 3, 9, 9, 9, 2, 10, 10].to_vec(), [1, 2, 3, 4, 5, 6, 7].to_vec()];
+    let answers: Vec[i64] = examples.iter().map(|cells| count_blocks(from_cells(cells))).collect();
+    println(f"{answers[0]} {answers[1]} {answers[2]}");
+    let mut seed = 2936;
+    let mut lengths: Vec[i64] = Vec.filled(1000, 1000000000000);
+    lengths[999] += 1000000000000000 - 1000 * 1000000000000;
+    let values: Vec[i64] = (0..1000).map(|b| 1000000000 - b).collect();
+    let widest = BigArray.from_blocks(lengths, values);
+    println(f"{widest.size()} cells: {count_blocks(widest)} blocks");
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..3000 {
+        let k = 1 + next_random(mut seed) % 80;
+        let top = [1, 1000, 10000000000000][next_random(mut seed) % 3];
+        let lengths: Vec[i64] = (0..k).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let values: Vec[i64] = (0..k).map(|b| 1 + b * 40000 + next_random(mut seed)).collect();
+        let blocks = count_blocks(BigArray.from_blocks(lengths, values));
+        total += blocks;
+        check = (check * 31 + blocks) % 1000000007;
+    }
+    println(f"3000 random arrays: {total} blocks, checksum {check}");
+}

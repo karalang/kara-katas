@@ -1,0 +1,90 @@
+// LeetCode #2936: Number of Equal Numbers Blocks -- ★: from the first
+// cell of a block, binary search for its last cell: the cells holding the
+// block's value are one run, so `at(mid) == value` says whether `mid` is
+// still inside it. The next block starts one past. O(k log n) calls to
+// `at` for `k` blocks.
+fn count_blocks(nums: BigArray) -> i64 {
+    let n = nums.size();
+    let mut blocks = 0;
+    let mut start = 0;
+    while start < n {
+        let value = nums.at(start);
+        let mut lo = start;
+        let mut hi = n - 1;
+        while lo < hi {
+            let mid = lo + (hi - lo + 1) / 2;
+            if nums.at(mid) == value {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        blocks += 1;
+        start = lo + 1;
+    }
+    blocks
+}
+
+// ---- the bench: 60 arrays of 1000 blocks up to 10^12 cells, 2 rounds -
+
+// LeetCode's interactive array, held as its blocks: `ends[b]` is one past
+// the last index of block `b`, and `at` finds a cell's block by binary
+// search over the ends.
+struct BigArray {
+    ends: Vec[i64],
+    values: Vec[i64],
+}
+
+impl BigArray {
+    fn from_blocks(lengths: ref Vec[i64], values: ref Vec[i64]) -> BigArray {
+        let mut ends: Vec[i64] = Vec.new();
+        let mut total = 0;
+        for len in lengths.iter() {
+            total += len;
+            ends.push(total);
+        }
+        BigArray { ends: ends, values: values.clone() }
+    }
+
+    fn at(self, index: i64) -> i64 {
+        let mut lo = 0;
+        let mut hi = self.ends.len() - 1;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.ends[mid] > index {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        self.values[lo]
+    }
+
+    fn size(self) -> i64 {
+        self.ends[self.ends.len() - 1]
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 60;
+    let rounds = 2;
+    let mut seed = 2936;
+    let mut cases: Vec[BigArray] = Vec.new();
+    for _ in 0..count {
+        let lengths: Vec[i64] = (0..1000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000000).collect();
+        let values: Vec[i64] = (0..1000).map(|b| 1 + b * 40000 + next_random(mut seed)).collect();
+        cases.push(BigArray.from_blocks(lengths, values));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for nums in cases.iter() {
+            check = (check * 31 + count_blocks(nums) + round) % 1000000007;
+        }
+    }
+    println(f"{count} arrays of 1000 blocks, {rounds} rounds: checksum {check}");
+}
