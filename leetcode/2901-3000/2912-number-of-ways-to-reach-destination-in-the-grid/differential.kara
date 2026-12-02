@@ -1,0 +1,363 @@
+// LeetCode #2912: Number of Ways to Reach Destination in the Grid -- the
+// differential. The five arms against the statement read literally: a
+// count for every cell of the grid, moved k times, each move to every
+// other cell in the same row or column. 1500 random cases on grids of 2
+// to 4 a side with 1 to 6 moves, then 300 on grids up to 10^9 a side
+// with up to 300 moves that the literal reading is not asked, the
+// destination sharing the source's row or column a third of the time
+// each, all drawn before any arm answers.
+//
+// P1  on the small grids, the answer is the literal reading's
+// P2  the grid transposed, rows and columns swapped: the same answer
+// P3  the source and the destination swapped: the same answer
+// P4  the rows numbered from the other end: the same answer
+// P5  on the small grids, the answers over every destination add up to
+//     (n + m - 2)^k, every route ending somewhere
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    let mut ways: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(m, 0));
+    ways[source[0] - 1][source[1] - 1] = 1;
+    for _ in 0..k {
+        let mut next: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(m, 0));
+        for r in 0..n {
+            for c in 0..m {
+                for r2 in 0..n {
+                    for c2 in 0..m {
+                        let moves = (r == r2) != (c == c2);
+                        if moves {
+                            next[r2][c2] = (next[r2][c2] + ways[r][c]) % 1000000007;
+                        }
+                    }
+                }
+            }
+        }
+        ways = next;
+    }
+    ways[dest[0] - 1][dest[1] - 1]
+}
+
+
+// ---- star (ways.kara) -----------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_number_of_ways(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    let same_row = source[0] == dest[0];
+    let same_col = source[1] == dest[1];
+    let mut at = if same_row and same_col { 1 } else { 0 };
+    let mut row = if same_row and not same_col { 1 } else { 0 };
+    let mut col = if same_col and not same_row { 1 } else { 0 };
+    let mut other = if not same_row and not same_col { 1 } else { 0 };
+    for _ in 0..k {
+        let next_at = (row + col) % STAR_MOD;
+        let next_row = (at * (m - 1) + row * (m - 2) + other) % STAR_MOD;
+        let next_col = (at * (n - 1) + col * (n - 2) + other) % STAR_MOD;
+        let next_other = (row * (n - 1) + col * (m - 1) + other * (n + m - 4)) % STAR_MOD;
+        at = next_at;
+        row = next_row;
+        col = next_col;
+        other = next_other;
+    }
+    at
+}
+
+
+// ---- matrix (ways_matrix.kara) --------------------------------------
+
+const MATRIX_MOD: i64 = 1000000007;
+
+fn matrix_multiply(a: Vec[Vec[i64]], b: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut c: Vec[Vec[i64]] = Vec.filled(4, Vec.filled(4, 0));
+    for i in 0..4 {
+        for t in 0..4 {
+            if a[i][t] == 0 {
+                continue;
+            }
+            for j in 0..4 {
+                c[i][j] = (c[i][j] + a[i][t] * b[t][j]) % MATRIX_MOD;
+            }
+        }
+    }
+    c
+}
+
+fn matrix_number_of_ways(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    let (r, c) = ((n - 1) % MATRIX_MOD, (m - 1) % MATRIX_MOD);
+    // rows are the new state, columns the old: at, row, col, other
+    let step: Vec[Vec[i64]] = [
+        [0, 1, 1, 0],
+        [c, (m - 2) % MATRIX_MOD, 0, 1],
+        [r, 0, (n - 2) % MATRIX_MOD, 1],
+        [0, r, c, (n + m - 4) % MATRIX_MOD],
+    ];
+    let mut power: Vec[Vec[i64]] = (0..4).map(|i| (0..4).map(|j| if i == j { 1 } else { 0 }).collect()).collect();
+    let mut base = step;
+    let mut e = k;
+    while e > 0 {
+        if e % 2 == 1 {
+            power = matrix_multiply(power, base);
+        }
+        base = matrix_multiply(base, base);
+        e /= 2;
+    }
+    let start = match (source[0] == dest[0], source[1] == dest[1]) {
+        (true, true) => 0,
+        (true, false) => 1,
+        (false, true) => 2,
+        (false, false) => 3,
+    };
+    power[0][start]
+}
+
+
+// ---- split (ways_split.kara) ----------------------------------------
+
+const SPLIT_MOD: i64 = 1000000007;
+
+fn split_power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % SPLIT_MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % SPLIT_MOD;
+        }
+        b = b * b % SPLIT_MOD;
+        e /= 2;
+    }
+    result
+}
+
+// walks of t steps on `places` places ending at the start (`home`) or at
+// one given other place
+fn split_walks(places: i64, t: i64, home: bool) -> i64 {
+    let sign = if t % 2 == 0 { 1 } else { SPLIT_MOD - 1 };
+    let spread = split_power(places - 1, t);
+    let inverse = split_power(places, SPLIT_MOD - 2);
+    let top = if home { spread + (places - 1) % SPLIT_MOD * sign } else { spread - sign + SPLIT_MOD };
+    top % SPLIT_MOD * inverse % SPLIT_MOD
+}
+
+fn split_number_of_ways(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    let mut factorial: Vec[i64] = Vec.filled(k + 1, 1);
+    for i in 1..k + 1 {
+        factorial[i] = factorial[i - 1] * i % SPLIT_MOD;
+    }
+    let mut inverse: Vec[i64] = Vec.filled(k + 1, 1);
+    inverse[k] = split_power(factorial[k], SPLIT_MOD - 2);
+    for i in (0..k).rev() {
+        inverse[i] = inverse[i + 1] * (i + 1) % SPLIT_MOD;
+    }
+    let mut ways = 0;
+    for j in 0..k + 1 {
+        let choose = factorial[k] * inverse[j] % SPLIT_MOD * inverse[k - j] % SPLIT_MOD;
+        let across = split_walks(m, j, source[1] == dest[1]);
+        let down = split_walks(n, k - j, source[0] == dest[0]);
+        ways = (ways + choose * across % SPLIT_MOD * down) % SPLIT_MOD;
+    }
+    ways
+}
+
+
+// ---- chains (ways_chains.kara) --------------------------------------
+
+const CHAINS_MOD: i64 = 1000000007;
+
+struct Walks {
+    home: Vec[i64],
+    away: Vec[i64],
+}
+
+// walks of 0 to k steps on `places` places ending at the target, started
+// at it (`home`) or at one other place (`away`). Two states: at the
+// target, or elsewhere. From the target every step leaves it, L - 1
+// ways; from elsewhere one step reaches it and L - 2 go elsewhere.
+fn chains_walk_table(places: i64, k: i64) -> Walks {
+    let leave = (places - 1) % CHAINS_MOD;
+    let wander = (places - 2) % CHAINS_MOD;
+    let mut tables: Vec[Vec[i64]] = Vec.new();
+    for start_at_target in [true, false] {
+        let mut at: Vec[i64] = Vec.filled(k + 1, 0);
+        let mut elsewhere: Vec[i64] = Vec.filled(k + 1, 0);
+        if start_at_target {
+            at[0] = 1;
+        } else {
+            elsewhere[0] = 1;
+        }
+        for t in 1..k + 1 {
+            at[t] = elsewhere[t - 1];
+            elsewhere[t] = (at[t - 1] * leave + elsewhere[t - 1] * wander) % CHAINS_MOD;
+        }
+        tables.push(at);
+    }
+    Walks { home: tables[0].clone(), away: tables[1].clone() }
+}
+
+fn chains_number_of_ways(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    let rows = chains_walk_table(n, k);
+    let cols = chains_walk_table(m, k);
+    let mut inverse: Vec[i64] = Vec.filled(k + 2, 1);
+    for i in 2..k + 2 {
+        inverse[i] = (CHAINS_MOD - CHAINS_MOD / i) * inverse[CHAINS_MOD % i] % CHAINS_MOD;
+    }
+    let mut ways = 0;
+    let mut choose = 1;
+    for j in 0..k + 1 {
+        let across = if source[1] == dest[1] { cols.home[j] } else { cols.away[j] };
+        let down = if source[0] == dest[0] { rows.home[k - j] } else { rows.away[k - j] };
+        ways = (ways + choose * across % CHAINS_MOD * down) % CHAINS_MOD;
+        choose = choose * ((k - j) % CHAINS_MOD) % CHAINS_MOD * inverse[j + 1] % CHAINS_MOD;
+    }
+    ways
+}
+
+
+// ---- solution (ways_solution.kara) ----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_ways(n: i32, m: i32, k: i32, source: Vec[i32], dest: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let (n, m) = (n as i64, m as i64);
+        let mut f = [0; 4];
+        let idx = match (source[0] == dest[0], source[1] == dest[1]) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, true) => 2,
+            (false, false) => 3,
+        };
+        f[idx] = 1;
+        for _ in 0..k {
+            let g: Array[i64, 4] = [
+                (f[1] + f[2]) % MOD,
+                (f[0] * (m - 1) + f[1] * (m - 2) + f[3]) % MOD,
+                (f[0] * (n - 1) + f[2] * (n - 2) + f[3]) % MOD,
+                (f[1] * (n - 1) + f[2] * (m - 1) + f[3] * (n + m - 4)) % MOD,
+            ];
+            f = g;
+        }
+        f[0] as i32
+    }
+}
+
+fn solution_number_of_ways(n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    Solution.number_of_ways(
+        n as i32,
+        m as i32,
+        k as i32,
+        source.iter().map(|x| x as i32).collect(),
+        dest.iter().map(|x| x as i32).collect(),
+    )
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, m: i64, k: i64, source: Vec[i64], dest: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_number_of_ways(n, m, k, source, dest),
+        1 => matrix_number_of_ways(n, m, k, source, dest),
+        2 => split_number_of_ways(n, m, k, source, dest),
+        3 => chains_number_of_ways(n, m, k, source, dest),
+        _ => solution_number_of_ways(n, m, k, source, dest),
+    }
+}
+
+fn power_mod(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    for _ in 0..exponent {
+        result = result * base % 1000000007;
+    }
+    result
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Case {
+    n: i64,
+    m: i64,
+    k: i64,
+    source: Vec[i64],
+    dest: Vec[i64],
+}
+
+fn main() {
+    let names = ["star", "matrix", "split", "chains", "solution"];
+    let mut seed = 2912;
+    let mut cases: Vec[Case] = Vec.new();
+    for c in 0..1800 {
+        let small = c < 1500;
+        let n = if small { 2 + next_random(mut seed) % 3 } else { 2 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 999999999 };
+        let m = if small { 2 + next_random(mut seed) % 3 } else { 2 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 999999999 };
+        let k = if small { 1 + next_random(mut seed) % 6 } else { 1 + next_random(mut seed) % 300 };
+        let source = [1 + next_random(mut seed) % n, 1 + next_random(mut seed) % m];
+        let dest_row = if next_random(mut seed) % 3 == 0 { source[0] } else { 1 + next_random(mut seed) % n };
+        let dest_col = if next_random(mut seed) % 3 == 0 { source[1] } else { 1 + next_random(mut seed) % m };
+        cases.push(Case { n: n, m: m, k: k, source: source.to_vec(), dest: [dest_row, dest_col] });
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (c, case) in cases.iter().enumerate() {
+        let (n, m, k) = (case.n, case.m, case.k);
+        let small = c < 1500;
+        let want = if small { literal(n, m, k, case.source, case.dest) } else { -1 };
+        if small {
+            check = (check * 31 + want) % 1000000007;
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, m, k, case.source, case.dest)).collect();
+        let flipped_source = [n + 1 - case.source[0], case.source[1]];
+        let flipped_dest = [n + 1 - case.dest[0], case.dest[1]];
+        for arm in 0..5 {
+            let ways = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == ways {
+                    same += 1;
+                }
+            }
+            let mut everywhere = 0;
+            if small {
+                for r in 1..n + 1 {
+                    for col in 1..m + 1 {
+                        everywhere = (everywhere + answer(arm, n, m, k, case.source, [r, col])) % 1000000007;
+                    }
+                }
+            }
+            let verdicts = [
+                not small or ways == want,
+                answer(arm, m, n, k, [case.source[1], case.source[0]], [case.dest[1], case.dest[0]]) == ways,
+                answer(arm, n, m, k, case.dest, case.source) == ways,
+                answer(arm, n, m, k, flipped_source.to_vec(), flipped_dest.to_vec()) == ways,
+                not small or everywhere == power_mod(n + m - 2, k),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {n}x{m} k {k}, arm {names[arm]}: P{q + 1} fails, gave {ways}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases: checksum {check} over the first 1500, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
