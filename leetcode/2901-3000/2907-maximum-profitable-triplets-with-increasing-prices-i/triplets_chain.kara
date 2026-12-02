@@ -1,0 +1,61 @@
+// LeetCode #2907: Maximum Profitable Triplets With Increasing Prices I --
+// the triplet grown one item at a time: `pairs[j]` is the best profit of
+// an increasing pair ending at `j`, and a triplet ending at `k` is the
+// best pair ending at a cheaper earlier item plus `profits[k]`. `None`
+// marks an item no pair ends at. O(n²), two passes.
+fn max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut pairs: Vec[Option[i64]] = Vec.filled(n, None);
+    for j in 0..n {
+        for i in 0..j {
+            if prices[i] < prices[j] {
+                let pair = profits[i] + profits[j];
+                pairs[j] = Some(pairs[j].map_or(pair, |p| p.max(pair)));
+            }
+        }
+    }
+    let mut best = -1;
+    for k in 0..n {
+        for j in 0..k {
+            if prices[j] < prices[k] {
+                if let Some(p) = pairs[j] {
+                    best = best.max(p + profits[k]);
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; then 2000 random cases of 3 to 200
+    // items, and 5 of 2000, LeetCode's most, with prices below a random
+    // bound (a small one makes ties) and profits up to 10^6, LeetCode's
+    // most; every answer folded into a checksum
+    println(f"{max_profit([10, 2, 3, 4], [100, 2, 7, 10])} {max_profit([1, 2, 3, 4, 5], [1, 5, 3, 4, 6])} {max_profit([4, 3, 2, 1], [33, 20, 19, 87])}");
+    let mut seed = 2907;
+    let mut none = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..2005 {
+        let n = if c < 2000 { 3 + next_random(mut seed) % 198 } else { 2000 };
+        let top = 1 + next_random(mut seed) % 1000000;
+        let prices: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let profits: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+        let best = max_profit(prices, profits);
+        if best < 0 {
+            none += 1;
+        } else {
+            total += best;
+        }
+        check = (check * 31 + best + 1) % 1000000007;
+    }
+    println(f"2005 random cases: {none} with no triplet, profits total {total}, checksum {check}");
+}

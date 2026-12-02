@@ -1,0 +1,284 @@
+// LeetCode #2907: Maximum Profitable Triplets With Increasing Prices I --
+// the differential. The five arms against the statement read literally:
+// every triplet `i < j < k`, kept when its prices strictly rise, and the
+// largest profit sum among them. 2000 random cases of 3 to 40 items with
+// prices below a random bound, a small one making ties, and profits up
+// to 10^6, all drawn before any arm answers.
+//
+// P1  the answer equals the literal reading
+// P2  every profit one larger: the answer 3 larger, or still -1
+// P3  the items reversed and each price p made 2000001 - p: the same
+//     answer
+// P4  every price doubled: the same answer
+// P5  -1 exactly when the prices have no strictly rising triplet, by
+//     patience: the smallest last price of a rising pair so far
+// P6  each arm agrees with at least three of the other four
+
+fn literal(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut best = -1;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                if prices[i] < prices[j] and prices[j] < prices[k] {
+                    best = best.max(profits[i] + profits[j] + profits[k]);
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (triplets.kara) -------------------------------------------
+
+fn star_max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut best = -1;
+    for j in 1..n - 1 {
+        let mut left = 0;
+        for i in 0..j {
+            if prices[i] < prices[j] {
+                left = left.max(profits[i]);
+            }
+        }
+        let mut right = 0;
+        for k in j + 1..n {
+            if prices[k] > prices[j] {
+                right = right.max(profits[k]);
+            }
+        }
+        if left > 0 and right > 0 {
+            best = best.max(left + profits[j] + right);
+        }
+    }
+    best
+}
+
+
+// ---- chain (triplets_chain.kara) ------------------------------------
+
+fn chain_max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut pairs: Vec[Option[i64]] = Vec.filled(n, None);
+    for j in 0..n {
+        for i in 0..j {
+            if prices[i] < prices[j] {
+                let pair = profits[i] + profits[j];
+                pairs[j] = Some(pairs[j].map_or(pair, |p| p.max(pair)));
+            }
+        }
+    }
+    let mut best = -1;
+    for k in 0..n {
+        for j in 0..k {
+            if prices[j] < prices[k] {
+                if let Some(p) = pairs[j] {
+                    best = best.max(p + profits[k]);
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- fenwick (triplets_fenwick.kara) --------------------------------
+
+struct Fenwick {
+    tree: Vec[i64],
+}
+
+impl Fenwick {
+    fn new(n: i64) -> Fenwick {
+        Fenwick { tree: Vec.filled(n + 1, 0) }
+    }
+
+    // raise position `at` (1-based) to at least `value`
+    fn raise(mut ref self, at: i64, value: i64) {
+        let mut k = at;
+        while k < self.tree.len() {
+            self.tree[k] = self.tree[k].max(value);
+            k += k & -k;
+        }
+    }
+
+    // the largest value at positions 1 to `at`
+    fn best(self, at: i64) -> i64 {
+        let mut k = at;
+        let mut result = 0;
+        while k > 0 {
+            result = result.max(self.tree[k]);
+            k -= k & -k;
+        }
+        result
+    }
+}
+
+fn fenwick_max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    let mut distinct = prices.clone();
+    distinct.sort();
+    distinct.dedup();
+    let m = distinct.len();
+    // rank 1 is the cheapest price
+    let rank: Vec[i64] = prices.iter().map(|p| distinct.binary_search(p).unwrap_or(0) + 1).collect();
+    let mut left: Vec[i64] = Vec.filled(n, 0);
+    let mut lower = Fenwick.new(m);
+    for j in 0..n {
+        left[j] = lower.best(rank[j] - 1);
+        lower.raise(rank[j], profits[j]);
+    }
+    let mut best = -1;
+    let mut higher = Fenwick.new(m);
+    for j in (0..n).rev() {
+        let right = higher.best(m - rank[j]);
+        if left[j] > 0 and right > 0 {
+            best = best.max(left[j] + profits[j] + right);
+        }
+        higher.raise(m + 1 - rank[j], profits[j]);
+    }
+    best
+}
+
+
+// ---- iter (triplets_iter.kara) --------------------------------------
+
+fn iter_max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    let n = prices.len();
+    (1..n - 1)
+        .filter_map(|j| {
+            let left = (0..j).filter(|i| prices[i] < prices[j]).map(|i| profits[i]).max();
+            let right = (j + 1..n).filter(|k| prices[k] > prices[j]).map(|k| profits[k]).max();
+            left.and_then(|l| right.map(|r| l + profits[j] + r))
+        })
+        .max()
+        .unwrap_or(-1)
+}
+
+
+// ---- solution (triplets_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_profit(prices: Vec[i32], profits: Vec[i32]) -> i32 {
+        let n = prices.len();
+        let mut ans: i32 = -1;
+        for j in 1..n - 1 {
+            let left = (0..j).filter(|i| prices[i] < prices[j]).map(|i| profits[i]).max();
+            let right = (j + 1..n).filter(|k| prices[k] > prices[j]).map(|k| profits[k]).max();
+            if let (Some(l), Some(r)) = (left, right) {
+                ans = ans.max(l + profits[j] + r);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_profit(prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    Solution.max_profit(
+        prices.iter().map(|x| x as i32).collect(),
+        profits.iter().map(|x| x as i32).collect(),
+    )
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, prices: Vec[i64], profits: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_profit(prices, profits),
+        1 => chain_max_profit(prices, profits),
+        2 => fenwick_max_profit(prices, profits),
+        3 => iter_max_profit(prices, profits),
+        _ => solution_max_profit(prices, profits),
+    }
+}
+
+fn rises_three(prices: Vec[i64]) -> bool {
+    let mut low = i64.MAX;
+    let mut pair_end = i64.MAX;
+    for p in prices.iter() {
+        if p > pair_end {
+            return true;
+        }
+        if p > low {
+            pair_end = pair_end.min(p);
+        }
+        low = low.min(p);
+    }
+    false
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "chain", "fenwick", "iter", "solution"];
+    let mut seed = 2907;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 38;
+        let top = if next_random(mut seed) % 2 == 0 { 1 + next_random(mut seed) % 10 } else { 1 + next_random(mut seed) % 1000000 };
+        let prices: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        let profits: Vec[i64] = (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+        cases.push((prices, profits));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (k, (prices, profits)) in cases.iter().enumerate() {
+        let want = literal(prices, profits);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, prices, profits)).collect();
+        let raised: Vec[i64] = profits.iter().map(|x| x + 1).collect();
+        let mirrored: Vec[i64] = prices.iter().rev().map(|p| 2000001 - p).collect();
+        let reversed: Vec[i64] = profits.iter().rev().collect();
+        let doubled: Vec[i64] = prices.iter().map(|p| 2 * p).collect();
+        for arm in 0..5 {
+            let best = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == best {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                best == want,
+                answer(arm, prices, raised) == if best < 0 { -1 } else { best + 3 },
+                answer(arm, mirrored, reversed) == best,
+                answer(arm, doubled, profits) == best,
+                (best < 0) == not rises_three(prices),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} n {prices.len()}, arm {names[arm]}: P{q + 1} fails, gave {best}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {none} with no triplet: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
