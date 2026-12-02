@@ -121,7 +121,8 @@ length it was given. The shape that sets it off is the one `karac fix`
 wrote for Rust's `mut nums1: Vec<i32>` parameter, an `own` parameter
 rebound by `let mut nums1 = nums1;` before the walk; without the
 rebinding the same program runs. This is a run/build divergence, so a
-compiler bug, and is left in the kata as written until karac is fixed.
+compiler bug, filed as kara `B-2026-12-02-262`, and is left in the kata
+as written until karac is fixed.
 
 ## Writing it
 
