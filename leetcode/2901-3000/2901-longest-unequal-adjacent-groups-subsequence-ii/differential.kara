@@ -1,0 +1,395 @@
+// LeetCode #2901: Longest Unequal Adjacent Groups Subsequence II -- the
+// differential. The five arms, against the statement read literally:
+// every nonempty set of indices tried as a bit mask, kept when each two
+// neighbours in it are of different groups, the same length and one
+// letter apart, and the longest kept, the earliest indices among equals,
+// as every arm picks. 2000 random cases of 1 to 10 words of 1 to 3
+// letters from `abc` in up to 3 groups, then 50 of up to 300 words of
+// 3 to 5 letters from `abcd` in up to 4 groups, all drawn before any arm
+// answers; the literal reading is asked only of the first 2000.
+//
+// P1  up to 10 words, the answer is the literal reading's
+// P2  the answer is a subsequence of the words, each word of it allowed
+//     to follow the one before
+// P3  no word before the first may precede it, and none after the last
+//     may follow it
+// P4  the groups renamed: the same answer
+// P5  every word spelt backwards: the same words chosen, spelt backwards
+// P6  each arm agrees with at least three of the other four
+
+fn literal(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let mut best: Vec[i64] = Vec.new();
+    for mask in 1..(1 << n) {
+        let chosen: Vec[i64] = (0..n).filter(|i| (mask >> i) & 1 == 1).collect();
+        let mut chained = true;
+        for j in 1..chosen.len() {
+            if not allowed(words[chosen[j - 1]], words[chosen[j]], groups[chosen[j - 1]], groups[chosen[j]]) {
+                chained = false;
+            }
+        }
+        if chained and (chosen.len() > best.len() or (chosen.len() == best.len() and chosen < best)) {
+            best = chosen;
+        }
+    }
+    best.iter().map(|i| words[i].clone()).collect()
+}
+
+// the statement's test for one word next to another in the answer
+fn allowed(a: String, b: String, ga: i64, gb: i64) -> bool {
+    let (x, y): (Vec[char], Vec[char]) = (a.chars().collect(), b.chars().collect());
+    ga != gb and x.len() == y.len() and (0..x.len()).filter(|k| x[k] != y[k]).count() == 1
+}
+
+
+// ---- star (chain.kara) ----------------------------------------------
+
+fn star_get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let bytes: Vec[Vec[u8]] = words.iter().map(|w| w.bytes().to_vec()).collect();
+    let follows = |i: i64, j: i64| groups[i] != groups[j] and star_one_apart(bytes[i], bytes[j]);
+    let mut longest: Vec[i64] = Vec.filled(n, 1);
+    for i in (0..n).rev() {
+        for j in i + 1..n {
+            if longest[j] + 1 > longest[i] and follows(i, j) {
+                longest[i] = longest[j] + 1;
+            }
+        }
+    }
+    let mut at = 0;
+    for i in 1..n {
+        if longest[i] > longest[at] {
+            at = i;
+        }
+    }
+    let mut chosen: Vec[String] = Vec.new();
+    chosen.push(words[at].clone());
+    while longest[at] > 1 {
+        let mut next = at + 1;
+        while not (longest[next] == longest[at] - 1 and follows(at, next)) {
+            next += 1;
+        }
+        at = next;
+        chosen.push(words[at].clone());
+    }
+    chosen
+}
+
+// the same length, and exactly one place where the letters differ
+fn star_one_apart(a: Vec[u8], b: Vec[u8]) -> bool {
+    a.len() == b.len() and (0..a.len()).filter(|k| a[k] != b[k]).count() == 1
+}
+
+
+// ---- memo (chain_memo.kara) -----------------------------------------
+
+fn memo_get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let mut memo: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        memo_chain_from(i, words, groups, mut memo);
+    }
+    let best = memo.iter().max().unwrap();
+    let mut at = memo.iter().position(|m| m == best).unwrap();
+    let mut chosen: Vec[String] = Vec.new();
+    chosen.push(words[at].clone());
+    while memo[at] > 1 {
+        at = (at + 1..n).find(|j| memo[j] == memo[at] - 1 and memo_may_follow(at, j, words, groups)).unwrap();
+        chosen.push(words[at].clone());
+    }
+    chosen
+}
+
+fn memo_chain_from(i: i64, words: Slice[String], groups: Slice[i64], memo: mut ref Vec[i64]) -> i64 {
+    if memo[i] == 0 {
+        let mut best = 1;
+        for j in i + 1..words.len() {
+            if memo_may_follow(i, j, words, groups) {
+                best = best.max(memo_chain_from(j, words, groups, mut memo) + 1);
+            }
+        }
+        memo[i] = best;
+    }
+    memo[i]
+}
+
+// another group, the same length, and one letter apart
+fn memo_may_follow(i: i64, j: i64, words: Slice[String], groups: Slice[i64]) -> bool {
+    let (a, b) = (words[i].bytes(), words[j].bytes());
+    groups[i] != groups[j] and a.len() == b.len() and a.iter().zip(b.iter()).filter(|(x, y)| x != y).count() == 1
+}
+
+
+// ---- buckets (chain_buckets.kara) -----------------------------------
+
+fn buckets_get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let mut buckets: Map[String, Vec[i64]] = Map.new();
+    let patterns: Vec[Vec[String]] = words.iter().map(|w| buckets_patterns_of(w)).collect();
+    for i in 0..n {
+        for p in patterns[i].iter() {
+            buckets.entry(p.clone()).or_insert(Vec.new()).push(i);
+        }
+    }
+    // the later words of another group that word i may precede, in order
+    let mut after: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let mut next: Vec[i64] = Vec.new();
+        for p in patterns[i].iter() {
+            for j in buckets[p].iter() {
+                if j > i and groups[j] != groups[i] {
+                    next.push(j);
+                }
+            }
+        }
+        next.sort();
+        after.push(next);
+    }
+    let mut longest: Vec[i64] = Vec.filled(n, 1);
+    for i in (0..n).rev() {
+        for j in after[i].iter() {
+            longest[i] = longest[i].max(longest[j] + 1);
+        }
+    }
+    let mut at = 0;
+    for i in 1..n {
+        if longest[i] > longest[at] {
+            at = i;
+        }
+    }
+    let mut chosen: Vec[String] = Vec.new();
+    chosen.push(words[at].clone());
+    while longest[at] > 1 {
+        for j in after[at].iter() {
+            if longest[j] == longest[at] - 1 {
+                at = j;
+                break;
+            }
+        }
+        chosen.push(words[at].clone());
+    }
+    chosen
+}
+
+// each place of the word in turn replaced by `*`
+fn buckets_patterns_of(word: String) -> Vec[String] {
+    let letters: Vec[char] = word.chars().collect();
+    let mut out: Vec[String] = Vec.new();
+    for k in 0..letters.len() {
+        let mut p = String.new();
+        for (m, c) in letters.iter().enumerate() {
+            p.push(if m == k { '*' } else { c });
+        }
+        out.push(p);
+    }
+    out
+}
+
+
+// ---- pairs (chain_pairs.kara) ---------------------------------------
+
+fn pairs_get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let mut edges: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 0..n {
+        for j in i + 1..n {
+            if groups[i] != groups[j]
+                and words[i].len() == words[j].len()
+                and words[i].chars().zip(words[j].chars()).filter(|(a, b)| a != b).count() == 1
+            {
+                edges[i].push(j);
+            }
+        }
+    }
+    let mut longest: Vec[i64] = Vec.filled(n, 0);
+    for i in (0..n).rev() {
+        longest[i] = 1 + edges[i].iter().map(|j| longest[j]).max().unwrap_or(0);
+    }
+    let best = longest.iter().max().unwrap();
+    let mut at = (0..n).find(|i| longest[i] == best).unwrap();
+    let mut chosen: Vec[String] = [words[at].clone()];
+    while longest[at] > 1 {
+        at = edges[at].iter().find(|j| longest[j] == longest[at] - 1).unwrap();
+        chosen.push(words[at].clone());
+    }
+    chosen
+}
+
+
+// ---- solution (chain_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i32]) -> Vec[String] {
+        let n = words.len();
+        let mut dp = Vec.filled(n, 1);
+        let mut nxt = Vec.filled(n, n);
+        for i in (0..n).rev() {
+            for j in i + 1..n {
+                if groups[i] != groups[j]
+                    and words[i].len() == words[j].len()
+                    and words[i].bytes().iter().zip(words[j].bytes().iter()).filter(|(a, b)| a != b).count() == 1
+                    and dp[j] + 1 > dp[i]
+                {
+                    dp[i] = dp[j] + 1;
+                    nxt[i] = j;
+                }
+            }
+        }
+        let mut start = 0;
+        for i in 1..n {
+            if dp[i] > dp[start] {
+                start = i;
+            }
+        }
+        let mut ans = Vec.new();
+        let mut i = start;
+        while i < n {
+            ans.push(words[i].clone());
+            i = nxt[i];
+        }
+        ans
+    }
+}
+
+fn solution_get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    Solution.get_words_in_longest_subsequence(words, groups.iter().map(|g| g as i32).collect())
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    match arm {
+        0 => star_get_words_in_longest_subsequence(words, groups),
+        1 => memo_get_words_in_longest_subsequence(words, groups),
+        2 => buckets_get_words_in_longest_subsequence(words, groups),
+        3 => pairs_get_words_in_longest_subsequence(words, groups),
+        _ => solution_get_words_in_longest_subsequence(words, groups),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw_words(n: i64, letters: i64, shortest: i64, longest: i64, seed: mut ref i64) -> Vec[String] {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seen: Set[String] = Set.new();
+    let mut words: Vec[String] = Vec.new();
+    while words.len() < n {
+        let size = shortest + next_random(mut seed) % (longest - shortest + 1);
+        let mut word = String.new();
+        for _ in 0..size {
+            word.push(alphabet[next_random(mut seed) % letters]);
+        }
+        if not seen.contains(word) {
+            seen.insert(word.clone());
+            words.push(word);
+        }
+    }
+    words
+}
+
+fn backwards(word: String) -> String {
+    word.chars().rev().collect()
+}
+
+fn main() {
+    let names = ["star", "memo", "buckets", "pairs", "solution"];
+    let mut seed = 2901;
+    let mut cases: Vec[(Vec[String], Vec[i64])] = Vec.new();
+    for c in 0..2050 {
+        let small = c < 2000;
+        let words = if small {
+            draw_words(next_random(mut seed) % 10 + 1, 3, 1, 3, mut seed)
+        } else {
+            draw_words(next_random(mut seed) % 300 + 1, 4, 3, 5, mut seed)
+        };
+        let kinds = if small { 3 } else { 4 };
+        let groups: Vec[i64] = (0..words.len()).map(|_| next_random(mut seed) % kinds + 1).collect();
+        cases.push((words, groups));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (words, groups)) in cases.iter().enumerate() {
+        let n = words.len();
+        let got: Vec[Vec[String]] = (0..5).map(|arm| answer(arm, words, groups)).collect();
+        let want = if c < 2000 { literal(words, groups) } else { got[0].clone() };
+        total += want.len();
+        check = (check * 31 + want.len()) % 1000000007;
+        for word in want.iter() {
+            for b in word.bytes().iter() {
+                check = (check * 31 + b) % 1000000007;
+            }
+            check = (check * 31 + 1) % 1000000007;
+        }
+        let at: Map[String, i64] = (0..n).map(|i| (words[i].clone(), i)).collect();
+        let renamed: Vec[i64] = groups.iter().map(|g| 100 - 7 * g).collect();
+        let reversed: Vec[String] = words.iter().map(|w| backwards(w)).collect();
+        for arm in 0..5 {
+            let value = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == value {
+                    same += 1;
+                }
+            }
+            let places: Vec[i64] = value.iter().map(|w| at.get(w) ?? -1).collect();
+            let mut chained = value.len() > 0 and places.iter().all(|i| i >= 0);
+            for j in 1..places.len() {
+                if chained and not (places[j - 1] < places[j] and allowed(words[places[j - 1]], words[places[j]], groups[places[j - 1]], groups[places[j]])) {
+                    chained = false;
+                }
+            }
+            let mut ends = chained;
+            if chained {
+                let (first, last) = (places[0], places[places.len() - 1]);
+                for i in 0..first {
+                    if allowed(words[i], words[first], groups[i], groups[first]) {
+                        ends = false;
+                    }
+                }
+                for i in last + 1..n {
+                    if allowed(words[last], words[i], groups[last], groups[i]) {
+                        ends = false;
+                    }
+                }
+            }
+            let spelt: Vec[String] = value.iter().map(|w| backwards(w)).collect();
+            let verdicts = [
+                c >= 2000 or value == want,
+                chained,
+                ends,
+                answer(arm, words, renamed) == value,
+                answer(arm, reversed, groups) == spelt,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n {n}, arm {names[arm]}: P{q + 1} fails, gave {value.len()} words");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} words chosen: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

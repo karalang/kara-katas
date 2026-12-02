@@ -1,0 +1,151 @@
+// LeetCode #2901: Longest Unequal Adjacent Groups Subsequence II -- two
+// words one letter apart share exactly one pattern, the word with that
+// one letter replaced by `*`. Each word's index goes into a `Map` bucket
+// under each of its patterns, so the words a word may precede are the
+// later ones of another group in its buckets, with no pair of words
+// compared letter by letter. The longest chains from the last word back,
+// then the earliest words that keep a longest chain going. O(n L^2) to
+// fill the buckets, then the buckets' sizes.
+
+fn get_words_in_longest_subsequence(words: Vec[String], groups: Vec[i64]) -> Vec[String] {
+    let n = words.len();
+    let mut buckets: Map[String, Vec[i64]] = Map.new();
+    let patterns: Vec[Vec[String]] = words.iter().map(|w| patterns_of(w)).collect();
+    for i in 0..n {
+        for p in patterns[i].iter() {
+            buckets.entry(p.clone()).or_insert(Vec.new()).push(i);
+        }
+    }
+    // the later words of another group that word i may precede, in order
+    let mut after: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let mut next: Vec[i64] = Vec.new();
+        for p in patterns[i].iter() {
+            for j in buckets[p].iter() {
+                if j > i and groups[j] != groups[i] {
+                    next.push(j);
+                }
+            }
+        }
+        next.sort();
+        after.push(next);
+    }
+    let mut longest: Vec[i64] = Vec.filled(n, 1);
+    for i in (0..n).rev() {
+        for j in after[i].iter() {
+            longest[i] = longest[i].max(longest[j] + 1);
+        }
+    }
+    let mut at = 0;
+    for i in 1..n {
+        if longest[i] > longest[at] {
+            at = i;
+        }
+    }
+    let mut chosen: Vec[String] = Vec.new();
+    chosen.push(words[at].clone());
+    while longest[at] > 1 {
+        for j in after[at].iter() {
+            if longest[j] == longest[at] - 1 {
+                at = j;
+                break;
+            }
+        }
+        chosen.push(words[at].clone());
+    }
+    chosen
+}
+
+// each place of the word in turn replaced by `*`
+fn patterns_of(word: String) -> Vec[String] {
+    let letters: Vec[char] = word.chars().collect();
+    let mut out: Vec[String] = Vec.new();
+    for k in 0..letters.len() {
+        let mut p = String.new();
+        for (m, c) in letters.iter().enumerate() {
+            p.push(if m == k { '*' } else { c });
+        }
+        out.push(p);
+    }
+    out
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n distinct words, each `shortest` to `longest` letters from the first
+// `letters` of the alphabet
+fn draw_words(n: i64, letters: i64, shortest: i64, longest: i64, seed: mut ref i64) -> Vec[String] {
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seen: Set[String] = Set.new();
+    let mut words: Vec[String] = Vec.new();
+    while words.len() < n {
+        let size = shortest + next_random(mut seed) % (longest - shortest + 1);
+        let mut word = String.new();
+        for _ in 0..size {
+            word.push(alphabet[next_random(mut seed) % letters]);
+        }
+        if not seen.contains(word) {
+            seen.insert(word.clone());
+            words.push(word);
+        }
+    }
+    words
+}
+
+fn digest(chosen: Vec[String], total: mut ref i64, check: mut ref i64) {
+    *total += chosen.len();
+    *check = (*check * 31 + chosen.len()) % 1000000007;
+    for word in chosen.iter() {
+        for b in word.bytes().iter() {
+            *check = (*check * 31 + b) % 1000000007;
+        }
+        *check = (*check * 31 + 1) % 1000000007;
+    }
+}
+
+fn main() {
+    // LeetCode's two examples; 1000 words, LeetCode's most: every word of
+    // three letters from `a` to `j` in order, in seven groups taking turns
+    let one = get_words_in_longest_subsequence(["bab", "dab", "cab"].iter().map(|w| w.to_string()).collect(), [1, 2, 2]);
+    let two = get_words_in_longest_subsequence(["a", "b", "c", "d"].iter().map(|w| w.to_string()).collect(), [1, 2, 3, 4]);
+    println(f"{one.join(" ")} | {two.join(" ")}");
+    let alphabet: Vec[char] = "abcdefghij".chars().collect();
+    let mut all: Vec[String] = Vec.new();
+    for i in 0..1000 {
+        let mut word = String.new();
+        word.push(alphabet[i / 100]);
+        word.push(alphabet[i / 10 % 10]);
+        word.push(alphabet[i % 10]);
+        all.push(word);
+    }
+    let turns = get_words_in_longest_subsequence(all, (0..1000).map(|i| i % 7 + 1).collect());
+    println(f"{turns.len()}: {turns[0]} {turns[turns.len() / 2]} {turns[turns.len() - 1]}");
+    // 3000 random cases of 1 to 10 words of 1 to 3 letters from `abc` in
+    // up to 3 groups, then 20 of 1000 words of 4 or 5 letters from `abcd`
+    // in up to 4 groups
+    let mut seed = 2901;
+    let mut total = 0;
+    let mut check = 0;
+    for c in 0..3020 {
+        let small = c < 3000;
+        let words = if small {
+            draw_words(next_random(mut seed) % 10 + 1, 3, 1, 3, mut seed)
+        } else {
+            draw_words(1000, 4, 4, 5, mut seed)
+        };
+        let kinds = if small { 3 } else { 4 };
+        let groups: Vec[i64] = (0..words.len()).map(|_| next_random(mut seed) % kinds + 1).collect();
+        digest(get_words_in_longest_subsequence(words, groups), mut total, mut check);
+        if c == 2999 {
+            println(f"3000 small cases: {total} words chosen, checksum {check}");
+            total = 0;
+            check = 0;
+        }
+    }
+    println(f"20 cases of 1000: {total} words chosen, checksum {check}");
+}

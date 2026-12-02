@@ -67,9 +67,24 @@ prints the first ten and then the count by property.
 
 ## Mutation testing
 
-Not run yet. On the karac release this batch was checked with
-(`684b860a5`), the mutation runner stopped on a compiler crash before
-any verdict; the table comes with a run on a newer build.
+Ten edits to the differential, two to each arm, each run under `karac
+__mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
+way under both backends. Run at kara `097fbffdf`; on the earlier release
+every mutant crashed before any verdict. A first draft of M9 no longer
+checked, and was replaced.
+
+| # | mutation | failures by property |
+|---|---|---|
+| M1 | ★: a number counted without what came before it | P1 1760, P3 2050, P4 2050, P5 1725, P6 1810 |
+| M2 | ★: the best never carried to the higher values | P1 1690, P2 1623, P4 2050, P5 1184, P6 1740 |
+| M3 | tails: an equal tail replaced, as for a strictly rising run | P1 1568, P3 1314, P4 1305, P5 1337, P6 1618 |
+| M4 | tails: a number past every tail never kept | P1 2000, P3 2050, P4 2050, P5 2050, P6 2050 |
+| M5 | cuts: the 2s counted from the start | P1 974, P2 1203, P6 1024 |
+| M6 | cuts: the second cut never at the first | P1 515, P5 361, P6 517 |
+| M7 | fold: a 1 charged in the first state | P1 1011, P2 1437, P4 2050, P5 406, P6 1056 |
+| M8 | fold: the 3s' state never taking the 2s' best | P1 1690, P2 1623, P4 2050, P5 1184, P6 1740 |
+| M9 | solution: each state taken from the states above it | P1 1255, P3 1709, P4 1741, P6 1300 |
+| M10 | solution: the cost read off the group below | P1 1023, P2 1437, P3 2050, P5 429, P6 1069 |
 
 ## Benchmarks
 

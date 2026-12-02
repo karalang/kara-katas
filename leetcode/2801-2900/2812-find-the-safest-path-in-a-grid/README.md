@@ -88,9 +88,25 @@ prints the first ten and then the count by property.
 
 ## Mutation testing
 
-Not run yet. On the karac release this batch was checked with
-(`684b860a5`), the mutation runner stopped on a compiler crash before
-any verdict; the table comes with a run on a newer build.
+Ten edits to the differential, two to each arm, each run under `karac
+__mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
+way under both backends. Run at kara `097fbffdf`; on the earlier release
+every mutant crashed before any verdict. A first draft of M10 changed
+how the solution's distances were typed and no longer checked, and was
+replaced.
+
+| # | mutation | failures by property |
+|---|---|---|
+| M1 | ★: the binary search's top one too low | P1 346, P6 363 |
+| M2 | ★: a guess's search lets in cells one nearer than it | P1 262, P6 292 |
+| M3 | heap: a neighbour offered the path's safeness, not the smaller | P1 732, P2 552, P4 1050, P6 767 |
+| M4 | heap: the queue hands out the least safe first | P1 640, P2 435, P4 568, P5 131, P6 688 |
+| M5 | union: the last pass never looks down | P1 15, P2 17, P3 55, P4 54, P6 28 |
+| M6 | union: the cells added least safe first | P1 1280, P2 1163, P5 1425, P6 1325 |
+| M7 | layers: the first layer given distance 2 | P1 420, P2 363, P6 467 |
+| M8 | layers: a neighbour kept in the level's bucket whatever its distance | P1 732, P2 552, P4 1050, P6 767 |
+| M9 | solution: the end's own safeness never counted | P1 318, P2 322, P4 626, P6 322 |
+| M10 | solution: a thief's distance counted in twos | P1 420, P2 385, P6 467 |
 
 ## Benchmarks
 

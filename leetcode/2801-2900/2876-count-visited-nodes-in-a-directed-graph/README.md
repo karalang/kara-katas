@@ -76,9 +76,24 @@ property.
 
 ## Mutation testing
 
-Not run yet. On the karac release this batch was checked with
-(`684b860a5`), the mutation runner stopped on a compiler crash before
-any verdict; the table comes with a run on a newer build.
+Ten edits to the differential, one to the ★ arm, two each to the walk
+and the memo, three to the reversed walk and one to the solution, each
+run under `karac __mir-run` and `karac __mir-llvm-run`. All ten are
+killed, each the same way under both backends. Run at kara `097fbffdf`; on the earlier release
+every mutant crashed before any verdict.
+
+| # | mutation | failures by property |
+|---|---|---|
+| M1 | ★: the peeled nodes answered in peeling order | P1 1129, P3 918, P4 1179, P6 1179 |
+| M2 | ★: a cycle's count one too many | P1 2000, P4 725, P5 1751, P6 2050 |
+| M3 | walk: a new cycle's count one too many | P1 2000, P4 725, P5 1751, P6 2050 |
+| M4 | walk: the cycle answered again as a tail | P1 2000, P2 1440, P4 2050, P6 2050 |
+| M5 | memo: a cycle's length one too many | P1 2000, P4 725, P5 1751, P6 2050 |
+| M6 | memo: the cycle's length carried past its first node | P1 912, P2 1427, P5 767, P6 955 |
+| M7 | reverse: a cycle measured one short | P1 2000, P2 1440, P4 2050, P5 961, P6 2050 |
+| M8 | reverse: a tree node two more than its edge | P1 1694, P3 2050, P4 1744, P6 1744 |
+| M9 | reverse: the edges reversed the wrong way | P1 1694, P3 2050, P4 1744, P6 1744 |
+| M10 | solution: a cycle measured in twos | P1 2000, P4 1052, P5 1556, P6 2050 |
 
 ## Benchmarks
 
