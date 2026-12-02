@@ -1,0 +1,252 @@
+// LeetCode #2570: Merge Two 2D Arrays by Summing Values -- the
+// differential. The six arms against the statement read literally: both
+// lists put together, then the smallest id left taken out again and
+// again, with every pair holding it summed. 400 random cases with ids to
+// 12, each id in a list one time in three with a value to 20, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the two lists swapped: the same answer
+// P3  every value doubled: every value of the answer doubled
+// P4  every id raised by 5: every id of the answer raised by 5
+// P5  `nums1` merged with itself: `nums1` with its values doubled
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut left: Vec[Vec[i64]] = nums1.to_vec();
+    left.extend(nums2.iter().cloned());
+    let mut merged: Vec[Vec[i64]] = Vec.new();
+    while not left.is_empty() {
+        let id = left.iter().map(|p| p[0]).min().unwrap();
+        let sum: i64 = left.iter().filter(|p| p[0] == id).map(|p| p[1]).sum();
+        merged.push([id, sum].to_vec());
+        left.retain(|p| p[0] != id);
+    }
+    merged
+}
+
+// ---- star (merge.kara) ---------------------------------------------------
+
+fn star_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut merged: Vec[Vec[i64]] = Vec.new();
+    let mut i = 0;
+    let mut j = 0;
+    while i < nums1.len() or j < nums2.len() {
+        if j == nums2.len() or (i < nums1.len() and nums1[i][0] < nums2[j][0]) {
+            merged.push(nums1[i].clone());
+            i += 1;
+        } else if i == nums1.len() or nums2[j][0] < nums1[i][0] {
+            merged.push(nums2[j].clone());
+            j += 1;
+        } else {
+            merged.push([nums1[i][0], nums1[i][1] + nums2[j][1]].to_vec());
+            i += 1;
+            j += 1;
+        }
+    }
+    merged
+}
+
+// ---- table (merge_table.kara) --------------------------------------------
+
+const TABLE_MOST_ID: i64 = 1000;
+
+fn table_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sums: Vec[i64] = Vec.filled(TABLE_MOST_ID + 1, 0);
+    for pair in nums1.iter() {
+        sums[pair[0]] += pair[1];
+    }
+    for pair in nums2.iter() {
+        sums[pair[0]] += pair[1];
+    }
+    let mut merged: Vec[Vec[i64]] = Vec.new();
+    for id in 1..TABLE_MOST_ID + 1 {
+        if sums[id] > 0 {
+            merged.push([id, sums[id]].to_vec());
+        }
+    }
+    merged
+}
+
+// ---- naive (merge_naive.kara) --------------------------------------------
+
+fn naive_value_of(pairs: Slice[Vec[i64]], id: i64) -> i64 {
+    for pair in pairs.iter() {
+        if pair[0] == id {
+            return pair[1];
+        }
+    }
+    0
+}
+
+fn naive_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut ids: Vec[i64] = Vec.new();
+    for pair in nums1.iter() {
+        ids.push(pair[0]);
+    }
+    for pair in nums2.iter() {
+        if not ids.contains(pair[0]) {
+            ids.push(pair[0]);
+        }
+    }
+    ids.sort();
+    let mut merged: Vec[Vec[i64]] = Vec.new();
+    for id in ids.iter() {
+        merged.push([id, naive_value_of(nums1, id) + naive_value_of(nums2, id)].to_vec());
+    }
+    merged
+}
+
+// ---- rec (merge_rec.kara) ------------------------------------------------
+
+fn rec_merge_from(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    if nums1.is_empty() {
+        return nums2.to_vec();
+    }
+    if nums2.is_empty() {
+        return nums1.to_vec();
+    }
+    let mut (head, rest) = if nums1[0][0] < nums2[0][0] {
+        (nums1[0].clone(), rec_merge_from(nums1[1..], nums2))
+    } else if nums2[0][0] < nums1[0][0] {
+        (nums2[0].clone(), rec_merge_from(nums1, nums2[1..]))
+    } else {
+        ([nums1[0][0], nums1[0][1] + nums2[0][1]].to_vec(), rec_merge_from(nums1[1..], nums2[1..]))
+    };
+    rest.insert(0, head);
+    rest
+}
+
+fn rec_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    rec_merge_from(nums1, nums2)
+}
+
+// ---- iter (merge_iter.kara) ----------------------------------------------
+
+fn iter_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let sums = nums1.iter().chain(nums2.iter()).fold(SortedMap.new(), |acc, pair| {
+        let mut acc = acc;
+        acc[pair[0]] = acc.get(pair[0]).unwrap_or(0) + pair[1];
+        acc
+    });
+    sums.iter().map(|(id, value)| [id, value].to_vec()).collect()
+}
+
+// ---- solution (merge_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn merge_arrays(nums1: Vec[Vec[i32]], nums2: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let mut map: SortedMap[i32, i32] = SortedMap.new();
+        for v in nums1.iter().chain(nums2.iter()) {
+            *map.entry(v[0]).or_insert(0) += v[1];
+        }
+        map.into_iter().map(|(k, v)| [k, v]).collect()
+    }
+}
+
+fn solution_merge_arrays(nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let a: Vec[Vec[i32]] = nums1.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    let b: Vec[Vec[i32]] = nums2.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    Solution.merge_arrays(a, b).iter().map(|p| p.iter().map(|x| x as i64).collect()).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut pairs: Vec[Vec[i64]] = Vec.new();
+    for id in 1..13 {
+        if next_random(mut seed) % 3 == 0 {
+            pairs.push([id, next_random(mut seed) % 20 + 1].to_vec());
+        }
+    }
+    if pairs.is_empty() {
+        pairs.push([next_random(mut seed) % 12 + 1, next_random(mut seed) % 20 + 1].to_vec());
+    }
+    pairs
+}
+
+fn answer(arm: i64, nums1: Slice[Vec[i64]], nums2: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_merge_arrays(nums1, nums2),
+        1 => table_merge_arrays(nums1, nums2),
+        2 => naive_merge_arrays(nums1, nums2),
+        3 => rec_merge_arrays(nums1, nums2),
+        4 => iter_merge_arrays(nums1, nums2),
+        _ => solution_merge_arrays(nums1, nums2),
+    }
+}
+
+fn scaled(pairs: Slice[Vec[i64]], id_by: i64, value_times: i64) -> Vec[Vec[i64]] {
+    pairs.iter().map(|p| [p[0] + id_by, p[1] * value_times].to_vec()).collect()
+}
+
+fn main() {
+    let names = ["star", "table", "naive", "rec", "iter", "solution"];
+    let mut seed = 2570;
+    let mut problems: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let nums1 = draw(mut seed);
+        let nums2 = draw(mut seed);
+        problems.push((nums1, nums2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut pairs = 0;
+    let mut check = 0;
+    for (nums1, nums2) in problems.iter() {
+        let truth = literal(nums1, nums2);
+        for p in truth.iter() {
+            pairs += 1;
+            check = (check * 31 + p[0] * 1001 + p[1]) % 1000000007;
+        }
+        let got: Vec[Vec[Vec[i64]]] = (0..6).map(|arm| answer(arm, nums1, nums2)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, nums2, nums1) == r,
+                answer(arm, scaled(nums1, 0, 2), scaled(nums2, 0, 2)) == scaled(r, 0, 2),
+                answer(arm, scaled(nums1, 5, 1), scaled(nums2, 5, 1)) == scaled(r, 5, 1),
+                answer(arm, nums1, nums1) == scaled(nums1, 0, 2),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums1 {nums1}, nums2 {nums2}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, {pairs} pairs: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
