@@ -1,0 +1,97 @@
+// LeetCode #2926: Maximum Balanced Subsequence Sum -- a recursive
+// segment tree over the keys' ranks as a `struct` with methods, asked
+// for the best sum over the ranks up to a key's own and raised at that
+// rank; the ranks come from a `SortedSet` of the keys numbered in
+// order. O(n log n).
+struct Segment {
+    size: i64,
+    best: Vec[i64],
+}
+
+impl Segment {
+    fn new(size: i64) -> Segment {
+        Segment { size: size, best: Vec.filled(4 * size, 0) }
+    }
+
+    fn raise_in(mut ref self, node: i64, lo: i64, hi: i64, at: i64, value: i64) {
+        self.best[node] = self.best[node].max(value);
+        if lo == hi {
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        if at <= mid {
+            self.raise_in(2 * node, lo, mid, at, value);
+        } else {
+            self.raise_in(2 * node + 1, mid + 1, hi, at, value);
+        }
+    }
+
+    // the best over ranks `0..=upto`
+    fn prefix_in(self, node: i64, lo: i64, hi: i64, upto: i64) -> i64 {
+        if lo > upto {
+            return 0;
+        }
+        if hi <= upto {
+            return self.best[node];
+        }
+        let mid = (lo + hi) / 2;
+        self.prefix_in(2 * node, lo, mid, upto).max(self.prefix_in(2 * node + 1, mid + 1, hi, upto))
+    }
+}
+
+fn max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let keys: SortedSet[i64] = (0..n).map(|i| nums[i] - i).collect();
+    let mut rank: Map[i64, i64] = Map.new();
+    for (r, key) in keys.iter().enumerate() {
+        rank.insert(key, r);
+    }
+    let size = keys.len();
+    let mut tree = Segment.new(size);
+    let mut best = 0;
+    for i in 0..n {
+        if nums[i] > 0 {
+            let at = rank[nums[i] - i];
+            let here = nums[i] + tree.prefix_in(1, 0, size - 1, at);
+            best = best.max(here);
+            tree.raise_in(1, 0, size - 1, at, here);
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers of 10^9 and of -10^9,
+    // LeetCode's most; then 2000 random arrays of 1 to 300 numbers and 3
+    // of 10^5, from -bound to bound for a bound of 10, 1000 or 10^9,
+    // some rising with their index; every answer folded into a checksum
+    println(f"{max_balanced_subsequence_sum([3, 3, 5, 6])} {max_balanced_subsequence_sum([5, -1, -3, 8])} {max_balanced_subsequence_sum([-2, -1])}");
+    let high: Vec[i64] = Vec.filled(100000, 1000000000);
+    let low: Vec[i64] = Vec.filled(100000, -1000000000);
+    println(f"{max_balanced_subsequence_sum(high)} {max_balanced_subsequence_sum(low)}");
+    let mut seed = 2926;
+    let mut check = 0;
+    for c in 0..2003 {
+        let n = if c < 2000 { 1 + next_random(mut seed) % 300 } else { 100000 };
+        let top = [10, 1000, 1000000000][next_random(mut seed) % 3];
+        let slope = next_random(mut seed) % 3;
+        let nums: Vec[i64] = (0..n).map(|i| {
+            let x = (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * top + 1) - top;
+            (x + slope * i).min(1000000000)
+        }).collect();
+        let best = max_balanced_subsequence_sum(nums);
+        check = (check * 31 + best % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"2003 random arrays: checksum {check}");
+}

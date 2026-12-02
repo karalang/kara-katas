@@ -1,0 +1,354 @@
+// LeetCode #2926: Maximum Balanced Subsequence Sum -- the differential.
+// The five arms against the statement read literally: every nonempty
+// set of indices tried, kept when each step from one taken index to the
+// next rises in value at least as far as it moves along, and the
+// largest sum kept. 1800 random arrays of 1 to 12 numbers from -20 to
+// 20, some rising with their index, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -10^9 put first, or appended last: the same answer
+// P3  each number raised by 100 times its index, so that every
+//     subsequence is balanced: the sum of the positive numbers, or the
+//     largest number when none is positive
+// P4  the answer is at least the largest number and at most the larger
+//     of that and the sum of the positive numbers
+// P5  the answer is at least the answer of each half
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = nums[0];
+    for mask in 1..(1 << n) {
+        let mut sum = 0;
+        let mut last = -1;
+        let mut balanced = true;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                if last >= 0 and nums[i] - nums[last] < i - last {
+                    balanced = false;
+                }
+                sum += nums[i];
+                last = i;
+            }
+        }
+        if balanced {
+            best = best.max(sum);
+        }
+    }
+    best
+}
+
+
+// ---- star (balanced.kara) -------------------------------------------
+
+fn star_max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let keys: Vec[i64] = (0..n).map(|i| nums[i] - i).collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    sorted.dedup();
+    let mut tree: Vec[i64] = Vec.filled(sorted.len() + 1, 0);
+    let mut best = 0;
+    for i in 0..n {
+        if nums[i] <= 0 {
+            continue;
+        }
+        let rank = {
+            let at = sorted.partition_point(|y| y <= keys[i]);
+            if at > 0 and sorted[at - 1] == keys[i] {
+                let at = at - 1;
+                at + 1
+            } else {
+                at + 1
+            }
+        };
+        let mut before = 0;
+        let mut r = rank;
+        while r > 0 {
+            before = before.max(tree[r]);
+            r -= r & -r;
+        }
+        let here = nums[i] + before;
+        best = best.max(here);
+        let mut w = rank;
+        while w < tree.len() {
+            tree[w] = tree[w].max(here);
+            w += w & -w;
+        }
+    }
+    best
+}
+
+
+// ---- stairs (balanced_stairs.kara) ----------------------------------
+
+fn stairs_max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let mut stairs: SortedMap[i64, i64] = SortedMap.new();
+    let mut best = 0;
+    for (i, x) in nums.iter().enumerate() {
+        if x <= 0 {
+            continue;
+        }
+        let key = x - i;
+        let before = match stairs.floor(key) {
+            Some((_, sum)) => sum,
+            None => 0,
+        };
+        let here = x + before;
+        best = best.max(here);
+        stairs.insert(key, here);
+        while let Some((next, sum)) = stairs.higher(key) {
+            if sum > here {
+                break;
+            }
+            stairs.remove(next);
+        }
+    }
+    best
+}
+
+
+// ---- offline (balanced_offline.kara) --------------------------------
+
+fn offline_max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let mut order: Vec[i64] = (0..n).filter(|i| nums[i] > 0).collect();
+    order.sort_by_key(|i| (nums[i] - i, i));
+    let mut tree: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut best = 0;
+    for i in order.iter() {
+        let mut before = 0;
+        let mut r = i;
+        while r > 0 {
+            before = before.max(tree[r]);
+            r -= r & -r;
+        }
+        let here = nums[i] + before;
+        best = best.max(here);
+        let mut w = i + 1;
+        while w <= n {
+            tree[w] = tree[w].max(here);
+            w += w & -w;
+        }
+    }
+    best
+}
+
+
+// ---- segment (balanced_segment.kara) --------------------------------
+
+struct Segment {
+    size: i64,
+    best: Vec[i64],
+}
+
+impl Segment {
+    fn new(size: i64) -> Segment {
+        Segment { size: size, best: Vec.filled(4 * size, 0) }
+    }
+
+    fn raise_in(mut ref self, node: i64, lo: i64, hi: i64, at: i64, value: i64) {
+        self.best[node] = self.best[node].max(value);
+        if lo == hi {
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        if at <= mid {
+            self.raise_in(2 * node, lo, mid, at, value);
+        } else {
+            self.raise_in(2 * node + 1, mid + 1, hi, at, value);
+        }
+    }
+
+    // the best over ranks `0..=upto`
+    fn prefix_in(self, node: i64, lo: i64, hi: i64, upto: i64) -> i64 {
+        if lo > upto {
+            return 0;
+        }
+        if hi <= upto {
+            return self.best[node];
+        }
+        let mid = (lo + hi) / 2;
+        self.prefix_in(2 * node, lo, mid, upto).max(self.prefix_in(2 * node + 1, mid + 1, hi, upto))
+    }
+}
+
+fn segment_max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let keys: SortedSet[i64] = (0..n).map(|i| nums[i] - i).collect();
+    let mut rank: Map[i64, i64] = Map.new();
+    for (r, key) in keys.iter().enumerate() {
+        rank.insert(key, r);
+    }
+    let size = keys.len();
+    let mut tree = Segment.new(size);
+    let mut best = 0;
+    for i in 0..n {
+        if nums[i] > 0 {
+            let at = rank[nums[i] - i];
+            let here = nums[i] + tree.prefix_in(1, 0, size - 1, at);
+            best = best.max(here);
+            tree.raise_in(1, 0, size - 1, at, here);
+        }
+    }
+    best
+}
+
+
+// ---- solution (balanced_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_balanced_subsequence_sum(nums: Vec[i32]) -> i64 {
+        let n = nums.len();
+        let mx = *nums.iter().max().unwrap();
+        if mx <= 0 {
+            return mx;
+        }
+        let mut keys: Vec[i64] = (0..n).map(|i| nums[i] - i).collect();
+        keys.sort();
+        keys.dedup();
+        let m = keys.len();
+        let mut bit = Vec.filled(m + 1, 0);
+        let mut ans = 0;
+        for i in 0..n {
+            if nums[i] <= 0 {
+                continue;
+            }
+            let k = nums[i] - i;
+            let pos = keys.binary_search(k).unwrap() + 1;
+            let mut best = 0;
+            let mut j = pos;
+            while j > 0 {
+                best = best.max(bit[j]);
+                j -= j & (~ j + 1);
+            }
+            let cur = nums[i] + best;
+            ans = ans.max(cur);
+            let mut j = pos;
+            while j <= m {
+                bit[j] = bit[j].max(cur);
+                j += j & (~ j + 1);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_balanced_subsequence_sum(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_balanced_subsequence_sum(nums),
+        1 => stairs_max_balanced_subsequence_sum(nums),
+        2 => offline_max_balanced_subsequence_sum(nums),
+        3 => segment_max_balanced_subsequence_sum(nums),
+        _ => solution_max_balanced_subsequence_sum(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "stairs", "offline", "segment", "solution"];
+    let mut seed = 2926;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..1800 {
+        let n = 1 + next_random(mut seed) % 12;
+        let slope = next_random(mut seed) % 3;
+        let nums: Vec[i64] = (0..n).map(|i| next_random(mut seed) % 41 - 20 + slope * i).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut negative = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        if want < 0 {
+            negative += 1;
+        }
+        check = (check * 31 + want + 1000) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let mut first: Vec[i64] = [-1000000000].to_vec();
+        first.extend(nums.iter().cloned());
+        let mut last = nums.clone();
+        last.push(-1000000000);
+        let raised: Vec[i64] = (0..n).map(|i| nums[i] + 100 * i).collect();
+        let raised_largest = raised.iter().max() ?? 0;
+        let raised_positive: i64 = raised.iter().filter(|x| *x > 0).sum();
+        let raised_want = if raised_largest > 0 { raised_positive } else { raised_largest };
+        let largest = nums.iter().max() ?? 0;
+        let positive: i64 = nums.iter().filter(|x| *x > 0).sum();
+        let halves: Vec[Vec[i64]] = if n >= 2 {
+            [nums[0..n / 2].to_vec(), nums[n / 2..n].to_vec()].to_vec()
+        } else {
+            Vec.new()
+        };
+        for arm in 0..5 {
+            let best = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == best {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                best == want,
+                answer(arm, first) == best and answer(arm, last) == best,
+                answer(arm, raised) == raised_want,
+                best >= largest and best <= largest.max(positive),
+                halves.iter().all(|h| best >= answer(arm, h)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {best}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {negative} negative: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

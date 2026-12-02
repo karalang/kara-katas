@@ -1,0 +1,77 @@
+// LeetCode #2926: Maximum Balanced Subsequence Sum -- the bench: the ★
+// arm over 30 arrays of 100000 numbers, LeetCode's most, from -bound to
+// bound for a bound of 1000 or 10^9, a third flat, a third rising by 1
+// and a third by 2 with their index, all drawn first, then each
+// answered 3 times.
+
+fn max_balanced_subsequence_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let largest = nums.iter().max() ?? 0;
+    if largest <= 0 {
+        return largest;
+    }
+    let keys: Vec[i64] = (0..n).map(|i| nums[i] - i).collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    sorted.dedup();
+    let mut tree: Vec[i64] = Vec.filled(sorted.len() + 1, 0);
+    let mut best = 0;
+    for i in 0..n {
+        if nums[i] <= 0 {
+            continue;
+        }
+        let rank = {
+            let at = sorted.partition_point(|y| y <= keys[i]);
+            if at > 0 and sorted[at - 1] == keys[i] {
+                let at = at - 1;
+                at + 1
+            } else {
+                at + 1
+            }
+        };
+        let mut before = 0;
+        let mut r = rank;
+        while r > 0 {
+            before = before.max(tree[r]);
+            r -= r & -r;
+        }
+        let here = nums[i] + before;
+        best = best.max(here);
+        let mut w = rank;
+        while w < tree.len() {
+            tree[w] = tree[w].max(here);
+            w += w & -w;
+        }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 30;
+    let rounds = 3;
+    let n = 100000;
+    let mut seed = 2926;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for c in 0..count {
+        let top = [1000, 1000000000][c % 2];
+        let slope = c % 3;
+        let nums: Vec[i64] = (0..n).map(|i| {
+            let x = (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * top + 1) - top;
+            (x + slope * i).min(1000000000)
+        }).collect();
+        cases.push(nums);
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for nums in cases.iter() {
+            let best = max_balanced_subsequence_sum(nums);
+            check = (check * 31 + best % 1000000007 + 1000000007 + round) % 1000000007;
+        }
+    }
+    println(f"{count} arrays of {n}, {rounds} rounds: checksum {check}");
+}
