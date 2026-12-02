@@ -1,0 +1,63 @@
+// LeetCode #2933: High-Access Employees -- the bench: the ★ arm over
+// 20000 logs of 100 records, LeetCode's most, over 10 names of 1 to 10
+// letters with times drawn over a day or over an hour, all drawn first,
+// then each answered 5 times; the count of names found and the lengths
+// of the names folded into a checksum, which needs no order.
+
+fn find_high_access_employees(access_times: Vec[Vec[String]]) -> Vec[String] {
+    let mut by_name: Map[String, Vec[i64]] = Map.new();
+    for entry in access_times.iter() {
+        let hours = i64.parse(entry[1][0..2]).unwrap();
+        let minutes = i64.parse(entry[1][2..4]).unwrap();
+        by_name.entry(entry[0].clone()).or_insert(Vec.new()).push(hours * 60 + minutes);
+    }
+    let mut high: Vec[String] = Vec.new();
+    for (name, times) in by_name.iter_mut() {
+        times.sort();
+        if (2..times.len()).any(|i| times[i] - times[i - 2] < 60) {
+            high.push(name.clone());
+        }
+    }
+    high
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 20000;
+    let rounds = 5;
+    let letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'];
+    let mut seed = 2933;
+    let mut logs: Vec[Vec[Vec[String]]] = Vec.new();
+    for c in 0..count {
+        let mut names: Vec[String] = Vec.new();
+        for _ in 0..10 {
+            let mut name = String.new();
+            for _ in 0..1 + next_random(mut seed) % 10 {
+                name.push(letters[next_random(mut seed) % 26]);
+            }
+            names.push(name);
+        }
+        let span = if c % 2 == 0 { 1440 } else { 60 };
+        let start = next_random(mut seed) % (1440 - span + 1);
+        let log: Vec[Vec[String]] = (0..100).map(|_| {
+            let minute = start + next_random(mut seed) % span;
+            [names[next_random(mut seed) % 10].clone(), f"{minute / 60:02}{minute % 60:02}"]
+        }).collect();
+        logs.push(log);
+    }
+    let mut found = 0;
+    let mut check = 0;
+    for round in 0..rounds {
+        for log in logs.iter() {
+            let high = find_high_access_employees(log);
+            found += high.len();
+            let letters_in: i64 = high.iter().map(|h| h.len()).sum();
+            check = (check * 31 + letters_in + round) % 1000000007;
+        }
+    }
+    println(f"{count} logs of 100, {rounds} rounds: {found} names found, checksum {check}");
+}
