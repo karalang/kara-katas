@@ -1,0 +1,286 @@
+// LeetCode #1946: Largest Number After Mutating Substring --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- maximum_number.kara ----
+fn a0_maximum_number(num: String, change: Vec[i64]) -> String {
+    // the digits copied in one pass; the substring opens at the first digit
+    // `change` raises, runs on through the digits it keeps or raises, and
+    // closes for good at the first one it would lower
+    let mut out = String.new();
+    let mut opened = false;
+    let mut closed = false;
+    for c in num.chars() {
+        let d = c as i64 - '0' as i64;
+        let to = change[d];
+        if not opened and to > d {
+            opened = true;
+        } else if opened and to < d {
+            closed = true;
+        }
+        if opened and not closed {
+            out.push((b'0' + to as u8) as char);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// ---- maximum_number_bytes.kara ----
+fn a1_maximum_number(num: String, change: Vec[i64]) -> String {
+    // the first scan skips the digits `change` does not raise; the second
+    // changes the digits in place while `change` does not lower them
+    let mut bytes: Vec[u8] = num.bytes().iter().collect();
+    let n = bytes.len();
+    let mut i = 0;
+    while i < n and change[bytes[i] - b'0'] <= (bytes[i] - b'0') as i64 {
+        i += 1;
+    }
+    while i < n and change[bytes[i] - b'0'] >= (bytes[i] - b'0') as i64 {
+        bytes[i] = b'0' + change[bytes[i] - b'0'] as u8;
+        i += 1;
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+// ---- maximum_number_slices.kara ----
+fn a2_maximum_number(num: String, change: Vec[i64]) -> String {
+    // `start` is the first digit `change` raises, `end` the first one after
+    // it that `change` lowers; the digits between them are mapped
+    let digits: Vec[i64] = num.chars().map(|c| c as i64 - '0' as i64).collect();
+    let n = digits.len();
+    let start = (0..n).find(|i| change[digits[i]] > digits[i]).unwrap_or(n);
+    let end = (start..n).find(|i| change[digits[i]] < digits[i]).unwrap_or(n);
+    let middle: String = Vec[String].from_iter(digits[start..end].iter().map(|d| f"{change[d]}")).join("");
+    f"{num[0..start]}{middle}{num[end..n]}"
+}
+
+// ---- maximum_number_fold.kara ----
+enum Stage {
+    Before,
+    Inside,
+    After,
+}
+
+fn a3_maximum_number(num: String, change: Vec[i64]) -> String {
+    // the stage moves only forward, from `Before` to `Inside` at the first
+    // digit `change` raises, and from `Inside` to `After` at the first one
+    // it lowers; only the digits read `Inside` are mapped
+    let (out, _) = num.chars().fold((String.new(), Stage.Before), |acc, c| {
+        let mut (out, stage) = acc;
+        let d = c as i64 - '0' as i64;
+        let to = change[d];
+        let next = match stage {
+            Stage.Before => if to > d { Stage.Inside } else { Stage.Before },
+            Stage.Inside => if to < d { Stage.After } else { Stage.Inside },
+            Stage.After => Stage.After,
+        };
+        match next {
+            Stage.Inside => out.push((b'0' + to as u8) as char),
+            _ => out.push(c),
+        }
+        (out, next)
+    });
+    out
+}
+
+// ---- maximum_number_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn maximum_number(num: String, change: Vec[i32]) -> String {
+        let mut bytes = num.bytes().to_vec();
+        let n = bytes.len();
+        let mut i = 0;
+        while i < n and change[(bytes[i] - b'0') as usize] <= (bytes[i] - b'0') as i32 {
+            i += 1;
+        }
+        while i < n and change[(bytes[i] - b'0') as usize] >= (bytes[i] - b'0') as i32 {
+            bytes[i] = b'0' + change[(bytes[i] - b'0') as usize] as u8;
+            i += 1;
+        }
+        String.from_utf8(bytes).unwrap()
+    }
+}
+
+fn a4_maximum_number(num: String, change: Vec[i64]) -> String {
+    let narrow: Vec[i32] = change.iter().map(|x| *x as i32).collect();
+    A4Solution.maximum_number(num, narrow)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every substring mutated, each digit replaced by the one `change` maps it
+// to, and also none; the largest of these numbers, all of one length, is
+// the largest string
+fn literal(num: String, change: Vec[i64]) -> String {
+    let digits: Vec[char] = num.chars().collect();
+    let n = digits.len();
+    let mut best = num.clone();
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let mut s = String.new();
+            for p in 0..n {
+                let d = digits[p] as i64 - '0' as i64;
+                if p >= i and p < j {
+                    s.push_str(change[d].to_string());
+                } else {
+                    s.push(digits[p]);
+                }
+            }
+            if s > best {
+                best = s;
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, num: String, change: Vec[i64]) -> String {
+    match i {
+        0 => a0_maximum_number(num, change),
+        1 => a1_maximum_number(num, change),
+        2 => a2_maximum_number(num, change),
+        3 => a3_maximum_number(num, change),
+        _ => a4_maximum_number(num, change),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_digits(seed: mut ref i64, n: i64, top: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'0' + (next_random(mut seed) % top) as u8) as char);
+    }
+    s
+}
+
+fn random_change(seed: mut ref i64) -> Vec[i64] {
+    (0..10).map(|_| next_random(mut seed) % 10).collect()
+}
+
+fn fold_digits(s: String) -> i64 {
+    let mut h = 0;
+    for b in s.bytes() {
+        h = (h * 31 + (b - b'0') + 1) % 1000000007;
+    }
+    h
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// the answer differs from `num` on one run of places at most, and each
+// digit there is the one `change` maps it to
+fn one_run_changed(num: String, got: String, change: Vec[i64]) -> bool {
+    let a: Vec[char] = num.chars().collect();
+    let b: Vec[char] = got.chars().collect();
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut runs = 0;
+    let mut inside = false;
+    for p in 0..a.len() {
+        let d = a[p] as i64 - '0' as i64;
+        let to = change[d];
+        let changed = a[p] != b[p];
+        if changed and b[p] as i64 - '0' as i64 != to {
+            return false;
+        }
+        if changed and not inside {
+            runs += 1;
+        }
+        // a place `change` maps to itself may sit inside the run unchanged
+        inside = changed or (inside and to == d);
+    }
+    runs <= 1
+}
+
+// `num` with only the digit at `p` mapped through `change`
+fn one_digit_changed(num: String, p: i64, change: Vec[i64]) -> String {
+    let mut s = String.new();
+    let mut q = 0;
+    for c in num.chars() {
+        if q == p {
+            s.push_str(change[c as i64 - '0' as i64].to_string());
+        } else {
+            s.push(c);
+        }
+        q += 1;
+    }
+    s
+}
+
+fn check_case(t: mut ref Tally, num: String, change: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, num, change);
+    t.check = (t.check * 31 + fold_digits(star)) % 1000000007;
+    let want = literal(num, change);
+    // a digit that `change` keeps or lowers; 9 is always one
+    let mut x = 0;
+    while change[x] > x {
+        x += 1;
+    }
+    let held = f"{x}";
+    for i in 0..5 {
+        let what = f"arm {i} on {num} with change {change}";
+        let got = arm(i, num, change);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: one run of places changed at most, each to its mapped digit
+        expect(mut t, 2, one_run_changed(num, got, change), f"P2 {what}");
+        // P3: a digit `change` keeps or lowers, put in front, stays as it is
+        // and changes nothing behind it
+        expect(mut t, 3, arm(i, f"{held}{num}", change) == f"{held}{got}", f"P3 {what}");
+        // P4: the same digit put at the end stays as it is and changes
+        // nothing before it
+        expect(mut t, 4, arm(i, f"{num}{held}", change) == f"{got}{held}", f"P4 {what}");
+        // P5: no smaller than `num`, nor than any one digit mapped alone
+        let mut least = got >= num;
+        for p in 0..num.len() {
+            least = least and got >= one_digit_changed(num, p, change);
+        }
+        expect(mut t, 5, least, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 10 digits from 0 to 4, a random `change`
+    let mut seed = 1946;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let num = random_digits(mut seed, n, 5);
+        let change = random_change(mut seed);
+        check_case(mut t, num, change);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
