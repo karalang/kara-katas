@@ -1,0 +1,277 @@
+// LeetCode #1937: Maximum Number of Points with Cost --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- max_points.kara ----
+fn a0_max_points(points: Vec[Vec[i64]]) -> i64 {
+    // dp[c]: the most points with this row's pick at column c. The best from
+    // the row above, the most of `dp[k] - |c - k|`, comes from a sweep from
+    // the left and one from the right, each carrying its best less one for
+    // every column it moves
+    let n = points[0].len();
+    let mut dp: Vec[i64] = points[0].clone();
+    for r in 1..points.len() {
+        let mut next: Vec[i64] = Vec.filled(n, 0);
+        let mut run = dp[0];
+        for c in 0..n {
+            run = (run - 1).max(dp[c]);
+            next[c] = run;
+        }
+        run = dp[n - 1];
+        for c in (0..n).rev() {
+            run = (run - 1).max(dp[c]);
+            next[c] = next[c].max(run);
+        }
+        for c in 0..n {
+            dp[c] = next[c] + points[r][c];
+        }
+    }
+    dp.iter().max().unwrap()
+}
+
+// ---- max_points_prefix.kara ----
+fn a1_max_points(points: Vec[Vec[i64]]) -> i64 {
+    // `dp[k] - |c - k|` split at c: for k <= c it is `(dp[k] + k) - c`, for
+    // k >= c it is `(dp[k] - k) + c`, so a prefix best of `dp[k] + k` and a
+    // suffix best of `dp[k] - k` give every column's best at once
+    let n = points[0].len();
+    let mut dp: Vec[i64] = points[0].clone();
+    for r in 1..points.len() {
+        let mut left: Vec[i64] = Vec.filled(n, 0);
+        let mut right: Vec[i64] = Vec.filled(n, 0);
+        left[0] = dp[0];
+        for k in 1..n {
+            left[k] = left[k - 1].max(dp[k] + k);
+        }
+        right[n - 1] = dp[n - 1] - (n - 1);
+        for k in (0..n - 1).rev() {
+            right[k] = right[k + 1].max(dp[k] - k);
+        }
+        for c in 0..n {
+            let at = c;
+            dp[c] = (left[c] - at).max(right[c] + at) + points[r][c];
+        }
+    }
+    let mut best = dp[0];
+    for d in dp.iter() {
+        if d > best {
+            best = d;
+        }
+    }
+    best
+}
+
+// ---- max_points_fold.kara ----
+fn a2_max_points(points: Vec[Vec[i64]]) -> i64 {
+    // the rows folded into the last row's best at each column: the sweep
+    // from the left a `map` carrying its running best, the sweep from the
+    // right the same over the row reversed, and the two met with the row's
+    // points by `zip`
+    let last = points.iter().skip(1).fold(points[0].clone(), |dp, row| {
+        let mut run = dp[0];
+        let from_left: Vec[i64] = dp.iter().map(|d| {
+            run = (run - 1).max(d);
+            run
+        }).collect();
+        run = dp[dp.len() - 1];
+        let mut from_right: Vec[i64] = dp.iter().rev().map(|d| {
+            run = (run - 1).max(d);
+            run
+        }).collect();
+        from_right.reverse();
+        from_left.iter().zip(from_right.iter()).zip(row.iter()).map(|((l, r), p)| l.max(r) + p).collect()
+    });
+    last.into_iter().max().unwrap()
+}
+
+// ---- max_points_quadratic.kara ----
+fn a3_max_points(points: Vec[Vec[i64]]) -> i64 {
+    // every column of a row against every column of the row above:
+    // `dp[k] - |c - k|` tried for each k. O(m n^2)
+    let n = points[0].len();
+    let mut dp: Vec[i64] = points[0].clone();
+    for r in 1..points.len() {
+        let mut next: Vec[i64] = Vec.filled(n, 0);
+        for c in 0..n {
+            let mut best = i64.MIN;
+            for k in 0..n {
+                let gain = dp[k] - (c - k).abs();
+                if gain > best {
+                    best = gain;
+                }
+            }
+            next[c] = best + points[r][c];
+        }
+        dp = next;
+    }
+    dp.iter().max().unwrap()
+}
+
+// ---- max_points_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn max_points(points: Vec[Vec[i32]]) -> i64 {
+        let n = points[0].len();
+        let mut dp: Vec[i64] = points[0].iter().map(|x| x as i64).collect();
+        for row in points.iter().skip(1) {
+            let mut left = Vec.filled(n, 0);
+            let mut right = Vec.filled(n, 0);
+            left[0] = dp[0];
+            for j in 1..n {
+                left[j] = max(left[j - 1] - 1, dp[j]);
+            }
+            right[n - 1] = dp[n - 1];
+            for j in (0..n - 1).rev() {
+                right[j] = max(right[j + 1] - 1, dp[j]);
+            }
+            for j in 0..n {
+                dp[j] = max(left[j], right[j]) + row[j];
+            }
+        }
+        *dp.iter().max().unwrap()
+    }
+}
+
+fn a4_max_points(points: Vec[Vec[i64]]) -> i64 {
+    A4Solution.max_points(points.iter().map(|row| row.iter().map(|v| v as i32).collect()).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every way to pick one cell in each row, tried: the best score from row
+// `r` on, the pick in the row above at column `above`, each row's points
+// less the columns between its pick and the one above
+fn literal_from(points: Vec[Vec[i64]], r: i64, above: i64) -> i64 {
+    if r == points.len() {
+        return 0;
+    }
+    let mut best = i64.MIN;
+    for c in 0..points[r].len() {
+        let cost = if r == 0 { 0 } else { (c - above).abs() };
+        let got = points[r][c] - cost + literal_from(points, r + 1, c);
+        if got > best {
+            best = got;
+        }
+    }
+    best
+}
+
+fn literal(points: Vec[Vec[i64]]) -> i64 {
+    literal_from(points, 0, 0)
+}
+
+fn arm(i: i64, points: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_max_points(points),
+        1 => a1_max_points(points),
+        2 => a2_max_points(points),
+        3 => a3_max_points(points),
+        _ => a4_max_points(points),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid(seed: mut ref i64, rows: i64, cols: i64, top: i64) -> Vec[Vec[i64]] {
+    let mut g: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..cols {
+            row.push((next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1));
+        }
+        g.push(row);
+    }
+    g
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, points: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, points);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(points);
+    let rows = points.len();
+    let cols = points[0].len();
+    // the rows in reverse order: the same picks walked the other way
+    let mut upside: Vec[Vec[i64]] = points.clone();
+    upside.reverse();
+    // every row mirrored: the same picks at the mirrored columns
+    let mirrored: Vec[Vec[i64]] = points.iter().map(|row| {
+        let mut m = row.clone();
+        m.reverse();
+        m
+    }).collect();
+    // every cell three points more
+    let raised: Vec[Vec[i64]] = points.iter().map(|row| row.iter().map(|v| v + 3).collect()).collect();
+    // a row of zeros below the last
+    let mut zeroed: Vec[Vec[i64]] = points.clone();
+    zeroed.push(Vec.filled(cols, 0));
+    // the bounds: staying in the best column, and every row's best cell
+    let mut column_best = i64.MIN;
+    for c in 0..cols {
+        let mut sum = 0;
+        for row in points.iter() {
+            sum += row[c];
+        }
+        column_best = column_best.max(sum);
+    }
+    let mut row_best = 0;
+    for row in points.iter() {
+        row_best += row.iter().max().unwrap();
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {points}";
+        let got = arm(i, points);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the rows in reverse order
+        expect(mut t, 2, arm(i, upside) == got, f"P2 {what}");
+        // P3: every row mirrored
+        expect(mut t, 3, arm(i, mirrored) == got, f"P3 {what}");
+        // P4: three points more in every cell, three more for every row
+        expect(mut t, 4, arm(i, raised) == got + 3 * rows, f"P4 {what}");
+        // P5: no less than one column all the way down, no more than every
+        // row's best cell, and a row of zeros below changes nothing
+        expect(mut t, 5, got >= column_best and got <= row_best and arm(i, zeroed) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 5 rows of 1 to 5 columns, points 0 to 20
+    let mut seed = 1937;
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 5;
+        check_case(mut t, grid(mut seed, rows, cols, 20));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

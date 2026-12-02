@@ -1,0 +1,68 @@
+// LeetCode #1937: Maximum Number of Points with Cost --
+// the rows folded into the last row's best, the two sweeps `map`s
+// carrying a running best and met by `zip`. O(m n)
+
+fn max_points(points: Vec[Vec[i64]]) -> i64 {
+    // the rows folded into the last row's best at each column: the sweep
+    // from the left a `map` carrying its running best, the sweep from the
+    // right the same over the row reversed, and the two met with the row's
+    // points by `zip`
+    let last = points.iter().skip(1).fold(points[0].clone(), |dp, row| {
+        let mut run = dp[0];
+        let from_left: Vec[i64] = dp.iter().map(|d| {
+            run = (run - 1).max(d);
+            run
+        }).collect();
+        run = dp[dp.len() - 1];
+        let mut from_right: Vec[i64] = dp.iter().rev().map(|d| {
+            run = (run - 1).max(d);
+            run
+        }).collect();
+        from_right.reverse();
+        from_left.iter().zip(from_right.iter()).zip(row.iter()).map(|((l, r), p)| l.max(r) + p).collect()
+    });
+    last.into_iter().max().unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid(seed: mut ref i64, rows: i64, cols: i64, top: i64) -> Vec[Vec[i64]] {
+    let mut g: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..cols {
+            row.push((next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1));
+        }
+        g.push(row);
+    }
+    g
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{max_points([[1, 2, 3].to_vec(), [1, 5, 1].to_vec(), [3, 1, 1].to_vec()].to_vec())} {max_points([[1, 5].to_vec(), [2, 3].to_vec(), [4, 2].to_vec()].to_vec())}");
+    // the edges: one cell; one row; one column; a move across the whole
+    // row that pays; and a move that costs more than it gains
+    println(f"{max_points([[7].to_vec()].to_vec())} {max_points([[1, 9, 3].to_vec()].to_vec())} {max_points([[1].to_vec(), [2].to_vec(), [3].to_vec()].to_vec())} {max_points([[10, 0, 0].to_vec(), [0, 0, 10].to_vec()].to_vec())} {max_points([[5, 0, 0].to_vec(), [0, 0, 1].to_vec()].to_vec())}");
+    // the constraints' most: 10^5 cells of up to 10^5 points, as one row,
+    // as one column, and as 400 rows of 250
+    let mut seed = 1937;
+    let wide = grid(mut seed, 1, 100000, 100000);
+    let tall = grid(mut seed, 100000, 1, 100000);
+    let square = grid(mut seed, 400, 250, 100000);
+    println(f"the most: {max_points(wide)} {max_points(tall)} {max_points(square)}");
+    // 3000 random cases: 1 to 5 rows of 1 to 5 columns, points 0 to 20
+    let mut check = 0;
+    for _ in 0..3000 {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 5;
+        let g = grid(mut seed, rows, cols, 20);
+        check = (check * 31 + max_points(g) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
