@@ -1,0 +1,231 @@
+// LeetCode #2924: Find Champion II -- the differential. The five arms
+// against the statement read literally: each team asked, against every
+// other, whether the edge list holds an edge from that one to it; the
+// teams with no stronger team are counted, and exactly one is the
+// champion. 1800 random DAGs of 1 to 12 teams, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  the edges listed backwards: the same answer
+// P3  every team i relabelled n - 1 - i: the champion n - 1 - c, or -1
+// P4  a team stronger than every other added: that team, n
+// P5  a team with no edges added: -1; and an answer that is not -1 has
+//     no edge into it
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let mut champions: Vec[i64] = Vec.new();
+    for a in 0..n {
+        let mut stronger = false;
+        for b in 0..n {
+            for e in edges.iter() {
+                if e[0] == b and e[1] == a {
+                    stronger = true;
+                }
+            }
+        }
+        if not stronger {
+            champions.push(a);
+        }
+    }
+    if champions.len() == 1 { champions[0] } else { -1 }
+}
+
+
+// ---- star (champion.kara) -------------------------------------------
+
+fn star_find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let mut indegree: Vec[i64] = Vec.filled(n, 0);
+    for e in edges.iter() {
+        indegree[e[1]] += 1;
+    }
+    let mut champion = -1;
+    for team in 0..n {
+        if indegree[team] == 0 {
+            if champion >= 0 {
+                return -1;
+            }
+            champion = team;
+        }
+    }
+    champion
+}
+
+
+// ---- set (champion_set.kara) ----------------------------------------
+
+fn set_find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let beaten: Set[i64] = edges.iter().map(|e| e[1]).collect();
+    let unbeaten: Vec[i64] = (0..n).filter(|team| not beaten.contains(team)).collect();
+    if unbeaten.len() == 1 { unbeaten[0] } else { -1 }
+}
+
+
+// ---- reach (champion_reach.kara) ------------------------------------
+
+fn reach_find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let mut out: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        out[e[0]].push(e[1]);
+    }
+    for start in 0..n {
+        let mut seen: Vec[bool] = Vec.filled(n, false);
+        seen[start] = true;
+        let mut reached = 1;
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        queue.push_back(start);
+        while let Some(v) = queue.pop_front() {
+            for u in out[v].iter() {
+                if not seen[u] {
+                    seen[u] = true;
+                    reached += 1;
+                    queue.push_back(u);
+                }
+            }
+        }
+        if reached == n {
+            return start;
+        }
+    }
+    -1
+}
+
+
+// ---- fold (champion_fold.kara) --------------------------------------
+
+fn fold_find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let beaten = edges.iter().fold(Vec.filled(n, false), |marks, e| {
+        let mut marks = marks;
+        marks[e[1]] = true;
+        marks
+    });
+    let first_two: Vec[i64] = (0..n).filter(|team| not beaten[team]).take(2).collect();
+    match first_two.len() {
+        1 => first_two[0],
+        _ => -1,
+    }
+}
+
+
+// ---- solution (champion_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_champion(n: i32, edges: Vec[Vec[i32]]) -> i32 {
+        let mut beaten = Vec.filled(n, false);
+        for e in edges.iter() {
+            beaten[e[1] as usize] = true;
+        }
+        let winners: Vec[i32] = (0..n).filter(|i| not beaten[i as usize]).collect();
+        match winners.as_slice() {
+            [x] => x,
+            _ => -1,
+        }
+    }
+}
+
+fn solution_find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_champion(n as i32, e)
+}
+
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_find_champion(n, edges),
+        1 => set_find_champion(n, edges),
+        2 => reach_find_champion(n, edges),
+        3 => fold_find_champion(n, edges),
+        _ => solution_find_champion(n, edges),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "set", "reach", "fold", "solution"];
+    let mut seed = 2924;
+    let mut cases: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..1800 {
+        let n = 1 + next_random(mut seed) % 12;
+        let odds = 1 + next_random(mut seed) % 4;
+        let mut order: Vec[i64] = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            order.swap(i, j);
+        }
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for a in 0..n {
+            for b in a + 1..n {
+                if next_random(mut seed) % odds == 0 {
+                    edges.push([order[a], order[b]].to_vec());
+                }
+            }
+        }
+        cases.push((n, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (c, (n, edges)) in cases.iter().enumerate() {
+        let want = literal(n, edges);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, edges)).collect();
+        let backwards: Vec[Vec[i64]] = edges.iter().rev().cloned().collect();
+        let relabelled: Vec[Vec[i64]] = edges.iter().map(|e| [n - 1 - e[0], n - 1 - e[1]].to_vec()).collect();
+        let mut crowned = edges.clone();
+        for team in 0..n {
+            crowned.push([n, team].to_vec());
+        }
+        for arm in 0..5 {
+            let champion = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == champion {
+                    same += 1;
+                }
+            }
+            let flipped = answer(arm, n, relabelled);
+            let verdicts = [
+                champion == want,
+                answer(arm, n, backwards) == champion,
+                if champion < 0 { flipped == -1 } else { flipped == n - 1 - champion },
+                answer(arm, n + 1, crowned) == n,
+                answer(arm, n + 1, edges) == -1 and (champion == -1 or edges.iter().all(|e| e[1] != champion)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} of {n} teams {edges}, arm {names[arm]}: P{q + 1} fails, gave {champion}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} DAGs, {none} with no champion: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

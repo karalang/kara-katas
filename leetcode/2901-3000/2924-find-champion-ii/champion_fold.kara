@@ -1,0 +1,70 @@
+// LeetCode #2924: Find Champion II -- one `fold` over the edges marks
+// the beaten teams in a `Vec[bool]`, then the unbeaten ones are read
+// with `filter` and `take(2)`: one is the champion, two mean none.
+// O(n + m).
+fn find_champion(n: i64, edges: Vec[Vec[i64]]) -> i64 {
+    let beaten = edges.iter().fold(Vec.filled(n, false), |marks, e| {
+        let mut marks = marks;
+        marks[e[1]] = true;
+        marks
+    });
+    let first_two: Vec[i64] = (0..n).filter(|team| not beaten[team]).take(2).collect();
+    match first_two.len() {
+        1 => first_two[0],
+        _ => -1,
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random DAG on `n` teams: a random order of strengths, and each pair
+// joined from the stronger to the weaker with a chance of 1 in `odds`;
+// the edges come out shuffled
+fn random_dag(seed: mut ref i64, n: i64, odds: i64) -> Vec[Vec[i64]] {
+    let mut order: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        order.swap(i, j);
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for a in 0..n {
+        for b in a + 1..n {
+            if next_random(mut seed) % odds == 0 {
+                edges.push([order[a], order[b]].to_vec());
+            }
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's two examples; a single team; then 20000 random DAGs of
+    // 1 to 100 teams, LeetCode's most, each pair joined with a chance of
+    // 1 in 1, 3, 20 or 200; every answer folded into a checksum
+    let first = [[0, 1].to_vec(), [1, 2].to_vec()].to_vec();
+    let second = [[0, 2].to_vec(), [1, 3].to_vec(), [1, 2].to_vec()].to_vec();
+    println(f"{find_champion(3, first)} {find_champion(4, second)} {find_champion(1, Vec.new())}");
+    let odds = [1, 3, 20, 200];
+    let mut seed = 2924;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 100;
+        let edges = random_dag(mut seed, n, odds[next_random(mut seed) % 4]);
+        let champion = find_champion(n, edges);
+        if champion < 0 {
+            none += 1;
+        }
+        check = (check * 31 + champion + 1) % 1000000007;
+    }
+    println(f"20000 random DAGs: {none} with no champion, checksum {check}");
+}
