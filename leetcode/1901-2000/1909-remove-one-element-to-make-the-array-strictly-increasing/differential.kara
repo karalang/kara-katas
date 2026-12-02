@@ -1,0 +1,214 @@
+// LeetCode #1909: Remove One Element to Make the Array Strictly Increasing --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- can_be_increasing.kara ----
+fn a0_can_be_increasing(nums: Vec[i64]) -> bool {
+    // one pass, at most one drop allowed: at a drop the earlier of the two
+    // places goes when the later one still beats the place before them,
+    // and otherwise the later one goes, its predecessor kept as the last
+    let mut dropped = false;
+    let mut last = nums[0];
+    for i in 1..nums.len() {
+        if nums[i] > last {
+            last = nums[i];
+            continue;
+        }
+        if dropped {
+            return false;
+        }
+        dropped = true;
+        if i < 2 or nums[i] > nums[i - 2] {
+            last = nums[i];
+        }
+    }
+    true
+}
+
+// ---- can_be_increasing_try.kara ----
+fn a1_can_be_increasing(nums: Vec[i64]) -> bool {
+    // every place removed in turn, the rest tested to rise strictly
+    (0..nums.len()).any(|skip| {
+        let rest: Vec[i64] = nums.iter().enumerate().filter(|(i, _)| i != skip).map(|(_, v)| v).collect();
+        rest.windows(2).into_iter().all(|w| w[0] < w[1])
+    })
+}
+
+// ---- can_be_increasing_lis.kara ----
+fn a2_can_be_increasing(nums: Vec[i64]) -> bool {
+    // the longest strictly rising subsequence, by patience: each value
+    // replaces the first pile top not below it; one place can go exactly
+    // when that subsequence misses at most one place
+    let mut tops: Vec[i64] = Vec.new();
+    for v in nums.iter() {
+        let at = tops.partition_point(|t| t < v);
+        if at == tops.len() {
+            tops.push(v);
+        } else {
+            tops[at] = v;
+        }
+    }
+    tops.len() >= nums.len() - 1
+}
+
+// ---- can_be_increasing_sides.kara ----
+fn a3_can_be_increasing(nums: Vec[i64]) -> bool {
+    // whether each prefix and each suffix rises strictly; place `i` can go
+    // when the prefix before it and the suffix after it both rise and the
+    // two places around it rise too
+    let n = nums.len();
+    let mut rising_to = Vec.filled(n, true);
+    for i in 1..n {
+        rising_to[i] = rising_to[i - 1] and nums[i - 1] < nums[i];
+    }
+    let mut rising_from = Vec.filled(n, true);
+    for i in (0..n - 1).rev() {
+        rising_from[i] = rising_from[i + 1] and nums[i] < nums[i + 1];
+    }
+    for i in 0..n {
+        let before = i == 0 or rising_to[i - 1];
+        let after = i == n - 1 or rising_from[i + 1];
+        let joined = i == 0 or i == n - 1 or nums[i - 1] < nums[i + 1];
+        if before and after and joined {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- can_be_increasing_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn can_be_increasing(nums: own Vec[i32]) -> bool {
+        let mut nums = nums;
+        let mut cnt = 0;
+        for i in 1..nums.len() {
+            if nums[i] <= nums[i - 1] {
+                cnt += 1;
+                if cnt > 1 {
+                    return false;
+                }
+                if i > 1 and nums[i] <= nums[i - 2] {
+                    nums[i] = nums[i - 1];
+                }
+            }
+        }
+        true
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// whether `a[i - 1] < a[i]` for each `1 <= i < a.len()`
+fn rises(a: Vec[i64]) -> bool {
+    for i in 1..a.len() {
+        if a[i - 1] >= a[i] {
+            return false;
+        }
+    }
+    true
+}
+
+// exactly one place removed, each in turn, the array left tested to rise
+fn literal(nums: Vec[i64]) -> bool {
+    for skip in 0..nums.len() {
+        let mut rest: Vec[i64] = Vec.new();
+        for i in 0..nums.len() {
+            if i != skip {
+                rest.push(nums[i]);
+            }
+        }
+        if rises(rest) {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> bool {
+    match i {
+        0 => a0_can_be_increasing(nums),
+        1 => a1_can_be_increasing(nums),
+        2 => a2_can_be_increasing(nums),
+        3 => a3_can_be_increasing(nums),
+        _ => A4Solution.can_be_increasing(nums.iter().map(|x| x as i32).collect()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + if star { 2 } else { 1 } + nums[0]) % 1000000007;
+    let want = literal(nums);
+    let turned: Vec[i64] = nums.iter().rev().map(|v| 1001 - v).collect();
+    let top = nums.iter().max().unwrap();
+    let mut capped = nums.clone();
+    capped.push(top + 1);
+    let mut doubled = [nums[0]].to_vec();
+    doubled.extend(nums.iter());
+    let drops = (1..nums.len()).filter(|i| nums[i] <= nums[i - 1]).count();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the places reversed and each `v` turned to `1001 - v` rise
+        // where the original did
+        expect(mut t, 2, arm(i, turned) == got, f"P2 {what}");
+        // P3: a place above every other added at the end changes nothing
+        expect(mut t, 3, arm(i, capped) == got, f"P3 {what}");
+        // P4: the first place doubled leaves one of the two to remove, so
+        // the answer is whether the original already rises
+        expect(mut t, 4, arm(i, doubled) == rises(nums), f"P4 {what}");
+        // P5: an array that can rise has at most one drop
+        expect(mut t, 5, not got or drops <= 1, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 8 places: every second a rising run with
+    // one place changed at random, the rest at random from 1 to 6
+    let mut seed = 1909;
+    for c in 0..2000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let mut nums: Vec[i64] = if c % 2 == 0 { (0..n).map(|i| i * 3 + 1).collect() } else { (0..n).map(|_| 1 + next_random(mut seed) % 6).collect() };
+        if c % 2 == 0 {
+            let at = next_random(mut seed) % n;
+            nums[at] = 1 + next_random(mut seed) % (3 * n);
+        }
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
