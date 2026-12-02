@@ -1,0 +1,115 @@
+// LeetCode #3008 -- polynomial hashes under two primes: every window of
+// s gets its two hashes from prefix hashes and powers in O(1), and a
+// window whose pair equals the pattern's is taken as a start. Then a
+// running count of b starts; an a place i is beautiful when the count
+// over i - k to i + k is not zero. O(|s| + |a| + |b|)
+const BASE: i64 = 131;
+const MODS: Array[i64, 2] = [1000000007, 998244353];
+
+fn hash_starts(s: ref Vec[u8], p: ref Vec[u8]) -> Vec[i64] {
+    let (n, m) = (s.len(), p.len());
+    let mut found: Vec[i64] = Vec.new();
+    if m > n {
+        return found;
+    }
+    let mut matching: Vec[bool] = Vec.filled(n - m + 1, true);
+    for md in MODS {
+        let mut power: Vec[i64] = Vec.filled(n + 1, 1);
+        let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            power[i + 1] = power[i] * BASE % md;
+            prefix[i + 1] = (prefix[i] * BASE + s[i]) % md;
+        }
+        let want = p.iter().fold(0, |h, c| (h * BASE + c) % md);
+        for i in 0..n - m + 1 {
+            let window = ((prefix[i + m] - prefix[i] * power[m]) % md + md) % md;
+            if window != want {
+                matching[i] = false;
+            }
+        }
+    }
+    for i in 0..n - m + 1 {
+        if matching[i] {
+            found.push(i);
+        }
+    }
+    found
+}
+
+fn beautiful_indices(s: ref String, a: ref String, b: ref String, k: i64) -> Vec[i64] {
+    let text = s.bytes().to_vec();
+    let n = text.len();
+    let at_a = hash_starts(text, a.bytes().to_vec());
+    let mut before: Vec[i64] = Vec.filled(n + 1, 0);
+    for j in hash_starts(text, b.bytes().to_vec()).iter() {
+        before[j + 1] = 1;
+    }
+    for p in 0..n {
+        before[p + 1] += before[p];
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for i in at_a.iter() {
+        let lo = (i - k).max(0);
+        let hi = (i + k + 1).min(n);
+        if before[hi] - before[lo] > 0 {
+            answer.push(i);
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn some_string(n: i64, letters: i64, seed: mut ref i64) -> String {
+    (0..n).map(|_| (b'a' + (next_random(mut seed) % letters) as u8) as char).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; then strings of 5 * 10^5 letters, LeetCode's
+    // longest: "ab" over and over against "ab" and "ba" with k 1; a lone b
+    // in a run of a, found by a and b of 1001 letters, k 1000 and 999;
+    // and a random string against its first 3 * 10^5 letters and its last,
+    // k 2 * 10^5 and one less; then 2000 random strings of 1 to 200
+    // letters from 2 or 3, with a and b of 1 to 6 letters and k from 1 to
+    // the length
+    let first = beautiful_indices("isawsquirrelnearmysquirrelhouseohmy", "my", "squirrel", 15);
+    let second = beautiful_indices("abcd", "a", "a", 4);
+    println(f"{first} {second}");
+    let n = 500000;
+    let mut seed = 3008;
+    let zigzag = "ab".repeat(n / 2);
+    let near = beautiful_indices(zigzag, "ab", "ba", 1);
+    let lone = f"{"a".repeat(250000)}b{"a".repeat(249999)}";
+    let before = f"{"a".repeat(1000)}b";
+    let after = f"b{"a".repeat(1000)}";
+    let wide = beautiful_indices(lone, before, after, 1000);
+    let narrow = beautiful_indices(lone, before, after, 999);
+    let random = some_string(n, 3, mut seed);
+    let head = random[0..300000].to_string();
+    let tail = random[200000..n].to_string();
+    let reach = beautiful_indices(random, head, tail, 200000);
+    let short = beautiful_indices(random, head, tail, 199999);
+    println(f"{near.len()} {near[near.len() - 1]} {wide} {narrow} {reach} {short}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 200;
+        let letters = 2 + next_random(mut seed) % 2;
+        let s = some_string(n, letters, mut seed);
+        let a = some_string(1 + next_random(mut seed) % 6, letters, mut seed);
+        let b = some_string(1 + next_random(mut seed) % 6, letters, mut seed);
+        let k = 1 + next_random(mut seed) % n;
+        let found = beautiful_indices(s, a, b, k);
+        total += found.len();
+        for i in found.iter() {
+            check = (check * 31 + i + 1) % 1000000007;
+        }
+        check = (check * 31 + found.len()) % 1000000007;
+    }
+    println(f"2000 random strings: {total} indices, checksum {check}");
+}

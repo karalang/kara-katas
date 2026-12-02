@@ -1,0 +1,109 @@
+// LeetCode #3008: Find Beautiful Indices in the Given Array II -- ★:
+// the places where a and where b start, each found by Knuth-Morris-
+// Pratt: the pattern's failure table, then one scan of s that never
+// steps back; then one pointer into b's places walks forward with the a
+// places, skipping those more than k before, and an a place is
+// beautiful when the first b place left is at most k after.
+// O(|s| + |a| + |b|)
+fn kmp_starts(s: ref Vec[u8], p: ref Vec[u8]) -> Vec[i64] {
+    let m = p.len();
+    let mut fail: Vec[i64] = Vec.filled(m, 0);
+    let mut q = 0;
+    for i in 1..m {
+        while q > 0 and p[i] != p[q] {
+            q = fail[q - 1];
+        }
+        if p[i] == p[q] {
+            q += 1;
+        }
+        fail[i] = q;
+    }
+    let mut found: Vec[i64] = Vec.new();
+    q = 0;
+    for i in 0..s.len() {
+        while q > 0 and s[i] != p[q] {
+            q = fail[q - 1];
+        }
+        if s[i] == p[q] {
+            q += 1;
+        }
+        if q == m {
+            found.push(i + 1 - m);
+            q = fail[q - 1];
+        }
+    }
+    found
+}
+
+fn beautiful_indices(s: ref String, a: ref String, b: ref String, k: i64) -> Vec[i64] {
+    let text = s.bytes().to_vec();
+    let at_a = kmp_starts(text, a.bytes().to_vec());
+    let at_b = kmp_starts(text, b.bytes().to_vec());
+    let mut answer: Vec[i64] = Vec.new();
+    let mut j = 0;
+    for i in at_a.iter() {
+        while j < at_b.len() and at_b[j] < i - k {
+            j += 1;
+        }
+        if j < at_b.len() and at_b[j] <= i + k {
+            answer.push(i);
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn some_string(n: i64, letters: i64, seed: mut ref i64) -> String {
+    (0..n).map(|_| (b'a' + (next_random(mut seed) % letters) as u8) as char).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; then strings of 5 * 10^5 letters, LeetCode's
+    // longest: "ab" over and over against "ab" and "ba" with k 1; a lone b
+    // in a run of a, found by a and b of 1001 letters, k 1000 and 999;
+    // and a random string against its first 3 * 10^5 letters and its last,
+    // k 2 * 10^5 and one less; then 2000 random strings of 1 to 200
+    // letters from 2 or 3, with a and b of 1 to 6 letters and k from 1 to
+    // the length
+    let first = beautiful_indices("isawsquirrelnearmysquirrelhouseohmy", "my", "squirrel", 15);
+    let second = beautiful_indices("abcd", "a", "a", 4);
+    println(f"{first} {second}");
+    let n = 500000;
+    let mut seed = 3008;
+    let zigzag = "ab".repeat(n / 2);
+    let near = beautiful_indices(zigzag, "ab", "ba", 1);
+    let lone = f"{"a".repeat(250000)}b{"a".repeat(249999)}";
+    let before = f"{"a".repeat(1000)}b";
+    let after = f"b{"a".repeat(1000)}";
+    let wide = beautiful_indices(lone, before, after, 1000);
+    let narrow = beautiful_indices(lone, before, after, 999);
+    let random = some_string(n, 3, mut seed);
+    let head = random[0..300000].to_string();
+    let tail = random[200000..n].to_string();
+    let reach = beautiful_indices(random, head, tail, 200000);
+    let short = beautiful_indices(random, head, tail, 199999);
+    println(f"{near.len()} {near[near.len() - 1]} {wide} {narrow} {reach} {short}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 200;
+        let letters = 2 + next_random(mut seed) % 2;
+        let s = some_string(n, letters, mut seed);
+        let a = some_string(1 + next_random(mut seed) % 6, letters, mut seed);
+        let b = some_string(1 + next_random(mut seed) % 6, letters, mut seed);
+        let k = 1 + next_random(mut seed) % n;
+        let found = beautiful_indices(s, a, b, k);
+        total += found.len();
+        for i in found.iter() {
+            check = (check * 31 + i + 1) % 1000000007;
+        }
+        check = (check * 31 + found.len()) % 1000000007;
+    }
+    println(f"2000 random strings: {total} indices, checksum {check}");
+}

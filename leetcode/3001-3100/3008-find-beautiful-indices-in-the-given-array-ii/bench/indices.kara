@@ -1,0 +1,81 @@
+// LeetCode #3008: Find Beautiful Indices in the Given Array II -- the
+// bench twin of indices.kara: the places where a and b start by
+// Knuth-Morris-Pratt, then one pointer into b's places walked forward
+// with the a places.
+fn kmp_starts(s: ref Vec[u8], p: ref Vec[u8]) -> Vec[i64] {
+    let m = p.len();
+    let mut fail: Vec[i64] = Vec.filled(m, 0);
+    let mut q = 0;
+    for i in 1..m {
+        while q > 0 and p[i] != p[q] {
+            q = fail[q - 1];
+        }
+        if p[i] == p[q] {
+            q += 1;
+        }
+        fail[i] = q;
+    }
+    let mut found: Vec[i64] = Vec.new();
+    q = 0;
+    for i in 0..s.len() {
+        while q > 0 and s[i] != p[q] {
+            q = fail[q - 1];
+        }
+        if s[i] == p[q] {
+            q += 1;
+        }
+        if q == m {
+            found.push(i + 1 - m);
+            q = fail[q - 1];
+        }
+    }
+    found
+}
+
+fn beautiful_indices(s: ref String, a: ref String, b: ref String, k: i64) -> Vec[i64] {
+    let text = s.bytes().to_vec();
+    let at_a = kmp_starts(text, a.bytes().to_vec());
+    let at_b = kmp_starts(text, b.bytes().to_vec());
+    let mut answer: Vec[i64] = Vec.new();
+    let mut j = 0;
+    for i in at_a.iter() {
+        while j < at_b.len() and at_b[j] < i - k {
+            j += 1;
+        }
+        if j < at_b.len() and at_b[j] <= i + k {
+            answer.push(i);
+        }
+    }
+    answer
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let (count, n, rounds) = (10, 500000, 12);
+    let mut seed = 3008;
+    let mut cases: Vec[(String, String, String, i64)] = Vec.new();
+    for _ in 0..count {
+        let letters = 2 + next_random(mut seed) % 2;
+        let s: String = (0..n).map(|_| (b'a' + (next_random(mut seed) % letters) as u8) as char).collect();
+        let la = 1 + next_random(mut seed) % 20;
+        let at = next_random(mut seed) % (n - la);
+        let a = s[at..at + la].to_string();
+        let lb = 1 + next_random(mut seed) % 20;
+        let bt = next_random(mut seed) % (n - lb);
+        let b = s[bt..bt + lb].to_string();
+        cases.push((s, a, b, 1 + next_random(mut seed) % 100000));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (s, a, b, k) in cases.iter() {
+            let found = beautiful_indices(s, a, b, k);
+            let last = if found.len() > 0 { found[found.len() - 1] } else { -1 };
+            check = (check * 31 + found.len() + last + round) % 1000000007;
+        }
+    }
+    println(f"{count} strings of {n} letters, {rounds} rounds: checksum {check}");
+}
