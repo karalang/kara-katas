@@ -1,0 +1,68 @@
+// LeetCode #2660: Determine the Winner of a Bowling Game -- a countdown.
+// A strike sets the number of turns still to be doubled back to 2, and
+// every turn after it spends one; a turn counts double while the
+// countdown has turns left. The two totals are compared as `Ordering`s.
+// O(n).
+
+fn score(pins: Slice[i64]) -> i64 {
+    let mut total = 0;
+    let mut left = 0;
+    for x in pins.iter() {
+        total += if left > 0 { 2 * x } else { x };
+        left = if x == 10 { 2 } else { (left - 1).max(0) };
+    }
+    total
+}
+
+fn is_winner(player1: Slice[i64], player2: Slice[i64]) -> i64 {
+    match score(player1).cmp(score(player2)) {
+        Ordering.Greater => 1,
+        Ordering.Less => 2,
+        Ordering.Equal => 0,
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's four examples, then three more: a strike each, a strike
+    // that doubles a gutter ball, and strikes that double each other
+    let fixed = [
+        ([4, 10, 7, 9].to_vec(), [6, 5, 2, 3].to_vec()),
+        ([3, 5, 7, 6].to_vec(), [8, 10, 10, 2].to_vec()),
+        ([2, 3].to_vec(), [4, 1].to_vec()),
+        ([1, 1, 1, 10, 10, 10, 10].to_vec(), [10, 10, 10, 10, 1, 1, 1].to_vec()),
+        ([10].to_vec(), [10].to_vec()),
+        ([10, 0, 1].to_vec(), [5, 5, 1].to_vec()),
+        ([10, 10, 10].to_vec(), [10, 9, 10].to_vec()),
+    ];
+    for (a, b) in fixed.iter() {
+        println(f"{a} {b} -> {is_winner(a, b)}");
+    }
+    // 2000 random games of 1 to 10 turns and 3 of 1000, each turn a
+    // strike three times in ten and 0 to 9 pins otherwise: the count of
+    // each answer and a checksum
+    let mut seed = 2660;
+    for (count, most) in [(2000, 10), (3, 1000)] {
+        let mut wins = [0, 0, 0];
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let mut a: Vec[i64] = Vec.new();
+            let mut b: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                a.push(if next_random(mut seed) % 10 < 3 { 10 } else { next_random(mut seed) % 10 });
+                b.push(if next_random(mut seed) % 10 < 3 { 10 } else { next_random(mut seed) % 10 });
+            }
+            let answer = is_winner(a, b);
+            wins[answer] += 1;
+            check = (check * 1009 + answer + 1) % 1000000007;
+        }
+        println(f"{count} games of up to {most} turns: ties {wins[0]}, first {wins[1]}, second {wins[2]}, checksum {check}");
+    }
+}
