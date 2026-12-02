@@ -1,0 +1,261 @@
+// LeetCode #1888: Minimum Number of Flips to Make the Binary String Alternating --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_flips.kara ----
+fn a0_min_flips(s: String) -> i64 {
+    // every rotation is a window of length n over the string written twice;
+    // the window slides along, counting the places that differ from
+    // 0101..., and the other pattern differs everywhere else
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut best = n;
+    let mut diff = 0;
+    for i in 0..2 * n {
+        let b = bytes[i % n] - b'0';
+        if b != i % 2 {
+            diff += 1;
+        }
+        if i >= n {
+            let o = bytes[(i - n) % n] - b'0';
+            if o != (i - n) % 2 {
+                diff -= 1;
+            }
+        }
+        if i >= n - 1 {
+            best = best.min(diff).min(n - diff);
+        }
+    }
+    best
+}
+
+// ---- min_flips_prefix.kara ----
+fn a1_min_flips(s: String) -> i64 {
+    // rotating by k puts s[k..] first and s[..k] after it; `wrong[i]` counts
+    // the places before i that differ from 0101..., so each part's
+    // mismatches are a difference of two counts, read against the other
+    // pattern when the part starts at an odd place
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut wrong: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        wrong[i + 1] = wrong[i] + if bytes[i] - b'0' != i % 2 { 1 } else { 0 };
+    }
+    let mut best = n;
+    for k in 0..n {
+        // s[k..] lands at places 0.., which lines up with its own places
+        // when k is even
+        let tail = wrong[n] - wrong[k];
+        let head_tail = if k % 2 == 0 { tail } else { (n - k) - tail };
+        // s[..k] lands at places n - k.., lined up when n - k is even
+        let head = wrong[k];
+        let head_head = if (n - k) % 2 == 0 { head } else { k - head };
+        let diff = head_tail + head_head;
+        best = best.min(diff).min(n - diff);
+    }
+    best
+}
+
+// ---- min_flips_shift.kara ----
+fn a2_min_flips(s: String) -> i64 {
+    // the rotations one after another: moving the first character to the
+    // end shifts every other one place left, so each now meets the other
+    // pattern's digit, and the moved one meets the last place's
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut diff = 0;
+    for i in 0..n {
+        if bytes[i] - b'0' != i % 2 {
+            diff += 1;
+        }
+    }
+    let mut best = diff.min(n - diff);
+    for k in 0..n - 1 {
+        let b = bytes[k] - b'0';
+        let rest = diff - if b != 0 { 1 } else { 0 };
+        diff = (n - 1 - rest) + if b != (n - 1) % 2 { 1 } else { 0 };
+        best = best.min(diff).min(n - diff);
+    }
+    best
+}
+
+// ---- min_flips_seam.kara ----
+fn a3_min_flips(s: String) -> i64 {
+    // a rotation of an alternating string, read from its start, alternates
+    // but for at most one seam of two equal neighbours, and can have one
+    // only when n is odd; the least flips over such strings, by the last
+    // digit made and whether the seam is spent
+    let n = s.len();
+    let bytes = s.bytes();
+    let none = n + 1;
+    // cost[d][seam]: the least flips with the last digit made `d`
+    let mut cost: Array[Array[i64, 2], 2] = [[none, none], [none, none]];
+    for d in 0..2 {
+        cost[d][0] = if bytes[0] - b'0' != d { 1 } else { 0 };
+    }
+    for i in 1..n {
+        let b = bytes[i] - b'0';
+        let mut next: Array[Array[i64, 2], 2] = [[none, none], [none, none]];
+        for d in 0..2 {
+            let flip = if b != d { 1 } else { 0 };
+            next[d][0] = cost[1 - d][0] + flip;
+            if n % 2 == 1 {
+                next[d][1] = cost[1 - d][1].min(cost[d][0]) + flip;
+            }
+        }
+        cost = next;
+    }
+    cost[0][0].min(cost[0][1]).min(cost[1][0]).min(cost[1][1])
+}
+
+// ---- min_flips_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_flips(s: String) -> i32 {
+        let n = s.len();
+        let s = s.bytes();
+        let mut ans = n as i32;
+        let mut diff: i32 = 0;
+        for i in 0..2 * n {
+            let expect = if i % 2 == 0 { b'0' } else { b'1' };
+            if s[i % n] != expect {
+                diff += 1;
+            }
+            if i >= n {
+                let expect_out = if (i - n) % 2 == 0 { b'0' } else { b'1' };
+                if s[i - n] != expect_out {
+                    diff -= 1;
+                }
+            }
+            if i >= n - 1 {
+                ans = ans.min(diff).min(n as i32 - diff);
+            }
+        }
+        ans
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// moving the first character to the end, any number of times, reaches
+// every rotation, and flips commute with it: the least flips over every
+// rotation, against both alternating strings
+fn literal(s: String) -> i64 {
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut best = n;
+    for k in 0..n {
+        for first in 0..2 {
+            let mut flips = 0;
+            for p in 0..n {
+                let want = (first + p) % 2;
+                if bytes[(k + p) % n] - b'0' != want {
+                    flips += 1;
+                }
+            }
+            best = best.min(flips);
+        }
+    }
+    best
+}
+
+fn arm(i: i64, s: String) -> i64 {
+    match i {
+        0 => a0_min_flips(s),
+        1 => a1_min_flips(s),
+        2 => a2_min_flips(s),
+        3 => a3_min_flips(s),
+        _ => A4Solution.min_flips(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_bits(n: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(if next_random(mut seed) % 2 == 0 { '0' } else { '1' });
+    }
+    s
+}
+
+// `s` with the digits at the places `pick` says flipped
+fn flipped(s: String, pick: Fn(i64) -> bool) -> String {
+    let mut out = String.new();
+    for (i, c) in s.chars().enumerate() {
+        out.push(if pick(i) == (c == '0') { '1' } else { '0' });
+    }
+    out
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, s: String, k: i64, j: i64) {
+    t.cases += 1;
+    let star = arm(0, s);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(s);
+    let n = s.len();
+    let complement = flipped(s, |_| true);
+    let rotated = f"{s[k..]}{s[..k]}";
+    let reversed: String = s.chars().rev().collect();
+    let one_flipped = flipped(s, |i| i == j);
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: every digit flipped needs as many flips
+        expect(mut t, 2, arm(i, complement) == got, f"P2 {what}");
+        // P3: the string turned by `k` needs as many flips
+        expect(mut t, 3, arm(i, rotated) == got, f"P3 {what}");
+        // P4: the string read backwards needs as many flips
+        expect(mut t, 4, arm(i, reversed) == got, f"P4 {what}");
+        // P5: never more than half the digits, and one digit flipped moves
+        // the answer by at most one
+        let other = arm(i, one_flipped);
+        expect(mut t, 5, 2 * got <= n and other <= got + 1 and got <= other + 1, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 12 digits, each with a random turn and a
+    // random place to flip
+    let mut seed = 1888;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let s = random_bits(n, mut seed);
+        let k = next_random(mut seed) % n;
+        let j = next_random(mut seed) % n;
+        check_case(mut t, s, k, j);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

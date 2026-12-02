@@ -1,0 +1,76 @@
+// LeetCode #1888: Minimum Number of Flips to Make the Binary String Alternating --
+// each rotation's two parts' mismatches read from prefix counts, against
+// the other pattern when a part starts at an odd place. O(n)
+
+fn min_flips(s: String) -> i64 {
+    // rotating by k puts s[k..] first and s[..k] after it; `wrong[i]` counts
+    // the places before i that differ from 0101..., so each part's
+    // mismatches are a difference of two counts, read against the other
+    // pattern when the part starts at an odd place
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut wrong: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        wrong[i + 1] = wrong[i] + if bytes[i] - b'0' != i % 2 { 1 } else { 0 };
+    }
+    let mut best = n;
+    for k in 0..n {
+        // s[k..] lands at places 0.., which lines up with its own places
+        // when k is even
+        let tail = wrong[n] - wrong[k];
+        let head_tail = if k % 2 == 0 { tail } else { (n - k) - tail };
+        // s[..k] lands at places n - k.., lined up when n - k is even
+        let head = wrong[k];
+        let head_head = if (n - k) % 2 == 0 { head } else { k - head };
+        let diff = head_tail + head_head;
+        best = best.min(diff).min(n - diff);
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_bits(n: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(if next_random(mut seed) % 2 == 0 { '0' } else { '1' });
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_flips("111000")} {min_flips("010")} {min_flips("1110")}");
+    // the edges: one digit; two equal and two apart; three that one turn
+    // makes alternate; two pairs; five ones; an even length a turn cannot
+    // help
+    let edges: Vec[String] = ["0", "1", "00", "01", "001", "0011", "11111", "1001"].iter().map(|s| f"{min_flips(s)}").collect();
+    println(edges.join(" "));
+    // the constraints' most: 10^5 digits at random; 10^5 zeros; 10^5 - 1
+    // digits at random; and 10^5 - 1 alternating but for one seam
+    let mut seed = 1888;
+    let a = random_bits(100000, mut seed);
+    let b = random_bits(99999, mut seed);
+    let mut seam = String.new();
+    for i in 0..99999 {
+        seam.push(if (i + if i >= 50000 { 1 } else { 0 }) % 2 == 0 { '0' } else { '1' });
+    }
+    println(f"the most: {min_flips(a)} {min_flips("0".repeat(100000))} {min_flips(b)} {min_flips(seam)}");
+    // 3000 random cases of 1 to 12 digits
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = min_flips(random_bits(n, mut seed));
+        if k == 0 {
+            none += 1;
+        }
+        check = (check * 31 + k) % 1000000007;
+    }
+    println(f"3000 random cases: {none} needing no flip, checksum {check}");
+}
