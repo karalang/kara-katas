@@ -1,0 +1,76 @@
+// LeetCode #3122 -- a Rust solution as LeetCode's Rust users write it:
+// a `vec![vec![0; 10]; n]` table of digit counts per column, then a
+// `dp` of `i32` over columns and the value each is made, the previous
+// column's other values scanned; carried to Kāra by `karac fix`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut cnt = Vec.filled(n, Vec.filled(10, 0i32));
+        for row in grid.iter() {
+            for (j, x) in row.iter().enumerate() {
+                cnt[j][x as usize] += 1;
+            }
+        }
+        let mut dp = Vec.filled(n, Vec.filled(10, i32.MAX));
+        for v in 0..10 {
+            dp[0][v] = m as i32 - cnt[0][v];
+        }
+        for j in 1..n {
+            for v in 0..10 {
+                for u in 0..10 {
+                    if u != v {
+                        dp[j][v] = dp[j][v].min(dp[j - 1][u] + m as i32 - cnt[j][v]);
+                    }
+                }
+            }
+        }
+        *dp[n - 1].iter().min().unwrap()
+    }
+}
+
+fn minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.minimum_operations(g)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// rows x cols cells; each column leans to one value, the cell taking it
+// with chance `lean` in 10 and a random digit otherwise
+fn grid(rows: i64, cols: i64, lean: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let favourite: Vec[i64] = (0..cols).map(|_| next_random(mut seed) % 10).collect();
+    (0..rows).map(|_| {
+        (0..cols).map(|j| if next_random(mut seed) % 10 < lean { favourite[j] } else { next_random(mut seed) % 10 }).collect()
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; a grid of 1000 x 1000 leaning half the
+    // time; then 5000 random grids of 1 to 6 rows and columns, leaning 0
+    // to 10 in 10, the operations summed and a checksum
+    println(f"{minimum_operations([[1, 0, 2], [1, 0, 2]])} {minimum_operations([[1, 1, 1], [0, 0, 0]])} {minimum_operations([[1], [2], [3]])}");
+    let mut seed = 3122;
+    let wide = grid(1000, 1000, 5, mut seed);
+    println(f"{minimum_operations(wide)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let lean = next_random(mut seed) % 11;
+        let g = grid(rows, cols, lean, mut seed);
+        let operations = minimum_operations(g);
+        total += operations;
+        check = (check * 31 + operations) % 1000000007;
+    }
+    println(f"5000 random grids: operation sum {total}, checksum {check}");
+}

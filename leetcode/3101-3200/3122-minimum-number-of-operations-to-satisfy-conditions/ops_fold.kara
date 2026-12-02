@@ -1,0 +1,55 @@
+// LeetCode #3122 -- the columns folded left to right over a Vec of ten
+// costs, each step built with iterator chains: the cells changed in the
+// column plus the cheapest other value's cost. O(m n + 100 n)
+
+fn minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let start: Vec[i64] = Vec.filled(10, 0);
+    let last = (0..cols).fold(start, |best, j| {
+        (0..10).map(|v| {
+            let changed = (0..rows).filter(|i| grid[i][j] != v).count();
+            let before = (0..10).filter(|u| u != v).map(|u| best[u]).min().unwrap();
+            changed + before
+        }).collect()
+    });
+    last.iter().min().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// rows x cols cells; each column leans to one value, the cell taking it
+// with chance `lean` in 10 and a random digit otherwise
+fn grid(rows: i64, cols: i64, lean: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let favourite: Vec[i64] = (0..cols).map(|_| next_random(mut seed) % 10).collect();
+    (0..rows).map(|_| {
+        (0..cols).map(|j| if next_random(mut seed) % 10 < lean { favourite[j] } else { next_random(mut seed) % 10 }).collect()
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; a grid of 1000 x 1000 leaning half the
+    // time; then 5000 random grids of 1 to 6 rows and columns, leaning 0
+    // to 10 in 10, the operations summed and a checksum
+    println(f"{minimum_operations([[1, 0, 2], [1, 0, 2]])} {minimum_operations([[1, 1, 1], [0, 0, 0]])} {minimum_operations([[1], [2], [3]])}");
+    let mut seed = 3122;
+    let wide = grid(1000, 1000, 5, mut seed);
+    println(f"{minimum_operations(wide)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let lean = next_random(mut seed) % 11;
+        let g = grid(rows, cols, lean, mut seed);
+        let operations = minimum_operations(g);
+        total += operations;
+        check = (check * 31 + operations) % 1000000007;
+    }
+    println(f"5000 random grids: operation sum {total}, checksum {check}");
+}

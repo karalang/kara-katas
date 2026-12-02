@@ -1,0 +1,70 @@
+// LeetCode #3122 -- the same columns, but only the two cheapest values
+// of the column before are kept, with their costs: a value takes the
+// cheapest unless that is itself, and then the second. O(m n + 10 n)
+
+fn minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    // (cost, value) of the cheapest and the second cheapest; value -1 = none
+    let mut first = (0, -1);
+    let mut second = (0, -1);
+    for j in 0..cols {
+        let mut have = [0; 10];
+        for i in 0..rows {
+            have[grid[i][j]] += 1;
+        }
+        let mut new_first = (i64.MAX, -1);
+        let mut new_second = (i64.MAX, -1);
+        for v in 0..10 {
+            let before = if first.1 != v { first.0 } else { second.0 };
+            let cost = before + rows - have[v];
+            if cost < new_first.0 {
+                new_second = new_first;
+                new_first = (cost, v);
+            } else if cost < new_second.0 {
+                new_second = (cost, v);
+            }
+        }
+        first = new_first;
+        second = new_second;
+    }
+    first.0
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// rows x cols cells; each column leans to one value, the cell taking it
+// with chance `lean` in 10 and a random digit otherwise
+fn grid(rows: i64, cols: i64, lean: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let favourite: Vec[i64] = (0..cols).map(|_| next_random(mut seed) % 10).collect();
+    (0..rows).map(|_| {
+        (0..cols).map(|j| if next_random(mut seed) % 10 < lean { favourite[j] } else { next_random(mut seed) % 10 }).collect()
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's three examples; a grid of 1000 x 1000 leaning half the
+    // time; then 5000 random grids of 1 to 6 rows and columns, leaning 0
+    // to 10 in 10, the operations summed and a checksum
+    println(f"{minimum_operations([[1, 0, 2], [1, 0, 2]])} {minimum_operations([[1, 1, 1], [0, 0, 0]])} {minimum_operations([[1], [2], [3]])}");
+    let mut seed = 3122;
+    let wide = grid(1000, 1000, 5, mut seed);
+    println(f"{minimum_operations(wide)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let lean = next_random(mut seed) % 11;
+        let g = grid(rows, cols, lean, mut seed);
+        let operations = minimum_operations(g);
+        total += operations;
+        check = (check * 31 + operations) % 1000000007;
+    }
+    println(f"5000 random grids: operation sum {total}, checksum {check}");
+}

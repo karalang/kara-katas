@@ -1,0 +1,266 @@
+// LeetCode #3122: Minimum Number of Operations to Satisfy Conditions --
+// the differential. The five arms against the statement read literally:
+// every way of giving each column one value with no two neighbouring
+// columns alike is formed, and the fewest cells changed to make it
+// wins. 2000 random grids of 1 to 5 rows and 1 to 3 columns, all drawn
+// before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  every digit d written as (d + 3) % 10: the same count
+// P3  no fewer than the cells off each column's commonest value, nor
+//     more than every cell
+// P4  the columns in reverse order: the same count
+// P5  the grid stacked on itself: twice the count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut ways = 1;
+    for _ in 0..cols {
+        ways *= 10;
+    }
+    let mut best = i64.MAX;
+    for way in 0..ways {
+        let values: Vec[i64] = (0..cols).map(|j| (way / 10.pow(j as u32)) % 10).collect();
+        if (1..cols).any(|j| values[j] == values[j - 1]) {
+            continue;
+        }
+        let mut changed = 0;
+        for i in 0..rows {
+            for j in 0..cols {
+                if grid[i][j] != values[j] {
+                    changed += 1;
+                }
+            }
+        }
+        best = best.min(changed);
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_operations(grid),
+        1 => two_minimum_operations(grid),
+        2 => memo_minimum_operations(grid),
+        3 => fold_minimum_operations(grid),
+        _ => solution_minimum_operations(grid),
+    }
+}
+
+
+// ---- star (a_ops.kara) ----------------------------------------------
+
+fn star_minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut best = [0; 10];
+    for j in 0..cols {
+        let mut have = [0; 10];
+        for i in 0..rows {
+            have[grid[i][j]] += 1;
+        }
+        let mut next = [0; 10];
+        for v in 0..10 {
+            let mut cheapest = i64.MAX;
+            for u in 0..10 {
+                if u != v {
+                    cheapest = cheapest.min(best[u]);
+                }
+            }
+            next[v] = cheapest + rows - have[v];
+        }
+        best = next;
+    }
+    best.iter().min().unwrap()
+}
+
+
+// ---- two (a_ops_two.kara) -------------------------------------------
+
+fn two_minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    // (cost, value) of the cheapest and the second cheapest; value -1 = none
+    let mut first = (0, -1);
+    let mut second = (0, -1);
+    for j in 0..cols {
+        let mut have = [0; 10];
+        for i in 0..rows {
+            have[grid[i][j]] += 1;
+        }
+        let mut new_first = (i64.MAX, -1);
+        let mut new_second = (i64.MAX, -1);
+        for v in 0..10 {
+            let before = if first.1 != v { first.0 } else { second.0 };
+            let cost = before + rows - have[v];
+            if cost < new_first.0 {
+                new_second = new_first;
+                new_first = (cost, v);
+            } else if cost < new_second.0 {
+                new_second = (cost, v);
+            }
+        }
+        first = new_first;
+        second = new_second;
+    }
+    first.0
+}
+
+
+// ---- memo (a_ops_memo.kara) -----------------------------------------
+
+fn memo_cost_from(j: i64, before: i64, keep: ref Vec[Vec[i64]], memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if j == keep.len() {
+        return 0;
+    }
+    if let Some(known) = memo.get((j, before)) {
+        return *known;
+    }
+    let mut best = i64.MAX;
+    for v in 0..10 {
+        if v != before {
+            best = best.min(keep[j][v] + memo_cost_from(j + 1, v, keep, mut memo));
+        }
+    }
+    memo.insert((j, before), best);
+    best
+}
+
+fn memo_minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    // keep[j][v]: the cells of column j that are not v
+    let keep: Vec[Vec[i64]] = (0..cols).map(|j| (0..10).map(|v| (0..rows).filter(|i| grid[i][j] != v).count()).collect()).collect();
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    memo_cost_from(0, -1, keep, mut memo)
+}
+
+
+// ---- fold (a_ops_fold.kara) -----------------------------------------
+
+fn fold_minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let start: Vec[i64] = Vec.filled(10, 0);
+    let last = (0..cols).fold(start, |best, j| {
+        (0..10).map(|v| {
+            let changed = (0..rows).filter(|i| grid[i][j] != v).count();
+            let before = (0..10).filter(|u| u != v).map(|u| best[u]).min().unwrap();
+            changed + before
+        }).collect()
+    });
+    last.iter().min().unwrap()
+}
+
+
+// ---- solution (a_ops_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut cnt = Vec.filled(n, Vec.filled(10, 0i32));
+        for row in grid.iter() {
+            for (j, x) in row.iter().enumerate() {
+                cnt[j][x as usize] += 1;
+            }
+        }
+        let mut dp = Vec.filled(n, Vec.filled(10, i32.MAX));
+        for v in 0..10 {
+            dp[0][v] = m as i32 - cnt[0][v];
+        }
+        for j in 1..n {
+            for v in 0..10 {
+                for u in 0..10 {
+                    if u != v {
+                        dp[j][v] = dp[j][v].min(dp[j - 1][u] + m as i32 - cnt[j][v]);
+                    }
+                }
+            }
+        }
+        *dp[n - 1].iter().min().unwrap()
+    }
+}
+
+fn solution_minimum_operations(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.minimum_operations(g)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "two", "memo", "fold", "solution"];
+    let mut seed = 3122;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 5;
+        let cols = 1 + next_random(mut seed) % 3;
+        let span = 1 + next_random(mut seed) % 10;
+        let grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| next_random(mut seed) % span).collect()).collect();
+        cases.push(grid);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let shifted: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|d| (d + 3) % 10).collect()).collect();
+        let mut floor = 0;
+        for j in 0..cols {
+            let commonest = (0..10).map(|v| (0..rows).filter(|i| grid[i][j] == v).count()).max().unwrap();
+            floor += rows - commonest;
+        }
+        let reversed: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().collect()).collect();
+        let mut stacked = grid.clone();
+        stacked.extend(grid.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, shifted) == g,
+                g >= floor and g <= rows * cols,
+                answer(arm, reversed) == g,
+                answer(arm, stacked) == 2 * g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {grid}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, operation sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
