@@ -1,0 +1,290 @@
+// LeetCode #3088: Make String Anti-palindrome -- the differential. The
+// five arms against the statement read literally: every arrangement of
+// the letters walked in lexicographic order by next permutation, the
+// first whose every place differs from its mirror taken, "-1" when none
+// does. 2000 random strings of 2 to 8 letters from a to b, c or z, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  an answer uses s's letters and differs from its mirror at every
+//     place; "-1" exactly when one letter fills more than half
+// P3  s reversed: the same answer
+// P4  an answer's first half is s's smallest half, sorted
+// P5  the answer fed back in: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn anti(t: ref Vec[char]) -> bool {
+    let n = t.len();
+    (0..n).all(|i| t[i] != t[n - 1 - i])
+}
+
+fn literal(s: ref String) -> String {
+    let mut t: Vec[char] = s.chars().collect();
+    t.sort();
+    loop {
+        if anti(t) {
+            return t.iter().collect();
+        }
+        // next permutation: the last rise, its pivot swapped with the
+        // last larger letter, and the tail reversed
+        let n = t.len();
+        let mut i = n - 1;
+        while i > 0 and t[i - 1] >= t[i] {
+            i -= 1;
+        }
+        if i == 0 {
+            return "-1".to_string();
+        }
+        let mut j = n - 1;
+        while t[j] <= t[i - 1] {
+            j -= 1;
+        }
+        t.swap(i - 1, j);
+        t[i..].reverse();
+    }
+}
+
+fn answer(arm: i64, s: ref String) -> String {
+    match arm {
+        0 => star_make_anti_palindrome(s),
+        1 => rotate_make_anti_palindrome(s),
+        2 => greedy_make_anti_palindrome(s),
+        3 => bytes_make_anti_palindrome(s),
+        _ => solution_make_anti_palindrome(s),
+    }
+}
+
+
+// ---- star (a_anti.kara) ---------------------------------------------
+
+fn star_make_anti_palindrome(s: ref String) -> String {
+    let mut t: Vec[char] = s.chars().collect();
+    t.sort();
+    let n = t.len();
+    let m = n / 2;
+    let mut i = m;
+    let mut j = m;
+    while j < n and t[j] == t[m] {
+        j += 1;
+    }
+    while i < n and t[i] == t[n - 1 - i] {
+        if j >= n {
+            return "-1".to_string();
+        }
+        t.swap(i, j);
+        i += 1;
+        j += 1;
+    }
+    t.iter().collect()
+}
+
+
+// ---- rotate (a_anti_rotate.kara) ------------------------------------
+
+fn rotate_make_anti_palindrome(s: ref String) -> String {
+    let mut t: Vec[char] = s.chars().collect();
+    t.sort();
+    let n = t.len();
+    let m = n / 2;
+    let middle = t[m];
+    let after = t[m..].iter().take_while(|c| c == middle).count();
+    let before = t[..m].iter().rev().take_while(|c| c == middle).count();
+    if before > 0 {
+        if m + after + before > n {
+            return "-1".to_string();
+        }
+        t[m..m + after + before].rotate_left(after);
+    }
+    t.iter().collect()
+}
+
+
+// ---- greedy (a_anti_greedy.kara) ------------------------------------
+
+fn greedy_make_anti_palindrome(s: ref String) -> String {
+    let n = s.len();
+    let m = n / 2;
+    let mut counts = [0; 26];
+    for b in s.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    let mut out: Vec[i64] = Vec.new();
+    let mut letter = 0;
+    for _ in 0..m {
+        while counts[letter] == 0 {
+            letter += 1;
+        }
+        out.push(letter);
+        counts[letter] -= 1;
+    }
+    // facing[c]: second-half places still open whose mirror holds c
+    let mut facing = [0; 26];
+    for c in out.iter() {
+        facing[c] += 1;
+    }
+    for i in m..n {
+        let mirror = out[n - 1 - i];
+        facing[mirror] -= 1;
+        let open = n - 1 - i;
+        let mut chosen = -1;
+        for c in 0..26 {
+            if counts[c] == 0 or c == mirror {
+                continue;
+            }
+            counts[c] -= 1;
+            let fits = (0..26).all(|d| counts[d] <= open - facing[d]);
+            if fits {
+                chosen = c;
+                break;
+            }
+            counts[c] += 1;
+        }
+        if chosen < 0 {
+            return "-1".to_string();
+        }
+        out.push(chosen);
+    }
+    out.iter().map(|c| (b'a' + c as u8) as char).collect()
+}
+
+
+// ---- bytes (a_anti_bytes.kara) --------------------------------------
+
+fn bytes_make_anti_palindrome(s: ref String) -> String {
+    let n = s.len();
+    let m = n / 2;
+    let mut counts = [0; 26];
+    for b in s.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    if counts.iter().any(|c| c > m) {
+        return "-1".to_string();
+    }
+    let mut t: Vec[u8] = Vec.new();
+    for c in 0..26 {
+        for _ in 0..counts[c] {
+            t.push(b'a' + c as u8);
+        }
+    }
+    let middle = t[m];
+    let mut start = m;
+    while start > 0 and t[start - 1] == middle {
+        start -= 1;
+    }
+    let end = start + counts[(middle - b'a') as usize];
+    // the copies before the middle face the places m..m + facing
+    let facing = m - start;
+    for x in 0..facing {
+        t.swap(m + x, end + x);
+    }
+    String.from_utf8(t).unwrap()
+}
+
+
+// ---- solution (a_anti_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn make_anti_palindrome(s: String) -> String {
+        let mut cs = s.bytes().to_vec();
+        cs.sort();
+        let n = cs.len();
+        let m = n / 2;
+        let mut (i, j) = (m, m);
+        while j < n and cs[j] == cs[m] {
+            j += 1;
+        }
+        while i < n and cs[i] == cs[n - i - 1] {
+            if j >= n {
+                return "-1".to_string();
+            }
+            cs.swap(i, j);
+            i += 1;
+            j += 1;
+        }
+        String.from_utf8(cs).unwrap()
+    }
+}
+
+fn solution_make_anti_palindrome(s: ref String) -> String {
+    Solution.make_anti_palindrome(s)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "rotate", "greedy", "bytes", "solution"];
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3088;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let size = [2, 3, 26][next_random(mut seed) % 3];
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let s: String = (0..n).map(|_| letters[next_random(mut seed) % size]).collect();
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        if want == "-1" {
+            none += 1;
+        }
+        for b in want.bytes() {
+            check = (check * 131 + b) % 1000000007;
+        }
+        let n = s.len();
+        let mut sorted: Vec[char] = s.chars().collect();
+        sorted.sort();
+        let crowded = (0..n).any(|i| sorted.iter().filter(|c| c == sorted[i]).count() * 2 > n);
+        let reversed: String = s.chars().rev().collect();
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let chars: Vec[char] = g.chars().collect();
+            let mut letters_of: Vec[char] = chars.clone();
+            letters_of.sort();
+            let shaped = if g == "-1" { crowded } else { not crowded and letters_of == sorted and anti(chars) };
+            let half = g == "-1" or chars[..n / 2] == sorted[..n / 2];
+            let again = g == "-1" or answer(arm, g) == g;
+            let verdicts = [
+                g == want,
+                shaped,
+                answer(arm, reversed) == g,
+                half,
+                again,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {none} with no answer: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

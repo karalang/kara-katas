@@ -1,0 +1,84 @@
+// LeetCode #3088 -- by counting: the letters counted into `[0; 26]` and
+// written back sorted as bytes, no answer when one letter fills more than
+// half; otherwise each of the second half's places that faces a copy of
+// the middle letter, found from the counts, is swapped with the place
+// that many past the end of its run. O(n)
+
+fn make_anti_palindrome(s: ref String) -> String {
+    let n = s.len();
+    let m = n / 2;
+    let mut counts = [0; 26];
+    for b in s.bytes() {
+        counts[(b - b'a') as usize] += 1;
+    }
+    if counts.iter().any(|c| c > m) {
+        return "-1".to_string();
+    }
+    let mut t: Vec[u8] = Vec.new();
+    for c in 0..26 {
+        for _ in 0..counts[c] {
+            t.push(b'a' + c as u8);
+        }
+    }
+    let middle = t[m];
+    let mut start = m;
+    while start > 0 and t[start - 1] == middle {
+        start -= 1;
+    }
+    let end = start + counts[(middle - b'a') as usize];
+    // the copies before the middle face the places m..m + facing
+    let facing = m - start;
+    for x in 0..facing {
+        t.swap(m + x, end + x);
+    }
+    String.from_utf8(t).unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digest(t: ref String) -> i64 {
+    let mut h = 0;
+    for b in t.bytes() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+fn main() {
+    // LeetCode's three examples; 40000 a's, 30000 b's and 30000 c's, and
+    // 50001 z's with 49999 y's, by length and digest; then 20000 random
+    // strings of 2 to 30 letters from a to b, c or z, how many have no
+    // answer and a checksum of the answers' digests
+    println(f"{make_anti_palindrome("abca")} {make_anti_palindrome("abba")} {make_anti_palindrome("cccd")}");
+    let mut long = String.new();
+    for i in 0..100000 {
+        long.push(if i < 40000 { 'c' } else if i < 70000 { 'b' } else { 'a' });
+    }
+    let first = make_anti_palindrome(long);
+    let mut tall = String.new();
+    for i in 0..100000 {
+        tall.push(if i % 2 == 0 or i < 2 { 'z' } else { 'y' });
+    }
+    let second = make_anti_palindrome(tall);
+    println(f"{first.len()} {digest(first)} {second}");
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3088;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let size = [2, 3, 26][next_random(mut seed) % 3];
+        let n = 2 * (1 + next_random(mut seed) % 15);
+        let s: String = (0..n).map(|_| letters[next_random(mut seed) % size]).collect();
+        let t = make_anti_palindrome(s);
+        if t == "-1" {
+            none += 1;
+        }
+        check = (check * 31 + digest(t)) % 1000000007;
+    }
+    println(f"20000 random strings: {none} with no answer, checksum {check}");
+}
