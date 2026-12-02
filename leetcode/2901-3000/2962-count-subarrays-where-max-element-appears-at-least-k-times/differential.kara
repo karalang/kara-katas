@@ -1,0 +1,236 @@
+// LeetCode #2962: Count Subarrays Where Max Element Appears at Least K
+// Times -- the differential. The five arms against the statement read
+// literally: the array's maximum found, then every subarray taken in
+// turn and its copies of that maximum counted. 2000 random cases of 1
+// to 12 numbers up to 2, 4 or 100 with k from 1 to 4, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed: the same count
+// P3  every number plus 5: the same count
+// P4  k one higher: no more subarrays
+// P5  at most n(n + 1)/2, and 0 when the maximum is there fewer than k
+//     times
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut top = nums[0];
+    for x in nums.iter() {
+        if x > top {
+            top = x;
+        }
+    }
+    let mut count = 0;
+    for i in 0..n {
+        for j in i..n {
+            let mut copies = 0;
+            for t in i..j + 1 {
+                if nums[t] == top {
+                    copies += 1;
+                }
+            }
+            if copies >= k {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_maxk.kara) ---------------------------------------------
+
+fn star_count_subarrays(nums: ref Vec[i64], k: i64) -> i64 {
+    let top = nums.iter().max() ?? 0;
+    let mut seen = 0;
+    let mut left = 0;
+    let mut count = 0;
+    for right in 0..nums.len() {
+        if nums[right] == top {
+            seen += 1;
+        }
+        while seen >= k {
+            if nums[left] == top {
+                seen -= 1;
+            }
+            left += 1;
+        }
+        count += left;
+    }
+    count
+}
+
+
+// ---- places (a_maxk_places.kara) ------------------------------------
+
+fn places_count_subarrays(nums: ref Vec[i64], k: i64) -> i64 {
+    let top = nums.iter().max() ?? 0;
+    let places: Vec[i64] = (0..nums.len()).filter(|i| nums[i] == top).collect();
+    let mut count = 0;
+    for j in k - 1..places.len() {
+        let next = if j + 1 < places.len() { places[j + 1] } else { nums.len() };
+        count += (places[j - k + 1] + 1) * (next - places[j]);
+    }
+    count
+}
+
+
+// ---- search (a_maxk_search.kara) ------------------------------------
+
+fn search_count_subarrays(nums: ref Vec[i64], k: i64) -> i64 {
+    let top = nums.iter().max() ?? 0;
+    let mut before: Vec[i64] = [0].to_vec();
+    for x in nums.iter() {
+        let last = before[before.len() - 1];
+        before.push(last + if x == top { 1 } else { 0 });
+    }
+    let mut count = 0;
+    for right in 0..nums.len() {
+        // starts s with before[right + 1] - before[s] >= k
+        let need = before[right + 1] - k;
+        count += before[0..right + 1].partition_point(|b| *b <= need);
+    }
+    count
+}
+
+
+// ---- starts (a_maxk_starts.kara) ------------------------------------
+
+fn starts_count_subarrays(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let top = nums.iter().fold(0, |m, x| m.max(x));
+    let mut seen = 0;
+    let mut end = 0;
+    let mut count = 0;
+    for start in 0..n {
+        while end < n and seen < k {
+            if nums[end] == top {
+                seen += 1;
+            }
+            end += 1;
+        }
+        if seen >= k {
+            count += n - end + 1;
+        }
+        if nums[start] == top {
+            seen -= 1;
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_maxk_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_subarrays(nums: Vec[i32], k: i32) -> i64 {
+        let mx = *nums.iter().max().unwrap();
+        let n = nums.len();
+        let mut (ans, cnt, j) = (0, 0, 0usize);
+        for i in 0..n {
+            if nums[i] == mx {
+                cnt += 1;
+            }
+            while cnt >= k {
+                if nums[j] == mx {
+                    cnt -= 1;
+                }
+                j += 1;
+            }
+            ans += j as i64;
+        }
+        ans
+    }
+}
+
+fn solution_count_subarrays(nums: ref Vec[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.count_subarrays(v, k as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_count_subarrays(nums, k),
+        1 => places_count_subarrays(nums, k),
+        2 => search_count_subarrays(nums, k),
+        3 => starts_count_subarrays(nums, k),
+        _ => solution_count_subarrays(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "places", "search", "starts", "solution"];
+    let mut seed = 2962;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [2, 4, 100][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % 4;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+        let top = nums.iter().max() ?? 0;
+        let copies = nums.iter().filter(|x| *x == top).count();
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed, k) == found,
+                answer(arm, raised, k) == found,
+                answer(arm, nums, k + 1) <= found,
+                found >= 0 and found <= n * (n + 1) / 2 and (copies >= k or found == 0),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums} k {k}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} subarrays: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
