@@ -1,0 +1,252 @@
+// LeetCode #1987: Number of Unique Good Subsequences --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- number_of_unique_good_subsequences.kara ----
+const A0_MOD: i64 = 1000000007;
+
+fn a0_number_of_unique_good_subsequences(binary: String) -> i64 {
+    // the distinct good subsequences, those that start with a 1, counted
+    // by their last digit: a 1 extends every one of them and starts the
+    // lone "1", which makes all that end in 1 now, as each that ended in 1
+    // before is one of those extended; a 0 does the same for those that
+    // end in 0, and starts nothing. "0" itself is counted apart, once if
+    // any 0 is in the string
+    let mut ends0 = 0;
+    let mut ends1 = 0;
+    let mut has_zero = 0;
+    for b in binary.bytes().iter() {
+        if b == b'1' {
+            ends1 = (ends0 + ends1 + 1) % A0_MOD;
+        } else {
+            ends0 = (ends0 + ends1) % A0_MOD;
+            has_zero = 1;
+        }
+    }
+    (ends0 + ends1 + has_zero) % A0_MOD
+}
+
+// ---- number_of_unique_good_subsequences_fold.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_number_of_unique_good_subsequences_fold(binary: String) -> i64 {
+    // the ★ arm's counts as a `fold` over the bytes, the state a tuple of
+    // those ending in 0, those ending in 1, and whether a 0 was seen
+    let (ends0, ends1, zero) = binary.bytes().iter().fold((0, 0, 0), |(e0, e1, z), b| {
+        if b == b'1' { (e0, (e0 + e1 + 1) % A1_MOD, z) } else { ((e0 + e1) % A1_MOD, e1, 1) }
+    });
+    (ends0 + ends1 + zero) % A1_MOD
+}
+
+// ---- number_of_unique_good_subsequences_last.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_number_of_unique_good_subsequences_last(binary: String) -> i64 {
+    // a good subsequence other than "0" starts with a 1, and can be matched
+    // with its 1 at the string's first 1; so they are that 1 alone, and
+    // that 1 followed by each distinct nonempty subsequence of what comes
+    // after it. Those are counted by the classic recurrence: each digit
+    // doubles the count, less the count as it stood before the last time
+    // that digit came, whose extensions it would repeat
+    let bytes = binary.bytes();
+    let mut first = -1;
+    for i in 0..bytes.len() {
+        if bytes[i] == b'1' {
+            first = i;
+            break;
+        }
+    }
+    let has_zero = if bytes.contains(b'0') { 1 } else { 0 };
+    if first == -1 {
+        return has_zero;
+    }
+    // `count` the distinct subsequences, the empty one with them, of the
+    // digits seen after the first 1; `before[d]` the count as it stood
+    // before digit `d` last came
+    let mut count = 1;
+    let mut before = [0, 0];
+    for i in first + 1..bytes.len() {
+        let d = (bytes[i] - b'0') as i64;
+        let next = (2 * count - before[d] + A2_MOD) % A2_MOD;
+        before[d] = count;
+        count = next;
+    }
+    // the 1 alone is the empty subsequence's extension
+    (count + has_zero) % A2_MOD
+}
+
+// ---- number_of_unique_good_subsequences_next.kara ----
+const A3_MOD: i64 = 1000000007;
+
+fn a3_number_of_unique_good_subsequences_next(binary: String) -> i64 {
+    // from the right: `starts[i]` the distinct subsequences whose first
+    // digit is matched at `i`, each matched as early as it can be, which
+    // are that digit alone and that digit before one starting at the next
+    // 0 or the next 1 after `i`. The good ones other than "0" start at the
+    // first 1
+    let bytes = binary.bytes();
+    let n = bytes.len();
+    let mut starts: Vec[i64] = Vec.filled(n, 0);
+    let mut next0 = -1;
+    let mut next1 = -1;
+    let mut first1 = -1;
+    for i in (0..n).rev() {
+        let mut count = 1;
+        if next0 != -1 {
+            count += starts[next0];
+        }
+        if next1 != -1 {
+            count += starts[next1];
+        }
+        starts[i] = count % A3_MOD;
+        if bytes[i] == b'1' {
+            next1 = i;
+            first1 = i;
+        } else {
+            next0 = i;
+        }
+    }
+    let ones = if first1 == -1 { 0 } else { starts[first1] };
+    let zero = if next0 == -1 { 0 } else { 1 };
+    (ones + zero) % A3_MOD
+}
+
+// ---- number_of_unique_good_subsequences_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn number_of_unique_good_subsequences(binary: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut (end0, end1) = (0, 0);
+        let mut has_zero = 0;
+        for c in binary.chars() {
+            if c == '1' {
+                end1 = (end0 + end1 + 1) % MOD;
+            } else {
+                end0 = (end0 + end1) % MOD;
+                has_zero = 1;
+            }
+        }
+        ((end0 + end1 + has_zero) % MOD) as i32
+    }
+}
+
+fn a4_number_of_unique_good_subsequences_solution(binary: String) -> i64 {
+    A4Solution.number_of_unique_good_subsequences(binary)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every subsequence of the string, each nonempty bit mask of its digits in
+// turn, gathered in a set, and those that are good counted
+fn literal(binary: String) -> i64 {
+    let bytes = binary.bytes();
+    let n = bytes.len();
+    let mut seen: Set[String] = Set.new();
+    for mask in 1..(1 << n) {
+        let mut s = String.new();
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                s.push_str(if bytes[i] == b'1' { "1" } else { "0" });
+            }
+        }
+        seen.insert(s);
+    }
+    seen.iter().filter(|s| s == "0" or s.starts_with("1")).count()
+}
+
+fn arm(i: i64, binary: String) -> i64 {
+    match i {
+        0 => a0_number_of_unique_good_subsequences(binary),
+        1 => a1_number_of_unique_good_subsequences_fold(binary),
+        2 => a2_number_of_unique_good_subsequences_last(binary),
+        3 => a3_number_of_unique_good_subsequences_next(binary),
+        _ => a4_number_of_unique_good_subsequences_solution(binary),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the string with every digit flipped
+fn flip(binary: String) -> String {
+    let mut s = String.new();
+    for b in binary.bytes().iter() {
+        s.push_str(if b == b'1' { "0" } else { "1" });
+    }
+    s
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, binary: String) {
+    t.cases += 1;
+    let want = literal(binary);
+    let star = arm(0, binary);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let zero = if binary.contains("0") { 1 } else { 0 };
+    let one = if binary.contains("1") { 1 } else { 0 };
+    let flipped = flip(binary);
+    for i in 0..5 {
+        let what = f"arm {i} on {binary}";
+        let got = arm(i, binary);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a 0 put in front adds only "0", and only if no 0 was there
+        expect(mut t, 2, arm(i, f"0{binary}") == got + 1 - zero, f"P2 {what}");
+        // P3: a digit more at the end never makes fewer
+        expect(mut t, 3, arm(i, f"{binary}0") >= got and arm(i, f"{binary}1") >= got, f"P3 {what}");
+        // P4: with a 1 put in front, the good subsequences are that 1
+        // alone, that 1 before each distinct subsequence of the string,
+        // and "0"; the distinct subsequences are those that start with a
+        // 1 and those that start with a 0, the flipped string's that start
+        // with a 1
+        let flips = arm(i, flipped);
+        expect(mut t, 4, arm(i, f"1{binary}") == 1 + got + flips - one, f"P4 {what}");
+        // P5: so a 1 put in front of the string and of the flipped string
+        // differ by whether it has a 0 less whether it has a 1
+        expect(mut t, 5, arm(i, f"1{binary}") - arm(i, f"1{flipped}") == zero - one, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 digits, a 1 with chance 1 to 7 in 8
+    let mut seed = 1987;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let ones = 1 + next_random(mut seed) % 7;
+        let mut binary = String.new();
+        for _ in 0..n {
+            binary.push_str(if next_random(mut seed) % 8 < ones { "1" } else { "0" });
+        }
+        check_case(mut t, binary);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

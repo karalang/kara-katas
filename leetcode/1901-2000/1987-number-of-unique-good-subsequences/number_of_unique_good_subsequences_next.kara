@@ -1,0 +1,85 @@
+// LeetCode #1987: Number of Unique Good Subsequences --
+// from the right, the distinct subsequences whose first digit is matched
+// at each place, that digit alone or before one starting at the next 0
+// or the next 1. O(n)
+
+const MOD: i64 = 1000000007;
+
+fn number_of_unique_good_subsequences_next(binary: String) -> i64 {
+    // from the right: `starts[i]` the distinct subsequences whose first
+    // digit is matched at `i`, each matched as early as it can be, which
+    // are that digit alone and that digit before one starting at the next
+    // 0 or the next 1 after `i`. The good ones other than "0" start at the
+    // first 1
+    let bytes = binary.bytes();
+    let n = bytes.len();
+    let mut starts: Vec[i64] = Vec.filled(n, 0);
+    let mut next0 = -1;
+    let mut next1 = -1;
+    let mut first1 = -1;
+    for i in (0..n).rev() {
+        let mut count = 1;
+        if next0 != -1 {
+            count += starts[next0];
+        }
+        if next1 != -1 {
+            count += starts[next1];
+        }
+        starts[i] = count % MOD;
+        if bytes[i] == b'1' {
+            next1 = i;
+            first1 = i;
+        } else {
+            next0 = i;
+        }
+    }
+    let ones = if first1 == -1 { 0 } else { starts[first1] };
+    let zero = if next0 == -1 { 0 } else { 1 };
+    (ones + zero) % MOD
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` random binary digits, a 1 with chance `ones` in 8
+fn random_binary(seed: mut ref i64, n: i64, ones: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push_str(if next_random(mut seed) % 8 < ones { "1" } else { "0" });
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's three examples
+    let f = number_of_unique_good_subsequences_next;
+    println(f"{f("001")} {f("11")} {f("101")}");
+    // the edges: a lone 0 and a lone 1; all 0s; all 1s; a 1 then a 0; a 0
+    // then a 1
+    let edges = [f("0"), f("1"), f("000"), f("111"), f("10"), f("01")];
+    let shown: Vec[String] = edges.iter().map(|e| f"{e}").collect();
+    println(shown.join(" "));
+    // the constraints' most, 10^5 digits: all 1s; all 0s; 10 repeated,
+    // whose answers are every other Fibonacci number; and random digits
+    let mut seed = 1987;
+    let most = [f("1".repeat(100000)), f("0".repeat(100000)), f("10".repeat(50000)), f(random_binary(mut seed, 100000, 4))];
+    let shown_most: Vec[String] = most.iter().map(|e| f"{e}").collect();
+    println(f"the most: {shown_most.join(" ")}");
+    // 3000 random cases of 1 to 12 digits, a 1 with chance 1 to 7 in 8
+    let mut check = 0;
+    let mut just_one = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let ones = 1 + next_random(mut seed) % 7;
+        let got = f(random_binary(mut seed, n, ones));
+        if got == 1 {
+            just_one += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {just_one} answering 1, checksum {check}");
+}
