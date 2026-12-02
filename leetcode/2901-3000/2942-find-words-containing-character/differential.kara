@@ -1,0 +1,198 @@
+// LeetCode #2942: Find Words Containing Character -- the differential.
+// The five arms against the statement read literally: every letter of
+// every word compared with `x`, and a word's index kept the first time
+// one matches. 1500 random cases of 1 to 8 words of 1 to 6 letters from
+// the first 1 to 5 of the alphabet and a letter from the first 1 to 6,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the words in reverse order: the indices mirrored, in reverse
+// P3  every word spelled backwards: the same answer
+// P4  a word of just `x` put last: the same answer and its index
+// P5  the indices rise strictly and each names a word
+// P6  each arm agrees with at least three of the other four
+
+fn literal(words: ref Vec[String], x: char) -> Vec[i64] {
+    let mut found: Vec[i64] = Vec.new();
+    for i in 0..words.len() {
+        for c in words[i].chars() {
+            if c == x {
+                found.push(i);
+                break;
+            }
+        }
+    }
+    found
+}
+
+
+// ---- star (words.kara) ----------------------------------------------
+
+fn star_find_words_containing(words: Vec[String], x: char) -> Vec[i64] {
+    let mut found: Vec[i64] = Vec.new();
+    for (i, word) in words.iter().enumerate() {
+        if word.contains(x.to_string()) {
+            found.push(i);
+        }
+    }
+    found
+}
+
+
+// ---- chain (words_chain.kara) ---------------------------------------
+
+fn chain_find_words_containing(words: Vec[String], x: char) -> Vec[i64] {
+    words.iter().enumerate().filter_map(|(i, word)| if word.chars().any(|c| c == x) { Some(i) } else { None }).collect()
+}
+
+
+// ---- bytes (words_bytes.kara) ---------------------------------------
+
+fn bytes_find_words_containing(words: Vec[String], x: char) -> Vec[i64] {
+    let target = x as u32 as u8;
+    let mut found: Vec[i64] = Vec.new();
+    for i in 0..words.len() {
+        let bytes = words[i].bytes();
+        let mut j = 0;
+        while j < bytes.len() and bytes[j] != target {
+            j += 1;
+        }
+        if j < bytes.len() {
+            found.push(i);
+        }
+    }
+    found
+}
+
+
+// ---- mask (words_mask.kara) -----------------------------------------
+
+fn mask_find_words_containing(words: Vec[String], x: char) -> Vec[i64] {
+    let bit = 1 << (x as i64 - 'a' as i64);
+    let masks: Vec[i64] = words.iter().map(|w| w.chars().fold(0, |m, c| m | (1 << (c as i64 - 'a' as i64)))).collect();
+    (0..masks.len()).filter(|i| masks[i] & bit != 0).collect()
+}
+
+
+// ---- solution (words_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_words_containing(words: Vec[String], x: char) -> Vec[i32] {
+        let mut ans = Vec.new();
+        for (i, w) in words.iter().enumerate() {
+            if w.contains(x.to_string()) {
+                ans.push(i as i32);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_find_words_containing(words: Vec[String], x: char) -> Vec[i64] {
+    Solution.find_words_containing(words, x).into_iter().map(|i| i as i64).collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, words: ref Vec[String], x: char) -> Vec[i64] {
+    match arm {
+        0 => star_find_words_containing(words, x),
+        1 => chain_find_words_containing(words, x),
+        2 => bytes_find_words_containing(words, x),
+        3 => mask_find_words_containing(words, x),
+        _ => solution_find_words_containing(words, x),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn letter(i: i64) -> char {
+    "abcdefghijklmnopqrstuvwxyz".chars().nth(i) ?? 'a'
+}
+
+fn main() {
+    let names = ["star", "chain", "bytes", "mask", "solution"];
+    let mut seed = 2942;
+    let mut cases: Vec[(Vec[String], char)] = Vec.new();
+    for _ in 0..1500 {
+        let n = 1 + next_random(mut seed) % 8;
+        let kinds = 1 + next_random(mut seed) % 5;
+        let words: Vec[String] = (0..n).map(|_| {
+            let len = 1 + next_random(mut seed) % 6;
+            (0..len).map(|_| letter(next_random(mut seed) % kinds)).collect()
+        }).collect();
+        let x = letter(next_random(mut seed) % 6);
+        cases.push((words, x));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut found = 0;
+    for (c, (words, x)) in cases.iter().enumerate() {
+        let want = literal(words, x);
+        found += want.len();
+        check = (check * 31 + want.len()) % 1000000007;
+        for i in want.iter() {
+            check = (check * 31 + i) % 1000000007;
+        }
+        let n = words.len();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, words, x)).collect();
+        let reversed: Vec[String] = words.iter().rev().cloned().collect();
+        let backwards: Vec[String] = words.iter().map(|w| w.chars().rev().collect()).collect();
+        let mut extended = words.clone();
+        extended.push(x.to_string());
+        for arm in 0..5 {
+            let hits = ref got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == hits {
+                    same += 1;
+                }
+            }
+            let mirrored: Vec[i64] = hits.iter().rev().map(|i| n - 1 - i).collect();
+            let mut with_x = hits.clone();
+            with_x.push(n);
+            let mut rising = true;
+            for t in 0..hits.len() {
+                if hits[t] < 0 or hits[t] >= n or (t > 0 and hits[t - 1] >= hits[t]) {
+                    rising = false;
+                }
+            }
+            let verdicts = [
+                hits == want,
+                answer(arm, reversed, x) == mirrored,
+                answer(arm, backwards, x) == hits,
+                answer(arm, extended, x) == with_x,
+                rising,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {words} {x}, arm {names[arm]}: P{q + 1} fails, gave {hits}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {found} words found: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
