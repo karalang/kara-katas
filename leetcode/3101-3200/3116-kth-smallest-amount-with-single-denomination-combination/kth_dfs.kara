@@ -1,0 +1,77 @@
+// LeetCode #3116 -- the ★'s binary search, but the inclusion-exclusion
+// count is a recursive walk over the subsets that stops as soon as a
+// subset's lcm passes x, since every larger subset only grows it.
+// O(2^m log(k min)) at worst, far less on large denominations
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn count_from(coins: ref Vec[i64], from: i64, lcm: i64, odd: bool, x: i64) -> i64 {
+    let mut count = 0;
+    for i in from..coins.len() {
+        let next = lcm / gcd(lcm, coins[i]) * coins[i];
+        if next > x {
+            continue;
+        }
+        let here = x / next;
+        count += if odd { -here } else { here };
+        count += count_from(coins, i + 1, next, not odd, x);
+    }
+    count
+}
+
+fn find_kth_smallest(coins: ref Vec[i64], k: i64) -> i64 {
+    let mut low = 1;
+    let mut high = coins.iter().min().unwrap() * k;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if count_from(coins, 0, 1, false, middle) >= k {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    low
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// m different denominations from 1 to 25
+fn denominations(m: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut coins: Vec[i64] = Vec.new();
+    while coins.len() < m {
+        let c = 1 + next_random(mut seed) % 25;
+        if not coins.contains(c) {
+            coins.push(c);
+        }
+    }
+    coins
+}
+
+fn main() {
+    // LeetCode's two examples; 15 denominations from 11 to 25 for k =
+    // 200000, and 4 large coprime ones; then 5000 random sets of 1 to 6
+    // denominations with k from 1 to 300, the amounts summed and a
+    // checksum
+    println(f"{find_kth_smallest([3, 6, 9], 3)} {find_kth_smallest([5, 2], 7)}");
+    let high: Vec[i64] = (11..=25).collect();
+    println(f"{find_kth_smallest(high, 200000)} {find_kth_smallest([19, 21, 23, 25], 150000)}");
+    let mut seed = 3116;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let coins = denominations(m, mut seed);
+        let k = 1 + next_random(mut seed) % 300;
+        let amount = find_kth_smallest(coins, k);
+        total += amount;
+        check = (check * 31 + amount) % 1000000007;
+    }
+    println(f"5000 random sets: amount sum {total}, checksum {check}");
+}

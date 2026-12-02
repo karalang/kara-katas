@@ -1,0 +1,90 @@
+// LeetCode #3116 -- a Rust solution as LeetCode's Rust users write it:
+// binary search on the answer, and inside the count a loop over every
+// mask recomputing its lcm with a nested `fn gcd`, the sign from
+// `count_ones()`; carried to Kāra by `karac fix`.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_kth_smallest(coins: Vec[i32], k: i32) -> i64 {
+        let n = coins.len();
+        let count = |x: i64| {
+            let mut total = 0;
+            for mask in 1..(1u32 << n) {
+                let mut l = 1;
+                for i in 0..n {
+                    if mask >> i & 1 == 1 {
+                        let c = coins[i] as i64;
+                        l = l / gcd(l, c) * c;
+                    }
+                }
+                if mask.count_ones() % 2 == 1 {
+                    total += x / l;
+                } else {
+                    total -= x / l;
+                }
+            }
+            total
+        };
+        let mut (lo, hi) = (1, *coins.iter().min().unwrap() as i64 * k as i64);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if count(mid) >= k {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    }
+}
+
+fn find_kth_smallest(coins: ref Vec[i64], k: i64) -> i64 {
+    let c: Vec[i32] = coins.iter().map(|x| x as i32).collect();
+    Solution.find_kth_smallest(c, k as i32)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// m different denominations from 1 to 25
+fn denominations(m: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut coins: Vec[i64] = Vec.new();
+    while coins.len() < m {
+        let c = 1 + next_random(mut seed) % 25;
+        if not coins.contains(c) {
+            coins.push(c);
+        }
+    }
+    coins
+}
+
+fn main() {
+    // LeetCode's two examples; 15 denominations from 11 to 25 for k =
+    // 200000, and 4 large coprime ones; then 5000 random sets of 1 to 6
+    // denominations with k from 1 to 300, the amounts summed and a
+    // checksum
+    println(f"{find_kth_smallest([3, 6, 9], 3)} {find_kth_smallest([5, 2], 7)}");
+    let high: Vec[i64] = (11..=25).collect();
+    println(f"{find_kth_smallest(high, 200000)} {find_kth_smallest([19, 21, 23, 25], 150000)}");
+    let mut seed = 3116;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let coins = denominations(m, mut seed);
+        let k = 1 + next_random(mut seed) % 300;
+        let amount = find_kth_smallest(coins, k);
+        total += amount;
+        check = (check * 31 + amount) % 1000000007;
+    }
+    println(f"5000 random sets: amount sum {total}, checksum {check}");
+}
