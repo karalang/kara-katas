@@ -1,0 +1,290 @@
+// LeetCode #2601: Prime Subtraction Operation -- the differential. The
+// six arms against the statement read literally: every way of leaving
+// each number whole or taking one prime below it away tried, and the
+// answer is whether any of them rises strictly. 400 random arrays of 1 to
+// 4 numbers from 1 to 16, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  1000 put on the end: the same answer
+// P3  1 put in front: the same answer as every number 1 smaller (when
+//     every number is 2 or more)
+// P4  a 1 put on the end: false
+// P5  the distinct numbers in rising order: true
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn some_way_rises(nums: Slice[i64], i: i64, prev: i64) -> bool {
+    if i == nums.len() {
+        return true;
+    }
+    let x = nums[i];
+    // x left whole, or x - p for every prime p below x
+    for p in 0..x {
+        let prime = p >= 2 and (2..p).all(|d| p % d != 0);
+        if (p == 0 or prime) and x - p > prev and some_way_rises(nums, i + 1, x - p) {
+            return true;
+        }
+    }
+    false
+}
+
+fn literal(nums: Slice[i64]) -> bool {
+    some_way_rises(nums, 0, 0)
+}
+
+
+// ---- star (prime.kara) ---------------------------------------------------
+
+fn star_prime_sub_operation(nums: Slice[i64]) -> bool {
+    let mut prime = Vec.filled(1001, true);
+    prime[0] = false;
+    prime[1] = false;
+    for i in 2..1001 {
+        if prime[i] {
+            for j in (i * i..1001).step_by(i) {
+                prime[j] = false;
+            }
+        }
+    }
+    // largest_below[m] is the largest prime below m, or 0 if none
+    let mut largest_below = Vec.filled(1002, 0);
+    for m in 1..1002 {
+        largest_below[m] = if prime[m - 1] { m - 1 } else { largest_below[m - 1] };
+    }
+    let mut prev = 0;
+    for x in nums.iter() {
+        if x <= prev {
+            return false;
+        }
+        prev = x - largest_below[x - prev];
+    }
+    true
+}
+
+// ---- search (prime_search.kara) ------------------------------------------
+
+fn search_prime_sub_operation(nums: Slice[i64]) -> bool {
+    let primes: Vec[i64] = (2..1001).filter(|p| (2..p).take_while(|d| d * d <= p).all(|d| p % d != 0)).collect();
+    let mut prev = 0;
+    for x in nums.iter() {
+        if x <= prev {
+            return false;
+        }
+        let below = primes.partition_point(|p| p < x - prev);
+        if below > 0 {
+            prev = x - primes[below - 1];
+        } else {
+            prev = x;
+        }
+    }
+    true
+}
+
+// ---- naive (prime_naive.kara) --------------------------------------------
+
+fn naive_is_prime(p: i64) -> bool {
+    if p < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= p {
+        if p % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn naive_prime_sub_operation(nums: Slice[i64]) -> bool {
+    let mut prev = 0;
+    for x in nums.iter() {
+        let mut best = x;
+        let mut p = x - prev - 1;
+        while p >= 2 {
+            if naive_is_prime(p) {
+                best = x - p;
+                break;
+            }
+            p -= 1;
+        }
+        if best <= prev {
+            return false;
+        }
+        prev = best;
+    }
+    true
+}
+
+// ---- rec (prime_rec.kara) ------------------------------------------------
+
+fn rec_largest_prime_below(m: i64) -> i64 {
+    let mut p = m - 1;
+    while p >= 2 {
+        if (2..p).take_while(|d| d * d <= p).all(|d| p % d != 0) {
+            return p;
+        }
+        p -= 1;
+    }
+    0
+}
+
+fn rec_rises(nums: Slice[i64], i: i64, prev: i64) -> bool {
+    if i == nums.len() {
+        return true;
+    }
+    let x = nums[i];
+    x > prev and rec_rises(nums, i + 1, x - rec_largest_prime_below(x - prev))
+}
+
+fn rec_prime_sub_operation(nums: Slice[i64]) -> bool {
+    rec_rises(nums, 0, 0)
+}
+
+// ---- iter (prime_iter.kara) ----------------------------------------------
+
+fn iter_prime_sub_operation(nums: Slice[i64]) -> bool {
+    let mut prime = Vec.filled(1001, true);
+    prime[0] = false;
+    prime[1] = false;
+    for i in 2..1001 {
+        if prime[i] {
+            for j in (i * i..1001).step_by(i) {
+                prime[j] = false;
+            }
+        }
+    }
+    let largest_below: Vec[i64] = once(0).chain((1..1002).scan(0, |last, m| {
+        let mut last = last;
+        if prime[m - 1] {
+            last = m - 1;
+        }
+        Some((last, last))
+    })).collect();
+    nums.iter().try_fold(0, |prev, x| if x > prev { Some(x - largest_below[x - prev]) } else { None }).is_some()
+}
+
+// ---- solution (prime_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn prime_sub_operation(nums: Vec[i32]) -> bool {
+        let mut is_prime = Vec.filled(1001, true);
+        is_prime[0] = false;
+        is_prime[1] = false;
+        let mut i = 2;
+        while i * i <= 1000 {
+            if is_prime[i] {
+                let mut j = i * i;
+                while j <= 1000 {
+                    is_prime[j] = false;
+                    j += i;
+                }
+            }
+            i += 1;
+        }
+        let mut prev = 0;
+        for x in ref nums {
+            if x <= prev {
+                return false;
+            }
+            let mut p = x - prev - 1;
+            while p >= 2 and not is_prime[p as usize] {
+                p -= 1;
+            }
+            prev = if p >= 2 { x - p } else { x };
+        }
+        true
+    }
+}
+
+struct Solution {}
+
+fn solution_prime_sub_operation(nums: Slice[i64]) -> bool {
+    Solution.prime_sub_operation(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> bool {
+    match arm {
+        0 => star_prime_sub_operation(nums),
+        1 => search_prime_sub_operation(nums),
+        2 => naive_prime_sub_operation(nums),
+        3 => rec_prime_sub_operation(nums),
+        4 => iter_prime_sub_operation(nums),
+        _ => solution_prime_sub_operation(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "search", "naive", "rec", "iter", "solution"];
+    let mut seed = 2601;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        problems.push((0..n).map(|_| next_random(mut seed) % 16 + 1).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut yes = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        if truth {
+            yes += 1;
+        }
+        check = (check * 3 + if truth { 2 } else { 1 }) % 1000000007;
+        let mut topped = nums.to_vec();
+        topped.push(1000);
+        let mut fronted = [1].to_vec();
+        fronted.extend(nums.iter().cloned());
+        let lowered: Vec[i64] = nums.iter().map(|x| x - 1).collect();
+        let all_two = nums.iter().all(|x| x >= 2);
+        let mut ended = nums.to_vec();
+        ended.push(1);
+        let mut rising = nums.to_vec();
+        rising.sort();
+        rising.dedup();
+        let got: Vec[bool] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, topped) == a,
+                not all_two or answer(arm, fronted) == answer(arm, lowered),
+                not answer(arm, ended),
+                answer(arm, rising),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, {yes} can rise: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

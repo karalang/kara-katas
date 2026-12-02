@@ -1,0 +1,58 @@
+// LeetCode #2601: Prime Subtraction Operation -- the ★ arm, benched: a
+// sieve to 1000 and the largest prime below every m, rebuilt on each
+// call, then the greedy from the left. O(n + 1000 log log 1000).
+
+fn prime_sub_operation(nums: Slice[i64]) -> bool {
+    let mut prime = Vec.filled(1001, true);
+    prime[0] = false;
+    prime[1] = false;
+    for i in 2..1001 {
+        if prime[i] {
+            for j in (i * i..1001).step_by(i) {
+                prime[j] = false;
+            }
+        }
+    }
+    // largest_below[m] is the largest prime below m, or 0 if none
+    let mut largest_below = Vec.filled(1002, 0);
+    for m in 1..1002 {
+        largest_below[m] = if prime[m - 1] { m - 1 } else { largest_below[m - 1] };
+    }
+    let mut prev = 0;
+    for x in nums.iter() {
+        if x <= prev {
+            return false;
+        }
+        prev = x - largest_below[x - prev];
+    }
+    true
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 150 numbers that climb by -3 to 10 at each step built once, then
+    // 200000 passes: one number the generator picks moved by -3 to 3
+    // (kept within 1 to 1000), and the answer folded, with the pass, into
+    // the checksum
+    let mut seed = 2601;
+    let mut nums: Vec[i64] = Vec.new();
+    let mut x = 0;
+    for _ in 0..150 {
+        x = (x + next_random(mut seed) % 14 - 3).max(1).min(1000);
+        nums.push(x);
+    }
+    let mut check = 0;
+    for pass in 0..200000 {
+        let i = next_random(mut seed) % 150;
+        nums[i] = (nums[i] + next_random(mut seed) % 7 - 3).max(1).min(1000);
+        let answer = if prime_sub_operation(nums) { 1 } else { 0 };
+        check = (check * 31 + answer + pass) % 1000000007;
+    }
+    println(f"200000 passes over 150 numbers: checksum {check}");
+}
