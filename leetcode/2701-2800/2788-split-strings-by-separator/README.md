@@ -127,8 +127,9 @@ LeetCode's Rust solutions mostly write the last step as
 `.map(String::from)`. `karac fix` carries that to `.map(String.from)`,
 which checks, and then the MIR lowering refuses a type's function named
 as a value, "this path is not lowered yet". That is kara
-`B-2026-11-20-151`, open; the solution arm writes the closure
-`.map(|s| s.to_string())`, the other common form.
+`B-2026-11-20-151`, fixed at `3518b1c4f1`; the solution arm now keeps
+`.map(String.from)`, and the differential's solution arm with it, both
+checked again on every lane at kara `097fbffdf`.
 
 LeetCode's Rust template took 12 `karac fix` edits, the wrapper
 included: `struct Solution {}` added; the `Vec<String>`s became

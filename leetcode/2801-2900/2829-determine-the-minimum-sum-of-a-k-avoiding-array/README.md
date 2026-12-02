@@ -121,7 +121,7 @@ only the generic advice to write `as i32`. By design `k - i` leaves
 (design.md §8), so the set is a `Set[i64]`; the edit wanted is `let mut
 i: i32 = 1`, written by hand, which `karac fix` offers for a literal
 pushed into a `Vec` and read back but not for one inserted into a `Set`
-and summed. It is not in the kara ledger yet: the kata rows are at their cap, so
-the row waits for a free slot. A second `karac fix` run then
+and summed. That is kara
+`B-2026-12-02-202`. A second `karac fix` run then
 took 2 more edits: the `as i64` it had written, which W0310 now called
 an unnecessary widening, and the wrapper's `as i64`.

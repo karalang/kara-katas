@@ -119,8 +119,8 @@ Checking the kara fix this batch rode on against an older fixture
 turned up a gap the kata itself does not reach: a tuple of an indexed
 place and a number literal lent to a parameter of `ref` elements,
 `g((a[0], 2))` for `p: (ref i64, ref i64)`, is refused, where `g((x,
-2))` and `g((a[0], b[0]))` are accepted. It is not in the kara ledger yet: the kata rows are at their cap, so
-the row waits for a free slot.
+2))` and `g((a[0], b[0]))` are accepted. That is kara
+`B-2026-12-02-203`.
 
 LeetCode's Rust template took 25 `karac fix` edits in one run, the
 wrapper included: `struct Solution {}` added for the `impl`;

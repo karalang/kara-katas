@@ -125,8 +125,8 @@ fix writes it. `flips_memo` zipped `s1.bytes().zip(s2.bytes())`; a
 the check says so and the fix writes both `.iter()`s in. Beside that
 real error the check printed two cascading ones, `tuple pattern used
 but type is ?T9` and `?T10`, naming the inference variables of the
-unresolved zip; both went with the fix. That family is not in the kara ledger yet: the kata rows are at
-their cap, so the row waits for a free slot.
+unresolved zip; both went with the fix. Rechecked at kara
+`097fbffdf`, the template's first check no longer prints them.
 
 LeetCode's Rust template took 12 `karac fix` edits over two runs, the
 wrapper included: `struct Solution {}` came for the `impl`; `Vec<..>`

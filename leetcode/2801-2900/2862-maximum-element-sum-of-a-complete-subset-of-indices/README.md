@@ -117,7 +117,8 @@ E0236, `chunk_by` returning a `Vec` of the groups where Rust's returns
 an iterator, so the chain needs `.into_iter()`, which `karac fix`
 added. Beside it the same run printed a second error, "tuple pattern
 used but type is `?T7`", at the inner `|(_, i)|`, naming an inference
-variable rather than a type; it went with the first (the cascade kata 2896 describes). The
+variable rather than a type; it went with the first (the cascade kata 2896 describes,
+gone at kara `097fbffdf`). The
 other arms checked clean.
 
 LeetCode's Rust template took 10 `karac fix` edits in one run, the

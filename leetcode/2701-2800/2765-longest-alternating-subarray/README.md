@@ -117,7 +117,8 @@ them, and `karac fix` has nothing left to change. Checked at kara `684b860a5`; `
 The four own arms checked clean as first written. The steps arm first
 walked the steps by `enumerate` and never used the index; nothing
 warned, Kāra having no lint for a binding never read (kara
-`B-2026-11-20-146`, open), and the `enumerate` went by hand. Looking for
+`B-2026-11-20-146`, since fixed at `2bc412d0d4` by the `unused_variable`
+lint, off by default as the style lints are), and the `enumerate` went by hand. Looking for
 that lint, `karac explain E_LINT_LEVEL_NO_ARGS` showed
 `#[allow(unused_variables)]`, a lint Kāra does not have, which the
 attribute as shown reports as unknown; that was kara `B-2026-11-20-144`,

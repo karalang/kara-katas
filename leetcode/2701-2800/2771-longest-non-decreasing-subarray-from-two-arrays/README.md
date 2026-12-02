@@ -128,7 +128,10 @@ them, and `karac fix` has nothing left to change. Checked at kara
 and the differential, "expected 'i64', found 'ref i64'" at the
 closure's `(x, y, ..)`: holding the `fold` seed's literals open
 (449dd49566) lost the copy of a `ref i64` into the seed's slot. That
-is kara B-2026-11-22-3; the kata keeps its natural fold.
+was kara `B-2026-11-22-3`, fixed at `6de8852468` for a seed still open
+at the closure's tail; this arm's `from(p1, one, x)` settles the seed's
+numbers first, and at `097fbffdf` the check still refuses it. That
+remainder is kara `B-2026-12-02-204`; the kata keeps its natural fold.
 
 ## Writing it
 

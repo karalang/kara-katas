@@ -122,8 +122,8 @@ it. It also padded low to high's length as Rust's `{:0>w$}` does,
 (design.md §3 Format specifiers, `width := DIGIT+`), so the arm pads
 by `"0".repeat(..)`, and the diagnostic, "unsupported type `{`
 (expected one of x, X, o, b, d)", reads the nested hole as a type
-letter instead of saying a computed width is not in v1. It is not in the kara ledger yet: the kata rows are at their cap, so
-the row waits for a free slot.
+letter instead of saying a computed width is not in v1. That is kara
+`B-2026-12-02-201`.
 
 LeetCode's Rust template took 45 `karac fix` edits in one run, the
 wrapper included: `struct Solution {}` added for the `impl`; every
