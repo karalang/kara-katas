@@ -1,0 +1,88 @@
+// LeetCode #2982 -- a Rust solution as LeetCode's Rust users write it:
+// each letter's run lengths gathered in `vec![vec![]; 26]`, sorted
+// longest first with `sort_unstable_by(|a, b| b.cmp(a))`, padded with
+// zeros, and the three cases read off with `max` and `min`, carried to
+// Kāra by `karac fix`.
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_length(s: String) -> i32 {
+        let b = s.bytes();
+        let mut runs: Vec[Vec[i32]] = Vec.filled(26, Vec.new());
+        let mut i = 0;
+        while i < b.len() {
+            let mut j = i;
+            while j < b.len() and b[j] == b[i] {
+                j += 1;
+            }
+            runs[(b[i] - b'a') as usize].push((j - i) as i32);
+            i = j;
+        }
+        let mut ans: i32 = -1;
+        for r in runs.iter_mut() {
+            r.sort_by(|a, b| b.cmp(a));
+            r.extend([0, 0, 0]);
+            let best = (r[0] - 2).max(r[1].min(r[0] - 1)).max(r[2]);
+            if best > 0 {
+                ans = ans.max(best);
+            }
+        }
+        ans
+    }
+}
+
+fn maximum_length(s: ref String) -> i64 {
+    Solution.maximum_length(s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters from the first `alphabet`, each repeating the one before
+// with a chance of `stay` in 100
+fn word(n: i64, alphabet: i64, stay: i64, seed: mut ref i64) -> String {
+    let mut out = String.new();
+    let mut c = 0;
+    for i in 0..n {
+        if i == 0 or next_random(mut seed) % 100 >= stay {
+            c = next_random(mut seed) % alphabet;
+        }
+        out.push((b'a' + c as u8) as char);
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's three examples; 5 * 10^5 letters, LeetCode's most, all
+    // one letter, and from two letters that each repeat the one before
+    // with a chance of 99 in 100, and from 26 that never do; then 20000 random strings of 3 to 500 letters from the first
+    // 1, 2, 3 or 26, each repeating the one before with a chance of 0 to
+    // 99 in 100
+    println(f"{maximum_length("aaaa")} {maximum_length("abcdef")} {maximum_length("abcaba")}");
+    let same: String = (0..500000).map(|_| 'q').collect();
+    let mut seed = 2982;
+    let long_runs = word(500000, 2, 99, mut seed);
+    let short_runs = word(500000, 26, 0, mut seed);
+    println(f"{maximum_length(same)} {maximum_length(long_runs)} {maximum_length(short_runs)}");
+    let mut total = 0;
+    let mut none = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 3 + next_random(mut seed) % 498;
+        let alphabet = [1, 2, 3, 26][next_random(mut seed) % 4];
+        let stay = next_random(mut seed) % 100;
+        let s = word(n, alphabet, stay, mut seed);
+        let longest = maximum_length(s);
+        if longest < 0 {
+            none += 1;
+        } else {
+            total += longest;
+        }
+        check = (check * 31 + longest + 1) % 1000000007;
+    }
+    println(f"20000 random strings: {none} with none, lengths {total}, checksum {check}");
+}
