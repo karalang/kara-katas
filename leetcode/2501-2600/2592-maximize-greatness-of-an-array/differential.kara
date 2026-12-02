@@ -1,0 +1,220 @@
+// LeetCode #2592: Maximize Greatness of an Array -- the differential.
+// The six arms against the statement read literally: every ordering of
+// the numbers made, one after another by the next-permutation step, each
+// laid against the original to count the places where it is greater,
+// and the largest count kept. 400 random arrays of 1 to 6 numbers below
+// 5, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  every number doubled: the same answer
+// P4  the array written twice over: twice the answer
+// P5  a number larger than all the others put on: one more
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let mut order = nums.to_vec();
+    order.sort();
+    let n = order.len();
+    let mut best = 0;
+    loop {
+        let mut greater = 0;
+        for i in 0..n {
+            if order[i] > nums[i] {
+                greater += 1;
+            }
+        }
+        best = best.max(greater);
+        // the next order: the last place that rises, swapped with the
+        // smallest later number above it, and the rest put back in order
+        let mut i = n - 1;
+        while i > 0 and order[i - 1] >= order[i] {
+            i -= 1;
+        }
+        if i == 0 {
+            return best;
+        }
+        let mut j = n - 1;
+        while order[j] <= order[i - 1] {
+            j -= 1;
+        }
+        order.swap(i - 1, j);
+        order[i..].reverse();
+    }
+}
+
+// ---- star (greatness.kara) -----------------------------------------------
+
+fn star_maximize_greatness(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let mut j = 0;
+    for i in 0..sorted.len() {
+        if sorted[i] > sorted[j] {
+            j += 1;
+        }
+    }
+    j
+}
+
+// ---- count (greatness_count.kara) ----------------------------------------
+
+fn count_maximize_greatness(nums: Slice[i64]) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        counts[x] = counts.get(x).unwrap_or(0) + 1;
+    }
+    let most = counts.values().max().unwrap();
+    nums.len() - most
+}
+
+// ---- naive (greatness_naive.kara) ----------------------------------------
+
+fn naive_maximize_greatness(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut used: Vec[bool] = Vec.filled(n, false);
+    let mut count = 0;
+    for i in 0..n {
+        let mut pick = -1;
+        for k in 0..n {
+            if not used[k] and sorted[k] > sorted[i] and (pick < 0 or sorted[k] < sorted[pick]) {
+                pick = k;
+            }
+        }
+        if pick >= 0 {
+            used[pick] = true;
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- rec (greatness_rec.kara) --------------------------------------------
+
+fn rec_beat(sorted: Slice[i64], i: i64, j: i64) -> i64 {
+    if i == sorted.len() {
+        return 0;
+    }
+    if sorted[i] > sorted[j] {
+        return 1 + rec_beat(sorted, i + 1, j + 1);
+    }
+    rec_beat(sorted, i + 1, j)
+}
+
+fn rec_maximize_greatness(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    rec_beat(sorted, 0, 0)
+}
+
+// ---- iter (greatness_iter.kara) ------------------------------------------
+
+fn iter_maximize_greatness(nums: Slice[i64]) -> i64 {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    sorted.iter().fold(0, |beaten, x| if x > sorted[beaten] { beaten + 1 } else { beaten })
+}
+
+// ---- solution (greatness_solution.kara) ----------------------------------
+
+impl Solution {
+    pub fn maximize_greatness(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let mut j: usize = 0;
+        for x in ref nums {
+            if x > nums[j] {
+                j += 1;
+            }
+        }
+        j as i32
+    }
+}
+
+struct Solution {}
+
+fn solution_maximize_greatness(nums: Slice[i64]) -> i64 {
+    Solution.maximize_greatness(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_maximize_greatness(nums),
+        1 => count_maximize_greatness(nums),
+        2 => naive_maximize_greatness(nums),
+        3 => rec_maximize_greatness(nums),
+        4 => iter_maximize_greatness(nums),
+        _ => solution_maximize_greatness(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "count", "naive", "rec", "iter", "solution"];
+    let mut seed = 2592;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        problems.push((0..n).map(|_| next_random(mut seed) % 5).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let backward: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut twice = nums.to_vec();
+        twice.extend(nums.iter().cloned());
+        let mut topped = nums.to_vec();
+        topped.push(nums.iter().max().unwrap() + 1);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, backward) == a,
+                answer(arm, doubled) == a,
+                answer(arm, twice) == 2 * a,
+                answer(arm, topped) == a + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
