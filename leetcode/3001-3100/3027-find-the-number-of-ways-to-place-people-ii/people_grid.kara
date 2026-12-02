@@ -1,0 +1,85 @@
+// LeetCode #3027 -- the coordinates squeezed to their ranks, so the
+// plane becomes an n by n grid, the points marked on it and summed into
+// a two-dimensional prefix table; a pair counts when its rectangle
+// holds exactly the two of them, four lookups each. O(n^2 + n log n)
+fn number_of_pairs(points: ref Vec[Vec[i64]]) -> i64 {
+    let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    let mut ys: Vec[i64] = points.iter().map(|p| p[1]).collect();
+    xs.sort();
+    xs.dedup();
+    ys.sort();
+    ys.dedup();
+    let (w, h) = (xs.len() + 1, ys.len() + 1);
+    let ranked: Vec[(i64, i64)] = points.iter()
+        .map(|p| (xs.partition_point(|x| x < p[0]), ys.partition_point(|y| y < p[1])))
+        .collect();
+    let mut sum = Vec.filled(w * h, 0);
+    for (x, y) in ranked.iter() {
+        sum[(x + 1) * h + y + 1] += 1;
+    }
+    for x in 1..w {
+        for y in 1..h {
+            sum[x * h + y] += sum[(x - 1) * h + y] + sum[x * h + y - 1] - sum[(x - 1) * h + y - 1];
+        }
+    }
+    let mut pairs = 0;
+    for (ax, ay) in ranked.iter() {
+        for (bx, by) in ranked.iter() {
+            if (ax, ay) == (bx, by) or ax > bx or ay < by {
+                continue;
+            }
+            let inside = sum[(bx + 1) * h + ay + 1] - sum[ax * h + ay + 1] - sum[(bx + 1) * h + by] + sum[ax * h + by];
+            if inside == 2 {
+                pairs += 1;
+            }
+        }
+    }
+    pairs
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_points(seed: mut ref i64, n: i64, side: i64) -> Vec[Vec[i64]] {
+    let mut seen: Set[(i64, i64)] = Set.new();
+    let mut points: Vec[Vec[i64]] = Vec.new();
+    while points.len() < n {
+        let x = (next_random(mut seed) << 15 | next_random(mut seed)) % side - side / 2;
+        let y = (next_random(mut seed) << 15 | next_random(mut seed)) % side - side / 2;
+        if not seen.contains((x, y)) {
+            seen.insert((x, y));
+            points.push([x, y]);
+        }
+    }
+    points
+}
+
+fn main() {
+    // LeetCode's three examples; 1000 points, LeetCode's most, down a
+    // staircase, up one line, and scattered over the whole plane; then
+    // 20000 random sets of 2 to 30 distinct points on a grid of side 3,
+    // 8 or 2 * 10^9 + 1 centred on 0
+    let first = number_of_pairs([[1, 1], [2, 2], [3, 3]]);
+    let second = number_of_pairs([[6, 2], [4, 4], [2, 6]]);
+    let third = number_of_pairs([[3, 1], [1, 3], [1, 1]]);
+    println(f"{first} {second} {third}");
+    let stairs: Vec[Vec[i64]] = (0..1000).map(|i| [i * 1000000 - 500000000, 500000000 - i * 1000000]).collect();
+    let line: Vec[Vec[i64]] = (0..1000).map(|i| [-7, (i * 617) % 1000 * 1000000]).collect();
+    let mut seed = 3027;
+    let scattered = random_points(mut seed, 1000, 2000000001);
+    println(f"{number_of_pairs(stairs)} {number_of_pairs(line)} {number_of_pairs(scattered)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let side = [3, 8, 2000000001][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % (side * side - 1).min(29);
+        let pairs = number_of_pairs(random_points(mut seed, n, side));
+        total += pairs;
+        check = (check * 31 + pairs) % 1000000007;
+    }
+    println(f"20000 random sets: {total} pairs, checksum {check}");
+}
