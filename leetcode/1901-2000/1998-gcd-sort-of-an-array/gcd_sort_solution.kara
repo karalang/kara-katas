@@ -1,0 +1,134 @@
+// LeetCode #1998: GCD Sort of an Array --
+// a Rust solution as LeetCode's Rust users write it, carried to Kāra by
+// `karac fix`
+
+struct Solution {}
+
+struct Dsu {
+    parent: Vec[usize],
+}
+
+impl Dsu {
+    fn new(n: usize) -> Self {
+        Dsu { parent: (0..n).collect() }
+    }
+
+    fn find(mut ref self, x: usize) -> usize {
+        if self.parent[x] != x {
+            self.parent[x] = self.find(self.parent[x]);
+        }
+        self.parent[x]
+    }
+
+    fn union(mut ref self, a: usize, b: usize) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra != rb {
+            self.parent[ra] = rb;
+        }
+    }
+}
+
+impl Solution {
+    pub fn gcd_sort(nums: Vec[i32]) -> bool {
+        let max = *nums.iter().max().unwrap() as usize;
+        let mut dsu = Dsu.new(max + 1);
+        for num in ref nums {
+            let mut x = num as usize;
+            let mut p = 2;
+            while p * p <= x {
+                if x % p == 0 {
+                    dsu.union(num as usize, p);
+                    while x % p == 0 {
+                        x /= p;
+                    }
+                }
+                p += 1;
+            }
+            if x > 1 {
+                dsu.union(num as usize, x);
+            }
+        }
+        let mut sorted = nums.clone();
+        sorted.sort();
+        for i in 0..nums.len() {
+            if dsu.find(nums[i] as usize) != dsu.find(sorted[i] as usize) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+fn gcd_sort_solution(nums: Vec[i64]) -> bool {
+    Solution.gcd_sort(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn tf(ok: bool) -> String {
+    if ok { "t".to_string() } else { "f".to_string() }
+}
+
+fn main() {
+    // LeetCode's examples
+    println(f"{tf(gcd_sort_solution([7, 21, 3]))} {tf(gcd_sort_solution([5, 2, 6, 2]))} {tf(gcd_sort_solution([10, 5, 9, 3, 15]))}");
+    // the edges: one value; values already sorted, none sharing a prime;
+    // two that share none out of order; two that share 2; a 5 that must
+    // trade places with a 3 it shares no prime with; 5 and 3 swapped
+    // through 15, which shares a prime with each; and five values joined
+    // through 2, 3, 5 and 7
+    let edges = [
+        gcd_sort_solution([97]),
+        gcd_sort_solution([2, 3, 5, 7]),
+        gcd_sort_solution([3, 2]),
+        gcd_sort_solution([6, 4]),
+        gcd_sort_solution([5, 7, 5, 3]),
+        gcd_sort_solution([5, 15, 3]),
+        gcd_sort_solution([15, 7, 10, 21, 6]),
+    ];
+    println(Vec[String].from_iter(edges.iter().map(|ok| tf(ok))).join(" "));
+    // the constraints' most, values up to 10^5: 3 times 10^4 even numbers
+    // from the top down, all sharing 2; the 7500 greatest primes from the
+    // top down, sharing nothing; and 3 times 10^4 random values from 2 to
+    // 32769, the most the generator draws
+    let mut seed = 1998;
+    let evens: Vec[i64] = (0..30000).map(|i| 100000 - 2 * i).collect();
+    let mut primes: Vec[i64] = Vec.new();
+    let mut v = 100000;
+    while primes.len() < 30000 / 4 {
+        let mut prime = true;
+        let mut d = 2;
+        while d * d <= v {
+            if v % d == 0 {
+                prime = false;
+                break;
+            }
+            d += 1;
+        }
+        if prime {
+            primes.push(v);
+        }
+        v -= 1;
+    }
+    let random: Vec[i64] = (0..30000).map(|_| 2 + next_random(mut seed) % 99999).collect();
+    println(f"the most: {tf(gcd_sort_solution(evens))} {tf(gcd_sort_solution(primes))} {tf(gcd_sort_solution(random))}");
+    // 3000 random cases of 1 to 10 values from 2 to 30
+    let mut sortable = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 2 + next_random(mut seed) % 29).collect();
+        let ok = gcd_sort_solution(nums);
+        if ok {
+            sortable += 1;
+        }
+        check = (check * 3 + (if ok { 2 } else { 1 })) % 1000000007;
+    }
+    println(f"3000 random cases: {sortable} sortable, checksum {check}");
+}

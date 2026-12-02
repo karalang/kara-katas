@@ -1,0 +1,122 @@
+// LeetCode #1998: GCD Sort of an Array --
+// a graph of the values and their primes, each value joined to the primes
+// that divide it; a breadth-first search on a `VecDeque` labels each
+// component. O(M + n sqrt M + n log n)
+
+fn gcd_sort_bfs(nums: Vec[i64]) -> bool {
+    let most = nums.iter().max().unwrap();
+    let mut present: Vec[bool] = Vec.filled(most + 1, false);
+    for v in nums.iter() {
+        present[v] = true;
+    }
+    // node `v` for a value, node `most + 1 + p` for a prime `p`
+    let mut edges: Vec[Vec[i64]] = Vec.filled(2 * most + 2, Vec.new());
+    for v in 2..most + 1 {
+        if not present[v] {
+            continue;
+        }
+        let mut x = v;
+        let mut d = 2;
+        while x > 1 {
+            if d * d > x {
+                d = x;
+            }
+            if x % d == 0 {
+                edges[v].push(most + 1 + d);
+                edges[most + 1 + d].push(v);
+                while x % d == 0 {
+                    x /= d;
+                }
+            }
+            d += 1;
+        }
+    }
+    let mut label: Vec[i64] = Vec.filled(2 * most + 2, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for v in nums.iter() {
+        if label[v] >= 0 {
+            continue;
+        }
+        label[v] = v;
+        queue.push_back(v);
+        while let Some(x) = queue.pop_front() {
+            for y in edges[x].iter() {
+                if label[y] < 0 {
+                    label[y] = v;
+                    queue.push_back(y);
+                }
+            }
+        }
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    (0..nums.len()).all(|i| label[nums[i]] == label[sorted[i]])
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn tf(ok: bool) -> String {
+    if ok { "t".to_string() } else { "f".to_string() }
+}
+
+fn main() {
+    // LeetCode's examples
+    println(f"{tf(gcd_sort_bfs([7, 21, 3]))} {tf(gcd_sort_bfs([5, 2, 6, 2]))} {tf(gcd_sort_bfs([10, 5, 9, 3, 15]))}");
+    // the edges: one value; values already sorted, none sharing a prime;
+    // two that share none out of order; two that share 2; a 5 that must
+    // trade places with a 3 it shares no prime with; 5 and 3 swapped
+    // through 15, which shares a prime with each; and five values joined
+    // through 2, 3, 5 and 7
+    let edges = [
+        gcd_sort_bfs([97]),
+        gcd_sort_bfs([2, 3, 5, 7]),
+        gcd_sort_bfs([3, 2]),
+        gcd_sort_bfs([6, 4]),
+        gcd_sort_bfs([5, 7, 5, 3]),
+        gcd_sort_bfs([5, 15, 3]),
+        gcd_sort_bfs([15, 7, 10, 21, 6]),
+    ];
+    println(Vec[String].from_iter(edges.iter().map(|ok| tf(ok))).join(" "));
+    // the constraints' most, values up to 10^5: 3 times 10^4 even numbers
+    // from the top down, all sharing 2; the 7500 greatest primes from the
+    // top down, sharing nothing; and 3 times 10^4 random values from 2 to
+    // 32769, the most the generator draws
+    let mut seed = 1998;
+    let evens: Vec[i64] = (0..30000).map(|i| 100000 - 2 * i).collect();
+    let mut primes: Vec[i64] = Vec.new();
+    let mut v = 100000;
+    while primes.len() < 30000 / 4 {
+        let mut prime = true;
+        let mut d = 2;
+        while d * d <= v {
+            if v % d == 0 {
+                prime = false;
+                break;
+            }
+            d += 1;
+        }
+        if prime {
+            primes.push(v);
+        }
+        v -= 1;
+    }
+    let random: Vec[i64] = (0..30000).map(|_| 2 + next_random(mut seed) % 99999).collect();
+    println(f"the most: {tf(gcd_sort_bfs(evens))} {tf(gcd_sort_bfs(primes))} {tf(gcd_sort_bfs(random))}");
+    // 3000 random cases of 1 to 10 values from 2 to 30
+    let mut sortable = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 2 + next_random(mut seed) % 29).collect();
+        let ok = gcd_sort_bfs(nums);
+        if ok {
+            sortable += 1;
+        }
+        check = (check * 3 + (if ok { 2 } else { 1 })) % 1000000007;
+    }
+    println(f"3000 random cases: {sortable} sortable, checksum {check}");
+}

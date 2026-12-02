@@ -1,0 +1,399 @@
+// LeetCode #1998: GCD Sort of an Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- gcd_sort.kara ----
+fn a0_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut x = x;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+// each value joined, in a union-find over the numbers up to the most,
+// with every prime that divides it, found by a sieve of smallest prime
+// factors; two values that share a prime then share a set, and swaps
+// within a set reach any order of it, so the array sorts when each value
+// shares a set with the value the sorted array puts in its place
+fn a0_gcd_sort(nums: Vec[i64]) -> bool {
+    let most = nums.iter().max().unwrap();
+    let mut smallest: Vec[i64] = (0..most + 1).collect();
+    let mut p = 2;
+    while p * p <= most {
+        if smallest[p] == p {
+            let mut m = p * p;
+            while m <= most {
+                if smallest[m] == m {
+                    smallest[m] = p;
+                }
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let mut parent: Vec[i64] = (0..most + 1).collect();
+    for v in nums.iter() {
+        let mut x = v;
+        while x > 1 {
+            let q = smallest[x];
+            let (a, b) = (a0_find(mut parent, v), a0_find(mut parent, q));
+            parent[a] = b;
+            while x % q == 0 {
+                x /= q;
+            }
+        }
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    for i in 0..nums.len() {
+        if a0_find(mut parent, nums[i]) != a0_find(mut parent, sorted[i]) {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- gcd_sort_primes.kara ----
+fn a1_root(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut x = x;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+// a union-find over the indices: each value factored by trial division,
+// and each prime remembered in a `Map` with the first index that held it,
+// later indices joined to that one; the sorted array's value at each
+// place must then be one the place's set holds, which a `Map` from each
+// set's root to its sorted values hands out in order
+fn a1_gcd_sort_primes(nums: Vec[i64]) -> bool {
+    let n = nums.len();
+    let mut parent: Vec[i64] = (0..n).collect();
+    let mut owner: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let mut x = nums[i];
+        let mut d = 2;
+        while x > 1 {
+            if d * d > x {
+                d = x;
+            }
+            if x % d == 0 {
+                match owner.get(d) {
+                    Some(j) => {
+                        let (a, b) = (a1_root(mut parent, i), a1_root(mut parent, j));
+                        parent[a] = b;
+                    }
+                    None => {
+                        owner.insert(d, i);
+                    }
+                }
+                while x % d == 0 {
+                    x /= d;
+                }
+            }
+            d += 1;
+        }
+    }
+    let mut groups: Map[i64, Vec[i64]] = Map.new();
+    for i in 0..n {
+        let r = a1_root(mut parent, i);
+        groups.entry(r).or_insert(Vec.new()).push(nums[i]);
+    }
+    for (_, values) in groups.iter_mut() {
+        values.sort();
+        values.reverse();
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    for i in 0..n {
+        let r = a1_root(mut parent, i);
+        let next = groups.get_mut(r).unwrap().pop().unwrap();
+        if next != sorted[i] {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- gcd_sort_bfs.kara ----
+fn a2_gcd_sort_bfs(nums: Vec[i64]) -> bool {
+    let most = nums.iter().max().unwrap();
+    let mut present: Vec[bool] = Vec.filled(most + 1, false);
+    for v in nums.iter() {
+        present[v] = true;
+    }
+    // node `v` for a value, node `most + 1 + p` for a prime `p`
+    let mut edges: Vec[Vec[i64]] = Vec.filled(2 * most + 2, Vec.new());
+    for v in 2..most + 1 {
+        if not present[v] {
+            continue;
+        }
+        let mut x = v;
+        let mut d = 2;
+        while x > 1 {
+            if d * d > x {
+                d = x;
+            }
+            if x % d == 0 {
+                edges[v].push(most + 1 + d);
+                edges[most + 1 + d].push(v);
+                while x % d == 0 {
+                    x /= d;
+                }
+            }
+            d += 1;
+        }
+    }
+    let mut label: Vec[i64] = Vec.filled(2 * most + 2, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for v in nums.iter() {
+        if label[v] >= 0 {
+            continue;
+        }
+        label[v] = v;
+        queue.push_back(v);
+        while let Some(x) = queue.pop_front() {
+            for y in edges[x].iter() {
+                if label[y] < 0 {
+                    label[y] = v;
+                    queue.push_back(y);
+                }
+            }
+        }
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    (0..nums.len()).all(|i| label[nums[i]] == label[sorted[i]])
+}
+
+// ---- gcd_sort_multiples.kara ----
+fn a3_top(parent: mut ref Vec[i64], x: i64) -> i64 {
+    if parent[x] == x {
+        return x;
+    }
+    let r = a3_top(mut parent, parent[x]);
+    parent[x] = r;
+    r
+}
+
+// sieve-like: for each number `p` from 2 up, every value present that `p`
+// divides joined to the first such value, in a union-find over the values
+// with full path compression by recursion; a composite `p` only joins
+// what its primes already joined
+fn a3_gcd_sort_multiples(nums: Vec[i64]) -> bool {
+    let most = nums.iter().max().unwrap();
+    let mut present: Vec[bool] = Vec.filled(most + 1, false);
+    for v in nums.iter() {
+        present[v] = true;
+    }
+    let mut parent: Vec[i64] = (0..most + 1).collect();
+    for p in 2..most + 1 {
+        let mut first = -1;
+        let mut m = p;
+        while m <= most {
+            if present[m] {
+                if first < 0 {
+                    first = m;
+                } else {
+                    let (a, b) = (a3_top(mut parent, m), a3_top(mut parent, first));
+                    parent[a] = b;
+                }
+            }
+            m += p;
+        }
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    for i in 0..nums.len() {
+        if a3_top(mut parent, nums[i]) != a3_top(mut parent, sorted[i]) {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- gcd_sort_solution.kara ----
+struct A4Solution {}
+
+struct A4Dsu {
+    parent: Vec[usize],
+}
+
+impl A4Dsu {
+    fn new(n: usize) -> Self {
+        A4Dsu { parent: (0..n).collect() }
+    }
+
+    fn find(mut ref self, x: usize) -> usize {
+        if self.parent[x] != x {
+            self.parent[x] = self.find(self.parent[x]);
+        }
+        self.parent[x]
+    }
+
+    fn union(mut ref self, a: usize, b: usize) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra != rb {
+            self.parent[ra] = rb;
+        }
+    }
+}
+
+impl A4Solution {
+    pub fn gcd_sort(nums: Vec[i32]) -> bool {
+        let max = *nums.iter().max().unwrap() as usize;
+        let mut dsu = A4Dsu.new(max + 1);
+        for num in ref nums {
+            let mut x = num as usize;
+            let mut p = 2;
+            while p * p <= x {
+                if x % p == 0 {
+                    dsu.union(num as usize, p);
+                    while x % p == 0 {
+                        x /= p;
+                    }
+                }
+                p += 1;
+            }
+            if x > 1 {
+                dsu.union(num as usize, x);
+            }
+        }
+        let mut sorted = nums.clone();
+        sorted.sort();
+        for i in 0..nums.len() {
+            if dsu.find(nums[i] as usize) != dsu.find(sorted[i] as usize) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+fn a4_gcd_sort_solution(nums: Vec[i64]) -> bool {
+    A4Solution.gcd_sort(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+// every order the swaps reach, a swap of two values whose greatest common
+// divisor is more than 1, searched breadth first from the array with a
+// `SortedSet` of the orders seen; sortable when the sorted order is one
+fn literal(nums: Vec[i64]) -> bool {
+    let mut goal = nums.clone();
+    goal.sort();
+    let mut seen: SortedSet[Vec[i64]] = SortedSet.new();
+    let mut queue: VecDeque[Vec[i64]] = VecDeque.new();
+    seen.insert(nums.clone());
+    queue.push_back(nums.clone());
+    while let Some(s) = queue.pop_front() {
+        if s == goal {
+            return true;
+        }
+        for i in 0..s.len() {
+            for j in i + 1..s.len() {
+                if gcd(s[i], s[j]) > 1 {
+                    let mut t = s.clone();
+                    t.swap(i, j);
+                    if not seen.contains(t) {
+                        seen.insert(t.clone());
+                        queue.push_back(t);
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> bool {
+    match i {
+        0 => a0_gcd_sort(nums),
+        1 => a1_gcd_sort_primes(nums),
+        2 => a2_gcd_sort_bfs(nums),
+        3 => a3_gcd_sort_multiples(nums),
+        _ => a4_gcd_sort_solution(nums),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64]) {
+    t.cases += 1;
+    let want = literal(nums);
+    let star = arm(0, nums);
+    t.check = (t.check * 3 + (if star { 2 } else { 1 })) % 1000000007;
+    let times_31: Vec[i64] = nums.iter().map(|x| 31 * x).collect();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut with_31 = nums.clone();
+    with_31.push(31);
+    let squared: Vec[i64] = nums.iter().map(|x| x * x).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: every value times 31 shares 31 with every other, so any
+        // array sorts
+        expect(mut t, 2, arm(i, times_31), f"P2 {what}");
+        // P3: an array already sorted sorts
+        expect(mut t, 3, arm(i, sorted), f"P3 {what}");
+        // P4: 31, a prime above every value, put last changes nothing
+        expect(mut t, 4, arm(i, with_31) == got, f"P4 {what}");
+        // P5: every value squared keeps both the order and which values
+        // share a factor, so the answer
+        expect(mut t, 5, arm(i, squared) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 values from 2 to 30
+    let mut seed = 1998;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let nums: Vec[i64] = (0..n).map(|_| 2 + next_random(mut seed) % 29).collect();
+        check_case(mut t, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
