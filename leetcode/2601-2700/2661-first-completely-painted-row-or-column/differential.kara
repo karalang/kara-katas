@@ -1,0 +1,307 @@
+// LeetCode #2661: First Completely Painted Row or Column -- the
+// differential. The six arms against the statement read literally: for
+// each index i, a row or column is completely painted when every number
+// in it is among arr[0..=i], each looked for in turn, and the answer is
+// the first i at which one is. 400 random grids of 1 to 5 rows and
+// columns, each holding a shuffle of 1 to m n and painted in another,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  mat transposed: the same answer
+// P3  mat's rows in reverse order: the same answer
+// P4  every number x renamed m n + 1 - x in both arr and mat: the same
+//     answer
+// P5  a new first row of m n + 1 to m n + n, painted first: n - 1
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn painted_by(arr: Slice[i64], i: i64, x: i64) -> bool {
+    for j in 0..i + 1 {
+        if arr[j] == x {
+            return true;
+        }
+    }
+    false
+}
+
+fn literal(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    for i in 0..arr.len() {
+        for r in 0..m {
+            if (0..n).all(|c| painted_by(arr, i, mat[r][c])) {
+                return i;
+            }
+        }
+        for c in 0..n {
+            if (0..m).all(|r| painted_by(arr, i, mat[r][c])) {
+                return i;
+            }
+        }
+    }
+    -1
+}
+
+// ---- star (paint.kara) ---------------------------------------------------
+
+fn star_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut where_at = Vec.filled(m * n + 1, (0, 0));
+    for r in 0..m {
+        for c in 0..n {
+            where_at[mat[r][c]] = (r, c);
+        }
+    }
+    let mut rows = Vec.filled(m, 0);
+    let mut cols = Vec.filled(n, 0);
+    for i in 0..arr.len() {
+        let (r, c) = where_at[arr[i]];
+        rows[r] += 1;
+        cols[c] += 1;
+        if rows[r] == n or cols[c] == m {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- time (paint_time.kara) ----------------------------------------------
+
+fn time_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut time = Vec.filled(m * n + 1, 0);
+    for i in 0..arr.len() {
+        time[arr[i]] = i;
+    }
+    let mut best = m * n;
+    for r in 0..m {
+        let mut last = 0;
+        for c in 0..n {
+            last = last.max(time[mat[r][c]]);
+        }
+        best = best.min(last);
+    }
+    for c in 0..n {
+        let mut last = 0;
+        for r in 0..m {
+            last = last.max(time[mat[r][c]]);
+        }
+        best = best.min(last);
+    }
+    best
+}
+
+// ---- naive (paint_naive.kara) --------------------------------------------
+
+fn naive_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut painted = Vec.filled(m, Vec.filled(n, false));
+    for i in 0..arr.len() {
+        for r in 0..m {
+            for c in 0..n {
+                if mat[r][c] == arr[i] {
+                    painted[r][c] = true;
+                }
+            }
+        }
+        for r in 0..m {
+            let mut full = true;
+            for c in 0..n {
+                if not painted[r][c] {
+                    full = false;
+                }
+            }
+            if full {
+                return i;
+            }
+        }
+        for c in 0..n {
+            let mut full = true;
+            for r in 0..m {
+                if not painted[r][c] {
+                    full = false;
+                }
+            }
+            if full {
+                return i;
+            }
+        }
+    }
+    -1
+}
+
+// ---- rec (paint_rec.kara) ------------------------------------------------
+
+fn rec_paint_from(arr: Slice[i64], where_at: Slice[(i64, i64)], rows: mut ref Vec[i64], cols: mut ref Vec[i64], i: i64) -> i64 {
+    if i == arr.len() {
+        return -1;
+    }
+    let (r, c) = where_at[arr[i]];
+    rows[r] += 1;
+    cols[c] += 1;
+    if rows[r] == cols.len() or cols[c] == rows.len() {
+        return i;
+    }
+    rec_paint_from(arr, where_at, mut rows, mut cols, i + 1)
+}
+
+fn rec_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut where_at = Vec.filled(m * n + 1, (0, 0));
+    for r in 0..m {
+        for c in 0..n {
+            where_at[mat[r][c]] = (r, c);
+        }
+    }
+    let mut rows = Vec.filled(m, 0);
+    let mut cols = Vec.filled(n, 0);
+    rec_paint_from(arr, where_at, mut rows, mut cols, 0)
+}
+
+// ---- iter (paint_iter.kara) ----------------------------------------------
+
+fn iter_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let m = mat.len();
+    let n = mat[0].len();
+    let mut time = Vec.filled(m * n + 1, 0);
+    for (i, v) in arr.iter().enumerate() {
+        time[v] = i;
+    }
+    let row_finish = (0..m).map(|r| mat[r].iter().map(|v| time[v]).max().unwrap());
+    let col_finish = (0..n).map(|c| (0..m).map(|r| time[mat[r][c]]).max().unwrap());
+    row_finish.chain(col_finish).min().unwrap()
+}
+
+// ---- solution (paint_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn first_complete_index(arr: Vec[i32], mat: Vec[Vec[i32]]) -> i32 {
+        let (m, n) = (mat.len(), mat[0].len());
+        let mut pos = Vec.filled(m * n + 1, (0, 0));
+        for i in 0..m {
+            for j in 0..n {
+                pos[mat[i][j] as usize] = (i, j);
+            }
+        }
+        let mut (rows, cols) = (Vec.filled(m, 0), Vec.filled(n, 0));
+        for (i, a) in arr.iter().enumerate() {
+            let (r, c) = pos[a as usize];
+            rows[r] += 1;
+            cols[c] += 1;
+            if rows[r] == n or cols[c] == m {
+                return i as i32;
+            }
+        }
+        unreachable()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_first_complete_index(arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    let a: Vec[i32] = arr.iter().map(|x| x as i32).collect();
+    let g: Vec[Vec[i32]] = mat.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.first_complete_index(a, g)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(seed: mut ref i64, k: i64) -> Vec[i64] {
+    let mut p: Vec[i64] = (1..k + 1).collect();
+    for i in (1..k).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        p.swap(i, j);
+    }
+    p
+}
+
+fn answer(arm: i64, arr: Slice[i64], mat: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_first_complete_index(arr, mat),
+        1 => time_first_complete_index(arr, mat),
+        2 => naive_first_complete_index(arr, mat),
+        3 => rec_first_complete_index(arr, mat),
+        4 => iter_first_complete_index(arr, mat),
+        _ => solution_first_complete_index(arr, mat),
+    }
+}
+
+fn main() {
+    let names = ["star", "time", "naive", "rec", "iter", "solution"];
+    let mut seed = 2661;
+    let mut problems: Vec[(Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 5 + 1;
+        let n = next_random(mut seed) % 5 + 1;
+        let cells = shuffled(mut seed, m * n);
+        let mat: Vec[Vec[i64]] = (0..m).map(|r| cells.iter().skip(r * n).take(n).cloned().collect()).collect();
+        let arr = shuffled(mut seed, m * n);
+        problems.push((arr, mat));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (arr, mat) in problems.iter() {
+        let truth = literal(arr, mat);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let m = mat.len();
+        let n = mat[0].len();
+        let k = m * n;
+        let transposed: Vec[Vec[i64]] = (0..n).map(|c| (0..m).map(|r| mat[r][c]).collect()).collect();
+        let upside: Vec[Vec[i64]] = mat.iter().rev().cloned().collect();
+        let renamed_arr: Vec[i64] = arr.iter().map(|x| k + 1 - x).collect();
+        let renamed_mat: Vec[Vec[i64]] = mat.iter().map(|row| row.iter().map(|x| k + 1 - x).collect()).collect();
+        let top: Vec[i64] = (k + 1..k + n + 1).collect();
+        let mut taller = [top.clone()].to_vec();
+        taller.extend(mat.iter().cloned());
+        let mut earlier = top.clone();
+        earlier.extend(arr.iter().cloned());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, arr, mat)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, arr, transposed) == a,
+                answer(arm, arr, upside) == a,
+                answer(arm, renamed_arr, renamed_mat) == a,
+                answer(arm, earlier, taller) == n - 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"arr {arr} mat {mat}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
