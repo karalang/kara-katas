@@ -1,0 +1,72 @@
+// LeetCode #2607: Make K-Subarray Sums Equal -- naive: the groups as in
+// the ★ arm, but with no median: every number of a group is tried as the
+// one the group becomes, and the cheapest kept. O(n^2 / gcd).
+
+fn make_sub_k_sum_equal(arr: Slice[i64], k: i64) -> i64 {
+    let n = arr.len();
+    let mut g = 1;
+    for d in 1..n + 1 {
+        if n % d == 0 and k % d == 0 {
+            g = d;
+        }
+    }
+    let mut total = 0;
+    for start in 0..g {
+        let mut cheapest = -1;
+        let mut target = start;
+        while target < n {
+            let mut cost = 0;
+            let mut i = start;
+            while i < n {
+                cost += (arr[i] - arr[target]).abs();
+                i += g;
+            }
+            if cheapest < 0 or cost < cheapest {
+                cheapest = cost;
+            }
+            target += g;
+        }
+        total += cheapest;
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one number, two groups
+    // of three, every number in one group, and k the whole length
+    let fixed = [
+        ([1, 4, 1, 3].to_vec(), 2),
+        ([2, 5, 5, 7].to_vec(), 3),
+        ([5].to_vec(), 1),
+        ([1, 2, 3, 4, 5, 6].to_vec(), 4),
+        ([1, 10].to_vec(), 1),
+        ([1, 1000000000, 1].to_vec(), 3),
+    ];
+    for (arr, k) in fixed.iter() {
+        println(f"{arr}, k {k} -> {make_sub_k_sum_equal(arr, k)}");
+    }
+    // 2000 random arrays of 1 to 10 numbers up to 20, and 3 of 2000
+    // numbers up to 10^9, each with a random k from 1 to its length: the
+    // total of the answers and a checksum
+    let mut seed = 2607;
+    for (count, longest, top) in [(2000, 10, 20), (3, 2000, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { longest } else { next_random(mut seed) % longest + 1 };
+            let arr: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % top + 1).collect();
+            let k = next_random(mut seed) % n + 1;
+            let answer = make_sub_k_sum_equal(arr, k);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} arrays of up to {longest} numbers to {top}: total {total}, checksum {check}");
+    }
+}
