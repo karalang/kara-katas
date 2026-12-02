@@ -1,0 +1,77 @@
+// LeetCode #3077 -- top down: `from(i, j, open)` the best strength the
+// values from i on can add with j subarrays still to start, the current
+// one open or not, memoized in one flat `Vec`; at each value an open
+// subarray may take it, close before it, and a new one may start on it.
+// O(nk) time and space
+
+fn from(nums: ref Vec[i64], k: i64, i: i64, j: i64, open: bool, memo: mut ref Vec[Option[i64]]) -> i64 {
+    if j == 0 and not open {
+        return 0;
+    }
+    if i == nums.len() {
+        return if j == 0 { 0 } else { i64.MIN / 2 };
+    }
+    let slot = (i * (k + 1) + j) * 2 + (open as i64);
+    if let Some(known) = memo[slot] {
+        return known;
+    }
+    // the open subarray is the (k - j)th, started with j still to go
+    let mut best = i64.MIN / 2;
+    if open {
+        let t = k - j;
+        let weight = (k - t + 1) * (if t % 2 == 1 { 1 } else { -1 });
+        best = best.max(weight * nums[i] + from(nums, k, i + 1, j, true, mut memo));
+        best = best.max(from(nums, k, i, j, false, mut memo));
+    } else {
+        best = best.max(from(nums, k, i + 1, j, false, mut memo));
+    }
+    if j > 0 {
+        let t = k - j + 1;
+        let weight = (k - t + 1) * (if t % 2 == 1 { 1 } else { -1 });
+        best = best.max(weight * nums[i] + from(nums, k, i + 1, j - 1, true, mut memo));
+    }
+    memo[slot] = Some(best);
+    best
+}
+
+fn maximum_strength(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut memo: Vec[Option[i64]] = Vec.filled((nums.len() + 1) * (k + 1) * 2, None);
+    from(nums, k, 0, k, false, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_value(seed: mut ref i64, top: i64) -> i64 {
+    let size = (next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1);
+    if next_random(mut seed) % 2 == 0 { size } else { -size }
+}
+
+fn main() {
+    // LeetCode's three examples; 10000 values within 10^9 either way
+    // with k = 1, and 1000 with k = 999; 1000 values of -10^9 with
+    // k = 999; then 3000 random cases of 1 to 12 values within 3, 20 or
+    // 10^9 either way, and an odd k from 1 to n
+    println(f"{maximum_strength([1, 2, 3, -1, 2], 3)} {maximum_strength([12, -2, -2, -2, -2], 5)} {maximum_strength([-1, -2, -3], 1)}");
+    let mut seed = 3077;
+    let wide: Vec[i64] = (0..10000).map(|_| random_value(mut seed, 1000000000)).collect();
+    let narrow: Vec[i64] = (0..1000).map(|_| random_value(mut seed, 1000000000)).collect();
+    let low = Vec.filled(1000, -1000000000);
+    println(f"{maximum_strength(wide, 1)} {maximum_strength(narrow, 999)} {maximum_strength(low, 999)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let top = [3, 20, 1000000000][next_random(mut seed) % 3];
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| random_value(mut seed, top)).collect();
+        let k = 1 + 2 * (next_random(mut seed) % ((n + 1) / 2));
+        let strength = maximum_strength(nums, k);
+        total += strength;
+        check = (check * 31 + strength % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"3000 random cases: strength sum {total}, checksum {check}");
+}
