@@ -1,0 +1,199 @@
+// LeetCode #3094: Guess the Number Using Bitwise Questions II -- the
+// differential. The five arms against the hidden number itself, through
+// an API that answers as the statement says (the count of the 30 bit
+// places where n and num agree, then n becomes n XOR num) and also
+// counts the questions and checks their shape. 2000 numbers below 2^30:
+// 0, 2^30 - 1, every single bit, and random ones, all drawn before any
+// arm answers.
+//
+// P1  the answer is the hidden number
+// P2  at most 61 questions
+// P3  asked again on the same API, from where n now stands: that n
+// P4  the number XOR a random mask: the answer XOR the same mask
+// P5  every question is 0 or a single bit below 2^30
+// P6  each arm agrees with at least three of the other four
+
+struct Api {
+    n: i64,
+    asked: i64,
+    odd: bool,
+}
+
+impl Api {
+    fn common_bits(mut ref self, num: i64) -> i64 {
+        let same = (0..30).filter(|i| (self.n >> i) & 1 == (num >> i) & 1).count();
+        self.n ^= num;
+        self.asked += 1;
+        if num < 0 or num >= 1 << 30 or (num & (num - 1)) != 0 {
+            self.odd = true;
+        }
+        same
+    }
+}
+
+fn api_for(n: i64) -> Api {
+    Api { n: n, asked: 0, odd: false }
+}
+
+fn answer(arm: i64, api: mut ref Api) -> i64 {
+    match arm {
+        0 => star_find_number(mut api),
+        1 => pairs_find_number(mut api),
+        2 => running_find_number(mut api),
+        3 => chain_find_number(mut api),
+        _ => solution_find_number(mut api),
+    }
+}
+
+
+// ---- star (a_guess.kara) --------------------------------------------
+
+fn star_find_number(api: mut ref Api) -> i64 {
+    let zeros = api.common_bits(0);
+    let mut n = 0;
+    for i in 0..30 {
+        if api.common_bits(1 << i) > zeros {
+            n |= 1 << i;
+        }
+        api.common_bits(1 << i);
+    }
+    n
+}
+
+
+// ---- pairs (a_guess_pairs.kara) -------------------------------------
+
+fn pairs_find_number(api: mut ref Api) -> i64 {
+    let mut n = 0;
+    for i in 0..30 {
+        let before = api.common_bits(1 << i);
+        let after = api.common_bits(1 << i);
+        if before > after {
+            n |= 1 << i;
+        }
+    }
+    n
+}
+
+
+// ---- running (a_guess_running.kara) ---------------------------------
+
+fn running_find_number(api: mut ref Api) -> i64 {
+    let mut zeros = api.common_bits(0);
+    let mut n = 0;
+    for i in 0..30 {
+        let answer = api.common_bits(1 << i);
+        if answer > zeros {
+            n |= 1 << i;
+            // the set bit is now clear: one more zero
+            zeros += 1;
+        } else {
+            zeros -= 1;
+        }
+    }
+    n
+}
+
+
+// ---- chain (a_guess_chain.kara) -------------------------------------
+
+fn chain_find_number(api: mut ref Api) -> i64 {
+    (0..30).filter(|i| api.common_bits(1 << i) > api.common_bits(1 << i)).map(|i| 1 << i).sum()
+}
+
+
+// ---- solution (a_guess_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_number(api: mut ref Api) -> i32 {
+        let mut n: i32 = 0;
+        for i in 0..30 {
+            let x = api.common_bits(1 << i) as i32;
+            let y = api.common_bits(1 << i) as i32;
+            if x > y {
+                n |= 1 << i;
+            }
+        }
+        n
+    }
+}
+
+fn solution_find_number(api: mut ref Api) -> i64 {
+    Solution.find_number(mut api)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "pairs", "running", "chain", "solution"];
+    let mut seed = 3094;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    let mut fixed: Vec[i64] = [0, (1 << 30) - 1];
+    for i in 0..30 {
+        fixed.push(1 << i);
+    }
+    for n in fixed {
+        cases.push((n, (next_random(mut seed) << 15 | next_random(mut seed)) % (1 << 30)));
+    }
+    while cases.len() < 2000 {
+        let n = (next_random(mut seed) << 15 | next_random(mut seed)) % (1 << 30);
+        let mask = (next_random(mut seed) << 15 | next_random(mut seed)) % (1 << 30);
+        cases.push((n, mask));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (case, (n, mask)) in cases.iter().enumerate() {
+        check = (check * 31 + n) % 1000000007;
+        let mut got: Vec[i64] = Vec.new();
+        let mut apis: Vec[Api] = Vec.new();
+        for arm in 0..5 {
+            let mut api = api_for(n);
+            got.push(answer(arm, mut api));
+            apis.push(api);
+        }
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut again = Api { n: apis[arm].n, asked: 0, odd: false };
+            let now = again.n;
+            let mut masked = api_for(n ^ mask);
+            let verdicts = [
+                g == n,
+                apis[arm].asked <= 61,
+                answer(arm, mut again) == now,
+                answer(arm, mut masked) == g ^ mask,
+                not apis[arm].odd,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} numbers: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
