@@ -1,0 +1,260 @@
+// LeetCode #3002: Maximum Size of a Set After Removals -- the
+// differential. The five arms against the statement read literally:
+// every choice of n / 2 places to keep in nums1 and every choice of n / 2
+// in nums2, as bit masks, the kept numbers put in one set, and the
+// largest set. 2000 random pairs of 2, 4 or 6 numbers up to 2, 4 or 9,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  nums1 and nums2 swapped: the same size
+// P3  both arrays reversed: the same size
+// P4  every number x made 3x + 1: the same size
+// P5  min(n / 2, the values nums1 holds) <= size <= min(n, the values
+//     the two hold together)
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut best = 0;
+    for m1 in 0..(1 << n) {
+        if m1.count_ones() != n / 2 {
+            continue;
+        }
+        for m2 in 0..(1 << n) {
+            if m2.count_ones() != n / 2 {
+                continue;
+            }
+            let mut kept: Set[i64] = Set.new();
+            for i in 0..n {
+                if m1 >> i & 1 == 1 {
+                    kept.insert(nums1[i]);
+                }
+                if m2 >> i & 1 == 1 {
+                    kept.insert(nums2[i]);
+                }
+            }
+            best = best.max(kept.len());
+        }
+    }
+    best
+}
+
+
+// ---- star (a_removals.kara) -----------------------------------------
+
+fn star_maximum_set_size(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let s1: Set[i64] = nums1.iter().cloned().collect();
+    let s2: Set[i64] = nums2.iter().cloned().collect();
+    let common = s1.iter().filter(|x| s2.contains(x)).count();
+    let only1 = (s1.len() - common).min(n / 2);
+    let only2 = (s2.len() - common).min(n / 2);
+    (only1 + only2 + common).min(n)
+}
+
+
+// ---- merge (a_removals_merge.kara) ----------------------------------
+
+fn merge_maximum_set_size(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut a = nums1.clone();
+    a.sort();
+    a.dedup();
+    let mut b = nums2.clone();
+    b.sort();
+    b.dedup();
+    let mut (i, j) = (0, 0);
+    let mut (only1, only2, common) = (0, 0, 0);
+    while i < a.len() or j < b.len() {
+        if j == b.len() or (i < a.len() and a[i] < b[j]) {
+            only1 += 1;
+            i += 1;
+        } else if i == a.len() or b[j] < a[i] {
+            only2 += 1;
+            j += 1;
+        } else {
+            common += 1;
+            i += 1;
+            j += 1;
+        }
+    }
+    (only1.min(n / 2) + only2.min(n / 2) + common).min(n)
+}
+
+
+// ---- masks (a_removals_masks.kara) ----------------------------------
+
+fn masks_maximum_set_size(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut owners: Map[i64, i64] = Map.new();
+    for x in nums1.iter() {
+        *owners.entry(x).or_insert(0) |= 1;
+    }
+    for x in nums2.iter() {
+        *owners.entry(x).or_insert(0) |= 2;
+    }
+    let mut by_mask = [0, 0, 0, 0];
+    for mask in owners.values() {
+        by_mask[mask] += 1;
+    }
+    (by_mask[1].min(n / 2) + by_mask[2].min(n / 2) + by_mask[3]).min(n)
+}
+
+
+// ---- fill (a_removals_fill.kara) ------------------------------------
+
+fn fill_maximum_set_size(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let half = nums1.len() / 2;
+    let s1: Set[i64] = nums1.iter().cloned().collect();
+    let s2: Set[i64] = nums2.iter().cloned().collect();
+    let mut kept: Set[i64] = Set.new();
+    let mut room1 = half;
+    for x in s1.iter() {
+        if room1 > 0 and not s2.contains(x) {
+            kept.insert(x);
+            room1 -= 1;
+        }
+    }
+    let mut room2 = half;
+    for x in s2.iter() {
+        if room2 > 0 and not s1.contains(x) {
+            kept.insert(x);
+            room2 -= 1;
+        }
+    }
+    for x in s1.iter() {
+        if s2.contains(x) and not kept.contains(x) {
+            if room1 > 0 {
+                kept.insert(x);
+                room1 -= 1;
+            } else if room2 > 0 {
+                kept.insert(x);
+                room2 -= 1;
+            }
+        }
+    }
+    kept.len()
+}
+
+
+// ---- solution (a_removals_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_set_size(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let s1: Set[i32] = nums1.iter().cloned().collect();
+        let s2: Set[i32] = nums2.iter().cloned().collect();
+        let n = nums1.len();
+        let mut a = 0;
+        let mut b = 0;
+        let mut c = 0;
+        for x in s1.iter() {
+            if not s2.contains(x) {
+                a += 1;
+            }
+        }
+        for x in s2.iter() {
+            if not s1.contains(x) {
+                b += 1;
+            } else {
+                c += 1;
+            }
+        }
+        let a = a.min(n / 2);
+        let b = b.min(n / 2);
+        (a + b + c).min(n) as i32
+    }
+}
+
+fn solution_maximum_set_size(nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+    Solution.maximum_set_size(a, b)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums1: ref Vec[i64], nums2: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_set_size(nums1, nums2),
+        1 => merge_maximum_set_size(nums1, nums2),
+        2 => masks_maximum_set_size(nums1, nums2),
+        3 => fill_maximum_set_size(nums1, nums2),
+        _ => solution_maximum_set_size(nums1, nums2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "merge", "masks", "fill", "solution"];
+    let mut seed = 3002;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 * (1 + next_random(mut seed) % 3);
+        let top = [2, 4, 9][next_random(mut seed) % 3];
+        let nums1: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let nums2: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push((nums1, nums2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (nums1, nums2)) in cases.iter().enumerate() {
+        let want = literal(nums1, nums2);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums1.len();
+        let back1: Vec[i64] = nums1.iter().rev().cloned().collect();
+        let back2: Vec[i64] = nums2.iter().rev().cloned().collect();
+        let mapped1: Vec[i64] = nums1.iter().map(|x| 3 * x + 1).collect();
+        let mapped2: Vec[i64] = nums2.iter().map(|x| 3 * x + 1).collect();
+        let own: Set[i64] = nums1.iter().cloned().collect();
+        let both: Set[i64] = nums1.iter().chain(nums2.iter()).cloned().collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums1, nums2)).collect();
+        for arm in 0..5 {
+            let size = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == size {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                size == want,
+                answer(arm, nums2, nums1) == size,
+                answer(arm, back1, back2) == size,
+                answer(arm, mapped1, mapped2) == size,
+                size >= own.len().min(n / 2) and size <= both.len().min(n),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums1} {nums2}, arm {names[arm]}: P{q + 1} fails, gave {size}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, sizes {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
