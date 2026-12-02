@@ -1,0 +1,184 @@
+// LeetCode #3146: Permutation Difference between Two Strings -- the
+// differential. The five arms against the statement read literally: for
+// each index i of s, t is scanned for the letter s[i] and the distance
+// between the two indices added. 2000 random cases of 1 to 26 letters
+// in one shuffled order against another, all drawn before any arm
+// answers.
+//
+// P1  the difference is the literal reading's
+// P2  s and t swapped: the same difference
+// P3  both strings reversed: the same difference
+// P4  every letter renamed seven letters on in both: the same difference
+// P5  the difference is even and at most n^2 / 2 (every letter's moves
+//     sum to 0, so their sizes sum to an even number)
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, t: ref String) -> i64 {
+    let left: Vec[char] = s.chars().collect();
+    let right: Vec[char] = t.chars().collect();
+    let mut total = 0;
+    for i in 0..left.len() {
+        for j in 0..right.len() {
+            if right[j] == left[i] {
+                total += if i > j { i - j } else { j - i };
+            }
+        }
+    }
+    total
+}
+
+fn answer(arm: i64, s: ref String, t: ref String) -> i64 {
+    match arm {
+        0 => star_find_permutation_difference(s, t),
+        1 => find_find_permutation_difference(s, t),
+        2 => map_find_permutation_difference(s, t),
+        3 => sorted_find_permutation_difference(s, t),
+        _ => solution_find_permutation_difference(s, t),
+    }
+}
+
+
+// ---- star (a_permutation.kara) --------------------------------------
+
+fn star_find_permutation_difference(s: ref String, t: ref String) -> i64 {
+    let mut place = [0; 26];
+    for (i, b) in s.bytes().iter().enumerate() {
+        place[b - b'a'] = i;
+    }
+    let mut total = 0;
+    for (j, b) in t.bytes().iter().enumerate() {
+        total += (place[b - b'a'] - j).abs();
+    }
+    total
+}
+
+
+// ---- find (a_permutation_find.kara) ---------------------------------
+
+fn find_find_permutation_difference(s: ref String, t: ref String) -> i64 {
+    let mut total = 0;
+    for (i, c) in s.chars().enumerate() {
+        let j = t.find(c.to_string()).unwrap();
+        total += (i - j).abs();
+    }
+    total
+}
+
+
+// ---- map (a_permutation_map.kara) -----------------------------------
+
+fn map_find_permutation_difference(s: ref String, t: ref String) -> i64 {
+    let at: Map[char, i64] = t.chars().enumerate().map(|(j, c)| (c, j)).collect();
+    s.chars().enumerate().map(|(i, c)| (i - at[c]).abs()).sum()
+}
+
+
+// ---- sorted (a_permutation_sorted.kara) -----------------------------
+
+fn sorted_find_permutation_difference(s: ref String, t: ref String) -> i64 {
+    let mut left: Vec[(char, i64)] = s.chars().enumerate().map(|(i, c)| (c, i)).collect();
+    let mut right: Vec[(char, i64)] = t.chars().enumerate().map(|(j, c)| (c, j)).collect();
+    left.sort();
+    right.sort();
+    left.iter().zip(right.iter()).map(|(a, b)| (a.1 - b.1).abs()).sum()
+}
+
+
+// ---- solution (a_permutation_solution.kara) -------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_permutation_difference(s: String, t: String) -> i32 {
+        let mut pos = [0i32; 26];
+        for (i, c) in s.chars().enumerate() {
+            pos[(c as u32 as u8 - b'a') as usize] = i as i32;
+        }
+        t.chars().enumerate().map(|(i, c)| (pos[(c as u32 as u8 - b'a') as usize] - i as i32).abs()).sum()
+    }
+}
+
+fn solution_find_permutation_difference(s: ref String, t: ref String) -> i64 {
+    Solution.find_permutation_difference(s, t)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(letters: ref Vec[char], seed: mut ref i64) -> Vec[char] {
+    let mut out = letters.clone();
+    let mut i = out.len();
+    while i > 1 {
+        let j = next_random(mut seed) % i;
+        i -= 1;
+        out.swap(i, j);
+    }
+    out
+}
+
+fn renamed(text: ref String) -> String {
+    text.bytes().iter().map(|b| (b'a' + (b - b'a' + 7) % 26) as char).collect()
+}
+
+fn main() {
+    let names = ["star", "find", "map", "sorted", "solution"];
+    let all: Vec[char] = (0..26).map(|i| (b'a' + i as u8) as char).collect();
+    let mut seed = 3146;
+    let cases: Vec[(String, String)] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 26;
+        let chosen: Vec[char] = shuffled(all, mut seed).iter().take(n).collect();
+        let s: String = chosen.iter().collect();
+        let t: String = shuffled(chosen, mut seed).iter().collect();
+        (s, t)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (s, t)) in cases.iter().enumerate() {
+        let want = literal(s, t);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = s.len();
+        let s_back: String = s.chars().rev().collect();
+        let t_back: String = t.chars().rev().collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, t)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, t, s) == g,
+                answer(arm, s_back, t_back) == g,
+                answer(arm, renamed(s), renamed(t)) == g,
+                g % 2 == 0 and g <= n * n / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({s}, {t}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, difference sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
