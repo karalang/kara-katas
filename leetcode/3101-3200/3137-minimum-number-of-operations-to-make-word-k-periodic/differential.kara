@@ -1,0 +1,228 @@
+// LeetCode #3137: Minimum Number of Operations to Make Word K-Periodic
+// -- the differential. The five arms against the statement read
+// literally: the operation itself, copying one block over another, is
+// searched breadth first from the word, and the fewest operations that
+// reach a word with every block equal is the answer. 2000 random words of
+// 1 to 5 blocks of 1 to 3 letters, each block one of up to 3 kinds, all
+// drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the blocks in reverse order: the same count
+// P3  every letter moved two on (a to c, b to d, c to e): the same count
+// P4  the word written twice: twice the count
+// P5  between 0 and the number of blocks less one
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: ref String, k: i64) -> i64 {
+    let blocks = word.len() / k;
+    // each block named by the first block equal to it
+    let pieces: Vec[String] = (0..blocks).map(|b| word[b * k..(b + 1) * k].to_string()).collect();
+    let names: Vec[i64] = (0..blocks).map(|b| (0..blocks).find(|c| pieces[c] == pieces[b]).unwrap()).collect();
+    let mut seen: Set[Vec[i64]] = Set.new();
+    let mut frontier: Vec[Vec[i64]] = [names.clone()];
+    seen.insert(names);
+    let mut steps = 0;
+    loop {
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for state in frontier.iter() {
+            if state.iter().all(|x| x == state[0]) {
+                return steps;
+            }
+            for i in 0..blocks {
+                for j in 0..blocks {
+                    let mut moved = state.clone();
+                    moved[i] = state[j];
+                    if not seen.contains(moved) {
+                        seen.insert(moved.clone());
+                        next.push(moved);
+                    }
+                }
+            }
+        }
+        frontier = next;
+        steps += 1;
+    }
+}
+
+fn answer(arm: i64, word: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_minimum_operations_to_make_k_periodic(word, k),
+        1 => sorted_minimum_operations_to_make_k_periodic(word, k),
+        2 => hash_minimum_operations_to_make_k_periodic(word, k),
+        3 => trie_minimum_operations_to_make_k_periodic(word, k),
+        _ => solution_minimum_operations_to_make_k_periodic(word, k),
+    }
+}
+
+
+// ---- star (a_periodic.kara) -----------------------------------------
+
+fn star_minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    let blocks = word.len() / k;
+    let mut counts: Map[String, i64] = Map.new();
+    for b in 0..blocks {
+        *counts.entry(word[b * k..(b + 1) * k].to_string()).or_insert(0) += 1;
+    }
+    blocks - counts.values().max().unwrap()
+}
+
+
+// ---- sorted (a_periodic_sorted.kara) --------------------------------
+
+fn sorted_minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    let blocks = word.len() / k;
+    let mut pieces: Vec[String] = (0..blocks).map(|b| word[b * k..(b + 1) * k].to_string()).collect();
+    pieces.sort();
+    let mut best = 1;
+    let mut run = 1;
+    for i in 1..blocks {
+        run = if pieces[i] == pieces[i - 1] { run + 1 } else { 1 };
+        best = best.max(run);
+    }
+    blocks - best
+}
+
+
+// ---- hash (a_periodic_hash.kara) ------------------------------------
+
+fn hash_minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    let bytes = word.bytes();
+    let blocks = word.len() / k;
+    let (p1, m1) = (131, 1000000007);
+    let (p2, m2) = (137, 998244353);
+    let mut counts: Map[(i64, i64), i64] = Map.new();
+    let mut best = 0;
+    for b in 0..blocks {
+        let mut h1 = 0;
+        let mut h2 = 0;
+        for i in b * k..(b + 1) * k {
+            h1 = (h1 * p1 + bytes[i]) % m1;
+            h2 = (h2 * p2 + bytes[i]) % m2;
+        }
+        let count = counts.get((h1, h2)).unwrap_or(0) + 1;
+        counts.insert((h1, h2), count);
+        best = best.max(count);
+    }
+    blocks - best
+}
+
+
+// ---- trie (a_periodic_trie.kara) ------------------------------------
+
+fn trie_minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    let letters: Vec[i64] = word.chars().map(|c| c as i64 - 97).collect();
+    let blocks = letters.len() / k;
+    let mut children: Vec[Array[i64, 26]] = [[0; 26]];
+    let mut ends: Vec[i64] = [0];
+    let mut best = 0;
+    for b in 0..blocks {
+        let mut node = 0;
+        for i in b * k..(b + 1) * k {
+            let c = letters[i];
+            if children[node][c] == 0 {
+                children.push([0; 26]);
+                ends.push(0);
+                children[node][c] = children.len() - 1;
+            }
+            node = children[node][c];
+        }
+        ends[node] += 1;
+        best = best.max(ends[node]);
+    }
+    blocks - best
+}
+
+
+// ---- solution (a_periodic_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations_to_make_k_periodic(word: String, k: i32) -> i32 {
+        let n = word.len();
+        let k = k as i64;
+        let mut cnt: Map[Str, i32] = Map.new();
+        for i in (0..n).step_by(k) {
+            *cnt.entry(word[i..i + k]).or_insert(0) += 1;
+        }
+        (n / k) as i32 - *cnt.values().max().unwrap()
+    }
+}
+
+fn solution_minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    Solution.minimum_operations_to_make_k_periodic(word, k as i32)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sorted", "hash", "trie", "solution"];
+    let mut seed = 3137;
+    let cases: Vec[(String, i64)] = (0..2000).map(|_| {
+        let blocks = 1 + next_random(mut seed) % 5;
+        let k = 1 + next_random(mut seed) % 3;
+        let kinds = 1 + next_random(mut seed) % 3;
+        let letters = 1 + next_random(mut seed) % 3;
+        let pool: Vec[String] = (0..kinds).map(|_| (0..k).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect()).collect();
+        let mut w = String.new();
+        for _ in 0..blocks {
+            w.push_str(pool[next_random(mut seed) % kinds]);
+        }
+        (w, k)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (w, k)) in cases.iter().enumerate() {
+        let want = literal(w, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let blocks = w.len() / k;
+        let mut backwards = String.new();
+        for b in (0..blocks).rev() {
+            backwards.push_str(w[b * k..(b + 1) * k]);
+        }
+        let moved: String = w.chars().map(|c| char.try_from(c as i64 + 2).unwrap()).collect();
+        let twice = f"{w}{w}";
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, w, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, backwards, k) == g,
+                answer(arm, moved, k) == g,
+                answer(arm, twice, k) == 2 * g,
+                0 <= g and g <= blocks - 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({w}, {k}), arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, operations sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

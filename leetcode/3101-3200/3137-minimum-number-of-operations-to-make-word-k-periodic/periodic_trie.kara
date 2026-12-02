@@ -1,0 +1,69 @@
+// LeetCode #3137 -- by a trie: every block is walked down a trie of 26
+// children per node held in one Vec of Arrays, and the count sits at the
+// node the block ends on. O(n) steps, O(26 n) space
+
+fn minimum_operations_to_make_k_periodic(word: ref String, k: i64) -> i64 {
+    let letters: Vec[i64] = word.chars().map(|c| c as i64 - 97).collect();
+    let blocks = letters.len() / k;
+    let mut children: Vec[Array[i64, 26]] = [[0; 26]];
+    let mut ends: Vec[i64] = [0];
+    let mut best = 0;
+    for b in 0..blocks {
+        let mut node = 0;
+        for i in b * k..(b + 1) * k {
+            let c = letters[i];
+            if children[node][c] == 0 {
+                children.push([0; 26]);
+                ends.push(0);
+                children[node][c] = children.len() - 1;
+            }
+            node = children[node][c];
+        }
+        ends[node] += 1;
+        best = best.max(ends[node]);
+    }
+    blocks - best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `blocks` blocks of length k, each one of `kinds` random blocks over
+// `letters` letters, so blocks repeat
+fn word(blocks: i64, k: i64, kinds: i64, letters: i64, seed: mut ref i64) -> String {
+    let pool: Vec[String] = (0..kinds).map(|_| (0..k).map(|_| char.try_from(97 + next_random(mut seed) % letters).unwrap()).collect()).collect();
+    let mut out = String.new();
+    for _ in 0..blocks {
+        out.push_str(pool[next_random(mut seed) % kinds]);
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's two examples; words of 100000 letters, the constraints'
+    // longest, at k = 1, 100 and 50000; then 2000 random words of 1 to 8
+    // blocks of 1 to 5 letters, the operations summed and a checksum
+    println(f"{minimum_operations_to_make_k_periodic("leetcodeleet", 4)} {minimum_operations_to_make_k_periodic("leetcoleet", 2)}");
+    let mut seed = 3137;
+    let w1 = word(100000, 1, 26, 26, mut seed);
+    let w100 = word(1000, 100, 7, 2, mut seed);
+    let w50000 = word(2, 50000, 2, 26, mut seed);
+    println(f"{minimum_operations_to_make_k_periodic(w1, 1)} {minimum_operations_to_make_k_periodic(w100, 100)} {minimum_operations_to_make_k_periodic(w50000, 50000)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let blocks = 1 + next_random(mut seed) % 8;
+        let k = 1 + next_random(mut seed) % 5;
+        let kinds = 1 + next_random(mut seed) % 4;
+        let letters = 1 + next_random(mut seed) % 3;
+        let w = word(blocks, k, kinds, letters, mut seed);
+        let ops = minimum_operations_to_make_k_periodic(w, k);
+        total += ops;
+        check = (check * 31 + ops) % 1000000007;
+    }
+    println(f"2000 random words: operations sum {total}, checksum {check}");
+}
