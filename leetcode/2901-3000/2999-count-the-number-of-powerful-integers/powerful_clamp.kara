@@ -1,0 +1,81 @@
+// LeetCode #2999 -- arithmetic only: x = p * 10^k + s, so the prefixes
+// allowed up to n are 0 to p = (n - s) / 10^k. Those whose digits are
+// all at most `limit` are counted by clamping p down to the largest such
+// number, its first digit above `limit` and every digit after set to
+// `limit`, and reading that in base limit + 1, plus one for 0.
+// O(log n).
+fn up_to(n: i64, limit: i64, sv: i64, scale: i64) -> i64 {
+    if n < sv {
+        return 0;
+    }
+    let p = (n - sv) / scale;
+    let mut digits: Vec[i64] = Vec.new();
+    let mut rest = p;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    let mut rank = 0;
+    let mut clamped = false;
+    for d in digits.iter() {
+        let digit = if clamped or d > limit { limit } else { d };
+        if d > limit {
+            clamped = true;
+        }
+        rank = rank * (limit + 1) + digit;
+    }
+    rank + 1
+}
+
+fn number_of_powerful_int(start: i64, finish: i64, limit: i64, s: ref String) -> i64 {
+    let sv = i64.parse(s).unwrap();
+    let scale = 10.pow(s.len() as u32);
+    up_to(finish, limit, sv, scale) - up_to(start - 1, limit, sv, scale)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random number of 1 to `most` digits, the first not 0
+fn some_number(most: i64, seed: mut ref i64) -> i64 {
+    let len = 1 + next_random(mut seed) % most;
+    let mut x = 1 + next_random(mut seed) % 9;
+    for _ in 1..len {
+        x = x * 10 + next_random(mut seed) % 10;
+    }
+    x
+}
+
+fn main() {
+    // LeetCode's three examples; 1 to 10^15, LeetCode's most, with limit
+    // 9 and s "1", with limit 1 and s "1", and with limit 4 and s
+    // "4444"; then 20000 random cases: finish of 1 to 15 digits, start
+    // below it, limit 1 to 9, and s of 1 to finish's length digits up to
+    // limit, the first not 0
+    println(f"{number_of_powerful_int(1, 6000, 4, "124")} {number_of_powerful_int(15, 215, 6, "10")} {number_of_powerful_int(1000, 2000, 4, "3000")}");
+    let top = 1000000000000000;
+    println(f"{number_of_powerful_int(1, top, 9, "1")} {number_of_powerful_int(1, top, 1, "1")} {number_of_powerful_int(1, top, 4, "4444")}");
+    let mut seed = 2999;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let finish = some_number(15, mut seed);
+        let start = 1 + some_number(15, mut seed) % finish;
+        let limit = 1 + next_random(mut seed) % 9;
+        let most = f"{finish}".len();
+        let len = 1 + next_random(mut seed) % most;
+        let mut s = f"{1 + next_random(mut seed) % limit}";
+        for _ in 1..len {
+            s = s + f"{next_random(mut seed) % (limit + 1)}";
+        }
+        let count = number_of_powerful_int(start, finish, limit, s);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"20000 random cases: count {total}, checksum {check}");
+}

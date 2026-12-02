@@ -1,0 +1,84 @@
+// LeetCode #2999 -- both ends at once: start and finish padded with
+// zeros to the same length, and one digit DP that keeps a flag for each
+// end, counting the prefixes between them digit by digit; the last
+// digits are fixed to s and checked against both ends where the flags
+// still hold. Memoized on (place, low, high) in a `Map`. O(10 log n).
+fn walk(i: i64, low: bool, high: bool, lo: ref Vec[u8], hi: ref Vec[u8], s: ref Vec[u8], limit: i64, memo: mut ref Map[(i64, bool, bool), i64]) -> i64 {
+    let n = hi.len();
+    let free = n - s.len();
+    if i == free {
+        let tail = hi[free..].to_vec();
+        let low_ok = not low or s >= lo[free..].to_vec();
+        let high_ok = not high or s <= tail;
+        return if low_ok and high_ok { 1 } else { 0 };
+    }
+    if let Some(known) = memo.get((i, low, high)) {
+        return *known;
+    }
+    let from = if low { (lo[i] - b'0') as i64 } else { 0 };
+    let to = if high { (hi[i] - b'0') as i64 } else { 9 };
+    let mut total = 0;
+    for d in from..to.min(limit) + 1 {
+        total += walk(i + 1, low and d == from, high and d == to, lo, hi, s, limit, mut memo);
+    }
+    memo.insert((i, low, high), total);
+    total
+}
+
+fn number_of_powerful_int(start: i64, finish: i64, limit: i64, s: ref String) -> i64 {
+    let hi = f"{finish}".bytes().to_vec();
+    if hi.len() < s.len() {
+        return 0;
+    }
+    let digits = f"{start}";
+    let mut lo: Vec[u8] = Vec.filled(hi.len() - digits.len(), b'0');
+    lo.extend(digits.bytes().to_vec());
+    let mut memo: Map[(i64, bool, bool), i64] = Map.new();
+    walk(0, true, true, lo, hi, s.bytes().to_vec(), limit, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random number of 1 to `most` digits, the first not 0
+fn some_number(most: i64, seed: mut ref i64) -> i64 {
+    let len = 1 + next_random(mut seed) % most;
+    let mut x = 1 + next_random(mut seed) % 9;
+    for _ in 1..len {
+        x = x * 10 + next_random(mut seed) % 10;
+    }
+    x
+}
+
+fn main() {
+    // LeetCode's three examples; 1 to 10^15, LeetCode's most, with limit
+    // 9 and s "1", with limit 1 and s "1", and with limit 4 and s
+    // "4444"; then 20000 random cases: finish of 1 to 15 digits, start
+    // below it, limit 1 to 9, and s of 1 to finish's length digits up to
+    // limit, the first not 0
+    println(f"{number_of_powerful_int(1, 6000, 4, "124")} {number_of_powerful_int(15, 215, 6, "10")} {number_of_powerful_int(1000, 2000, 4, "3000")}");
+    let top = 1000000000000000;
+    println(f"{number_of_powerful_int(1, top, 9, "1")} {number_of_powerful_int(1, top, 1, "1")} {number_of_powerful_int(1, top, 4, "4444")}");
+    let mut seed = 2999;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let finish = some_number(15, mut seed);
+        let start = 1 + some_number(15, mut seed) % finish;
+        let limit = 1 + next_random(mut seed) % 9;
+        let most = f"{finish}".len();
+        let len = 1 + next_random(mut seed) % most;
+        let mut s = f"{1 + next_random(mut seed) % limit}";
+        for _ in 1..len {
+            s = s + f"{next_random(mut seed) % (limit + 1)}";
+        }
+        let count = number_of_powerful_int(start, finish, limit, s);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"20000 random cases: count {total}, checksum {check}");
+}
