@@ -1,0 +1,262 @@
+// LeetCode #2644: Find the Maximum Divisibility Score -- the
+// differential. The six arms against the statement read literally: every
+// divisor's score counted, the top score found, and the smallest divisor
+// that has it. 400 random problems of 1 to 8 numbers up to 60 and 1 to 8
+// divisors up to 12, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  the divisors in reverse order: the same answer
+// P4  every number and divisor times 7: the answer times 7
+// P5  every number listed twice: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    let mut scores: Vec[i64] = Vec.new();
+    for d in divisors.iter() {
+        let mut score = 0;
+        for x in nums.iter() {
+            if x % d == 0 {
+                score += 1;
+            }
+        }
+        scores.push(score);
+    }
+    let mut top = 0;
+    for s in scores.iter() {
+        if s > top {
+            top = s;
+        }
+    }
+    let mut answer = 0;
+    for i in 0..divisors.len() {
+        if scores[i] == top and (answer == 0 or divisors[i] < answer) {
+            answer = divisors[i];
+        }
+    }
+    answer
+}
+
+// ---- star (score.kara) ---------------------------------------------------
+
+fn star_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    let mut best_d = divisors[0];
+    let mut best = -1;
+    for d in divisors.iter() {
+        let mut score = 0;
+        for x in nums.iter() {
+            if x % d == 0 {
+                score += 1;
+            }
+        }
+        if score > best or (score == best and d < best_d) {
+            best_d = d;
+            best = score;
+        }
+    }
+    best_d
+}
+
+// ---- sort (score_sort.kara) ----------------------------------------------
+
+fn sort_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    let mut sorted = divisors.to_vec();
+    sorted.sort();
+    sorted.dedup();
+    let mut best_d = sorted[0];
+    let mut best = -1;
+    for d in sorted.iter() {
+        let score = nums.iter().filter(|x| x % d == 0).count();
+        if score > best {
+            best_d = d;
+            best = score;
+        }
+    }
+    best_d
+}
+
+// ---- naive (score_naive.kara) --------------------------------------------
+
+fn naive_score_of(nums: Slice[i64], d: i64) -> i64 {
+    let mut score = 0;
+    for j in 0..nums.len() {
+        if nums[j] % d == 0 {
+            score += 1;
+        }
+    }
+    score
+}
+
+fn naive_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    for i in 0..divisors.len() {
+        let mine = naive_score_of(nums, divisors[i]);
+        let mut wins = true;
+        for k in 0..divisors.len() {
+            let theirs = naive_score_of(nums, divisors[k]);
+            if theirs > mine or (theirs == mine and divisors[k] < divisors[i]) {
+                wins = false;
+            }
+        }
+        if wins {
+            return divisors[i];
+        }
+    }
+    divisors[0]
+}
+
+// ---- rec (score_rec.kara) ------------------------------------------------
+
+fn rec_score_from(nums: Slice[i64], d: i64, j: i64) -> i64 {
+    if j == nums.len() {
+        return 0;
+    }
+    let here = if nums[j] % d == 0 { 1 } else { 0 };
+    here + rec_score_from(nums, d, j + 1)
+}
+
+fn rec_best_from(nums: Slice[i64], divisors: Slice[i64], i: i64) -> (i64, i64) {
+    let d = divisors[i];
+    let score = rec_score_from(nums, d, 0);
+    if i + 1 == divisors.len() {
+        return (score, d);
+    }
+    let (other, e) = rec_best_from(nums, divisors, i + 1);
+    if other > score or (other == score and e < d) { (other, e) } else { (score, d) }
+}
+
+fn rec_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    let (_, d) = rec_best_from(nums, divisors, 0);
+    d
+}
+
+// ---- iter (score_iter.kara) ----------------------------------------------
+
+fn iter_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    divisors
+        .iter()
+        .max_by_key(|d| (nums.iter().filter(|x| x % d == 0).count(), -d))
+        .unwrap()
+}
+
+// ---- solution (score_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn max_div_score(nums: Vec[i32], divisors: Vec[i32]) -> i32 {
+        let mut ans = divisors[0];
+        let mut best: i64 = 0;
+        let mut first = true;
+        for d in ref divisors {
+            let cnt = nums.iter().filter(|x| x % d == 0).count();
+            match cnt.cmp(best) {
+                Ordering.Greater => {
+                    best = cnt;
+                    ans = d;
+                }
+                Ordering.Equal => {
+                    if first or d < ans {
+                        ans = d;
+                    }
+                }
+                Ordering.Less => {}
+            }
+            first = false;
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_max_div_score(nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = divisors.iter().map(|x| x as i32).collect();
+    SolutionSolution.max_div_score(a, b)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], divisors: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_max_div_score(nums, divisors),
+        1 => sort_max_div_score(nums, divisors),
+        2 => naive_max_div_score(nums, divisors),
+        3 => rec_max_div_score(nums, divisors),
+        4 => iter_max_div_score(nums, divisors),
+        _ => solution_max_div_score(nums, divisors),
+    }
+}
+
+fn main() {
+    let names = ["star", "sort", "naive", "rec", "iter", "solution"];
+    let mut seed = 2644;
+    let mut problems: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let k = next_random(mut seed) % 8 + 1;
+        let mut nums = Vec.new();
+        for _ in 0..n {
+            nums.push(next_random(mut seed) % 60 + 1);
+        }
+        let mut divisors = Vec.new();
+        for _ in 0..k {
+            divisors.push(next_random(mut seed) % 12 + 1);
+        }
+        problems.push((nums, divisors));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, divisors) in problems.iter() {
+        let truth = literal(nums, divisors);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let nums_back: Vec[i64] = nums.iter().rev().cloned().collect();
+        let divisors_back: Vec[i64] = divisors.iter().rev().cloned().collect();
+        let nums_scaled: Vec[i64] = nums.iter().map(|x| 7 * x).collect();
+        let divisors_scaled: Vec[i64] = divisors.iter().map(|d| 7 * d).collect();
+        let nums_twice: Vec[i64] = nums.iter().cloned().chain(nums.iter().cloned()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, divisors)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, nums_back, divisors) == a,
+                answer(arm, nums, divisors_back) == a,
+                answer(arm, nums_scaled, divisors_scaled) == 7 * a,
+                answer(arm, nums_twice, divisors) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, divisors {divisors}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} problems, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
