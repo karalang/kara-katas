@@ -1,0 +1,235 @@
+// LeetCode #2540: Minimum Common Value -- the differential. The six arms
+// against the statement read literally: every value of the first array
+// looked for in the second, the smallest found kept. 300 random pairs of
+// 1 to 8 values to 12, 50 that share nothing (odd values against even),
+// and 50 of values to 3; every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the arrays swapped: the same answer
+// P3  a 0 put in front of both: 0
+// P4  a value larger than any appended to both: the same answer, or that value when there was none
+// P5  every value written twice: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut least = -1;
+    for x in nums1.iter() {
+        if nums2.contains(x) and (least == -1 or x < least) {
+            least = x;
+        }
+    }
+    least
+}
+
+// ---- star (common.kara) --------------------------------------------------
+
+fn star_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut i = 0;
+    let mut j = 0;
+    while i < nums1.len() and j < nums2.len() {
+        if nums1[i] == nums2[j] {
+            return nums1[i];
+        }
+        if nums1[i] < nums2[j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    -1
+}
+
+// ---- search (common_search.kara) -----------------------------------------
+
+fn search_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let (short, long) = if nums1.len() <= nums2.len() { (nums1, nums2) } else { (nums2, nums1) };
+    for x in short.iter() {
+        if long.binary_search(x).is_some() {
+            return x;
+        }
+    }
+    -1
+}
+
+// ---- naive (common_naive.kara) -------------------------------------------
+
+fn naive_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut best = -1;
+    for x in nums1.iter() {
+        for y in nums2.iter() {
+            if x == y and (best == -1 or x < best) {
+                best = x;
+            }
+        }
+    }
+    best
+}
+
+// ---- rec (common_rec.kara) -----------------------------------------------
+
+fn rec_common_from(a: Slice[i64], b: Slice[i64]) -> i64 {
+    if a.is_empty() or b.is_empty() {
+        return -1;
+    }
+    if a[0] == b[0] {
+        a[0]
+    } else if a[0] < b[0] {
+        rec_common_from(a[1..], b)
+    } else {
+        rec_common_from(a, b[1..])
+    }
+}
+
+fn rec_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    rec_common_from(nums1, nums2)
+}
+
+// ---- iter (common_iter.kara) ---------------------------------------------
+
+fn iter_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let seen: Set[i64] = nums2.iter().collect();
+    nums1.iter().find(|x| seen.contains(x)).unwrap_or(-1)
+}
+
+// ---- solution (common_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_common(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let mut (i, j) = (0, 0);
+        while i < nums1.len() and j < nums2.len() {
+            match nums1[i].cmp(nums2[j]) {
+                Ordering.Equal => return nums1[i],
+                Ordering.Less => i += 1,
+                Ordering.Greater => j += 1,
+            }
+        }
+        -1
+    }
+}
+
+fn solution_get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let a: Vec[i32] = nums1.iter().map(|x| *x as i32).collect();
+    let b: Vec[i32] = nums2.iter().map(|x| *x as i32).collect();
+    Solution.get_common(a, b)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_get_common(nums1, nums2),
+        1 => search_get_common(nums1, nums2),
+        2 => naive_get_common(nums1, nums2),
+        3 => rec_get_common(nums1, nums2),
+        4 => iter_get_common(nums1, nums2),
+        _ => solution_get_common(nums1, nums2),
+    }
+}
+
+// `n` sorted values: to 12, then odd or even to 12, then to 3
+fn drawn(seed: mut ref i64, n: i64, t: i64, odd: bool) -> Vec[i64] {
+    let mut values: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let x = next_random(mut seed);
+        values.push(if t < 300 {
+            x % 12 + 1
+        } else if t < 350 {
+            // odd values in the first array, even in the second
+            x % 6 * 2 + if odd { 1 } else { 2 }
+        } else {
+            x % 3 + 1
+        });
+    }
+    values.sort();
+    values
+}
+
+fn twice(values: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for x in values.iter() {
+        out.push(x);
+        out.push(x);
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "search", "naive", "rec", "iter", "solution"];
+    let mut seed = 2540;
+    let mut problems: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for t in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let m = next_random(mut seed) % 8 + 1;
+        let a = drawn(mut seed, n, t, true);
+        let b = drawn(mut seed, m, t, false);
+        problems.push((a, b));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut found = 0;
+    for (a, b) in problems.iter() {
+        let truth = literal(a, b);
+        if truth >= 0 {
+            found += 1;
+        }
+        check = (check * 31 + truth + 2) % 1000000007;
+        let mut fronted_a = [0].to_vec();
+        fronted_a.extend(a.iter().cloned());
+        let mut fronted_b = [0].to_vec();
+        fronted_b.extend(b.iter().cloned());
+        let mut backed_a = a.to_vec();
+        backed_a.push(100);
+        let mut backed_b = b.to_vec();
+        backed_b.push(100);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, a, b)).collect();
+        for arm in 0..6 {
+            let x = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == x {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                x == truth,
+                answer(arm, b, a) == x,
+                answer(arm, fronted_a, fronted_b) == 0,
+                answer(arm, backed_a, backed_b) == (if x == -1 { 100 } else { x }),
+                answer(arm, twice(a), twice(b)) == x,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"{a} and {b}, arm {names[arm]}: P{q + 1} fails, answer {x}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, {found} with a common value: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

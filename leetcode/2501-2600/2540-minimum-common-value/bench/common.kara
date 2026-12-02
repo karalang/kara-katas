@@ -1,0 +1,63 @@
+// LeetCode #2540: Minimum Common Value -- the ★ arm. Two pointers, one
+// in each sorted array: equal values are the answer, since every value
+// passed so far was smaller than something in the other array and not in
+// it; otherwise the smaller value cannot be common and is passed. O(n + m).
+
+fn get_common(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let mut i = 0;
+    let mut j = 0;
+    while i < nums1.len() and j < nums2.len() {
+        if nums1[i] == nums2[j] {
+            return nums1[i];
+        }
+        if nums1[i] < nums2[j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    -1
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 40 pairs of sorted arrays, built once: 100000 even values to 10^9
+    // against 100000 odd ones, and one value to 10^9 put in both, so the
+    // walk runs to it; then 10 passes, each asking every pair from an
+    // offset the checksum picks
+    let mut seed = 2540;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..40 {
+        let mut a: Vec[i64] = Vec.new();
+        let mut b: Vec[i64] = Vec.new();
+        for _ in 0..100000 {
+            a.push(wide_random(mut seed) % 500000000 * 2 + 2);
+            b.push(wide_random(mut seed) % 500000000 * 2 + 1);
+        }
+        let shared = wide_random(mut seed) % 1000000000 + 1;
+        a.push(shared);
+        b.push(shared);
+        a.sort();
+        b.sort();
+        cases.push((a, b));
+    }
+    let mut check = 0;
+    for pass in 0..10 {
+        let start = check % 40;
+        for i in 0..40 {
+            let (a, b) = ref cases[(start + i) % 40];
+            check = (check * 131 + get_common(a, b) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 40 pairs of 100001 values: checksum {check}");
+}
