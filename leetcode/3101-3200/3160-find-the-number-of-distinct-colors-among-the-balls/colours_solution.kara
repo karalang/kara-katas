@@ -1,0 +1,83 @@
+struct Solution {}
+
+impl Solution {
+    pub fn query_results(limit: i32, queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut g = Map.new();
+        let mut cnt = Map.new();
+        let mut ans = Vec.new();
+        for q in queries {
+            let (x, y) = (q[0], q[1]);
+            *cnt.entry(y).or_insert(0) += 1;
+            if let Some(v) = g.get(x).cloned() {
+                let e = cnt.get_mut(v).unwrap();
+                *e -= 1;
+                if *e == 0 {
+                    cnt.remove(v);
+                }
+            }
+            g.insert(x, y);
+            ans.push(cnt.len() as i32);
+        }
+        ans
+    }
+}
+
+fn query_results(limit: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let q: Vec[Vec[i32]] = queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect();
+    Solution.query_results(limit as i32, q).iter().map(|a| a as i64).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 0 to top - 1, from two draws
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+// q queries [ball, colour], the balls of 0 to `balls` - 1 and the colours
+// of 1 to `colours`
+fn queries_for(q: i64, balls: i64, colours: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..q).map(|_| [draw(balls, mut seed), 1 + draw(colours, mut seed)]).collect()
+}
+
+fn summary(answer: ref Vec[i64], check: i64) -> (i64, i64) {
+    let mut c = check;
+    for a in answer.iter() {
+        c = (c * 31 + a) % 1000000007;
+    }
+    (answer.iter().sum(), c)
+}
+
+fn main() {
+    // LeetCode's two examples; four runs of 100000 queries, the
+    // constraints' most: balls up to 10^9 and colours up to 10^9, balls
+    // up to 10^9 and 10 colours, 10 balls and colours up to 10^9, and 100
+    // balls with 100 colours; then 3000 random runs of 1 to 10 queries
+    // over 1 to 5 balls and colours, the answers summed and folded into a
+    // checksum
+    println(f"{query_results(4, [[1, 4], [2, 5], [1, 3], [3, 4]])} {query_results(4, [[0, 1], [1, 2], [2, 2], [3, 4], [4, 5]])}");
+    let mut seed = 3160;
+    let mut line: Vec[String] = Vec.new();
+    for (balls, colours) in [(1000000001, 1000000000), (1000000001, 10), (10, 1000000000), (100, 100)].iter() {
+        let queries = queries_for(100000, balls, colours, mut seed);
+        let (total, check) = summary(query_results(balls - 1, queries), 0);
+        line.push(f"{total} ({check})");
+    }
+    println(line.join(" "));
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let q = 1 + next_random(mut seed) % 10;
+        let balls = 1 + next_random(mut seed) % 5;
+        let colours = 1 + next_random(mut seed) % 5;
+        let (t, c) = summary(query_results(balls - 1, queries_for(q, balls, colours, mut seed)), check);
+        total += t;
+        check = c;
+    }
+    println(f"3000 random runs: {total} in all, checksum {check}");
+}
