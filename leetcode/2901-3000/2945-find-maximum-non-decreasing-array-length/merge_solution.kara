@@ -1,0 +1,72 @@
+// LeetCode #2945: Find Maximum Non-decreasing Array Length -- a Rust
+// solution as LeetCode's Rust users write it, carried to Kāra by `karac
+// fix`: `i64` prefix sums over `usize` indices, a `VecDeque<usize>` of
+// candidates, and `while let Some(&b) = q.back()` to drop the ones the
+// new end beats.
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_maximum_length(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut pre = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            pre[i + 1] = pre[i] + nums[i];
+        }
+        let mut dp = Vec.filled(n + 1, 0i32);
+        let mut last = Vec.filled(n + 1, 0);
+        let mut q: VecDeque[usize] = VecDeque.new();
+        q.push_back(0);
+        for i in 1..=n {
+            while q.len() > 1 and pre[q[1]] + last[q[1]] <= pre[i] {
+                q.pop_front();
+            }
+            let j = *q.front().unwrap();
+            dp[i] = dp[j] + 1;
+            last[i] = pre[i] - pre[j];
+            while let Some(b) = q.back().cloned() {
+                if pre[b] + last[b] >= pre[i] + last[i] {
+                    q.pop_back();
+                } else {
+                    break;
+                }
+            }
+            q.push_back(i);
+        }
+        dp[n]
+    }
+}
+
+fn find_maximum_length(nums: Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.find_maximum_length(v)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, at random
+    // up to 10^5, then falling from 10^5 to 1; then 2000 random cases of 1
+    // to 300 numbers up to 3, 100 or 10^5
+    println(f"{find_maximum_length([5, 2, 2])} {find_maximum_length([1, 2, 3, 4])} {find_maximum_length([4, 3, 2, 6])}");
+    let mut seed = 2945;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 100000).collect();
+    let falling: Vec[i64] = (0..100000).map(|i| 100000 - i).collect();
+    println(f"{find_maximum_length(big)} {find_maximum_length(falling)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 300;
+        let top = [3, 100, 100000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let length = find_maximum_length(nums);
+        total += length;
+        check = (check * 31 + length) % 1000000007;
+    }
+    println(f"2000 random cases: length total {total}, checksum {check}");
+}

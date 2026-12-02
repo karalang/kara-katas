@@ -1,0 +1,57 @@
+// LeetCode #2945: Find Maximum Non-decreasing Array Length -- the
+// candidates in a `SortedMap` from reach `pre[j] + last[j]` to `j`. A new
+// candidate drops every entry whose reach is no smaller (an older `j`
+// that reaches no less is never better), so the map rises in both reach
+// and `j`, and the best `j` for `pre[i]` is its `floor`. O(n log n).
+fn find_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut pre: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pre[i + 1] = pre[i] + nums[i];
+    }
+    let mut count: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut by_reach: SortedMap[i64, i64] = SortedMap.new();
+    by_reach.insert(0, 0);
+    for i in 1..n + 1 {
+        let j = match by_reach.floor(pre[i]) {
+            Some((_, j)) => *j,
+            None => 0,
+        };
+        count[i] = count[j] + 1;
+        let reach = 2 * pre[i] - pre[j];
+        while by_reach.last().is_some_and(|(r, _)| *r >= reach) {
+            by_reach.pop_last();
+        }
+        by_reach.insert(reach, i);
+    }
+    count[n]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 10^5 numbers, LeetCode's most, at random
+    // up to 10^5, then falling from 10^5 to 1; then 2000 random cases of 1
+    // to 300 numbers up to 3, 100 or 10^5
+    println(f"{find_maximum_length([5, 2, 2])} {find_maximum_length([1, 2, 3, 4])} {find_maximum_length([4, 3, 2, 6])}");
+    let mut seed = 2945;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 100000).collect();
+    let falling: Vec[i64] = (0..100000).map(|i| 100000 - i).collect();
+    println(f"{find_maximum_length(big)} {find_maximum_length(falling)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 300;
+        let top = [3, 100, 100000][next_random(mut seed) % 3];
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let length = find_maximum_length(nums);
+        total += length;
+        check = (check * 31 + length) % 1000000007;
+    }
+    println(f"2000 random cases: length total {total}, checksum {check}");
+}
