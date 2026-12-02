@@ -1,0 +1,81 @@
+// LeetCode #2642: Design Graph With Shortest Path Calculator -- the ★ arm,
+// benched: lists of outgoing edges, and each question answered by
+// Dijkstra's search with a smallest-first `PriorityQueue`.
+
+struct Graph {
+    out: Vec[Vec[(i64, i64)]],
+}
+
+impl Graph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> Graph {
+        let mut graph = Graph { out: Vec.filled(n, Vec.new()) };
+        for e in edges.iter() {
+            graph.add_edge(e);
+        }
+        graph
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.out[edge[0]].push((edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let mut dist = Vec.filled(self.out.len(), -1);
+        let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+        queue.push((0, from));
+        while let Some((d, u)) = queue.pop() {
+            if dist[u] >= 0 {
+                continue;
+            }
+            dist[u] = d;
+            if u == to {
+                return d;
+            }
+            for (v, cost) in self.out[u].iter() {
+                if dist[v] < 0 {
+                    queue.push((d + cost, v));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 nodes and 1000 distinct edges with costs to 1000000 built once,
+    // then 60000 questions between nodes the generator picks, with an edge
+    // not yet in the graph added before every 100th: the answers and the
+    // question's number folded in
+    let n = 100;
+    let mut seed = 2642;
+    let mut free: Vec[(i64, i64)] = Vec.new();
+    for u in 0..n {
+        for v in 0..n {
+            if u != v {
+                free.push((u, v));
+            }
+        }
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..1000 {
+        let (u, v) = free.swap_remove((next_random(mut seed) * 32768 + next_random(mut seed)) % free.len());
+        edges.push([u, v, (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000 + 1].to_vec());
+    }
+    let mut graph = Graph.new(n, edges);
+    let mut check = 0;
+    for q in 0..60000 {
+        if q % 100 == 0 {
+            let (u, v) = free.swap_remove((next_random(mut seed) * 32768 + next_random(mut seed)) % free.len());
+            graph.add_edge([u, v, (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000 + 1].to_vec());
+        }
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        check = (check * 31 + graph.shortest_path(a, b) + 1 + q) % 1000000007;
+    }
+    println(f"60000 questions over 100 nodes: checksum {check}");
+}

@@ -1,0 +1,133 @@
+// LeetCode #2642: Design Graph With Shortest Path Calculator -- iterators:
+// Dijkstra's search over an array, each round's nearest unsettled node
+// found by `filter` and `min_by_key`, and its edges relaxed with
+// `for_each`. O(n^2 + m) a question.
+
+struct Graph {
+    out: Vec[Vec[(i64, i64)]],
+}
+
+impl Graph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> Graph {
+        let mut out: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        edges.iter().for_each(|e| out[e[0]].push((e[1], e[2])));
+        Graph { out: out }
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.out[edge[0]].push((edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let n = self.out.len();
+        let mut dist = Vec.filled(n, -1);
+        let mut done = Vec.filled(n, false);
+        dist[from] = 0;
+        while let Some(u) = (0..n).filter(|v| not done[v] and dist[v] >= 0).min_by_key(|v| dist[v]) {
+            if u == to {
+                return dist[u];
+            }
+            done[u] = true;
+            self.out[u].iter().for_each(|(v, cost)| {
+                if dist[v] < 0 or dist[u] + cost < dist[v] {
+                    dist[v] = dist[u] + cost;
+                }
+            });
+        }
+        -1
+    }
+}
+
+fn open_graph(n: i64, edges: Slice[Vec[i64]]) -> Graph {
+    Graph.new(n, edges)
+}
+
+fn add(graph: mut ref Graph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn ask(graph: Graph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a graph opened on `edges`, then each step in turn: (0, u, v, cost) adds
+// an edge, (1, a, b, _) asks for a shortest path, whose answer is kept
+fn answers(n: i64, edges: Slice[Vec[i64]], steps: Slice[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut graph = open_graph(n, edges);
+    let mut out = Vec.new();
+    for (kind, a, b, cost) in steps.iter() {
+        if kind == 0 {
+            add(mut graph, [a, b, cost].to_vec());
+        } else {
+            out.push(ask(graph, a, b));
+        }
+    }
+    out
+}
+
+// `n` nodes, `m` distinct edges to start with costs to `top`, and `s`
+// steps, each an edge not yet in the graph half the time while one is
+// left, else a question
+fn scenario(n: i64, m: i64, s: i64, top: i64, seed: mut ref i64) -> (Vec[Vec[i64]], Vec[(i64, i64, i64, i64)]) {
+    let mut free: Vec[(i64, i64)] = Vec.new();
+    for u in 0..n {
+        for v in 0..n {
+            if u != v {
+                free.push((u, v));
+            }
+        }
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        if free.is_empty() {
+            break;
+        }
+        let (u, v) = free.swap_remove((next_random(mut seed) * 32768 + next_random(mut seed)) % free.len());
+        edges.push([u, v, next_random(mut seed) % top + 1].to_vec());
+    }
+    let mut steps: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for _ in 0..s {
+        if not free.is_empty() and next_random(mut seed) % 2 == 0 {
+            let (u, v) = free.swap_remove((next_random(mut seed) * 32768 + next_random(mut seed)) % free.len());
+            steps.push((0, u, v, next_random(mut seed) % top + 1));
+        } else {
+            steps.push((1, next_random(mut seed) % n, next_random(mut seed) % n, 0));
+        }
+    }
+    (edges, steps)
+}
+
+fn main() {
+    // LeetCode's example, then two more: one node asked for itself, and a
+    // path that a later, cheaper edge shortens
+    let example_edges = [[0, 2, 5].to_vec(), [0, 1, 2].to_vec(), [1, 2, 1].to_vec(), [3, 0, 3].to_vec()].to_vec();
+    println(f"example -> {answers(4, example_edges, [(1, 3, 2, 0), (1, 0, 3, 0), (0, 1, 3, 4), (1, 0, 3, 0)].to_vec())}");
+    println(f"one node -> {answers(1, Vec.new(), [(1, 0, 0, 0)].to_vec())}");
+    let chain = [[0, 1, 10].to_vec(), [1, 2, 10].to_vec()].to_vec();
+    println(f"shortcut -> {answers(3, chain, [(1, 0, 2, 0), (1, 2, 0, 0), (0, 0, 2, 7), (1, 0, 2, 0)].to_vec())}");
+    // 1000 random graphs of 1 to 8 nodes, up to 12 starting edges and 20
+    // steps with costs to 9, and 3 of 100 nodes, 1000 starting edges and
+    // 200 steps with costs to 1000000: the total of the answers and a
+    // checksum
+    let mut seed = 2642;
+    for (count, most, m, s, top) in [(1000, 8, 12, 20, 9), (3, 100, 1000, 200, 1000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let (edges, steps) = scenario(n, m, s, top, mut seed);
+            for x in answers(n, edges, steps) {
+                total += x;
+                check = (check * 31 + x + 1) % 1000000007;
+            }
+        }
+        println(f"{count} graphs of up to {most} nodes: total {total}, checksum {check}");
+    }
+}

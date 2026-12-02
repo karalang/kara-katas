@@ -1,0 +1,498 @@
+// LeetCode #2642: Design Graph With Shortest Path Calculator -- the
+// differential. The six arms against the statement read literally: each
+// question answered by trying every path from the one node that visits
+// no node twice, over the edges given so far, and the cheapest, or -1.
+// 300 random graphs of 1 to 6 nodes with up to 8 edges to start and 12
+// steps, costs to 9, every one drawn before any arm answers. An arm's
+// answers are its answers to the questions, in order.
+//
+// P1  the answers are the statement read literally
+// P2  every cost doubled: every answer doubled, and -1 stays
+// P3  the nodes numbered from the other end: the same answers
+// P4  every added edge there from the start: no answer larger, and none
+//     newly -1
+// P5  every question asked twice: each answer twice
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal_walk(edges: Slice[(i64, i64, i64)], at: i64, to: i64, cost: i64, seen: mut ref Vec[bool], best: mut ref i64) {
+    if at == to {
+        if *best < 0 or cost < *best {
+            *best = cost;
+        }
+        return;
+    }
+    for (u, v, c) in edges.iter() {
+        if u == at and not seen[v] {
+            seen[v] = true;
+            literal_walk(edges, v, to, cost + c, mut seen, mut best);
+            seen[v] = false;
+        }
+    }
+}
+
+fn literal(n: i64, edges: Slice[Vec[i64]], steps: Slice[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut given: Vec[(i64, i64, i64)] = edges.iter().map(|e| (e[0], e[1], e[2])).collect();
+    let mut out = Vec.new();
+    for (kind, a, b, cost) in steps.iter() {
+        if kind == 0 {
+            given.push((a, b, cost));
+        } else {
+            let mut seen = Vec.filled(n, false);
+            seen[a] = true;
+            let mut best = -1;
+            literal_walk(given, a, b, 0, mut seen, mut best);
+            out.push(best);
+        }
+    }
+    out
+}
+
+// ---- star (graph.kara) ---------------------------------------------------
+
+struct StarGraph {
+    out: Vec[Vec[(i64, i64)]],
+}
+
+impl StarGraph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> StarGraph {
+        let mut graph = StarGraph { out: Vec.filled(n, Vec.new()) };
+        for e in edges.iter() {
+            graph.add_edge(e);
+        }
+        graph
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.out[edge[0]].push((edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let mut dist = Vec.filled(self.out.len(), -1);
+        let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+        queue.push((0, from));
+        while let Some((d, u)) = queue.pop() {
+            if dist[u] >= 0 {
+                continue;
+            }
+            dist[u] = d;
+            if u == to {
+                return d;
+            }
+            for (v, cost) in self.out[u].iter() {
+                if dist[v] < 0 {
+                    queue.push((d + cost, v));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn star_open_graph(n: i64, edges: Slice[Vec[i64]]) -> StarGraph {
+    StarGraph.new(n, edges)
+}
+
+fn star_add(graph: mut ref StarGraph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn star_ask(graph: StarGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- floyd (graph_floyd.kara) --------------------------------------------
+
+const FLOYD_FAR: i64 = 1000000000000000;
+
+struct FloydGraph {
+    dist: Vec[Vec[i64]],
+}
+
+impl FloydGraph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> FloydGraph {
+        let mut dist: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if i == j { 0 } else { FLOYD_FAR }).collect()).collect();
+        for e in edges.iter() {
+            dist[e[0]][e[1]] = dist[e[0]][e[1]].min(e[2]);
+        }
+        for k in 0..n {
+            for i in 0..n {
+                for j in 0..n {
+                    if dist[i][k] + dist[k][j] < dist[i][j] {
+                        dist[i][j] = dist[i][k] + dist[k][j];
+                    }
+                }
+            }
+        }
+        FloydGraph { dist: dist }
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        let (u, v, cost) = (edge[0], edge[1], edge[2]);
+        let n = self.dist.len();
+        for i in 0..n {
+            for j in 0..n {
+                let through = self.dist[i][u] + cost + self.dist[v][j];
+                if through < self.dist[i][j] {
+                    self.dist[i][j] = through;
+                }
+            }
+        }
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        if self.dist[from][to] >= FLOYD_FAR { -1 } else { self.dist[from][to] }
+    }
+}
+
+fn floyd_open_graph(n: i64, edges: Slice[Vec[i64]]) -> FloydGraph {
+    FloydGraph.new(n, edges)
+}
+
+fn floyd_add(graph: mut ref FloydGraph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn floyd_ask(graph: FloydGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- naive (graph_naive.kara) --------------------------------------------
+
+struct NaiveGraph {
+    n: i64,
+    edges: Vec[(i64, i64, i64)],
+}
+
+impl NaiveGraph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> NaiveGraph {
+        NaiveGraph { n: n, edges: edges.iter().map(|e| (e[0], e[1], e[2])).collect() }
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.edges.push((edge[0], edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let mut dist = Vec.filled(self.n, -1);
+        dist[from] = 0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (u, v, cost) in self.edges.iter() {
+                if dist[u] >= 0 and (dist[v] < 0 or dist[u] + cost < dist[v]) {
+                    dist[v] = dist[u] + cost;
+                    changed = true;
+                }
+            }
+        }
+        dist[to]
+    }
+}
+
+fn naive_open_graph(n: i64, edges: Slice[Vec[i64]]) -> NaiveGraph {
+    NaiveGraph.new(n, edges)
+}
+
+fn naive_add(graph: mut ref NaiveGraph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn naive_ask(graph: NaiveGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- rec (graph_rec.kara) ------------------------------------------------
+
+struct RecGraph {
+    out: Vec[Vec[(i64, i64)]],
+}
+
+fn rec_settle(out: Slice[Vec[(i64, i64)]], to: i64, dist: mut ref Vec[i64], done: mut ref Vec[bool]) -> i64 {
+    let mut u = -1;
+    for v in 0..dist.len() {
+        if not done[v] and dist[v] >= 0 and (u < 0 or dist[v] < dist[u]) {
+            u = v;
+        }
+    }
+    if u < 0 {
+        return -1;
+    }
+    if u == to {
+        return dist[u];
+    }
+    done[u] = true;
+    for (v, cost) in out[u].iter() {
+        if dist[v] < 0 or dist[u] + cost < dist[v] {
+            dist[v] = dist[u] + cost;
+        }
+    }
+    rec_settle(out, to, mut dist, mut done)
+}
+
+impl RecGraph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> RecGraph {
+        let mut graph = RecGraph { out: Vec.filled(n, Vec.new()) };
+        for e in edges.iter() {
+            graph.add_edge(e);
+        }
+        graph
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.out[edge[0]].push((edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let mut dist = Vec.filled(self.out.len(), -1);
+        let mut done = Vec.filled(self.out.len(), false);
+        dist[from] = 0;
+        rec_settle(self.out, to, mut dist, mut done)
+    }
+}
+
+fn rec_open_graph(n: i64, edges: Slice[Vec[i64]]) -> RecGraph {
+    RecGraph.new(n, edges)
+}
+
+fn rec_add(graph: mut ref RecGraph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn rec_ask(graph: RecGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- iter (graph_iter.kara) ----------------------------------------------
+
+struct IterGraph {
+    out: Vec[Vec[(i64, i64)]],
+}
+
+impl IterGraph {
+    fn new(n: i64, edges: Slice[Vec[i64]]) -> IterGraph {
+        let mut out: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        edges.iter().for_each(|e| out[e[0]].push((e[1], e[2])));
+        IterGraph { out: out }
+    }
+
+    fn add_edge(mut ref self, edge: Slice[i64]) {
+        self.out[edge[0]].push((edge[1], edge[2]));
+    }
+
+    fn shortest_path(self, from: i64, to: i64) -> i64 {
+        let n = self.out.len();
+        let mut dist = Vec.filled(n, -1);
+        let mut done = Vec.filled(n, false);
+        dist[from] = 0;
+        while let Some(u) = (0..n).filter(|v| not done[v] and dist[v] >= 0).min_by_key(|v| dist[v]) {
+            if u == to {
+                return dist[u];
+            }
+            done[u] = true;
+            self.out[u].iter().for_each(|(v, cost)| {
+                if dist[v] < 0 or dist[u] + cost < dist[v] {
+                    dist[v] = dist[u] + cost;
+                }
+            });
+        }
+        -1
+    }
+}
+
+fn iter_open_graph(n: i64, edges: Slice[Vec[i64]]) -> IterGraph {
+    IterGraph.new(n, edges)
+}
+
+fn iter_add(graph: mut ref IterGraph, edge: Vec[i64]) {
+    graph.add_edge(edge);
+}
+
+fn iter_ask(graph: IterGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from, to)
+}
+
+// ---- solution (graph_solution.kara) --------------------------------------
+
+struct SolutionGraph {
+    adj: Vec[Vec[(usize, i32)]],
+}
+
+impl SolutionGraph {
+    fn new(n: i32, edges: Vec[Vec[i32]]) -> Self {
+        let mut adj = Vec.filled(n, Vec.new());
+        for e in edges {
+            adj[e[0] as usize].push((e[1] as usize, e[2]));
+        }
+        SolutionGraph { adj }
+    }
+
+    fn add_edge(mut ref self, edge: Vec[i32]) {
+        self.adj[edge[0] as usize].push((edge[1] as usize, edge[2]));
+    }
+
+    fn shortest_path(self, node1: i32, node2: i32) -> i32 {
+        let n = self.adj.len();
+        let mut dist = Vec.filled(n, i32.MAX);
+        let mut heap = PriorityQueue.new();
+        dist[node1 as usize] = 0;
+        heap.push((0, node1 as usize));
+        while let Some((d, u)) = heap.pop() {
+            if u == node2 as usize {
+                return d;
+            }
+            if d > dist[u] {
+                continue;
+            }
+            for (v, w) in ref self.adj[u] {
+                let nd = d + w;
+                if nd < dist[v] {
+                    dist[v] = nd;
+                    heap.push((nd, v));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn solution_open_graph(n: i64, edges: Slice[Vec[i64]]) -> SolutionGraph {
+    let edges: Vec[Vec[i32]] = edges.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    SolutionGraph.new(n as i32, edges)
+}
+
+fn solution_add(graph: mut ref SolutionGraph, edge: Vec[i64]) {
+    graph.add_edge(edge.iter().map(|x| x as i32).collect());
+}
+
+fn solution_ask(graph: SolutionGraph, from: i64, to: i64) -> i64 {
+    graph.shortest_path(from as i32, to as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answers(arm: i64, n: i64, edges: Slice[Vec[i64]], steps: Slice[(i64, i64, i64, i64)]) -> Vec[i64] {
+    match arm {
+        0 => {
+            let mut g = star_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { star_add(mut g, [a, b, cost].to_vec()); None } else { Some(star_ask(g, a, b)) }).collect()
+        }
+        1 => {
+            let mut g = floyd_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { floyd_add(mut g, [a, b, cost].to_vec()); None } else { Some(floyd_ask(g, a, b)) }).collect()
+        }
+        2 => {
+            let mut g = naive_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { naive_add(mut g, [a, b, cost].to_vec()); None } else { Some(naive_ask(g, a, b)) }).collect()
+        }
+        3 => {
+            let mut g = rec_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { rec_add(mut g, [a, b, cost].to_vec()); None } else { Some(rec_ask(g, a, b)) }).collect()
+        }
+        4 => {
+            let mut g = iter_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { iter_add(mut g, [a, b, cost].to_vec()); None } else { Some(iter_ask(g, a, b)) }).collect()
+        }
+        _ => {
+            let mut g = solution_open_graph(n, edges);
+            steps.iter().filter_map(|(kind, a, b, cost)| if kind == 0 { solution_add(mut g, [a, b, cost].to_vec()); None } else { Some(solution_ask(g, a, b)) }).collect()
+        }
+    }
+}
+
+fn main() {
+    let names = ["star", "floyd", "naive", "rec", "iter", "solution"];
+    let mut seed = 2642;
+    let mut problems: Vec[(i64, Vec[Vec[i64]], Vec[(i64, i64, i64, i64)])] = Vec.new();
+    for _ in 0..300 {
+        let n = next_random(mut seed) % 6 + 1;
+        let mut free: Vec[(i64, i64)] = Vec.new();
+        for u in 0..n {
+            for v in 0..n {
+                if u != v {
+                    free.push((u, v));
+                }
+            }
+        }
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..next_random(mut seed) % 9 {
+            if not free.is_empty() {
+                let (u, v) = free.swap_remove(next_random(mut seed) % free.len());
+                edges.push([u, v, next_random(mut seed) % 9 + 1].to_vec());
+            }
+        }
+        let mut steps: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for _ in 0..12 {
+            if not free.is_empty() and next_random(mut seed) % 3 == 0 {
+                let (u, v) = free.swap_remove(next_random(mut seed) % free.len());
+                steps.push((0, u, v, next_random(mut seed) % 9 + 1));
+            } else {
+                steps.push((1, next_random(mut seed) % n, next_random(mut seed) % n, 0));
+            }
+        }
+        problems.push((n, edges, steps));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, edges, steps) in problems.iter() {
+        let truth = literal(n, edges, steps);
+        for x in truth.iter() {
+            total += x;
+            check = (check * 31 + x + 1) % 1000000007;
+        }
+        let doubled_edges: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], 2 * e[2]].to_vec()).collect();
+        let doubled_steps: Vec[(i64, i64, i64, i64)] = steps.iter().map(|(k, a, b, c)| (k, a, b, 2 * c)).collect();
+        let flipped_edges: Vec[Vec[i64]] = edges.iter().map(|e| [n - 1 - e[0], n - 1 - e[1], e[2]].to_vec()).collect();
+        let flipped_steps: Vec[(i64, i64, i64, i64)] = steps.iter().map(|(k, a, b, c)| (k, n - 1 - a, n - 1 - b, c)).collect();
+        let all_edges: Vec[Vec[i64]] = edges.iter().cloned().chain(steps.iter().filter(|(k, _, _, _)| k == 0).map(|(_, a, b, c)| [a, b, c].to_vec())).collect();
+        let questions: Vec[(i64, i64, i64, i64)] = steps.iter().filter(|(k, _, _, _)| k == 1).cloned().collect();
+        let twice: Vec[(i64, i64, i64, i64)] = steps.iter().flat_map(|s| if s.0 == 1 { [s, s].to_vec().into_iter() } else { [s].to_vec().into_iter() }).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answers(arm, n, edges, steps)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let doubled: Vec[i64] = a.iter().map(|x| if x < 0 { x } else { 2 * x }).collect();
+            let early = answers(arm, n, all_edges, questions);
+            let no_worse = early.len() == a.len() and (0..a.len()).all(|i| a[i] < 0 or (early[i] >= 0 and early[i] <= a[i]));
+            let repeated: Vec[i64] = a.iter().flat_map(|x| [x, x].into_iter()).collect();
+            let verdicts = [
+                a == truth,
+                answers(arm, n, doubled_edges, doubled_steps) == doubled,
+                answers(arm, n, flipped_edges, flipped_steps) == a,
+                no_worse,
+                answers(arm, n, edges, twice) == repeated,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, edges {edges}, steps {steps}, arm {names[arm]}: P{q + 1} fails, answers {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} graphs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
