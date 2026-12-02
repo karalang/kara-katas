@@ -1,0 +1,129 @@
+// LeetCode #1912: Design Movie Rental System --
+// the bench: the ★ arm over 12 rounds, each a system built from 10^5
+// copies of 100 movies at 3 * 10^5 shops priced up to 10^4 and then 10^5
+// calls, the constraints' most; four such workloads are built once, and
+// each round's drawn from the checksum so far.
+
+struct MovieRentingSystem {
+    // each movie's unrented copies as (price, shop), cheapest first
+    unrented: Map[i64, SortedSet[(i64, i64)]],
+    // every rented copy as (price, shop, movie), cheapest first
+    rented: SortedSet[(i64, i64, i64)],
+    // each copy's price, by (shop, movie)
+    price: Map[(i64, i64), i64],
+}
+
+impl MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> MovieRentingSystem {
+        let mut unrented: Map[i64, SortedSet[(i64, i64)]] = Map.new();
+        let mut price: Map[(i64, i64), i64] = Map.new();
+        for e in entries.iter() {
+            let (shop, movie, p) = (e[0], e[1], e[2]);
+            unrented.entry(movie).or_insert(SortedSet.new()).insert((p, shop));
+            price[(shop, movie)] = p;
+        }
+        MovieRentingSystem { unrented, rented: SortedSet.new(), price }
+    }
+
+    fn search(ref self, movie: i64) -> Vec[i64] {
+        match self.unrented.get(movie) {
+            Some(copies) => copies.iter().take(5).map(|c| c.1).collect(),
+            None => Vec.new(),
+        }
+    }
+
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        self.unrented[movie].remove((p, shop));
+        self.rented.insert((p, shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        self.rented.remove((p, shop, movie));
+        self.unrented[movie].insert((p, shop));
+    }
+
+    fn report(ref self) -> Vec[Vec[i64]] {
+        self.rented.iter().take(5).map(|r| [r.1, r.2].to_vec()).collect()
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` copies of movies from 1 to `movies` at shops below `n`, each
+// shop holding a movie at most once, priced from 1 to `most_price`
+fn drawn_entries(seed: mut ref i64, n: i64, movies: i64, count: i64, most_price: i64) -> Vec[Vec[i64]] {
+    let mut held: Set[(i64, i64)] = Set.new();
+    let mut entries: Vec[Vec[i64]] = Vec.new();
+    while entries.len() < count {
+        let shop = next_random(mut seed) % n;
+        let movie = 1 + next_random(mut seed) % movies;
+        if held.insert((shop, movie)) {
+            entries.push([shop, movie, 1 + next_random(mut seed) % most_price].to_vec());
+        }
+    }
+    entries
+}
+
+// `calls` calls drawn at random: two in five a search for a movie from 1
+// to `movies` + 1, one a report, and the rest a copy drawn from the
+// entries and rented, or dropped if it is out
+fn drawn_ops(seed: mut ref i64, entries: Vec[Vec[i64]], movies: i64, calls: i64) -> Vec[Vec[i64]] {
+    let mut out_now: Vec[bool] = Vec.filled(entries.len(), false);
+    let mut ops: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..calls {
+        let kind = next_random(mut seed) % 5;
+        if kind < 2 {
+            ops.push([0, 1 + next_random(mut seed) % (movies + 1)].to_vec());
+        } else if kind == 2 {
+            ops.push([3].to_vec());
+        } else {
+            let k = next_random(mut seed) % entries.len();
+            let op = if out_now[k] { 2 } else { 1 };
+            out_now[k] = not out_now[k];
+            ops.push([op, entries[k][0], entries[k][1]].to_vec());
+        }
+    }
+    ops
+}
+
+fn fold(check: i64, answer: Vec[i64]) -> i64 {
+    let mut c = (check * 31 + answer.len()) % 1000000007;
+    for x in answer.iter() {
+        c = (c * 31 + x + 1) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut seed = 1912;
+    let mut work: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..4 {
+        let entries = drawn_entries(mut seed, 300000, 100, 100000, 10000);
+        let ops = drawn_ops(mut seed, entries, 100, 100000);
+        work.push((entries, ops));
+    }
+    let mut check = 0;
+    for i in 0..12 {
+        let (entries, ops) = ref work[(check + i) % 4];
+        let mut sys = MovieRentingSystem.new(300000, entries);
+        for op in ops.iter() {
+            if op[0] == 0 {
+                check = fold(check, sys.search(op[1]));
+            } else if op[0] == 1 {
+                sys.rent(op[1], op[2]);
+            } else if op[0] == 2 {
+                sys.drop(op[1], op[2]);
+            } else {
+                for pair in sys.report().iter() {
+                    check = fold(check, pair);
+                }
+            }
+        }
+    }
+    println(f"12 rounds: checksum {check}");
+}

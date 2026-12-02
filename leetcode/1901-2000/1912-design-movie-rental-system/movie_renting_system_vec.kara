@@ -1,0 +1,173 @@
+// LeetCode #1912: Design Movie Rental System --
+// each movie's copies in stock and the copies out in lists kept
+// sorted, each place found by `partition_point`. O(n) a rent or a drop
+
+struct MovieRentingSystem {
+    // each movie's unrented copies as (price, shop), a list kept sorted
+    unrented: Map[i64, Vec[(i64, i64)]],
+    // every rented copy as (price, shop, movie), a list kept sorted
+    rented: Vec[(i64, i64, i64)],
+    // each copy's price, by (shop, movie)
+    price: Map[(i64, i64), i64],
+}
+
+impl MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> MovieRentingSystem {
+        let mut unrented: Map[i64, Vec[(i64, i64)]] = Map.new();
+        let mut price: Map[(i64, i64), i64] = Map.new();
+        for e in entries.iter() {
+            unrented.entry(e[1]).or_insert(Vec.new()).push((e[2], e[0]));
+            price[(e[0], e[1])] = e[2];
+        }
+        for (_, list) in unrented.iter_mut() {
+            list.sort();
+        }
+        MovieRentingSystem { unrented, rented: Vec.new(), price }
+    }
+
+    fn search(ref self, movie: i64) -> Vec[i64] {
+        match self.unrented.get(movie) {
+            Some(list) => list[0..list.len().min(5)].iter().map(|c| c.1).collect(),
+            None => Vec.new(),
+        }
+    }
+
+    // a copy moved from its movie's list to the rented list, each place
+    // found by binary search
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        let list = self.unrented.get_mut(movie).unwrap();
+        let at = list.partition_point(|c| c < (p, shop));
+        list.remove(at);
+        let to = self.rented.partition_point(|r| r < (p, shop, movie));
+        self.rented.insert(to, (p, shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        let at = self.rented.partition_point(|r| r < (p, shop, movie));
+        self.rented.remove(at);
+        let list = self.unrented.get_mut(movie).unwrap();
+        let to = list.partition_point(|c| c < (p, shop));
+        list.insert(to, (p, shop));
+    }
+
+    fn report(ref self) -> Vec[Vec[i64]] {
+        self.rented[0..self.rented.len().min(5)].iter().map(|r| [r.1, r.2].to_vec()).collect()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the calls after the constructor: `[0, movie]` is `search`, `[1, shop,
+// movie]` is `rent`, `[2, shop, movie]` is `drop` and `[3]` is `report`;
+// each search's shops and each report's shop and movie pairs, flattened,
+// come back in order
+fn run(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sys = MovieRentingSystem.new(n, entries);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1]));
+        } else if op[0] == 1 {
+            sys.rent(op[1], op[2]);
+        } else if op[0] == 2 {
+            sys.drop(op[1], op[2]);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().cloned()).collect());
+        }
+    }
+    out
+}
+
+// `count` copies of movies from 1 to `movies` at shops below `n`, each
+// shop holding a movie at most once, priced from 1 to `most_price`
+fn drawn_entries(seed: mut ref i64, n: i64, movies: i64, count: i64, most_price: i64) -> Vec[Vec[i64]] {
+    let mut held: Set[(i64, i64)] = Set.new();
+    let mut entries: Vec[Vec[i64]] = Vec.new();
+    while entries.len() < count {
+        let shop = next_random(mut seed) % n;
+        let movie = 1 + next_random(mut seed) % movies;
+        if held.insert((shop, movie)) {
+            entries.push([shop, movie, 1 + next_random(mut seed) % most_price].to_vec());
+        }
+    }
+    entries
+}
+
+// `calls` calls drawn at random: two in five a search for a movie from 1
+// to `movies` + 1, one a report, and the rest a copy drawn from the
+// entries and rented, or dropped if it is out
+fn drawn_ops(seed: mut ref i64, entries: Vec[Vec[i64]], movies: i64, calls: i64) -> Vec[Vec[i64]] {
+    let mut out_now: Vec[bool] = Vec.filled(entries.len(), false);
+    let mut ops: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..calls {
+        let kind = next_random(mut seed) % 5;
+        if kind < 2 {
+            ops.push([0, 1 + next_random(mut seed) % (movies + 1)].to_vec());
+        } else if kind == 2 {
+            ops.push([3].to_vec());
+        } else {
+            let k = next_random(mut seed) % entries.len();
+            let op = if out_now[k] { 2 } else { 1 };
+            out_now[k] = not out_now[k];
+            ops.push([op, entries[k][0], entries[k][1]].to_vec());
+        }
+    }
+    ops
+}
+
+fn fold(check: i64, out: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for r in out.iter() {
+        c = (c * 31 + r.len()) % 1000000007;
+        for x in r.iter() {
+            c = (c * 31 + x + 1) % 1000000007;
+        }
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's example
+    let entries = [[0, 1, 5].to_vec(), [0, 2, 6].to_vec(), [0, 3, 7].to_vec(), [1, 1, 4].to_vec(), [1, 2, 7].to_vec(), [2, 1, 5].to_vec()].to_vec();
+    let ops = [[0, 1].to_vec(), [1, 0, 1].to_vec(), [1, 1, 2].to_vec(), [3].to_vec(), [2, 1, 2].to_vec(), [0, 2].to_vec()].to_vec();
+    println(f"{run(3, entries, ops)}");
+    // the edges: a movie no shop holds, and a report with nothing out;
+    // movie 7 at four shops, two tied on price; three copies rented, two
+    // tied on price, and the cheapest dropped; every copy of movie 7 out;
+    // movie 9 at seven shops, five shown; and one shop's two movies tied
+    // on price, reported by movie
+    let entries = [[0, 7, 3].to_vec(), [1, 7, 1].to_vec(), [2, 7, 3].to_vec(), [3, 7, 2].to_vec(), [0, 8, 5].to_vec(), [1, 8, 5].to_vec(), [6, 9, 4].to_vec(), [5, 9, 4].to_vec(), [4, 9, 6].to_vec(), [3, 9, 1].to_vec(), [2, 9, 9].to_vec(), [1, 9, 4].to_vec(), [0, 9, 8].to_vec(), [5, 11, 6].to_vec(), [5, 10, 6].to_vec()].to_vec();
+    let ops = [[0, 5].to_vec(), [3].to_vec(), [0, 7].to_vec(), [1, 1, 7].to_vec(), [1, 0, 8].to_vec(), [1, 1, 8].to_vec(), [3].to_vec(), [2, 1, 7].to_vec(), [3].to_vec(), [0, 7].to_vec(), [1, 0, 7].to_vec(), [1, 1, 7].to_vec(), [1, 2, 7].to_vec(), [1, 3, 7].to_vec(), [0, 7].to_vec(), [0, 9].to_vec(), [2, 0, 8].to_vec(), [2, 1, 8].to_vec(), [1, 5, 11].to_vec(), [1, 5, 10].to_vec(), [2, 1, 7].to_vec(), [2, 3, 7].to_vec(), [3].to_vec()].to_vec();
+    println(f"{run(7, entries, ops)}");
+    // the constraints' most: 3 * 10^5 shops, 10^5 copies of 100 movies
+    // priced up to 10^4, and 10^5 calls
+    let mut seed = 1912;
+    let entries = drawn_entries(mut seed, 300000, 100, 100000, 10000);
+    let ops = drawn_ops(mut seed, entries, 100, 100000);
+    let out = run(300000, entries, ops);
+    let full = out.iter().filter(|r| r.len() == 5).count();
+    println(f"the most: {out.len()} answers, {full} of five, checksum {fold(0, out)}");
+    // 3000 random cases: 1 to 4 shops, movies 1 to 3 priced from 1 to 5,
+    // and 1 to 20 calls
+    let mut empty = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let count = 1 + next_random(mut seed) % (n * 3);
+        let entries = drawn_entries(mut seed, n, 3, count, 5);
+        let calls = 1 + next_random(mut seed) % 20;
+        let ops = drawn_ops(mut seed, entries, 3, calls);
+        let out = run(n, entries, ops);
+        empty += out.iter().filter(|r| r.is_empty()).count();
+        check = fold(check, out);
+    }
+    println(f"3000 random cases: {empty} empty answers, checksum {check}");
+}

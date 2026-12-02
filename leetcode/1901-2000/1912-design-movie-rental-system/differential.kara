@@ -1,0 +1,631 @@
+// LeetCode #1912: Design Movie Rental System --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- movie_renting_system.kara ----
+struct A0MovieRentingSystem {
+    // each movie's unrented copies as (price, shop), cheapest first
+    unrented: Map[i64, SortedSet[(i64, i64)]],
+    // every rented copy as (price, shop, movie), cheapest first
+    rented: SortedSet[(i64, i64, i64)],
+    // each copy's price, by (shop, movie)
+    price: Map[(i64, i64), i64],
+}
+
+impl A0MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> A0MovieRentingSystem {
+        let mut unrented: Map[i64, SortedSet[(i64, i64)]] = Map.new();
+        let mut price: Map[(i64, i64), i64] = Map.new();
+        for e in entries.iter() {
+            let (shop, movie, p) = (e[0], e[1], e[2]);
+            unrented.entry(movie).or_insert(SortedSet.new()).insert((p, shop));
+            price[(shop, movie)] = p;
+        }
+        A0MovieRentingSystem { unrented, rented: SortedSet.new(), price }
+    }
+
+    fn search(ref self, movie: i64) -> Vec[i64] {
+        match self.unrented.get(movie) {
+            Some(copies) => copies.iter().take(5).map(|c| c.1).collect(),
+            None => Vec.new(),
+        }
+    }
+
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        self.unrented[movie].remove((p, shop));
+        self.rented.insert((p, shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        self.rented.remove((p, shop, movie));
+        self.unrented[movie].insert((p, shop));
+    }
+
+    fn report(ref self) -> Vec[Vec[i64]] {
+        self.rented.iter().take(5).map(|r| [r.1, r.2].to_vec()).collect()
+    }
+}
+
+// ---- movie_renting_system_walk.kara ----
+struct A1MovieRentingSystem {
+    // each movie's copies as (price, shop), sorted once
+    copies: Map[i64, Vec[(i64, i64)]],
+    // every copy as (price, shop, movie), sorted once
+    all: Vec[(i64, i64, i64)],
+    // the copies out now, as (shop, movie)
+    out: Set[(i64, i64)],
+}
+
+impl A1MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> A1MovieRentingSystem {
+        let mut copies: Map[i64, Vec[(i64, i64)]] = Map.new();
+        let mut all: Vec[(i64, i64, i64)] = Vec.new();
+        for e in entries.iter() {
+            copies.entry(e[1]).or_insert(Vec.new()).push((e[2], e[0]));
+            all.push((e[2], e[0], e[1]));
+        }
+        for (_, list) in copies.iter_mut() {
+            list.sort();
+        }
+        all.sort();
+        A1MovieRentingSystem { copies, all, out: Set.new() }
+    }
+
+    // the sorted copies walked from the cheapest, the ones out passed,
+    // until five are found
+    fn search(ref self, movie: i64) -> Vec[i64] {
+        let mut found: Vec[i64] = Vec.new();
+        if let Some(list) = self.copies.get(movie) {
+            for (_, shop) in list.iter() {
+                if found.len() == 5 {
+                    break;
+                }
+                if not self.out.contains((shop, movie)) {
+                    found.push(shop);
+                }
+            }
+        }
+        found
+    }
+
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        self.out.insert((shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        self.out.remove((shop, movie));
+    }
+
+    fn report(ref self) -> Vec[Vec[i64]] {
+        let mut found: Vec[Vec[i64]] = Vec.new();
+        for (_, shop, movie) in self.all.iter() {
+            if found.len() == 5 {
+                break;
+            }
+            if self.out.contains((shop, movie)) {
+                found.push([shop, movie].to_vec());
+            }
+        }
+        found
+    }
+}
+
+// ---- movie_renting_system_heap.kara ----
+struct A2MovieRentingSystem {
+    // each movie's copies in stock as (price, shop), cheapest first; a copy
+    // rented since it went in is stale, and one dropped twice is in twice
+    stock: Map[i64, PriorityQueue[(i64, i64)]],
+    // the copies rented as (price, shop, movie), stale once dropped
+    rented: PriorityQueue[(i64, i64, i64)],
+    // each copy's price, by (shop, movie)
+    price: Map[(i64, i64), i64],
+    // the copies out now
+    out: Set[(i64, i64)],
+}
+
+impl A2MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> A2MovieRentingSystem {
+        let mut stock: Map[i64, PriorityQueue[(i64, i64)]] = Map.new();
+        let mut price: Map[(i64, i64), i64] = Map.new();
+        for e in entries.iter() {
+            stock.entry(e[1]).or_insert(PriorityQueue.new()).push((e[2], e[0]));
+            price[(e[0], e[1])] = e[2];
+        }
+        A2MovieRentingSystem { stock, rented: PriorityQueue.new(), price, out: Set.new() }
+    }
+
+    // the cheapest copies popped until five live ones are found, the stale
+    // ones and the repeats thrown away, and the live ones pushed back
+    fn search(mut ref self, movie: i64) -> Vec[i64] {
+        let mut live: Vec[(i64, i64)] = Vec.new();
+        if let Some(heap) = self.stock.get_mut(movie) {
+            while live.len() < 5 {
+                match heap.pop() {
+                    Some((p, shop)) => {
+                        let repeat = live.len() > 0 and live[live.len() - 1] == (p, shop);
+                        if not repeat and not self.out.contains((shop, movie)) {
+                            live.push((p, shop));
+                        }
+                    }
+                    None => break,
+                }
+            }
+            for c in live.iter() {
+                heap.push(c);
+            }
+        }
+        live.iter().map(|c| c.1).collect()
+    }
+
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        self.out.insert((shop, movie));
+        self.rented.push((self.price[(shop, movie)], shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        self.out.remove((shop, movie));
+        self.stock[movie].push((self.price[(shop, movie)], shop));
+    }
+
+    fn report(mut ref self) -> Vec[Vec[i64]] {
+        let mut live: Vec[(i64, i64, i64)] = Vec.new();
+        while live.len() < 5 {
+            match self.rented.pop() {
+                Some((p, shop, movie)) => {
+                    let repeat = live.len() > 0 and live[live.len() - 1] == (p, shop, movie);
+                    if not repeat and self.out.contains((shop, movie)) {
+                        live.push((p, shop, movie));
+                    }
+                }
+                None => break,
+            }
+        }
+        for r in live.iter() {
+            self.rented.push(r);
+        }
+        live.iter().map(|r| [r.1, r.2].to_vec()).collect()
+    }
+}
+
+// ---- movie_renting_system_vec.kara ----
+struct A3MovieRentingSystem {
+    // each movie's unrented copies as (price, shop), a list kept sorted
+    unrented: Map[i64, Vec[(i64, i64)]],
+    // every rented copy as (price, shop, movie), a list kept sorted
+    rented: Vec[(i64, i64, i64)],
+    // each copy's price, by (shop, movie)
+    price: Map[(i64, i64), i64],
+}
+
+impl A3MovieRentingSystem {
+    fn new(n: i64, entries: Vec[Vec[i64]]) -> A3MovieRentingSystem {
+        let mut unrented: Map[i64, Vec[(i64, i64)]] = Map.new();
+        let mut price: Map[(i64, i64), i64] = Map.new();
+        for e in entries.iter() {
+            unrented.entry(e[1]).or_insert(Vec.new()).push((e[2], e[0]));
+            price[(e[0], e[1])] = e[2];
+        }
+        for (_, list) in unrented.iter_mut() {
+            list.sort();
+        }
+        A3MovieRentingSystem { unrented, rented: Vec.new(), price }
+    }
+
+    fn search(ref self, movie: i64) -> Vec[i64] {
+        match self.unrented.get(movie) {
+            Some(list) => list[0..list.len().min(5)].iter().map(|c| c.1).collect(),
+            None => Vec.new(),
+        }
+    }
+
+    // a copy moved from its movie's list to the rented list, each place
+    // found by binary search
+    fn rent(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        let list = self.unrented.get_mut(movie).unwrap();
+        let at = list.partition_point(|c| c < (p, shop));
+        list.remove(at);
+        let to = self.rented.partition_point(|r| r < (p, shop, movie));
+        self.rented.insert(to, (p, shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i64, movie: i64) {
+        let p = self.price[(shop, movie)];
+        let at = self.rented.partition_point(|r| r < (p, shop, movie));
+        self.rented.remove(at);
+        let list = self.unrented.get_mut(movie).unwrap();
+        let to = list.partition_point(|c| c < (p, shop));
+        list.insert(to, (p, shop));
+    }
+
+    fn report(ref self) -> Vec[Vec[i64]] {
+        self.rented[0..self.rented.len().min(5)].iter().map(|r| [r.1, r.2].to_vec()).collect()
+    }
+}
+
+// ---- movie_renting_system_solution.kara ----
+struct A4MovieRentingSystem {
+    available: Map[i32, SortedSet[(i32, i32)]],
+    rented: SortedSet[(i32, i32, i32)],
+    prices: Map[(i32, i32), i32],
+}
+
+impl A4MovieRentingSystem {
+    fn new(n: i32, entries: Vec[Vec[i32]]) -> Self {
+        let mut available: Map[i32, SortedSet[(i32, i32)]] = Map.new();
+        let mut prices = Map.new();
+        for e in entries.iter() {
+            let (shop, movie, price) = (e[0], e[1], e[2]);
+            available.entry(movie).or_insert(SortedSet.new()).insert((price, shop));
+            prices.insert((shop, movie), price);
+        }
+        A4MovieRentingSystem {
+            available,
+            rented: SortedSet.new(),
+            prices,
+        }
+    }
+
+    fn search(self, movie: i32) -> Vec[i32] {
+        match self.available.get(movie) {
+            Some(set) => set.iter().take(5).map(|(_, shop)| shop).collect(),
+            None => Vec.new(),
+        }
+    }
+
+    fn rent(mut ref self, shop: i32, movie: i32) {
+        let price = self.prices[(shop, movie)];
+        self.available.get_mut(movie).unwrap().remove((price, shop));
+        self.rented.insert((price, shop, movie));
+    }
+
+    fn drop(mut ref self, shop: i32, movie: i32) {
+        let price = self.prices[(shop, movie)];
+        self.rented.remove((price, shop, movie));
+        self.available.get_mut(movie).unwrap().insert((price, shop));
+    }
+
+    fn report(self) -> Vec[Vec[i32]] {
+        self.rented
+            .iter()
+            .take(5)
+            .map(|(_, shop, movie)| [shop, movie])
+            .collect()
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// the copies kept as they were given, each with whether it is out; a
+// search takes the movie's copies in stock and picks the cheapest, the
+// smaller shop on a tie, up to five times, and a report does the same over
+// the copies out, the smaller movie on a tie of both
+fn literal(entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out_now: Vec[bool] = Vec.filled(entries.len(), false);
+    let mut answers: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 1 or op[0] == 2 {
+            for k in 0..entries.len() {
+                if entries[k][0] == op[1] and entries[k][1] == op[2] {
+                    out_now[k] = op[0] == 1;
+                }
+            }
+            continue;
+        }
+        // the copies a search or a report may take
+        let mut can: Vec[i64] = Vec.new();
+        for k in 0..entries.len() {
+            if op[0] == 0 and entries[k][1] == op[1] and not out_now[k] {
+                can.push(k);
+            }
+            if op[0] == 3 and out_now[k] {
+                can.push(k);
+            }
+        }
+        let mut taken: Vec[bool] = Vec.filled(entries.len(), false);
+        let mut answer: Vec[i64] = Vec.new();
+        for _ in 0..5 {
+            let mut best = -1;
+            for k in can.iter() {
+                if taken[k] {
+                    continue;
+                }
+                if best == -1 {
+                    best = k;
+                    continue;
+                }
+                let (e, b) = (ref entries[k], ref entries[best]);
+                let cheaper = e[2] < b[2] or (e[2] == b[2] and e[0] < b[0]) or (e[2] == b[2] and e[0] == b[0] and e[1] < b[1]);
+                if cheaper {
+                    best = k;
+                }
+            }
+            if best == -1 {
+                break;
+            }
+            taken[best] = true;
+            answer.push(entries[best][0]);
+            if op[0] == 3 {
+                answer.push(entries[best][1]);
+            }
+        }
+        answers.push(answer);
+    }
+    answers
+}
+
+fn run0(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sys = A0MovieRentingSystem.new(n, entries);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1]));
+        } else if op[0] == 1 {
+            sys.rent(op[1], op[2]);
+        } else if op[0] == 2 {
+            sys.drop(op[1], op[2]);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().cloned()).collect());
+        }
+    }
+    out
+}
+
+fn run1(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sys = A1MovieRentingSystem.new(n, entries);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1]));
+        } else if op[0] == 1 {
+            sys.rent(op[1], op[2]);
+        } else if op[0] == 2 {
+            sys.drop(op[1], op[2]);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().cloned()).collect());
+        }
+    }
+    out
+}
+
+fn run2(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sys = A2MovieRentingSystem.new(n, entries);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1]));
+        } else if op[0] == 1 {
+            sys.rent(op[1], op[2]);
+        } else if op[0] == 2 {
+            sys.drop(op[1], op[2]);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().cloned()).collect());
+        }
+    }
+    out
+}
+
+fn run3(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sys = A3MovieRentingSystem.new(n, entries);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1]));
+        } else if op[0] == 1 {
+            sys.rent(op[1], op[2]);
+        } else if op[0] == 2 {
+            sys.drop(op[1], op[2]);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().cloned()).collect());
+        }
+    }
+    out
+}
+
+fn run4(n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let narrow: Vec[Vec[i32]] = entries.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    let mut sys = A4MovieRentingSystem.new(n as i32, narrow);
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            out.push(sys.search(op[1] as i32).iter().map(|x| x as i64).collect());
+        } else if op[0] == 1 {
+            sys.rent(op[1] as i32, op[2] as i32);
+        } else if op[0] == 2 {
+            sys.drop(op[1] as i32, op[2] as i32);
+        } else {
+            let pairs = sys.report();
+            out.push(pairs.iter().flat_map(|p| p.iter().map(|x| x as i64)).collect());
+        }
+    }
+    out
+}
+
+fn arm(i: i64, n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    match i {
+        0 => run0(n, entries, ops),
+        1 => run1(n, entries, ops),
+        2 => run2(n, entries, ops),
+        3 => run3(n, entries, ops),
+        _ => run4(n, entries, ops),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` copies of movies from 1 to `movies` at shops below `n`, each
+// shop holding a movie at most once, priced from 1 to `most_price`
+fn drawn_entries(seed: mut ref i64, n: i64, movies: i64, count: i64, most_price: i64) -> Vec[Vec[i64]] {
+    let mut held: Set[(i64, i64)] = Set.new();
+    let mut entries: Vec[Vec[i64]] = Vec.new();
+    while entries.len() < count {
+        let shop = next_random(mut seed) % n;
+        let movie = 1 + next_random(mut seed) % movies;
+        if held.insert((shop, movie)) {
+            entries.push([shop, movie, 1 + next_random(mut seed) % most_price].to_vec());
+        }
+    }
+    entries
+}
+
+// `calls` calls drawn at random: two in five a search for a movie from 1
+// to `movies` + 1, one a report, and the rest a copy drawn from the
+// entries and rented, or dropped if it is out
+fn drawn_ops(seed: mut ref i64, entries: Vec[Vec[i64]], movies: i64, calls: i64) -> Vec[Vec[i64]] {
+    let mut out_now: Vec[bool] = Vec.filled(entries.len(), false);
+    let mut ops: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..calls {
+        let kind = next_random(mut seed) % 5;
+        if kind < 2 {
+            ops.push([0, 1 + next_random(mut seed) % (movies + 1)].to_vec());
+        } else if kind == 2 {
+            ops.push([3].to_vec());
+        } else {
+            let k = next_random(mut seed) % entries.len();
+            let op = if out_now[k] { 2 } else { 1 };
+            out_now[k] = not out_now[k];
+            ops.push([op, entries[k][0], entries[k][1]].to_vec());
+        }
+    }
+    ops
+}
+
+fn fold(check: i64, out: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for r in out.iter() {
+        c = (c * 31 + r.len()) % 1000000007;
+        for x in r.iter() {
+            c = (c * 31 + x + 1) % 1000000007;
+        }
+    }
+    c
+}
+
+// whether each answer holds as many shops or pairs as it can, up to five,
+// none twice: the copies in stock and out counted as the calls go
+fn sized(entries: Vec[Vec[i64]], ops: Vec[Vec[i64]], got: Vec[Vec[i64]]) -> bool {
+    let mut out_count = 0;
+    let mut in_stock: Map[i64, i64] = Map.new();
+    for e in entries.iter() {
+        in_stock[e[1]] = (in_stock.get(e[1]) ?? 0) + 1;
+    }
+    let mut at = 0;
+    for op in ops.iter() {
+        if op[0] == 1 {
+            out_count += 1;
+            in_stock[op[2]] -= 1;
+            continue;
+        }
+        if op[0] == 2 {
+            out_count -= 1;
+            in_stock[op[2]] += 1;
+            continue;
+        }
+        if at >= got.len() {
+            return false;
+        }
+        let answer = ref got[at];
+        at += 1;
+        let (can, width) = if op[0] == 0 { (in_stock.get(op[1]) ?? 0, 1) } else { (out_count, 2) };
+        if answer.len() != can.min(5) * width {
+            return false;
+        }
+        let mut seen: Set[Vec[i64]] = Set.new();
+        for j in 0..answer.len() / width {
+            if not seen.insert(answer[j * width..(j + 1) * width].to_vec()) {
+                return false;
+            }
+        }
+    }
+    at == got.len()
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, n: i64, entries: Vec[Vec[i64]], ops: Vec[Vec[i64]], raise: i64) {
+    t.cases += 1;
+    let star = arm(0, n, entries, ops);
+    t.check = fold(t.check, star);
+    let want = literal(entries, ops);
+    // the entries in reverse order
+    let reversed: Vec[Vec[i64]] = entries.iter().rev().cloned().collect();
+    // every price raised by `raise`
+    let raised: Vec[Vec[i64]] = entries.iter().map(|e| [e[0], e[1], e[2] + raise].to_vec()).collect();
+    // every search and report made twice running
+    let mut twice: Vec[Vec[i64]] = Vec.new();
+    for op in ops.iter() {
+        twice.push(op.clone());
+        if op[0] == 0 or op[0] == 3 {
+            twice.push(op.clone());
+        }
+    }
+    let mut doubled: Vec[Vec[i64]] = Vec.new();
+    for r in star.iter() {
+        doubled.push(r.clone());
+        doubled.push(r.clone());
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {n} {entries} {ops}";
+        let got = arm(i, n, entries, ops);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the entries given in reverse order give the same answers
+        expect(mut t, 2, arm(i, n, reversed, ops) == got, f"P2 {what}");
+        // P3: every price raised by the same amount gives the same answers
+        expect(mut t, 3, arm(i, n, raised, ops) == got, f"P3 {what}");
+        // P4: each answer as long as it can be, up to five, nothing twice
+        expect(mut t, 4, sized(entries, ops, got), f"P4 {what}");
+        // P5: a search or a report changes nothing, so making each twice
+        // running gives each answer twice
+        expect(mut t, 5, arm(i, n, entries, twice) == doubled, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 6 shops, movies 1 to 3 priced from 1 to 4,
+    // so that prices tie often, and 1 to 30 calls
+    let mut seed = 1912;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let count = 1 + next_random(mut seed) % (n * 3);
+        let entries = drawn_entries(mut seed, n, 3, count, 4);
+        let calls = 1 + next_random(mut seed) % 30;
+        let ops = drawn_ops(mut seed, entries, 3, calls);
+        let raise = 1 + next_random(mut seed) % 100;
+        check_case(mut t, n, entries, ops, raise);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
