@@ -1,0 +1,48 @@
+// LeetCode #2575: Find the Divisibility Array of a String -- the ★ arm,
+// benched. Each prefix's remainder is the last one's times 10 plus the
+// new digit, taken mod m. O(n).
+
+fn divisibility_array(word: String, m: i64) -> Vec[i64] {
+    let mut rest = 0;
+    let mut div: Vec[i64] = Vec.new();
+    for b in word.bytes().iter() {
+        rest = (rest * 10 + (b - b'0')) % m;
+        div.push(if rest == 0 { 1 } else { 0 });
+    }
+    div
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 words of 5000 digits, built once; then 200 passes, each asking
+    // every word, from an offset the checksum picks, with an m from 1 to
+    // 1000 the generator picks, and folding each divisible place's
+    // position plus the pass into the checksum
+    let mut seed = 2575;
+    let mut words: Vec[String] = Vec.new();
+    for _ in 0..100 {
+        let word: String = (0..5000).map(|_| (b'0' + (next_random(mut seed) % 10) as u8) as char).collect();
+        words.push(word);
+    }
+    let count = words.len();
+    let mut check = 0;
+    for pass in 0..200 {
+        let start = check % count;
+        for i in 0..count {
+            let m = next_random(mut seed) % 1000 + 1;
+            let div = divisibility_array(words[(start + i) % count], m);
+            let mut sum = 0;
+            for (j, d) in div.iter().enumerate() {
+                sum += d * (j + 1);
+            }
+            check = (check * 31 + sum + pass) % 1000000007;
+        }
+    }
+    println(f"200 passes over 100 words of 5000 digits: checksum {check}");
+}

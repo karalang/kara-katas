@@ -1,0 +1,240 @@
+// LeetCode #2575: Find the Divisibility Array of a String -- the
+// differential. The six arms against the statement read literally: each
+// prefix of the word parsed as a number and tested against m. 400 random
+// words of 1 to 15 digits (so every prefix fits an i64), m from 1 to 20,
+// or one time in four to 10^9, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  a 0 put at the front: a 1, then the same answer
+// P3  m doubled: a place divisible by 2m is divisible by m
+// P4  m = 9: a place is divisible when its prefix's digits sum to a
+//     multiple of 9
+// P5  m = 10^k: a place is divisible when the prefix ends in k 0s, or is
+//     all 0s
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(word: String, m: i64) -> Vec[i64] {
+    let mut div: Vec[i64] = Vec.new();
+    for i in 0..word.len() {
+        let value = i64.parse(word[0..i + 1]).unwrap();
+        div.push(if value % m == 0 { 1 } else { 0 });
+    }
+    div
+}
+
+// ---- star (divisibility.kara) --------------------------------------------
+
+fn star_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    let mut rest = 0;
+    let mut div: Vec[i64] = Vec.new();
+    for b in word.bytes().iter() {
+        rest = (rest * 10 + (b - b'0')) % m;
+        div.push(if rest == 0 { 1 } else { 0 });
+    }
+    div
+}
+
+// ---- digits (divisibility_digits.kara) -----------------------------------
+
+fn digits_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    let digits: Vec[i64] = word.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let mut div: Vec[i64] = Vec.filled(digits.len(), 0);
+    let mut rest = 0;
+    let mut i = 0;
+    while i < digits.len() {
+        rest = (rest * 10 + digits[i]) % m;
+        if rest == 0 {
+            div[i] = 1;
+        }
+        i += 1;
+    }
+    div
+}
+
+// ---- naive (divisibility_naive.kara) -------------------------------------
+
+fn naive_prefix_rest(digits: Slice[u8], end: i64, m: i64) -> i64 {
+    let mut rest = 0;
+    for j in 0..end {
+        rest = (rest * 10 + (digits[j] - b'0')) % m;
+    }
+    rest
+}
+
+fn naive_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    let digits = word.bytes();
+    let mut div: Vec[i64] = Vec.new();
+    for i in 0..digits.len() {
+        if naive_prefix_rest(digits, i + 1, m) == 0 {
+            div.push(1);
+        } else {
+            div.push(0);
+        }
+    }
+    div
+}
+
+// ---- rec (divisibility_rec.kara) -----------------------------------------
+
+fn rec_mark(digits: Slice[u8], i: i64, rest: i64, m: i64, div: mut ref Vec[i64]) {
+    if i == digits.len() {
+        return;
+    }
+    let next = (rest * 10 + (digits[i] - b'0')) % m;
+    if next == 0 {
+        div[i] = 1;
+    }
+    rec_mark(digits, i + 1, next, m, mut div);
+}
+
+fn rec_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    let mut div: Vec[i64] = Vec.filled(word.len(), 0);
+    rec_mark(word.bytes(), 0, 0, m, mut div);
+    div
+}
+
+// ---- iter (divisibility_iter.kara) ---------------------------------------
+
+fn iter_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    word.bytes()
+        .iter()
+        .scan(0, |rest, b| {
+            let next = (rest * 10 + (b - b'0')) % m;
+            Some((next, next))
+        })
+        .map(|rest| if rest == 0 { 1 } else { 0 })
+        .collect()
+}
+
+// ---- solution (divisibility_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn divisibility_array(word: String, m: i32) -> Vec[i32] {
+        let m = m as i64;
+        let mut r: i64 = 0;
+        let mut ans = Vec.with_capacity(word.len());
+        for b in word.bytes() {
+            r = (r * 10 + (b - b'0')) % m;
+            ans.push(if r == 0 { 1 } else { 0 });
+        }
+        ans
+    }
+}
+
+fn solution_divisibility_array(word: String, m: i64) -> Vec[i64] {
+    Solution.divisibility_array(word, m as i32)
+        .into_iter()
+        .map(|x| x as i64)
+        .collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, word: String, m: i64) -> Vec[i64] {
+    match arm {
+        0 => star_divisibility_array(word, m),
+        1 => digits_divisibility_array(word, m),
+        2 => naive_divisibility_array(word, m),
+        3 => rec_divisibility_array(word, m),
+        4 => iter_divisibility_array(word, m),
+        _ => solution_divisibility_array(word, m),
+    }
+}
+
+fn main() {
+    let names = ["star", "digits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2575;
+    let mut problems: Vec[(String, i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 15 + 1;
+        let word: String = (0..n).map(|_| (b'0' + (next_random(mut seed) % 10) as u8) as char).collect();
+        let m = if next_random(mut seed) % 4 == 0 {
+            (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000 + 1
+        } else {
+            next_random(mut seed) % 20 + 1
+        };
+        let k = next_random(mut seed) % 3 + 1;
+        problems.push((word, m, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (word, m, k) in problems.iter() {
+        let truth = literal(word, m);
+        for d in truth.iter() {
+            total += d;
+            check = (check * 31 + d) % 1000000007;
+        }
+        let n = word.len();
+        let digits: Vec[i64] = word.chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+        let zeroed = "0" + word;
+        let mut by_sum: Vec[i64] = Vec.new();
+        let mut sum = 0;
+        for d in digits.iter() {
+            sum += d;
+            by_sum.push(if sum % 9 == 0 { 1 } else { 0 });
+        }
+        let mut power = 1;
+        for _ in 0..k {
+            power *= 10;
+        }
+        let by_zeros: Vec[i64] = (0..n).map(|i| {
+            let from = (i + 1 - k).max(0);
+            if (from..i + 1).all(|j| digits[j] == 0) or (0..i + 1).all(|j| digits[j] == 0) { 1 } else { 0 }
+        }).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, word, m)).collect();
+        for arm in 0..6 {
+            let r = ref got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let mut front: Vec[i64] = [1].to_vec();
+            front.extend(r.iter().cloned());
+            let doubled = answer(arm, word, 2 * m);
+            let chain = doubled.len() == n and (0..n).all(|i| doubled[i] <= r[i]);
+            let verdicts = [
+                r == truth,
+                answer(arm, zeroed, m) == front,
+                chain,
+                answer(arm, word, 9) == by_sum,
+                answer(arm, word, power) == by_zeros,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"word {word}, m {m}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} words, {total} divisible: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
