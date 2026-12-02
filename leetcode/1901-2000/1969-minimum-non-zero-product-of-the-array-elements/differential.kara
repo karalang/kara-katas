@@ -1,0 +1,283 @@
+// LeetCode #1969: Minimum Non-Zero Product of the Array Elements --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_non_zero_product.kara ----
+const A0_MOD: i64 = 1000000007;
+
+// `base` to the power `e`, modulo `A0_MOD`, by squaring
+fn a0_power(base: i64, e: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A0_MOD;
+    let mut e = e;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A0_MOD;
+        }
+        b = b * b % A0_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn a0_min_non_zero_product(p: i64) -> i64 {
+    // each value `x` below the largest pairs with `2^p - 1 - x`, and the
+    // bits swapped within a pair leave 1 and `2^p - 2`; so the least
+    // product is the largest value times `2^p - 2` to the power of the
+    // number of pairs, `2^(p - 1) - 1`
+    let top = (1 << p) - 1;
+    top % A0_MOD * a0_power(top - 1, (1 << (p - 1)) - 1) % A0_MOD
+}
+
+// ---- min_non_zero_product_recursive.kara ----
+const A1_MOD: i64 = 1000000007;
+
+// `base` to the power `e`, modulo `A1_MOD`: the square of the power of half
+// the exponent, times `base` once more when the exponent is odd
+fn a1_power(base: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let half = a1_power(base, e / 2);
+    let square = half * half % A1_MOD;
+    if e % 2 == 1 { square * (base % A1_MOD) % A1_MOD } else { square }
+}
+
+fn a1_min_non_zero_product_recursive(p: i64) -> i64 {
+    // the ★ arm's product, its power taken by a recursion on the exponent
+    let top = (1 << p) - 1;
+    top % A1_MOD * a1_power(top - 1, (1 << (p - 1)) - 1) % A1_MOD
+}
+
+// ---- min_non_zero_product_fermat.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_min_non_zero_product_fermat(p: i64) -> i64 {
+    // the ★ arm's product, its exponent first cut modulo `A2_MOD - 1`, as
+    // Fermat's little theorem allows when the base is not a multiple of the
+    // prime `A2_MOD`; then the power taken one bit at a time from the top
+    let top = (1 << p) - 1;
+    let base = (top - 1) % A2_MOD;
+    let e = ((1 << (p - 1)) - 1) % (A2_MOD - 1);
+    let mut result = 1;
+    for bit in (0..31).rev() {
+        result = result * result % A2_MOD;
+        if (e >> bit) & 1 == 1 {
+            result = result * base % A2_MOD;
+        }
+    }
+    top % A2_MOD * result % A2_MOD
+}
+
+// ---- min_non_zero_product_squares.kara ----
+const A3_MOD: i64 = 1000000007;
+
+fn a3_min_non_zero_product_squares(p: i64) -> i64 {
+    // the exponent `2^(p - 1) - 1` is `1 + 2 + 4 + ...`, every power of two
+    // below `2^(p - 1)`; so the power is the product of the base squared
+    // over and over, `p - 1` factors
+    let top = (1 << p) - 1;
+    let mut square = (top - 1) % A3_MOD;
+    let mut product = 1;
+    for _ in 0..p - 1 {
+        product = product * square % A3_MOD;
+        square = square * square % A3_MOD;
+    }
+    top % A3_MOD * product % A3_MOD
+}
+
+// ---- min_non_zero_product_solution.kara ----
+const A4_MOD: i64 = 1_000_000_007;
+
+fn a4_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut base = base;
+    let mut exp = exp;
+    let mut result = 1;
+    base %= A4_MOD;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = result * base % A4_MOD;
+        }
+        base = base * base % A4_MOD;
+        exp >>= 1;
+    }
+    result
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_non_zero_product(p: i32) -> i32 {
+        let max = (1 << p) - 1;
+        let res = (max % A4_MOD) * a4_pow_mod(max - 1, (1 << (p - 1)) - 1) % A4_MOD;
+        res as i32
+    }
+}
+
+fn a4_min_non_zero_product(p: i64) -> i64 {
+    A4Solution.min_non_zero_product(p as i32)
+}
+// ---- the statement read literally ----------------------------------------
+
+// a swap trades the bits of two values in one place, so each place keeps
+// its count of ones, `2^(p - 1)`, and any spread of each place's ones over
+// the `2^p - 1` values can be reached; every spread tried, for `p` up to
+// 3, and the least product that is not zero
+fn literal(p: i64) -> i64 {
+    let n = (1 << p) - 1;
+    let ones = 1 << (p - 1);
+    // the masks over the values with `ones` of them set
+    let mut spreads: Vec[i64] = Vec.new();
+    for m in 0..(1 << n) {
+        let mut c = 0;
+        for i in 0..n {
+            c += (m >> i) & 1;
+        }
+        if c == ones {
+            spreads.push(m);
+        }
+    }
+    let k = spreads.len();
+    let mut total = 1;
+    for _ in 0..p {
+        total *= k;
+    }
+    let mut best = -1;
+    for code in 0..total {
+        let mut values: Vec[i64] = Vec.filled(n, 0);
+        let mut rest = code;
+        for bit in 0..p {
+            let m = spreads[rest % k];
+            rest /= k;
+            for i in 0..n {
+                if (m >> i) & 1 == 1 {
+                    values[i] += 1 << bit;
+                }
+            }
+        }
+        let mut product = 1;
+        for v in values.iter() {
+            product *= v;
+        }
+        if product > 0 and (best < 0 or product < best) {
+            best = product;
+        }
+    }
+    best % 1000000007
+}
+
+// Python's exact answers, from its whole integers and `pow(b, e, m)`, for
+// every `p` from 1 to 60
+fn exact() -> Vec[i64] {
+    [
+        1, 6, 1512, 581202553, 202795991, 57405498, 316555604, 9253531,
+        857438053, 586669277, 647824153, 93512543, 391630296, 187678728,
+        431467833, 539112180, 368376380, 150112795, 484576688, 212293935,
+        828477683, 106294648, 618323081, 186692306, 513022074, 109245444,
+        821184946, 2043018, 26450314, 945196305, 138191773, 505517599,
+        861896614, 640964173, 112322054, 217659727, 680742062, 673217940,
+        945471045, 554966674, 190830260, 403329489, 305023508, 229675479,
+        865308368, 689473871, 161536946, 99452142, 720364340, 172386396,
+        198445540, 265347860, 504260931, 247773741, 65332879, 891336224,
+        221172799, 643213635, 926891661, 813987236,
+    ]
+}
+
+fn arm(i: i64, p: i64) -> i64 {
+    match i {
+        0 => a0_min_non_zero_product(p),
+        1 => a1_min_non_zero_product_recursive(p),
+        2 => a2_min_non_zero_product_fermat(p),
+        3 => a3_min_non_zero_product_squares(p),
+        _ => a4_min_non_zero_product(p),
+    }
+}
+
+const M: i64 = 1000000007;
+
+// `b` to the power `e` modulo `M`, multiplied in one factor at a time
+fn plain_power(b: i64, e: i64) -> i64 {
+    let mut r = 1;
+    for _ in 0..e {
+        r = r * (b % M) % M;
+    }
+    r
+}
+
+// `b` to the power `e` modulo `M`, the exponent's bits read from the
+// bottom
+fn bits_power(b: i64, e: i64) -> i64 {
+    let mut r = 1;
+    let mut x = b % M;
+    let mut e = e;
+    while e > 0 {
+        if e & 1 == 1 {
+            r = r * x % M;
+        }
+        x = x * x % M;
+        e >>= 1;
+    }
+    r
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, p: i64, table: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, p);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = if p <= 3 { literal(p) } else { -1 };
+    let top = (1 << p) - 1;
+    let pairs = (1 << (p - 1)) - 1;
+    let plain = if p <= 22 { top % M * plain_power(top - 1, pairs) % M } else { -1 };
+    let split = top % M * bits_power(2, pairs) % M * bits_power((1 << (p - 1)) - 1, pairs) % M;
+    for i in 0..5 {
+        let what = f"arm {i} on p = {p}";
+        let got = arm(i, p);
+        // P1: the statement read literally, for `p` up to 3
+        expect(mut t, 1, p > 3 or got == want, f"P1 {what}");
+        // P2: Python's exact answer
+        expect(mut t, 2, got == table[p - 1], f"P2 {what}");
+        // P3: for `p` up to 22, the power multiplied in one factor at a time
+        expect(mut t, 3, p > 22 or got == plain, f"P3 {what}");
+        // P4: the answer is a residue, and not zero, as the prime divides
+        // neither factor
+        expect(mut t, 4, got > 0 and got < M, f"P4 {what}");
+        // P5: the base split as `2 * (2^(p - 1) - 1)` and the two powers
+        // taken apart give the same
+        expect(mut t, 5, got == split, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // every `p` the constraints allow, 1 to 60
+    let table = exact();
+    for p in 1..61 {
+        check_case(mut t, p, table);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
