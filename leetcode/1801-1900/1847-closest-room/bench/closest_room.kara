@@ -1,0 +1,73 @@
+// LeetCode #1847: Closest Room -- the bench in Kāra: the ★ arm over 30
+// calls, each on the first 50000 to 99999 of one list of 10^5 rooms, with
+// ids up to 10^7 given out of order and sizes up to 10^7, and on 10^4
+// queries from one list of 10^5, both built once, each call's rooms and
+// the place of its queries drawn from the checksum so far. Each call is
+// handed its own copy of its rooms and queries.
+
+fn closest_room(rooms: Vec[Vec[i64]], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut by_size: Vec[i64] = (0..rooms.len()).collect();
+    by_size.sort_by_key(|r| -rooms[r][1]);
+    let mut asked: Vec[i64] = (0..queries.len()).collect();
+    asked.sort_by_key(|q| -queries[q][1]);
+    let mut open: SortedSet[i64] = SortedSet.new();
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut next = 0;
+    for q in asked.iter() {
+        let preferred = queries[q][0];
+        let least = queries[q][1];
+        while next < by_size.len() and rooms[by_size[next]][1] >= least {
+            open.insert(rooms[by_size[next]][0]);
+            next += 1;
+        }
+        let below = open.range(0, preferred + 1).rev().next();
+        let above = open.range(preferred, i64.MAX).next();
+        answer[q] = match (below, above) {
+            (Some(b), Some(a)) => if *a - preferred < preferred - *b { *a } else { *b },
+            (Some(b), None) => *b,
+            (None, Some(a)) => *a,
+            (None, None) => -1,
+        };
+    }
+    answer
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    let mut seed = 1847;
+    let mut ids: Vec[i64] = Vec.new();
+    for i in 0..100000 {
+        ids.push(i * 97 + 1 + next_random(mut seed) % 97);
+    }
+    for i in (1..100000).rev() {
+        let j = wide_random(mut seed) % (i + 1);
+        ids.swap(i, j);
+    }
+    let mut rooms: Vec[Vec[i64]] = Vec.new();
+    for id in ids.iter() {
+        rooms.push([id, 1 + wide_random(mut seed) % 10000000].to_vec());
+    }
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..100000 {
+        queries.push([1 + wide_random(mut seed) % 10000000, 1 + wide_random(mut seed) % 10000000].to_vec());
+    }
+    let mut check = 0;
+    for call in 0..30 {
+        let n = 50000 + (check + call) % 50000;
+        let start = (check * 7 + call) % 90000;
+        let answer = closest_room(rooms[0..n].to_vec(), queries[start..start + 10000].to_vec());
+        for a in answer.iter() {
+            check = (check * 31 + a + 1) % 1000000007;
+        }
+    }
+    println(f"30 calls: checksum {check}");
+}

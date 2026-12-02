@@ -1,0 +1,106 @@
+// LeetCode #1847: Closest Room -- the ★ arm's offline order, with the open
+// rooms in a `SortedMap` from id to size, whose `floor` and `ceiling` give
+// the nearest open id at or below the preferred one and at or above it.
+// O(n log n + k log k + k log n)
+
+fn closest_room(rooms: Vec[Vec[i64]], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut by_size: Vec[i64] = (0..rooms.len()).collect();
+    by_size.sort_by_key(|r| -rooms[r][1]);
+    let mut asked: Vec[i64] = (0..queries.len()).collect();
+    asked.sort_by_key(|q| -queries[q][1]);
+    let mut open: SortedMap[i64, i64] = SortedMap.new();
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), -1);
+    let mut next = 0;
+    for q in asked.iter() {
+        let preferred = queries[q][0];
+        let least = queries[q][1];
+        while next < by_size.len() and rooms[by_size[next]][1] >= least {
+            let room = ref rooms[by_size[next]];
+            open.insert(room[0], room[1]);
+            next += 1;
+        }
+        answer[q] = match (open.floor(preferred), open.ceiling(preferred)) {
+            (Some((b, _)), Some((a, _))) => if *a - preferred < preferred - *b { *a } else { *b },
+            (Some((b, _)), None) => *b,
+            (None, Some((a, _))) => *a,
+            (None, None) => -1,
+        };
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    let high = next_random(mut seed);
+    high * 32768 + next_random(mut seed)
+}
+
+fn fold(answer: Slice[i64]) -> i64 {
+    let mut check = 0;
+    for a in answer.iter() {
+        check = (check * 31 + a + 1) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(closest_room([[2, 2], [1, 2], [3, 2]], [[3, 1], [3, 3], [5, 2]]));
+    println(closest_room([[1, 4], [2, 3], [3, 5], [4, 1], [5, 2]], [[2, 3], [2, 4], [2, 5]]));
+    // the edges: one room, just big enough and one short; two rooms as far
+    // either side, the lower taken; a preferred id past every room and
+    // before every one; the nearer room too small and a farther one taken;
+    // the least and most ids
+    println(f"{closest_room([[7, 5]], [[7, 5], [7, 6]])} {closest_room([[2, 1], [6, 1]], [[4, 1]])} {closest_room([[3, 2], [5, 2]], [[100, 1], [1, 1]])} {closest_room([[4, 1], [9, 8]], [[5, 2]])} {closest_room([[1, 10000000], [10000000, 1]], [[5000000, 1], [10000000, 10000000]])}");
+    // the constraints' most: 10^5 rooms of ids up to 10^7, given out of
+    // order, and 10^4 queries, the sizes up to 10^7 and up to 100
+    let mut seed = 1847;
+    let mut ids: Vec[i64] = Vec.new();
+    for i in 0..100000 {
+        ids.push(i * 97 + 1 + next_random(mut seed) % 97);
+    }
+    for i in (1..100000).rev() {
+        let j = wide_random(mut seed) % (i + 1);
+        ids.swap(i, j);
+    }
+    let mut wide: Vec[Vec[i64]] = Vec.new();
+    let mut narrow: Vec[Vec[i64]] = Vec.new();
+    for id in ids.iter() {
+        wide.push([id, 1 + wide_random(mut seed) % 10000000].to_vec());
+        narrow.push([id, 1 + next_random(mut seed) % 100].to_vec());
+    }
+    let mut wide_asks: Vec[Vec[i64]] = Vec.new();
+    let mut narrow_asks: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..10000 {
+        wide_asks.push([1 + wide_random(mut seed) % 10000000, 1 + wide_random(mut seed) % 10000000].to_vec());
+        narrow_asks.push([1 + wide_random(mut seed) % 10000000, 1 + next_random(mut seed) % 101].to_vec());
+    }
+    println(f"the most: {fold(closest_room(wide, wide_asks)[..])} {fold(closest_room(narrow, narrow_asks)[..])}");
+    // 3000 random cases of 1 to 30 ids, each a room by a draw, with sizes 1
+    // to 10, and 1 to 8 queries of ids 1 to 31 and sizes 1 to 11
+    let mut check = 0;
+    for _ in 0..3000 {
+        let span = 1 + next_random(mut seed) % 30;
+        let mut rooms: Vec[Vec[i64]] = Vec.new();
+        for id in 1..span + 1 {
+            if next_random(mut seed) % 3 == 0 {
+                rooms.push([id, 1 + next_random(mut seed) % 10].to_vec());
+            }
+        }
+        if rooms.is_empty() {
+            rooms.push([span, 1 + next_random(mut seed) % 10].to_vec());
+        }
+        let mut asks: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..1 + next_random(mut seed) % 8 {
+            asks.push([1 + next_random(mut seed) % 31, 1 + next_random(mut seed) % 11].to_vec());
+        }
+        check = (check * 31 + fold(closest_room(rooms, asks)[..])) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
