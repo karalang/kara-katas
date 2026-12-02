@@ -1,0 +1,87 @@
+// LeetCode #3030: Find the Grid of Region Average -- ★: every 3 by 3
+// window tried, a region when each of its twelve neighbouring pairs
+// differs by at most the threshold; a region's average, rounded down,
+// is added to each of its nine cells' sums and counts, and a cell with
+// any region takes its sum over its count, rounded down. O(m n)
+fn result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let mut sum = Vec.filled(m, Vec.filled(n, 0));
+    let mut count = Vec.filled(m, Vec.filled(n, 0));
+    for i in 0..m - 2 {
+        for j in 0..n - 2 {
+            let mut region = true;
+            let mut total = 0;
+            for r in i..i + 3 {
+                for c in j..j + 3 {
+                    total += image[r][c];
+                    if c + 1 < j + 3 and (image[r][c] - image[r][c + 1]).abs() > threshold {
+                        region = false;
+                    }
+                    if r + 1 < i + 3 and (image[r][c] - image[r + 1][c]).abs() > threshold {
+                        region = false;
+                    }
+                }
+            }
+            if region {
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        sum[r][c] += total / 9;
+                        count[r][c] += 1;
+                    }
+                }
+            }
+        }
+    }
+    let mut result = image.clone();
+    for r in 0..m {
+        for c in 0..n {
+            if count[r][c] > 0 {
+                result[r][c] = sum[r][c] / count[r][c];
+            }
+        }
+    }
+    result
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_grid(grid: ref Vec[Vec[i64]], check: mut ref i64) -> i64 {
+    let mut total = 0;
+    for row in grid.iter() {
+        for v in row.iter() {
+            total += v;
+            *check = (*check * 31 + v) % 1000000007;
+        }
+    }
+    total
+}
+
+fn main() {
+    // LeetCode's three examples; a 500 by 500 image, LeetCode's largest,
+    // a slope that wraps past 255 in stripes; then 2000 random images of
+    // 3 to 12 by 3 to 12 with values below 5, 21 or 256 and a threshold
+    // up to half the largest
+    println(f"{result_grid([[5, 6, 7, 10], [8, 9, 10, 10], [11, 12, 13, 10]], 3)}");
+    println(f"{result_grid([[10, 20, 30], [15, 25, 35], [20, 30, 40], [25, 35, 45]], 12)}");
+    println(f"{result_grid([[5, 6, 7], [8, 9, 10], [11, 12, 13]], 1)}");
+    let slope: Vec[Vec[i64]] = (0..500).map(|i| (0..500).map(|j| (i * 3 + j * 5) % 256).collect()).collect();
+    let mut check = 0;
+    let big = fold_grid(result_grid(slope, 10), mut check);
+    println(f"{big} {check}");
+    let mut seed = 3030;
+    let mut total = 0;
+    check = 0;
+    for _ in 0..2000 {
+        let top = [5, 21, 256][next_random(mut seed) % 3];
+        let (m, n) = (3 + next_random(mut seed) % 10, 3 + next_random(mut seed) % 10);
+        let image: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % top).collect()).collect();
+        let threshold = next_random(mut seed) % (top / 2 + 1);
+        total += fold_grid(result_grid(image, threshold), mut check);
+    }
+    println(f"2000 random images: cells sum {total}, checksum {check}");
+}

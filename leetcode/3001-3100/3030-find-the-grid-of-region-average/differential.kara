@@ -1,0 +1,347 @@
+// LeetCode #3030: Find the Grid of Region Average -- the differential.
+// The five arms against the statement read literally: for each cell,
+// every 3 by 3 subgrid that holds it, a region when every two of its
+// nine pixels that share an edge differ by at most the threshold, its
+// average rounded down; the cell's value is the average of those,
+// rounded down, or its own pixel when there are none. 2000 random
+// images of 3 to 6 by 3 to 6 with values below 3, 8 or 50 and a
+// threshold up to half the largest, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the image turned on its diagonal: the answer turned the same way
+// P3  the image mirrored left to right: the answer mirrored
+// P4  every pixel plus 9: every value plus 9
+// P5  every value between the image's least and greatest pixel
+// P6  each arm agrees with at least three of the other four
+
+fn literal(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let mut result = image.clone();
+    for r in 0..m {
+        for c in 0..n {
+            let mut averages: Vec[i64] = Vec.new();
+            for i in 0..m - 2 {
+                for j in 0..n - 2 {
+                    if r < i or r > i + 2 or c < j or c > j + 2 {
+                        continue;
+                    }
+                    let mut pixels: Vec[(i64, i64)] = Vec.new();
+                    for a in i..i + 3 {
+                        for b in j..j + 3 {
+                            pixels.push((a, b));
+                        }
+                    }
+                    let mut region = true;
+                    for (a, b) in pixels.iter() {
+                        for (x, y) in pixels.iter() {
+                            let edge = (a - x).abs() + (b - y).abs() == 1;
+                            if edge and (image[a][b] - image[x][y]).abs() > threshold {
+                                region = false;
+                            }
+                        }
+                    }
+                    if region {
+                        let sum: i64 = pixels.iter().map(|(a, b)| image[a][b]).sum();
+                        averages.push(sum / 9);
+                    }
+                }
+            }
+            if averages.len() > 0 {
+                let sum: i64 = averages.iter().sum();
+                result[r][c] = sum / averages.len();
+            }
+        }
+    }
+    result
+}
+
+
+// ---- star (a_region.kara) -------------------------------------------
+
+fn star_result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let mut sum = Vec.filled(m, Vec.filled(n, 0));
+    let mut count = Vec.filled(m, Vec.filled(n, 0));
+    for i in 0..m - 2 {
+        for j in 0..n - 2 {
+            let mut region = true;
+            let mut total = 0;
+            for r in i..i + 3 {
+                for c in j..j + 3 {
+                    total += image[r][c];
+                    if c + 1 < j + 3 and (image[r][c] - image[r][c + 1]).abs() > threshold {
+                        region = false;
+                    }
+                    if r + 1 < i + 3 and (image[r][c] - image[r + 1][c]).abs() > threshold {
+                        region = false;
+                    }
+                }
+            }
+            if region {
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        sum[r][c] += total / 9;
+                        count[r][c] += 1;
+                    }
+                }
+            }
+        }
+    }
+    let mut result = image.clone();
+    for r in 0..m {
+        for c in 0..n {
+            if count[r][c] > 0 {
+                result[r][c] = sum[r][c] / count[r][c];
+            }
+        }
+    }
+    result
+}
+
+
+// ---- prefix (a_region_prefix.kara) ----------------------------------
+
+fn prefix_result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let table = |cell: Fn(i64, i64) -> i64| {
+        let mut t = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+        for r in 0..m {
+            for c in 0..n {
+                t[r + 1][c + 1] = cell(r, c) + t[r][c + 1] + t[r + 1][c] - t[r][c];
+            }
+        }
+        t
+    };
+    let values = table(|r, c| image[r][c]);
+    let across = table(|r, c| if c + 1 < n and (image[r][c] - image[r][c + 1]).abs() > threshold { 1 } else { 0 });
+    let down = table(|r, c| if r + 1 < m and (image[r][c] - image[r + 1][c]).abs() > threshold { 1 } else { 0 });
+    let rect = |t: ref Vec[Vec[i64]], r0: i64, c0: i64, r1: i64, c1: i64| t[r1][c1] - t[r0][c1] - t[r1][c0] + t[r0][c0];
+    let mut sum = Vec.filled(m, Vec.filled(n, 0));
+    let mut count = Vec.filled(m, Vec.filled(n, 0));
+    for i in 0..m - 2 {
+        for j in 0..n - 2 {
+            if rect(across, i, j, i + 3, j + 2) == 0 and rect(down, i, j, i + 2, j + 3) == 0 {
+                let average = rect(values, i, j, i + 3, j + 3) / 9;
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        sum[r][c] += average;
+                        count[r][c] += 1;
+                    }
+                }
+            }
+        }
+    }
+    (0..m).map(|r| (0..n).map(|c| if count[r][c] > 0 { sum[r][c] / count[r][c] } else { image[r][c] }).collect()).collect()
+}
+
+
+// ---- pull (a_region_pull.kara) --------------------------------------
+
+fn pull_result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let close = |a: i64, b: i64| (a - b).abs() <= threshold;
+    let average = |i: i64, j: i64| {
+        let mut total = 0;
+        for r in i..i + 3 {
+            for c in j..j + 3 {
+                total += image[r][c];
+                if c < j + 2 and not close(image[r][c], image[r][c + 1]) {
+                    return None;
+                }
+                if r < i + 2 and not close(image[r][c], image[r + 1][c]) {
+                    return None;
+                }
+            }
+        }
+        Some(total / 9)
+    };
+    let mut result = image.clone();
+    for r in 0..m {
+        for c in 0..n {
+            let mut sum = 0;
+            let mut count = 0;
+            for i in (r - 2).max(0)..(r + 1).min(m - 2) {
+                for j in (c - 2).max(0)..(c + 1).min(n - 2) {
+                    if let Some(a) = average(i, j) {
+                        sum += a;
+                        count += 1;
+                    }
+                }
+            }
+            if count > 0 {
+                result[r][c] = sum / count;
+            }
+        }
+    }
+    result
+}
+
+
+// ---- list (a_region_list.kara) --------------------------------------
+
+fn list_result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let cells = [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2)];
+    let regions: Map[(i64, i64), i64] = (0..m - 2)
+        .flat_map(|i| (0..n - 2).map(|j| (i, j)))
+        .filter(|(i, j)| {
+            cells.iter().all(|(dr, dc)| {
+                let v = image[i + dr][j + dc];
+                (dc == 2 or (v - image[i + dr][j + dc + 1]).abs() <= threshold)
+                    and (dr == 2 or (v - image[i + dr + 1][j + dc]).abs() <= threshold)
+            })
+        })
+        .map(|(i, j)| ((i, j), cells.iter().map(|(dr, dc)| image[i + dr][j + dc]).sum() / 9))
+        .collect();
+    (0..m).map(|r| (0..n).map(|c| {
+        let found: Vec[i64] = cells.iter().filter_map(|(dr, dc)| regions.get((r - dr, c - dc)).cloned()).collect();
+        if found.is_empty() { image[r][c] } else { found.iter().sum() / found.len() }
+    }).collect()).collect()
+}
+
+
+// ---- solution (a_region_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn result_grid(image: Vec[Vec[i32]], threshold: i32) -> Vec[Vec[i32]] {
+        let (m, n) = (image.len(), image[0].len());
+        let mut sum = Vec.filled(m, Vec.filled(n, 0i32));
+        let mut cnt = Vec.filled(m, Vec.filled(n, 0i32));
+        for i in 0..m - 2 {
+            'win: for j in 0..n - 2 {
+                let mut tot: i32 = 0;
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        tot += image[r][c];
+                        if c + 1 < j + 3 and (image[r][c] - image[r][c + 1]).abs() > threshold {
+                            continue 'win;
+                        }
+                        if r + 1 < i + 3 and (image[r][c] - image[r + 1][c]).abs() > threshold {
+                            continue 'win;
+                        }
+                    }
+                }
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        sum[r][c] += tot / 9;
+                        cnt[r][c] += 1;
+                    }
+                }
+            }
+        }
+        let mut ans = image.clone();
+        for r in 0..m {
+            for c in 0..n {
+                if cnt[r][c] > 0 {
+                    ans[r][c] = sum[r][c] / cnt[r][c];
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let v: Vec[Vec[i32]] = image.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.result_grid(v, threshold as i32)
+        .iter()
+        .map(|row| row.iter().map(|x| x as i64).collect())
+        .collect()
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_result_grid(image, threshold),
+        1 => prefix_result_grid(image, threshold),
+        2 => pull_result_grid(image, threshold),
+        3 => list_result_grid(image, threshold),
+        _ => solution_result_grid(image, threshold),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn turn(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    (0..grid[0].len()).map(|c| (0..grid.len()).map(|r| grid[r][c]).collect()).collect()
+}
+
+fn mirror(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    grid.iter().map(|row| row.iter().rev().cloned().collect()).collect()
+}
+
+fn main() {
+    let names = ["star", "prefix", "pull", "list", "solution"];
+    let mut seed = 3030;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let top = [3, 8, 50][next_random(mut seed) % 3];
+        let (m, n) = (3 + next_random(mut seed) % 4, 3 + next_random(mut seed) % 4);
+        let image: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % top).collect()).collect();
+        let threshold = next_random(mut seed) % (top / 2 + 1);
+        cases.push((image, threshold));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, (image, threshold)) in cases.iter().enumerate() {
+        let want = literal(image, threshold);
+        for row in want.iter() {
+            for v in row.iter() {
+                total += v;
+                check = (check * 31 + v) % 1000000007;
+            }
+        }
+        let low = image.iter().map(|row| row.iter().min().unwrap()).min().unwrap();
+        let high = image.iter().map(|row| row.iter().max().unwrap()).max().unwrap();
+        let raised: Vec[Vec[i64]] = image.iter().map(|row| row.iter().map(|v| v + 9).collect()).collect();
+        let got: Vec[Vec[Vec[i64]]] = (0..5).map(|arm| answer(arm, image, threshold)).collect();
+        for arm in 0..5 {
+            let grid = got[arm].clone();
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == grid {
+                    same += 1;
+                }
+            }
+            let plus_nine: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| v + 9).collect()).collect();
+            let verdicts = [
+                grid == want,
+                answer(arm, turn(image), threshold) == turn(grid),
+                answer(arm, mirror(image), threshold) == mirror(grid),
+                answer(arm, raised, threshold) == plus_nine,
+                grid.iter().all(|row| row.iter().all(|v| v >= low and v <= high)),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {image} threshold {threshold}, arm {names[arm]}: P{q + 1} fails, gave {grid}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} images, cells sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

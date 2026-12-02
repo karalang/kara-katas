@@ -1,0 +1,79 @@
+// LeetCode #3030 -- tables instead of loops over each window: one grid
+// marks each pair across that breaks the threshold, one each pair down,
+// and two-dimensional prefix sums over them and over the image give a
+// window's breaks and its total in four lookups each. O(m n)
+fn result_grid(image: ref Vec[Vec[i64]], threshold: i64) -> Vec[Vec[i64]] {
+    let (m, n) = (image.len(), image[0].len());
+    let table = |cell: Fn(i64, i64) -> i64| {
+        let mut t = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+        for r in 0..m {
+            for c in 0..n {
+                t[r + 1][c + 1] = cell(r, c) + t[r][c + 1] + t[r + 1][c] - t[r][c];
+            }
+        }
+        t
+    };
+    let values = table(|r, c| image[r][c]);
+    let across = table(|r, c| if c + 1 < n and (image[r][c] - image[r][c + 1]).abs() > threshold { 1 } else { 0 });
+    let down = table(|r, c| if r + 1 < m and (image[r][c] - image[r + 1][c]).abs() > threshold { 1 } else { 0 });
+    let rect = |t: ref Vec[Vec[i64]], r0: i64, c0: i64, r1: i64, c1: i64| t[r1][c1] - t[r0][c1] - t[r1][c0] + t[r0][c0];
+    let mut sum = Vec.filled(m, Vec.filled(n, 0));
+    let mut count = Vec.filled(m, Vec.filled(n, 0));
+    for i in 0..m - 2 {
+        for j in 0..n - 2 {
+            if rect(across, i, j, i + 3, j + 2) == 0 and rect(down, i, j, i + 2, j + 3) == 0 {
+                let average = rect(values, i, j, i + 3, j + 3) / 9;
+                for r in i..i + 3 {
+                    for c in j..j + 3 {
+                        sum[r][c] += average;
+                        count[r][c] += 1;
+                    }
+                }
+            }
+        }
+    }
+    (0..m).map(|r| (0..n).map(|c| if count[r][c] > 0 { sum[r][c] / count[r][c] } else { image[r][c] }).collect()).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_grid(grid: ref Vec[Vec[i64]], check: mut ref i64) -> i64 {
+    let mut total = 0;
+    for row in grid.iter() {
+        for v in row.iter() {
+            total += v;
+            *check = (*check * 31 + v) % 1000000007;
+        }
+    }
+    total
+}
+
+fn main() {
+    // LeetCode's three examples; a 500 by 500 image, LeetCode's largest,
+    // a slope that wraps past 255 in stripes; then 2000 random images of
+    // 3 to 12 by 3 to 12 with values below 5, 21 or 256 and a threshold
+    // up to half the largest
+    println(f"{result_grid([[5, 6, 7, 10], [8, 9, 10, 10], [11, 12, 13, 10]], 3)}");
+    println(f"{result_grid([[10, 20, 30], [15, 25, 35], [20, 30, 40], [25, 35, 45]], 12)}");
+    println(f"{result_grid([[5, 6, 7], [8, 9, 10], [11, 12, 13]], 1)}");
+    let slope: Vec[Vec[i64]] = (0..500).map(|i| (0..500).map(|j| (i * 3 + j * 5) % 256).collect()).collect();
+    let mut check = 0;
+    let big = fold_grid(result_grid(slope, 10), mut check);
+    println(f"{big} {check}");
+    let mut seed = 3030;
+    let mut total = 0;
+    check = 0;
+    for _ in 0..2000 {
+        let top = [5, 21, 256][next_random(mut seed) % 3];
+        let (m, n) = (3 + next_random(mut seed) % 10, 3 + next_random(mut seed) % 10);
+        let image: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % top).collect()).collect();
+        let threshold = next_random(mut seed) % (top / 2 + 1);
+        total += fold_grid(result_grid(image, threshold), mut check);
+    }
+    println(f"2000 random images: cells sum {total}, checksum {check}");
+}
