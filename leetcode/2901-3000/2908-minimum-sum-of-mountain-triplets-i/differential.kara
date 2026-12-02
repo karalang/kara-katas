@@ -1,0 +1,219 @@
+// LeetCode #2908: Minimum Sum of Mountain Triplets I -- the differential.
+// The five arms against the statement read literally: the sum of every
+// triplet `i < j < k` with `nums[i] < nums[j]` and `nums[k] < nums[j]`
+// collected, and the smallest of them taken after a sort. 2000 random
+// cases of 3 to 50 numbers from 1 to a random bound up to 50, all drawn
+// before any arm answers.
+//
+// P1  the answer equals the literal reading
+// P2  every number one larger: the answer 3 larger, or still -1
+// P3  the numbers reversed: the same answer
+// P4  every number doubled: the answer doubled, or still -1
+// P5  a mountain's peak is above the smallest number: the answer is -1
+//     or at least 3 times the smallest number plus 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut sums: Vec[i64] = Vec.new();
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                if nums[i] < nums[j] and nums[k] < nums[j] {
+                    sums.push(nums[i] + nums[j] + nums[k]);
+                }
+            }
+        }
+    }
+    sums.sort();
+    if sums.is_empty() { -1 } else { sums[0] }
+}
+
+
+// ---- star (mountain.kara) -------------------------------------------
+
+fn star_minimum_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = -1;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                if nums[i] < nums[j] and nums[k] < nums[j] {
+                    let sum = nums[i] + nums[j] + nums[k];
+                    if best < 0 or sum < best {
+                        best = sum;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- peaks (mountain_peaks.kara) ------------------------------------
+
+fn peaks_minimum_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best: Option[i64] = None;
+    for j in 1..n - 1 {
+        let mut left = nums[0];
+        for i in 0..j {
+            left = left.min(nums[i]);
+        }
+        let mut right = nums[n - 1];
+        for k in j + 1..n {
+            right = right.min(nums[k]);
+        }
+        if left < nums[j] and right < nums[j] {
+            let sum = left + nums[j] + right;
+            best = Some(best.map_or(sum, |b| b.min(sum)));
+        }
+    }
+    best ?? -1
+}
+
+
+// ---- prefix (mountain_prefix.kara) ----------------------------------
+
+fn prefix_minimum_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut after: Vec[i64] = Vec.filled(n, i64.MAX);
+    for k in (0..n - 1).rev() {
+        after[k] = after[k + 1].min(nums[k + 1]);
+    }
+    let mut before = nums[0];
+    let mut best = i64.MAX;
+    for j in 1..n - 1 {
+        if before < nums[j] and after[j] < nums[j] {
+            best = best.min(before + nums[j] + after[j]);
+        }
+        before = before.min(nums[j]);
+    }
+    if best == i64.MAX { -1 } else { best }
+}
+
+
+// ---- iter (mountain_iter.kara) --------------------------------------
+
+fn iter_minimum_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    (1..n - 1)
+        .filter_map(|j| {
+            let left = nums[..j].iter().min()?;
+            let right = nums[j + 1..].iter().min()?;
+            if left < nums[j] and right < nums[j] { Some(left + nums[j] + right) } else { None }
+        })
+        .min()
+        .unwrap_or(-1)
+}
+
+
+// ---- solution (mountain_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_sum(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut ans = i32.MAX;
+        for i in 0..n {
+            for j in i + 1..n {
+                for k in j + 1..n {
+                    if nums[i] < nums[j] and nums[k] < nums[j] {
+                        ans = ans.min(nums[i] + nums[j] + nums[k]);
+                    }
+                }
+            }
+        }
+        if ans == i32.MAX { -1 } else { ans }
+    }
+}
+
+fn solution_minimum_sum(nums: Vec[i64]) -> i64 {
+    Solution.minimum_sum(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_sum(nums),
+        1 => peaks_minimum_sum(nums),
+        2 => prefix_minimum_sum(nums),
+        3 => iter_minimum_sum(nums),
+        _ => solution_minimum_sum(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "peaks", "prefix", "iter", "solution"];
+    let mut seed = 2908;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 48;
+        let top = 1 + next_random(mut seed) % 50;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut none = 0;
+    for (k, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        if want < 0 {
+            none += 1;
+        }
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 1).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let smallest = nums.iter().min() ?? 0;
+        for arm in 0..5 {
+            let best = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == best {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                best == want,
+                answer(arm, raised) == if best < 0 { -1 } else { best + 3 },
+                answer(arm, reversed) == best,
+                answer(arm, doubled) == if best < 0 { -1 } else { 2 * best },
+                best == -1 or best >= 3 * smallest + 1,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {k} n {nums.len()}, arm {names[arm]}: P{q + 1} fails, gave {best}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {none} with no mountain: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
