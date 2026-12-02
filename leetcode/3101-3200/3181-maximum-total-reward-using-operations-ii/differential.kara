@@ -1,0 +1,310 @@
+// LeetCode #3181: Maximum Total Reward Using Operations II -- the
+// differential. The five arms against the statement read literally:
+// every order of operations is searched depth first, each step marking
+// any unmarked index whose value is greater than the total so far and
+// adding it, and the best total met anywhere wins. 2000 random arrays of
+// 1 to 8 values of 1 to 200, all drawn before any arm answers.
+//
+// P1  the total is the literal reading's
+// P2  the array reversed: the same total
+// P3  every value written twice: the same total
+// P4  every value doubled: twice the total
+// P5  at least the largest value, and below twice it
+// P6  each arm agrees with at least three of the other four
+
+fn search(values: ref Vec[i64], marked: mut ref Vec[bool], total: i64) -> i64 {
+    let mut best = total;
+    for i in 0..values.len() {
+        if not marked[i] and values[i] > total {
+            marked[i] = true;
+            best = best.max(search(values, mut marked, total + values[i]));
+            marked[i] = false;
+        }
+    }
+    best
+}
+
+fn literal(values: ref Vec[i64]) -> i64 {
+    let mut marked: Vec[bool] = Vec.filled(values.len(), false);
+    search(values, mut marked, 0)
+}
+
+fn answer(arm: i64, values: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_total_reward(values.clone()),
+        1 => shortcut_max_total_reward(values.clone()),
+        2 => copy_max_total_reward(values.clone()),
+        3 => narrow_max_total_reward(values.clone()),
+        _ => solution_max_total_reward(values.clone()),
+    }
+}
+
+
+// ---- star (a_reward.kara) -------------------------------------------
+
+fn star_max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    values.dedup();
+    let largest = values[values.len() - 1];
+    let words = (2 * largest + 63) / 64;
+    let mut bits: Vec[u64] = Vec.filled(words + 1, 0u64);
+    bits[0] = 1;
+    for v in values.iter() {
+        let shift = v % 64;
+        // from the top down, so that no word is read after this value
+        // has written to it
+        for w in (0..(v + 63) / 64).rev() {
+            let mut word = bits[w];
+            let top = v - 64 * w;
+            if top < 64 {
+                word = word & ((1u64 << top as u64) - 1);
+            }
+            let to = w + v / 64;
+            bits[to] = bits[to] | (word << shift as u64);
+            if shift > 0 {
+                bits[to + 1] = bits[to + 1] | (word >> (64 - shift) as u64);
+            }
+        }
+    }
+    let mut w = words;
+    while bits[w] == 0 {
+        w -= 1;
+    }
+    64 * w + 63 - bits[w].leading_zeros()
+}
+
+
+// ---- shortcut (a_reward_shortcut.kara) ------------------------------
+
+fn shortcut_max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    values.dedup();
+    let largest = values[values.len() - 1];
+    let present: Set[i64] = values.iter().collect();
+    if present.contains(largest - 1) {
+        return 2 * largest - 1;
+    }
+    for a in values.iter() {
+        let b = largest - 1 - a;
+        if a < b and present.contains(b) {
+            return 2 * largest - 1;
+        }
+    }
+    let words = (2 * largest + 63) / 64;
+    let mut bits: Vec[u64] = Vec.filled(words + 1, 0u64);
+    bits[0] = 1;
+    for v in values.iter() {
+        let shift = v % 64;
+        for w in (0..(v + 63) / 64).rev() {
+            let mut word = bits[w];
+            let top = v - 64 * w;
+            if top < 64 {
+                word = word & ((1u64 << top as u64) - 1);
+            }
+            let to = w + v / 64;
+            bits[to] = bits[to] | (word << shift as u64);
+            if shift > 0 {
+                bits[to + 1] = bits[to + 1] | (word >> (64 - shift) as u64);
+            }
+        }
+    }
+    let mut best = 0;
+    for w in 0..words + 1 {
+        if bits[w] != 0 {
+            best = 64 * w + 63 - bits[w].leading_zeros();
+        }
+    }
+    best
+}
+
+
+// ---- copy (a_reward_copy.kara) --------------------------------------
+
+fn copy_low_bits(bits: ref Vec[u64], count: i64) -> Vec[u64] {
+    let mut low: Vec[u64] = (0..(count + 63) / 64).map(|w| bits[w]).collect();
+    let spare = count % 64;
+    if spare > 0 {
+        let last = low.len() - 1;
+        low[last] = low[last] & ((1u64 << spare as u64) - 1);
+    }
+    low
+}
+
+fn copy_shifted_up(low: ref Vec[u64], by: i64) -> Vec[u64] {
+    let skip = by / 64;
+    let shift = by % 64;
+    let mut out: Vec[u64] = Vec.filled(skip + low.len() + 1, 0u64);
+    for (w, word) in low.iter().enumerate() {
+        out[skip + w] = out[skip + w] | (word << shift as u64);
+        if shift > 0 {
+            out[skip + w + 1] = out[skip + w + 1] | (word >> (64 - shift) as u64);
+        }
+    }
+    out
+}
+
+fn copy_max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    values.dedup();
+    let largest = values[values.len() - 1];
+    let mut bits: Vec[u64] = Vec.filled((2 * largest + 63) / 64 + 1, 0u64);
+    bits[0] = 1;
+    for v in values.iter() {
+        let moved = copy_shifted_up(copy_low_bits(bits, v), v);
+        for (w, word) in moved.iter().enumerate() {
+            if w < bits.len() {
+                bits[w] = bits[w] | word;
+            }
+        }
+    }
+    let w = (0..bits.len()).rev().filter(|w| bits[w] != 0).next().unwrap();
+    64 * w + 63 - bits[w].leading_zeros()
+}
+
+
+// ---- narrow (a_reward_narrow.kara) ----------------------------------
+
+fn narrow_max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    values.dedup();
+    let largest = values[values.len() - 1];
+    let words = (2 * largest + 31) / 32;
+    let mut bits: Vec[u32] = Vec.filled(words + 1, 0u32);
+    bits[0] = 1;
+    for v in values.iter() {
+        let shift = v % 32;
+        for w in (0..(v + 31) / 32).rev() {
+            let mut word = bits[w];
+            let top = v - 32 * w;
+            if top < 32 {
+                word = word & ((1u32 << top as u32) - 1);
+            }
+            let to = w + v / 32;
+            bits[to] = bits[to] | (word << shift as u32);
+            if shift > 0 {
+                bits[to + 1] = bits[to + 1] | (word >> (32 - shift) as u32);
+            }
+        }
+    }
+    let mut best = 0;
+    for w in 0..words + 1 {
+        for b in 0..32 {
+            if (bits[w] >> b as u32) & 1 == 1 {
+                best = 32 * w + b;
+            }
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_reward_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_total_reward(reward_values: own Vec[i32]) -> i32 {
+        let mut a = reward_values;
+        a.sort();
+        a.dedup();
+        let m = *a.last().unwrap() as i64;
+        let n = (m * 2 + 63) / 64 + 1;
+        let mut f = Vec.filled(n, 0u64);
+        f[0] = 1;
+        for x in a.iter() {
+            let x = x as i64;
+            let (q, r) = (x / 64, x % 64);
+            for i in (0..=q).rev() {
+                let mut w = f[i];
+                if i == q {
+                    w &= (1u64 << r) - 1;
+                }
+                if w == 0 {
+                    continue;
+                }
+                f[i + q] |= w << r;
+                if r > 0 {
+                    f[i + q + 1] |= w >> (64 - r);
+                }
+            }
+        }
+        let mut i = n - 1;
+        while f[i] == 0 {
+            i -= 1;
+        }
+        (i * 64 + 63 - f[i].leading_zeros()) as i32
+    }
+}
+
+fn solution_max_total_reward(values: own Vec[i64]) -> i64 {
+    let v: Vec[i32] = values.iter().map(|x| x as i32).collect();
+    Solution.max_total_reward(v)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "shortcut", "copy", "narrow", "solution"];
+    let mut seed = 3181;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 8;
+        (0..n).map(|_| 1 + next_random(mut seed) % 200).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, values) in cases.iter().enumerate() {
+        let want = literal(values);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let largest = values.iter().max() ?? 0;
+        let reversed: Vec[i64] = values.iter().rev().collect();
+        let mut twice = values.clone();
+        twice.extend(values.iter());
+        let doubled: Vec[i64] = values.iter().map(|v| 2 * v).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, values)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, twice) == g,
+                answer(arm, doubled) == 2 * g,
+                g >= largest and g < 2 * largest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {values}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, reward sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

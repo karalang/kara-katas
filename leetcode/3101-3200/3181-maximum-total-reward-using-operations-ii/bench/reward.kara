@@ -1,0 +1,64 @@
+// LeetCode #3181 -- words: a value can be taken only while the total is
+// below it, so the reachable totals below twice the largest value are
+// the whole question; they are kept as bits in `u64` words, and taking
+// value v (in rising order, each distinct value once) ORs the totals
+// below v, shifted up by v, into the table a word at a time, each source
+// word split across the two target words it lands in. O(n log n + n max
+// / 64)
+
+fn max_total_reward(values: own Vec[i64]) -> i64 {
+    let mut values = values;
+    values.sort();
+    values.dedup();
+    let largest = values[values.len() - 1];
+    let words = (2 * largest + 63) / 64;
+    let mut bits: Vec[u64] = Vec.filled(words + 1, 0u64);
+    bits[0] = 1;
+    for v in values.iter() {
+        let shift = v % 64;
+        // from the top down, so that no word is read after this value
+        // has written to it
+        for w in (0..(v + 63) / 64).rev() {
+            let mut word = bits[w];
+            let top = v - 64 * w;
+            if top < 64 {
+                word = word & ((1u64 << top as u64) - 1);
+            }
+            let to = w + v / 64;
+            bits[to] = bits[to] | (word << shift as u64);
+            if shift > 0 {
+                bits[to + 1] = bits[to + 1] | (word >> (64 - shift) as u64);
+            }
+        }
+    }
+    let mut w = words;
+    while bits[w] == 0 {
+        w -= 1;
+    }
+    64 * w + 63 - bits[w].leading_zeros()
+}
+
+// ---- the bench: 2 arrays of 50000 values --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 2 arrays of 50000 values of 1 to 50000, the constraints' largest,
+    // both drawn before either is answered
+    let mut seed = 3181;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2 {
+        arrays.push((0..50000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 50000).collect());
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for values in arrays.iter() {
+        let reward = max_total_reward(values.clone());
+        total += reward;
+        check = (check * 31 + reward) % 1000000007;
+    }
+    println(f"2 arrays of 50000 values: reward sum {total}, checksum {check}");
+}
