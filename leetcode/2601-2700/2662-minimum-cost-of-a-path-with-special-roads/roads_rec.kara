@@ -1,0 +1,99 @@
+// LeetCode #2662: Minimum Cost of a Path With Special Roads -- recursion.
+// Dijkstra's rounds as a recursion: each call finds the nearest unsettled
+// road end by a recursion over the roads, settles it, offers every other
+// road the way through it, and recurses on the rest, carrying the best
+// cost to the target so far. Depth: k.
+
+fn walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+// The unsettled road with the smallest cost from i on, or -1.
+fn nearest(dist: Slice[i64], settled: Slice[bool], i: i64) -> i64 {
+    if i == dist.len() {
+        return -1;
+    }
+    let rest = nearest(dist, settled, i + 1);
+    if settled[i] or (rest != -1 and dist[rest] <= dist[i]) { rest } else { i }
+}
+
+fn settle(target: Slice[i64], roads: Slice[Vec[i64]], dist: mut ref Vec[i64], settled: mut ref Vec[bool], best: i64) -> i64 {
+    let u = nearest(dist, settled, 0);
+    if u == -1 {
+        return best;
+    }
+    settled[u] = true;
+    let (ux, uy) = (roads[u][2], roads[u][3]);
+    for j in 0..roads.len() {
+        let through = dist[u] + walk(ux, uy, roads[j][0], roads[j][1]) + roads[j][4];
+        if not settled[j] and through < dist[j] {
+            dist[j] = through;
+        }
+    }
+    settle(target, roads, mut dist, mut settled, best.min(dist[u] + walk(ux, uy, target[0], target[1])))
+}
+
+fn minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let mut dist: Vec[i64] = roads.iter().map(|r| walk(start[0], start[1], r[0], r[1]) + r[4]).collect();
+    let mut settled = Vec.filled(roads.len(), false);
+    settle(target, roads, mut dist, mut settled, walk(start[0], start[1], target[0], target[1]))
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A number from lo to hi, both included.
+fn between(seed: mut ref i64, lo: i64, hi: i64) -> i64 {
+    lo + (next_random(mut seed) * 32768 + next_random(mut seed)) % (hi - lo + 1)
+}
+
+fn main() {
+    // LeetCode's three examples, then four more: the start the target, a
+    // road dearer than the walk, two roads in a chain, and a road taken
+    // backwards across the rectangle
+    let fixed = [
+        ([1, 1].to_vec(), [4, 5].to_vec(), [[1, 2, 3, 3, 2].to_vec(), [3, 4, 4, 5, 1].to_vec()].to_vec()),
+        ([3, 2].to_vec(), [5, 7].to_vec(), [[5, 7, 3, 2, 1].to_vec(), [3, 2, 3, 4, 4].to_vec(), [3, 3, 5, 5, 5].to_vec(), [3, 4, 5, 6, 6].to_vec()].to_vec()),
+        ([1, 1].to_vec(), [10, 4].to_vec(), [[4, 2, 1, 1, 3].to_vec(), [1, 2, 7, 4, 4].to_vec(), [10, 3, 6, 1, 2].to_vec(), [6, 1, 1, 2, 3].to_vec()].to_vec()),
+        ([2, 3].to_vec(), [2, 3].to_vec(), [[2, 3, 2, 3, 1].to_vec()].to_vec()),
+        ([1, 1].to_vec(), [5, 5].to_vec(), [[1, 1, 5, 5, 9].to_vec()].to_vec()),
+        ([1, 1].to_vec(), [20, 20].to_vec(), [[1, 2, 10, 10, 1].to_vec(), [10, 11, 20, 19, 1].to_vec()].to_vec()),
+        ([1, 1].to_vec(), [9, 9].to_vec(), [[1, 2, 9, 1, 1].to_vec(), [9, 2, 1, 9, 1].to_vec(), [1, 8, 9, 9, 1].to_vec()].to_vec()),
+    ];
+    for (start, target, roads) in fixed.iter() {
+        println(f"{start} {target} {roads} -> {minimum_cost(start, target, roads)}");
+    }
+    // 2000 random cases of 1 to 8 roads in a rectangle up to 20 across,
+    // each road costing 1 to 30, and 3 of 80 roads in one up to 100000
+    // across, each costing 1 to 100000: the total of the answers and a
+    // checksum
+    let mut seed = 2662;
+    for (count, most, span, dearest) in [(2000, 8, 20, 30), (3, 80, 100000, 100000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let k = if count == 3 { most } else { between(mut seed, 1, most) };
+            let sx = between(mut seed, 1, span);
+            let sy = between(mut seed, 1, span);
+            let tx = between(mut seed, sx, span);
+            let ty = between(mut seed, sy, span);
+            let mut roads: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..k {
+                let x1 = between(mut seed, sx, tx);
+                let y1 = between(mut seed, sy, ty);
+                let x2 = between(mut seed, sx, tx);
+                let y2 = between(mut seed, sy, ty);
+                let cost = between(mut seed, 1, dearest);
+                roads.push([x1, y1, x2, y2, cost].to_vec());
+            }
+            let answer = minimum_cost([sx, sy].to_vec(), [tx, ty].to_vec(), roads);
+            total += answer;
+            check = (check * 1009 + answer) % 1000000007;
+        }
+        println(f"{count} cases of up to {most} roads: total {total}, checksum {check}");
+    }
+}

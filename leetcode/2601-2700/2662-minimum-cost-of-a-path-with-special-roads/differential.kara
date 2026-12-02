@@ -1,0 +1,384 @@
+// LeetCode #2662: Minimum Cost of a Path With Special Roads -- the
+// differential. The six arms against the statement read literally: every
+// cell of the rectangle from the start to the target is a position, a
+// step to a side neighbour costs 1 and each special road costs its own,
+// and the cheapest cost of every position is relaxed over every move
+// until a sweep changes nothing. 400 random cases of 1 to 5 roads in a
+// rectangle up to 8 cells a side, half the roads starting where the one
+// before ended, most heading towards the target, and each costing up to
+// one more than half its length, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  x and y swapped everywhere: the same answer
+// P3  the roads in reverse order: the same answer
+// P4  every coordinate and every road's cost doubled: the answer doubled
+// P5  a road added that costs one more than the walk between its ends:
+//     the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let (x0, y0, x1, y1) = (start[0], start[1], target[0], target[1]);
+    let w = x1 - x0 + 1;
+    let h = y1 - y0 + 1;
+    let far = 1000000;
+    let mut cost = Vec.filled(w * h, far);
+    cost[0] = 0;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for x in 0..w {
+            for y in 0..h {
+                let here = cost[x * h + y];
+                if here == far {
+                    continue;
+                }
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if nx >= 0 and nx < w and ny >= 0 and ny < h and here + 1 < cost[nx * h + ny] {
+                        cost[nx * h + ny] = here + 1;
+                        changed = true;
+                    }
+                }
+                for r in roads.iter() {
+                    if r[0] - x0 == x and r[1] - y0 == y {
+                        let to = (r[2] - x0) * h + (r[3] - y0);
+                        if here + r[4] < cost[to] {
+                            cost[to] = here + r[4];
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    cost[w * h - 1]
+}
+
+// ---- star (roads.kara) ---------------------------------------------------
+
+fn star_walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+fn star_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let k = roads.len();
+    // dist[i]: the cheapest way found to stand at the end of road i,
+    // having just taken it
+    let mut dist: Vec[i64] = Vec.new();
+    for r in roads.iter() {
+        dist.push(star_walk(start[0], start[1], r[0], r[1]) + r[4]);
+    }
+    let mut settled = Vec.filled(k, false);
+    let mut best = star_walk(start[0], start[1], target[0], target[1]);
+    for _ in 0..k {
+        let mut u = -1;
+        for i in 0..k {
+            if not settled[i] and (u == -1 or dist[i] < dist[u]) {
+                u = i;
+            }
+        }
+        settled[u] = true;
+        let (ux, uy) = (roads[u][2], roads[u][3]);
+        best = best.min(dist[u] + star_walk(ux, uy, target[0], target[1]));
+        for j in 0..k {
+            if not settled[j] {
+                let through = dist[u] + star_walk(ux, uy, roads[j][0], roads[j][1]) + roads[j][4];
+                if through < dist[j] {
+                    dist[j] = through;
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- heap (roads_heap.kara) ----------------------------------------------
+
+fn heap_walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+fn heap_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let k = roads.len();
+    // node 0 is the start, node 1 the target, node 2 + j the end of road j
+    let mut xs = [start[0], target[0]].to_vec();
+    let mut ys = [start[1], target[1]].to_vec();
+    for r in roads.iter() {
+        xs.push(r[2]);
+        ys.push(r[3]);
+    }
+    let mut dist = Vec.filled(k + 2, i64.MAX);
+    dist[0] = 0;
+    let mut queue = PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d > dist[u] {
+            continue;
+        }
+        if u == 1 {
+            return d;
+        }
+        let to_target = d + heap_walk(xs[u], ys[u], xs[1], ys[1]);
+        if to_target < dist[1] {
+            dist[1] = to_target;
+            queue.push((to_target, 1));
+        }
+        for j in 0..k {
+            let r = ref roads[j];
+            let through = d + heap_walk(xs[u], ys[u], r[0], r[1]) + r[4];
+            if through < dist[j + 2] {
+                dist[j + 2] = through;
+                queue.push((through, j + 2));
+            }
+        }
+    }
+    dist[1]
+}
+
+// ---- naive (roads_naive.kara) --------------------------------------------
+
+fn naive_walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+fn naive_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let k = roads.len();
+    let mut dist: Vec[i64] = Vec.new();
+    for j in 0..k {
+        dist.push(naive_walk(start[0], start[1], roads[j][0], roads[j][1]) + roads[j][4]);
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..k {
+            for j in 0..k {
+                let through = dist[i] + naive_walk(roads[i][2], roads[i][3], roads[j][0], roads[j][1]) + roads[j][4];
+                if through < dist[j] {
+                    dist[j] = through;
+                    changed = true;
+                }
+            }
+        }
+    }
+    let mut best = naive_walk(start[0], start[1], target[0], target[1]);
+    for i in 0..k {
+        let via = dist[i] + naive_walk(roads[i][2], roads[i][3], target[0], target[1]);
+        if via < best {
+            best = via;
+        }
+    }
+    best
+}
+
+// ---- rec (roads_rec.kara) ------------------------------------------------
+
+fn rec_walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+fn rec_nearest(dist: Slice[i64], settled: Slice[bool], i: i64) -> i64 {
+    if i == dist.len() {
+        return -1;
+    }
+    let rest = rec_nearest(dist, settled, i + 1);
+    if settled[i] or (rest != -1 and dist[rest] <= dist[i]) { rest } else { i }
+}
+
+fn rec_settle(target: Slice[i64], roads: Slice[Vec[i64]], dist: mut ref Vec[i64], settled: mut ref Vec[bool], best: i64) -> i64 {
+    let u = rec_nearest(dist, settled, 0);
+    if u == -1 {
+        return best;
+    }
+    settled[u] = true;
+    let (ux, uy) = (roads[u][2], roads[u][3]);
+    for j in 0..roads.len() {
+        let through = dist[u] + rec_walk(ux, uy, roads[j][0], roads[j][1]) + roads[j][4];
+        if not settled[j] and through < dist[j] {
+            dist[j] = through;
+        }
+    }
+    rec_settle(target, roads, mut dist, mut settled, best.min(dist[u] + rec_walk(ux, uy, target[0], target[1])))
+}
+
+fn rec_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let mut dist: Vec[i64] = roads.iter().map(|r| rec_walk(start[0], start[1], r[0], r[1]) + r[4]).collect();
+    let mut settled = Vec.filled(roads.len(), false);
+    rec_settle(target, roads, mut dist, mut settled, rec_walk(start[0], start[1], target[0], target[1]))
+}
+
+// ---- iter (roads_iter.kara) ----------------------------------------------
+
+fn iter_walk(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    (ax - bx).abs() + (ay - by).abs()
+}
+
+fn iter_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let k = roads.len();
+    let first: Vec[i64] = roads.iter().map(|r| iter_walk(start[0], start[1], r[0], r[1]) + r[4]).collect();
+    let dist = (0..k).fold(first, |dist, _| {
+        roads.iter().enumerate().map(|(j, r)| {
+            let via = (0..k).map(|i| dist[i] + iter_walk(roads[i][2], roads[i][3], r[0], r[1]) + r[4]).min().unwrap();
+            via.min(dist[j])
+        }).collect()
+    });
+    let direct = iter_walk(start[0], start[1], target[0], target[1]);
+    (0..k).map(|i| dist[i] + iter_walk(roads[i][2], roads[i][3], target[0], target[1])).chain([direct].into_iter()).min().unwrap()
+}
+
+// ---- solution (roads_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn minimum_cost(start: Vec[i32], target: Vec[i32], special_roads: Vec[Vec[i32]]) -> i32 {
+        let (tx, ty) = (target[0], target[1]);
+        let mut dist: Map[(i32, i32), i32] = Map.new();
+        let mut heap = PriorityQueue.new();
+        dist.insert((start[0], start[1]), 0);
+        heap.push((0, start[0], start[1]));
+        while let Some((d, x, y)) = heap.pop() {
+            if d > *dist.get((x, y)).unwrap_or(i32.MAX) {
+                continue;
+            }
+            if x == tx and y == ty {
+                return d;
+            }
+            let walk = d + (tx - x).abs() + (ty - y).abs();
+            if walk < *dist.get((tx, ty)).unwrap_or(i32.MAX) {
+                dist.insert((tx, ty), walk);
+                heap.push((walk, tx, ty));
+            }
+            for r in ref special_roads {
+                let nd = d + (r[0] - x).abs() + (r[1] - y).abs() + r[4];
+                let key = (r[2], r[3]);
+                if nd < *dist.get(key).unwrap_or(i32.MAX) {
+                    dist.insert(key, nd);
+                    heap.push((nd, r[2], r[3]));
+                }
+            }
+        }
+        unreachable()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_minimum_cost(start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    let s: Vec[i32] = start.iter().map(|x| x as i32).collect();
+    let t: Vec[i32] = target.iter().map(|x| x as i32).collect();
+    let g: Vec[Vec[i32]] = roads.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.minimum_cost(s, t, g)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn between(seed: mut ref i64, lo: i64, hi: i64) -> i64 {
+    lo + next_random(mut seed) % (hi - lo + 1)
+}
+
+fn answer(arm: i64, start: Slice[i64], target: Slice[i64], roads: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_cost(start, target, roads),
+        1 => heap_minimum_cost(start, target, roads),
+        2 => naive_minimum_cost(start, target, roads),
+        3 => rec_minimum_cost(start, target, roads),
+        4 => iter_minimum_cost(start, target, roads),
+        _ => solution_minimum_cost(start, target, roads),
+    }
+}
+
+fn main() {
+    let names = ["star", "heap", "naive", "rec", "iter", "solution"];
+    let mut seed = 2662;
+    let mut problems: Vec[(Vec[i64], Vec[i64], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..400 {
+        let sx = between(mut seed, 1, 3);
+        let sy = between(mut seed, 1, 3);
+        let tx = sx + between(mut seed, 0, 7);
+        let ty = sy + between(mut seed, 0, 7);
+        let k = between(mut seed, 1, 5);
+        let mut roads: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..k {
+            // half the roads start where the one before ended, or at the
+            // start; three in four head towards the target; and each costs
+            // up to one more than half its length
+            let mut x1 = between(mut seed, sx, tx);
+            let mut y1 = between(mut seed, sy, ty);
+            if between(mut seed, 0, 1) == 0 {
+                if roads.is_empty() {
+                    x1 = sx;
+                    y1 = sy;
+                } else {
+                    x1 = roads[roads.len() - 1][2];
+                    y1 = roads[roads.len() - 1][3];
+                }
+            }
+            let forward = between(mut seed, 0, 3) > 0;
+            let x2 = between(mut seed, if forward { x1 } else { sx }, tx);
+            let y2 = between(mut seed, if forward { y1 } else { sy }, ty);
+            let cost = between(mut seed, 1, ((x1 - x2).abs() + (y1 - y2).abs()) / 2 + 1);
+            roads.push([x1, y1, x2, y2, cost].to_vec());
+        }
+        problems.push(([sx, sy].to_vec(), [tx, ty].to_vec(), roads));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (start, target, roads) in problems.iter() {
+        let truth = literal(start, target, roads);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let swapped_start = [start[1], start[0]].to_vec();
+        let swapped_target = [target[1], target[0]].to_vec();
+        let swapped: Vec[Vec[i64]] = roads.iter().map(|r| [r[1], r[0], r[3], r[2], r[4]].to_vec()).collect();
+        let reversed: Vec[Vec[i64]] = roads.iter().rev().cloned().collect();
+        let double_start: Vec[i64] = start.iter().map(|v| 2 * v).collect();
+        let double_target: Vec[i64] = target.iter().map(|v| 2 * v).collect();
+        let doubled: Vec[Vec[i64]] = roads.iter().map(|r| r.iter().map(|v| 2 * v).collect()).collect();
+        let (first, last) = (ref roads[0], ref roads[roads.len() - 1]);
+        let dear = (last[2] - first[0]).abs() + (last[3] - first[1]).abs() + 1;
+        let mut more = roads.clone();
+        more.push([last[2], last[3], first[0], first[1], dear].to_vec());
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, start, target, roads)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, swapped_start, swapped_target, swapped) == a,
+                answer(arm, start, target, reversed) == a,
+                answer(arm, double_start, double_target, doubled) == 2 * a,
+                answer(arm, start, target, more) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"start {start} target {target} roads {roads}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
