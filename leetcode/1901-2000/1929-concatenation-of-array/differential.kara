@@ -1,0 +1,164 @@
+// LeetCode #1929: Concatenation of Array --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- get_concatenation.kara ----
+fn a0_get_concatenation(nums: Vec[i64]) -> Vec[i64] {
+    // the list, then the list again
+    let mut ans = nums.clone();
+    ans.extend(nums.iter());
+    ans
+}
+
+// ---- get_concatenation_index.kara ----
+fn a1_get_concatenation(nums: Vec[i64]) -> Vec[i64] {
+    // a list of twice the length, each place `i` holding `nums[i % n]`
+    let n = nums.len();
+    (0..2 * n).map(|i| nums[i % n]).collect()
+}
+
+// ---- get_concatenation_cycle.kara ----
+fn a2_get_concatenation(nums: Vec[i64]) -> Vec[i64] {
+    // the list walked round and round, and the first two rounds taken
+    nums.iter().cycle().take(2 * nums.len()).collect()
+}
+
+// ---- get_concatenation_filled.kara ----
+fn a3_get_concatenation(nums: Vec[i64]) -> Vec[i64] {
+    // a list of twice the length filled once, each number written to its
+    // two places, `i` and `i + n`
+    let n = nums.len();
+    let mut ans: Vec[i64] = Vec.filled(2 * n, 0);
+    for (i, x) in nums.iter().enumerate() {
+        ans[i] = x;
+        ans[i + n] = x;
+    }
+    ans
+}
+
+// ---- get_concatenation_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn get_concatenation(nums: own Vec[i32]) -> Vec[i32] {
+        [nums.clone(), nums].concat()
+    }
+}
+
+// the solution takes and answers `i32`s
+fn a4_get_concatenation(nums: Vec[i64]) -> Vec[i64] {
+    let narrow: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    A4Solution.get_concatenation(narrow).iter().map(|x| x as i64).collect()
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// `ans` is of length `2n` and, for each `0 <= i < n`, `ans[i] == nums[i]`
+// and `ans[i + n] == nums[i]`
+fn literal(nums: Vec[i64], ans: Vec[i64]) -> bool {
+    let n = nums.len();
+    if ans.len() != 2 * n {
+        return false;
+    }
+    for i in 0..n {
+        if ans[i] != nums[i] or ans[i + n] != nums[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_get_concatenation(nums),
+        1 => a1_get_concatenation(nums),
+        2 => a2_get_concatenation(nums),
+        3 => a3_get_concatenation(nums),
+        _ => a4_get_concatenation(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+
+fn digest(v: Vec[i64]) -> i64 {
+    v.iter().fold(v.len(), |h, x| (h * 1000003 + x) % 1000000007)
+}
+
+// the list turned left by `k` places
+fn rotated(v: Vec[i64], k: i64) -> Vec[i64] {
+    (0..v.len()).map(|i| v[(i + k) % v.len()]).collect()
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i64], seed: mut ref i64) {
+    t.cases += 1;
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + digest(star)) % 1000000007;
+    let n = nums.len();
+    let backwards: Vec[i64] = nums.iter().rev().collect();
+    let raised: Vec[i64] = nums.iter().map(|x| x + 1).collect();
+    let x = 1 + next_random(mut seed) % 1000;
+    let mut longer = nums.clone();
+    longer.push(x);
+    let k = next_random(mut seed) % n;
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, literal(nums, got), f"P1 {what}");
+        // P2: the list backwards gives the answer backwards
+        let back: Vec[i64] = got.iter().rev().collect();
+        expect(mut t, 2, arm(i, backwards) == back, f"P2 {what}");
+        // P3: each number one more gives each of the answer's one more
+        let up: Vec[i64] = got.iter().map(|y| y + 1).collect();
+        expect(mut t, 3, arm(i, raised) == up, f"P3 {what}");
+        // P4: one more number at the end appears at the end of each half
+        let mut want = nums.clone();
+        want.push(x);
+        want.extend(nums.iter());
+        want.push(x);
+        expect(mut t, 4, arm(i, longer) == want, f"P4 {what}");
+        // P5: the list turned by `k` places gives the answer turned by `k`
+        expect(mut t, 5, arm(i, rotated(nums, k)) == rotated(got, k), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 12 numbers of 1 to 1000
+    let mut seed = 1929;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 1000).collect();
+        check_case(mut t, nums, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
