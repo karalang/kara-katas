@@ -1,0 +1,137 @@
+// LeetCode #1982: Find Array Given Subset Sums --
+// every sum raised by minus the smallest, which gives the subset sums of
+// the magnitudes, peeled off from the smallest up; then the magnitudes
+// whose subset sums to minus the smallest made negative. O(2^n n)
+
+fn recover_array_shift(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    // every sum raised by minus the smallest, the sum of the negative
+    // values, which gives the subset sums of the values' magnitudes; those
+    // peeled off from the smallest up, each the second smallest sum left,
+    // its sums taken out by a two-pointer pass; then the magnitudes whose
+    // subset sums to minus the smallest made negative, found by trying
+    // every subset
+    let low = sums.iter().min().unwrap();
+    let mut cur: Vec[i64] = sums.iter().map(|s| s - low).collect();
+    cur.sort();
+    let mut sizes: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let x = cur[1];
+        let mut rest: Vec[i64] = Vec.new();
+        let mut taken: Vec[i64] = Vec.new();
+        let mut j = 0;
+        for s in cur.iter() {
+            if j < taken.len() and taken[j] == s {
+                j += 1;
+            } else {
+                rest.push(s);
+                taken.push(s + x);
+            }
+        }
+        sizes.push(x);
+        cur = rest;
+    }
+    let mut answer = sizes.clone();
+    for mask in 0..(1 << n) {
+        let mut total = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                total += sizes[i];
+            }
+        }
+        if total == -low {
+            for i in 0..n {
+                if (mask >> i) & 1 == 1 {
+                    answer[i] = -sizes[i];
+                }
+            }
+            break;
+        }
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the sums of every subset of `values`, in the order of the bit masks
+fn subset_sums(values: Vec[i64]) -> Vec[i64] {
+    let mut sums: Vec[i64] = [0];
+    for v in values.iter() {
+        let more: Vec[i64] = sums.iter().map(|s| s + v).collect();
+        sums.extend(more.iter());
+    }
+    sums
+}
+
+// whether `answer` has `n` values whose subset sums are `sums` as a
+// multiset, compared sorted
+fn valid(n: i64, sums: Vec[i64], answer: Vec[i64]) -> bool {
+    if answer.len() != n {
+        return false;
+    }
+    let mut a = subset_sums(answer);
+    let mut b = sums.clone();
+    a.sort();
+    b.sort();
+    a == b
+}
+
+// `n` random values from `-limit` to `limit`, and their subset sums
+// shuffled
+fn random_case(seed: mut ref i64, n: i64, limit: i64) -> Vec[i64] {
+    let values: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * limit + 1) - limit).collect();
+    let mut sums = subset_sums(values);
+    for i in (1..sums.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        sums.swap(i, j);
+    }
+    sums
+}
+
+fn verdict(n: i64, sums: Vec[i64]) -> String {
+    if valid(n, sums, recover_array_shift(n, sums)) { "ok".to_string() } else { "WRONG".to_string() }
+}
+
+fn main() {
+    // LeetCode's three examples, each answer checked
+    let one = verdict(3, [-3, -2, -1, 0, 0, 1, 2, 3]);
+    let two = verdict(2, [0, 0, 0, 0]);
+    let three = verdict(4, [0, 0, 5, 5, 4, -1, 4, 9, 9, -1, 4, 3, 4, 8, 3, 8]);
+    println(f"examples: {one} {two} {three}");
+    // the edges: one value, positive, negative and zero; two equal values;
+    // a value and its negative; and the largest magnitudes
+    let edges = [
+        verdict(1, [0, 7]),
+        verdict(1, [-7, 0]),
+        verdict(1, [0, 0]),
+        verdict(2, [0, 5, 5, 10]),
+        verdict(2, [0, 3, -3, 0]),
+        verdict(2, subset_sums([10000, -10000])),
+    ];
+    println(f"edges: {edges.join(" ")}");
+    // the constraints' most, 15 values whose sums stay within 10^4:
+    // every one 666; every one -714 but one 0; and random values from
+    // -666 to 666
+    let mut seed = 1982;
+    let high = subset_sums(Vec.filled(15, 666));
+    let mut mixed: Vec[i64] = Vec.filled(14, -714);
+    mixed.push(0);
+    let mixed_sums = subset_sums(mixed);
+    let random = random_case(mut seed, 15, 666);
+    println(f"the most: {verdict(15, high)} {verdict(15, mixed_sums)} {verdict(15, random)}");
+    // 3000 random cases of 1 to 8 values from -6 to 6, so that values
+    // repeat and cancel
+    let mut good = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let sums = random_case(mut seed, n, 6);
+        if valid(n, sums, recover_array_shift(n, sums)) {
+            good += 1;
+        }
+    }
+    println(f"3000 random cases: {good} valid");
+}

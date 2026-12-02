@@ -1,0 +1,350 @@
+// LeetCode #1982: Find Array Given Subset Sums --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- recover_array.kara ----
+fn a0_recover_array(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    // the two smallest sums differ by the smallest magnitude `d` among the
+    // values; the sums split into those without that value and those with
+    // it, paired off from the smallest up by two pointers over the sorted
+    // list. The value is `d` when the half without it still holds a zero,
+    // and `-d` otherwise, and the search goes on in the half that does
+    let mut cur = sums.clone();
+    cur.sort();
+    let mut answer: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let d = cur[1] - cur[0];
+        let mut used: Vec[bool] = Vec.filled(cur.len(), false);
+        let mut without: Vec[i64] = Vec.new();
+        let mut with: Vec[i64] = Vec.new();
+        let mut j = 0;
+        for i in 0..cur.len() {
+            if used[i] {
+                continue;
+            }
+            used[i] = true;
+            if j <= i {
+                j = i + 1;
+            }
+            while used[j] or cur[j] != cur[i] + d {
+                j += 1;
+            }
+            used[j] = true;
+            without.push(cur[i]);
+            with.push(cur[j]);
+        }
+        if without.contains(0) {
+            answer.push(d);
+            cur = without;
+        } else {
+            answer.push(-d);
+            cur = with;
+        }
+    }
+    answer
+}
+
+// ---- recover_array_queue.kara ----
+fn a1_recover_array_queue(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    // the ★ arm's split made in one pass over the sorted sums with a
+    // `VecDeque` of partners still owed: a sum that some earlier sum is
+    // waiting for joins the half with the value, and any other starts a
+    // pair, its partner `d` above it queued, in the half without
+    let mut cur = sums.clone();
+    cur.sort();
+    let mut answer: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let d = cur[1] - cur[0];
+        let mut owed: VecDeque[i64] = VecDeque.new();
+        let mut without: Vec[i64] = Vec.new();
+        let mut with: Vec[i64] = Vec.new();
+        for s in cur.iter() {
+            if owed.front() == Some(s) {
+                owed.pop_front();
+                with.push(s);
+            } else {
+                without.push(s);
+                owed.push_back(s + d);
+            }
+        }
+        if without.contains(0) {
+            answer.push(d);
+            cur = without;
+        } else {
+            answer.push(-d);
+            cur = with;
+        }
+    }
+    answer
+}
+
+// ---- recover_array_counts.kara ----
+fn a2_take_one(counts: mut ref SortedMap[i64, i64], s: i64) {
+    let left = counts[s] - 1;
+    if left == 0 {
+        counts.remove(s);
+    } else {
+        counts.insert(s, left);
+    }
+}
+
+fn a2_recover_array_counts(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    // the sums as a multiset, a `SortedMap` from each sum to how often it
+    // comes; each round the smallest left is paired with the sum `d` above
+    // it, both taken out, until the map is empty, and the halves counted
+    // into two maps of their own
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for s in sums.iter() {
+        *counts.entry(s).or_insert(0) += 1;
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let keys: Vec[i64] = counts.keys().take(2).collect();
+        let d = if counts[keys[0]] > 1 { 0 } else { keys[1] - keys[0] };
+        let mut without: SortedMap[i64, i64] = SortedMap.new();
+        let mut with: SortedMap[i64, i64] = SortedMap.new();
+        loop {
+            let low = match counts.keys().next().cloned() {
+                Some(k) => k,
+                None => break,
+            };
+            a2_take_one(mut counts, low);
+            a2_take_one(mut counts, low + d);
+            *without.entry(low).or_insert(0) += 1;
+            *with.entry(low + d).or_insert(0) += 1;
+        }
+        if without.contains_key(0) {
+            answer.push(d);
+            counts = without;
+        } else {
+            answer.push(-d);
+            counts = with;
+        }
+    }
+    answer
+}
+
+// ---- recover_array_shift.kara ----
+fn a3_recover_array_shift(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    // every sum raised by minus the smallest, the sum of the negative
+    // values, which gives the subset sums of the values' magnitudes; those
+    // peeled off from the smallest up, each the second smallest sum left,
+    // its sums taken out by a two-pointer pass; then the magnitudes whose
+    // subset sums to minus the smallest made negative, found by trying
+    // every subset
+    let low = sums.iter().min().unwrap();
+    let mut cur: Vec[i64] = sums.iter().map(|s| s - low).collect();
+    cur.sort();
+    let mut sizes: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let x = cur[1];
+        let mut rest: Vec[i64] = Vec.new();
+        let mut taken: Vec[i64] = Vec.new();
+        let mut j = 0;
+        for s in cur.iter() {
+            if j < taken.len() and taken[j] == s {
+                j += 1;
+            } else {
+                rest.push(s);
+                taken.push(s + x);
+            }
+        }
+        sizes.push(x);
+        cur = rest;
+    }
+    let mut answer = sizes.clone();
+    for mask in 0..(1 << n) {
+        let mut total = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                total += sizes[i];
+            }
+        }
+        if total == -low {
+            for i in 0..n {
+                if (mask >> i) & 1 == 1 {
+                    answer[i] = -sizes[i];
+                }
+            }
+            break;
+        }
+    }
+    answer
+}
+
+// ---- recover_array_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn recover_array(n: i32, sums: own Vec[i32]) -> Vec[i32] {
+        let mut sums = sums;
+        sums.sort();
+        let mut ans = Vec.new();
+        for _ in 0..n {
+            let d = sums[1] - sums[0];
+            let mut cnt: SortedMap[i32, i32] = SortedMap.new();
+            for s in ref sums {
+                *cnt.entry(s).or_insert(0) += 1;
+            }
+            let mut without = Vec.new();
+            let mut with = Vec.new();
+            for s in ref sums {
+                if cnt[s] == 0 {
+                    continue;
+                }
+                *cnt.get_mut(s).unwrap() -= 1;
+                *cnt.get_mut(s + d).unwrap() -= 1;
+                without.push(s);
+                with.push(s + d);
+            }
+            if without.contains(0) {
+                ans.push(d);
+                sums = without;
+            } else {
+                ans.push(-d);
+                sums = with;
+            }
+        }
+        ans
+    }
+}
+
+fn a4_recover_array_solution(n: i64, sums: Vec[i64]) -> Vec[i64] {
+    let s: Vec[i32] = sums.iter().map(|x| x as i32).collect();
+    A4Solution.recover_array(n as i32, s).iter().map(|x| x as i64).collect()
+}
+// ---- the statement read literally ----------------------------------------
+
+// the sums of every subset of `values`, each bit mask of the values in turn
+fn subset_sums(values: Vec[i64]) -> Vec[i64] {
+    let n = values.len();
+    let mut sums: Vec[i64] = Vec.new();
+    for mask in 0..(1 << n) {
+        let mut total = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                total += values[i];
+            }
+        }
+        sums.push(total);
+    }
+    sums
+}
+
+// whether `answer` is an array of `n` values whose subset sums are the
+// given sums, the two lists compared sorted
+fn literal(n: i64, sums: Vec[i64], answer: Vec[i64]) -> bool {
+    if answer.len() != n {
+        return false;
+    }
+    let mut a = subset_sums(answer);
+    let mut b = sums.clone();
+    a.sort();
+    b.sort();
+    a == b
+}
+
+fn arm(i: i64, n: i64, sums: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_recover_array(n, sums),
+        1 => a1_recover_array_queue(n, sums),
+        2 => a2_recover_array_counts(n, sums),
+        3 => a3_recover_array_shift(n, sums),
+        _ => a4_recover_array_solution(n, sums),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle(seed: mut ref i64, v: mut ref Vec[i64]) {
+    for i in (1..v.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        v.swap(i, j);
+    }
+}
+
+fn magnitudes(values: Vec[i64]) -> Vec[i64] {
+    let mut m: Vec[i64] = values.iter().map(|v| v.abs()).collect();
+    m.sort();
+    m
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, n: i64, sums: Vec[i64]) {
+    t.cases += 1;
+    let star = arm(0, n, sums);
+    let sizes = magnitudes(star);
+    for s in sizes.iter() {
+        t.check = (t.check * 31 + s + 1) % 1000000007;
+    }
+    let mut shuffled = sums.clone();
+    shuffle(mut seed, mut shuffled);
+    let negated: Vec[i64] = sums.iter().map(|s| -s).collect();
+    let doubled: Vec[i64] = sums.iter().map(|s| 2 * s).collect();
+    let extra = next_random(mut seed) % 13 - 6;
+    let mut grown = sums.clone();
+    for s in sums.iter() {
+        grown.push(s + extra);
+    }
+    shuffle(mut seed, mut grown);
+    for i in 0..5 {
+        let what = f"arm {i} on {n} {sums}";
+        let got = arm(i, n, sums);
+        // P1: the statement read literally: the answer's subset sums are
+        // the given ones
+        expect(mut t, 1, literal(n, sums, got), f"P1 {what}");
+        // P2: the sums in another order still give an answer
+        expect(mut t, 2, literal(n, shuffled, arm(i, n, shuffled)), f"P2 {what}");
+        // P3: every sum negated still gives an answer
+        expect(mut t, 3, literal(n, negated, arm(i, n, negated)), f"P3 {what}");
+        // P4: every sum doubled still gives an answer
+        expect(mut t, 4, literal(n, doubled, arm(i, n, doubled)), f"P4 {what}");
+        // P5: the sums of one more value added still give an answer
+        expect(mut t, 5, literal(n + 1, grown, arm(i, n + 1, grown)), f"P5 {what}");
+        // P6: the magnitudes, which the sums fix whatever the signs, are
+        // the ★ arm's
+        expect(mut t, 6, magnitudes(got) == sizes, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 values from -6 to 6, their subset sums
+    // shuffled
+    let mut seed = 1982;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let values: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 13 - 6).collect();
+        let mut sums = subset_sums(values);
+        shuffle(mut seed, mut sums);
+        check_case(mut t, mut seed, n, sums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
