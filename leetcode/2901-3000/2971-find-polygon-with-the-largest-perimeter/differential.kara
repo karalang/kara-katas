@@ -1,0 +1,237 @@
+// LeetCode #2971: Find Polygon With the Largest Perimeter -- the
+// differential. The five arms against the statement read literally:
+// every set of three or more of the numbers taken in turn, kept when its
+// longest side is shorter than the others together, and the largest sum
+// kept, or -1. 2000 random cases of 3 to 10 numbers up to 5, 30 or 300,
+// a third of them growing about as fast as their sum, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the numbers reversed: the same answer
+// P3  every number doubled: the answer doubled, -1 staying -1
+// P4  a side longer than all the others together added: the same answer
+// P5  -1, or at most the sum of all, and the sum of all exactly when the
+//     longest is shorter than the rest together
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = -1;
+    for mask in 0..1 << n {
+        let mut count = 0;
+        let mut sum = 0;
+        let mut longest = 0;
+        for i in 0..n {
+            if (mask >> i) % 2 == 1 {
+                count += 1;
+                sum += nums[i];
+                longest = longest.max(nums[i]);
+            }
+        }
+        if count >= 3 and longest < sum - longest and sum > best {
+            best = sum;
+        }
+    }
+    best
+}
+
+
+// ---- star (a_polygon.kara) ------------------------------------------
+
+fn star_largest_perimeter(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut before = 0;
+    let mut best = -1;
+    for x in sorted.iter() {
+        if before > x {
+            best = before + x;
+        }
+        before += x;
+    }
+    best
+}
+
+
+// ---- top (a_polygon_top.kara) ---------------------------------------
+
+fn top_largest_perimeter(nums: ref Vec[i64]) -> i64 {
+    let mut falling = nums.clone();
+    falling.sort_by(|a, b| b.cmp(a));
+    let mut sum: i64 = falling.iter().sum();
+    let mut left = falling.len();
+    for x in falling.iter() {
+        if left < 3 {
+            return -1;
+        }
+        if sum - x > x {
+            return sum;
+        }
+        sum -= x;
+        left -= 1;
+    }
+    -1
+}
+
+
+// ---- heap (a_polygon_heap.kara) -------------------------------------
+
+fn heap_largest_perimeter(nums: ref Vec[i64]) -> i64 {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.max_first();
+    let mut sum = 0;
+    for x in nums.iter() {
+        heap.push(x);
+        sum += x;
+    }
+    while heap.len() >= 3 {
+        let top = heap.peek() ?? 0;
+        if sum - top > top {
+            return sum;
+        }
+        heap.pop();
+        sum -= top;
+    }
+    -1
+}
+
+
+// ---- counts (a_polygon_counts.kara) ---------------------------------
+
+fn counts_largest_perimeter(nums: ref Vec[i64]) -> i64 {
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    let mut before = 0;
+    let mut best = -1;
+    for (x, c) in counts.iter() {
+        // the last copy has everything shorter and the other c - 1 copies before it
+        let others = before + (c - 1) * x;
+        if others > x {
+            best = others + x;
+        }
+        before += c * x;
+    }
+    best
+}
+
+
+// ---- solution (a_polygon_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn largest_perimeter(nums: own Vec[i32]) -> i64 {
+        let mut nums = nums;
+        nums.sort();
+        let mut s: i64 = 0;
+        let mut ans = -1;
+        for x in nums.iter() {
+            if s > x {
+                ans = s + x;
+            }
+            s += x;
+        }
+        ans
+    }
+}
+
+fn solution_largest_perimeter(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.largest_perimeter(v)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_largest_perimeter(nums),
+        1 => top_largest_perimeter(nums),
+        2 => heap_largest_perimeter(nums),
+        3 => counts_largest_perimeter(nums),
+        _ => solution_largest_perimeter(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "top", "heap", "counts", "solution"];
+    let mut seed = 2971;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = if next_random(mut seed) % 3 == 2 {
+            let mut v: Vec[i64] = [1 + next_random(mut seed) % 3].to_vec();
+            let mut sum = v[0];
+            while v.len() < n {
+                let x = (sum + next_random(mut seed) % 5 - 2).max(1);
+                v.push(x);
+                sum += x;
+            }
+            v
+        } else {
+            let top = [5, 30, 300][next_random(mut seed) % 3];
+            (0..n).map(|_| 1 + next_random(mut seed) % top).collect()
+        };
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (c, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        let all: i64 = nums.iter().sum();
+        let mut longer = nums.clone();
+        longer.insert(c % (nums.len() + 1), all + 1);
+        let longest = nums.iter().max() ?? 0;
+        for arm in 0..5 {
+            let found = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == found {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                found == want,
+                answer(arm, reversed) == found,
+                answer(arm, doubled) == if found < 0 { -1 } else { found * 2 },
+                answer(arm, longer) == found,
+                (found == -1 or found <= all) and (found == all) == (longest < all - longest),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {nums}, arm {names[arm]}: P{q + 1} fails, gave {found}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {total} in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
