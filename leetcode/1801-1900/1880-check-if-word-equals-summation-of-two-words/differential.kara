@@ -1,0 +1,179 @@
+// LeetCode #1880: Check if Word Equals Summation of Two Words --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- is_sum_equal.kara ----
+fn a0_value(word: String) -> i64 {
+    let mut v = 0;
+    for b in word.bytes() {
+        v = v * 10 + (b - b'a');
+    }
+    v
+}
+
+fn a0_is_sum_equal(first_word: String, second_word: String, target_word: String) -> bool {
+    a0_value(first_word) + a0_value(second_word) == a0_value(target_word)
+}
+
+// ---- is_sum_equal_parse.kara ----
+fn a1_value(word: String) -> i64 {
+    let digits: String = word.chars().map(|c| (b'0' + (c as u32 as u8 - b'a')) as char).collect();
+    i64.parse(digits).unwrap()
+}
+
+fn a1_is_sum_equal(first_word: String, second_word: String, target_word: String) -> bool {
+    a1_value(first_word) + a1_value(second_word) == a1_value(target_word)
+}
+
+// ---- is_sum_equal_columns.kara ----
+fn a2_is_sum_equal(first_word: String, second_word: String, target_word: String) -> bool {
+    // column addition from the right, a carry moved along, never building a
+    // number; leading `a`s are zeros, so the shorter words are read as if
+    // padded with them
+    let a: Vec[u8] = first_word.bytes().to_vec();
+    let b: Vec[u8] = second_word.bytes().to_vec();
+    let t: Vec[u8] = target_word.bytes().to_vec();
+    let width = a.len().max(b.len()).max(t.len()) + 1;
+    let digit = |w: Vec[u8], k: i64| if k < w.len() { (w[w.len() - 1 - k] - b'a') as i64 } else { 0 };
+    let mut carry = 0;
+    for k in 0..width {
+        let column = digit(a, k) + digit(b, k) + carry;
+        if column % 10 != digit(t, k) {
+            return false;
+        }
+        carry = column / 10;
+    }
+    carry == 0
+}
+
+// ---- is_sum_equal_fold.kara ----
+fn a3_is_sum_equal(first_word: String, second_word: String, target_word: String) -> bool {
+    let value = |w: String| w.chars().fold(0, |v, c| v * 10 + (c as i64 - 'a' as i64));
+    value(first_word) + value(second_word) == value(target_word)
+}
+
+// ---- is_sum_equal_solution.kara ----
+fn a4_val(s: Str) -> i32 {
+    s.bytes().iter().fold(0, |acc, b| acc * 10 + (b - b'a'))
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn is_sum_equal(first_word: String, second_word: String, target_word: String) -> bool {
+        a4_val(first_word) + a4_val(second_word) == a4_val(target_word)
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: each letter's place in the alphabet from
+// 0, written out as digits one after another, and the digits read as a
+// number
+fn spelled(word: String) -> i64 {
+    let alphabet = "abcdefghij";
+    let mut digits = String.new();
+    for c in word.chars() {
+        let place = alphabet.find(c.to_string()).unwrap();
+        digits = digits + f"{place}";
+    }
+    i64.parse(digits).unwrap()
+}
+
+fn literal(first_word: String, second_word: String, target_word: String) -> bool {
+    spelled(first_word) + spelled(second_word) == spelled(target_word)
+}
+
+// a number written back as letters
+fn letters(v: i64) -> String {
+    f"{v}".chars().map(|c| (b'a' + (c as u32 as u8 - b'0')) as char).collect()
+}
+
+fn arm(i: i64, a: String, b: String, t: String) -> bool {
+    match i {
+        0 => a0_is_sum_equal(a, b, t),
+        1 => a1_is_sum_equal(a, b, t),
+        2 => a2_is_sum_equal(a, b, t),
+        3 => a3_is_sum_equal(a, b, t),
+        _ => A4Solution.is_sum_equal(a.to_string(), b.to_string(), t.to_string()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, a: String, b: String, target: String) {
+    t.cases += 1;
+    let star = arm(0, a, b, target);
+    t.check = (t.check * 31 + if star { 2 } else { 1 }) % 1000000007;
+    let want = literal(a, b, target);
+    let sum = spelled(a) + spelled(b);
+    let right = letters(sum);
+    let wrong = letters(sum + 1);
+    let padded = "a".to_string() + target;
+    for i in 0..5 {
+        let what = f"arm {i} on {a} {b} {target}";
+        let got = arm(i, a, b, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the two words added in either order
+        expect(mut t, 2, arm(i, b, a, target) == got, f"P2 {what}");
+        // P3: leading `a`s are leading zeros
+        expect(mut t, 3, arm(i, "a".to_string() + a, b, padded) == got, f"P3 {what}");
+        // P4: the true sum spelled back is equal, and one more is not
+        expect(mut t, 4, arm(i, a, b, right) and not arm(i, a, b, wrong), f"P4 {what}");
+        // P5: a `b`, a 1, after both words and a `c`, a 2, after the target
+        // shift every number a place and keep the answer
+        expect(mut t, 5, arm(i, a.clone() + "b", b.clone() + "b", target.clone() + "c") == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 7 letters each, from `a` to `j`, the
+    // target the true sum spelled back half of the time; seven letters,
+    // so that the words with letters added stay within the constraints
+    let mut seed = 1880;
+    for _ in 0..2000 {
+        let mut words: Vec[String] = Vec.new();
+        for _ in 0..3 {
+            let n = 1 + next_random(mut seed) % 7;
+            let mut w = String.new();
+            for _ in 0..n {
+                w.push((b'a' + (next_random(mut seed) % 10) as u8) as char);
+            }
+            words.push(w);
+        }
+        if next_random(mut seed) % 2 == 0 {
+            words[2] = letters(spelled(words[0]) + spelled(words[1]));
+        }
+        check_case(mut t, words[0], words[1], words[2]);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
