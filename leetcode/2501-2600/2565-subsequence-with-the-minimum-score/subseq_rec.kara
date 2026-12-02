@@ -1,0 +1,92 @@
+// LeetCode #2565: Subsequence With the Minimum Score -- recursion: the
+// greedy matches from the front and the back each built by a recursion
+// that takes one letter of `t` at a time, and the two-pointer sweep a
+// recursion on `(i, j)`: done when `t[..i]` no longer fits, else the
+// better of this `i`'s run and the next `i`'s.
+
+fn front(a: Slice[u8], b: Slice[u8], k: i64, p: i64, left: mut ref Vec[i64]) {
+    if k == b.len() {
+        return;
+    }
+    let mut q = p;
+    while q < a.len() and a[q] != b[k] {
+        q += 1;
+    }
+    if q < a.len() {
+        left[k + 1] = q + 1;
+        front(a, b, k + 1, q + 1, mut left);
+    }
+}
+
+fn back(a: Slice[u8], b: Slice[u8], k: i64, p: i64, right: mut ref Vec[i64]) {
+    if k == 0 {
+        return;
+    }
+    let mut q = p;
+    while q > 0 and a[q - 1] != b[k - 1] {
+        q -= 1;
+    }
+    if q > 0 {
+        right[k - 1] = q - 1;
+        back(a, b, k - 1, q - 1, mut right);
+    }
+}
+
+fn sweep(left: Slice[i64], right: Slice[i64], n: i64, i: i64, j: i64) -> i64 {
+    if i == left.len() or left[i] > n {
+        return left.len();
+    }
+    if j < i or right[j] < left[i] {
+        return sweep(left, right, n, i, j.max(i) + if j < i { 0 } else { 1 });
+    }
+    (j - i).min(sweep(left, right, n, i + 1, j))
+}
+
+fn minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let (n, m) = (a.len(), b.len());
+    let mut left = Vec.filled(m + 1, n + 1);
+    left[0] = 0;
+    front(a, b, 0, 0, mut left);
+    let mut right = Vec.filled(m + 1, -1);
+    right[m] = n;
+    back(a, b, m, n, mut right);
+    sweep(left, right, n, 0, 0)
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word(seed: mut ref i64, len: i64, letters: i64) -> String {
+    (0..len).map(|_| ['a', 'b', 'c', 'd'][next_random(mut seed) % letters]).collect()
+}
+
+fn main() {
+    // LeetCode's two examples, then five more
+    let fixed = [("abacaba", "bzaa"), ("cde", "xyz"), ("abc", "abc"), ("a", "b"), ("aaaa", "aaaaa"), ("ab", "ba"), ("abcbd", "bdab")];
+    for (s, t) in fixed.iter() {
+        println(f"{s}, {t} -> {minimum_score(s.to_string(), t.to_string())}");
+    }
+    // 2000 pairs of 1 to 10 letters from two or three, and 20 of 1 to 100
+    // letters from three or four: the total and a checksum
+    let mut seed = 2565;
+    for (count, most, letters) in [(2000, 10, 2), (20, 100, 3)] {
+        let mut total = 0;
+        let mut check = 0;
+        for c in 0..count {
+            let kinds = letters + c % 2;
+            let n = next_random(mut seed) % most + 1;
+            let s = word(mut seed, n, kinds);
+            let m = next_random(mut seed) % most + 1;
+            let t = word(mut seed, m, kinds);
+            let answer = minimum_score(s, t);
+            total += answer;
+            check = (check * 31 + answer) % 1000000007;
+        }
+        println(f"{count} pairs of up to {most} letters: total {total}, checksum {check}");
+    }
+}

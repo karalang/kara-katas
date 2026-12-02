@@ -1,0 +1,375 @@
+// LeetCode #2565: Subsequence With the Minimum Score -- the differential.
+// The six arms against the statement read literally: every set of
+// letters removed from `t`, as a bit mask, each scored by the span from
+// its first to its last letter (0 for none), and the lowest score whose
+// remainder is a subsequence of `s`. 400 random pairs of 1 to 10 letters
+// from two or three, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  both strings reversed: the same answer
+// P3  a `z` put before both strings and another after both: the same
+//     answer
+// P4  a letter put in the middle of `s`: an answer no larger
+// P5  the first letter of `t` dropped: an answer no larger
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn fits(kept: Slice[char], s: Slice[char]) -> bool {
+    let mut k = 0;
+    for c in s.iter() {
+        if k < kept.len() and kept[k] == c {
+            k += 1;
+        }
+    }
+    k == kept.len()
+}
+
+fn literal(s: String, t: String) -> i64 {
+    let a: Vec[char] = s.chars().collect();
+    let b: Vec[char] = t.chars().collect();
+    let m = b.len();
+    let mut best = m;
+    for mask in 0..1 << m {
+        let kept: Vec[char] = (0..m).filter(|i| mask >> i & 1 == 0).map(|i| b[i]).collect();
+        if fits(kept, a) {
+            let removed: Vec[i64] = (0..m).filter(|i| mask >> i & 1 == 1).collect();
+            let score = if removed.is_empty() { 0 } else { removed[removed.len() - 1] - removed[0] + 1 };
+            best = best.min(score);
+        }
+    }
+    best
+}
+
+// ---- star (subseq.kara) --------------------------------------------------
+
+fn star_minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let (n, m) = (a.len(), b.len());
+    // left[i]: s used by t[..i], or n + 1 when t[..i] is no subsequence
+    let mut left = Vec.filled(m + 1, n + 1);
+    left[0] = 0;
+    let mut p = 0;
+    for k in 0..m {
+        while p < n and a[p] != b[k] {
+            p += 1;
+        }
+        if p == n {
+            break;
+        }
+        p += 1;
+        left[k + 1] = p;
+    }
+    // right[j]: where t[j..] starts in s, or -1 when it is no subsequence
+    let mut right = Vec.filled(m + 1, -1);
+    right[m] = n;
+    let mut q = n;
+    for k in (0..m).rev() {
+        while q > 0 and a[q - 1] != b[k] {
+            q -= 1;
+        }
+        if q == 0 {
+            break;
+        }
+        q -= 1;
+        right[k] = q;
+    }
+    let mut best = m;
+    let mut j = 0;
+    for i in 0..m + 1 {
+        if left[i] > n {
+            break;
+        }
+        j = j.max(i);
+        while right[j] < left[i] {
+            j += 1;
+        }
+        best = best.min(j - i);
+    }
+    best
+}
+
+// ---- bin (subseq_bin.kara) -----------------------------------------------
+
+fn bin_prefix_use(a: Slice[u8], b: Slice[u8]) -> Vec[i64] {
+    let n = a.len();
+    let mut left = [0].to_vec();
+    let mut p = 0;
+    for k in 0..b.len() {
+        while p < n and a[p] != b[k] {
+            p += 1;
+        }
+        if p == n {
+            break;
+        }
+        p += 1;
+        left.push(p);
+    }
+    while left.len() <= b.len() {
+        left.push(n + 1);
+    }
+    left
+}
+
+fn bin_minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let m = b.len();
+    let left = bin_prefix_use(a, b);
+    // the suffixes from the back are the prefixes of the reversals
+    let ra: Vec[u8] = a.iter().rev().collect();
+    let rb: Vec[u8] = b.iter().rev().collect();
+    let back = bin_prefix_use(ra, rb);
+    // right[j] = n - back[m - j]: where t[j..] starts in s
+    let fits = |len: i64| (0..m - len + 1).any(|i| left[i] <= a.len() - back[m - i - len]);
+    let mut (lo, hi) = (0, m);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if fits(mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- naive (subseq_naive.kara) -------------------------------------------
+
+fn naive_is_subsequence(t: Slice[u8], s: Slice[u8]) -> bool {
+    let mut k = 0;
+    for c in s.iter() {
+        if k < t.len() and t[k] == c {
+            k += 1;
+        }
+    }
+    k == t.len()
+}
+
+fn naive_minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let m = b.len();
+    for len in 0..m + 1 {
+        for i in 0..m - len + 1 {
+            let mut kept: Vec[u8] = b[..i].to_vec();
+            kept.extend_from_slice(b[i + len..]);
+            if naive_is_subsequence(kept, a) {
+                return len;
+            }
+        }
+    }
+    m
+}
+
+// ---- rec (subseq_rec.kara) -----------------------------------------------
+
+fn rec_front(a: Slice[u8], b: Slice[u8], k: i64, p: i64, left: mut ref Vec[i64]) {
+    if k == b.len() {
+        return;
+    }
+    let mut q = p;
+    while q < a.len() and a[q] != b[k] {
+        q += 1;
+    }
+    if q < a.len() {
+        left[k + 1] = q + 1;
+        rec_front(a, b, k + 1, q + 1, mut left);
+    }
+}
+
+fn rec_back(a: Slice[u8], b: Slice[u8], k: i64, p: i64, right: mut ref Vec[i64]) {
+    if k == 0 {
+        return;
+    }
+    let mut q = p;
+    while q > 0 and a[q - 1] != b[k - 1] {
+        q -= 1;
+    }
+    if q > 0 {
+        right[k - 1] = q - 1;
+        rec_back(a, b, k - 1, q - 1, mut right);
+    }
+}
+
+fn rec_sweep(left: Slice[i64], right: Slice[i64], n: i64, i: i64, j: i64) -> i64 {
+    if i == left.len() or left[i] > n {
+        return left.len();
+    }
+    if j < i or right[j] < left[i] {
+        return rec_sweep(left, right, n, i, j.max(i) + if j < i { 0 } else { 1 });
+    }
+    (j - i).min(rec_sweep(left, right, n, i + 1, j))
+}
+
+fn rec_minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let (n, m) = (a.len(), b.len());
+    let mut left = Vec.filled(m + 1, n + 1);
+    left[0] = 0;
+    rec_front(a, b, 0, 0, mut left);
+    let mut right = Vec.filled(m + 1, -1);
+    right[m] = n;
+    rec_back(a, b, m, n, mut right);
+    rec_sweep(left, right, n, 0, 0)
+}
+
+// ---- iter (subseq_iter.kara) ---------------------------------------------
+
+fn iter_minimum_score(s: String, t: String) -> i64 {
+    let a = s.bytes();
+    let b = t.bytes();
+    let (n, m) = (a.len(), b.len());
+    let mut left: Vec[i64] = [0].to_vec();
+    left.extend(b.iter().scan(0, |p, c| {
+        let mut p = p;
+        while p < n and a[p] != c {
+            p += 1;
+        }
+        p += 1;
+        Some((p, p))
+    }).take_while(|p| p <= n));
+    let mut right: Vec[i64] = b.iter().rev().scan(n, |q, c| {
+        let mut q = q;
+        while q > 0 and a[q - 1] != c {
+            q -= 1;
+        }
+        q -= 1;
+        Some((q, q))
+    }).take_while(|q| q >= 0).collect();
+    while right.len() < m {
+        right.push(-1);
+    }
+    right.reverse();
+    right.push(n);
+    (0..left.len()).map(|i| right[i..].partition_point(|r| r < left[i])).min().unwrap()
+}
+
+// ---- solution (subseq_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_score(s: String, t: String) -> i32 {
+        let (s, t) = (s.bytes(), t.bytes());
+        let (n, m) = (s.len(), t.len());
+        let mut suf = Vec.filled(n + 1, m);
+        for i in (0..n).rev() {
+            let mut j = suf[i + 1];
+            if j > 0 and s[i] == t[j - 1] {
+                j -= 1;
+            }
+            suf[i] = j;
+        }
+        let mut ans = suf[0];
+        if ans == 0 {
+            return 0;
+        }
+        let mut j = 0;
+        for i in 0..n {
+            if s[i] == t[j] {
+                j += 1;
+                ans = ans.min(suf[i + 1].saturating_sub(j).max(0));
+            }
+        }
+        ans as i32
+    }
+}
+
+fn solution_minimum_score(s: String, t: String) -> i64 {
+    Solution.minimum_score(s, t)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word(seed: mut ref i64, len: i64, letters: i64) -> String {
+    (0..len).map(|_| ['a', 'b', 'c'][next_random(mut seed) % letters]).collect()
+}
+
+fn answer(arm: i64, s: String, t: String) -> i64 {
+    match arm {
+        0 => star_minimum_score(s, t),
+        1 => bin_minimum_score(s, t),
+        2 => naive_minimum_score(s, t),
+        3 => rec_minimum_score(s, t),
+        4 => iter_minimum_score(s, t),
+        _ => solution_minimum_score(s, t),
+    }
+}
+
+fn reversed(s: String) -> String {
+    s.chars().rev().collect()
+}
+
+fn main() {
+    let names = ["star", "bin", "naive", "rec", "iter", "solution"];
+    let mut seed = 2565;
+    let mut problems: Vec[(String, String)] = Vec.new();
+    for _ in 0..400 {
+        let kinds = next_random(mut seed) % 2 + 2;
+        let n = next_random(mut seed) % 10 + 1;
+        let s = word(mut seed, n, kinds);
+        let m = next_random(mut seed) % 10 + 1;
+        let t = word(mut seed, m, kinds);
+        problems.push((s, t));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (s, t) in problems.iter() {
+        let truth = literal(s, t);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let half = s.len() / 2;
+        let letter = t.chars().next().unwrap();
+        let widened = f"{s[..half]}{letter}{s[half..]}";
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, s, t)).collect();
+        for arm in 0..6 {
+            let r = got[arm];
+            let mut same = 0;
+            for o in 0..6 {
+                if o != arm and got[o] == r {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                r == truth,
+                answer(arm, reversed(s), reversed(t)) == r,
+                answer(arm, f"z{s}z", f"z{t}z") == r,
+                answer(arm, widened, t) <= r,
+                t.len() == 1 or answer(arm, s, t[1..].to_string()) <= r,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, t {t}, arm {names[arm]}: P{q + 1} fails, answer {r}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} pairs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
