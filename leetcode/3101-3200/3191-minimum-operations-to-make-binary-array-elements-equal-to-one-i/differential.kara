@@ -1,0 +1,235 @@
+// LeetCode #3191: Minimum Operations to Make Binary Array Elements
+// Equal to One I -- the differential. The five arms against the
+// statement read literally: a breadth-first search over whole arrays,
+// each a bit mask, where an operation flips any three consecutive
+// elements, until every element is 1, or -1 when no flips get there.
+// 2000 random arrays of 3 to 10 bits, all drawn before any arm answers.
+//
+// P1  the operations are the literal reading's
+// P2  the array reversed: the same operations
+// P3  three ones written in front: the same operations
+// P4  a solvable array written twice: twice the operations
+// P5  -1, or 0 to n - 2 operations, each changing the count of zeros by
+//     an odd number, so of the parity of that count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let full = (1 << n) - 1;
+    let start = (0..n).fold(0, |m, i| m | (nums[i] << i));
+    let mut seen: Set[i64] = Set.new();
+    seen.insert(start);
+    let mut frontier: Vec[i64] = [start];
+    let mut operations = 0;
+    while not frontier.is_empty() {
+        let mut next: Vec[i64] = Vec.new();
+        for mask in frontier.iter() {
+            if mask == full {
+                return operations;
+            }
+            for i in 0..n - 2 {
+                let flipped = mask ^ (7 << i);
+                if seen.insert(flipped) {
+                    next.push(flipped);
+                }
+            }
+        }
+        frontier = next;
+        operations += 1;
+    }
+    -1
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_operations(nums.clone()),
+        1 => lazy_min_operations(nums.clone()),
+        2 => queue_min_operations(nums.clone()),
+        3 => backward_min_operations(nums.clone()),
+        _ => solution_min_operations(nums.clone()),
+    }
+}
+
+
+// ---- star (a_operations.kara) ---------------------------------------
+
+fn star_min_operations(nums: own Vec[i64]) -> i64 {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut operations = 0;
+    for i in 0..n - 2 {
+        if nums[i] == 0 {
+            for k in i..i + 3 {
+                nums[k] ^= 1;
+            }
+            operations += 1;
+        }
+    }
+    if nums[n - 2] == 1 and nums[n - 1] == 1 { operations } else { -1 }
+}
+
+
+// ---- lazy (a_operations_lazy.kara) ----------------------------------
+
+fn lazy_min_operations(nums: own Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut started: Vec[bool] = Vec.filled(n, false);
+    let mut parity = 0;
+    let mut operations = 0;
+    for i in 0..n {
+        if i >= 3 and started[i - 3] {
+            parity ^= 1;
+        }
+        if nums[i] ^ parity == 0 {
+            if i + 3 > n {
+                return -1;
+            }
+            started[i] = true;
+            parity ^= 1;
+            operations += 1;
+        }
+    }
+    operations
+}
+
+
+// ---- queue (a_operations_queue.kara) --------------------------------
+
+fn queue_min_operations(nums: own Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut open: VecDeque[i64] = VecDeque.new();
+    let mut operations = 0;
+    for i in 0..n {
+        while let Some(end) = open.front() {
+            if end < i {
+                open.pop_front();
+            } else {
+                break;
+            }
+        }
+        if (nums[i] + open.len()) % 2 == 0 {
+            if i + 2 >= n {
+                return -1;
+            }
+            open.push_back(i + 2);
+            operations += 1;
+        }
+    }
+    operations
+}
+
+
+// ---- backward (a_operations_backward.kara) --------------------------
+
+fn backward_min_operations(nums: own Vec[i64]) -> i64 {
+    let mut nums = nums;
+    let n = nums.len();
+    let mut operations = 0;
+    let mut i = n - 1;
+    while i >= 2 {
+        if nums[i] == 0 {
+            nums[i] = 1;
+            nums[i - 1] = 1 - nums[i - 1];
+            nums[i - 2] = 1 - nums[i - 2];
+            operations += 1;
+        }
+        i -= 1;
+    }
+    if nums[0] + nums[1] == 2 { operations } else { -1 }
+}
+
+
+// ---- solution (a_operations_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        let n = nums.len();
+        let mut ans = 0;
+        for i in 0..n - 2 {
+            if nums[i] == 0 {
+                nums[i] ^= 1;
+                nums[i + 1] ^= 1;
+                nums[i + 2] ^= 1;
+                ans += 1;
+            }
+        }
+        if nums[n - 2] == 1 and nums[n - 1] == 1 {
+            ans
+        } else {
+            -1
+        }
+    }
+}
+
+fn solution_min_operations(nums: own Vec[i64]) -> i64 {
+    let n: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.min_operations(n)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "lazy", "queue", "backward", "solution"];
+    let mut seed = 3191;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 3 + next_random(mut seed) % 8;
+        (0..n).map(|_| next_random(mut seed) % 2).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mut led: Vec[i64] = [1, 1, 1];
+        led.extend(nums.iter());
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let zeros = nums.iter().filter(|v| v == 0).count();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, led) == g,
+                g < 0 or answer(arm, twice) == 2 * g,
+                g == -1 or (g >= 0 and g <= n - 2 and g % 2 == zeros % 2),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, operations sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
