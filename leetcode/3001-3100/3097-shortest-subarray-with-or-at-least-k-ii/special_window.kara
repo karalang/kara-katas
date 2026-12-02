@@ -1,0 +1,69 @@
+// LeetCode #3097 -- a sliding window with a count per bit: the window
+// grows on the right, and while its OR, rebuilt from the counts, still
+// reaches k it gives up its leftmost value. An OR only grows with the
+// window, so each right end's shortest start never moves back. O(30 n)
+
+fn window_or(counts: ref Vec[i64]) -> i64 {
+    let mut value = 0;
+    for b in 0..counts.len() {
+        if counts[b] > 0 {
+            value |= 1 << b;
+        }
+    }
+    value
+}
+
+fn minimum_subarray_length(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(30, 0);
+    let mut best = -1;
+    let mut left = 0;
+    for right in 0..nums.len() {
+        for b in 0..30 {
+            counts[b] += (nums[right] >> b) & 1;
+        }
+        while left <= right and window_or(counts) >= k {
+            if best < 0 or right - left + 1 < best {
+                best = right - left + 1;
+            }
+            for b in 0..30 {
+                counts[b] -= (nums[left] >> b) & 1;
+            }
+            left += 1;
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 200000 values each holding each of 30
+    // bits with chance 1/32, for k = 2^30 - 1 and k = 2^29 + 2^28; then
+    // 20000 random arrays of 1 to 50 values, each holding each of 15
+    // bits with chance 1/8, each with k below 2^15, the lengths summed
+    // and a checksum
+    println(f"{minimum_subarray_length([1, 2, 3], 2)} {minimum_subarray_length([2, 1, 8], 10)} {minimum_subarray_length([1, 2], 0)}");
+    let mut seed = 3097;
+    let sparse: Vec[i64] = (0..200000)
+        .map(|_| (0..30).filter(|_| next_random(mut seed) % 32 == 0).map(|b| 1 << b).sum())
+        .collect();
+    println(f"{minimum_subarray_length(sparse, (1 << 30) - 1)} {minimum_subarray_length(sparse, (1 << 29) + (1 << 28))}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let nums: Vec[i64] = (0..n)
+            .map(|_| (0..15).filter(|_| next_random(mut seed) % 8 == 0).map(|b| 1 << b).sum())
+            .collect();
+        let k = next_random(mut seed) % 32768;
+        let length = minimum_subarray_length(nums, k);
+        total += length;
+        check = (check * 31 + length + 1) % 1000000007;
+    }
+    println(f"20000 random arrays: length sum {total}, checksum {check}");
+}
