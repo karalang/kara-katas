@@ -1,0 +1,72 @@
+// LeetCode #2604: Minimum Time to Eat All Grains -- the ★ arm, benched:
+// binary search on the time, each test a greedy sweep of the sorted hens
+// over the sorted grains.
+
+fn every_grain_eaten(hens: Slice[i64], grains: Slice[i64], t: i64) -> bool {
+    let mut j = 0;
+    for h in hens.iter() {
+        if j == grains.len() {
+            break;
+        }
+        let mut reach = h + t;
+        if grains[j] < h {
+            let d = h - grains[j];
+            if d > t {
+                return false;
+            }
+            reach = (h + t - 2 * d).max(h + (t - d) / 2);
+        }
+        while j < grains.len() and grains[j] <= reach {
+            j += 1;
+        }
+    }
+    j == grains.len()
+}
+
+fn minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let mut lo = 0;
+    let mut hi = (hens[0] - grains[0]).abs() + grains[grains.len() - 1] - grains[0];
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if every_grain_eaten(hens, grains, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 20000 hens and 20000 grains up to 10^9 built once, then 60 passes:
+    // 10 hens and 10 grains the generator picks moved to new places, and
+    // the least time asked, each answer plus the pass folded in
+    let mut seed = 2604;
+    let mut hens: Vec[i64] = (0..20000).map(|_| wide(mut seed) % 1000000001).collect();
+    let mut grains: Vec[i64] = (0..20000).map(|_| wide(mut seed) % 1000000001).collect();
+    let mut check = 0;
+    for pass in 0..60 {
+        for _ in 0..10 {
+            let i = wide(mut seed) % 20000;
+            hens[i] = wide(mut seed) % 1000000001;
+            let j = wide(mut seed) % 20000;
+            grains[j] = wide(mut seed) % 1000000001;
+        }
+        check = (check * 31 + minimum_time(hens, grains) + pass) % 1000000007;
+    }
+    println(f"60 passes over 20000 hens and 20000 grains: checksum {check}");
+}

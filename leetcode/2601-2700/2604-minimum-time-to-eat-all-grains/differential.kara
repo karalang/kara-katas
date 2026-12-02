@@ -1,0 +1,385 @@
+// LeetCode #2604: Minimum Time to Eat All Grains -- the differential. The
+// six arms against the statement read literally: every way to share the
+// grains out among the hens, each hen walking to the nearer end of its
+// share and then to the far end, the slowest hen's time; the least over
+// every sharing. 400 random cases of 1 to 4 hens and 1 to 5 grains at 0
+// to 20, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the hens and the grains in reverse order: the same answer
+// P3  a grain put at every hen's place: the same answer
+// P4  every hen and grain mirrored (x to 20 - x): the same answer
+// P5  every hen and grain at twice its place: twice the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn walk(h: i64, share: Slice[i64]) -> i64 {
+    if share.len() == 0 {
+        return 0;
+    }
+    let lo = share.iter().min().unwrap().min(h);
+    let hi = share.iter().max().unwrap().max(h);
+    hi - lo + (h - lo).min(hi - h)
+}
+
+fn literal(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let n = hens.len();
+    let mut sharings = 1;
+    for _ in grains.iter() {
+        sharings *= n;
+    }
+    let mut best = -1;
+    for sharing in 0..sharings {
+        let mut shares: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+        let mut rest = sharing;
+        for g in grains.iter() {
+            shares[rest % n].push(g);
+            rest /= n;
+        }
+        let mut slowest = 0;
+        for i in 0..n {
+            slowest = slowest.max(walk(hens[i], shares[i]));
+        }
+        if best < 0 or slowest < best {
+            best = slowest;
+        }
+    }
+    best
+}
+
+
+// ---- star (grains.kara) --------------------------------------------------
+
+fn star_every_grain_eaten(hens: Slice[i64], grains: Slice[i64], t: i64) -> bool {
+    let mut j = 0;
+    for h in hens.iter() {
+        if j == grains.len() {
+            break;
+        }
+        let mut reach = h + t;
+        if grains[j] < h {
+            let d = h - grains[j];
+            if d > t {
+                return false;
+            }
+            reach = (h + t - 2 * d).max(h + (t - d) / 2);
+        }
+        while j < grains.len() and grains[j] <= reach {
+            j += 1;
+        }
+    }
+    j == grains.len()
+}
+
+fn star_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let mut lo = 0;
+    let mut hi = (hens[0] - grains[0]).abs() + grains[grains.len() - 1] - grains[0];
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if star_every_grain_eaten(hens, grains, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- blocks (grains_blocks.kara) -----------------------------------------
+
+fn blocks_run_time(h: i64, l: i64, r: i64) -> i64 {
+    if h <= l {
+        r - h
+    } else if h >= r {
+        h - l
+    } else {
+        r - l + (h - l).min(r - h)
+    }
+}
+
+fn blocks_every_grain_eaten(hens: Slice[i64], grains: Slice[i64], t: i64) -> bool {
+    let mut i = 0;
+    let mut start = 0;
+    for g in 0..grains.len() {
+        while i < hens.len() and blocks_run_time(hens[i], grains[start], grains[g]) > t {
+            i += 1;
+            start = g;
+        }
+        if i == hens.len() {
+            return false;
+        }
+    }
+    true
+}
+
+fn blocks_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let mut lo = 0;
+    let mut hi = blocks_run_time(hens[0], grains[0], grains[grains.len() - 1]);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if blocks_every_grain_eaten(hens, grains, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- naive (grains_naive.kara) -------------------------------------------
+
+fn naive_run_time(h: i64, l: i64, r: i64) -> i64 {
+    if h <= l {
+        r - h
+    } else if h >= r {
+        h - l
+    } else {
+        r - l + (h - l).min(r - h)
+    }
+}
+
+fn naive_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let (n, m) = (hens.len(), grains.len());
+    let never = 1 << 62;
+    let mut best = Vec.filled(m + 1, never);
+    best[0] = 0;
+    for i in 0..n {
+        let mut next = best.clone();
+        for j in 1..m + 1 {
+            for k in 0..j {
+                if best[k] < never {
+                    let t = best[k].max(naive_run_time(hens[i], grains[k], grains[j - 1]));
+                    next[j] = next[j].min(t);
+                }
+            }
+        }
+        best = next;
+    }
+    best[m]
+}
+
+// ---- rec (grains_rec.kara) -----------------------------------------------
+
+fn rec_every_grain_eaten(hens: Slice[i64], grains: Slice[i64], t: i64) -> bool {
+    let mut j = 0;
+    for h in hens.iter() {
+        if j == grains.len() {
+            break;
+        }
+        let mut reach = h + t;
+        if grains[j] < h {
+            let d = h - grains[j];
+            if d > t {
+                return false;
+            }
+            reach = (h + t - 2 * d).max(h + (t - d) / 2);
+        }
+        while j < grains.len() and grains[j] <= reach {
+            j += 1;
+        }
+    }
+    j == grains.len()
+}
+
+fn rec_least(hens: Slice[i64], grains: Slice[i64], lo: i64, hi: i64) -> i64 {
+    if lo == hi {
+        return lo;
+    }
+    let mid = (lo + hi) / 2;
+    if rec_every_grain_eaten(hens, grains, mid) {
+        rec_least(hens, grains, lo, mid)
+    } else {
+        rec_least(hens, grains, mid + 1, hi)
+    }
+}
+
+fn rec_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let hi = (hens[0] - grains[0]).abs() + grains[grains.len() - 1] - grains[0];
+    rec_least(hens, grains, 0, hi)
+}
+
+// ---- iter (grains_iter.kara) ---------------------------------------------
+
+fn iter_every_grain_eaten(hens: Slice[i64], grains: Slice[i64], t: i64) -> bool {
+    let eaten = hens.iter().try_fold(0, |j, h| {
+        if j == grains.len() or grains[j] >= h {
+            return Some(j + grains[j..].iter().take_while(|g| g <= h + t).count());
+        }
+        let d = h - grains[j];
+        if d > t {
+            return None;
+        }
+        let reach = (h + t - 2 * d).max(h + (t - d) / 2);
+        Some(j + grains[j..].iter().take_while(|g| g <= reach).count())
+    });
+    eaten == Some(grains.len())
+}
+
+fn iter_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    let mut hens = hens.to_vec();
+    let mut grains = grains.to_vec();
+    hens.sort();
+    grains.sort();
+    let mut lo = 0;
+    let mut hi = (hens[0] - grains[0]).abs() + grains[grains.len() - 1] - grains[0];
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if iter_every_grain_eaten(hens, grains, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- solution (grains_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn minimum_time(hens: own Vec[i32], grains: own Vec[i32]) -> i32 {
+        let mut hens = hens;
+        let mut grains = grains;
+        hens.sort();
+        grains.sort();
+        let m = grains.len();
+        let check = |t: i64| {
+            let mut j = 0;
+            for h in hens.iter() {
+                if j == m {
+                    break;
+                }
+                let h = h as i64;
+                let g = grains[j] as i64;
+                let reach = if g < h {
+                    let d = h - g;
+                    if d > t {
+                        return false;
+                    }
+                    max(h + t - 2 * d, h + (t - d) / 2)
+                } else {
+                    h + t
+                };
+                while j < m and grains[j] <= reach {
+                    j += 1;
+                }
+            }
+            j == m
+        };
+        let mut (lo, hi) = (0, 3_000_000_000);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if check(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo as i32
+    }
+}
+
+struct Solution {}
+
+fn solution_minimum_time(hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    Solution.minimum_time(hens.iter().map(|x| x as i32).collect(), grains.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, hens: Slice[i64], grains: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_time(hens, grains),
+        1 => blocks_minimum_time(hens, grains),
+        2 => naive_minimum_time(hens, grains),
+        3 => rec_minimum_time(hens, grains),
+        4 => iter_minimum_time(hens, grains),
+        _ => solution_minimum_time(hens, grains),
+    }
+}
+
+fn main() {
+    let names = ["star", "blocks", "naive", "rec", "iter", "solution"];
+    let mut seed = 2604;
+    let mut problems: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let hens: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 21).collect();
+        let m = next_random(mut seed) % 5 + 1;
+        let grains: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 21).collect();
+        problems.push((hens, grains));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (hens, grains) in problems.iter() {
+        let truth = literal(hens, grains);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let back_hens: Vec[i64] = hens.iter().rev().cloned().collect();
+        let back_grains: Vec[i64] = grains.iter().rev().cloned().collect();
+        let mut fed: Vec[i64] = grains.to_vec();
+        fed.extend(hens.iter().cloned());
+        let mirror_hens: Vec[i64] = hens.iter().map(|x| 20 - x).collect();
+        let mirror_grains: Vec[i64] = grains.iter().map(|x| 20 - x).collect();
+        let twice_hens: Vec[i64] = hens.iter().map(|x| 2 * x).collect();
+        let twice_grains: Vec[i64] = grains.iter().map(|x| 2 * x).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, hens, grains)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, back_hens, back_grains) == a,
+                answer(arm, hens, fed) == a,
+                answer(arm, mirror_hens, mirror_grains) == a,
+                answer(arm, twice_hens, twice_grains) == 2 * a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"hens {hens}, grains {grains}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
