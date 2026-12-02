@@ -1,0 +1,78 @@
+// LeetCode #2904: Shortest and Lexicographically Smallest Beautiful
+// String -- every substring by its two ends, the ones counted as the end
+// moves right; a substring with exactly k ones is a candidate, the
+// shortest kept and the smallest among equals, compared as `Str` views
+// with no copy until the end. O(n^3) with the comparisons, fine at 100.
+
+fn shortest_beautiful_substring(s: String, k: i64) -> String {
+    let n = s.len();
+    let mut best: Option[(i64, i64)] = None;
+    for i in 0..n {
+        let mut count = 0;
+        for j in i..n {
+            if s.bytes()[j] == b'1' {
+                count += 1;
+            }
+            if count == k {
+                best = match best {
+                    None => Some((i, j + 1)),
+                    Some((a, b)) => {
+                        let (old, new) = (s[a..b], s[i..j + 1]);
+                        if new.len() < old.len() or (new.len() == old.len() and new < old) {
+                            Some((i, j + 1))
+                        } else {
+                            Some((a, b))
+                        }
+                    }
+                };
+            }
+        }
+    }
+    match best {
+        Some((a, b)) => s[a..b].to_string(),
+        None => String.new(),
+    }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples; 100 characters, LeetCode's most: all
+    // ones with k = 100, and ones every seventh place with k = 14
+    let a = shortest_beautiful_substring("100011001", 3);
+    let b = shortest_beautiful_substring("1011", 2);
+    let c = shortest_beautiful_substring("000", 1);
+    println(f"[{a}] [{b}] [{c}]");
+    let ones = "1".repeat(100);
+    let sevens: String = (0..100).map(|i| if i % 7 == 3 { '1' } else { '0' }).collect();
+    let all = shortest_beautiful_substring(ones, 100);
+    let spaced = shortest_beautiful_substring(sevens, 14);
+    println(f"{all.len()} {spaced.len()} {spaced}");
+    // 20000 random cases of 1 to 100 characters, each a one with a
+    // chance drawn per case, and k from 1 to the length
+    let mut seed = 2904;
+    let mut empty = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = next_random(mut seed) % 100 + 1;
+        let chance = next_random(mut seed) % 100 + 1;
+        let s: String = (0..n).map(|_| if next_random(mut seed) % 100 < chance { '1' } else { '0' }).collect();
+        let k = next_random(mut seed) % n + 1;
+        let got = shortest_beautiful_substring(s, k);
+        if got.len() == 0 {
+            empty += 1;
+        }
+        total += got.len();
+        check = (check * 31 + got.len()) % 1000000007;
+        for c in got.chars() {
+            check = (check * 3 + if c == '1' { 2 } else { 1 }) % 1000000007;
+        }
+    }
+    println(f"20000 random cases: {empty} empty, lengths total {total}, checksum {check}");
+}
