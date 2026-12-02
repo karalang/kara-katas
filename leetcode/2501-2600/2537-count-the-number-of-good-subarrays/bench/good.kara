@@ -1,0 +1,58 @@
+// LeetCode #2537: Count the Number of Good Subarrays -- the ★ arm.
+// A sliding window over a count of each value: each value let in at the
+// right adds as many equal pairs as the window already holds of it, and
+// while the window holds at least `k` pairs the left end moves on,
+// taking its pairs with it. Every start before the left end then makes a
+// good subarray with this right end. O(n).
+
+fn count_good(nums: Slice[i64], k: i64) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut pairs = 0;
+    let mut left = 0;
+    let mut good = 0;
+    for x in nums.iter() {
+        let c = counts.get(x).unwrap_or(0);
+        pairs += c;
+        counts[x] = c + 1;
+        while pairs >= k {
+            let y = nums[left];
+            counts[y] -= 1;
+            pairs -= counts[y];
+            left += 1;
+        }
+        good += left;
+    }
+    good
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 40 arrays of 100000 values from 1 to 2000, each with a k to 200000,
+    // built once; then 10 passes, each asking every array from an offset
+    // the checksum picks
+    let mut seed = 2537;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..40 {
+        let mut nums = Vec.new();
+        for _ in 0..100000 {
+            nums.push(next_random(mut seed) % 2000 + 1);
+        }
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) % 200000 + 1;
+        cases.push((nums, k));
+    }
+    let mut check = 0;
+    for pass in 0..10 {
+        let start = check % 40;
+        for i in 0..40 {
+            let (nums, k) = ref cases[(start + i) % 40];
+            check = (check * 131 + count_good(nums, k) + pass) % 1000000007;
+        }
+    }
+    println(f"10 passes over 40 arrays of 100000 values: checksum {check}");
+}

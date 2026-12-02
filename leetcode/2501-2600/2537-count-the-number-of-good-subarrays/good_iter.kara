@@ -1,0 +1,74 @@
+// LeetCode #2537: Count the Number of Good Subarrays -- iterators. The
+// values renamed to dense ids (a sort and a dedup, then a binary search
+// each) so the counts are a `Vec`; then the ★ arm's window as a `fold`
+// over the ids with the window's state in the accumulator, the left end
+// moved by a `take_while` over the ids leaving the window.
+
+fn count_good(nums: Slice[i64], k: i64) -> i64 {
+    let mut distinct = nums.to_vec();
+    distinct.sort();
+    distinct.dedup();
+    let ids: Vec[i64] = nums.iter().map(|x| distinct.binary_search(x).unwrap()).collect();
+    let mut counts = Vec.filled(distinct.len(), 0);
+    let mut left = 0;
+    ids.iter().fold((0, 0), |(pairs, good), x| {
+        let pairs = pairs + counts[x];
+        counts[x] += 1;
+        let mut pairs = pairs;
+        let gone = ids[left..].iter().take_while(|y| {
+            if pairs < k {
+                return false;
+            }
+            counts[y] -= 1;
+            pairs -= counts[y];
+            true
+        }).count();
+        left += gone;
+        (pairs, good + left)
+    }).1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then six more
+    let fixed: Vec[(Vec[i64], i64)] = [
+        ([1, 1, 1, 1, 1], 10),
+        ([3, 1, 4, 3, 2, 2, 4], 2),
+        ([1], 1),
+        ([1, 1], 1),
+        ([1, 2, 3], 1),
+        ([7, 7, 7, 7, 7, 7], 1),
+        ([5, 5, 5, 5], 1000000000),
+        ([2, 1, 2, 1, 2, 1], 3),
+    ];
+    for (nums, k) in fixed.iter() {
+        println(f"{nums} k = {k} -> {count_good(nums, k)}");
+    }
+    // 2000 random arrays of 1 to 12 values from 1 to 3 with k to 6, and
+    // 20 of 1 to 1500 values from 1 to 40 with k to 3000: the total and a
+    // checksum of the answers
+    let mut seed = 2537;
+    for (count, most, values, most_k) in [(2000, 12, 3, 6), (20, 1500, 40, 3000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let pick = next_random(mut seed) % values + 1;
+            let mut nums = Vec.new();
+            for _ in 0..n {
+                nums.push(next_random(mut seed) % pick + 1);
+            }
+            let k = next_random(mut seed) % most_k + 1;
+            let answer = count_good(nums, k);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} random arrays of up to {most} values: total {total}, checksum {check}");
+    }
+}
