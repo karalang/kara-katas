@@ -1,0 +1,357 @@
+// LeetCode #2608: Shortest Cycle in a Graph -- the differential. The six
+// arms against the statement read literally: from every vertex, every walk
+// that uses no edge twice, and the shortest that comes back to where it
+// began. 400 random graphs of 2 to 6 vertices with 1 to n + 3 edges, every
+// one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the vertices numbered from the other end: the same answer
+// P3  the edges listed backwards, each with its ends swapped: the same
+//     answer
+// P4  a second copy of the graph beside it: the same answer
+// P5  every edge split by a new vertex: twice the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+// the shortest walk from `at` back to `start` using only unused edges,
+// `length` edges walked so far; -1 when there is none
+fn walk(edges: Slice[(i64, i64)], used: mut ref Vec[bool], start: i64, at: i64, length: i64) -> i64 {
+    let mut best = -1;
+    for e in 0..edges.len() {
+        if used[e] {
+            continue;
+        }
+        let (u, v) = edges[e];
+        let next = if u == at { v } else if v == at { u } else { continue };
+        let found = if next == start {
+            length + 1
+        } else {
+            used[e] = true;
+            let further = walk(edges, mut used, start, next, length + 1);
+            used[e] = false;
+            further
+        };
+        if found > 0 and (best < 0 or found < best) {
+            best = found;
+        }
+    }
+    best
+}
+
+fn literal(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut used = Vec.filled(edges.len(), false);
+    let mut best = -1;
+    for start in 0..n {
+        let found = walk(edges, mut used, start, start, 0);
+        if found > 0 and (best < 0 or found < best) {
+            best = found;
+        }
+    }
+    best
+}
+
+
+// ---- star (cycle.kara) ---------------------------------------------------
+
+fn star_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best = n + 1;
+    for start in 0..n {
+        let mut dist = Vec.filled(n, -1);
+        let mut parent = Vec.filled(n, -1);
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        dist[start] = 0;
+        queue.push_back(start);
+        while let Some(u) = queue.pop_front() {
+            for v in adj[u].iter() {
+                if dist[v] < 0 {
+                    dist[v] = dist[u] + 1;
+                    parent[v] = u;
+                    queue.push_back(v);
+                } else if v != parent[u] {
+                    best = best.min(dist[u] + dist[v] + 1);
+                }
+            }
+        }
+    }
+    if best > n { -1 } else { best }
+}
+
+// ---- edges (cycle_edges.kara) --------------------------------------------
+
+fn edges_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best = -1;
+    for (a, b) in edges.iter() {
+        let mut dist = Vec.filled(n, -1);
+        let mut queue = VecDeque.new();
+        dist[a] = 0;
+        queue.push_back(a);
+        while let Some(u) = queue.pop_front() {
+            if u == b {
+                break;
+            }
+            for v in adj[u].iter() {
+                let left_out = (u == a and v == b) or (u == b and v == a);
+                if dist[v] < 0 and not left_out {
+                    dist[v] = dist[u] + 1;
+                    queue.push_back(v);
+                }
+            }
+        }
+        if dist[b] > 0 and (best < 0 or dist[b] + 1 < best) {
+            best = dist[b] + 1;
+        }
+    }
+    best
+}
+
+// ---- naive (cycle_naive.kara) --------------------------------------------
+
+fn naive_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let unreached = n + 1;
+    let mut best = unreached;
+    for skip in 0..edges.len() {
+        let (a, b) = edges[skip];
+        let mut dist = Vec.filled(n, unreached);
+        dist[a] = 0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for e in 0..edges.len() {
+                if e == skip {
+                    continue;
+                }
+                let (u, v) = edges[e];
+                if dist[u] + 1 < dist[v] {
+                    dist[v] = dist[u] + 1;
+                    changed = true;
+                }
+                if dist[v] + 1 < dist[u] {
+                    dist[u] = dist[v] + 1;
+                    changed = true;
+                }
+            }
+        }
+        best = best.min(dist[b] + 1);
+    }
+    if best > n { -1 } else { best }
+}
+
+// ---- rec (cycle_rec.kara) ------------------------------------------------
+
+fn rec_shortest_from(adj: Slice[Vec[i64]], level: Vec[(i64, i64)], depth: i64, dist: mut ref Vec[i64]) -> i64 {
+    if level.is_empty() {
+        return -1;
+    }
+    let mut next: Vec[(i64, i64)] = Vec.new();
+    let mut closed = -1;
+    for (u, from) in level.iter() {
+        for v in adj[u].iter() {
+            if v == from {
+                continue;
+            }
+            if dist[v] < 0 {
+                dist[v] = depth + 1;
+                next.push((v, u));
+            } else {
+                let length = depth + dist[v] + 1;
+                if closed < 0 or length < closed {
+                    closed = length;
+                }
+            }
+        }
+    }
+    if closed >= 0 {
+        return closed;
+    }
+    rec_shortest_from(adj, next, depth + 1, mut dist)
+}
+
+fn rec_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best = -1;
+    for start in 0..n {
+        let mut dist = Vec.filled(n, -1);
+        dist[start] = 0;
+        let found = rec_shortest_from(adj, [(start, -1)].to_vec(), 0, mut dist);
+        if found > 0 and (best < 0 or found < best) {
+            best = found;
+        }
+    }
+    best
+}
+
+// ---- iter (cycle_iter.kara) ----------------------------------------------
+
+fn iter_through(n: i64, adj: Slice[Vec[i64]], a: i64, b: i64) -> Option[i64] {
+    let mut seen = Vec.filled(n, false);
+    seen[a] = true;
+    let mut level = [a].to_vec();
+    let mut steps = 0;
+    while not level.is_empty() and not seen[b] {
+        let next: Vec[i64] = level.iter()
+            .flat_map(|u| adj[u].iter().filter(|v| not (u == a and v == b)))
+            .collect();
+        level = Vec.new();
+        for v in next.iter() {
+            if not seen[v] {
+                seen[v] = true;
+                level.push(v);
+            }
+        }
+        steps += 1;
+    }
+    if seen[b] { Some(steps + 1) } else { None }
+}
+
+fn iter_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    edges.iter().filter_map(|(a, b)| iter_through(n, adj, a, b)).min().unwrap_or(-1)
+}
+
+// ---- solution (cycle_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn find_shortest_cycle(n: i32, edges: Vec[Vec[i32]]) -> i32 {
+        let n = n as i64;
+        let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (u, v) = (e[0] as i64, e[1] as i64);
+            adj[u].push(v);
+            adj[v].push(u);
+        }
+        let mut ans = i32.MAX;
+        for s in 0..n {
+            let mut dist = Vec.filled(n, -1i32);
+            let mut par = Vec.filled(n, i64.MAX);
+            let mut q = VecDeque.new();
+            dist[s] = 0;
+            q.push_back(s);
+            while let Some(u) = q.pop_front() {
+                for v in ref adj[u] {
+                    if dist[v] == -1 {
+                        dist[v] = dist[u] + 1;
+                        par[v] = u;
+                        q.push_back(v);
+                    } else if par[u] != v {
+                        ans = ans.min(dist[u] + dist[v] + 1);
+                    }
+                }
+            }
+        }
+        if ans == i32.MAX { -1 } else { ans }
+    }
+}
+
+struct Solution {}
+
+fn solution_find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    Solution.find_shortest_cycle(n as i32, edges.iter().map(|(u, v)| [u as i32, v as i32]).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_find_shortest_cycle(n, edges),
+        1 => edges_find_shortest_cycle(n, edges),
+        2 => naive_find_shortest_cycle(n, edges),
+        3 => rec_find_shortest_cycle(n, edges),
+        4 => iter_find_shortest_cycle(n, edges),
+        _ => solution_find_shortest_cycle(n, edges),
+    }
+}
+
+fn main() {
+    let names = ["star", "edges", "naive", "rec", "iter", "solution"];
+    let mut seed = 2608;
+    let mut problems: Vec[(i64, Vec[(i64, i64)])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 5 + 2;
+        let m = next_random(mut seed) % (n * (n - 1) / 2).min(n + 3) + 1;
+        let mut seen = SortedSet.new();
+        let mut edges: Vec[(i64, i64)] = Vec.new();
+        while edges.len() < m {
+            let u = next_random(mut seed) % n;
+            let v = next_random(mut seed) % n;
+            if u != v and not seen.contains(u * n + v) {
+                seen.insert(u * n + v);
+                seen.insert(v * n + u);
+                edges.push((u, v));
+            }
+        }
+        problems.push((n, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, edges) in problems.iter() {
+        let truth = literal(n, edges);
+        total += truth;
+        check = (check * 31 + truth + 1) % 1000000007;
+        let renumbered: Vec[(i64, i64)] = edges.iter().map(|(u, v)| (n - 1 - u, n - 1 - v)).collect();
+        let backwards: Vec[(i64, i64)] = edges.iter().rev().map(|(u, v)| (v, u)).collect();
+        let twice: Vec[(i64, i64)] = edges.iter().cloned().chain(edges.iter().map(|(u, v)| (u + n, v + n))).collect();
+        let m = edges.len();
+        let split: Vec[(i64, i64)] = (0..m).flat_map(|e| [(edges[e].0, n + e), (n + e, edges[e].1)].into_iter()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, edges)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, renumbered) == a,
+                answer(arm, n, backwards) == a,
+                answer(arm, 2 * n, twice) == a,
+                answer(arm, n + m, split) == if a < 0 { -1 } else { 2 * a },
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, edges {edges}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} graphs, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

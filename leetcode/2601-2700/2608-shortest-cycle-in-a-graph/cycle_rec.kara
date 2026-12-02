@@ -1,0 +1,111 @@
+// LeetCode #2608: Shortest Cycle in a Graph -- recursion. The breadth-first
+// search from each start is a recursion over the levels: each call takes
+// the vertices at one distance with the vertex each was reached from,
+// returns the shortest cycle closed at that level, and otherwise recurses
+// on the next level. The first level to close a cycle is the best this
+// start can do. Depth: the number of levels.
+
+fn shortest_from(adj: Slice[Vec[i64]], level: Vec[(i64, i64)], depth: i64, dist: mut ref Vec[i64]) -> i64 {
+    if level.is_empty() {
+        return -1;
+    }
+    let mut next: Vec[(i64, i64)] = Vec.new();
+    let mut closed = -1;
+    for (u, from) in level.iter() {
+        for v in adj[u].iter() {
+            if v == from {
+                continue;
+            }
+            if dist[v] < 0 {
+                dist[v] = depth + 1;
+                next.push((v, u));
+            } else {
+                let length = depth + dist[v] + 1;
+                if closed < 0 or length < closed {
+                    closed = length;
+                }
+            }
+        }
+    }
+    if closed >= 0 {
+        return closed;
+    }
+    shortest_from(adj, next, depth + 1, mut dist)
+}
+
+fn find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best = -1;
+    for start in 0..n {
+        let mut dist = Vec.filled(n, -1);
+        dist[start] = 0;
+        let found = shortest_from(adj, [(start, -1)].to_vec(), 0, mut dist);
+        if found > 0 and (best < 0 or found < best) {
+            best = found;
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// m distinct edges among n vertices, none from a vertex to itself
+fn random_edges(n: i64, m: i64, seed: mut ref i64) -> Vec[(i64, i64)] {
+    let mut seen: SortedSet[i64] = SortedSet.new();
+    let mut edges: Vec[(i64, i64)] = Vec.new();
+    while edges.len() < m {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        if u != v and not seen.contains(u * n + v) {
+            seen.insert(u * n + v);
+            seen.insert(v * n + u);
+            edges.push((u, v));
+        }
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one triangle, a square, a
+    // square with a diagonal, and a path with no cycle
+    let fixed = [
+        (7, [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 6), (6, 3)].to_vec()),
+        (4, [(0, 1), (0, 2)].to_vec()),
+        (3, [(0, 1), (1, 2), (2, 0)].to_vec()),
+        (4, [(0, 1), (1, 2), (2, 3), (3, 0)].to_vec()),
+        (4, [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)].to_vec()),
+        (5, [(0, 1), (1, 2), (2, 3), (3, 4)].to_vec()),
+    ];
+    for (n, edges) in fixed.iter() {
+        println(f"n {n}, {edges} -> {find_shortest_cycle(n, edges)}");
+    }
+    // one ring of 200 vertices
+    let ring: Vec[(i64, i64)] = (0..200).map(|i| (i, (i + 1) % 200)).collect();
+    println(f"a ring of 200 -> {find_shortest_cycle(200, ring)}");
+    // 2000 random graphs of 2 to 8 vertices with 1 to 2n edges (at most
+    // every pair), and 3 of 1000 vertices and 1000 edges: the total of the
+    // answers and a checksum
+    let mut seed = 2608;
+    for (count, most) in [(2000, 8), (3, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % (most - 1) + 2 };
+            let m = if count == 3 { 1000 } else { next_random(mut seed) % (n * (n - 1) / 2).min(2 * n) + 1 };
+            let edges = random_edges(n, m, mut seed);
+            let answer = find_shortest_cycle(n, edges);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} graphs of up to {most} vertices: total {total}, checksum {check}");
+    }
+}

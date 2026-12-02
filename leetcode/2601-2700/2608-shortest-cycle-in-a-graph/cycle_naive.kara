@@ -1,0 +1,94 @@
+// LeetCode #2608: Shortest Cycle in a Graph -- naive. Each edge (a, b) is
+// left out in turn, and the distances from a are found by relaxing every
+// other edge in both directions, round after round, until a round changes
+// nothing; the shortest cycle through (a, b) is then dist[b] + 1. No
+// adjacency lists and no queue. O(m^2 d) for a diameter d.
+
+fn find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let unreached = n + 1;
+    let mut best = unreached;
+    for skip in 0..edges.len() {
+        let (a, b) = edges[skip];
+        let mut dist = Vec.filled(n, unreached);
+        dist[a] = 0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for e in 0..edges.len() {
+                if e == skip {
+                    continue;
+                }
+                let (u, v) = edges[e];
+                if dist[u] + 1 < dist[v] {
+                    dist[v] = dist[u] + 1;
+                    changed = true;
+                }
+                if dist[v] + 1 < dist[u] {
+                    dist[u] = dist[v] + 1;
+                    changed = true;
+                }
+            }
+        }
+        best = best.min(dist[b] + 1);
+    }
+    if best > n { -1 } else { best }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// m distinct edges among n vertices, none from a vertex to itself
+fn random_edges(n: i64, m: i64, seed: mut ref i64) -> Vec[(i64, i64)] {
+    let mut seen: SortedSet[i64] = SortedSet.new();
+    let mut edges: Vec[(i64, i64)] = Vec.new();
+    while edges.len() < m {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        if u != v and not seen.contains(u * n + v) {
+            seen.insert(u * n + v);
+            seen.insert(v * n + u);
+            edges.push((u, v));
+        }
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: one triangle, a square, a
+    // square with a diagonal, and a path with no cycle
+    let fixed = [
+        (7, [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 6), (6, 3)].to_vec()),
+        (4, [(0, 1), (0, 2)].to_vec()),
+        (3, [(0, 1), (1, 2), (2, 0)].to_vec()),
+        (4, [(0, 1), (1, 2), (2, 3), (3, 0)].to_vec()),
+        (4, [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)].to_vec()),
+        (5, [(0, 1), (1, 2), (2, 3), (3, 4)].to_vec()),
+    ];
+    for (n, edges) in fixed.iter() {
+        println(f"n {n}, {edges} -> {find_shortest_cycle(n, edges)}");
+    }
+    // one ring of 200 vertices
+    let ring: Vec[(i64, i64)] = (0..200).map(|i| (i, (i + 1) % 200)).collect();
+    println(f"a ring of 200 -> {find_shortest_cycle(200, ring)}");
+    // 2000 random graphs of 2 to 8 vertices with 1 to 2n edges (at most
+    // every pair), and 3 of 1000 vertices and 1000 edges: the total of the
+    // answers and a checksum
+    let mut seed = 2608;
+    for (count, most) in [(2000, 8), (3, 1000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = if count == 3 { most } else { next_random(mut seed) % (most - 1) + 2 };
+            let m = if count == 3 { 1000 } else { next_random(mut seed) % (n * (n - 1) / 2).min(2 * n) + 1 };
+            let edges = random_edges(n, m, mut seed);
+            let answer = find_shortest_cycle(n, edges);
+            total += answer;
+            check = (check * 31 + answer + 1) % 1000000007;
+        }
+        println(f"{count} graphs of up to {most} vertices: total {total}, checksum {check}");
+    }
+}

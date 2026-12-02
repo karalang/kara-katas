@@ -1,0 +1,71 @@
+// LeetCode #2608: Shortest Cycle in a Graph -- the ★ arm, benched: a
+// breadth-first search from every vertex, a non-tree edge closing a
+// cycle of dist[u] + dist[v] + 1.
+
+fn find_shortest_cycle(n: i64, edges: Slice[(i64, i64)]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best = n + 1;
+    for start in 0..n {
+        let mut dist = Vec.filled(n, -1);
+        let mut parent = Vec.filled(n, -1);
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        dist[start] = 0;
+        queue.push_back(start);
+        while let Some(u) = queue.pop_front() {
+            for v in adj[u].iter() {
+                if dist[v] < 0 {
+                    dist[v] = dist[u] + 1;
+                    parent[v] = u;
+                    queue.push_back(v);
+                } else if v != parent[u] {
+                    best = best.min(dist[u] + dist[v] + 1);
+                }
+            }
+        }
+    }
+    if best > n { -1 } else { best }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random edge not yet in the graph, marked as in it
+fn fresh_edge(n: i64, has: mut ref Vec[bool], seed: mut ref i64) -> (i64, i64) {
+    loop {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        if u != v and not has[u * n + v] {
+            has[u * n + v] = true;
+            has[v * n + u] = true;
+            return (u, v);
+        }
+    }
+}
+
+fn main() {
+    // 1000 vertices and 1000 distinct edges built once, then 20 passes:
+    // 5 edges the generator picks replaced by new ones, and the shortest
+    // cycle asked, the answer and the pass folded in
+    let n = 1000;
+    let mut seed = 2608;
+    let mut has = Vec.filled(n * n, false);
+    let mut edges: Vec[(i64, i64)] = (0..1000).map(|_| fresh_edge(n, mut has, mut seed)).collect();
+    let mut check = 0;
+    for pass in 0..20 {
+        for _ in 0..5 {
+            let i = next_random(mut seed) % 1000;
+            let (u, v) = edges[i];
+            has[u * n + v] = false;
+            has[v * n + u] = false;
+            edges[i] = fresh_edge(n, mut has, mut seed);
+        }
+        check = (check * 31 + find_shortest_cycle(n, edges) + 1 + pass) % 1000000007;
+    }
+    println(f"20 passes over 1000 vertices and 1000 edges: checksum {check}");
+}
