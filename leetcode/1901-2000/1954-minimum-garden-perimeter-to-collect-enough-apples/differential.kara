@@ -1,0 +1,202 @@
+// LeetCode #1954: Minimum Garden Perimeter to Collect Enough Apples --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- minimum_perimeter.kara ----
+fn a0_apples(n: i64) -> i64 {
+    // the apples on the square of half-side `n`: ring `k` holds `12 k^2`,
+    // and the rings up to `n` sum to `2 n (n + 1) (2 n + 1)`
+    2 * n * (n + 1) * (2 * n + 1)
+}
+
+fn a0_minimum_perimeter(needed_apples: i64) -> i64 {
+    // the least half-side whose square holds enough, by binary search over
+    // `0..=10^5`, whose top holds more than 10^15; the perimeter is `8 n`
+    let mut lo = 1;
+    let mut hi = 100000;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a0_apples(mid) >= needed_apples {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    8 * lo
+}
+
+// ---- minimum_perimeter_rings.kara ----
+fn a1_minimum_perimeter(needed_apples: i64) -> i64 {
+    // the square grown ring by ring, ring `n` adding `12 n^2` apples, until
+    // it holds enough. O(needed^(1/3))
+    let mut n = 0;
+    let mut total = 0;
+    while total < needed_apples {
+        n += 1;
+        total += 12 * n * n;
+    }
+    8 * n
+}
+
+// ---- minimum_perimeter_cbrt.kara ----
+fn a2_minimum_perimeter(needed_apples: i64) -> i64 {
+    // the half-side estimated from `4 n^3 ~ needed` by a floating cube
+    // root, then stepped down while the square below still holds enough and
+    // up while this one does not. O(1)
+    let apples = |n: i64| 2 * n * (n + 1) * (2 * n + 1);
+    let mut n = (needed_apples as f64 / 4.0).cbrt() as i64;
+    if n < 1 {
+        n = 1;
+    }
+    while n > 1 and apples(n - 1) >= needed_apples {
+        n -= 1;
+    }
+    while apples(n) < needed_apples {
+        n += 1;
+    }
+    8 * n
+}
+
+// ---- minimum_perimeter_find.kara ----
+fn a3_minimum_perimeter(needed_apples: i64) -> i64 {
+    // the first half-side, over an open range, whose square holds enough,
+    // found by `find`, with the closed form for the square's apples
+    let n = (1..).find(|n| 2 * n * (n + 1) * (2 * n + 1) >= needed_apples).unwrap();
+    8 * n
+}
+
+// ---- minimum_perimeter_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn minimum_perimeter(needed_apples: i64) -> i64 {
+        let mut (l, r) = (1, 100000);
+        while l < r {
+            let m = l + (r - l) / 2;
+            if 2 * m * (m + 1) * (2 * m + 1) >= needed_apples {
+                r = m;
+            } else {
+                l = m + 1;
+            }
+        }
+        l * 8
+    }
+}
+
+fn a4_minimum_perimeter(needed_apples: i64) -> i64 {
+    A4Solution.minimum_perimeter(needed_apples)
+}
+// ---- the statement read literally ----------------------------------------
+
+// every tree on or inside the square of half-side `n` counted, `|i| + |j|`
+// apples each, the square grown ring by ring with each ring's points
+// enumerated, until it holds enough; the perimeter is `8 n`
+fn literal(needed: i64) -> i64 {
+    let mut n = 0;
+    let mut total = 0;
+    while total < needed {
+        n += 1;
+        for i in -n..n + 1 {
+            total += i.abs() + n;
+            total += i.abs() + n;
+        }
+        for j in -n + 1..n {
+            total += n + j.abs();
+            total += n + j.abs();
+        }
+    }
+    8 * n
+}
+
+fn arm(i: i64, needed: i64) -> i64 {
+    match i {
+        0 => a0_minimum_perimeter(needed),
+        1 => a1_minimum_perimeter(needed),
+        2 => a2_minimum_perimeter(needed),
+        3 => a3_minimum_perimeter(needed),
+        _ => a4_minimum_perimeter(needed),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// the apples on the square of half-side `n`, by the closed form
+fn held(n: i64) -> i64 {
+    2 * n * (n + 1) * (2 * n + 1)
+}
+
+fn check_case(t: mut ref Tally, needed: i64) {
+    t.cases += 1;
+    let star = arm(0, needed);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(needed);
+    for i in 0..5 {
+        let what = f"arm {i} on {needed}";
+        let got = arm(i, needed);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a square's perimeter, a positive multiple of 8
+        expect(mut t, 2, got > 0 and got % 8 == 0, f"P2 {what}");
+        // P3: one more apple never needs a smaller plot
+        expect(mut t, 3, arm(i, needed + 1) >= got, f"P3 {what}");
+        // P4: the square found holds enough, and the one inside it does not
+        let n = got / 8;
+        expect(mut t, 4, held(n) >= needed and held(n - 1) < needed, f"P4 {what}");
+        // P5: exactly that square's apples need that square, and one more
+        // needs the next
+        expect(mut t, 5, arm(i, held(n)) == got and arm(i, held(n) + 1) == got + 8, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: a random digit count from 1 to 6, then that many
+    // random digits, and half the time a square's apples exactly or one more
+    let mut seed = 1954;
+    for _ in 0..2000 {
+        let digits = 1 + next_random(mut seed) % 6;
+        let mut needed = 0;
+        for _ in 0..digits {
+            needed = needed * 10 + next_random(mut seed) % 10;
+        }
+        if needed == 0 {
+            needed = 1;
+        }
+        if next_random(mut seed) % 2 == 0 {
+            let n = 1 + next_random(mut seed) % 60;
+            needed = held(n) + next_random(mut seed) % 2;
+        }
+        check_case(mut t, needed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
