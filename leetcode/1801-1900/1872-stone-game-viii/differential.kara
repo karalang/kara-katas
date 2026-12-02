@@ -1,0 +1,202 @@
+// LeetCode #1872: Stone Game VIII --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- stone_game_viii.kara ----
+fn a0_stone_game_viii(stones: Vec[i64]) -> i64 {
+    // every move leaves a stone worth the sum of all taken so far, so a move
+    // that ends at place `i` scores the prefix sum through `i`; `best` is
+    // what the player to move gains over the other when the take may end at
+    // `i` or anywhere later
+    let n = stones.len();
+    let mut prefix = stones.clone();
+    for i in 1..n {
+        prefix[i] += prefix[i - 1];
+    }
+    let mut best = prefix[n - 1];
+    for i in (1..n - 1).rev() {
+        best = best.max(prefix[i] - best);
+    }
+    best
+}
+
+// ---- stone_game_viii_table.kara ----
+fn a1_stone_game_viii(stones: Vec[i64]) -> i64 {
+    let n = stones.len();
+    let mut prefix: Vec[i64] = Vec.filled(n, 0);
+    prefix[0] = stones[0];
+    for i in 1..n {
+        prefix[i] = prefix[i - 1] + stones[i];
+    }
+    // `gain[i]`: the most the player to move can win by, when the first
+    // take may end at place `i` or later; ending exactly at `i` scores
+    // `prefix[i]` and hands the other player `gain[i + 1]`
+    let mut gain: Vec[i64] = Vec.filled(n, 0);
+    gain[n - 1] = prefix[n - 1];
+    for i in (1..n - 1).rev() {
+        let end_here = prefix[i] - gain[i + 1];
+        let end_later = gain[i + 1];
+        gain[i] = if end_here > end_later { end_here } else { end_later };
+    }
+    gain[1]
+}
+
+// ---- stone_game_viii_fold.kara ----
+fn a2_stone_game_viii(stones: Vec[i64]) -> i64 {
+    // the prefix sums by a running total, then folded from the right
+    let mut total = 0;
+    let prefix: Vec[i64] = stones.iter().map(|x| {
+        total += x;
+        total
+    }).collect();
+    let n = prefix.len();
+    prefix[1..n - 1].iter().rev().fold(prefix[n - 1], |best, p| best.max(p - best))
+}
+
+// ---- stone_game_viii_recursive.kara ----
+fn a3_gain(prefix: Vec[i64], i: i64) -> i64 {
+    let n = prefix.len();
+    if i == n - 1 {
+        return prefix[i];
+    }
+    let later = a3_gain(prefix, i + 1);
+    later.max(prefix[i] - later)
+}
+
+fn a3_stone_game_viii(stones: Vec[i64]) -> i64 {
+    let mut prefix: Vec[i64] = Vec.new();
+    let mut total = 0;
+    for x in stones {
+        total += x;
+        prefix.push(total);
+    }
+    a3_gain(prefix, 1)
+}
+
+// ---- stone_game_viii_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn stone_game_viii(stones: Vec[i32]) -> i32 {
+        let n = stones.len();
+        let mut pre = Vec.filled(n, 0);
+        pre[0] = stones[0];
+        for i in 1..n {
+            pre[i] = pre[i - 1] + stones[i];
+        }
+        let mut dp = pre[n - 1];
+        for i in (1..n - 1).rev() {
+            dp = dp.max(pre[i] - dp);
+        }
+        dp
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: the player to move tries every take of the
+// leftmost `x > 1` stones, scores their sum, puts a stone of that sum back
+// on the left, and the other player then does the best they can; the game
+// ends at one stone
+fn literal(stones: Vec[i64]) -> i64 {
+    let n = stones.len();
+    if n == 1 {
+        return 0;
+    }
+    let mut best = i64.MIN;
+    for x in 2..n + 1 {
+        let taken: i64 = stones[..x].iter().sum();
+        let mut left: Vec[i64] = [taken].to_vec();
+        left.extend(stones[x..].to_vec());
+        best = best.max(taken - literal(left));
+    }
+    best
+}
+
+fn arm(i: i64, stones: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_stone_game_viii(stones),
+        1 => a1_stone_game_viii(stones),
+        2 => a2_stone_game_viii(stones),
+        3 => a3_stone_game_viii(stones),
+        _ => {
+            let narrow: Vec[i32] = stones.iter().map(|x| x as i32).collect();
+            A4Solution.stone_game_viii(narrow)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, stones: Vec[i64]) {
+    t.cases += 1;
+    let n = stones.len();
+    let star = arm(0, stones);
+    t.check = ((t.check * 31 + star) % 1000000007 + 1000000007) % 1000000007;
+    let want = literal(stones);
+    let total: i64 = stones.iter().sum();
+    let mut merged: Vec[i64] = [stones[0] + stones[1]].to_vec();
+    merged.extend(stones[2..].to_vec());
+    let mut swapped = stones.clone();
+    swapped.swap(0, 1);
+    let tripled: Vec[i64] = stones.iter().map(|x| 3 * x).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {stones}";
+        let got = arm(i, stones);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the first two stones merged forbid only the shortest first
+        // take, which never helps the first player
+        expect(mut t, 2, n < 3 or arm(i, merged) <= got, f"P2 {what}");
+        // P3: taking every stone at once is always a move, so the first
+        // player gets at least the total
+        expect(mut t, 3, got >= total, f"P3 {what}");
+        // P4: the first two stones swapped leave every take's sum as it
+        // was
+        expect(mut t, 4, arm(i, swapped) == got, f"P4 {what}");
+        // P5: every stone tripled triples the difference
+        expect(mut t, 5, arm(i, tripled) == 3 * got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 2 to 10 stones from -20 to 20
+    let mut seed = 1872;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let mut stones: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            stones.push(next_random(mut seed) % 41 - 20);
+        }
+        check_case(mut t, stones);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

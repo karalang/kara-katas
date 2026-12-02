@@ -1,0 +1,65 @@
+// LeetCode #1872: Stone Game VIII --
+// the same recurrence kept in a table, one entry for each place the first
+// take may end at or after. O(n)
+
+fn stone_game_viii(stones: Vec[i64]) -> i64 {
+    let n = stones.len();
+    let mut prefix: Vec[i64] = Vec.filled(n, 0);
+    prefix[0] = stones[0];
+    for i in 1..n {
+        prefix[i] = prefix[i - 1] + stones[i];
+    }
+    // `gain[i]`: the most the player to move can win by, when the first
+    // take may end at place `i` or later; ending exactly at `i` scores
+    // `prefix[i]` and hands the other player `gain[i + 1]`
+    let mut gain: Vec[i64] = Vec.filled(n, 0);
+    gain[n - 1] = prefix[n - 1];
+    for i in (1..n - 1).rev() {
+        let end_here = prefix[i] - gain[i + 1];
+        let end_later = gain[i + 1];
+        gain[i] = if end_here > end_later { end_here } else { end_later };
+    }
+    gain[1]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{stone_game_viii([-1, 2, -3, 4, -5].to_vec())} {stone_game_viii([7, -6, 5, 10, 5, -2, -6].to_vec())} {stone_game_viii([-10, -12].to_vec())}");
+    // the edges: two stones; three stones, where taking all at once wins
+    // and where taking two first does; every stone negative; a large
+    // stone last
+    println(f"{stone_game_viii([3, 4].to_vec())} {stone_game_viii([1, 2, 3].to_vec())} {stone_game_viii([5, -9, 1].to_vec())} {stone_game_viii([-1, -1, -1, -1].to_vec())} {stone_game_viii([0, 0, 0, 10000].to_vec())}");
+    // the constraints' most: 10^5 stones of 10^4, of -10^4, and of 10^4
+    // and -10^4 in turn
+    let high: Vec[i64] = Vec.filled(100000, 10000);
+    let low: Vec[i64] = Vec.filled(100000, -10000);
+    let mut turns: Vec[i64] = Vec.new();
+    for i in 0..100000 {
+        turns.push(if i % 2 == 0 { 10000 } else { -10000 });
+    }
+    println(f"the most: {stone_game_viii(high)} {stone_game_viii(low)} {stone_game_viii(turns)}");
+    // 3000 random cases of 2 to 12 stones from -20 to 20
+    let mut seed = 1872;
+    let mut check = 0;
+    let mut wins = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let mut stones: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            stones.push(next_random(mut seed) % 41 - 20);
+        }
+        let diff = stone_game_viii(stones);
+        if diff > 0 {
+            wins += 1;
+        }
+        check = ((check * 31 + diff) % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"3000 random cases: Alice ahead in {wins}, checksum {check}");
+}
