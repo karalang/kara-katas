@@ -1,0 +1,236 @@
+// LeetCode #2939: Maximum Xor Product -- the differential. The five arms
+// against the statement read literally: every `x` from 0 to 2^n - 1
+// tried, the largest `(a XOR x) * (b XOR x)` kept and taken modulo 10^9
+// + 7. 1500 random triples, `a` and `b` below 2^3 or 2^10 and `n` from 0
+// to 8, all drawn before any arm answers; every product stays below the
+// modulus, so the properties can compare answers as numbers.
+//
+// P1  the answer is the literal reading's
+// P2  `a` and `b` swapped: the same answer
+// P3  both XORed with the same `y` below 2^n: the same answer
+// P4  `n` one larger: an answer no smaller
+// P5  the answer is at least `a * b` and at most the square of the
+//     largest number of the width of `a`, `b` and 2^n - 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(a: i64, b: i64, n: i64) -> i64 {
+    let mut best = 0;
+    for x in 0..(1 << n) {
+        best = best.max((a ^ x) * (b ^ x));
+    }
+    best % 1000000007
+}
+
+
+// ---- star (xor.kara) ------------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let mut x = 0;
+    for i in (0..n).rev() {
+        let bit = 1 << i;
+        let above_a = (a ^ x) >> (i + 1);
+        let above_b = (b ^ x) >> (i + 1);
+        if a & bit == b & bit {
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if above_a <= above_b {
+            // give the 1 to the factor from `a`
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if b & bit == 0 {
+            x |= bit;
+        }
+    }
+    ((a ^ x) % STAR_MOD) * ((b ^ x) % STAR_MOD) % STAR_MOD
+}
+
+
+// ---- masks (xor_masks.kara) -----------------------------------------
+
+fn masks_maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let modulus = 1000000007;
+    let low = (1 << n) - 1;
+    let shared = ~(a ^ b) & low;
+    let differ = (a ^ b) & low;
+    let mut big = (a & ~low) | shared;
+    let mut small = (b & ~low) | shared;
+    if big < small {
+        let t = big;
+        big = small;
+        small = t;
+    }
+    if big == small and differ != 0 {
+        let top = 1 << (63 - differ.leading_zeros());
+        big |= top;
+        small |= differ ^ top;
+    } else {
+        small |= differ;
+    }
+    (big % modulus) * (small % modulus) % modulus
+}
+
+
+// ---- wide (xor_wide.kara) -------------------------------------------
+
+fn wide_maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let low = (1 << n) - 1;
+    let shared = ~(a ^ b) & low;
+    let differ = (a ^ b) & low;
+    let base_a = (a & ~low) | shared;
+    let base_b = (b & ~low) | shared;
+    let mut top = 0;
+    for i in 0..n {
+        if (differ >> i) & 1 == 1 {
+            top = 1 << i;
+        }
+    }
+    let splits = [(differ, 0), (0, differ), (top, differ ^ top), (differ ^ top, top)];
+    let mut best: i128 = 0;
+    for (to_a, to_b) in splits.iter() {
+        let product = ((base_a | to_a) as i128) * ((base_b | to_b) as i128);
+        best = best.max(product);
+    }
+    (best % 1000000007) as i64
+}
+
+
+// ---- gap (xor_gap.kara) ---------------------------------------------
+
+fn gap_maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let low = (1 << n) - 1;
+    let shared = ~(a ^ b) & low;
+    let base_a = (a & ~low) | shared;
+    let base_b = (b & ~low) | shared;
+    let mut gap = base_a - base_b;
+    let mut sum = base_a + base_b;
+    for i in (0..n).rev() {
+        if ((a ^ b) >> i) & 1 == 1 {
+            sum += 1 << i;
+            if gap < 0 {
+                gap += 1 << i;
+            } else {
+                gap -= 1 << i;
+            }
+        }
+    }
+    let big = (sum + gap) / 2;
+    let small = (sum - gap) / 2;
+    (big % 1000000007) * (small % 1000000007) % 1000000007
+}
+
+
+// ---- solution (xor_solution.kara) -----------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_xor_product(a: i64, b: i64, n: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut ax = (a >> n) << n;
+        let mut bx = (b >> n) << n;
+        for i in (0..n).rev() {
+            let x = (a >> i) & 1;
+            let y = (b >> i) & 1;
+            if x == y {
+                ax |= 1 << i;
+                bx |= 1 << i;
+            } else if ax > bx {
+                bx |= 1 << i;
+            } else {
+                ax |= 1 << i;
+            }
+        }
+        ((ax % MOD) * (bx % MOD) % MOD) as i32
+    }
+}
+
+fn solution_maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    Solution.maximum_xor_product(a, b, n as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, a: i64, b: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_maximum_xor_product(a, b, n),
+        1 => masks_maximum_xor_product(a, b, n),
+        2 => wide_maximum_xor_product(a, b, n),
+        3 => gap_maximum_xor_product(a, b, n),
+        _ => solution_maximum_xor_product(a, b, n),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "masks", "wide", "gap", "solution"];
+    let mut seed = 2939;
+    let mut cases: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for _ in 0..1500 {
+        let bits = [3, 10][next_random(mut seed) % 2];
+        let a = next_random(mut seed) % (1 << bits);
+        let b = next_random(mut seed) % (1 << bits);
+        let n = next_random(mut seed) % 9;
+        let y = next_random(mut seed) % (1 << n);
+        cases.push((a, b, n, y));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (c, (a, b, n, y)) in cases.iter().enumerate() {
+        let want = literal(a, b, n);
+        check = (check * 31 + want) % 1000000007;
+        let mut width = 1;
+        while (1 << width) <= a.max(b).max((1 << n) - 1) {
+            width += 1;
+        }
+        let ceiling = ((1 << width) - 1) * ((1 << width) - 1);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, a, b, n)).collect();
+        for arm in 0..5 {
+            let best = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == best {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                best == want,
+                answer(arm, b, a, n) == best,
+                answer(arm, a ^ y, b ^ y, n) == best,
+                answer(arm, a, b, n + 1) >= best,
+                best >= a * b and best <= ceiling,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} a {a} b {b} n {n}, arm {names[arm]}: P{q + 1} fails, gave {best}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} triples: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

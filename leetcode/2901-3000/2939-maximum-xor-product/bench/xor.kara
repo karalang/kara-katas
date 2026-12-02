@@ -1,0 +1,65 @@
+// LeetCode #2939: Maximum Xor Product -- ★: `x` only reaches the low `n`
+// bits. Where `a` and `b` agree on a bit, `x` makes it 1 in both, which
+// adds to each factor. Where they differ, one of the two gets the 1
+// whichever `x` is chosen, so the sum is fixed and the product is
+// largest with the factors closest: highest bit first, the 1 goes to
+// the factor that is smaller on the bits above. The factors stay below
+// 2^50, so each is reduced before the product. O(n).
+const MOD: i64 = 1000000007;
+
+fn maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let mut x = 0;
+    for i in (0..n).rev() {
+        let bit = 1 << i;
+        let above_a = (a ^ x) >> (i + 1);
+        let above_b = (b ^ x) >> (i + 1);
+        if a & bit == b & bit {
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if above_a <= above_b {
+            // give the 1 to the factor from `a`
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if b & bit == 0 {
+            x |= bit;
+        }
+    }
+    ((a ^ x) % MOD) * ((b ^ x) % MOD) % MOD
+}
+
+// ---- the bench: 10^5 triples below 2^50, n from 40 to 50, 5 rounds ----
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_below(seed: mut ref i64, bits: i64) -> i64 {
+    let mut x = 0;
+    for _ in 0..4 {
+        x = x * 32768 + next_random(mut seed);
+    }
+    x % (1 << bits)
+}
+
+fn main() {
+    let count = 100000;
+    let rounds = 5;
+    let mut seed = 2939;
+    let mut cases: Vec[(i64, i64, i64)] = Vec.new();
+    for _ in 0..count {
+        let a = random_below(mut seed, 50);
+        let b = random_below(mut seed, 50);
+        let n = 40 + next_random(mut seed) % 11;
+        cases.push((a, b, n));
+    }
+    let mut check = 0;
+    for round in 0..rounds {
+        for (a, b, n) in cases.iter() {
+            check = (check * 31 + maximum_xor_product(a, b, n) + round) % 1000000007;
+        }
+    }
+    println(f"{count} triples, {rounds} rounds: checksum {check}");
+}

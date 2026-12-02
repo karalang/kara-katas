@@ -1,0 +1,65 @@
+// LeetCode #2939: Maximum Xor Product -- ★: `x` only reaches the low `n`
+// bits. Where `a` and `b` agree on a bit, `x` makes it 1 in both, which
+// adds to each factor. Where they differ, one of the two gets the 1
+// whichever `x` is chosen, so the sum is fixed and the product is
+// largest with the factors closest: highest bit first, the 1 goes to
+// the factor that is smaller on the bits above. The factors stay below
+// 2^50, so each is reduced before the product. O(n).
+const MOD: i64 = 1000000007;
+
+fn maximum_xor_product(a: i64, b: i64, n: i64) -> i64 {
+    let mut x = 0;
+    for i in (0..n).rev() {
+        let bit = 1 << i;
+        let above_a = (a ^ x) >> (i + 1);
+        let above_b = (b ^ x) >> (i + 1);
+        if a & bit == b & bit {
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if above_a <= above_b {
+            // give the 1 to the factor from `a`
+            if a & bit == 0 {
+                x |= bit;
+            }
+        } else if b & bit == 0 {
+            x |= bit;
+        }
+    }
+    ((a ^ x) % MOD) * ((b ^ x) % MOD) % MOD
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a number below 2^bits, 15 random bits at a time
+fn random_below(seed: mut ref i64, bits: i64) -> i64 {
+    let mut x = 0;
+    for _ in 0..4 {
+        x = x * 32768 + next_random(mut seed);
+    }
+    x % (1 << bits)
+}
+
+fn main() {
+    // LeetCode's three examples; LeetCode's largest, a, b below 2^50 and
+    // n = 50: both zero, and one all ones; then 30000 random triples, a
+    // and b below 2^3, 2^20 or 2^50 and n from 0 to 50
+    println(f"{maximum_xor_product(12, 5, 4)} {maximum_xor_product(6, 7, 5)} {maximum_xor_product(1, 6, 3)}");
+    let ones = (1 << 50) - 1;
+    println(f"{maximum_xor_product(0, 0, 50)} {maximum_xor_product(ones, 0, 50)} {maximum_xor_product(ones, ones, 0)}");
+    let mut seed = 2939;
+    let mut check = 0;
+    for _ in 0..30000 {
+        let bits = [3, 20, 50][next_random(mut seed) % 3];
+        let a = random_below(mut seed, bits);
+        let b = random_below(mut seed, bits);
+        let n = next_random(mut seed) % 51;
+        check = (check * 31 + maximum_xor_product(a, b, n)) % 1000000007;
+    }
+    println(f"30000 random triples: checksum {check}");
+}
