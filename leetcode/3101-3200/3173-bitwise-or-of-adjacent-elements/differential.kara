@@ -1,0 +1,169 @@
+// LeetCode #3173: Bitwise OR of Adjacent Elements -- the differential.
+// The five arms against the statement read literally: for each i before
+// the last, the OR of nums[i] and nums[i + 1] is built bit by bit from
+// its definition, a power of two counted in when either value, divided
+// down to that bit, is odd. 2000 random arrays of 2 to 12 values of 0 to
+// 100, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the array reversed: the answer reversed
+// P3  the array written twice: the answer, the OR of the last and the
+//     first, and the answer again
+// P4  every value halved, rounding down: every OR halved the same way
+// P5  n - 1 ORs, each at least the larger of its two values and at most
+//     their sum
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..nums.len() - 1 {
+        let mut joined = 0;
+        let mut power = 1;
+        while power <= 128 {
+            if (nums[i] / power) % 2 == 1 or (nums[i + 1] / power) % 2 == 1 {
+                joined += power;
+            }
+            power *= 2;
+        }
+        answer.push(joined);
+    }
+    answer
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_or_array(nums),
+        1 => windows_or_array(nums),
+        2 => zip_or_array(nums),
+        3 => bits_or_array(nums),
+        _ => solution_or_array(nums),
+    }
+}
+
+
+// ---- star (a_adjacent.kara) -----------------------------------------
+
+fn star_or_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..nums.len() - 1 {
+        answer.push(nums[i] | nums[i + 1]);
+    }
+    answer
+}
+
+
+// ---- windows (a_adjacent_windows.kara) ------------------------------
+
+fn windows_or_array(nums: ref Vec[i64]) -> Vec[i64] {
+    nums.windows(2).into_iter().map(|pair| pair[0] | pair[1]).collect()
+}
+
+
+// ---- zip (a_adjacent_zip.kara) --------------------------------------
+
+fn zip_or_array(nums: ref Vec[i64]) -> Vec[i64] {
+    nums.iter().zip(nums.iter().skip(1)).map(|(a, b)| a | b).collect()
+}
+
+
+// ---- bits (a_adjacent_bits.kara) ------------------------------------
+
+fn bits_or_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut answer: Vec[i64] = Vec.filled(nums.len() - 1, 0);
+    for bit in 0..7 {
+        let mask = 1 << bit;
+        for i in 0..answer.len() {
+            if nums[i] & mask != 0 or nums[i + 1] & mask != 0 {
+                answer[i] += mask;
+            }
+        }
+    }
+    answer
+}
+
+
+// ---- solution (a_adjacent_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn or_array(nums: Vec[i32]) -> Vec[i32] {
+        nums.windows(2).into_iter().map(|w| w[0] | w[1]).collect()
+    }
+}
+
+fn solution_or_array(nums: ref Vec[i64]) -> Vec[i64] {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.or_array(nums).into_iter().map(|x| x as i64).collect()
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "windows", "zip", "bits", "solution"];
+    let mut seed = 3173;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 11;
+        (0..n).map(|_| next_random(mut seed) % 101).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        for v in want.iter() {
+            total += v;
+            check = (check * 31 + v) % 1000000007;
+        }
+        let n = nums.len();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let twice: Vec[i64] = nums.iter().chain(nums.iter()).collect();
+        let halved: Vec[i64] = nums.iter().map(|v| v / 2).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let backwards: Vec[i64] = g.iter().rev().collect();
+            let mut joined = g.clone();
+            joined.push(nums[n - 1] | nums[0]);
+            joined.extend(g.iter());
+            let half_each: Vec[i64] = g.iter().map(|v| v / 2).collect();
+            let bounded = g.len() == n - 1 and (0..g.len()).all(|i| g[i] >= nums[i].max(nums[i + 1]) and g[i] <= nums[i] + nums[i + 1]);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == backwards,
+                answer(arm, twice) == joined,
+                answer(arm, halved) == half_each,
+                bounded,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, ORs sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
