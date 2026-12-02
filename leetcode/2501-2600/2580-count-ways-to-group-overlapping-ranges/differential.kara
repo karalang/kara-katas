@@ -1,0 +1,251 @@
+// LeetCode #2580: Count Ways to Group Overlapping Ranges -- the
+// differential. The six arms against the statement read literally:
+// every way to put each range in group 1 or group 2 tried, a way counted
+// when every two ranges that share a point are in the same group. 400
+// random sets of 1 to 8 ranges, starts from 0 to 30 and lengths to 5,
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the ranges in reverse order: the same answer
+// P3  every range moved 1000 to the right: the same answer
+// P4  a range covering all of them put on: 2
+// P5  a range past all of them put on: twice the answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(ranges: Slice[(i64, i64)]) -> i64 {
+    let n = ranges.len();
+    let mut ways = 0;
+    for mask in 0..1 << n {
+        let mut split = true;
+        for i in 0..n {
+            for j in 0..n {
+                let (a, b) = ranges[i];
+                let (c, d) = ranges[j];
+                if a <= d and c <= b and (mask >> i) & 1 != (mask >> j) & 1 {
+                    split = false;
+                }
+            }
+        }
+        if split {
+            ways += 1;
+        }
+    }
+    ways
+}
+
+// ---- star (groups.kara) --------------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let mut sorted = ranges.to_vec();
+    sorted.sort();
+    let mut ways = 1;
+    let mut reach = -1;
+    for (start, end) in sorted.iter() {
+        if start > reach {
+            ways = ways * 2 % STAR_MOD;
+        }
+        reach = reach.max(end);
+    }
+    ways
+}
+
+// ---- events (groups_events.kara) -----------------------------------------
+
+const EVENTS_MOD: i64 = 1000000007;
+
+fn events_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let mut events: Vec[(i64, i64)] = Vec.new();
+    for (start, end) in ranges.iter() {
+        events.push((start, 1));
+        events.push((end + 1, -1));
+    }
+    events.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)));
+    let mut open = 0;
+    let mut ways = 1;
+    for (_, step) in events.iter() {
+        if open == 0 and step == 1 {
+            ways = ways * 2 % EVENTS_MOD;
+        }
+        open += step;
+    }
+    ways
+}
+
+// ---- naive (groups_naive.kara) -------------------------------------------
+
+const NAIVE_MOD: i64 = 1000000007;
+
+fn naive_find(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut root = x;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    root
+}
+
+fn naive_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let n = ranges.len();
+    let mut parent: Vec[i64] = (0..n).collect();
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = ranges[i];
+            let (c, d) = ranges[j];
+            if a <= d and c <= b {
+                let ri = naive_find(mut parent, i);
+                let rj = naive_find(mut parent, j);
+                parent[ri] = rj;
+            }
+        }
+    }
+    let mut ways = 1;
+    for i in 0..n {
+        if parent[i] == i {
+            ways = ways * 2 % NAIVE_MOD;
+        }
+    }
+    ways
+}
+
+// ---- rec (groups_rec.kara) -----------------------------------------------
+
+const REC_MOD: i64 = 1000000007;
+
+fn rec_ways_from(sorted: Slice[(i64, i64)], i: i64, reach: i64) -> i64 {
+    if i == sorted.len() {
+        return 1;
+    }
+    let (start, end) = sorted[i];
+    let rest = rec_ways_from(sorted, i + 1, reach.max(end));
+    if start > reach { rest * 2 % REC_MOD } else { rest }
+}
+
+fn rec_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by_key(|r| r.0);
+    rec_ways_from(sorted, 0, -1)
+}
+
+// ---- iter (groups_iter.kara) ---------------------------------------------
+
+const ITER_MOD: i64 = 1000000007;
+
+fn iter_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let mut sorted = ranges.to_vec();
+    sorted.sort();
+    let (clusters, _) = sorted.iter().fold((0, -1), |(clusters, reach), (start, end)| {
+        (if start > reach { clusters + 1 } else { clusters }, reach.max(end))
+    });
+    (0..clusters).fold(1, |ways, _| ways * 2 % ITER_MOD)
+}
+
+// ---- solution (groups_solution.kara) -------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_ways(ranges: own Vec[Vec[i32]]) -> i32 {
+        let mut ranges = ranges;
+        const MOD: i64 = 1_000_000_007;
+        ranges.sort_by_key(|r| r[0]);
+        let mut ans: i64 = 1;
+        let mut reach = -1;
+        for r in ref ranges {
+            if r[0] > reach {
+                ans = ans * 2 % MOD;
+            }
+            reach = reach.max(r[1]);
+        }
+        ans as i32
+    }
+}
+
+fn solution_count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let asked: Vec[Vec[i32]] = ranges.iter().map(|(a, b)| [a as i32, b as i32].to_vec()).collect();
+    Solution.count_ways(asked)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, ranges: Slice[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_count_ways(ranges),
+        1 => events_count_ways(ranges),
+        2 => naive_count_ways(ranges),
+        3 => rec_count_ways(ranges),
+        4 => iter_count_ways(ranges),
+        _ => solution_count_ways(ranges),
+    }
+}
+
+fn main() {
+    let names = ["star", "events", "naive", "rec", "iter", "solution"];
+    let mut seed = 2580;
+    let mut problems: Vec[Vec[(i64, i64)]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let ranges: Vec[(i64, i64)] = (0..n).map(|_| {
+            let start = next_random(mut seed) % 31;
+            (start, start + next_random(mut seed) % 6)
+        }).collect();
+        problems.push(ranges);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for ranges in problems.iter() {
+        let truth = literal(ranges);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let reversed: Vec[(i64, i64)] = ranges.iter().rev().cloned().collect();
+        let moved: Vec[(i64, i64)] = ranges.iter().map(|(a, b)| (a + 1000, b + 1000)).collect();
+        let mut covered = ranges.to_vec();
+        covered.push((0, 40));
+        let mut past = ranges.to_vec();
+        past.push((50, 60));
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, ranges)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed) == a,
+                answer(arm, moved) == a,
+                answer(arm, covered) == 2,
+                answer(arm, past) == 2 * a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"ranges {ranges}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} sets, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

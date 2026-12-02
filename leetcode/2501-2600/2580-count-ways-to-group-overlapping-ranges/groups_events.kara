@@ -1,0 +1,65 @@
+// LeetCode #2580: Count Ways to Group Overlapping Ranges -- a sweep over
+// events: each range opens at its start and closes just past its end;
+// sorted, with a close before an open at the same point, the count of
+// open ranges falls to 0 exactly between clusters. O(n log n).
+
+const MOD: i64 = 1000000007;
+
+fn count_ways(ranges: Slice[(i64, i64)]) -> i64 {
+    let mut events: Vec[(i64, i64)] = Vec.new();
+    for (start, end) in ranges.iter() {
+        events.push((start, 1));
+        events.push((end + 1, -1));
+    }
+    events.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)));
+    let mut open = 0;
+    let mut ways = 1;
+    for (_, step) in events.iter() {
+        if open == 0 and step == 1 {
+            ways = ways * 2 % MOD;
+        }
+        open += step;
+    }
+    ways
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more
+    let fixed: Vec[Vec[(i64, i64)]] = [
+        [(6, 10), (5, 15)].to_vec(),
+        [(1, 3), (10, 20), (2, 5), (4, 8)].to_vec(),
+        [(1, 1)].to_vec(),
+        [(0, 0), (1, 1), (2, 2)].to_vec(),
+        [(1, 3), (3, 5), (6, 6)].to_vec(),
+        [(5, 9), (0, 1000000000), (7, 7)].to_vec(),
+    ];
+    for ranges in fixed.iter() {
+        println(f"{ranges} -> {count_ways(ranges)}");
+    }
+    // 2000 sets of 1 to 12 ranges inside 0 to 40, and 20 of 1 to 1000
+    // ranges inside 0 to 10^9 of lengths to 10^6: the total of the
+    // answers and a checksum
+    let mut seed = 2580;
+    for (count, most, top, span) in [(2000, 12, 40, 6), (20, 1000, 1000000000, 1000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % most + 1;
+            let ranges: Vec[(i64, i64)] = (0..n).map(|_| {
+                let start = (next_random(mut seed) * 32768 + next_random(mut seed)) % top;
+                (start, (start + next_random(mut seed) * 32768 % span).min(top))
+            }).collect();
+            let ways = count_ways(ranges);
+            total += ways;
+            check = (check * 31 + ways) % 1000000007;
+        }
+        println(f"{count} sets of up to {most} ranges to {top}: total {total}, checksum {check}");
+    }
+}
