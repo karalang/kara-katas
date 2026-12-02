@@ -1,0 +1,72 @@
+// LeetCode #2643: Row With Maximum Ones -- recursion. A row's ones are a
+// recursion over its cells, and the best row from i on is a recursion
+// over the rows: row i wins unless the best of the rows after it has
+// strictly more. Depth: n, and m.
+
+fn ones_from(row: Slice[i64], j: i64) -> i64 {
+    if j == row.len() { 0 } else { row[j] + ones_from(row, j + 1) }
+}
+
+fn best_from(mat: Slice[Vec[i64]], i: i64) -> (i64, i64) {
+    let ones = ones_from(mat[i], 0);
+    if i + 1 == mat.len() {
+        return (i, ones);
+    }
+    let (row, most) = best_from(mat, i + 1);
+    if most > ones { (row, most) } else { (i, ones) }
+}
+
+fn row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let (row, most) = best_from(mat, 0);
+    [row, most].to_vec()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples, then four more: one 0, a grid of zeros,
+    // a tie between the first and last rows, and the most ones in the
+    // last row
+    let fixed = [
+        [[0, 1].to_vec(), [1, 0].to_vec()].to_vec(),
+        [[0, 0, 0].to_vec(), [0, 1, 1].to_vec()].to_vec(),
+        [[0, 0].to_vec(), [1, 1].to_vec(), [0, 0].to_vec()].to_vec(),
+        [[0].to_vec()].to_vec(),
+        [[0, 0].to_vec(), [0, 0].to_vec(), [0, 0].to_vec()].to_vec(),
+        [[1, 0, 1].to_vec(), [0, 0, 1].to_vec(), [1, 1, 0].to_vec()].to_vec(),
+        [[1, 0, 0].to_vec(), [0, 1, 0].to_vec(), [1, 1, 1].to_vec()].to_vec(),
+    ];
+    for mat in fixed.iter() {
+        println(f"{mat} -> {row_and_maximum_ones(mat)}");
+    }
+    // 2000 random grids of 1 to 6 rows and columns, each with its own
+    // share of ones, and 3 of 100 by 100: the total of the rows and
+    // counts, and a checksum
+    let mut seed = 2643;
+    for (count, most) in [(2000, 6), (3, 100)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let m = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let n = if count == 3 { most } else { next_random(mut seed) % most + 1 };
+            let share = next_random(mut seed) % 11;
+            let mut mat: Vec[Vec[i64]] = Vec.new();
+            for _ in 0..m {
+                let mut row = Vec.new();
+                for _ in 0..n {
+                    row.push(if next_random(mut seed) % 10 < share { 1 } else { 0 });
+                }
+                mat.push(row);
+            }
+            let answer = row_and_maximum_ones(mat);
+            total += answer[0] + answer[1];
+            check = (check * 1009 + answer[0] * 101 + answer[1]) % 1000000007;
+        }
+        println(f"{count} grids of up to {most} by {most}: total {total}, checksum {check}");
+    }
+}

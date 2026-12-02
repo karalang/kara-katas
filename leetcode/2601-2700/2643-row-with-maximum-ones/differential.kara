@@ -1,0 +1,255 @@
+// LeetCode #2643: Row With Maximum Ones -- the differential. The six arms
+// against the statement read literally: every row's ones counted a cell
+// at a time, and the first row that no other row beats. 400 random grids
+// of 1 to 6 rows and columns, each with its own share of ones, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the columns in reverse order: the same answer
+// P3  a copy of the answer's row added below the grid: the same answer
+// P4  a 1 added to the end of every row: the same row, one more one
+// P5  the rows above the answer's row taken away: row 0, the same count
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut counts: Vec[i64] = Vec.new();
+    for row in mat.iter() {
+        let mut ones = 0;
+        for x in row.iter() {
+            if x == 1 {
+                ones += 1;
+            }
+        }
+        counts.push(ones);
+    }
+    for i in 0..counts.len() {
+        if counts.iter().all(|c| c <= counts[i]) {
+            return [i, counts[i]].to_vec();
+        }
+    }
+    [0, 0].to_vec()
+}
+
+// ---- star (ones.kara) ----------------------------------------------------
+
+fn star_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut best_row = 0;
+    let mut best = -1;
+    for i in 0..mat.len() {
+        let mut ones = 0;
+        for x in mat[i].iter() {
+            ones += x;
+        }
+        if ones > best {
+            best_row = i;
+            best = ones;
+        }
+    }
+    [best_row, best].to_vec()
+}
+
+// ---- sort (ones_sort.kara) -----------------------------------------------
+
+fn sort_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let mut rows: Vec[(i64, i64)] = Vec.new();
+    for i in 0..mat.len() {
+        let mut ones = 0;
+        for x in mat[i].iter() {
+            if x == 1 {
+                ones += 1;
+            }
+        }
+        rows.push((-ones, i));
+    }
+    rows.sort();
+    let (minus, row) = rows[0];
+    [row, -minus].to_vec()
+}
+
+// ---- naive (ones_naive.kara) ---------------------------------------------
+
+fn naive_count_ones(row: Slice[i64]) -> i64 {
+    let mut ones = 0;
+    for j in 0..row.len() {
+        if row[j] == 1 {
+            ones += 1;
+        }
+    }
+    ones
+}
+
+fn naive_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    for i in 0..mat.len() {
+        let mut wins = true;
+        for k in 0..mat.len() {
+            if k < i and naive_count_ones(mat[k]) >= naive_count_ones(mat[i]) {
+                wins = false;
+            }
+            if k > i and naive_count_ones(mat[k]) > naive_count_ones(mat[i]) {
+                wins = false;
+            }
+        }
+        if wins {
+            return [i, naive_count_ones(mat[i])].to_vec();
+        }
+    }
+    [0, 0].to_vec()
+}
+
+// ---- rec (ones_rec.kara) -------------------------------------------------
+
+fn rec_ones_from(row: Slice[i64], j: i64) -> i64 {
+    if j == row.len() { 0 } else { row[j] + rec_ones_from(row, j + 1) }
+}
+
+fn rec_best_from(mat: Slice[Vec[i64]], i: i64) -> (i64, i64) {
+    let ones = rec_ones_from(mat[i], 0);
+    if i + 1 == mat.len() {
+        return (i, ones);
+    }
+    let (row, most) = rec_best_from(mat, i + 1);
+    if most > ones { (row, most) } else { (i, ones) }
+}
+
+fn rec_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let (row, most) = rec_best_from(mat, 0);
+    [row, most].to_vec()
+}
+
+// ---- iter (ones_iter.kara) -----------------------------------------------
+
+fn iter_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let (row, ones) = mat
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (i, r.iter().filter(|x| x == 1).count()))
+        .min_by_key(|(i, ones)| (-ones, i))
+        .unwrap();
+    [row, ones].to_vec()
+}
+
+// ---- solution (ones_solution.kara) ---------------------------------------
+
+impl SolutionSolution {
+    pub fn row_and_maximum_ones(mat: Vec[Vec[i32]]) -> Vec[i32] {
+        let mut idx = 0;
+        let mut max = -1;
+        for (i, row) in mat.iter().enumerate() {
+            let ones: i32 = row.iter().map(|x| x).sum();
+            if ones > max {
+                max = ones;
+                idx = i;
+            }
+        }
+        [idx as i32, max]
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_row_and_maximum_ones(mat: Slice[Vec[i64]]) -> Vec[i64] {
+    let rows: Vec[Vec[i32]] = mat.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.row_and_maximum_ones(rows).iter().map(|x| x as i64).collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, mat: Slice[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_row_and_maximum_ones(mat),
+        1 => sort_row_and_maximum_ones(mat),
+        2 => naive_row_and_maximum_ones(mat),
+        3 => rec_row_and_maximum_ones(mat),
+        4 => iter_row_and_maximum_ones(mat),
+        _ => solution_row_and_maximum_ones(mat),
+    }
+}
+
+fn main() {
+    let names = ["star", "sort", "naive", "rec", "iter", "solution"];
+    let mut seed = 2643;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 6 + 1;
+        let n = next_random(mut seed) % 6 + 1;
+        let share = next_random(mut seed) % 11;
+        let mut mat: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let mut row = Vec.new();
+            for _ in 0..n {
+                row.push(if next_random(mut seed) % 10 < share { 1 } else { 0 });
+            }
+            mat.push(row);
+        }
+        problems.push(mat);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for mat in problems.iter() {
+        let truth = literal(mat);
+        total += truth[0] + truth[1];
+        check = (check * 1009 + truth[0] * 101 + truth[1]) % 1000000007;
+        let m = mat.len();
+        let mirrored: Vec[Vec[i64]] = mat.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let longer: Vec[Vec[i64]] = mat.iter().map(|row| row.iter().cloned().chain([1].into_iter()).collect()).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, mat)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let inside = a.len() == 2 and a[0] >= 0 and a[0] < m;
+            let copied = if inside {
+                let mut grid: Vec[Vec[i64]] = mat.iter().cloned().collect();
+                grid.push(mat[a[0]].clone());
+                answer(arm, grid) == a
+            } else {
+                false
+            };
+            let trimmed = if inside {
+                let rest: Vec[Vec[i64]] = mat.iter().skip(a[0]).cloned().collect();
+                answer(arm, rest) == [0, a[1]].to_vec()
+            } else {
+                false
+            };
+            let one_more = if a.len() == 2 { [a[0], a[1] + 1].to_vec() } else { a.clone() };
+            let verdicts = [
+                a == truth,
+                answer(arm, mirrored) == a,
+                copied,
+                answer(arm, longer) == one_more,
+                trimmed,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {mat}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
