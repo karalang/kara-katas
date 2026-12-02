@@ -1,0 +1,95 @@
+// LeetCode #3117 -- ★: a search over (place, piece, AND so far): the
+// current piece either takes nums[i] and goes on, or, when its AND
+// with nums[i] is already the piece's target, ends at i and pays
+// nums[i]. A running AND only loses bits, so each (i, j) meets at most
+// log(max) different ANDs; the answers are kept in a Map. O(n m log max)
+
+fn best(nums: ref Vec[i64], targets: ref Vec[i64], i: i64, j: i64, so_far: i64, memo: mut ref Map[(i64, i64, i64), i64]) -> i64 {
+    let n = nums.len();
+    let m = targets.len();
+    if j == m {
+        return if i == n { 0 } else { -1 };
+    }
+    if i == n {
+        return -1;
+    }
+    let key = (i, j, so_far);
+    if let Some(known) = memo.get(key) {
+        return known;
+    }
+    let here = so_far & nums[i];
+    let mut answer = -1;
+    if here & targets[j] == targets[j] {
+        let go_on = best(nums, targets, i + 1, j, here, mut memo);
+        if go_on != -1 {
+            answer = go_on;
+        }
+        if here == targets[j] {
+            let end = best(nums, targets, i + 1, j + 1, -1, mut memo);
+            if end != -1 and (answer == -1 or end + nums[i] < answer) {
+                answer = end + nums[i];
+            }
+        }
+    }
+    memo.insert(key, answer);
+    answer
+}
+
+fn minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    best(nums, targets, 0, 0, -1, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a split that exists: m pieces cut at random, each piece's AND the
+// target, then the array maybe disturbed at one place
+fn planted(n: i64, m: i64, seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 64 + 64 * (next_random(mut seed) % 4)).collect();
+    let mut cuts: Vec[i64] = [0];
+    while cuts.len() < m {
+        let c = 1 + next_random(mut seed) % (n - 1);
+        if not cuts.contains(c) {
+            cuts.push(c);
+        }
+    }
+    cuts.sort();
+    cuts.push(n);
+    let targets: Vec[i64] = (0..m).map(|p| nums[cuts[p]..cuts[p + 1]].iter().fold(-1, |a, x| a & x)).collect();
+    let mut nums = nums;
+    if next_random(mut seed) % 4 == 0 {
+        let at = next_random(mut seed) % n;
+        nums[at] = next_random(mut seed) % 256;
+    }
+    (nums, targets)
+}
+
+fn main() {
+    // LeetCode's three examples; a planted split of 3000 values into 10
+    // pieces; then 4000 planted splits of 2 to 40 values into 1 to 6
+    // pieces, a quarter disturbed at one place, the sums (or -1) summed
+    // and a checksum
+    let first = minimum_value_sum([1, 4, 3, 3, 2], [0, 3, 3, 2]);
+    let second = minimum_value_sum([2, 3, 5, 7, 7, 7, 5], [0, 7, 5]);
+    let third = minimum_value_sum([1, 2, 3, 4], [2]);
+    println(f"{first} {second} {third}");
+    let mut seed = 3117;
+    let (wide, wide_targets) = planted(3000, 10, mut seed);
+    println(f"{minimum_value_sum(wide, wide_targets)}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..4000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let m = 1 + next_random(mut seed) % n.min(6);
+        let (nums, targets) = planted(n, m, mut seed);
+        let sum = minimum_value_sum(nums, targets);
+        total += sum;
+        check = (check * 31 + sum + 1) % 1000000007;
+    }
+    println(f"4000 planted splits: value sum {total}, checksum {check}");
+}

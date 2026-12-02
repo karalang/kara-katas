@@ -1,0 +1,371 @@
+// LeetCode #3117: Minimum Sum of Values by Dividing Array -- the
+// differential. The five arms against the statement read literally:
+// every choice of m - 1 cut places among the n - 1 gaps is formed, a
+// choice kept when each piece's AND is its target, and the cheapest
+// sum of the pieces' last values wins; -1 when no choice is kept. 2000
+// random arrays of 1 to 9 values below 16 cut into 1 to 4 pieces whose
+// ANDs become the targets, a quarter then disturbed at one place, all
+// drawn before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  bit 1024 set in every value and target: m * 1024 more, or still -1
+// P3  a sum is -1, or at least the last value and at least the targets'
+//     sum
+// P4  one piece whose target is the AND of all: the last value
+// P5  the array and the targets written twice: no more than twice the
+//     sum, when there is one
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let m = targets.len();
+    let mut best = -1;
+    for mask in 0..(1 << (n - 1)) {
+        let cuts: Vec[i64] = (1..n).filter(|g| (mask >> (g - 1)) & 1 == 1).collect();
+        if cuts.len() != m - 1 {
+            continue;
+        }
+        let mut edges: Vec[i64] = [0];
+        edges.extend(cuts.iter());
+        edges.push(n);
+        let fits = (0..m).all(|p| nums[edges[p]..edges[p + 1]].iter().fold(-1, |a, x| a & x) == targets[p]);
+        if fits {
+            let sum = (1..=m).map(|p| nums[edges[p] - 1]).sum();
+            if best == -1 or sum < best {
+                best = sum;
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_value_sum(nums, targets),
+        1 => forward_minimum_value_sum(nums, targets),
+        2 => table_minimum_value_sum(nums, targets),
+        3 => ranges_minimum_value_sum(nums, targets),
+        _ => solution_minimum_value_sum(nums, targets),
+    }
+}
+
+
+// ---- star (a_split.kara) --------------------------------------------
+
+fn star_best(nums: ref Vec[i64], targets: ref Vec[i64], i: i64, j: i64, so_far: i64, memo: mut ref Map[(i64, i64, i64), i64]) -> i64 {
+    let n = nums.len();
+    let m = targets.len();
+    if j == m {
+        return if i == n { 0 } else { -1 };
+    }
+    if i == n {
+        return -1;
+    }
+    let key = (i, j, so_far);
+    if let Some(known) = memo.get(key) {
+        return known;
+    }
+    let here = so_far & nums[i];
+    let mut answer = -1;
+    if here & targets[j] == targets[j] {
+        let go_on = star_best(nums, targets, i + 1, j, here, mut memo);
+        if go_on != -1 {
+            answer = go_on;
+        }
+        if here == targets[j] {
+            let end = star_best(nums, targets, i + 1, j + 1, -1, mut memo);
+            if end != -1 and (answer == -1 or end + nums[i] < answer) {
+                answer = end + nums[i];
+            }
+        }
+    }
+    memo.insert(key, answer);
+    answer
+}
+
+fn star_minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let mut memo: Map[(i64, i64, i64), i64] = Map.new();
+    star_best(nums, targets, 0, 0, -1, mut memo)
+}
+
+
+// ---- forward (a_split_forward.kara) ---------------------------------
+
+fn forward_minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let m = targets.len();
+    let mut states: Map[(i64, i64), i64] = Map.new();
+    states.insert((0, -1), 0);
+    for x in nums.iter() {
+        let mut next: Map[(i64, i64), i64] = Map.new();
+        for ((j, so_far), cost) in states.iter() {
+            if j == m {
+                continue;
+            }
+            let here = so_far & x;
+            if here & targets[j] != targets[j] {
+                continue;
+            }
+            let stay = (j, here);
+            if next.get(stay).is_none_or(|c| cost < c) {
+                next.insert(stay, cost);
+            }
+            if here == targets[j] {
+                let end = (j + 1, -1);
+                if next.get(end).is_none_or(|c| cost + x < c) {
+                    next.insert(end, cost + x);
+                }
+            }
+        }
+        states = next;
+    }
+    states.get((m, -1)).unwrap_or(-1)
+}
+
+
+// ---- table (a_split_table.kara) -------------------------------------
+
+fn table_minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let m = targets.len();
+    let none = i64.MAX;
+    let mut cost: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, none));
+    cost[0][0] = 0;
+    for j in 1..=m {
+        for i in 1..=n {
+            let mut piece = -1;
+            let mut start = i;
+            while start > 0 {
+                start -= 1;
+                piece &= nums[start];
+                if piece & targets[j - 1] != targets[j - 1] {
+                    break;
+                }
+                if piece == targets[j - 1] and cost[j - 1][start] != none {
+                    cost[j][i] = cost[j][i].min(cost[j - 1][start] + nums[i - 1]);
+                }
+            }
+        }
+    }
+    if cost[m][n] == none { -1 } else { cost[m][n] }
+}
+
+
+// ---- ranges (a_split_ranges.kara) -----------------------------------
+
+fn ranges_and_table(nums: ref Vec[i64]) -> Vec[Vec[i64]] {
+    let n = nums.len();
+    let mut table: Vec[Vec[i64]] = [nums.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let last = table.len() - 1;
+        let next: Vec[i64] = (0..n - 2 * width + 1).map(|i| table[last][i] & table[last][i + width]).collect();
+        table.push(next);
+        width *= 2;
+    }
+    table
+}
+
+fn ranges_min_table(values: ref Vec[i64]) -> Vec[Vec[i64]] {
+    let n = values.len();
+    let mut table: Vec[Vec[i64]] = [values.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let last = table.len() - 1;
+        let next: Vec[i64] = (0..n - 2 * width + 1).map(|i| table[last][i].min(table[last][i + width])).collect();
+        table.push(next);
+        width *= 2;
+    }
+    table
+}
+
+fn ranges_level(length: i64) -> i64 {
+    let mut k = 0;
+    while (2 << k) <= length {
+        k += 1;
+    }
+    k
+}
+
+// the AND of nums[low..=high]
+fn ranges_and_of(table: ref Vec[Vec[i64]], low: i64, high: i64) -> i64 {
+    let k = ranges_level(high - low + 1);
+    table[k][low] & table[k][high - (1 << k) + 1]
+}
+
+fn ranges_min_of(table: ref Vec[Vec[i64]], low: i64, high: i64) -> i64 {
+    let k = ranges_level(high - low + 1);
+    table[k][low].min(table[k][high - (1 << k) + 1])
+}
+
+fn ranges_minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let none = i64.MAX;
+    let ands = ranges_and_table(nums);
+    let mut layer: Vec[i64] = Vec.filled(n + 1, none);
+    layer[0] = 0;
+    for target in targets.iter() {
+        let mins = ranges_min_table(layer);
+        let mut next: Vec[i64] = Vec.filled(n + 1, none);
+        for i in 1..=n {
+            // the starts s with AND(nums[s..i]) == target are low..=high
+            let last = i - 1;
+            if nums[last] & target != target {
+                continue;
+            }
+            // smallest s whose AND still keeps every target bit
+            let mut (a, b) = (0, last);
+            while a < b {
+                let mid = (a + b) / 2;
+                if ranges_and_of(ands, mid, last) & target == target { b = mid; } else { a = mid + 1; }
+            }
+            let low = a;
+            // largest s whose AND is already down to the target
+            if ranges_and_of(ands, low, last) != target {
+                continue;
+            }
+            let mut (a, b) = (low, last);
+            while a < b {
+                let mid = (a + b + 1) / 2;
+                if ranges_and_of(ands, mid, last) == target { a = mid; } else { b = mid - 1; }
+            }
+            let high = a;
+            let best = ranges_min_of(mins, low, high);
+            if best != none {
+                next[i] = best + nums[last];
+            }
+        }
+        layer = next;
+    }
+    if layer[n] == none { -1 } else { layer[n] }
+}
+
+
+// ---- solution (a_split_solution.kara) -------------------------------
+
+fn solution_dfs(i: i64, j: i64, cur: i32, nums: ref Vec[i32], and_values: ref Vec[i32], memo: mut ref Map[(i64, i64, i32), i32]) -> i32 {
+    let (n, m) = (nums.len(), and_values.len());
+    if n - i < m - j {
+        return i32.MAX / 2;
+    }
+    if j == m {
+        return if i == n { 0 } else { i32.MAX / 2 };
+    }
+    let key = (i, j, cur);
+    if let Some(v) = memo.get(key).cloned() {
+        return v;
+    }
+    let cur = cur & nums[i];
+    let mut res = i32.MAX / 2;
+    if cur & and_values[j] == and_values[j] {
+        res = solution_dfs(i + 1, j, cur, nums, and_values, mut memo);
+        if cur == and_values[j] {
+            res = res.min(solution_dfs(i + 1, j + 1, -1, nums, and_values, mut memo) + nums[i]);
+        }
+    }
+    memo.insert(key, res);
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_value_sum(nums: Vec[i32], and_values: Vec[i32]) -> i32 {
+        let mut memo = Map.new();
+        let ans = solution_dfs(0, 0, -1, nums, and_values, mut memo);
+        if ans >= i32.MAX / 2 { -1 } else { ans }
+    }
+}
+
+fn solution_minimum_value_sum(nums: ref Vec[i64], targets: ref Vec[i64]) -> i64 {
+    let a: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = targets.iter().map(|x| x as i32).collect();
+    Solution.minimum_value_sum(a, b)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "forward", "table", "ranges", "solution"];
+    let mut seed = 3117;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % n.min(4);
+        let mut nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 16).collect();
+        let mut edges: Vec[i64] = [0];
+        while edges.len() < m {
+            let c = 1 + next_random(mut seed) % (n - 1);
+            if not edges.contains(c) {
+                edges.push(c);
+            }
+        }
+        edges.sort();
+        edges.push(n);
+        let targets: Vec[i64] = (0..m).map(|p| nums[edges[p]..edges[p + 1]].iter().fold(-1, |a, x| a & x)).collect();
+        if next_random(mut seed) % 4 == 0 {
+            let at = next_random(mut seed) % n;
+            nums[at] = next_random(mut seed) % 16;
+        }
+        cases.push((nums, targets));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, targets)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let m = targets.len();
+        let want = literal(nums, targets);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let high: Vec[i64] = nums.iter().map(|x| x | 1024).collect();
+        let high_targets: Vec[i64] = targets.iter().map(|t| t | 1024).collect();
+        let whole = [nums.iter().fold(-1, |a, x| a & x)];
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let mut twice_targets = targets.clone();
+        twice_targets.extend(targets.iter());
+        let target_sum = targets.iter().sum();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, targets)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let raised = answer(arm, high, high_targets);
+            let doubled = answer(arm, twice, twice_targets);
+            let verdicts = [
+                g == want,
+                raised == if g == -1 { -1 } else { g + 1024 * m },
+                g == -1 or (g >= nums[n - 1] and g >= target_sum),
+                answer(arm, nums, whole) == nums[n - 1],
+                g == -1 or (doubled != -1 and doubled <= 2 * g),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums} {targets}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
