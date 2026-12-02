@@ -1,0 +1,192 @@
+// LeetCode #2928: Distribute Candies Among Children I -- the
+// differential. The five arms against the statement read literally:
+// the candies laid in a row with two bars among them, every place for
+// the two bars tried, the three runs between them read as the shares,
+// and the ways counted where all three are within the limit. 1800
+// random cases of 1 to 16 candies with a limit of 1 to 8, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  a limit of at least `n`: `C(n + 2, 2)`, the count with no limit
+// P3  `n` and `3 * limit - n` give the same answer
+// P4  the limit raised by one: no fewer ways
+// P5  the answers for every `n` from 0 to `3 * limit` add up to
+//     `(limit + 1)^3`
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, limit: i64) -> i64 {
+    let mut count = 0;
+    for first in 0..n + 2 {
+        for second in first + 1..n + 2 {
+            let shares = [first, second - first - 1, n + 1 - second];
+            if shares.iter().all(|s| s <= limit) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (candies.kara) --------------------------------------------
+
+fn star_distribute_candies(n: i64, limit: i64) -> i64 {
+    let mut ways = 0;
+    for a in 0..=n.min(limit) {
+        for b in 0..=(n - a).min(limit) {
+            if n - a - b <= limit {
+                ways += 1;
+            }
+        }
+    }
+    ways
+}
+
+
+// ---- triple (candies_triple.kara) -----------------------------------
+
+fn triple_distribute_candies(n: i64, limit: i64) -> i64 {
+    let top = n.min(limit);
+    (0..=top).map(|a| {
+        (0..=top).map(|b| (0..=top).filter(|c| a + b + c == n).count()).sum()
+    }).sum()
+}
+
+
+// ---- table (candies_table.kara) -------------------------------------
+
+fn table_distribute_candies(n: i64, limit: i64) -> i64 {
+    let mut ways: Vec[i64] = Vec.filled(n + 1, 0);
+    ways[0] = 1;
+    for _ in 0..3 {
+        let mut next: Vec[i64] = Vec.filled(n + 1, 0);
+        for s in 0..=n {
+            for take in 0..=limit.min(s) {
+                next[s] += ways[s - take];
+            }
+        }
+        ways = next;
+    }
+    ways[n]
+}
+
+
+// ---- recursive (candies_recursive.kara) -----------------------------
+
+fn recursive_share(left: i64, children: i64, limit: i64) -> i64 {
+    if children == 1 {
+        return if left <= limit { 1 } else { 0 };
+    }
+    let mut ways = 0;
+    for take in 0..=left.min(limit) {
+        ways += recursive_share(left - take, children - 1, limit);
+    }
+    ways
+}
+
+fn recursive_distribute_candies(n: i64, limit: i64) -> i64 {
+    recursive_share(n, 3, limit)
+}
+
+
+// ---- solution (candies_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn distribute_candies(n: i32, limit: i32) -> i32 {
+        let mut res = 0;
+        for i in 0..=limit.min(n) {
+            for j in 0..=limit.min(n - i) {
+                if (0..=limit).contains(n - i - j) {
+                    res += 1;
+                }
+            }
+        }
+        res
+    }
+}
+
+fn solution_distribute_candies(n: i64, limit: i64) -> i64 {
+    Solution.distribute_candies(n as i32, limit as i32)
+}
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, n: i64, limit: i64) -> i64 {
+    match arm {
+        0 => star_distribute_candies(n, limit),
+        1 => triple_distribute_candies(n, limit),
+        2 => table_distribute_candies(n, limit),
+        3 => recursive_distribute_candies(n, limit),
+        _ => solution_distribute_candies(n, limit),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "triple", "table", "recursive", "solution"];
+    let mut seed = 2928;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..1800 {
+        let n = 1 + next_random(mut seed) % 16;
+        let limit = 1 + next_random(mut seed) % 8;
+        cases.push((n, limit));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut zero = 0;
+    for (c, (n, limit)) in cases.iter().enumerate() {
+        let want = literal(n, limit);
+        if want == 0 {
+            zero += 1;
+        }
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, limit)).collect();
+        for arm in 0..5 {
+            let ways = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == ways {
+                    same += 1;
+                }
+            }
+            let total: i64 = (0..=3 * limit).map(|m| answer(arm, m, limit)).sum();
+            let verdicts = [
+                ways == want,
+                answer(arm, n, n.max(limit)) == (n + 2) * (n + 1) / 2,
+                n > 3 * limit or answer(arm, 3 * limit - n, limit) == ways,
+                answer(arm, n, limit + 1) >= ways,
+                total == (limit + 1) * (limit + 1) * (limit + 1),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} n {n} limit {limit}, arm {names[arm]}: P{q + 1} fails, gave {ways}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, {zero} with no way: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
