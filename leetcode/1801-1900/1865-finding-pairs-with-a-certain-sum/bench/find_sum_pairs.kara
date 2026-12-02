@@ -1,0 +1,66 @@
+// LeetCode #1865: Finding Pairs With a Certain Sum -- the bench: the ★ arm,
+// built once over 1000 and 10^5 random numbers from 1 to 1000, then 4 * 10^5
+// calls, each an `add` or a `count` as the checksum so far draws it, with
+// the index, the amount and the total drawn the same way.
+
+struct FindSumPairs {
+    nums1: Vec[i64],
+    nums2: Vec[i64],
+    // how many of `nums2` hold each value
+    counts: Map[i64, i64],
+}
+
+impl FindSumPairs {
+    fn new(nums1: own Vec[i64], nums2: own Vec[i64]) -> FindSumPairs {
+        let mut counts: Map[i64, i64] = Map.new();
+        for x in nums2.iter() {
+            *counts.entry(x).or_insert(0) += 1;
+        }
+        FindSumPairs { nums1, nums2, counts }
+    }
+
+    fn add(mut ref self, index: i64, val: i64) {
+        let old = self.nums2[index];
+        *self.counts.entry(old).or_insert(0) -= 1;
+        self.nums2[index] = old + val;
+        *self.counts.entry(old + val).or_insert(0) += 1;
+    }
+
+    // each number of the short list looks up its partner among the counts
+    fn count(ref self, tot: i64) -> i64 {
+        let mut pairs = 0;
+        for x in self.nums1.iter() {
+            pairs += self.counts.get(tot - x).cloned().unwrap_or(0);
+        }
+        pairs
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1865;
+    let mut nums1: Vec[i64] = Vec.new();
+    for _ in 0..1000 {
+        nums1.push(1 + next_random(mut seed) % 1000);
+    }
+    let mut nums2: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        nums2.push(1 + next_random(mut seed) % 1000);
+    }
+    let mut pairs = FindSumPairs.new(nums1, nums2);
+    let mut check = 0;
+    for call in 0..400000 {
+        let r = check * 7 + call;
+        if r % 2 == 0 {
+            pairs.add(r % 100000, 1 + r % 1000);
+            check = (check * 31 + 1) % 1000000007;
+        } else {
+            check = (check * 31 + pairs.count(2 + r % 2000)) % 1000000007;
+        }
+    }
+    println(f"400000 calls: checksum {check}");
+}

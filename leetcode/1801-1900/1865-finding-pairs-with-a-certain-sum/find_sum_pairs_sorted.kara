@@ -1,0 +1,136 @@
+// LeetCode #1865: Finding Pairs With a Certain Sum --
+// the long list's values in a `SortedMap`, a value that no number holds
+// any more taken out on an `add`; a `count` walks the short list.
+// O(n2 log n2) to build, O(log n2) an add, O(n1 log n2) a count
+
+struct FindSumPairs {
+    nums1: Vec[i64],
+    nums2: Vec[i64],
+    // the values `nums2` holds now, each with how many hold it; a value no
+    // number holds any more is taken out
+    counts: SortedMap[i64, i64],
+}
+
+impl FindSumPairs {
+    fn new(nums1: own Vec[i64], nums2: own Vec[i64]) -> FindSumPairs {
+        let mut counts: SortedMap[i64, i64] = SortedMap.new();
+        for x in nums2.iter() {
+            *counts.entry(x).or_insert(0) += 1;
+        }
+        FindSumPairs { nums1, nums2, counts }
+    }
+
+    fn add(mut ref self, index: i64, val: i64) {
+        let old = self.nums2[index];
+        let left = self.counts[old] - 1;
+        if left == 0 {
+            self.counts.remove(old);
+        } else {
+            self.counts[old] = left;
+        }
+        self.nums2[index] = old + val;
+        *self.counts.entry(old + val).or_insert(0) += 1;
+    }
+
+    fn count(ref self, tot: i64) -> i64 {
+        let mut pairs = 0;
+        for x in self.nums1.iter() {
+            if let Some(times) = self.counts.get(tot - x) {
+                pairs += times;
+            }
+        }
+        pairs
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the calls after the constructor: `[0, index, val]` is `add`, `[1, tot]`
+// is `count`; the counts come back in order
+fn run(nums1: Vec[i64], nums2: Vec[i64], ops: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut pairs = FindSumPairs.new(nums1.clone(), nums2.clone());
+    let mut out: Vec[i64] = Vec.new();
+    for op in ops.iter() {
+        if op[0] == 0 {
+            pairs.add(op[1], op[2]);
+        } else {
+            out.push(pairs.count(op[1]));
+        }
+    }
+    out
+}
+
+// `calls` calls drawn at random, about half of them `add`s
+fn drawn_ops(seed: mut ref i64, n2: i64, calls: i64, most_val: i64, most_tot: i64) -> Vec[Vec[i64]] {
+    let mut ops: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..calls {
+        if next_random(mut seed) % 2 == 0 {
+            ops.push([0, next_random(mut seed) % n2, 1 + next_random(mut seed) % most_val].to_vec());
+        } else {
+            ops.push([1, 2 + next_random(mut seed) % most_tot].to_vec());
+        }
+    }
+    ops
+}
+
+fn fold(check: i64, counts: Vec[i64]) -> i64 {
+    let mut c = check;
+    for x in counts.iter() {
+        c = (c * 31 + x) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's example
+    let example = [[1, 7].to_vec(), [0, 3, 2].to_vec(), [1, 8].to_vec(), [1, 4].to_vec(), [0, 0, 1].to_vec(), [0, 1, 1].to_vec(), [1, 7].to_vec()].to_vec();
+    println(run([1, 1, 2, 2, 2, 3].to_vec(), [1, 4, 5, 2, 5, 4].to_vec(), example));
+    // the edges: one number each, with and without a pair; the largest
+    // values; a value moved away from its pairs and onto new ones
+    let one = run([1].to_vec(), [1].to_vec(), [[1, 2].to_vec(), [1, 3].to_vec(), [0, 0, 1].to_vec(), [1, 3].to_vec()].to_vec());
+    let largest = run([1000000000].to_vec(), [100000].to_vec(), [[1, 1000100000].to_vec(), [0, 0, 100000].to_vec(), [1, 1000200000].to_vec()].to_vec());
+    let moved = run([5, 5].to_vec(), [5, 5].to_vec(), [[1, 10].to_vec(), [0, 0, 100000].to_vec(), [1, 10].to_vec(), [1, 100010].to_vec()].to_vec());
+    println(f"{one} {largest} {moved}");
+    // the constraints' most: 1000 numbers and 10^5 numbers, from 1 to 1000,
+    // then 2000 calls, half of them adds
+    let mut seed = 1865;
+    let mut nums1: Vec[i64] = Vec.new();
+    for _ in 0..1000 {
+        nums1.push(1 + next_random(mut seed) % 1000);
+    }
+    let mut nums2: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        nums2.push(1 + next_random(mut seed) % 1000);
+    }
+    let ops = drawn_ops(mut seed, 100000, 2000, 1000, 2000);
+    let counts = run(nums1, nums2, ops);
+    let total: i64 = counts.iter().sum();
+    println(f"the most: {counts.len()} counts, {total} pairs, checksum {fold(0, counts)}");
+    // 300 random cases of 1 to 8 numbers each, from 1 to 10, and 1 to 20
+    // calls
+    let mut check = 0;
+    let mut counted = 0;
+    for _ in 0..300 {
+        let n1 = 1 + next_random(mut seed) % 8;
+        let n2 = 1 + next_random(mut seed) % 8;
+        let mut a: Vec[i64] = Vec.new();
+        for _ in 0..n1 {
+            a.push(1 + next_random(mut seed) % 10);
+        }
+        let mut b: Vec[i64] = Vec.new();
+        for _ in 0..n2 {
+            b.push(1 + next_random(mut seed) % 10);
+        }
+        let calls = 1 + next_random(mut seed) % 20;
+        let ops = drawn_ops(mut seed, n2, calls, 5, 25);
+        let counts = run(a, b, ops);
+        counted += counts.len();
+        check = fold(check, counts);
+    }
+    println(f"300 random cases: {counted} counts, checksum {check}");
+}
