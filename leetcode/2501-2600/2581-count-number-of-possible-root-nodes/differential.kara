@@ -1,0 +1,409 @@
+// LeetCode #2581: Count Number of Possible Root Nodes -- the
+// differential. The six arms against the statement read literally: for
+// each node taken as the root, the distance of every node from it, and a
+// guess (u, v) right when u and v are joined by an edge and u is one step
+// nearer the root. 400 random trees of 2 to 9 nodes, labels shuffled,
+// each edge guessed one way, the other, both or neither, k up to the
+// guesses, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the nodes relabelled from the other end: the same answer
+// P3  k = 0: every node is a possible root
+// P4  k one higher: no more roots
+// P5  every edge guessed both ways and k = n - 1: every node is a root
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut roots = 0;
+    for root in 0..n {
+        let mut dist: Vec[i64] = Vec.filled(n, -1);
+        dist[root] = 0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for (a, b) in edges.iter() {
+                if dist[a] >= 0 and dist[b] < 0 {
+                    dist[b] = dist[a] + 1;
+                    changed = true;
+                }
+                if dist[b] >= 0 and dist[a] < 0 {
+                    dist[a] = dist[b] + 1;
+                    changed = true;
+                }
+            }
+        }
+        let mut right = 0;
+        for (u, v) in guesses.iter() {
+            let joined = edges.iter().any(|(a, b)| (a == u and b == v) or (a == v and b == u));
+            if joined and dist[u] + 1 == dist[v] {
+                right += 1;
+            }
+        }
+        if right >= k {
+            roots += 1;
+        }
+    }
+    roots
+}
+
+// ---- star (roots.kara) ---------------------------------------------------
+
+fn star_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (a, b) in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let guessed: Set[(i64, i64)] = guesses.iter().cloned().collect();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let u = order[i];
+        for v in adj[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+        i += 1;
+    }
+    let mut right: Vec[i64] = Vec.filled(n, 0);
+    for v in order.iter().skip(1) {
+        if guessed.contains((parent[v], v)) {
+            right[0] += 1;
+        }
+    }
+    let mut roots = 0;
+    for u in order.iter() {
+        if u != 0 {
+            let p = parent[u];
+            right[u] = right[p];
+            if guessed.contains((p, u)) {
+                right[u] -= 1;
+            }
+            if guessed.contains((u, p)) {
+                right[u] += 1;
+            }
+        }
+        if right[u] >= k {
+            roots += 1;
+        }
+    }
+    roots
+}
+
+// ---- sorted (roots_sorted.kara) ------------------------------------------
+
+fn sorted_guessed(sorted: Slice[(i64, i64)], u: i64, v: i64) -> i64 {
+    if sorted.binary_search((u, v)).is_some() { 1 } else { 0 }
+}
+
+fn sorted_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (a, b) in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut sorted = guesses.to_vec();
+    sorted.sort();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut order: Vec[i64] = Vec.new();
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(0);
+    seen[0] = true;
+    while let Some(u) = queue.pop_front() {
+        order.push(u);
+        for v in adj[u].iter() {
+            if not seen[v] {
+                seen[v] = true;
+                parent[v] = u;
+                queue.push_back(v);
+            }
+        }
+    }
+    let mut right: Vec[i64] = Vec.filled(n, 0);
+    right[0] = (1..n).map(|v| sorted_guessed(sorted, parent[v], v)).sum();
+    for u in order.iter().skip(1) {
+        let p = parent[u];
+        right[u] = right[p] - sorted_guessed(sorted, p, u) + sorted_guessed(sorted, u, p);
+    }
+    right.iter().filter(|r| r >= k).count()
+}
+
+// ---- naive (roots_naive.kara) --------------------------------------------
+
+fn naive_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (a, b) in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let mut roots = 0;
+    for root in 0..n {
+        let mut parent: Vec[i64] = Vec.filled(n, -1);
+        let mut stack: Vec[i64] = [root].to_vec();
+        let mut seen: Vec[bool] = Vec.filled(n, false);
+        seen[root] = true;
+        while let Some(u) = stack.pop() {
+            for v in adj[u].iter() {
+                if not seen[v] {
+                    seen[v] = true;
+                    parent[v] = u;
+                    stack.push(v);
+                }
+            }
+        }
+        let mut right = 0;
+        for (u, v) in guesses.iter() {
+            if parent[v] == u {
+                right += 1;
+            }
+        }
+        if right >= k {
+            roots += 1;
+        }
+    }
+    roots
+}
+
+// ---- rec (roots_rec.kara) ------------------------------------------------
+
+fn rec_count_down(adj: Slice[Vec[i64]], guessed: Set[(i64, i64)], u: i64, parent: i64) -> i64 {
+    let mut right = 0;
+    for v in adj[u].iter() {
+        if v != parent {
+            if guessed.contains((u, v)) {
+                right += 1;
+            }
+            right += rec_count_down(adj, guessed, v, u);
+        }
+    }
+    right
+}
+
+fn rec_reroot(adj: Slice[Vec[i64]], guessed: Set[(i64, i64)], u: i64, parent: i64, right: i64, k: i64) -> i64 {
+    let mut roots = if right >= k { 1 } else { 0 };
+    for v in adj[u].iter() {
+        if v != parent {
+            let mut moved = right;
+            if guessed.contains((u, v)) {
+                moved -= 1;
+            }
+            if guessed.contains((v, u)) {
+                moved += 1;
+            }
+            roots += rec_reroot(adj, guessed, v, u, moved, k);
+        }
+    }
+    roots
+}
+
+fn rec_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (a, b) in edges.iter() {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    let guessed: Set[(i64, i64)] = guesses.iter().cloned().collect();
+    let right = rec_count_down(adj, guessed, 0, -1);
+    rec_reroot(adj, guessed, 0, -1, right, k)
+}
+
+// ---- iter (roots_iter.kara) ----------------------------------------------
+
+fn iter_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let adj: Vec[Vec[i64]] = edges.iter().fold(Vec.filled(n, Vec.new()), |adj, (a, b)| {
+        let mut adj = adj;
+        adj[a].push(b);
+        adj[b].push(a);
+        adj
+    });
+    let guessed: Set[(i64, i64)] = guesses.iter().cloned().collect();
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let u = order[i];
+        let children: Vec[i64] = adj[u].iter().filter(|v| v != parent[u]).collect();
+        for v in children.iter() {
+            parent[v] = u;
+        }
+        order.extend(children);
+        i += 1;
+    }
+    let start = (1..n).filter(|v| guessed.contains((parent[v], v))).count();
+    let mut right: Vec[i64] = Vec.filled(n, start);
+    for u in order.iter().skip(1) {
+        let p = parent[u];
+        let lost = if guessed.contains((p, u)) { 1 } else { 0 };
+        let won = if guessed.contains((u, p)) { 1 } else { 0 };
+        right[u] = right[p] - lost + won;
+    }
+    right.iter().filter(|r| r >= k).count()
+}
+
+// ---- solution (roots_solution.kara) --------------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn root_count(edges: Vec[Vec[i32]], guesses: Vec[Vec[i32]], k: i32) -> i32 {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let set: Set[(usize, usize)] = guesses.iter().map(|q| (q[0] as usize, q[1] as usize)).collect();
+        let mut parent = Vec.filled(n, usize.MAX);
+        let mut order = Vec.with_capacity(n);
+        let mut stack = [0usize];
+        parent[0] = 0;
+        while let Some(u) = stack.pop() {
+            order.push(u);
+            for v in ref g[u] {
+                if parent[v] == usize.MAX {
+                    parent[v] = u;
+                    stack.push(v);
+                }
+            }
+        }
+        let mut cnt = Vec.filled(n, 0i32);
+        for v in order.iter().skip(1) {
+            if set.contains((parent[v], v)) {
+                cnt[0] += 1;
+            }
+        }
+        let mut ans = 0;
+        for u in order.iter() {
+            if u != 0 {
+                let p = parent[u];
+                cnt[u] = cnt[p];
+                if set.contains((p, u)) {
+                    cnt[u] -= 1;
+                }
+                if set.contains((u, p)) {
+                    cnt[u] += 1;
+                }
+            }
+            if cnt[u] >= k {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|(a, b)| [a as i32, b as i32].to_vec()).collect();
+    let g: Vec[Vec[i32]] = guesses.iter().map(|(a, b)| [a as i32, b as i32].to_vec()).collect();
+    Solution.root_count(e, g, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    match arm {
+        0 => star_root_count(edges, guesses, k),
+        1 => sorted_root_count(edges, guesses, k),
+        2 => naive_root_count(edges, guesses, k),
+        3 => rec_root_count(edges, guesses, k),
+        4 => iter_root_count(edges, guesses, k),
+        _ => solution_root_count(edges, guesses, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "sorted", "naive", "rec", "iter", "solution"];
+    let mut seed = 2581;
+    let mut problems: Vec[(Vec[(i64, i64)], Vec[(i64, i64)], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 2;
+        let mut label: Vec[i64] = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            label.swap(i, j);
+        }
+        let mut edges: Vec[(i64, i64)] = Vec.new();
+        let mut guesses: Vec[(i64, i64)] = Vec.new();
+        for v in 1..n {
+            let a = label[next_random(mut seed) % v];
+            let b = label[v];
+            edges.push((a, b));
+            let pick = next_random(mut seed) % 4;
+            if pick == 1 or pick == 3 {
+                guesses.push((a, b));
+            }
+            if pick == 2 or pick == 3 {
+                guesses.push((b, a));
+            }
+        }
+        let k = next_random(mut seed) % (guesses.len() + 1);
+        problems.push((edges, guesses, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (edges, guesses, k) in problems.iter() {
+        let truth = literal(edges, guesses, k);
+        total += truth;
+        check = (check * 31 + truth) % 1000000007;
+        let n = edges.len() + 1;
+        let flip = |(a, b): (i64, i64)| (n - 1 - a, n - 1 - b);
+        let edges_back: Vec[(i64, i64)] = edges.iter().map(flip).collect();
+        let guesses_back: Vec[(i64, i64)] = guesses.iter().map(flip).collect();
+        let both: Vec[(i64, i64)] = edges.iter().flat_map(|(a, b)| [(a, b), (b, a)].into_iter()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, edges, guesses, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, edges_back, guesses_back, k) == a,
+                answer(arm, edges, guesses, 0) == n,
+                answer(arm, edges, guesses, k + 1) <= a,
+                answer(arm, edges, both, n - 1) == n,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"edges {edges}, guesses {guesses}, k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} trees, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

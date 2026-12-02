@@ -1,0 +1,115 @@
+// LeetCode #2581: Count Number of Possible Root Nodes -- LeetCode's Rust
+// template, carried by `karac fix`: `Vec<Vec<i32>>` edges and guesses,
+// a `HashSet<(usize, usize)>` of guesses, a `vec![vec![]; n]` adjacency,
+// and two passes over an explicit stack.
+
+struct Solution {}
+
+impl Solution {
+    pub fn root_count(edges: Vec[Vec[i32]], guesses: Vec[Vec[i32]], k: i32) -> i32 {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let set: Set[(usize, usize)] = guesses.iter().map(|q| (q[0] as usize, q[1] as usize)).collect();
+        let mut parent = Vec.filled(n, usize.MAX);
+        let mut order = Vec.with_capacity(n);
+        let mut stack = [0usize];
+        parent[0] = 0;
+        while let Some(u) = stack.pop() {
+            order.push(u);
+            for v in ref g[u] {
+                if parent[v] == usize.MAX {
+                    parent[v] = u;
+                    stack.push(v);
+                }
+            }
+        }
+        let mut cnt = Vec.filled(n, 0i32);
+        for v in order.iter().skip(1) {
+            if set.contains((parent[v], v)) {
+                cnt[0] += 1;
+            }
+        }
+        let mut ans = 0;
+        for u in order.iter() {
+            if u != 0 {
+                let p = parent[u];
+                cnt[u] = cnt[p];
+                if set.contains((p, u)) {
+                    cnt[u] -= 1;
+                }
+                if set.contains((u, p)) {
+                    cnt[u] += 1;
+                }
+            }
+            if cnt[u] >= k {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn root_count(edges: Slice[(i64, i64)], guesses: Slice[(i64, i64)], k: i64) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|(a, b)| [a as i32, b as i32].to_vec()).collect();
+    let g: Vec[Vec[i32]] = guesses.iter().map(|(a, b)| [a as i32, b as i32].to_vec()).collect();
+    Solution.root_count(e, g, k as i32)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then three more
+    let fixed: Vec[(Vec[(i64, i64)], Vec[(i64, i64)], i64)] = [
+        ([(0, 1), (1, 2), (1, 3), (4, 2)].to_vec(), [(1, 3), (0, 1), (1, 0), (2, 4)].to_vec(), 3),
+        ([(0, 1), (1, 2), (2, 3), (3, 4)].to_vec(), [(1, 0), (3, 4), (2, 1), (3, 2)].to_vec(), 1),
+        ([(0, 1)].to_vec(), [(0, 1)].to_vec(), 0),
+        ([(0, 1)].to_vec(), [(0, 1), (1, 0)].to_vec(), 2),
+        ([(0, 1), (0, 2), (0, 3)].to_vec(), [(0, 1), (0, 2), (0, 3)].to_vec(), 3),
+    ];
+    for (edges, guesses, k) in fixed.iter() {
+        println(f"{edges}, {guesses}, k = {k} -> {root_count(edges, guesses, k)}");
+    }
+    // 2000 trees of 2 to 10 nodes and 20 of 2 to 500: each edge guessed
+    // one way, the other, both or neither, and k up to the guesses; the
+    // total of the answers and a checksum
+    let mut seed = 2581;
+    for (count, most) in [(2000, 10), (20, 500)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let n = next_random(mut seed) % (most - 1) + 2;
+            let mut edges: Vec[(i64, i64)] = Vec.new();
+            let mut guesses: Vec[(i64, i64)] = Vec.new();
+            for v in 1..n {
+                let u = next_random(mut seed) % v;
+                if next_random(mut seed) % 2 == 0 {
+                    edges.push((u, v));
+                } else {
+                    edges.push((v, u));
+                }
+                let pick = next_random(mut seed) % 4;
+                if pick == 1 or pick == 3 {
+                    guesses.push((u, v));
+                }
+                if pick == 2 or pick == 3 {
+                    guesses.push((v, u));
+                }
+            }
+            let k = next_random(mut seed) % (guesses.len() + 1);
+            let roots = root_count(edges, guesses, k);
+            total += roots;
+            check = (check * 31 + roots) % 1000000007;
+        }
+        println(f"{count} trees of up to {most} nodes: total {total}, checksum {check}");
+    }
+}
