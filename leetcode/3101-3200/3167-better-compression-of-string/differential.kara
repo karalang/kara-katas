@@ -1,0 +1,305 @@
+// LeetCode #3167: Better Compression of String -- the differential. The
+// five arms against the statement read literally: the text is expanded
+// to the string it compresses, each letter written its count of times,
+// and then for each letter from 'a' to 'z' the expanded string is
+// scanned and the letter written with how often it appears, if it does.
+// 2000 random texts of up to 20 characters from the first 1 to 6
+// letters with counts of 1 to 12, all drawn before any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  the pieces in the opposite order: the same result
+// P3  every letter renamed five letters on: the result with its letters
+//     renamed the same way
+// P4  the result compressed again: the result itself
+// P5  the text written twice: every count in the result doubled
+// P6  each arm agrees with at least three of the other four
+
+fn literal(compressed: ref String) -> String {
+    let chars: Vec[char] = compressed.chars().collect();
+    let mut expanded = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        let letter = chars[i];
+        let mut count = 0;
+        i += 1;
+        while i < chars.len() and chars[i].is_ascii_digit() {
+            count = count * 10 + chars[i].to_digit(10).unwrap();
+            i += 1;
+        }
+        for _ in 0..count {
+            expanded.push(letter);
+        }
+    }
+    let mut better = String.new();
+    for letter in 'a'..='z' {
+        let seen = expanded.chars().filter(|c| c == letter).count();
+        if seen > 0 {
+            better.push_str(f"{letter}{seen}");
+        }
+    }
+    better
+}
+
+fn answer(arm: i64, compressed: ref String) -> String {
+    match arm {
+        0 => star_better_compression(compressed.clone()),
+        1 => sorted_better_compression(compressed.clone()),
+        2 => pieces_better_compression(compressed.clone()),
+        3 => fold_better_compression(compressed.clone()),
+        _ => solution_better_compression(compressed.clone()),
+    }
+}
+
+
+// ---- star (a_better.kara) -------------------------------------------
+
+fn star_better_compression(compressed: own String) -> String {
+    let mut tally: Array[i64, 26] = [0; 26];
+    let mut letter = 0;
+    let mut count = 0;
+    for b in compressed.bytes().iter() {
+        if b >= b'a' and b <= b'z' {
+            tally[letter] += count;
+            letter = b - b'a';
+            count = 0;
+        } else {
+            count = count * 10 + (b - b'0');
+        }
+    }
+    tally[letter] += count;
+    let mut better = String.new();
+    for i in 0..26 {
+        if tally[i] > 0 {
+            better.push((b'a' + i as u8) as char);
+            better.push_str(tally[i].to_string());
+        }
+    }
+    better
+}
+
+
+// ---- sorted (a_better_sorted.kara) ----------------------------------
+
+fn sorted_better_compression(compressed: own String) -> String {
+    let mut totals: SortedMap[char, i64] = SortedMap.new();
+    let mut letter = 'a';
+    let mut count = 0;
+    for c in compressed.chars() {
+        match c.to_digit(10) {
+            Some(d) => count = count * 10 + d,
+            None => {
+                if count > 0 {
+                    totals.insert(letter, totals.get(letter).unwrap_or(0) + count);
+                }
+                letter = c;
+                count = 0;
+            }
+        }
+    }
+    totals.insert(letter, totals.get(letter).unwrap_or(0) + count);
+    let mut better = String.new();
+    for (c, total) in totals.iter() {
+        better.push_str(f"{c}{total}");
+    }
+    better
+}
+
+
+// ---- pieces (a_better_pieces.kara) ----------------------------------
+
+fn pieces_better_compression(compressed: own String) -> String {
+    let bytes = compressed.bytes();
+    let n = bytes.len();
+    let mut pieces: Vec[(u8, i64)] = Vec.new();
+    let mut start = 0;
+    while start < n {
+        let mut end = start + 1;
+        while end < n and bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        let count = i64.parse(compressed[start + 1..end]).unwrap();
+        pieces.push((bytes[start], count));
+        start = end;
+    }
+    pieces.sort();
+    let mut better = String.new();
+    let mut i = 0;
+    while i < pieces.len() {
+        let (letter, _) = pieces[i];
+        let mut total = 0;
+        while i < pieces.len() and pieces[i].0 == letter {
+            total += pieces[i].1;
+            i += 1;
+        }
+        better.push_str(f"{letter as char}{total}");
+    }
+    better
+}
+
+
+// ---- fold (a_better_fold.kara) --------------------------------------
+
+fn fold_better_compression(compressed: own String) -> String {
+    let start: (Vec[i64], i64, i64) = (Vec.filled(26, 0), 0, 0);
+    let mut (tally, letter, count) = compressed.bytes().iter().fold(start, |state, b| {
+        let mut (tally, letter, count) = state;
+        if b.is_ascii_lowercase() {
+            tally[letter] += count;
+            (tally, (b - b'a') as i64, 0)
+        } else {
+            (tally, letter, count * 10 + (b - b'0'))
+        }
+    });
+    tally[letter] += count;
+    let pieces: Vec[String] = (0..26).filter(|i| tally[i] > 0).map(|i| f"{(b'a' + i as u8) as char}{tally[i]}").collect();
+    pieces.join("")
+}
+
+
+// ---- solution (a_better_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn better_compression(compressed: String) -> String {
+        let s = compressed.bytes();
+        let n = s.len();
+        let mut cnt = [0; 26];
+        let mut i = 0;
+        while i < n {
+            let c = (s[i] - b'a') as usize;
+            let mut j = i + 1;
+            let mut x: i64 = 0;
+            while j < n and s[j].is_ascii_digit() {
+                x = x * 10 + (s[j] - b'0');
+                j += 1;
+            }
+            cnt[c] += x;
+            i = j;
+        }
+        let mut ans = String.new();
+        for (k, v) in cnt.iter().enumerate() {
+            if v > 0 {
+                ans.push((b'a' + k as u8) as char);
+                ans.push_str(v.to_string());
+            }
+        }
+        ans
+    }
+}
+
+fn solution_better_compression(compressed: own String) -> String {
+    Solution.better_compression(compressed)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the pieces of a text, each letter with the digits after it
+fn pieces(text: ref String) -> Vec[String] {
+    let mut all: Vec[String] = Vec.new();
+    for c in text.chars() {
+        if c.is_ascii_lowercase() or all.is_empty() {
+            all.push(String.new());
+        }
+        let last = all.len() - 1;
+        all[last].push(c);
+    }
+    all
+}
+
+fn rename(text: ref String) -> String {
+    text.chars().map(|c| if c.is_ascii_lowercase() { (b'a' + (c as u32 as u8 - b'a' + 5) % 26) as char } else { c }).collect()
+}
+
+// every count doubled, a piece with no digits left as it is
+fn double_counts(text: ref String) -> String {
+    let mut out = String.new();
+    for piece in pieces(text).iter() {
+        let mut count = 0;
+        let mut letter = String.new();
+        for c in piece.chars() {
+            match c.to_digit(10) {
+                Some(d) => count = count * 10 + d,
+                None => letter.push(c),
+            }
+        }
+        out.push_str(f"{letter}{2 * count}");
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "sorted", "pieces", "fold", "solution"];
+    let mut seed = 3167;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let length = 2 + next_random(mut seed) % 19;
+        let letters = 1 + next_random(mut seed) % 6;
+        let mut text = String.new();
+        loop {
+            let letter = (b'a' + (next_random(mut seed) % letters) as u8) as char;
+            let count = 1 + next_random(mut seed) % 12;
+            let piece = f"{letter}{count}";
+            if text.len() + piece.len() > length {
+                break;
+            }
+            text.push_str(piece);
+        }
+        if text.is_empty() {
+            text.push_str("a1");
+        }
+        text
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, text) in cases.iter().enumerate() {
+        let want = literal(text);
+        total += want.len();
+        for b in want.bytes().iter() {
+            check = (check * 31 + b) % 1000000007;
+        }
+        let backwards: String = Vec[String].from_iter(pieces(text).iter().rev().map(|p| p.clone())).join("");
+        let renamed = rename(text);
+        let twice = f"{text}{text}";
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, text)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, backwards) == g,
+                answer(arm, renamed) == rename(g),
+                answer(arm, g) == g,
+                answer(arm, twice) == double_counts(g),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {text}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} texts, {total} characters in all: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

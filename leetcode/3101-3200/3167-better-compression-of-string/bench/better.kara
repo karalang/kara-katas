@@ -1,0 +1,69 @@
+// LeetCode #3167 -- tallies: one pass over the text, the current letter
+// remembered and the digits after it read into a number, each piece's
+// count added to its letter's tally; the 26 tallies are then written out
+// in order, skipping the letters that never appeared. O(n)
+
+fn better_compression(compressed: own String) -> String {
+    let mut tally: Array[i64, 26] = [0; 26];
+    let mut letter = 0;
+    let mut count = 0;
+    for b in compressed.bytes().iter() {
+        if b >= b'a' and b <= b'z' {
+            tally[letter] += count;
+            letter = b - b'a';
+            count = 0;
+        } else {
+            count = count * 10 + (b - b'0');
+        }
+    }
+    tally[letter] += count;
+    let mut better = String.new();
+    for i in 0..26 {
+        if tally[i] > 0 {
+            better.push((b'a' + i as u8) as char);
+            better.push_str(tally[i].to_string());
+        }
+    }
+    better
+}
+
+// ---- the bench: 40 texts of 60000 characters, 20 rounds -----------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 40 texts of up to 6 * 10^4 characters, the constraints' most, of
+    // pieces from the first 1 to 26 letters with counts of 1 to 10^4; all
+    // drawn before any is compressed, each compressed 20 rounds over
+    let mut seed = 3167;
+    let mut texts: Vec[String] = Vec.new();
+    for t in 0..40 {
+        let letters = 1 + (t * 7) % 26;
+        let mut text = String.new();
+        loop {
+            let letter = (b'a' + (next_random(mut seed) % letters) as u8) as char;
+            let count = 1 + next_random(mut seed) % 10000;
+            let piece = f"{letter}{count}";
+            if text.len() + piece.len() > 60000 {
+                break;
+            }
+            text.push_str(piece);
+        }
+        texts.push(text);
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20 {
+        for text in texts.iter() {
+            let better = better_compression(text.clone());
+            total += better.len();
+            for b in better.bytes().iter() {
+                check = (check * 31 + b) % 1000000007;
+            }
+        }
+    }
+    println(f"40 texts of 60000 characters, 20 rounds: {total} characters, checksum {check}");
+}

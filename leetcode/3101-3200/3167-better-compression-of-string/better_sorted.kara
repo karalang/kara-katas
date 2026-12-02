@@ -1,0 +1,93 @@
+// LeetCode #3167 -- sorted: the text walked as characters, a letter
+// starting a piece and each digit after it read with `to_digit`, and the
+// totals kept in a `SortedMap` by letter, whose walk is the order the
+// result needs. O(n log 26)
+
+fn better_compression(compressed: own String) -> String {
+    let mut totals: SortedMap[char, i64] = SortedMap.new();
+    let mut letter = 'a';
+    let mut count = 0;
+    for c in compressed.chars() {
+        match c.to_digit(10) {
+            Some(d) => count = count * 10 + d,
+            None => {
+                if count > 0 {
+                    totals.insert(letter, totals.get(letter).unwrap_or(0) + count);
+                }
+                letter = c;
+                count = 0;
+            }
+        }
+    }
+    totals.insert(letter, totals.get(letter).unwrap_or(0) + count);
+    let mut better = String.new();
+    for (c, total) in totals.iter() {
+        better.push_str(f"{c}{total}");
+    }
+    better
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// pieces of a letter from the first `letters` and a count of 1 to `most`,
+// written out until the text is `length` characters or one piece short
+fn draw(length: i64, letters: i64, most: i64, seed: mut ref i64) -> String {
+    let mut text = String.new();
+    loop {
+        let letter = (b'a' + (next_random(mut seed) % letters) as u8) as char;
+        let count = 1 + next_random(mut seed) % most;
+        let piece = f"{letter}{count}";
+        if text.len() + piece.len() > length {
+            break;
+        }
+        text.push_str(piece);
+    }
+    if text.is_empty() {
+        text.push_str("a1");
+    }
+    text
+}
+
+fn fold(text: ref String, check: i64) -> i64 {
+    let mut c = check;
+    for b in text.bytes().iter() {
+        c = (c * 31 + b) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's three examples and two more: one piece; every letter
+    // once, backwards; then three texts of up to 6 * 10^4 characters, the
+    // constraints' most: 26 letters with counts up to 10^4, 3 letters with
+    // counts up to 9, and one letter with counts up to 99, each result
+    // and its checksum; then 3000 random texts of up to 30 characters
+    // from the first 1 to 6 letters with counts up to 30, folded into a
+    // checksum
+    let backwards: String = Vec[String].from_iter((0..26).rev().map(|i| f"{(b'a' + i as u8) as char}1")).join("");
+    let examples = ["a3c9b2c1", "c2b3a1", "a2b4c1", "z10000", backwards];
+    let answers: Vec[String] = examples.iter().map(|t| better_compression(t.to_string())).collect();
+    println(answers.join(" "));
+    let mut seed = 3167;
+    let mut line: Vec[String] = Vec.new();
+    for (letters, most) in [(26, 10000), (3, 9), (1, 99)].iter() {
+        let better = better_compression(draw(60000, letters, most, mut seed));
+        line.push(f"{better} ({fold(better, 0)})");
+    }
+    println(line.join(" "));
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let length = 2 + next_random(mut seed) % 29;
+        let letters = 1 + next_random(mut seed) % 6;
+        let better = better_compression(draw(length, letters, 30, mut seed));
+        total += better.len();
+        check = fold(better, check);
+    }
+    println(f"3000 random texts: {total} characters, checksum {check}");
+}
