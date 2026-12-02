@@ -1,0 +1,53 @@
+// LeetCode #2602: Minimum Operations to Make All Array Elements Equal --
+// the ★ arm, benched: the numbers sorted with their prefix sums, and
+// each query split by binary search. O((n + m) log n).
+
+fn min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + sorted[i];
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let k = sorted.partition_point(|x| x < q);
+        let below = k * q - prefix[k];
+        let above = (prefix[n] - prefix[k]) - (n - k) * q;
+        answers.push(below + above);
+    }
+    answers
+}
+
+// ---- bench ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    hi * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // 100000 numbers up to 10^9 built once, then 200 passes: 10 numbers
+    // the generator picks set to new ones, and 1000 new queries asked,
+    // every answer plus the pass folded into the checksum
+    let mut seed = 2602;
+    let mut nums: Vec[i64] = (0..100000).map(|_| wide(mut seed) % 1000000000 + 1).collect();
+    let mut check = 0;
+    for pass in 0..200 {
+        for _ in 0..10 {
+            let i = wide(mut seed) % 100000;
+            nums[i] = wide(mut seed) % 1000000000 + 1;
+        }
+        let queries: Vec[i64] = (0..1000).map(|_| wide(mut seed) % 1000000000 + 1).collect();
+        for answer in min_operations(nums, queries).iter() {
+            check = (check * 31 + answer % 1000000007 + pass) % 1000000007;
+        }
+    }
+    println(f"200 passes over 100000 numbers, 1000 queries each: checksum {check}");
+}

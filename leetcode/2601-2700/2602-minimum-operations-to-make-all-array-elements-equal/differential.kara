@@ -1,0 +1,253 @@
+// LeetCode #2602: Minimum Operations to Make All Array Elements Equal --
+// the differential. The six arms against the statement read literally:
+// for each query, every number moved toward it one step of 1 at a time,
+// each step counted. 400 random cases of 1 to 6 numbers up to 12 and 1 to
+// 4 queries up to 15, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answers
+// P3  every number and query 5 larger: the same answers
+// P4  each query put in among the numbers: the same answer for it
+// P5  every number and query doubled: every answer doubled
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut steps = 0;
+        for x in nums.iter() {
+            let mut at = x;
+            while at != q {
+                if at < q {
+                    at += 1;
+                } else {
+                    at -= 1;
+                }
+                steps += 1;
+            }
+        }
+        answers.push(steps);
+    }
+    answers
+}
+
+
+// ---- star (equal.kara) ---------------------------------------------------
+
+fn star_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + sorted[i];
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let k = sorted.partition_point(|x| x < q);
+        let below = k * q - prefix[k];
+        let above = (prefix[n] - prefix[k]) - (n - k) * q;
+        answers.push(below + above);
+    }
+    answers
+}
+
+// ---- sweep (equal_sweep.kara) --------------------------------------------
+
+fn sweep_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let total: i64 = sorted.iter().sum();
+    let mut order: Vec[i64] = (0..queries.len()).collect();
+    order.sort_by_key(|i| queries[i]);
+    let mut answers = Vec.filled(queries.len(), 0);
+    let mut k = 0;
+    let mut below_sum = 0;
+    for i in order.iter() {
+        let q = queries[i];
+        while k < n and sorted[k] < q {
+            below_sum += sorted[k];
+            k += 1;
+        }
+        answers[i] = (k * q - below_sum) + (total - below_sum - (n - k) * q);
+    }
+    answers
+}
+
+// ---- naive (equal_naive.kara) --------------------------------------------
+
+fn naive_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut cost = 0;
+        for x in nums.iter() {
+            cost += (x - q).abs();
+        }
+        answers.push(cost);
+    }
+    answers
+}
+
+// ---- rec (equal_rec.kara) ------------------------------------------------
+
+fn rec_count_below(sorted: Slice[i64], q: i64, lo: i64, hi: i64) -> i64 {
+    if lo == hi {
+        return lo;
+    }
+    let mid = (lo + hi) / 2;
+    if sorted[mid] < q {
+        rec_count_below(sorted, q, mid + 1, hi)
+    } else {
+        rec_count_below(sorted, q, lo, mid)
+    }
+}
+
+fn rec_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + sorted[i];
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let k = rec_count_below(sorted, q, 0, n);
+        answers.push(k * q - prefix[k] + (prefix[n] - prefix[k]) - (n - k) * q);
+    }
+    answers
+}
+
+// ---- iter (equal_iter.kara) ----------------------------------------------
+
+fn iter_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    let mut sorted = nums.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let prefix: Vec[i64] = once(0).chain(sorted.iter().scan(0, |sum, x| Some((sum + x, sum + x)))).collect();
+    queries.iter().map(|q| {
+        let k = sorted.partition_point(|x| x < q);
+        (k * q - prefix[k]) + (prefix[n] - prefix[k] - (n - k) * q)
+    }).collect()
+}
+
+// ---- solution (equal_solution.kara) --------------------------------------
+
+impl Solution {
+    pub fn min_operations(nums: own Vec[i32], queries: Vec[i32]) -> Vec[i64] {
+        let mut nums = nums;
+        nums.sort();
+        let n = nums.len();
+        let mut pre = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            pre[i + 1] = pre[i] + nums[i];
+        }
+        queries
+            .iter()
+            .map(|q| {
+                let q = q as i64;
+                let k = nums.partition_point(|x| x < q);
+                let left = q * k - pre[k];
+                let right = pre[n] - pre[k] - q * (n - k);
+                left + right
+            })
+            .collect()
+    }
+}
+
+struct Solution {}
+
+fn solution_min_operations(nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    Solution.min_operations(nums.iter().map(|x| x as i32).collect(), queries.iter().map(|x| x as i32).collect())
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], queries: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_min_operations(nums, queries),
+        1 => sweep_min_operations(nums, queries),
+        2 => naive_min_operations(nums, queries),
+        3 => rec_min_operations(nums, queries),
+        4 => iter_min_operations(nums, queries),
+        _ => solution_min_operations(nums, queries),
+    }
+}
+
+fn main() {
+    let names = ["star", "sweep", "naive", "rec", "iter", "solution"];
+    let mut seed = 2602;
+    let mut problems: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 12 + 1).collect();
+        let m = next_random(mut seed) % 4 + 1;
+        let queries: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 15 + 1).collect();
+        problems.push((nums, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, queries) in problems.iter() {
+        let truth = literal(nums, queries);
+        for t in truth.iter() {
+            total += t;
+            check = (check * 31 + t) % 1000000007;
+        }
+        let backward: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+        let raised_queries: Vec[i64] = queries.iter().map(|q| q + 5).collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let doubled_queries: Vec[i64] = queries.iter().map(|q| 2 * q).collect();
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums, queries)).collect();
+        for arm in 0..6 {
+            let a = ref got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == *a).count();
+            let joined = (0..queries.len()).all(|j| {
+                let mut with = nums.to_vec();
+                with.push(queries[j]);
+                answer(arm, with, [queries[j]].to_vec())[0] == a[j]
+            });
+            let twice: Vec[i64] = a.iter().map(|v| 2 * v).collect();
+            let verdicts = [
+                *a == truth,
+                answer(arm, backward, queries) == *a,
+                answer(arm, raised, raised_queries) == *a,
+                joined,
+                answer(arm, doubled, doubled_queries) == twice,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, queries {queries}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} cases, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
