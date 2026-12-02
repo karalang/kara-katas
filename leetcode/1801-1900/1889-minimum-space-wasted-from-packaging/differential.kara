@@ -1,0 +1,302 @@
+// LeetCode #1889: Minimum Space Wasted From Packaging --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_wasted_space.kara ----
+fn a0_min_wasted_space(packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    // the waste is the boxes' space less the packages' sizes, and the
+    // packages' sizes are the same for every supplier: so the least space
+    // wins. Each of a supplier's boxes, smallest first, takes the packages
+    // no larger than it that a smaller box left
+    let mut p = packages.clone();
+    p.sort();
+    let total: i64 = p.iter().sum();
+    let largest = p[p.len() - 1];
+    let mut best = -1;
+    for supplier in boxes.iter() {
+        let mut b = supplier.clone();
+        b.sort();
+        if b[b.len() - 1] < largest {
+            continue;
+        }
+        let mut space = 0;
+        let mut packed = 0;
+        for size in b.iter() {
+            let upto = p.partition_point(|x| x <= size);
+            space += size * (upto - packed);
+            packed = upto;
+        }
+        if best < 0 or space < best {
+            best = space;
+        }
+    }
+    if best < 0 { -1 } else { (best - total) % 1000000007 }
+}
+
+// ---- min_wasted_space_counting.kara ----
+fn a1_min_wasted_space(packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    // `upto[v]` counts the packages of size at most `v`, over every size
+    // there is, so each box reads the packages it takes in one step
+    let mut top = packages.iter().max().unwrap();
+    for supplier in boxes.iter() {
+        top = top.max(supplier.iter().max().unwrap());
+    }
+    let mut upto: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in packages.iter() {
+        upto[x] += 1;
+    }
+    for v in 1..top + 1 {
+        upto[v] += upto[v - 1];
+    }
+    let n = packages.len();
+    let total: i64 = packages.iter().sum();
+    let mut best = -1;
+    for supplier in boxes.iter() {
+        let mut b = supplier.clone();
+        b.sort();
+        if upto[b[b.len() - 1]] < n {
+            continue;
+        }
+        let mut space = 0;
+        let mut packed = 0;
+        for size in b.iter() {
+            space += size * (upto[size] - packed);
+            packed = upto[size];
+        }
+        if best < 0 or space < best {
+            best = space;
+        }
+    }
+    if best < 0 { -1 } else { (best - total) % 1000000007 }
+}
+
+// ---- min_wasted_space_waste.kara ----
+fn a2_min_wasted_space(packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    // the waste itself, box by box: the packages a box takes, found by a
+    // binary search, waste the box's size times their count less their
+    // sizes, read from prefix sums
+    let mut p = packages.clone();
+    p.sort();
+    let n = p.len();
+    let mut sums: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        sums[i + 1] = sums[i] + p[i];
+    }
+    let mut best = -1;
+    for supplier in boxes.iter() {
+        let mut b = supplier.clone();
+        b.sort();
+        if b[b.len() - 1] < p[n - 1] {
+            continue;
+        }
+        let mut waste = 0;
+        let mut packed = 0;
+        for size in b.iter() {
+            // the first package larger than the box
+            let mut lo = packed;
+            let mut hi = n;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if p[mid] <= size {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            waste += size * (lo - packed) - (sums[lo] - sums[packed]);
+            packed = lo;
+        }
+        if best < 0 or waste < best {
+            best = waste;
+        }
+    }
+    if best < 0 { -1 } else { best % 1000000007 }
+}
+
+// ---- min_wasted_space_iter.kara ----
+fn a3_min_wasted_space(packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    // each supplier that can hold the largest package folded into its
+    // boxes' space, and the least of those by `min`
+    let mut p = packages.clone();
+    p.sort();
+    let total: i64 = p.iter().sum();
+    let largest = p[p.len() - 1];
+    let least = boxes
+        .iter()
+        .filter(|supplier| supplier.iter().any(|size| size >= largest))
+        .map(|supplier| {
+            let mut b = supplier.clone();
+            b.sort();
+            let (space, _) = b.iter().fold((0, 0), |(space, packed), size| {
+                let upto = p.partition_point(|x| x <= size);
+                (space + size * (upto - packed), upto)
+            });
+            space
+        })
+        .min();
+    match least {
+        Some(space) => (space - total) % 1000000007,
+        None => -1,
+    }
+}
+
+// ---- min_wasted_space_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_wasted_space(packages: own Vec[i32], boxes: own Vec[Vec[i32]]) -> i32 {
+        let mut packages = packages;
+        let mut boxes = boxes;
+        const MOD: i64 = 1_000_000_007;
+        packages.sort();
+        let n = packages.len();
+        let mut prefix = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            prefix[i + 1] = prefix[i] + packages[i];
+        }
+        let mut best = i64.MAX;
+        for b in boxes.iter_mut() {
+            b.sort();
+            if *b.last().unwrap() < packages[n - 1] {
+                continue;
+            }
+            let mut waste = 0;
+            let mut prev = 0;
+            for size in b.iter() {
+                let idx = packages.partition_point(|p| p <= size);
+                waste += (idx - prev) * size - (prefix[idx] - prefix[prev]);
+                prev = idx;
+            }
+            best = best.min(waste);
+        }
+        if best == i64.MAX { -1 } else { (best % MOD) as i32 }
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every supplier that has a box for the largest package, each package in
+// the smallest of its boxes that holds it; the least total waste, modulo
+// 10^9 + 7, or -1 when no supplier fits
+fn literal(packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    let mut best = -1;
+    for supplier in boxes.iter() {
+        let mut waste = 0;
+        let mut fits = true;
+        for p in packages.iter() {
+            let mut smallest = -1;
+            for size in supplier.iter() {
+                if size >= p and (smallest < 0 or size < smallest) {
+                    smallest = size;
+                }
+            }
+            if smallest < 0 {
+                fits = false;
+            } else {
+                waste += smallest - p;
+            }
+        }
+        if fits and (best < 0 or waste < best) {
+            best = waste;
+        }
+    }
+    if best < 0 { -1 } else { best % 1000000007 }
+}
+
+fn arm(i: i64, packages: Vec[i64], boxes: Vec[Vec[i64]]) -> i64 {
+    match i {
+        0 => a0_min_wasted_space(packages, boxes),
+        1 => a1_min_wasted_space(packages, boxes),
+        2 => a2_min_wasted_space(packages, boxes),
+        3 => a3_min_wasted_space(packages, boxes),
+        _ => {
+            let p: Vec[i32] = packages.iter().map(|x| x as i32).collect();
+            let b: Vec[Vec[i32]] = boxes.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+            A4Solution.min_wasted_space(p, b)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, packages: Vec[i64], boxes: Vec[Vec[i64]]) {
+    t.cases += 1;
+    let star = arm(0, packages, boxes);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(packages, boxes);
+    let packages_r: Vec[i64] = packages.iter().rev().cloned().collect();
+    let boxes_r: Vec[Vec[i64]] = boxes.iter().rev().map(|b| b.iter().rev().cloned().collect()).collect();
+    let mut own_sizes = boxes.clone();
+    own_sizes.push(packages.clone());
+    let largest = packages.iter().max().unwrap();
+    let mut one_box = boxes.clone();
+    one_box.push([largest].to_vec());
+    let in_one: i64 = packages.iter().map(|p| largest - p).sum();
+    let packages_up: Vec[i64] = packages.iter().map(|p| p + 1).collect();
+    let boxes_up: Vec[Vec[i64]] = boxes.iter().map(|b| b.iter().map(|x| x + 1).collect()).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {packages} {boxes}";
+        let got = arm(i, packages, boxes);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the packages, the suppliers and every supplier's boxes in
+        // reverse order waste as much
+        expect(mut t, 2, arm(i, packages_r, boxes_r) == got, f"P2 {what}");
+        // P3: a supplier whose boxes are the packages' own sizes wastes
+        // nothing
+        expect(mut t, 3, arm(i, packages, own_sizes) == 0, f"P3 {what}");
+        // P4: a supplier of one box the largest package's size wastes the
+        // differences, and is taken when it wastes less
+        let with_one = if got < 0 or in_one < got { in_one } else { got };
+        expect(mut t, 4, arm(i, packages, one_box) == with_one, f"P4 {what}");
+        // P5: every package and every box one larger wastes as much
+        expect(mut t, 5, arm(i, packages_up, boxes_up) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 8 packages and 1 to 4 suppliers of 1 to 4
+    // boxes, every size from 1 to 10
+    let mut seed = 1889;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let packages: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 10).collect();
+        let m = 1 + next_random(mut seed) % 4;
+        let mut boxes: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let k = 1 + next_random(mut seed) % 4;
+            boxes.push((0..k).map(|_| 1 + next_random(mut seed) % 10).collect());
+        }
+        check_case(mut t, packages, boxes);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
