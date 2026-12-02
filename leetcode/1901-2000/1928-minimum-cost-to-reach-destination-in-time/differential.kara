@@ -1,0 +1,302 @@
+// LeetCode #1928: Minimum Cost to Reach Destination in Time --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_cost.kara ----
+fn a0_min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    // cost[t][v]: the least fee paid to stand in city `v` at exactly
+    // minute `t`, built a minute at a time: every road into `v` that takes
+    // `time` minutes extends a journey that stood at its other end at
+    // minute `t - time`
+    let n = passing_fees.len();
+    let none = i64.MAX;
+    let mut cost: Vec[Vec[i64]] = Vec.filled(max_time + 1, Vec.filled(n, none));
+    cost[0][0] = passing_fees[0];
+    for t in 1..=max_time {
+        for e in edges.iter() {
+            let (x, y, time) = (e[0], e[1], e[2]);
+            if time <= t {
+                if cost[t - time][x] != none {
+                    cost[t][y] = cost[t][y].min(cost[t - time][x] + passing_fees[y]);
+                }
+                if cost[t - time][y] != none {
+                    cost[t][x] = cost[t][x].min(cost[t - time][y] + passing_fees[x]);
+                }
+            }
+        }
+    }
+    let best = (0..=max_time).map(|t| cost[t][n - 1]).min().unwrap();
+    if best == none { -1 } else { best }
+}
+
+// ---- min_cost_dijkstra.kara ----
+fn a1_min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    // journeys popped cheapest first, each as (fee, minutes, city); a city
+    // popped again is worth going on from only when it is reached sooner
+    // than every cheaper journey reached it
+    let n = passing_fees.len();
+    let mut roads: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        roads[e[0]].push((e[1], e[2]));
+        roads[e[1]].push((e[0], e[2]));
+    }
+    let mut soonest: Vec[i64] = Vec.filled(n, max_time + 1);
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    queue.push((passing_fees[0], 0, 0));
+    while let Some((fee, minutes, city)) = queue.pop() {
+        if city == n - 1 {
+            return fee;
+        }
+        if minutes >= soonest[city] {
+            continue;
+        }
+        soonest[city] = minutes;
+        for (next, time) in roads[city].iter() {
+            if minutes + time <= max_time {
+                queue.push((fee + passing_fees[next], minutes + time, next));
+            }
+        }
+    }
+    -1
+}
+
+// ---- min_cost_memo.kara ----
+fn a2_still_to_pay(city: i64, left: i64, roads: Vec[Vec[(i64, i64)]], fees: Vec[i64], memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if city == fees.len() - 1 {
+        return 0;
+    }
+    if memo[city][left] != -2 {
+        return memo[city][left];
+    }
+    let mut best = -1;
+    for (next, time) in roads[city].iter() {
+        if time <= left {
+            let rest = a2_still_to_pay(next, left - time, roads, fees, mut memo);
+            if rest != -1 and (best == -1 or fees[next] + rest < best) {
+                best = fees[next] + rest;
+            }
+        }
+    }
+    memo[city][left] = best;
+    best
+}
+
+fn a2_min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    // top down: the first city's fee and the least still to pay from it
+    let n = passing_fees.len();
+    let mut roads: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        roads[e[0]].push((e[1], e[2]));
+        roads[e[1]].push((e[0], e[2]));
+    }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(max_time + 1, -2));
+    let rest = a2_still_to_pay(0, max_time, roads, passing_fees, mut memo);
+    if rest == -1 { -1 } else { passing_fees[0] + rest }
+}
+
+// ---- min_cost_flat.kara ----
+fn a3_min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    // one flat table, minute by minute, each city pulling its least fee
+    // from its neighbours' rows `time` minutes back
+    let n = passing_fees.len();
+    let width = max_time + 1;
+    let none = i64.MAX;
+    let mut roads: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        roads[e[0]].push((e[1], e[2]));
+        roads[e[1]].push((e[0], e[2]));
+    }
+    let mut cost: Vec[i64] = Vec.filled(n * width, none);
+    cost[0] = passing_fees[0];
+    let mut best = none;
+    for t in 0..width {
+        for v in 0..n {
+            for (u, time) in roads[v].iter() {
+                if time <= t and cost[(t - time) * n + u] != none {
+                    cost[t * n + v] = cost[t * n + v].min(cost[(t - time) * n + u] + passing_fees[v]);
+                }
+            }
+        }
+        best = best.min(cost[t * n + n - 1]);
+    }
+    if best == none { -1 } else { best }
+}
+
+// ---- min_cost_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_cost(max_time: i32, edges: Vec[Vec[i32]], passing_fees: Vec[i32]) -> i32 {
+        let n = passing_fees.len();
+        let mt = max_time as i64;
+        let inf = i32.MAX / 2;
+        let mut dp = Vec.filled(mt + 1, Vec.filled(n, inf));
+        dp[0][0] = passing_fees[0];
+        for t in 1..=mt {
+            for e in ref edges {
+                let (x, y, w) = (e[0] as i64, e[1] as i64, e[2] as i64);
+                if w <= t {
+                    dp[t][y] = dp[t][y].min(dp[t - w][x] + passing_fees[y]);
+                    dp[t][x] = dp[t][x].min(dp[t - w][y] + passing_fees[x]);
+                }
+            }
+        }
+        let mut ans = inf;
+        for t in 0..=mt {
+            ans = ans.min(dp[t][n - 1]);
+        }
+        if ans == inf { -1 } else { ans }
+    }
+}
+
+// the solution takes and answers `i32`s
+fn a4_min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    let edges: Vec[Vec[i32]] = edges.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    let fees: Vec[i32] = passing_fees.iter().map(|x| x as i32).collect();
+    A4Solution.min_cost(max_time as i32, edges, fees)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every journey from city 0 tried, road by road while the minutes last; a
+// journey's cost is the fees of the cities it has passed through, each city
+// once, and the least cost of any journey standing in the last city is kept
+fn walk(city: i64, used: i64, max_time: i64, edges: Vec[Vec[i64]], fees: Vec[i64], seen: mut ref Vec[i64], best: mut ref i64) {
+    let n = fees.len();
+    if city == n - 1 {
+        let mut cost = 0;
+        for v in 0..n {
+            if seen[v] > 0 {
+                cost += fees[v];
+            }
+        }
+        if *best == -1 or cost < *best {
+            *best = cost;
+        }
+    }
+    for e in edges.iter() {
+        for (from, to) in [(e[0], e[1]), (e[1], e[0])] {
+            if from == city and used + e[2] <= max_time {
+                seen[to] += 1;
+                walk(to, used + e[2], max_time, edges, fees, mut seen, mut best);
+                seen[to] -= 1;
+            }
+        }
+    }
+}
+
+fn literal(max_time: i64, edges: Vec[Vec[i64]], fees: Vec[i64]) -> i64 {
+    let mut seen: Vec[i64] = Vec.filled(fees.len(), 0);
+    seen[0] = 1;
+    let mut best = -1;
+    walk(0, 0, max_time, edges, fees, mut seen, mut best);
+    best
+}
+
+fn arm(i: i64, max_time: i64, edges: Vec[Vec[i64]], fees: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_min_cost(max_time, edges, fees),
+        1 => a1_min_cost(max_time, edges, fees),
+        2 => a2_min_cost(max_time, edges, fees),
+        3 => a3_min_cost(max_time, edges, fees),
+        _ => a4_min_cost(max_time, edges, fees),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+
+fn check_case(t: mut ref Tally, max_time: i64, edges: Vec[Vec[i64]], fees: Vec[i64], seed: mut ref i64) {
+    t.cases += 1;
+    let star = arm(0, max_time, edges, fees);
+    t.check = (t.check * 31 + star + 2) % 1000000007;
+    let want = literal(max_time, edges, fees);
+    let n = fees.len();
+    // the cities between the first and the last renamed at random
+    let mut name: Vec[i64] = (0..n).collect();
+    for i in (2..n - 1).rev() {
+        let j = 1 + next_random(mut seed) % i;
+        name.swap(i, j);
+    }
+    let renamed: Vec[Vec[i64]] = edges.iter().map(|e| [name[e[0]], name[e[1]], e[2]].to_vec()).collect();
+    let mut renamed_fees: Vec[i64] = Vec.filled(n, 0);
+    for v in 0..n {
+        renamed_fees[name[v]] = fees[v];
+    }
+    // every road twice as slow
+    let slower: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], 2 * e[2]].to_vec()).collect();
+    // the roads listed backwards, each with its ends swapped
+    let backwards: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0], e[2]].to_vec()).collect();
+    let least = fees[0] + fees[n - 1];
+    let most: i64 = fees.iter().sum();
+    for i in 0..5 {
+        let what = f"arm {i} on {max_time} {edges} {fees}";
+        let got = arm(i, max_time, edges, fees);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the middle cities renamed, their fees with them
+        expect(mut t, 2, arm(i, max_time, renamed, renamed_fees) == got, f"P2 {what}");
+        // P3: a minute more never costs more
+        let later = arm(i, max_time + 1, edges, fees);
+        expect(mut t, 3, got == -1 or (later != -1 and later <= got), f"P3 {what}");
+        // P4: every road and the time allowed twice as long
+        expect(mut t, 4, arm(i, 2 * max_time, slower, fees) == got, f"P4 {what}");
+        // P5: the roads listed backwards with their ends swapped; and no
+        // way, or between the two end cities' fees and every city's
+        let ok = got == -1 or (least <= got and got <= most);
+        expect(mut t, 5, ok and arm(i, max_time, backwards, fees) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 2 to 6 cities, a tree and up to 2 more roads, each
+    // road 2 to 6 minutes, 1 to 14 minutes in all, and fees of 1 to 20
+    let mut seed = 1928;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 5;
+        let extra = next_random(mut seed) % 3;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for v in 1..n {
+            let u = next_random(mut seed) % v;
+            edges.push([v, u, 2 + next_random(mut seed) % 5].to_vec());
+        }
+        for _ in 0..extra {
+            let x = next_random(mut seed) % n;
+            let y = (x + 1 + next_random(mut seed) % (n - 1)) % n;
+            edges.push([x, y, 2 + next_random(mut seed) % 5].to_vec());
+        }
+        let fees: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let max_time = 1 + next_random(mut seed) % 14;
+        check_case(mut t, max_time, edges, fees, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

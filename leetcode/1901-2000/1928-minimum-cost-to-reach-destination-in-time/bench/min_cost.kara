@@ -1,0 +1,65 @@
+// LeetCode #1928: Minimum Cost to Reach Destination in Time -- bench: the ★
+// arm over 20 maps of 1000 cities and 1000 roads built once, 100 calls
+
+fn min_cost(max_time: i64, edges: Vec[Vec[i64]], passing_fees: Vec[i64]) -> i64 {
+    // cost[t][v]: the least fee paid to stand in city `v` at exactly
+    // minute `t`, built a minute at a time: every road into `v` that takes
+    // `time` minutes extends a journey that stood at its other end at
+    // minute `t - time`
+    let n = passing_fees.len();
+    let none = i64.MAX;
+    let mut cost: Vec[Vec[i64]] = Vec.filled(max_time + 1, Vec.filled(n, none));
+    cost[0][0] = passing_fees[0];
+    for t in 1..=max_time {
+        for e in edges.iter() {
+            let (x, y, time) = (e[0], e[1], e[2]);
+            if time <= t {
+                if cost[t - time][x] != none {
+                    cost[t][y] = cost[t][y].min(cost[t - time][x] + passing_fees[y]);
+                }
+                if cost[t - time][y] != none {
+                    cost[t][x] = cost[t][x].min(cost[t - time][y] + passing_fees[x]);
+                }
+            }
+        }
+    }
+    let best = (0..=max_time).map(|t| cost[t][n - 1]).min().unwrap();
+    if best == none { -1 } else { best }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 1000 cities: a tree, each city after the first joined to one before it,
+// and one more road, each road 1 to 10 minutes
+fn map_of(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut list: Vec[Vec[i64]] = Vec.new();
+    for v in 1..1000 {
+        let u = next_random(mut seed) % v;
+        list.push([v, u, 1 + next_random(mut seed) % 10].to_vec());
+    }
+    let x = next_random(mut seed) % 1000;
+    let y = (x + 1 + next_random(mut seed) % 999) % 1000;
+    list.push([x, y, 1 + next_random(mut seed) % 10].to_vec());
+    list
+}
+
+fn main() {
+    let mut seed = 1928;
+    let mut maps: Vec[Vec[Vec[i64]]] = Vec.new();
+    let mut fees: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..20 {
+        maps.push(map_of(mut seed));
+        fees.push((0..1000).map(|_| 1 + next_random(mut seed) % 1000).collect());
+    }
+    let mut check = 0;
+    for i in 0..100 {
+        let k = (check + i) % 20;
+        let max_time = 500 + (check + 7 * i) % 501;
+        let got = min_cost(max_time, maps[k], fees[k]);
+        check = (check * 31 + got + 2) % 1000000007;
+    }
+    println(f"100 calls: checksum {check}");
+}
