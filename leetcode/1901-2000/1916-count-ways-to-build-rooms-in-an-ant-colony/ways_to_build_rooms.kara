@@ -1,0 +1,110 @@
+// LeetCode #1916: Count Ways to Build Rooms in an Ant Colony --
+// the ★ arm: n! over the product of the subtree sizes, the sizes summed
+// in reverse breadth-first order and the product inverted by Fermat. O(n)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    // an order is a labelling of the tree in which each room comes after
+    // its parent: of the n! orders of the rooms, a room comes first within
+    // its own subtree in one of every `size` of them, independently, so the
+    // count is n! over the product of the subtree sizes; the sizes summed
+    // from the leaves up, in reverse breadth-first order
+    let n = prev_room.len();
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 1..n {
+        children[prev_room[v]].push(v);
+    }
+    let mut at = 0;
+    while at < order.len() {
+        let v = order[at];
+        at += 1;
+        for c in children[v].iter() {
+            order.push(c);
+        }
+    }
+    for v in order.iter().rev() {
+        if v != 0 {
+            size[prev_room[v]] += size[v];
+        }
+    }
+    let mut product = 1;
+    let mut factorial = 1;
+    for v in 0..n {
+        product = product * size[v] % MOD;
+        factorial = factorial * (v + 1) % MOD;
+    }
+    factorial * power(product, MOD - 2) % MOD
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a tree of `n` rooms with room 0 first: the other rooms in a random
+// order, each built off a room at random placed before it
+fn tree_of(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut order: Vec[i64] = (0..n).collect();
+    for i in (2..n).rev() {
+        let j = 1 + next_random(mut seed) % i;
+        order.swap(i, j);
+    }
+    let mut prev: Vec[i64] = Vec.filled(n, -1);
+    for i in 1..n {
+        prev[order[i]] = order[next_random(mut seed) % i];
+    }
+    prev
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{ways_to_build_rooms([-1, 0, 1].to_vec())} {ways_to_build_rooms([-1, 0, 0, 1, 2].to_vec())}");
+    // the edges: one room; four rooms off the first; a chain of five, and
+    // one whose rooms come in falling order; two chains of three off the
+    // first; and a full binary tree of seven
+    let edges = [[-1].to_vec(), [-1, 0, 0, 0, 0].to_vec(), [-1, 0, 1, 2, 3].to_vec(), [-1, 2, 3, 4, 0].to_vec(), [-1, 0, 0, 1, 2, 3, 4].to_vec(), [-1, 0, 0, 1, 1, 2, 2].to_vec()];
+    let line: Vec[String] = edges.iter().map(|e| f"{ways_to_build_rooms(e)}").collect();
+    println(line.join(" "));
+    // the constraints' most, 10^5 rooms: a tree at random; a chain whose
+    // rooms come in falling order; every room off the first; and a full
+    // binary tree
+    let mut seed = 1916;
+    let n = 100000;
+    let wild = tree_of(mut seed, n);
+    let chain: Vec[i64] = (0..n).map(|v| if v == 0 { -1 } else if v == n - 1 { 0 } else { v + 1 }).collect();
+    let star: Vec[i64] = (0..n).map(|v| if v == 0 { -1 } else { 0 }).collect();
+    let heap: Vec[i64] = (0..n).map(|v| if v == 0 { -1 } else { (v - 1) / 2 }).collect();
+    println(f"the most: {ways_to_build_rooms(wild)} {ways_to_build_rooms(chain)} {ways_to_build_rooms(star)} {ways_to_build_rooms(heap)}");
+    // 3000 random cases: trees at random of 1 to 10 rooms
+    let mut one = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let prev = tree_of(mut seed, n);
+        let ways = ways_to_build_rooms(prev);
+        if ways == 1 {
+            one += 1;
+        }
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"3000 random cases: {one} with one order, checksum {check}");
+}

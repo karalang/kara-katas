@@ -1,0 +1,389 @@
+// LeetCode #1916: Count Ways to Build Rooms in an Ant Colony --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- ways_to_build_rooms.kara ----
+const A0_MOD: i64 = 1000000007;
+
+fn a0_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A0_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A0_MOD;
+        }
+        b = b * b % A0_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn a0_ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    // an order is a labelling of the tree in which each room comes after
+    // its parent: of the n! orders of the rooms, a room comes first within
+    // its own subtree in one of every `size` of them, independently, so the
+    // count is n! over the product of the subtree sizes; the sizes summed
+    // from the leaves up, in reverse breadth-first order
+    let n = prev_room.len();
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 1..n {
+        children[prev_room[v]].push(v);
+    }
+    let mut at = 0;
+    while at < order.len() {
+        let v = order[at];
+        at += 1;
+        for c in children[v].iter() {
+            order.push(c);
+        }
+    }
+    for v in order.iter().rev() {
+        if v != 0 {
+            size[prev_room[v]] += size[v];
+        }
+    }
+    let mut product = 1;
+    let mut factorial = 1;
+    for v in 0..n {
+        product = product * size[v] % A0_MOD;
+        factorial = factorial * (v + 1) % A0_MOD;
+    }
+    factorial * a0_power(product, A0_MOD - 2) % A0_MOD
+}
+
+// ---- ways_to_build_rooms_combine.kara ----
+const A1_MOD: i64 = 1000000007;
+
+fn a1_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A1_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A1_MOD;
+        }
+        b = b * b % A1_MOD;
+        e /= 2;
+    }
+    result
+}
+
+// the orders of `v`'s subtree and its size: `v` first, then its children's
+// orders interleaved, (size - 1)! / (the children's sizes' factorials)
+// ways to interleave them
+fn a1_visit(v: i64, children: Vec[Vec[i64]], fact: Vec[i64], inv_fact: Vec[i64]) -> (i64, i64) {
+    let mut ways = 1;
+    let mut size = 1;
+    let mut spread = 1;
+    for c in children[v].iter() {
+        let (w, s) = a1_visit(c, children, fact, inv_fact);
+        ways = ways * w % A1_MOD;
+        spread = spread * inv_fact[s] % A1_MOD;
+        size += s;
+    }
+    (ways * fact[size - 1] % A1_MOD * spread % A1_MOD, size)
+}
+
+fn a1_ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    // each subtree's orders from its children's, by a walk from room 0
+    let n = prev_room.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 1..n {
+        children[prev_room[v]].push(v);
+    }
+    let mut fact: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        fact[i] = fact[i - 1] * i % A1_MOD;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(n + 1, 1);
+    inv_fact[n] = a1_power(fact[n], A1_MOD - 2);
+    for i in (0..n).rev() {
+        inv_fact[i] = inv_fact[i + 1] * (i + 1) % A1_MOD;
+    }
+    a1_visit(0, children, fact, inv_fact).0
+}
+
+// ---- ways_to_build_rooms_linear.kara ----
+const A2_MOD: i64 = 1000000007;
+
+fn a2_ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    // n! times the inverse of each subtree's size: the inverses of 1 to n
+    // by the recurrence inv[i] = -(A2_MOD / i) * inv[A2_MOD % i], and the sizes
+    // by a walk with a stack of its own, each room's size added to its
+    // parent's when the room is left
+    let n = prev_room.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for v in 1..n {
+        children[prev_room[v]].push(v);
+    }
+    let mut inv: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 2..n + 1 {
+        inv[i] = (A2_MOD - A2_MOD / i) * inv[A2_MOD % i] % A2_MOD;
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    // (room, how many of its children have been entered)
+    let mut stack: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    while stack.len() > 0 {
+        let top = stack.len() - 1;
+        let (v, next) = stack[top];
+        if next < children[v].len() {
+            stack[top] = (v, next + 1);
+            stack.push((children[v][next], 0));
+        } else {
+            stack.pop();
+            if v != 0 {
+                size[prev_room[v]] += size[v];
+            }
+        }
+    }
+    let mut ways = 1;
+    for v in 0..n {
+        ways = ways * (v + 1) % A2_MOD * inv[size[v]] % A2_MOD;
+    }
+    ways
+}
+
+// ---- ways_to_build_rooms_leaves.kara ----
+const A3_MOD: i64 = 1000000007;
+
+fn a3_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % A3_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % A3_MOD;
+        }
+        b = b * b % A3_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn a3_ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    // no lists of children: each room's children only counted, the leaves
+    // taken first, and a room taken once its last child is, its size then
+    // added to its parent's; n! over the product of the sizes
+    let n = prev_room.len();
+    let mut waiting: Vec[i64] = Vec.filled(n, 0);
+    for v in 1..n {
+        waiting[prev_room[v]] += 1;
+    }
+    let mut ready: Vec[i64] = (0..n).filter(|v| waiting[v] == 0).collect();
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut product = 1;
+    while let Some(v) = ready.pop() {
+        product = product * size[v] % A3_MOD;
+        if v != 0 {
+            let p = prev_room[v];
+            size[p] += size[v];
+            waiting[p] -= 1;
+            if waiting[p] == 0 {
+                ready.push(p);
+            }
+        }
+    }
+    let mut factorial = 1;
+    for i in 1..n + 1 {
+        factorial = factorial * i % A3_MOD;
+    }
+    factorial * a3_power(product, A3_MOD - 2) % A3_MOD
+}
+
+// ---- ways_to_build_rooms_solution.kara ----
+fn a4_pow(b: i64, e: i64, m: i64) -> i64 {
+    let mut b = b;
+    let mut e = e;
+    let mut r = 1;
+    b %= m;
+    while e > 0 {
+        if e & 1 == 1 {
+            r = r * b % m;
+        }
+        b = b * b % m;
+        e >>= 1;
+    }
+    r
+}
+
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn ways_to_build_rooms(prev_room: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = prev_room.len();
+        let mut children = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            children[prev_room[i]].push(i);
+        }
+        let mut fact = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            fact[i] = fact[i - 1] * i % MOD;
+        }
+        let mut size = Vec.filled(n, 1);
+        let mut order = Vec.with_capacity(n);
+        let mut stack = [0];
+        while let Some(u) = stack.pop() {
+            order.push(u);
+            for v in ref children[u] {
+                stack.push(v);
+            }
+        }
+        for u in order.iter().rev() {
+            for v in ref children[u] {
+                size[u] += size[v];
+            }
+        }
+        let mut denom = 1;
+        for s in ref size {
+            denom = denom * s % MOD;
+        }
+        (fact[n] * a4_pow(denom, MOD - 2, MOD) % MOD) as i32
+    }
+}
+
+// the solution takes `i32`s, and its answers fit one
+fn a4_ways_to_build_rooms(prev_room: Vec[i64]) -> i64 {
+    A4Solution.ways_to_build_rooms(prev_room.iter().map(|x| x as i32).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// every order tried room by room: a room may be built next when it is not
+// built and its previous room is
+fn orders(prev_room: Vec[i64], built: mut ref Vec[bool], left: i64) -> i64 {
+    if left == 0 {
+        return 1;
+    }
+    let mut total = 0;
+    for v in 1..prev_room.len() {
+        if not built[v] and built[prev_room[v]] {
+            built[v] = true;
+            total += orders(prev_room, mut built, left - 1);
+            built[v] = false;
+        }
+    }
+    total
+}
+
+fn literal(prev_room: Vec[i64]) -> i64 {
+    let n = prev_room.len();
+    let mut built: Vec[bool] = Vec.filled(n, false);
+    built[0] = true;
+    orders(prev_room, mut built, n - 1)
+}
+
+fn arm(i: i64, prev_room: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_ways_to_build_rooms(prev_room),
+        1 => a1_ways_to_build_rooms(prev_room),
+        2 => a2_ways_to_build_rooms(prev_room),
+        3 => a3_ways_to_build_rooms(prev_room),
+        _ => A4Solution.ways_to_build_rooms(prev_room.iter().map(|x| x as i32).collect()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+// a tree of `n` rooms with room 0 first: the other rooms in a random
+// order, each built off a room at random placed before it
+fn tree_of(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut order: Vec[i64] = (0..n).collect();
+    for i in (2..n).rev() {
+        let j = 1 + next_random(mut seed) % i;
+        order.swap(i, j);
+    }
+    let mut prev: Vec[i64] = Vec.filled(n, -1);
+    for i in 1..n {
+        prev[order[i]] = order[next_random(mut seed) % i];
+    }
+    prev
+}
+
+fn check_case(t: mut ref Tally, prev: Vec[i64], seed: mut ref i64) {
+    t.cases += 1;
+    let star = arm(0, prev);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(prev);
+    let n = prev.len();
+    // the rooms but the first renumbered at random
+    let mut name: Vec[i64] = (0..n).collect();
+    for i in (2..n).rev() {
+        let j = 1 + next_random(mut seed) % i;
+        name.swap(i, j);
+    }
+    let mut renamed: Vec[i64] = Vec.filled(n, -1);
+    for v in 1..n {
+        renamed[name[v]] = name[prev[v]];
+    }
+    // a new room off the first
+    let mut wider = prev.clone();
+    wider.push(0);
+    // a new first room, the old first room its only room off it
+    let mut taller: Vec[i64] = [-1, 0].to_vec();
+    for v in 1..n {
+        taller.push(prev[v] + 1);
+    }
+    let mut most = 1;
+    for i in 1..n {
+        most *= i;
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {prev}";
+        let got = arm(i, prev);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the rooms renumbered have as many orders
+        expect(mut t, 2, arm(i, renamed) == got, f"P2 {what}");
+        // P3: a new room off the first goes in any of `n` places after it
+        expect(mut t, 3, arm(i, wider) == got * n, f"P3 {what}");
+        // P4: a new first room above the old one changes nothing
+        expect(mut t, 4, arm(i, taller) == got, f"P4 {what}");
+        // P5: at least one order and at most (n - 1)!, every room off the
+        // first
+        expect(mut t, 5, 1 <= got and got <= most, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: trees at random of 1 to 8 rooms
+    let mut seed = 1916;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let prev = tree_of(mut seed, n);
+        check_case(mut t, prev, mut seed);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
