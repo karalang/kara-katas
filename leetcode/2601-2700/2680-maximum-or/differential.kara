@@ -1,0 +1,222 @@
+// LeetCode #2680: Maximum OR -- the differential. The six arms against
+// the statement read literally: every way of spending at most k
+// doublings over the numbers is tried, each number doubled as many times
+// as it is given, and the largest OR of the results kept. 400 random
+// arrays of 1 to 4 numbers from 1 to 40 with k from 1 to 3, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the numbers in reverse order: the same answer
+// P3  every number doubled: the answer doubled
+// P4  the OR of all the numbers added as one more: that OR with itself
+//     doubled k times
+// P5  k raised by 1: a larger answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+// the largest OR of nums[i..] doubled in every way that spends at most k
+// doublings, ORed with acc
+fn spend(nums: Slice[i64], k: i64, i: i64, acc: i64) -> i64 {
+    if i == nums.len() {
+        return acc;
+    }
+    let mut best = 0;
+    for d in 0..k + 1 {
+        best = best.max(spend(nums, k - d, i + 1, acc | (nums[i] << d)));
+    }
+    best
+}
+
+fn literal(nums: Slice[i64], k: i64) -> i64 {
+    spend(nums, k, 0, 0)
+}
+
+
+// ---- star (maximum_or.kara) ----------------------------------------------
+
+fn star_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let n = nums.len();
+    // after[i]: the OR of nums[i..]
+    let mut after = Vec.filled(n + 1, 0);
+    for i in (0..n).rev() {
+        after[i] = after[i + 1] | nums[i];
+    }
+    let mut before = 0;
+    let mut best = 0;
+    for i in 0..n {
+        best = best.max(before | (nums[i] << k) | after[i + 1]);
+        before |= nums[i];
+    }
+    best
+}
+
+// ---- bits (maximum_or_bits.kara) -----------------------------------------
+
+fn bits_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let mut count = Vec.filled(30, 0);
+    for x in nums.iter() {
+        for b in 0..30 {
+            if (x >> b) & 1 == 1 {
+                count[b] += 1;
+            }
+        }
+    }
+    let mut best = 0;
+    for x in nums.iter() {
+        let mut others = 0;
+        for b in 0..30 {
+            if count[b] > 1 or (count[b] == 1 and (x >> b) & 1 == 0) {
+                others |= 1 << b;
+            }
+        }
+        best = best.max(others | (x << k));
+    }
+    best
+}
+
+// ---- naive (maximum_or_naive.kara) ---------------------------------------
+
+fn naive_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let mut best = 0;
+    for i in 0..nums.len() {
+        let mut all = 0;
+        for j in 0..nums.len() {
+            all |= if j == i { nums[j] << k } else { nums[j] };
+        }
+        best = best.max(all);
+    }
+    best
+}
+
+// ---- rec (maximum_or_rec.kara) -------------------------------------------
+
+fn rec_best_from(nums: Slice[i64], k: i64, i: i64, before: i64) -> (i64, i64) {
+    if i == nums.len() {
+        return (0, 0);
+    }
+    let (after, best) = rec_best_from(nums, k, i + 1, before | nums[i]);
+    (after | nums[i], best.max(before | (nums[i] << k) | after))
+}
+
+fn rec_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let (_, best) = rec_best_from(nums, k, 0, 0);
+    best
+}
+
+// ---- iter (maximum_or_iter.kara) -----------------------------------------
+
+fn iter_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let before: Vec[i64] = nums.iter().scan(0, |acc, x| Some((acc | x, acc))).collect();
+    let mut after: Vec[i64] = nums.iter().rev().scan(0, |acc, x| Some((acc | x, acc))).collect();
+    after.reverse();
+    before.iter().zip(nums.iter()).zip(after.iter())
+        .map(|((b, x), a)| b | (x << k) | a)
+        .max()
+        .unwrap()
+}
+
+// ---- solution (maximum_or_solution.kara) ---------------------------------
+
+impl SolutionSolution {
+    pub fn maximum_or(nums: Vec[i32], k: i32) -> i64 {
+        let n = nums.len();
+        let mut suf = Vec.filled(n + 1, 0);
+        for i in (0..n).rev() {
+            suf[i] = suf[i + 1] | nums[i];
+        }
+        let mut pre = 0;
+        let mut ans = 0;
+        for i in 0..n {
+            ans = ans.max(pre | (nums[i] as i64) << k | suf[i + 1]);
+            pre |= nums[i];
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_maximum_or(nums: Slice[i64], k: i64) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    SolutionSolution.maximum_or(v, k as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, nums: Slice[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_maximum_or(nums, k),
+        1 => bits_maximum_or(nums, k),
+        2 => naive_maximum_or(nums, k),
+        3 => rec_maximum_or(nums, k),
+        4 => iter_maximum_or(nums, k),
+        _ => solution_maximum_or(nums, k),
+    }
+}
+
+fn main() {
+    let names = ["star", "bits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2680;
+    let mut problems: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 1;
+        let k = next_random(mut seed) % 3 + 1;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 40 + 1).collect();
+        problems.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, k) in problems.iter() {
+        let truth = literal(nums, k);
+        total += truth;
+        check = (check * 1009 + truth) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let all = nums.iter().fold(0, |acc, x| acc | x);
+        let mut with_all = nums.clone();
+        with_all.push(all);
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, reversed, k) == a,
+                answer(arm, doubled, k) == 2 * a,
+                answer(arm, with_all, k) == all | (all << k),
+                answer(arm, nums, k + 1) > a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums} k {k}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
