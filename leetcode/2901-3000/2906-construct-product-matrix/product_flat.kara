@@ -1,0 +1,72 @@
+// LeetCode #2906: Construct Product Matrix -- the grid flattened into
+// one `Vec` of residues, a prefix table and a suffix table built over it
+// with `scan`, and each cell the product of the prefix before it and the
+// suffix after it, chunked back into rows. O(nm), two tables.
+const MOD: i64 = 12345;
+
+fn construct_product_matrix(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid[0].len();
+    let flat: Vec[i64] = grid.iter().flat_map(|row| row.iter()).map(|x| x % MOD).collect();
+    let k = flat.len();
+    let mut prefix: Vec[i64] = [1];
+    prefix.extend(flat.iter().scan(1, |p, x| {
+        let p = p * x % MOD;
+        Some((p, p))
+    }));
+    let mut suffix: Vec[i64] = Vec.filled(k + 1, 1);
+    for t in (0..k).rev() {
+        suffix[t] = suffix[t + 1] * flat[t] % MOD;
+    }
+    let cells: Vec[i64] = (0..k).map(|t| prefix[t] * suffix[t + 1] % MOD).collect();
+    cells.chunks(m).into_iter().map(|row| row.to_vec()).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(grid: Vec[Vec[i64]]) -> String {
+    let rows: Vec[String] = grid.iter().map(|row| {
+        let cells: Vec[String] = row.iter().map(|x| f"{x}").collect();
+        f"[{cells.join(",")}]"
+    }).collect();
+    f"[{rows.join(",")}]"
+}
+
+fn main() {
+    // LeetCode's two examples; then 2000 random grids of up to 300 cells
+    // with numbers up to 10^9, and 5 of 10^5 cells, LeetCode's most,
+    // shaped from one row to one column; every answer folded into a
+    // checksum
+    println(show(construct_product_matrix([[1, 2], [3, 4]])));
+    println(show(construct_product_matrix([[12345], [2], [1]])));
+    let mut seed = 2906;
+    let mut check = 0;
+    let mut zeros = 0;
+    for c in 0..2005 {
+        let cells = if c < 2000 { 2 + next_random(mut seed) % 299 } else { 100000 };
+        let shapes = [1, 2, 5, 400, cells];
+        let n = if c < 2000 { 1 + next_random(mut seed) % cells } else { shapes[c - 2000] };
+        let n = if cells % n == 0 { n } else { 1 };
+        let m = cells / n;
+        let top = if next_random(mut seed) % 2 == 0 { 30 } else { 1000000000 };
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let row: Vec[i64] = (0..m).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+            grid.push(row);
+        }
+        let answer = construct_product_matrix(grid);
+        for row in answer.iter() {
+            for x in row.iter() {
+                if x == 0 {
+                    zeros += 1;
+                }
+                check = (check * 31 + x) % 1000000007;
+            }
+        }
+    }
+    println(f"2005 random grids: {zeros} cells zero, checksum {check}");
+}

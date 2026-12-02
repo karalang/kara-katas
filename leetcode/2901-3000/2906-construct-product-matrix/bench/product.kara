@@ -1,0 +1,74 @@
+// LeetCode #2906: Construct Product Matrix -- the bench: the ★ arm over
+// 60 grids of 100000 cells, LeetCode's most, shaped from one row to one
+// column. Random numbers up to 10^9 would hold 3, 5 and 823 many times
+// over and make every answer 0, so the numbers are 1 more than a multiple
+// of 15 and not multiples of 823, and every other grid has its first
+// number times 3. All drawn first, then each answered 5 times, every
+// answer folded into a checksum.
+const MOD: i64 = 12345;
+
+fn construct_product_matrix(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    let m = grid[0].len();
+    let mut answer: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(m, 0));
+    let mut after = 1;
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            answer[i][j] = after;
+            after = after * (grid[i][j] % MOD) % MOD;
+        }
+    }
+    let mut before = 1;
+    for i in 0..n {
+        for j in 0..m {
+            answer[i][j] = answer[i][j] * before % MOD;
+            before = before * (grid[i][j] % MOD) % MOD;
+        }
+    }
+    answer
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let count = 60;
+    let rounds = 5;
+    let cells = 100000;
+    let shapes = [1, 2, 10, 100, 1000, 100000];
+    let mut seed = 2906;
+    let mut grids: Vec[Vec[Vec[i64]]] = Vec.new();
+    for c in 0..count {
+        let n = shapes[c % 6];
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let row: Vec[i64] = (0..cells / n).map(|_| {
+                let x = 1 + 15 * ((next_random(mut seed) * 32768 + next_random(mut seed)) % 66666666);
+                if x % 823 == 0 { x + 15 } else { x }
+            }).collect();
+            grid.push(row);
+        }
+        if c % 2 == 1 {
+            grid[0][0] *= 3;
+        }
+        grids.push(grid);
+    }
+    let mut zeros = 0;
+    let mut check = 0;
+    for round in 0..rounds {
+        for grid in grids.iter() {
+            let answer = construct_product_matrix(grid);
+            for row in answer.iter() {
+                for x in row.iter() {
+                    if x == 0 {
+                        zeros += 1;
+                    }
+                    check = (check * 31 + x + round) % 1000000007;
+                }
+            }
+        }
+    }
+    println(f"{count} grids of {cells}, {rounds} rounds: {zeros} cells zero, checksum {check}");
+}

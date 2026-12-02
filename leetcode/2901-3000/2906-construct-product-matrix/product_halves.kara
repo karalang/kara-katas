@@ -1,0 +1,90 @@
+// LeetCode #2906: Construct Product Matrix -- divide and conquer: a
+// range of cells is handed the product of everything outside it; it
+// splits in half, and each half is handed that product times the other
+// half's. A single cell's answer is what it was handed. O(nm log nm)
+// multiplications, depth log nm.
+const MOD: i64 = 12345;
+
+fn product_of(cells: Vec[i64], lo: i64, hi: i64) -> i64 {
+    let mut p = 1;
+    for t in lo..hi {
+        p = p * cells[t] % MOD;
+    }
+    p
+}
+
+fn hand_down(cells: Vec[i64], lo: i64, hi: i64, outside: i64, answer: mut ref Vec[i64]) {
+    if hi - lo == 1 {
+        answer[lo] = outside;
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    let left = product_of(cells, lo, mid);
+    let right = product_of(cells, mid, hi);
+    hand_down(cells, lo, mid, outside * right % MOD, mut answer);
+    hand_down(cells, mid, hi, outside * left % MOD, mut answer);
+}
+
+fn construct_product_matrix(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    let m = grid[0].len();
+    let mut cells: Vec[i64] = Vec.new();
+    for row in grid.iter() {
+        for x in row.iter() {
+            cells.push(x % MOD);
+        }
+    }
+    let mut answer: Vec[i64] = Vec.filled(n * m, 0);
+    hand_down(cells, 0, n * m, 1, mut answer);
+    (0..n).map(|i| answer[i * m..(i + 1) * m].to_vec()).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(grid: Vec[Vec[i64]]) -> String {
+    let rows: Vec[String] = grid.iter().map(|row| {
+        let cells: Vec[String] = row.iter().map(|x| f"{x}").collect();
+        f"[{cells.join(",")}]"
+    }).collect();
+    f"[{rows.join(",")}]"
+}
+
+fn main() {
+    // LeetCode's two examples; then 2000 random grids of up to 300 cells
+    // with numbers up to 10^9, and 5 of 10^5 cells, LeetCode's most,
+    // shaped from one row to one column; every answer folded into a
+    // checksum
+    println(show(construct_product_matrix([[1, 2], [3, 4]])));
+    println(show(construct_product_matrix([[12345], [2], [1]])));
+    let mut seed = 2906;
+    let mut check = 0;
+    let mut zeros = 0;
+    for c in 0..2005 {
+        let cells = if c < 2000 { 2 + next_random(mut seed) % 299 } else { 100000 };
+        let shapes = [1, 2, 5, 400, cells];
+        let n = if c < 2000 { 1 + next_random(mut seed) % cells } else { shapes[c - 2000] };
+        let n = if cells % n == 0 { n } else { 1 };
+        let m = cells / n;
+        let top = if next_random(mut seed) % 2 == 0 { 30 } else { 1000000000 };
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let row: Vec[i64] = (0..m).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+            grid.push(row);
+        }
+        let answer = construct_product_matrix(grid);
+        for row in answer.iter() {
+            for x in row.iter() {
+                if x == 0 {
+                    zeros += 1;
+                }
+                check = (check * 31 + x) % 1000000007;
+            }
+        }
+    }
+    println(f"2005 random grids: {zeros} cells zero, checksum {check}");
+}
