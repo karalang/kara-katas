@@ -1,0 +1,202 @@
+// LeetCode #2923: Find Champion I -- the differential. The five arms
+// against the statement read literally: each team asked, against every
+// other, whether that one is stronger, and the first team with no
+// stronger one is the champion. 1800 random transitive tournaments of
+// 2 to 40 teams, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the teams numbered backwards (the grid reversed both ways): the
+//     champion n - 1 - c
+// P3  a team weaker than all appended: the same champion
+// P4  a team stronger than all appended: that team, n
+// P5  the champion's row holds n - 1 ones and its column none
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    for a in 0..n {
+        let mut beaten = false;
+        for b in 0..n {
+            if b != a and grid[b][a] == 1 {
+                beaten = true;
+            }
+        }
+        if not beaten {
+            return a;
+        }
+    }
+    -1
+}
+
+
+// ---- star (champion.kara) -------------------------------------------
+
+fn star_find_champion(grid: Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    for (i, row) in grid.iter().enumerate() {
+        if row.iter().sum() == n - 1 {
+            return i;
+        }
+    }
+    -1
+}
+
+
+// ---- knockout (champion_knockout.kara) ------------------------------
+
+fn knockout_find_champion(grid: Vec[Vec[i64]]) -> i64 {
+    let mut holder = 0;
+    for i in 1..grid.len() {
+        if grid[i][holder] == 1 {
+            holder = i;
+        }
+    }
+    holder
+}
+
+
+// ---- ranked (champion_ranked.kara) ----------------------------------
+
+fn ranked_find_champion(grid: Vec[Vec[i64]]) -> i64 {
+    let mut wins: Vec[(i64, i64)] = grid.iter().enumerate().map(|(i, row)| (row.iter().filter(|cell| cell == 1).count(), i)).collect();
+    wins.sort_by_key(|pair| pair.0);
+    match wins.last() {
+        Some((_, team)) => team,
+        None => -1,
+    }
+}
+
+
+// ---- bits (champion_bits.kara) --------------------------------------
+
+fn bits_find_champion(grid: Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    for i in 0..n {
+        let mut words: Array[u64, 2] = [0, 0];
+        for j in 0..n {
+            if grid[i][j] == 1 {
+                words[j / 64] |= 1u64 << (j % 64);
+            }
+        }
+        if (words[0].count_ones() + words[1].count_ones()) == n - 1 {
+            return i;
+        }
+    }
+    -1
+}
+
+
+// ---- solution (champion_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_champion(grid: Vec[Vec[i32]]) -> i32 {
+        (0..grid.len()).find(|j| grid.iter().all(|row| row[j] == 0)).unwrap() as i32
+    }
+}
+
+fn solution_find_champion(grid: Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    Solution.find_champion(g)
+}
+
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, grid: Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_find_champion(grid),
+        1 => knockout_find_champion(grid),
+        2 => ranked_find_champion(grid),
+        3 => bits_find_champion(grid),
+        _ => solution_find_champion(grid),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the grid with one more team, beating everyone when `strongest` and
+// beaten by everyone otherwise
+fn extended(grid: Vec[Vec[i64]], strongest: bool) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for row in grid.iter() {
+        let mut wider = row.clone();
+        wider.push(if strongest { 0 } else { 1 });
+        out.push(wider);
+    }
+    let last: Vec[i64] = (0..n + 1).map(|j| if strongest and j < n { 1 } else { 0 }).collect();
+    out.push(last);
+    out
+}
+
+fn main() {
+    let names = ["star", "knockout", "ranked", "bits", "solution"];
+    let mut seed = 2923;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..1800 {
+        let n = 2 + next_random(mut seed) % 39;
+        let mut strength: Vec[i64] = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            strength.swap(i, j);
+        }
+        cases.push((0..n).map(|i| (0..n).map(|j| if strength[i] > strength[j] { 1 } else { 0 }).collect()).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (c, grid) in cases.iter().enumerate() {
+        let n = grid.len();
+        let want = literal(grid);
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        let backwards: Vec[Vec[i64]] = grid.iter().rev().map(|row| row.iter().rev().collect()).collect();
+        let weaker = extended(grid, false);
+        let stronger = extended(grid, true);
+        for arm in 0..5 {
+            let champion = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == champion {
+                    same += 1;
+                }
+            }
+            let valid = champion >= 0 and champion < n and grid[champion].iter().sum() == n - 1 and grid.iter().all(|row| row[champion] == 0);
+            let verdicts = [
+                champion == want,
+                answer(arm, backwards) == n - 1 - champion,
+                answer(arm, weaker) == champion,
+                answer(arm, stronger) == n,
+                valid,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} of {n} teams, arm {names[arm]}: P{q + 1} fails, gave {champion}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} tournaments: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
