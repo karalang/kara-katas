@@ -1,0 +1,83 @@
+// LeetCode #3076 -- sorted keys: every substring in a `SortedMap` keyed
+// by (length, text) to its one owner, or -1 once a second word has it;
+// one walk in key order meets each word's answer first among the
+// entries it owns. O(n L^3 log(n L^2))
+
+fn shortest_substrings(arr: ref Vec[String]) -> Vec[String] {
+    let mut owner: SortedMap[(i64, String), i64] = SortedMap.new();
+    for (i, word) in arr.iter().enumerate() {
+        for start in 0..word.len() {
+            for end in start + 1..=word.len() {
+                let key = (end - start, word[start..end].to_string());
+                let next = match owner.get(key) {
+                    Some(o) if *o != i => -1,
+                    Some(o) => *o,
+                    None => i,
+                };
+                owner.insert(key, next);
+            }
+        }
+    }
+    let mut answer: Vec[String] = Vec.filled(arr.len(), String.new());
+    for ((_, piece), o) in owner.iter() {
+        if *o >= 0 and answer[*o].is_empty() {
+            answer[*o] = piece.clone();
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shown(answer: ref Vec[String]) -> String {
+    let parts: Vec[String] = answer.iter().map(|s| f"\"{s}\"").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn random_word(seed: mut ref i64, letters: ref Vec[char], alphabet: i64, length: i64) -> String {
+    (0..length).map(|_| letters[next_random(mut seed) % alphabet]).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; 100 random words of 20 letters, and 100
+    // words of 20 a's; then 3000 random arrays of 2 to 8 words of 1 to 8
+    // letters from an alphabet of 2, 3 or 26, the answers' lengths summed,
+    // the empty ones counted, and every answer folded into a checksum
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let first: Vec[String] = ["cab", "ad", "bad", "c"].iter().map(|s| s.to_string()).collect();
+    let second: Vec[String] = ["abc", "bcd", "abcd"].iter().map(|s| s.to_string()).collect();
+    println(f"{shown(shortest_substrings(first))} {shown(shortest_substrings(second))}");
+    let mut seed = 3076;
+    let words: Vec[String] = (0..100).map(|_| random_word(mut seed, letters, 26, 20)).collect();
+    let long = shortest_substrings(words);
+    let same = shortest_substrings(Vec.filled(100, "aaaaaaaaaaaaaaaaaaaa".to_string()));
+    let empty = same.iter().filter(|s| s.is_empty()).count();
+    println(f"{long[0]} {long[99]} {long.iter().map(|s| s.len()).sum()}, {empty} empty");
+    let mut total = 0;
+    let mut blanks = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let alphabet = [2, 3, 26][next_random(mut seed) % 3];
+        let n = 2 + next_random(mut seed) % 7;
+        let arr: Vec[String] = (0..n).map(|_| {
+            let length = 1 + next_random(mut seed) % 8;
+            random_word(mut seed, letters, alphabet, length)
+        }).collect();
+        for answer in shortest_substrings(arr).iter() {
+            total += answer.len();
+            if answer.is_empty() {
+                blanks += 1;
+            }
+            for b in answer.bytes() {
+                check = (check * 131 + b) % 1000000007;
+            }
+            check = (check * 131 + 1) % 1000000007;
+        }
+    }
+    println(f"3000 random arrays: answer length {total}, {blanks} empty, checksum {check}");
+}
