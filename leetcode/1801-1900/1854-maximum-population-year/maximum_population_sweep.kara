@@ -1,0 +1,76 @@
+// LeetCode #1854: Maximum Population Year --
+// each birth and death as an event of +1 or -1, sorted, so a death sorts
+// before a birth in the same year; the running count's first highest is
+// the answer.
+// O(n log n)
+
+fn maximum_population(logs: Vec[Vec[i64]]) -> i64 {
+    // each birth and death as an event; at the same year a death, -1, sorts
+    // before a birth, +1, as the year a person dies does not count them
+    let mut events: Vec[(i64, i64)] = Vec.new();
+    for log in logs.iter() {
+        events.push((log[0], 1));
+        events.push((log[1], -1));
+    }
+    events.sort();
+    let mut alive = 0;
+    let mut most = 0;
+    let mut year = 0;
+    for (at, change) in events.iter() {
+        alive += change;
+        if alive > most {
+            most = alive;
+            year = at;
+        }
+    }
+    year
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn pairs(v: Slice[i64]) -> Vec[Vec[i64]] {
+    (0..v.len() / 2).map(|i| [v[2 * i], v[2 * i + 1]].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{maximum_population(pairs([1993, 1999, 2000, 2010][..]))} {maximum_population(pairs([1950, 1961, 1960, 1971, 1970, 1981][..]))}");
+    // the edges: one person; one dying the year the next is born, a tie
+    // taken at the earlier year; the last year anyone can be alive; two
+    // inside a third; three born the same year and dying apart; a later
+    // year with more people than an earlier tie
+    println(f"{maximum_population(pairs([1975, 1976][..]))} {maximum_population(pairs([1950, 1960, 1960, 1970][..]))} {maximum_population(pairs([2049, 2050][..]))} {maximum_population(pairs([1950, 2050, 1980, 1990, 1985, 1987][..]))} {maximum_population(pairs([2000, 2001, 2000, 2030, 2000, 2010][..]))} {maximum_population(pairs([1950, 1952, 1960, 1962, 1970, 1980, 1975, 1980, 1976, 1977][..]))}");
+    // the constraints' most: 100 people, each born from 1950 to 2049 and
+    // dying from one to 100 years after, up to 2050, over 1000 such lists,
+    // the years summed
+    let mut seed = 1854;
+    let mut total = 0;
+    for _ in 0..1000 {
+        let mut logs: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..100 {
+            let born = 1950 + next_random(mut seed) % 100;
+            let died = (born + 1 + next_random(mut seed) % 100).min(2050);
+            logs.push([born, died].to_vec());
+        }
+        total += maximum_population(logs);
+    }
+    println(f"the most: {total}");
+    // 3000 random cases of 1 to 12 people, born from 1950 to 1969 and
+    // living 1 to 8 years
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut logs: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let born = 1950 + next_random(mut seed) % 20;
+            logs.push([born, born + 1 + next_random(mut seed) % 8].to_vec());
+        }
+        check = (check * 31 + maximum_population(logs)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
