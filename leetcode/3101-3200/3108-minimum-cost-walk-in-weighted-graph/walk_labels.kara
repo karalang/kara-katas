@@ -1,0 +1,88 @@
+// LeetCode #3108 -- label propagation: every node starts as its own
+// label, and rounds over the edges give both ends the smaller label
+// until a round changes nothing; then each component's cost is the AND
+// over its edges, kept in a Map from label to cost. O(D (m + n)), D the
+// rounds
+
+fn minimum_cost(n: i64, edges: ref Vec[Vec[i64]], query: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut label: Vec[i64] = (0..n).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for e in edges.iter() {
+            let low = label[e[0]].min(label[e[1]]);
+            if label[e[0]] != low or label[e[1]] != low {
+                label[e[0]] = low;
+                label[e[1]] = low;
+                changed = true;
+            }
+        }
+    }
+    let mut cost: Map[i64, i64] = Map.new();
+    for e in edges.iter() {
+        let l = label[e[0]];
+        cost.insert(l, cost.get(l).unwrap_or(-1) & e[2]);
+    }
+    query
+        .iter()
+        .map(|q| if q[0] == q[1] { 0 } else if label[q[0]] == label[q[1]] { cost[label[q[0]]] } else { -1 })
+        .collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a query's two nodes, never the same one
+fn other_pair(n: i64, seed: mut ref i64) -> Vec[i64] {
+    let s = next_random(mut seed) % n;
+    let t = (s + 1 + next_random(mut seed) % (n - 1)) % n;
+    [s, t]
+}
+
+fn fold(answers: ref Vec[i64]) -> (i64, i64) {
+    let total = answers.iter().sum();
+    let check = answers.iter().fold(0, |c, a| (c * 31 + a + 1) % 1000000007);
+    (total, check)
+}
+
+fn main() {
+    // LeetCode's two examples; 20000 nodes, 15000 random edges of
+    // weights below 2^20 and 20000 queries
+    // of two different nodes; then 5000 random graphs of 2
+    // to 12 nodes and 0 to 15 edges of weights below 64, each asked 5
+    // queries, the answers summed and a checksum
+    let first = minimum_cost(5, [[0, 1, 7], [1, 3, 7], [1, 2, 1]], [[0, 3], [3, 4]]);
+    let second = minimum_cost(3, [[0, 2, 7], [0, 1, 15], [1, 2, 6], [1, 2, 1]], [[1, 2]]);
+    println(f"{first} {second}");
+    let mut seed = 3108;
+    let n = 20000;
+    let edges: Vec[Vec[i64]] = (0..15000)
+        .map(|_| {
+            let u = next_random(mut seed) % n;
+            let v = next_random(mut seed) % n;
+            let w = (next_random(mut seed) * 32 + next_random(mut seed) % 32) % 1048576;
+            [u, v, w]
+        })
+        .collect();
+    let queries: Vec[Vec[i64]] = (0..20000).map(|_| other_pair(n, mut seed)).collect();
+    let (wide_sum, wide_check) = fold(minimum_cost(n, edges, queries));
+    println(f"{n} nodes: answer sum {wide_sum}, checksum {wide_check}");
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let m = next_random(mut seed) % 16;
+        let edges: Vec[Vec[i64]] = (0..m)
+            .map(|_| [next_random(mut seed) % n, next_random(mut seed) % n, next_random(mut seed) % 64])
+            .collect();
+        let queries: Vec[Vec[i64]] = (0..5).map(|_| other_pair(n, mut seed)).collect();
+        let (s, c) = fold(minimum_cost(n, edges, queries));
+        total += s;
+        check = (check * 31 + c) % 1000000007;
+    }
+    println(f"5000 random graphs: answer sum {total}, checksum {check}");
+}
