@@ -1,0 +1,101 @@
+// LeetCode #1994: The Number of Good Subsets --
+// the ways to pick from the values `v` to 30 without the primes used,
+// by a recursion memoized on `v` and the primes used, a `Vec` of 31 rows
+// of 1024; the 1s as a power of 2 by squaring. O(n + 30 · 2^10)
+
+const MOD: i64 = 1_000_000_007;
+
+fn prime_mask(v: i64) -> i64 {
+    let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+    let mut mask = 0;
+    for i in 0..10 {
+        if v % (primes[i] * primes[i]) == 0 {
+            return -1;
+        }
+        if v % primes[i] == 0 {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+// the ways to pick from the values `v` to 30 without the primes `used`,
+// the empty pick among them, memoized on (v, used)
+fn ways(count: Vec[i64], memo: mut ref Vec[Vec[i64]], v: i64, used: i64) -> i64 {
+    if v > 30 {
+        return 1;
+    }
+    if memo[v][used] >= 0 {
+        return memo[v][used];
+    }
+    let mut w = ways(count, mut memo, v + 1, used);
+    let m = prime_mask(v);
+    if count[v] > 0 and m >= 0 and m & used == 0 {
+        w = (w + count[v] * ways(count, mut memo, v + 1, used | m)) % MOD;
+    }
+    memo[v][used] = w;
+    w
+}
+
+fn number_of_good_subsets_memo(nums: Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(31, Vec.filled(1024, -1));
+    let mut total = (ways(count, mut memo, 2, 0) + MOD - 1) % MOD;
+    let mut power = 2;
+    let mut e = count[1];
+    while e > 0 {
+        if e % 2 == 1 {
+            total = total * power % MOD;
+        }
+        power = power * power % MOD;
+        e /= 2;
+    }
+    total
+}
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's examples
+    println(f"{number_of_good_subsets_memo([1, 2, 3, 4])} {number_of_good_subsets_memo([4, 2, 3, 15])}");
+    // the edges: a lone 1, whose product is no product of primes; 1s
+    // doubling the one good subset; only squares and their multiples;
+    // 30, the most primes one value holds; a value twice, taken either
+    // way; and three values each two of which share a prime
+    let edges = [
+        number_of_good_subsets_memo([1]),
+        number_of_good_subsets_memo([1, 1, 2]),
+        number_of_good_subsets_memo([4, 9, 25, 8, 12]),
+        number_of_good_subsets_memo([30]),
+        number_of_good_subsets_memo([2, 2]),
+        number_of_good_subsets_memo([6, 10, 15]),
+    ];
+    println(Vec[String].from_iter(edges.iter().map(|x| f"{x}")).join(" "));
+    // the constraints' most, 10^5 values: every one 1, every value 1 to 30
+    // in turn, and random values from 1 to 30
+    let mut seed = 1994;
+    let ones: Vec[i64] = Vec.filled(100000, 1);
+    let cycle: Vec[i64] = (0..100000).map(|i| 1 + i % 30).collect();
+    let random: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 30).collect();
+    println(f"the most: {number_of_good_subsets_memo(ones)} {number_of_good_subsets_memo(cycle)} {number_of_good_subsets_memo(random)}");
+    // 3000 random cases of 1 to 12 values from 1 to 30
+    let mut good = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let got = number_of_good_subsets_memo(nums);
+        if got > 0 {
+            good += 1;
+        }
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"3000 random cases: {good} with a good subset, checksum {check}");
+}

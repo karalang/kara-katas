@@ -1,0 +1,398 @@
+// LeetCode #1994: The Number of Good Subsets --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- number_of_good_subsets.kara ----
+const A0_MOD: i64 = 1_000_000_007;
+const A0_PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+// the primes of `v` as a bit mask over A0_PRIMES, or -1 when a square
+// divides it
+fn a0_prime_mask(v: i64) -> i64 {
+    let mut mask = 0;
+    let mut x = v;
+    for i in 0..10 {
+        let p = A0_PRIMES[i];
+        if x % p == 0 {
+            x = x / p;
+            if x % p == 0 {
+                return -1;
+            }
+            mask = mask | (1 << i);
+        }
+    }
+    mask
+}
+
+// how many ways to reach each set of primes, the values 2 to 30 taken in
+// turn, each value's count of copies adding a step from every set it
+// does not meet; the 1s then double every good subset once each
+fn a0_number_of_good_subsets(nums: Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(1024, 0);
+    ways[0] = 1;
+    for v in 2..31 {
+        let m = a0_prime_mask(v);
+        if count[v] == 0 or m < 0 {
+            continue;
+        }
+        for mask in (0..1024).rev() {
+            if mask & m == 0 {
+                ways[mask | m] = (ways[mask | m] + ways[mask] * count[v]) % A0_MOD;
+            }
+        }
+    }
+    let mut total = 0;
+    for mask in 1..1024 {
+        total = (total + ways[mask]) % A0_MOD;
+    }
+    for _ in 0..count[1] {
+        total = total * 2 % A0_MOD;
+    }
+    total
+}
+
+// ---- number_of_good_subsets_subsets.kara ----
+const A1_MOD: i64 = 1_000_000_007;
+
+// the primes of `v` as a bit mask, the `i`th bit for the `i`th prime
+// below 30, or -1 when a square divides it
+fn a1_prime_mask(v: i64) -> i64 {
+    let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+    let mut mask = 0;
+    for i in 0..10 {
+        if v % (primes[i] * primes[i]) == 0 {
+            return -1;
+        }
+        if v % primes[i] == 0 {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+// the good subsets of the values from `k` on, given the primes `used`:
+// each value skipped, or taken in any one of its copies when it meets
+// none of them
+fn a1_choose(values: Vec[(i64, i64)], k: i64, used: i64) -> i64 {
+    if k == values.len() {
+        return if used == 0 { 0 } else { 1 };
+    }
+    let (m, c) = values[k];
+    let mut ways = a1_choose(values, k + 1, used);
+    if m & used == 0 {
+        ways = (ways + c * a1_choose(values, k + 1, used | m)) % A1_MOD;
+    }
+    ways
+}
+
+fn a1_number_of_good_subsets_subsets(nums: Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut values: Vec[(i64, i64)] = Vec.new();
+    for v in 2..31 {
+        let m = a1_prime_mask(v);
+        if count[v] > 0 and m >= 0 {
+            values.push((m, count[v]));
+        }
+    }
+    let mut total = a1_choose(values, 0, 0);
+    for _ in 0..count[1] {
+        total = total * 2 % A1_MOD;
+    }
+    total
+}
+
+// ---- number_of_good_subsets_memo.kara ----
+const A2_MOD: i64 = 1_000_000_007;
+
+fn a2_prime_mask(v: i64) -> i64 {
+    let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+    let mut mask = 0;
+    for i in 0..10 {
+        if v % (primes[i] * primes[i]) == 0 {
+            return -1;
+        }
+        if v % primes[i] == 0 {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+// the ways to pick from the values `v` to 30 without the primes `used`,
+// the empty pick among them, memoized on (v, used)
+fn a2_ways(count: Vec[i64], memo: mut ref Vec[Vec[i64]], v: i64, used: i64) -> i64 {
+    if v > 30 {
+        return 1;
+    }
+    if memo[v][used] >= 0 {
+        return memo[v][used];
+    }
+    let mut w = a2_ways(count, mut memo, v + 1, used);
+    let m = a2_prime_mask(v);
+    if count[v] > 0 and m >= 0 and m & used == 0 {
+        w = (w + count[v] * a2_ways(count, mut memo, v + 1, used | m)) % A2_MOD;
+    }
+    memo[v][used] = w;
+    w
+}
+
+fn a2_number_of_good_subsets_memo(nums: Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(31, Vec.filled(1024, -1));
+    let mut total = (a2_ways(count, mut memo, 2, 0) + A2_MOD - 1) % A2_MOD;
+    let mut power = 2;
+    let mut e = count[1];
+    while e > 0 {
+        if e % 2 == 1 {
+            total = total * power % A2_MOD;
+        }
+        power = power * power % A2_MOD;
+        e /= 2;
+    }
+    total
+}
+
+// ---- number_of_good_subsets_counts.kara ----
+const A3_MOD: i64 = 1_000_000_007;
+
+fn a3_prime_mask(v: i64) -> i64 {
+    let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+    let mut mask = 0;
+    for i in 0..10 {
+        if v % (primes[i] * primes[i]) == 0 {
+            return -1;
+        }
+        if v % primes[i] == 0 {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
+fn a3_number_of_good_subsets_counts(nums: Vec[i64]) -> i64 {
+    let mut count: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        *count.entry(x).or_insert(0) += 1;
+    }
+    let mut reached: SortedMap[i64, i64] = SortedMap.new();
+    reached.insert(0, 1);
+    for (v, c) in count.iter() {
+        let m = a3_prime_mask(v);
+        if v == 1 or m < 0 {
+            continue;
+        }
+        let mut next = reached.clone();
+        for (mask, w) in reached.iter() {
+            if mask & m == 0 {
+                let e = next.entry(mask | m).or_insert(0);
+                *e = (*e + w * c) % A3_MOD;
+            }
+        }
+        reached = next;
+    }
+    let mut total = 0;
+    for (mask, w) in reached.iter() {
+        if mask != 0 {
+            total = (total + w) % A3_MOD;
+        }
+    }
+    let ones = count.get(1).cloned().unwrap_or(0);
+    for _ in 0..ones {
+        total = total * 2 % A3_MOD;
+    }
+    total
+}
+
+// ---- number_of_good_subsets_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn number_of_good_subsets(nums: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+        let mut cnt = [0; 31];
+        for x in ref nums {
+            cnt[x as usize] += 1;
+        }
+        let mut dp = Vec.filled(1 << 10, 0);
+        dp[0] = 1;
+        for x in 2..=30usize {
+            if cnt[x] == 0 {
+                continue;
+            }
+            let mut mask = 0;
+            let mut ok = true;
+            for (i, p) in primes.iter().enumerate() {
+                if x % (p * p) == 0 {
+                    ok = false;
+                    break;
+                }
+                if x % p == 0 {
+                    mask |= 1 << i;
+                }
+            }
+            if not ok {
+                continue;
+            }
+            for s in (0..1 << 10).rev() {
+                if s & mask == 0 {
+                    dp[s | mask] = (dp[s | mask] + dp[s] * cnt[x]) % MOD;
+                }
+            }
+        }
+        let mut ans: i64 = dp.iter().skip(1).fold(0, |a, b| (a + b) % MOD);
+        for _ in 0..cnt[1] {
+            ans = ans * 2 % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn a4_number_of_good_subsets_solution(nums: Vec[i64]) -> i64 {
+    A4Solution.number_of_good_subsets(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// whether `prod` is a product of one or more distinct primes: more than
+// 1, and no square of a number from 2 up divides it
+fn square_free(prod: i64) -> bool {
+    if prod == 1 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= prod {
+        if prod % (d * d) == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+// every subset by a bit mask of its indices, its product tested
+fn literal(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for mask in 1..(1 << n) {
+        let mut prod = 1;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                prod *= nums[i];
+            }
+        }
+        if square_free(prod) {
+            total += 1;
+        }
+    }
+    total % 1000000007
+}
+
+fn arm(i: i64, nums: Vec[i64]) -> i64 {
+    match i {
+        0 => a0_number_of_good_subsets(nums),
+        1 => a1_number_of_good_subsets_subsets(nums),
+        2 => a2_number_of_good_subsets_memo(nums),
+        3 => a3_number_of_good_subsets_counts(nums),
+        _ => a4_number_of_good_subsets_solution(nums),
+    }
+}
+
+// ---- the draw -------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, seed: mut ref i64, nums: Vec[i64]) {
+    t.cases += 1;
+    let want = literal(nums);
+    let star = arm(0, nums);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let mut shuffled = nums.clone();
+    for i in (1..shuffled.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        shuffled.swap(i, j);
+    }
+    let mut one_more = nums.clone();
+    one_more.push(1);
+    let squares = [4, 8, 9, 12, 16, 18, 20, 24, 25, 27, 28];
+    let mut with_square = nums.clone();
+    with_square.push(squares[next_random(mut seed) % 11]);
+    let ones = nums.iter().filter(|x| x == 1).count();
+    // a prime above 15 that no value holds, as no other value up to 30 is
+    // its multiple; 0 when the values hold all four
+    let lone_src = [29, 23, 19, 17];
+    let lone = lone_src.iter().find(|p| not nums.contains(p)).unwrap_or(0);
+    let mut with_lone = nums.clone();
+    with_lone.push(lone);
+    let mut power = 1;
+    for _ in 0..ones {
+        power = power * 2 % 1000000007;
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {nums}";
+        let got = arm(i, nums);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the values in another order give the same count
+        expect(mut t, 2, arm(i, shuffled) == got, f"P2 {what}");
+        // P3: one more 1 doubles the count
+        expect(mut t, 3, arm(i, one_more) == got * 2 % 1000000007, f"P3 {what}");
+        // P4: a value a square divides changes nothing
+        expect(mut t, 4, arm(i, with_square) == got, f"P4 {what}");
+        // P5: a prime no value holds gives each good subset again with
+        // it, and the prime with any of the 1s: twice the count plus 2 to
+        // the number of 1s
+        let grown = if lone == 0 { got } else { arm(i, with_lone) };
+        expect(mut t, 5, lone == 0 or grown == (2 * got + power) % 1000000007, f"P5 {what}");
+        // P6: the ★ arm's count
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 values from 1 to 30
+    let mut seed = 1994;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        check_case(mut t, mut seed, nums);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

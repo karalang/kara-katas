@@ -1,0 +1,77 @@
+// LeetCode #1994: The Number of Good Subsets -- bench, the ★ arm with a
+// fixed workload
+
+const MOD: i64 = 1_000_000_007;
+const PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+// the primes of `v` as a bit mask over PRIMES, or -1 when a square
+// divides it
+fn prime_mask(v: i64) -> i64 {
+    let mut mask = 0;
+    let mut x = v;
+    for i in 0..10 {
+        let p = PRIMES[i];
+        if x % p == 0 {
+            x = x / p;
+            if x % p == 0 {
+                return -1;
+            }
+            mask = mask | (1 << i);
+        }
+    }
+    mask
+}
+
+// how many ways to reach each set of primes, the values 2 to 30 taken in
+// turn, each value's count of copies adding a step from every set it
+// does not meet; the 1s then double every good subset once each
+fn number_of_good_subsets(nums: Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(31, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut ways: Vec[i64] = Vec.filled(1024, 0);
+    ways[0] = 1;
+    for v in 2..31 {
+        let m = prime_mask(v);
+        if count[v] == 0 or m < 0 {
+            continue;
+        }
+        for mask in (0..1024).rev() {
+            if mask & m == 0 {
+                ways[mask | m] = (ways[mask | m] + ways[mask] * count[v]) % MOD;
+            }
+        }
+    }
+    let mut total = 0;
+    for mask in 1..1024 {
+        total = (total + ways[mask]) % MOD;
+    }
+    for _ in 0..count[1] {
+        total = total * 2 % MOD;
+    }
+    total
+}
+
+// ---- bench ------------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// ten lists of 20000 values from 1 to 30 drawn once; each call counts the
+// good subsets of the list the checksum so far picks
+fn main() {
+    let mut seed = 1994;
+    let mut lists: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..10 {
+        let nums: Vec[i64] = (0..20000).map(|_| 1 + next_random(mut seed) % 30).collect();
+        lists.push(nums);
+    }
+    let mut check = 0;
+    for _ in 0..2000 {
+        check = (check * 31 + number_of_good_subsets(lists[check % 10])) % 1000000007;
+    }
+    println(f"2000 calls: checksum {check}");
+}
