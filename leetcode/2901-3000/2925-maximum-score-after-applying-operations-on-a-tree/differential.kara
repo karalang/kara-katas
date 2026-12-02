@@ -1,0 +1,346 @@
+// LeetCode #2925: Maximum Score After Applying Operations on a Tree --
+// the differential. The five arms against the statement read literally:
+// every set of nodes to take tried, kept when the tree stays healthy,
+// each path from the root to a leaf (a node other than the root with
+// one neighbour) holding a node not taken, and the largest sum of taken
+// values kept. 1800 random trees of 2 to 11 nodes with values up to 20,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  every node but the root relabelled n - i: the same answer
+// P3  the edges listed backwards, each one turned round: the same answer
+// P4  every value doubled: the answer doubles
+// P5  the answer is at least the sum less the root's value and at most
+//     the sum less the smallest value
+// P6  each arm agrees with at least three of the other four
+
+fn literal(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let n = values.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for u in adj[v].iter() {
+            if u != parent[v] {
+                parent[u] = v;
+                order.push(u);
+            }
+        }
+        i += 1;
+    }
+    let mut best = 0;
+    for mask in 0..(1 << n) {
+        let mut healthy = true;
+        for leaf in 1..n {
+            if adj[leaf].len() == 1 {
+                let mut kept = false;
+                let mut v = leaf;
+                while v != -1 {
+                    if (mask >> v) & 1 == 0 {
+                        kept = true;
+                    }
+                    v = parent[v];
+                }
+                if not kept {
+                    healthy = false;
+                }
+            }
+        }
+        if healthy {
+            let mut score = 0;
+            for v in 0..n {
+                if (mask >> v) & 1 == 1 {
+                    score += values[v];
+                }
+            }
+            best = best.max(score);
+        }
+    }
+    best
+}
+
+
+// ---- star (score.kara) ----------------------------------------------
+
+fn star_maximum_score_after_operations(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let n = values.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut i = 0;
+    while i < order.len() {
+        let v = order[i];
+        for u in adj[v].iter() {
+            if u != parent[v] {
+                parent[u] = v;
+                order.push(u);
+            }
+        }
+        i += 1;
+    }
+    let mut keep: Vec[i64] = Vec.filled(n, 0);
+    for v in order.iter().rev() {
+        let mut below = 0;
+        let mut leaf = true;
+        for u in adj[v].iter() {
+            if u != parent[v] {
+                below += keep[u];
+                leaf = false;
+            }
+        }
+        keep[v] = if leaf { values[v] } else { values[v].min(below) };
+    }
+    values.iter().sum() - keep[0]
+}
+
+
+// ---- dfs (score_dfs.kara) -------------------------------------------
+
+fn dfs_keep(adj: Vec[Vec[i64]], values: Vec[i64], v: i64, from: i64) -> i64 {
+    let mut below = 0;
+    let mut leaf = true;
+    for u in adj[v].iter() {
+        if u != from {
+            below += dfs_keep(adj, values, u, v);
+            leaf = false;
+        }
+    }
+    if leaf { values[v] } else { values[v].min(below) }
+}
+
+fn dfs_maximum_score_after_operations(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(values.len(), Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let total: i64 = values.iter().sum();
+    total - dfs_keep(adj, values, 0, -1)
+}
+
+
+// ---- gain (score_gain.kara) -----------------------------------------
+
+fn gain_maximum_score_after_operations(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let n = values.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut subtotal: Vec[i64] = Vec.filled(n, 0);
+    let mut gain: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[(i64, i64, bool)] = [(0, -1, false)].to_vec();
+    while let Some((v, from, done)) = stack.pop() {
+        if not done {
+            stack.push((v, from, true));
+            for u in adj[v].iter() {
+                if u != from {
+                    stack.push((u, v, false));
+                }
+            }
+            continue;
+        }
+        let mut sum = values[v];
+        let mut taken = values[v];
+        let mut leaf = true;
+        for u in adj[v].iter() {
+            if u != from {
+                sum += subtotal[u];
+                taken += gain[u];
+                leaf = false;
+            }
+        }
+        subtotal[v] = sum;
+        gain[v] = if leaf { 0 } else { (sum - values[v]).max(taken) };
+    }
+    gain[0]
+}
+
+
+// ---- parents (score_parents.kara) -----------------------------------
+
+fn parents_maximum_score_after_operations(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let n = values.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut stack: Vec[i64] = [0].to_vec();
+    seen[0] = true;
+    while let Some(v) = stack.pop() {
+        for u in adj[v].iter() {
+            if not seen[u] {
+                seen[u] = true;
+                parent[u] = v;
+                stack.push(u);
+            }
+        }
+    }
+    let mut waiting: Vec[i64] = Vec.filled(n, 0);
+    for v in 1..n {
+        waiting[parent[v]] += 1;
+    }
+    let mut below: Vec[i64] = Vec.filled(n, 0);
+    let mut ready: VecDeque[i64] = (0..n).filter(|v| waiting[v] == 0).collect();
+    let mut root_price = 0;
+    while let Some(v) = ready.pop_front() {
+        let price = if adj[v].len() == 1 and v != 0 { values[v] } else { values[v].min(below[v]) };
+        if v == 0 {
+            root_price = price;
+        } else {
+            let p = parent[v];
+            below[p] += price;
+            waiting[p] -= 1;
+            if waiting[p] == 0 {
+                ready.push_back(p);
+            }
+        }
+    }
+    values.iter().sum() - root_price
+}
+
+
+// ---- solution (score_solution.kara) ---------------------------------
+
+fn solution_dfs(u: usize, p: usize, g: ref Vec[Vec[usize]], values: ref Vec[i32]) -> i64 {
+    let mut sum = 0;
+    let mut leaf = true;
+    for v in ref g[u] {
+        if v != p {
+            leaf = false;
+            sum += solution_dfs(v, u, g, values);
+        }
+    }
+    if leaf {
+        values[u]
+    } else {
+        sum.min(values[u] as i64)
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_score_after_operations(edges: Vec[Vec[i32]], values: Vec[i32]) -> i64 {
+        let n = values.len();
+        let mut g: Vec[Vec[usize]] = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            g[e[0] as usize].push(e[1] as usize);
+            g[e[1] as usize].push(e[0] as usize);
+        }
+        let total: i64 = values.iter().map(|x| x as i64).sum();
+        total - solution_dfs(0, usize.MAX, g, values)
+    }
+}
+
+fn solution_maximum_score_after_operations(edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    let e: Vec[Vec[i32]] = edges.iter().map(|r| r.iter().map(|x| x as i32).collect()).collect();
+    let v: Vec[i32] = values.iter().map(|x| x as i32).collect();
+    Solution.maximum_score_after_operations(e, v)
+}
+
+
+// ---- the check ---------------------------------------------------------
+
+fn answer(arm: i64, edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_score_after_operations(edges, values),
+        1 => dfs_maximum_score_after_operations(edges, values),
+        2 => gain_maximum_score_after_operations(edges, values),
+        3 => parents_maximum_score_after_operations(edges, values),
+        _ => solution_maximum_score_after_operations(edges, values),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "dfs", "gain", "parents", "solution"];
+    let mut seed = 2925;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..1800 {
+        let n = 2 + next_random(mut seed) % 10;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            let parent = next_random(mut seed) % i;
+            edges.push([parent, i].to_vec());
+        }
+        let values: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        cases.push((edges, values));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (c, (edges, values)) in cases.iter().enumerate() {
+        let n = values.len();
+        let want = literal(edges, values);
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, edges, values)).collect();
+        let label = |v: i64| if v == 0 { 0 } else { n - v };
+        let relabelled: Vec[Vec[i64]] = edges.iter().map(|e| [label(e[0]), label(e[1])].to_vec()).collect();
+        let mut moved: Vec[i64] = Vec.filled(n, 0);
+        for v in 0..n {
+            moved[label(v)] = values[v];
+        }
+        let turned: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let doubled: Vec[i64] = values.iter().map(|x| 2 * x).collect();
+        let sum: i64 = values.iter().sum();
+        let smallest = values.iter().min() ?? 0;
+        for arm in 0..5 {
+            let score = got[arm];
+            let mut same = 0;
+            for o in 0..5 {
+                if o != arm and got[o] == score {
+                    same += 1;
+                }
+            }
+            let verdicts = [
+                score == want,
+                answer(arm, relabelled, moved) == score,
+                answer(arm, turned, values) == score,
+                answer(arm, edges, doubled) == 2 * score,
+                score >= sum - values[0] and score <= sum - smallest,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {c} {edges} {values}, arm {names[arm]}: P{q + 1} fails, gave {score}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
