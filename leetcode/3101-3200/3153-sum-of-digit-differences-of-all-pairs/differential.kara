@@ -1,0 +1,233 @@
+// LeetCode #3153: Sum of Digit Differences of All Pairs -- the
+// differential. The five arms against the statement read literally:
+// every pair of values written out, the two strings compared character
+// by character, and the positions that differ counted. 2000 random
+// arrays of 2 to 8 values of 1 to 4 digits, each digit drawn from the
+// first 1 to 10, all drawn before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  the array reversed: the same sum
+// P3  a 1 written in front of every value: the same sum
+// P4  the array written twice: four times the sum
+// P5  between 0 and the digits times the pairs
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let words: Vec[String] = nums.iter().map(|x| f"{x}").collect();
+    let mut total = 0;
+    for i in 0..words.len() {
+        for j in (i + 1)..words.len() {
+            let a: Vec[char] = words[i].chars().collect();
+            let b: Vec[char] = words[j].chars().collect();
+            for k in 0..a.len() {
+                if a[k] != b[k] {
+                    total += 1;
+                }
+            }
+        }
+    }
+    total
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_sum_digit_differences(nums),
+        1 => columns_sum_digit_differences(nums),
+        2 => strings_sum_digit_differences(nums),
+        3 => sorted_sum_digit_differences(nums),
+        _ => solution_sum_digit_differences(nums),
+    }
+}
+
+
+// ---- star (a_digits.kara) -------------------------------------------
+
+fn star_sum_digit_differences(nums: ref Vec[i64]) -> i64 {
+    // seen[p][d]: the earlier values with digit d at position p (units first)
+    let mut seen: Vec[Vec[i64]] = Vec.new();
+    let mut total = 0;
+    for (i, x) in nums.iter().enumerate() {
+        let mut v = x;
+        let mut p = 0;
+        while v > 0 {
+            if p == seen.len() {
+                seen.push(Vec.filled(10, 0));
+            }
+            let d = v % 10;
+            total += i - seen[p][d];
+            seen[p][d] += 1;
+            v /= 10;
+            p += 1;
+        }
+    }
+    total
+}
+
+
+// ---- columns (a_digits_columns.kara) --------------------------------
+
+fn columns_sum_digit_differences(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut rest = nums.clone();
+    let mut twice = 0;
+    while rest[0] > 0 {
+        let mut count = [0; 10];
+        for v in rest.iter_mut() {
+            count[*v % 10] += 1;
+            *v /= 10;
+        }
+        for c in count.iter() {
+            twice += c * (n - c);
+        }
+    }
+    twice / 2
+}
+
+
+// ---- strings (a_digits_strings.kara) --------------------------------
+
+fn strings_sum_digit_differences(nums: ref Vec[i64]) -> i64 {
+    let words: Vec[Vec[char]] = nums.iter().map(|x| x.to_string().chars().collect()).collect();
+    let n = words.len();
+    let width = words[0].len();
+    let mut total = 0;
+    for column in 0..width {
+        let mut tally: Map[char, i64] = Map.new();
+        for word in words.iter() {
+            let c = word[column];
+            tally.insert(c, tally.get(c).unwrap_or(0) + 1);
+        }
+        let agree: i64 = tally.values().map(|c| c * (c - 1) / 2).sum();
+        total += n * (n - 1) / 2 - agree;
+    }
+    total
+}
+
+
+// ---- sorted (a_digits_sorted.kara) ----------------------------------
+
+fn sorted_sum_digit_differences(nums: ref Vec[i64]) -> i64 {
+    let mut total = 0;
+    let mut place = 1;
+    while nums[0] / place > 0 {
+        let mut column: Vec[i64] = nums.iter().map(|x| x / place % 10).collect();
+        column.sort();
+        let mut run_start = 0;
+        for j in 0..column.len() {
+            if column[j] != column[run_start] {
+                run_start = j;
+            }
+            total += run_start;
+        }
+        place *= 10;
+    }
+    total
+}
+
+
+// ---- solution (a_digits_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sum_digit_differences(nums: own Vec[i32]) -> i64 {
+        let n = nums.len();
+        let m = nums[0].to_string().len();
+        let mut nums = nums;
+        let mut ans: i64 = 0;
+        for _ in 0..m {
+            let mut cnt = Vec.filled(10, 0);
+            for x in nums.iter_mut() {
+                cnt[(*x % 10) as usize] += 1;
+                *x /= 10;
+            }
+            for v in cnt {
+                ans += v * (n - v);
+            }
+        }
+        ans / 2
+    }
+}
+
+fn solution_sum_digit_differences(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.sum_digit_differences(v)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "columns", "strings", "sorted", "solution"];
+    let mut seed = 3153;
+    let cases: Vec[(Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 7;
+        let digits = 1 + next_random(mut seed) % 4;
+        let spread = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| {
+            let mut v = 1 + next_random(mut seed) % spread.min(9);
+            for _ in 1..digits {
+                v = v * 10 + next_random(mut seed) % spread;
+            }
+            v
+        }).collect();
+        (nums, digits)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, digits)) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        let mut lead = 1;
+        for _ in 0..digits {
+            lead *= 10;
+        }
+        let led: Vec[i64] = nums.iter().map(|v| lead + v).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, led) == g,
+                answer(arm, twice) == 4 * g,
+                g >= 0 and g <= digits * n * (n - 1) / 2,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, difference sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
