@@ -1,0 +1,86 @@
+// LeetCode #2941: Maximum GCD-Sum of a Subarray -- from each start, by a
+// sparse table of gcds: `level[j][i]` is the gcd of the `2^j` numbers
+// from `i`, so any range's gcd is two overlapping lookups. From start
+// `l`, the gcd of `l..=e` holds for a run of ends; binary lifting finds
+// the run's last end, where the sum is largest, which counts when the
+// subarray holds `k` numbers, and the next run starts one past. About
+// 20 runs from a start. O(n log n log max).
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn max_gcd_sum(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut before: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        before[i + 1] = before[i] + nums[i];
+    }
+    let mut level: Vec[Vec[i64]] = [nums.clone()];
+    let mut width = 1;
+    while 2 * width <= n {
+        let below = level[level.len() - 1].clone();
+        level.push((0..n - 2 * width + 1).map(|i| gcd(below[i], below[i + width])).collect());
+        width *= 2;
+    }
+    let range_gcd = |from: i64, to: i64| {
+        let mut j = 0;
+        while (1 << (j + 1)) <= to - from + 1 {
+            j += 1;
+        }
+        gcd(level[j][from], level[j][to - (1 << j) + 1])
+    };
+    let mut best = 0;
+    for l in 0..n {
+        let mut end = l;
+        while end < n {
+            let run = range_gcd(l, end);
+            let mut last = end;
+            for j in (0..level.len()).rev() {
+                if last + (1 << j) < n and gcd(run, level[j][last + 1]) == run {
+                    last += 1 << j;
+                }
+            }
+            if last - l + 1 >= k {
+                best = best.max((before[last + 1] - before[l]) * run);
+            }
+            end = last + 1;
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` numbers, each a base from 1, 2, 3, 6 or 12 times 1 to `spread`, so
+// that long runs share a gcd above 1
+fn random_nums(seed: mut ref i64, n: i64, spread: i64) -> Vec[i64] {
+    let bases = [1, 2, 3, 6, 12];
+    let base = bases[next_random(mut seed) % 5];
+    (0..n).map(|_| (base * (1 + next_random(mut seed) % spread)).min(1000000)).collect()
+}
+
+fn main() {
+    // LeetCode's two examples; 10^5 numbers, LeetCode's most: all 10^6
+    // with k = 1, then random ones with k = 5 * 10^4; then 3000 random
+    // cases of 1 to 80 numbers, spread 1 to 3, 20 or 10^5 times a base,
+    // and k from 1 to n
+    println(f"{max_gcd_sum([2, 1, 4, 4, 4, 2], 2)} {max_gcd_sum([7, 3, 9, 4], 1)}");
+    let mut seed = 2941;
+    let tops: Vec[i64] = Vec.filled(100000, 1000000);
+    let wide = random_nums(mut seed, 100000, 100000);
+    println(f"{max_gcd_sum(tops, 1)} {max_gcd_sum(wide, 50000)}");
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 80;
+        let spread = [3, 20, 100000][next_random(mut seed) % 3];
+        let nums = random_nums(mut seed, n, spread);
+        let k = 1 + next_random(mut seed) % n;
+        check = (check * 31 + max_gcd_sum(nums, k) % 1000000007) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
