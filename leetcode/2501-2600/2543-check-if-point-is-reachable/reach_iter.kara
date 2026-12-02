@@ -1,0 +1,55 @@
+// LeetCode #2543: Check if Point Is Reachable -- iterators. Euclid's
+// pairs from `successors`, the first whose second is 0 `find`s the gcd,
+// and the powers of two up to 2^30 `any` that equals it. O(log n).
+
+fn is_reachable(target_x: i64, target_y: i64) -> bool {
+    let mut pairs = successors(Some((target_x, target_y)), |(a, b)| if b == 0 { None } else { Some((b, a % b)) });
+    let (g, _) = pairs.find(|(_, b)| b == 0).unwrap();
+    (0..31).map(|s| 1 << s).any(|p| p == g)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // LeetCode's two examples, then eight more
+    let fixed = [(6, 9), (4, 7), (1, 1), (2, 2), (3, 3), (1024, 4096), (12, 18), (1000000000, 6), (536870912, 1), (999999999, 3)];
+    for (x, y) in fixed.iter() {
+        println(f"({x}, {y}) -> {is_reachable(x, y)}");
+    }
+    // 2000 points to 40, 20 to 10^6, and 20 to 1000 times a common
+    // factor: how many are reachable, and a checksum
+    let mut seed = 2543;
+    for (count, top, factored) in [(2000, 40, false), (20, 1000000, false), (20, 1000, true)] {
+        let mut yes = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let mut f = 1;
+            if factored {
+                // a power of two to 2^9, or an odd number to 15
+                if next_random(mut seed) % 2 == 0 {
+                    f = 1 << (next_random(mut seed) % 10);
+                } else {
+                    f = next_random(mut seed) % 8 * 2 + 1;
+                }
+            }
+            let x = (wide_random(mut seed) % top + 1) * f;
+            let y = (wide_random(mut seed) % top + 1) * f;
+            let r = is_reachable(x, y);
+            if r {
+                yes += 1;
+            }
+            check = (check * 3 + if r { 1 } else { 0 }) % 1000000007;
+        }
+        let shown = if factored { " times a common factor" } else { "" };
+        println(f"{count} points to {top}{shown}: {yes} reachable, checksum {check}");
+    }
+}
