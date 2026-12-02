@@ -1,0 +1,63 @@
+// LeetCode #2684: Maximum Number of Moves in a Grid -- benchmark. The ★
+// arm's walk: the rows the walk can stand on carried a column at a time.
+// The same workload as moves.rs, moves.c, go-seq/main.go and moves.py.
+
+fn max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut here = Vec.filled(m, true);
+    let mut moves = 0;
+    for c in 0..n - 1 {
+        let mut next = Vec.filled(m, false);
+        let mut any = false;
+        for r in 0..m {
+            if here[r] {
+                for nr in [r - 1, r, r + 1] {
+                    if nr >= 0 and nr < m and grid[nr][c + 1] > grid[r][c] {
+                        next[nr] = true;
+                        any = true;
+                    }
+                }
+            }
+        }
+        if not any {
+            break;
+        }
+        here = next;
+        moves += 1;
+    }
+    moves
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // a 300 by 300 grid rising to the right, the value at column c drawn
+    // from 4 c to 4 c + 5, built once; then 600 passes, each drawing 300
+    // cells the generator picks again and asking for the most moves,
+    // folded into the checksum with the pass
+    let m = 300;
+    let n = 300;
+    let mut seed = 2684;
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..n {
+            row.push(4 * c + next_random(mut seed) % 6);
+        }
+        grid.push(row);
+    }
+    let mut check = 0;
+    for pass in 0..600 {
+        for _ in 0..300 {
+            let r = next_random(mut seed) % m;
+            let c = next_random(mut seed) % n;
+            grid[r][c] = 4 * c + next_random(mut seed) % 6;
+        }
+        check = (check * 1009 + max_moves(grid) + pass) % 1000000007;
+    }
+    println(f"600 passes over a 300 by 300 grid: checksum {check}");
+}

@@ -1,0 +1,265 @@
+// LeetCode #2684: Maximum Number of Moves in a Grid -- the differential.
+// The six arms against the statement read literally: every cell a walk
+// can reach is found by a search that starts from every cell of the
+// first column and takes each step to the right, up, level or down, onto
+// a strictly larger value; every step is one column, so the moves are the
+// furthest column reached. 400 random grids of 1 to 5 rows and columns
+// with values from 1 to 9, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the rows in reverse order: the same answer
+// P3  every value v made 2 v + 1: the same answer
+// P4  a column of 0s placed in front: the answer plus 1
+// P5  the last column dropped: the answer, or n - 2 if that is less
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut reached = Vec.filled(m, Vec.filled(n, false));
+    let mut stack: Vec[(i64, i64)] = Vec.new();
+    for r in 0..m {
+        reached[r][0] = true;
+        stack.push((r, 0));
+    }
+    let mut furthest = 0;
+    while let Some((r, c)) = stack.pop() {
+        furthest = furthest.max(c);
+        for (dr, dc) in [(-1, 1), (0, 1), (1, 1)] {
+            let (nr, nc) = (r + dr, c + dc);
+            if nr >= 0 and nr < m and nc < n and not reached[nr][nc] and grid[nr][nc] > grid[r][c] {
+                reached[nr][nc] = true;
+                stack.push((nr, nc));
+            }
+        }
+    }
+    furthest
+}
+
+
+// ---- star (moves.kara) ---------------------------------------------------
+
+fn star_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut here = Vec.filled(m, true);
+    let mut moves = 0;
+    for c in 0..n - 1 {
+        let mut next = Vec.filled(m, false);
+        let mut any = false;
+        for r in 0..m {
+            if here[r] {
+                for nr in [r - 1, r, r + 1] {
+                    if nr >= 0 and nr < m and grid[nr][c + 1] > grid[r][c] {
+                        next[nr] = true;
+                        any = true;
+                    }
+                }
+            }
+        }
+        if not any {
+            break;
+        }
+        here = next;
+        moves += 1;
+    }
+    moves
+}
+
+// ---- dp (moves_dp.kara) --------------------------------------------------
+
+fn dp_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut most = Vec.filled(m, Vec.filled(n, 0));
+    for c in (0..n - 1).rev() {
+        for r in 0..m {
+            for nr in [r - 1, r, r + 1] {
+                if nr >= 0 and nr < m and grid[nr][c + 1] > grid[r][c] {
+                    most[r][c] = most[r][c].max(most[nr][c + 1] + 1);
+                }
+            }
+        }
+    }
+    (0..m).map(|r| most[r][0]).max().unwrap()
+}
+
+// ---- naive (moves_naive.kara) --------------------------------------------
+
+fn naive_longest(grid: Slice[Vec[i64]], r: i64, c: i64) -> i64 {
+    let mut best = 0;
+    if c + 1 < grid[0].len() {
+        for nr in [r - 1, r, r + 1] {
+            if nr >= 0 and nr < grid.len() and grid[nr][c + 1] > grid[r][c] {
+                best = best.max(1 + naive_longest(grid, nr, c + 1));
+            }
+        }
+    }
+    best
+}
+
+fn naive_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let mut best = 0;
+    for r in 0..grid.len() {
+        best = best.max(naive_longest(grid, r, 0));
+    }
+    best
+}
+
+// ---- rec (moves_rec.kara) ------------------------------------------------
+
+fn rec_most_from(grid: Slice[Vec[i64]], memo: mut ref Vec[Vec[i64]], r: i64, c: i64) -> i64 {
+    if memo[r][c] >= 0 {
+        return memo[r][c];
+    }
+    let mut best = 0;
+    if c + 1 < grid[0].len() {
+        for nr in [r - 1, r, r + 1] {
+            if nr >= 0 and nr < grid.len() and grid[nr][c + 1] > grid[r][c] {
+                best = best.max(1 + rec_most_from(grid, mut memo, nr, c + 1));
+            }
+        }
+    }
+    memo[r][c] = best;
+    best
+}
+
+fn rec_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let mut memo = Vec.filled(grid.len(), Vec.filled(grid[0].len(), -1));
+    let mut best = 0;
+    for r in 0..grid.len() {
+        best = best.max(rec_most_from(grid, mut memo, r, 0));
+    }
+    best
+}
+
+// ---- iter (moves_iter.kara) ----------------------------------------------
+
+fn iter_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut rows: Vec[i64] = (0..m).collect();
+    (0..n - 1)
+        .take_while(|c| {
+            rows = (0..m)
+                .filter(|nr| rows.iter().any(|r| (r - nr).abs() <= 1 and grid[nr][c + 1] > grid[r][c]))
+                .collect();
+            not rows.is_empty()
+        })
+        .count()
+}
+
+// ---- solution (moves_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn max_moves(grid: Vec[Vec[i32]]) -> i32 {
+        let (m, n) = (grid.len(), grid[0].len());
+        let mut dp = Vec.filled(m, Vec.filled(n, 0i32));
+        for c in (0..n - 1).rev() {
+            for r in 0..m {
+                let v = grid[r][c];
+                if r > 0 and grid[r - 1][c + 1] > v {
+                    dp[r][c] = dp[r][c].max(dp[r - 1][c + 1] + 1);
+                }
+                if grid[r][c + 1] > v {
+                    dp[r][c] = dp[r][c].max(dp[r][c + 1] + 1);
+                }
+                if r + 1 < m and grid[r + 1][c + 1] > v {
+                    dp[r][c] = dp[r][c].max(dp[r + 1][c + 1] + 1);
+                }
+            }
+        }
+        (0..m).map(|r| dp[r][0]).max().unwrap()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_max_moves(grid: Slice[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.max_moves(g)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, grid: Slice[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_moves(grid),
+        1 => dp_max_moves(grid),
+        2 => naive_max_moves(grid),
+        3 => rec_max_moves(grid),
+        4 => iter_max_moves(grid),
+        _ => solution_max_moves(grid),
+    }
+}
+
+fn main() {
+    let names = ["star", "dp", "naive", "rec", "iter", "solution"];
+    let mut seed = 2684;
+    let mut problems: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..400 {
+        let m = next_random(mut seed) % 5 + 1;
+        let n = next_random(mut seed) % 5 + 1;
+        problems.push((0..m).map(|_| (0..n).map(|_| next_random(mut seed) % 9 + 1).collect()).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for grid in problems.iter() {
+        let truth = literal(grid);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let n = grid[0].len();
+        let upside: Vec[Vec[i64]] = grid.iter().rev().map(|row| row.clone()).collect();
+        let stretched: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| 2 * v + 1).collect()).collect();
+        let fronted: Vec[Vec[i64]] = grid.iter().map(|row| {
+            let mut longer = [0].to_vec();
+            longer.extend(row.iter());
+            longer
+        }).collect();
+        let shorter: Vec[Vec[i64]] = grid.iter().map(|row| row[0..n - 1].to_vec()).collect();
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, upside) == a,
+                answer(arm, stretched) == a,
+                answer(arm, fronted) == a + 1,
+                n < 2 or answer(arm, shorter) == a.min(n - 2),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {grid}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
