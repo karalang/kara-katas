@@ -1,0 +1,66 @@
+fn split_painting(segments: Vec[Array[i64, 3]]) -> Vec[Array[i64, 3]] {
+    // the change in the mixed color at each point in one array, and every
+    // start and end marked in another: a sweep over the points cuts at each
+    // mark, where the set of colors changes even when the sum does not, and
+    // keeps each piece that has paint on it
+    let mut top = 0;
+    for s in segments.iter() {
+        top = top.max(s[1]);
+    }
+    let mut delta: Vec[i64] = Vec.filled(top + 1, 0);
+    let mut cut: Vec[bool] = Vec.filled(top + 1, false);
+    for s in segments.iter() {
+        delta[s[0]] += s[2];
+        delta[s[1]] -= s[2];
+        cut[s[0]] = true;
+        cut[s[1]] = true;
+    }
+    let mut painting: Vec[Array[i64, 3]] = Vec.new();
+    let mut sum = 0;
+    let mut from = 0;
+    for x in 0..top + 1 {
+        if not cut[x] {
+            continue;
+        }
+        if sum > 0 {
+            painting.push([from, x, sum]);
+        }
+        sum += delta[x];
+        from = x;
+    }
+    painting
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn two(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    // ten paintings of 2 * 10^4 segments within 10^5, up to 5000 long,
+    // each color distinct, built once, then 200 calls, each on the painting
+    // the checksum so far picks
+    let mut seed = 1943;
+    let mut paintings: Vec[Vec[Array[i64, 3]]] = Vec.new();
+    for _ in 0..10 {
+        let mut segments: Vec[Array[i64, 3]] = Vec.new();
+        for i in 0..20000 {
+            let start = 1 + two(mut seed) % 95000;
+            let end = start + 1 + two(mut seed) % 5000;
+            let color = i * 50000 + 1 + two(mut seed) % 50000;
+            segments.push([start, end, color]);
+        }
+        paintings.push(segments);
+    }
+    let mut check = 0;
+    for _ in 0..200 {
+        for p in split_painting(paintings[check % 10]).iter() {
+            check = (check * 31 + p[0] + p[1] + p[2]) % 1000000007;
+        }
+    }
+    println(f"200 calls: checksum {check}");
+}
