@@ -1,0 +1,203 @@
+// LeetCode #3127: Make a Square with the Same Color -- the differential.
+// The five arms against the statement read literally: the grid as it
+// is and each of the nine grids with one cell changed are looked at, and
+// the answer is whether any of them has a 2 x 2 square of one colour.
+// Every one of the 512 grids is asked.
+//
+// P1  the answer is the literal reading's
+// P2  the colours swapped: the same answer
+// P3  the grid transposed: the same answer
+// P4  the grid turned a quarter: the same answer
+// P5  the grid mirrored left to right: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn one_colour_square(g: ref Vec[Vec[char]]) -> bool {
+    for i in 0..2 {
+        for j in 0..2 {
+            if g[i][j] == g[i][j + 1] and g[i][j] == g[i + 1][j] and g[i][j] == g[i + 1][j + 1] {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn literal(grid: ref Vec[Vec[char]]) -> bool {
+    if one_colour_square(grid) {
+        return true;
+    }
+    for i in 0..3 {
+        for j in 0..3 {
+            let mut changed = grid.clone();
+            changed[i][j] = if grid[i][j] == 'B' { 'W' } else { 'B' };
+            if one_colour_square(changed) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[char]]) -> bool {
+    match arm {
+        0 => star_can_make_square(grid),
+        1 => mask_can_make_square(grid),
+        2 => chain_can_make_square(grid),
+        3 => match_can_make_square(grid),
+        _ => solution_can_make_square(grid),
+    }
+}
+
+
+// ---- star (a_square.kara) -------------------------------------------
+
+fn star_can_make_square(grid: ref Vec[Vec[char]]) -> bool {
+    for i in 0..2 {
+        for j in 0..2 {
+            let mut black = 0;
+            for (di, dj) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                if grid[i + di][j + dj] == 'B' {
+                    black += 1;
+                }
+            }
+            if black != 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+
+// ---- mask (a_square_mask.kara) --------------------------------------
+
+fn mask_can_make_square(grid: ref Vec[Vec[char]]) -> bool {
+    let mut bits = 0;
+    for i in 0..3 {
+        for j in 0..3 {
+            if grid[i][j] == 'B' {
+                bits |= 1 << (3 * i + j);
+            }
+        }
+    }
+    let squares = [0b000011011, 0b000110110, 0b011011000, 0b110110000];
+    squares.iter().any(|square| (bits & square).count_ones() != 2)
+}
+
+
+// ---- chain (a_square_chain.kara) ------------------------------------
+
+fn chain_can_make_square(grid: ref Vec[Vec[char]]) -> bool {
+    (0..4).any(|corner| {
+        let (i, j) = (corner / 2, corner % 2);
+        let white = (i..i + 2).flat_map(|r| (j..j + 2).map(|c| grid[r][c])).filter(|cell| *cell == 'W').count();
+        white != 2
+    })
+}
+
+
+// ---- match (a_square_match.kara) ------------------------------------
+
+fn match_can_make_square(grid: ref Vec[Vec[char]]) -> bool {
+    for i in 0..2 {
+        for j in 0..2 {
+            let corner = grid[i][j];
+            let alike = [grid[i][j + 1], grid[i + 1][j], grid[i + 1][j + 1]].iter().filter(|cell| *cell == corner).count() + 1;
+            if alike != 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+
+// ---- solution (a_square_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_make_square(grid: Vec[Vec[char]]) -> bool {
+        for i in 0..2 {
+            for j in 0..2 {
+                let mut cnt1 = 0;
+                let mut cnt2 = 0;
+                for x in i..i + 2 {
+                    for y in j..j + 2 {
+                        if grid[x][y] == 'W' {
+                            cnt1 += 1;
+                        } else {
+                            cnt2 += 1;
+                        }
+                    }
+                }
+                if cnt1 >= 3 or cnt2 >= 3 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+fn solution_can_make_square(grid: ref Vec[Vec[char]]) -> bool {
+    Solution.can_make_square(grid)
+}
+
+
+fn main() {
+    let names = ["star", "mask", "chain", "match", "solution"];
+    let cases: Vec[Vec[Vec[char]]] = (0..512).map(|bits| {
+        (0..3).map(|i| (0..3).map(|j| if (bits >> (3 * i + j)) & 1 == 1 { 'B' } else { 'W' }).collect()).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let want = literal(grid);
+        if want {
+            total += 1;
+            check = (check * 31 + case + 1) % 1000000007;
+        }
+        let swapped: Vec[Vec[char]] = grid.iter().map(|row| row.iter().map(|c| if *c == 'B' { 'W' } else { 'B' }).collect()).collect();
+        let transposed: Vec[Vec[char]] = (0..3).map(|i| (0..3).map(|j| grid[j][i]).collect()).collect();
+        let turned: Vec[Vec[char]] = (0..3).map(|i| (0..3).map(|j| grid[2 - j][i]).collect()).collect();
+        let mirrored: Vec[Vec[char]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, swapped) == g,
+                answer(arm, transposed) == g,
+                answer(arm, turned) == g,
+                answer(arm, mirrored) == g,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {case}, arm {names[arm]}: P{q + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, {total} can be made: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
