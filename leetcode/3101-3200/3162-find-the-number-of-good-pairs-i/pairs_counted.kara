@@ -1,0 +1,61 @@
+// LeetCode #3162 -- counted: both arrays tallied in Maps, and each pair
+// of distinct values tried once, weighted by both counts; the sum is the
+// same whatever order the Maps walk in. O(n + m + distinct^2)
+
+fn number_of_pairs(nums1: ref Vec[i64], nums2: ref Vec[i64], k: i64) -> i64 {
+    let tally = |values: ref Vec[i64]| {
+        let mut t: Map[i64, i64] = Map.new();
+        for v in values.iter() {
+            t.insert(v, t.get(v).unwrap_or(0) + 1);
+        }
+        t
+    };
+    let left = tally(nums1);
+    let right = tally(nums2);
+    let mut good = 0;
+    for (a, ca) in left.iter() {
+        for (b, cb) in right.iter() {
+            if a % (b * k) == 0 {
+                good += ca * cb;
+            }
+        }
+    }
+    good
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and two more: every value 50 with k = 1;
+    // k = 50 against 1s; then 20000 random cases of 1 to 50 values of 1
+    // to 50 on each side, with k of 1 to 4 three times in four and 1 to
+    // 50 otherwise, the good pairs summed and folded into a checksum
+    let fifties: Vec[i64] = Vec.filled(50, 50);
+    let ones: Vec[i64] = Vec.filled(50, 1);
+    let answers = [
+        number_of_pairs([1, 3, 4], [1, 3, 4], 1),
+        number_of_pairs([1, 2, 4, 12], [2, 4], 3),
+        number_of_pairs(fifties, fifties, 1),
+        number_of_pairs(fifties, ones, 50),
+    ];
+    println(f"{answers}");
+    let mut seed = 3162;
+    let mut total = 0;
+    let mut check = 0;
+    for t in 0..20000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let m = 1 + next_random(mut seed) % 50;
+        let nums1: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 50).collect();
+        let nums2: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % 50).collect();
+        let k = 1 + next_random(mut seed) % if t % 4 == 3 { 50 } else { 4 };
+        let pairs = number_of_pairs(nums1, nums2, k);
+        total += pairs;
+        check = (check * 31 + pairs) % 1000000007;
+    }
+    println(f"20000 random cases: {total} good pairs, checksum {check}");
+}
