@@ -80,14 +80,16 @@ package, no hand edit. That took these compiler fixes, each with its row:
 - `B-2026-11-27-98`: a byte-string constant at `Slice[u8]` passed check and
   failed to lower.
 
-Three things in the Rust draft were written differently from first intent,
-each because Kāra has no form for it:
+The log's size is read with the open file's `file.metadata()`, which
+`File` gained by `B-2026-11-27-99`; until then the draft read
+`fs::metadata(path)`.
 
-- The log's size is read with `fs::metadata(path)`, not the open file's
-  `file.metadata()`: `File` has no `metadata` (`B-2026-11-27-99`, open).
+Two things in the Rust draft were written differently from first intent:
+
 - The tests make their stores in relative directories
   (`kvlog-test-db-<name>`), not under `std::env::temp_dir()` with the
-  process id: the library has neither (`B-2026-11-27-100`, open).
+  process id: the library had neither when the app was written
+  (`B-2026-11-27-100`, fixed since).
 - The demo prints `"{}"` where it first had `{:?}` for a string: `{:?}` is
   Rust's Debug form, which Kāra reserves, so `karac fix` gives it no edit by
   ruling (B-2026-11-20-18).
