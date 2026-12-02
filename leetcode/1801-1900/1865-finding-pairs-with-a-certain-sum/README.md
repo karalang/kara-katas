@@ -9,9 +9,11 @@ nums1.length`, `0 <= j < nums2.length`).
 Implement the `FindSumPairs` class:
 
 * `FindSumPairs(nums1, nums2)` initializes the object with the two
-arrays. * `add(index, val)` adds `val` to `nums2[index]`, that is,
-`nums2[index] += val`. * `count(tot)` returns the number of pairs `(i,
-j)` with `nums1[i] + nums2[j] == tot`.
+  arrays.
+* `add(index, val)` adds `val` to `nums2[index]`, that is,
+  `nums2[index] += val`.
+* `count(tot)` returns the number of pairs `(i, j)` with
+  `nums1[i] + nums2[j] == tot`.
 
 ```
 FindSumPairs([1,1,2,2,2,3], [1,4,5,2,5,4])
