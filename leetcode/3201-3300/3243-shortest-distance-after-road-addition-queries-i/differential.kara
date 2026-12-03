@@ -1,0 +1,272 @@
+// LeetCode #3243: Shortest Distance After Road Addition Queries I --
+// the differential. The five arms against the statement read
+// literally: after each query every route from city 0 to city n - 1
+// over the roads so far is walked out in turn, and the answer is the
+// fewest roads on any of them. 2000 random cases of 3 to 10 cities and
+// 1 to 8 distinct roads of length 2 to 5, all drawn before any arm
+// answers.
+//
+// P1  the answers are the literal reading's
+// P2  no answer longer than the one before it
+// P3  every answer at most n - 1, and at least (n - 1) over the longest
+//     road so far, rounded up
+// P4  the roads given in reverse order: the same last answer
+// P5  the first answer is n - 1 less what the first road skips
+// P6  each arm agrees with at least three of the other four
+
+fn fewest(roads: ref Vec[Vec[i64]], city: i64, target: i64) -> i64 {
+    // the fewest roads on any route from city to target
+    if city == target {
+        return 0;
+    }
+    let mut best = i64.MAX;
+    for next in roads[city].iter() {
+        let rest = fewest(roads, next, target);
+        if rest < i64.MAX {
+            best = best.min(rest + 1);
+        }
+    }
+    best
+}
+
+fn literal(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut roads: Vec[Vec[i64]] = (0..n).map(|i| if i + 1 < n { [i + 1].to_vec() } else { Vec.new() }).collect();
+    queries.iter().map(|q| {
+        roads[q[0]].push(q[1]);
+        fewest(roads, 0, n - 1)
+    }).collect()
+}
+
+fn answer(arm: i64, n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_shortest_distance_after_queries(n, queries),
+        1 => relax_shortest_distance_after_queries(n, queries),
+        2 => dp_shortest_distance_after_queries(n, queries),
+        3 => dijkstra_shortest_distance_after_queries(n, queries),
+        _ => solution_shortest_distance_after_queries(n, queries),
+    }
+}
+
+
+// ---- star (a_roads.kara) --------------------------------------------
+
+fn star_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut roads: Vec[Vec[i64]] = (0..n).map(|i| if i + 1 < n { [i + 1].to_vec() } else { Vec.new() }).collect();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        roads[q[0]].push(q[1]);
+        let mut dist = Vec.filled(n, -1);
+        dist[0] = 0;
+        let mut queue: Vec[i64] = [0].to_vec();
+        let mut head = 0;
+        while head < queue.len() {
+            let u = queue[head];
+            head += 1;
+            for v in roads[u].iter() {
+                if dist[v] < 0 {
+                    dist[v] = dist[u] + 1;
+                    queue.push(v);
+                }
+            }
+        }
+        answer.push(dist[n - 1]);
+    }
+    answer
+}
+
+
+// ---- relax (a_roads_relax.kara) -------------------------------------
+
+fn relax_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut into: Vec[Vec[i64]] = (0..n).map(|i| if i > 0 { [i - 1].to_vec() } else { Vec.new() }).collect();
+    let mut dist: Vec[i64] = (0..n).collect();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let (u, v) = (q[0], q[1]);
+        into[v].push(u);
+        if dist[u] + 1 < dist[v] {
+            dist[v] = dist[u] + 1;
+            for w in v + 1..n {
+                for from in into[w].iter() {
+                    dist[w] = dist[w].min(dist[from] + 1);
+                }
+            }
+        }
+        answer.push(dist[n - 1]);
+    }
+    answer
+}
+
+
+// ---- dp (a_roads_dp.kara) -------------------------------------------
+
+fn dp_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut into: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for i in 1..n {
+        into[i].push(i - 1);
+    }
+    queries.iter().map(|q| {
+        into[q[1]].push(q[0]);
+        let mut dist = Vec.filled(n, 0);
+        for w in 1..n {
+            dist[w] = into[w].iter().map(|from| dist[from] + 1).min().unwrap();
+        }
+        dist[n - 1]
+    }).collect()
+}
+
+
+// ---- dijkstra (a_roads_dijkstra.kara) -------------------------------
+
+fn dijkstra_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut roads: Vec[Vec[i64]] = (0..n).map(|i| if i + 1 < n { [i + 1].to_vec() } else { Vec.new() }).collect();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        roads[q[0]].push(q[1]);
+        let mut dist = Vec.filled(n, i64.MAX);
+        dist[0] = 0;
+        let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.max_first();
+        heap.push((0, 0));
+        while let Some((negated, u)) = heap.pop() {
+            if -negated > dist[u] {
+                continue;
+            }
+            for v in roads[u].iter() {
+                if dist[u] + 1 < dist[v] {
+                    dist[v] = dist[u] + 1;
+                    heap.push((-dist[v], v));
+                }
+            }
+        }
+        answer.push(dist[n - 1]);
+    }
+    answer
+}
+
+
+// ---- solution (a_roads_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn shortest_distance_after_queries(n: i32, queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = n as i64;
+        let mut g = Vec.filled(n - 1, Vec.new());
+        for i in 0..n - 1 {
+            g[i].push(i + 1);
+        }
+        let mut ans = Vec.with_capacity(queries.len());
+        for q in ref queries {
+            g[q[0]].push(q[1]);
+            let mut dist = Vec.filled(n, -1);
+            dist[0] = 0;
+            let mut queue = VecDeque.new();
+            queue.push_back(0);
+            while let Some(x) = queue.pop_front() {
+                if x == n - 1 {
+                    break;
+                }
+                for y in ref g[x] {
+                    if dist[y] < 0 {
+                        dist[y] = dist[x] + 1;
+                        queue.push_back(y);
+                    }
+                }
+            }
+            ans.push(dist[n - 1]);
+        }
+        ans
+    }
+}
+
+fn solution_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.shortest_distance_after_queries(
+        n as i32,
+        queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect(),
+    )
+    .into_iter()
+    .map(|d| d as i64)
+    .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "relax", "dp", "dijkstra", "solution"];
+    let mut seed = 3243;
+    let mut cases: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    while cases.len() < 2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let count = 1 + next_random(mut seed) % 8;
+        let mut queries: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..count {
+            let u = next_random(mut seed) % (n - 2);
+            let v = u + 2 + next_random(mut seed) % 4;
+            if v < n and not queries.contains([u, v].to_vec()) {
+                queries.push([u, v].to_vec());
+            }
+        }
+        if not queries.is_empty() {
+            cases.push((n, queries));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (n, queries)) in cases.iter().enumerate() {
+        let want = literal(n, queries);
+        for d in want.iter() {
+            sum += d;
+            check = (check * 31 + d) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, n, queries)).collect();
+        let reversed: Vec[Vec[i64]] = queries.iter().rev().cloned().collect();
+        let k = queries.len();
+        // the longest road so far after each query, the steps between
+        // neighbouring cities counted as roads of length 1
+        let mut longest: Vec[i64] = Vec.new();
+        let mut so_far = 1;
+        for q in queries.iter() {
+            so_far = so_far.max(q[1] - q[0]);
+            longest.push(so_far);
+        }
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                (1..k).all(|i| g[i] <= g[i - 1]),
+                (0..k).all(|i| g[i] <= n - 1 and g[i] * longest[i] >= n - 1),
+                answer(arm, n, reversed)[k - 1] == g[k - 1],
+                g[0] == n - 1 - (queries[0][1] - queries[0][0] - 1),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} queries {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, distance sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

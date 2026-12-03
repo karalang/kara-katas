@@ -1,0 +1,74 @@
+// LeetCode #3243 -- after each new road, a breadth-first search from
+// city 0 over the roads so far, every road one unit long, gives the
+// distance to city n - 1. O(q (n + q))
+
+fn shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut roads: Vec[Vec[i64]] = (0..n).map(|i| if i + 1 < n { [i + 1].to_vec() } else { Vec.new() }).collect();
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        roads[q[0]].push(q[1]);
+        let mut dist = Vec.filled(n, -1);
+        dist[0] = 0;
+        let mut queue: Vec[i64] = [0].to_vec();
+        let mut head = 0;
+        while head < queue.len() {
+            let u = queue[head];
+            head += 1;
+            for v in roads[u].iter() {
+                if dist[v] < 0 {
+                    dist[v] = dist[u] + 1;
+                    queue.push(v);
+                }
+            }
+        }
+        answer.push(dist[n - 1]);
+    }
+    answer
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_queries(n: i64, count: i64, span: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    // roads u -> v with 2 <= v - u <= span + 1, distinct, up to count
+    // of them, fewer when 50 tries a road do not find them
+    let mut seen: Set[(i64, i64)] = Set.new();
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    let mut tries = 0;
+    while queries.len() < count and tries < 50 * count {
+        tries += 1;
+        let u = next_random(mut seed) % (n - 2);
+        let v = u + 2 + next_random(mut seed) % span;
+        if v < n and not seen.contains((u, v)) {
+            seen.insert((u, v));
+            queries.push([u, v].to_vec());
+        }
+    }
+    queries
+}
+
+fn fold(answer: ref Vec[i64]) -> (i64, i64) {
+    // the last distance, and a checksum of all of them in order
+    let mut check = 0;
+    for d in answer.iter() {
+        check = (check * 31 + d) % 1000000007;
+    }
+    (answer[answer.len() - 1], check)
+}
+
+fn main() {
+    // 100 cases of 500 cities and 500 roads, the constraints' most, each
+    // road of length 2 to 40; all drawn before any is answered
+    let mut seed = 3243;
+    let cases: Vec[Vec[Vec[i64]]] = (0..100).map(|_| random_queries(500, 500, 39, mut seed)).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for queries in cases.iter() {
+        let (last, folded) = fold(shortest_distance_after_queries(500, queries));
+        total += last;
+        check = (check * 31 + folded) % 1000000007;
+    }
+    println(f"100 cases of 500 cities and 500 roads: last-distance sum {total}, checksum {check}");
+}
