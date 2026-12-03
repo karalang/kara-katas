@@ -1,0 +1,82 @@
+// LeetCode #3276 -- values are what must differ, rows what may each give
+// one cell, so run over the values and keep the rows as a mask: best[m]
+// is the largest score using exactly the rows in m. Each value may be
+// taken from one row that holds it and is not yet used, or not at all.
+// O(V 2^R R)
+
+fn max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let most = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+    // holders[v]: the rows that hold the value v, as a mask
+    let mut holders: Vec[i64] = Vec.filled(most + 1, 0);
+    for (r, row) in grid.iter().enumerate() {
+        for v in row.iter() {
+            holders[v] |= 1 << r;
+        }
+    }
+    let full = 1 << rows;
+    let mut best: Vec[i64] = Vec.filled(full, -1);
+    best[0] = 0;
+    for v in 1..most + 1 {
+        if holders[v] == 0 {
+            continue;
+        }
+        let before = best.clone();
+        for mask in 0..full {
+            if before[mask] < 0 {
+                continue;
+            }
+            for r in 0..rows {
+                if holders[v] >> r & 1 == 1 and mask >> r & 1 == 0 {
+                    let next = mask | 1 << r;
+                    best[next] = max(best[next], before[mask] + v);
+                }
+            }
+        }
+    }
+    *best.iter().max().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid_of(rows: i64, cols: i64, most: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..rows).map(|_| (0..cols).map(|_| 1 + next_random(mut seed) % most).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one value everywhere, a
+    // row that must give up its largest, and one column
+    let cases = [
+        [[1, 2, 3].to_vec(), [4, 3, 2].to_vec(), [1, 1, 1].to_vec()].to_vec(),
+        [[8, 7, 6].to_vec(), [8, 3, 2].to_vec()].to_vec(),
+        [[5, 5].to_vec(), [5, 5].to_vec()].to_vec(),
+        [[9, 8].to_vec(), [9, 1].to_vec(), [9, 2].to_vec()].to_vec(),
+        [[3].to_vec(), [3].to_vec(), [4].to_vec()].to_vec(),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|g| max_score(g)).collect();
+    println(f"{answers}");
+    // 10 by 10 grids, the constraints' most: values from 1 to 100, from
+    // 1 to 12 so that rows compete, and from 91 to 100
+    let mut seed = 3276;
+    let wide = grid_of(10, 10, 100, mut seed);
+    let tight = grid_of(10, 10, 12, mut seed);
+    let top: Vec[Vec[i64]] = grid_of(10, 10, 10, mut seed).iter().map(|row| row.iter().map(|v| v + 90).collect()).collect();
+    println(f"{max_score(wide)} {max_score(tight)} {max_score(top)}");
+    // 2000 random grids of 1 to 6 rows and columns, values from 1 to 10,
+    // folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let score = max_score(grid_of(rows, cols, 10, mut seed));
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random grids: score sum {total}, checksum {check}");
+}

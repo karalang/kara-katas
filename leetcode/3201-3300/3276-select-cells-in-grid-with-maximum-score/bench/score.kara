@@ -1,0 +1,61 @@
+// LeetCode #3276 -- values are what must differ, rows what may each give
+// one cell, so run over the values and keep the rows as a mask: best[m]
+// is the largest score using exactly the rows in m. Each value may be
+// taken from one row that holds it and is not yet used, or not at all.
+// O(V 2^R R)
+
+fn max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let most = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+    // holders[v]: the rows that hold the value v, as a mask
+    let mut holders: Vec[i64] = Vec.filled(most + 1, 0);
+    for (r, row) in grid.iter().enumerate() {
+        for v in row.iter() {
+            holders[v] |= 1 << r;
+        }
+    }
+    let full = 1 << rows;
+    let mut best: Vec[i64] = Vec.filled(full, -1);
+    best[0] = 0;
+    for v in 1..most + 1 {
+        if holders[v] == 0 {
+            continue;
+        }
+        let before = best.clone();
+        for mask in 0..full {
+            if before[mask] < 0 {
+                continue;
+            }
+            for r in 0..rows {
+                if holders[v] >> r & 1 == 1 and mask >> r & 1 == 0 {
+                    let next = mask | 1 << r;
+                    best[next] = max(best[next], before[mask] + v);
+                }
+            }
+        }
+    }
+    *best.iter().max().unwrap()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 grids of 10 by 10, the constraints' most, values from 1 to
+    // 100, all drawn before any is answered
+    let mut seed = 3276;
+    let mut grids: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..100 {
+        grids.push((0..10).map(|_| (0..10).map(|_| 1 + next_random(mut seed) % 100).collect()).collect());
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for grid in grids.iter() {
+        let score = max_score(grid);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"100 grids of 10 by 10: score sum {total}, checksum {check}");
+}

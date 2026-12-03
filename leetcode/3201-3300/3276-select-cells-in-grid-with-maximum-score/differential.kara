@@ -1,0 +1,368 @@
+// LeetCode #3276: Select Cells in Grid With Maximum Score -- the
+// differential. The five arms against the statement read literally:
+// every nonempty set of cells, by bitmask, kept when no two share a row
+// and no two share a value, and the largest sum of a kept set. 2000
+// random grids of 1 to 4 rows and 1 to 3 columns, values from 1 to 5,
+// so that rows compete for values, all drawn before any arm answers.
+//
+// P1  the score is the literal reading's
+// P2  the score lies between the largest cell and the sum of each
+//     row's largest
+// P3  the rows in reverse order, and each row's cells in reverse
+//     order: the same score
+// P4  a row [99] added, a value no other cell holds: the score plus 99
+// P5  each row alone: its largest value
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut cells: Vec[(i64, i64)] = Vec.new();
+    for (r, row) in grid.iter().enumerate() {
+        for v in row.iter() {
+            cells.push((r, v));
+        }
+    }
+    let mut best = 0;
+    for chosen in 1..1 << cells.len() {
+        let picked: Vec[(i64, i64)] = (0..cells.len()).filter(|c| chosen >> c & 1 == 1).map(|c| cells[c]).collect();
+        let mut fine = true;
+        for a in 0..picked.len() {
+            for b in a + 1..picked.len() {
+                if picked[a].0 == picked[b].0 or picked[a].1 == picked[b].1 {
+                    fine = false;
+                }
+            }
+        }
+        if fine {
+            best = max(best, picked.iter().map(|p| p.1).sum());
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_score(grid),
+        1 => memo_max_score(grid),
+        2 => flow_max_score(grid),
+        3 => hungarian_max_score(grid),
+        _ => solution_max_score(grid),
+    }
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let most = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+    // holders[v]: the rows that hold the value v, as a mask
+    let mut holders: Vec[i64] = Vec.filled(most + 1, 0);
+    for (r, row) in grid.iter().enumerate() {
+        for v in row.iter() {
+            holders[v] |= 1 << r;
+        }
+    }
+    let full = 1 << rows;
+    let mut best: Vec[i64] = Vec.filled(full, -1);
+    best[0] = 0;
+    for v in 1..most + 1 {
+        if holders[v] == 0 {
+            continue;
+        }
+        let before = best.clone();
+        for mask in 0..full {
+            if before[mask] < 0 {
+                continue;
+            }
+            for r in 0..rows {
+                if holders[v] >> r & 1 == 1 and mask >> r & 1 == 0 {
+                    let next = mask | 1 << r;
+                    best[next] = max(best[next], before[mask] + v);
+                }
+            }
+        }
+    }
+    *best.iter().max().unwrap()
+}
+
+
+// ---- memo (a_score_memo.kara) ---------------------------------------
+
+fn memo_best_from(v: i64, used: i64, grid: ref Vec[Vec[i64]], memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    if let Some(known) = memo.get((v, used)) {
+        return *known;
+    }
+    let mut best = memo_best_from(v - 1, used, grid, mut memo);
+    for (r, row) in grid.iter().enumerate() {
+        if used >> r & 1 == 0 and row.contains(v) {
+            best = max(best, v + memo_best_from(v - 1, used | 1 << r, grid, mut memo));
+        }
+    }
+    memo[(v, used)] = best;
+    best
+}
+
+fn memo_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let most = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    memo_best_from(most, 0, grid, mut memo)
+}
+
+
+// ---- flow (a_score_flow.kara) ---------------------------------------
+
+struct FlowEdge {
+    to: i64,
+    capacity: i64,
+    cost: i64,
+}
+
+fn flow_add_edge(edges: mut ref Vec[FlowEdge], graph: mut ref Vec[Vec[i64]], from: i64, to: i64, cost: i64) {
+    graph[from].push(edges.len());
+    edges.push(FlowEdge { to: to, capacity: 1, cost: cost });
+    graph[to].push(edges.len());
+    edges.push(FlowEdge { to: from, capacity: 0, cost: 0 - cost });
+}
+
+fn flow_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let most = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+    // nodes: 0 the source, 1..=rows the rows, rows + v the value v, then the sink
+    let sink = rows + most + 1;
+    let mut edges: Vec[FlowEdge] = Vec.new();
+    let mut graph: Vec[Vec[i64]] = Vec.filled(sink + 1, Vec.new());
+    let mut held: Vec[bool] = Vec.filled(most + 1, false);
+    for (r, row) in grid.iter().enumerate() {
+        flow_add_edge(mut edges, mut graph, 0, r + 1, 0);
+        let mut values = row.clone();
+        values.sort();
+        values.dedup();
+        for v in values.iter() {
+            flow_add_edge(mut edges, mut graph, r + 1, rows + v, 0);
+            held[v] = true;
+        }
+    }
+    for v in 1..most + 1 {
+        if held[v] {
+            flow_add_edge(mut edges, mut graph, rows + v, sink, 0 - v);
+        }
+    }
+    let mut cost = 0;
+    loop {
+        let mut distance: Vec[i64] = Vec.filled(sink + 1, i64.MAX);
+        let mut via: Vec[i64] = Vec.filled(sink + 1, -1);
+        distance[0] = 0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for node in 0..sink + 1 {
+                if distance[node] == i64.MAX {
+                    continue;
+                }
+                for e in graph[node].iter() {
+                    let edge = ref edges[e];
+                    if edge.capacity > 0 and distance[node] + edge.cost < distance[edge.to] {
+                        distance[edge.to] = distance[node] + edge.cost;
+                        via[edge.to] = e;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if distance[sink] == i64.MAX or distance[sink] >= 0 {
+            break;
+        }
+        let mut node = sink;
+        while node != 0 {
+            let e = via[node];
+            edges[e].capacity -= 1;
+            edges[e ^ 1].capacity += 1;
+            node = edges[e ^ 1].to;
+        }
+        cost += distance[sink];
+    }
+    0 - cost
+}
+
+
+// ---- hungarian (a_score_hungarian.kara) -----------------------------
+
+fn hungarian_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut values: Vec[i64] = grid.iter().flat_map(|row| row.iter().cloned()).collect();
+    values.sort();
+    values.dedup();
+    let m = values.len() + n;
+    // cost[i][j], 1-based: minus what row i earns from column j
+    let mut cost: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(m + 1, 0));
+    for i in 1..n + 1 {
+        for (j, v) in values.iter().enumerate() {
+            if grid[i - 1].contains(v) {
+                cost[i][j + 1] = 0 - v;
+            }
+        }
+    }
+    let infinity = i64.MAX / 4;
+    let mut u: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut w: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut owner: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut way: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 1..n + 1 {
+        owner[0] = i;
+        let mut column = 0;
+        let mut least: Vec[i64] = Vec.filled(m + 1, infinity);
+        let mut done: Vec[bool] = Vec.filled(m + 1, false);
+        loop {
+            done[column] = true;
+            let row = owner[column];
+            let mut delta = infinity;
+            let mut next = 0;
+            for j in 1..m + 1 {
+                if not done[j] {
+                    let reduced = cost[row][j] - u[row] - w[j];
+                    if reduced < least[j] {
+                        least[j] = reduced;
+                        way[j] = column;
+                    }
+                    if least[j] < delta {
+                        delta = least[j];
+                        next = j;
+                    }
+                }
+            }
+            for j in 0..m + 1 {
+                if done[j] {
+                    u[owner[j]] += delta;
+                    w[j] -= delta;
+                } else {
+                    least[j] -= delta;
+                }
+            }
+            column = next;
+            if owner[column] == 0 {
+                break;
+            }
+        }
+        loop {
+            let previous = way[column];
+            owner[column] = owner[previous];
+            column = previous;
+            if column == 0 {
+                break;
+            }
+        }
+    }
+    let mut score = 0;
+    for j in 1..m + 1 {
+        if owner[j] != 0 {
+            score -= cost[owner[j]][j];
+        }
+    }
+    score
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_score(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let mut g = Vec.filled(101, Vec.filled(m, false));
+        let mut mx = 0;
+        for (i, row) in grid.iter().enumerate() {
+            for x in row {
+                g[x][i] = true;
+                mx = mx.max(x as i64);
+            }
+        }
+        let mut f = Vec.filled(mx + 1, Vec.filled(1 << m, 0i32));
+        for i in 1..=mx {
+            for j in 0..(1 << m) {
+                f[i][j] = f[i - 1][j];
+                for k in 0..m {
+                    if g[i][k] and (j >> k & 1) == 1 {
+                        f[i][j] = f[i][j].max(f[i - 1][j ^ (1 << k)] + i as i32);
+                    }
+                }
+            }
+        }
+        f[mx][(1 << m) - 1]
+    }
+}
+
+fn solution_max_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    Solution.max_score(grid.iter().map(|row| row.iter().map(|v| v as i32).collect()).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "flow", "hungarian", "solution"];
+    let mut seed = 3276;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 4;
+        let cols = 1 + next_random(mut seed) % 3;
+        let grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| 1 + next_random(mut seed) % 5).collect()).collect();
+        cases.push(grid);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        let largest = grid.iter().map(|row| *row.iter().max().unwrap()).max().unwrap();
+        let ceiling: i64 = grid.iter().map(|row| *row.iter().max().unwrap()).sum();
+        let mut reversed: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        reversed.reverse();
+        let mut extended = grid.clone();
+        extended.push([99].to_vec());
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let alone = grid.iter().all(|row| answer(arm, [row.clone()].to_vec()) == *row.iter().max().unwrap());
+            let verdicts = [
+                g == want,
+                g >= largest and g <= ceiling,
+                answer(arm, reversed) == g,
+                answer(arm, extended) == g + 99,
+                alone,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} grid {grid}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
