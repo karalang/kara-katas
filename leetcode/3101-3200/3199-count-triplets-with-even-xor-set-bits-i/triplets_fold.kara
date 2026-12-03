@@ -1,0 +1,60 @@
+// LeetCode #3199 -- fold: the parity counts carried across the arrays
+// one at a time as a pair (even so far, odd so far) by `fold`: a value
+// of even parity keeps each side, one of odd parity swaps them. O(a + b
+// + c)
+
+fn triplet_count(a: ref Vec[i64], b: ref Vec[i64], c: ref Vec[i64]) -> i64 {
+    let arrays = [a, b, c];
+    let (even, _) = arrays.iter().fold((1, 0), |(even, odd), values| {
+        let odd_values = values.iter().filter(|v| v.count_ones() % 2 == 1).count();
+        let even_values = values.len() - odd_values;
+        (even * even_values + odd * odd_values, even * odd_values + odd * even_values)
+    });
+    even
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(n: i64, top: i64, seed: mut ref i64) -> Vec[i64] {
+    (0..n).map(|_| next_random(mut seed) % (top + 1)).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and two more: all zeros, and a single odd
+    // value in each array
+    let cases: Vec[(Vec[i64], Vec[i64], Vec[i64])] = [
+        ([1], [2], [3]),
+        ([1, 1], [2, 3], [1, 5]),
+        ([0, 0], [0], [0, 0, 0]),
+        ([1], [1], [1]),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(a, b, c)| triplet_count(a, b, c)).collect();
+    println(f"{answers}");
+    // three arrays of 100 values, the constraints' longest: 0 to 100,
+    // all 100 (three set bits), and 0 to 1
+    let mut seed = 3199;
+    let wide = triplet_count(draw(100, 100, mut seed), draw(100, 100, mut seed), draw(100, 100, mut seed));
+    let hundreds: Vec[i64] = Vec.filled(100, 100);
+    let all_hundred = triplet_count(hundreds, hundreds, hundreds);
+    let bits = triplet_count(draw(100, 1, mut seed), draw(100, 1, mut seed), draw(100, 1, mut seed));
+    println(f"[{wide}, {all_hundred}, {bits}]");
+    // 3000 random triples of 1 to 30 values of 0 to 100 or 0 to 7,
+    // folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for t in 0..3000 {
+        let top = if t % 2 == 0 { 100 } else { 7 };
+        let na = 1 + next_random(mut seed) % 30;
+        let nb = 1 + next_random(mut seed) % 30;
+        let nc = 1 + next_random(mut seed) % 30;
+        let count = triplet_count(draw(na, top, mut seed), draw(nb, top, mut seed), draw(nc, top, mut seed));
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"3000 random triples: count sum {total}, checksum {check}");
+}
