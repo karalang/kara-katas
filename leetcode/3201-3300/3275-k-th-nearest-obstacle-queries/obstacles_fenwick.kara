@@ -1,0 +1,81 @@
+// LeetCode #3275 -- offline: every distance known in advance, ranked
+// among the distinct ones, and a Fenwick tree counting the distances
+// placed so far by rank. The k-th nearest is found by descending the
+// tree's powers of two, as the smallest rank whose prefix count reaches
+// k. O(n log n)
+
+fn results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let distances: Vec[i64] = queries.iter().map(|q| q[0].abs() + q[1].abs()).collect();
+    let mut values = distances.clone();
+    values.sort();
+    values.dedup();
+    let size = values.len();
+    let mut tree: Vec[i64] = Vec.filled(size + 1, 0);
+    let mut top = 1;
+    while top * 2 <= size {
+        top *= 2;
+    }
+    let mut results: Vec[i64] = Vec.new();
+    for (placed, d) in distances.iter().enumerate() {
+        let mut i = values.partition_point(|v| v < d) + 1;
+        while i <= size {
+            tree[i] += 1;
+            i += i & (0 - i);
+        }
+        if placed + 1 < k {
+            results.push(-1);
+            continue;
+        }
+        // the largest position whose prefix count stays below k
+        let mut position = 0;
+        let mut below = 0;
+        let mut step = top;
+        while step > 0 {
+            if position + step <= size and below + tree[position + step] < k {
+                position += step;
+                below += tree[position];
+            }
+            step /= 2;
+        }
+        results.push(values[position]);
+    }
+    results
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(v: ref Vec[i64]) -> i64 {
+    v.iter().fold(0, |h, x| (h * 31 + x + 1) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples and one more: k past the number of
+    // obstacles throughout
+    println(f"{results_array([[1, 2].to_vec(), [3, 4].to_vec(), [2, 3].to_vec(), [-3, 0].to_vec()].to_vec(), 2)}");
+    println(f"{results_array([[5, 5].to_vec(), [4, 4].to_vec(), [3, 3].to_vec()].to_vec(), 1)}");
+    println(f"{results_array([[0, 1].to_vec(), [-1, 0].to_vec()].to_vec(), 3)}");
+    // 200000 obstacles, the constraints' most, coordinates from -10^9 to
+    // 10^9, with k = 1, 1000 and 10^5, each result folded
+    let mut seed = 3275;
+    let big: Vec[Vec[i64]] = (0..200000).map(|_| {
+        let x = (next_random(mut seed) * 32768 + next_random(mut seed)) % 2000000001 - 1000000000;
+        let y = (next_random(mut seed) * 32768 + next_random(mut seed)) % 2000000001 - 1000000000;
+        [x, y].to_vec()
+    }).collect();
+    println(f"{fold(results_array(big, 1))} {fold(results_array(big, 1000))} {fold(results_array(big, 100000))}");
+    // 2000 random runs of 1 to 30 obstacles with coordinates from -10 to
+    // 10 and k from 1 to 10, folded into a checksum
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let k = 1 + next_random(mut seed) % 10;
+        let queries: Vec[Vec[i64]] = (0..n).map(|_| [next_random(mut seed) % 21 - 10, next_random(mut seed) % 21 - 10].to_vec()).collect();
+        check = (check * 31 + fold(results_array(queries, k))) % 1000000007;
+    }
+    println(f"2000 random runs: checksum {check}");
+}

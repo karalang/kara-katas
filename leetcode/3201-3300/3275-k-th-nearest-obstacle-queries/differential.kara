@@ -1,0 +1,262 @@
+// LeetCode #3275: K-th Nearest Obstacle Queries -- the differential.
+// The five arms against the statement read literally: after each query,
+// every obstacle placed so far measured by |x| + |y|, the distances
+// sorted, and the k-th taken, or -1 while fewer than k are placed. 2000
+// random runs of 1 to 15 obstacles with coordinates from -6 to 6, so
+// that equal distances are common, and k from 1 to 8, all drawn before
+// any arm answers.
+//
+// P1  the results are the literal reading's
+// P2  the first k - 1 results are -1 and the rest are distances, at
+//     least 0
+// P3  from the k-th query on, no result is larger than the one before
+// P4  every obstacle turned a quarter about the origin: the same
+//     results
+// P5  k = 1: the nearest distance so far after each query
+// P6  each arm agrees with at least three of the other four
+
+fn literal(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let mut results: Vec[i64] = Vec.new();
+    for placed in 1..queries.len() + 1 {
+        let mut distances: Vec[i64] = queries.iter().take(placed).map(|q| q[0].abs() + q[1].abs()).collect();
+        distances.sort();
+        results.push(if placed >= k { distances[k - 1] } else { -1 });
+    }
+    results
+}
+
+fn answer(arm: i64, queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    match arm {
+        0 => star_results_array(queries, k),
+        1 => fenwick_results_array(queries, k),
+        2 => multiset_results_array(queries, k),
+        3 => blocks_results_array(queries, k),
+        _ => solution_results_array(queries, k),
+    }
+}
+
+
+// ---- star (a_obstacles.kara) ----------------------------------------
+
+fn star_results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let mut nearest: PriorityQueue[i64] = PriorityQueue.max_first();
+    let mut results: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        nearest.push(q[0].abs() + q[1].abs());
+        if nearest.len() > k {
+            nearest.pop();
+        }
+        results.push(if nearest.len() == k { *nearest.peek().unwrap() } else { -1 });
+    }
+    results
+}
+
+
+// ---- fenwick (a_obstacles_fenwick.kara) -----------------------------
+
+fn fenwick_results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let distances: Vec[i64] = queries.iter().map(|q| q[0].abs() + q[1].abs()).collect();
+    let mut values = distances.clone();
+    values.sort();
+    values.dedup();
+    let size = values.len();
+    let mut tree: Vec[i64] = Vec.filled(size + 1, 0);
+    let mut top = 1;
+    while top * 2 <= size {
+        top *= 2;
+    }
+    let mut results: Vec[i64] = Vec.new();
+    for (placed, d) in distances.iter().enumerate() {
+        let mut i = values.partition_point(|v| v < d) + 1;
+        while i <= size {
+            tree[i] += 1;
+            i += i & (0 - i);
+        }
+        if placed + 1 < k {
+            results.push(-1);
+            continue;
+        }
+        // the largest position whose prefix count stays below k
+        let mut position = 0;
+        let mut below = 0;
+        let mut step = top;
+        while step > 0 {
+            if position + step <= size and below + tree[position + step] < k {
+                position += step;
+                below += tree[position];
+            }
+            step /= 2;
+        }
+        results.push(values[position]);
+    }
+    results
+}
+
+
+// ---- multiset (a_obstacles_multiset.kara) ---------------------------
+
+fn multiset_results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let mut held: SortedMap[i64, i64] = SortedMap.new();
+    let mut size = 0;
+    let mut results: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let d = q[0].abs() + q[1].abs();
+        let count = held.get(d).cloned().unwrap_or(0);
+        held[d] = count + 1;
+        size += 1;
+        if size > k {
+            let (largest, many) = held.pop_last().unwrap();
+            if many > 1 {
+                held[largest] = many - 1;
+            }
+            size -= 1;
+        }
+        results.push(if size == k { *held.last().unwrap().0 } else { -1 });
+    }
+    results
+}
+
+
+// ---- blocks (a_obstacles_blocks.kara) -------------------------------
+
+fn blocks_results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let distances: Vec[i64] = queries.iter().map(|q| q[0].abs() + q[1].abs()).collect();
+    let mut values = distances.clone();
+    values.sort();
+    values.dedup();
+    let size = values.len();
+    let mut width = 1;
+    while width * width < size {
+        width += 1;
+    }
+    let mut counts: Vec[i64] = Vec.filled(size, 0);
+    let mut blocks: Vec[i64] = Vec.filled(size / width + 1, 0);
+    let mut results: Vec[i64] = Vec.new();
+    for (placed, d) in distances.iter().enumerate() {
+        let rank = values.binary_search(d).unwrap();
+        counts[rank] += 1;
+        blocks[rank / width] += 1;
+        if placed + 1 < k {
+            results.push(-1);
+            continue;
+        }
+        let mut left = k;
+        let mut block = 0;
+        while blocks[block] < left {
+            left -= blocks[block];
+            block += 1;
+        }
+        let mut rank = block * width;
+        while counts[rank] < left {
+            left -= counts[rank];
+            rank += 1;
+        }
+        results.push(values[rank]);
+    }
+    results
+}
+
+
+// ---- solution (a_obstacles_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn results_array(queries: Vec[Vec[i32]], k: i32) -> Vec[i32] {
+        let k = k as i64;
+        let mut pq = PriorityQueue.max_first();
+        let mut ans = Vec.with_capacity(queries.len());
+        for q in queries {
+            pq.push(q[0].abs() + q[1].abs());
+            if pq.len() > k {
+                pq.pop();
+            }
+            ans.push(if pq.len() == k { *pq.peek().unwrap() } else { -1 });
+        }
+        ans
+    }
+}
+
+fn solution_results_array(queries: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    Solution.results_array(
+        queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect(),
+        k as i32,
+    )
+    .iter()
+    .map(|v| v as i64)
+    .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(v: ref Vec[i64]) -> i64 {
+    v.iter().fold(0, |h, x| (h * 31 + x + 1) % 1000000007)
+}
+
+fn main() {
+    let names = ["star", "fenwick", "multiset", "blocks", "solution"];
+    let mut seed = 3275;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 15;
+        let k = 1 + next_random(mut seed) % 8;
+        let queries: Vec[Vec[i64]] = (0..n).map(|_| [next_random(mut seed) % 13 - 6, next_random(mut seed) % 13 - 6].to_vec()).collect();
+        cases.push((queries, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (queries, k)) in cases.iter().enumerate() {
+        let want = literal(queries, k);
+        total += want.iter().sum();
+        check = (check * 31 + fold(want)) % 1000000007;
+        let n = queries.len();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, queries, k)).collect();
+        let turned: Vec[Vec[i64]] = queries.iter().map(|q| [0 - q[1], q[0]].to_vec()).collect();
+        let mut nearest: Vec[i64] = Vec.new();
+        for q in queries.iter() {
+            let d = q[0].abs() + q[1].abs();
+            nearest.push(if nearest.is_empty() { d } else { min(d, nearest[nearest.len() - 1]) });
+        }
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let shaped = g.len() == n and (0..n).all(|i| if i + 1 < k { g[i] == -1 } else { g[i] >= 0 });
+            let falling = g.len() == n and (k..n).all(|i| g[i] <= g[i - 1]);
+            let verdicts = [
+                g == want,
+                shaped,
+                falling,
+                answer(arm, turned, k) == g,
+                answer(arm, queries, 1) == nearest,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} queries {queries} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} runs, result sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
