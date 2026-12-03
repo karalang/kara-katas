@@ -71,10 +71,6 @@ Ten edits to the differential, two to each arm, each run under `karac
 __mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
 way under both backends.
 
-Ten edits to the differential, two to each arm, each run under `karac
-__mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
-way under both backends.
-
 | # | mutation | failures by property |
 |---|---|---|
 | M1 | ★: the stages taken upwards, one b used twice | P1 1738, P6 1738 |

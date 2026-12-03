@@ -80,10 +80,6 @@ Ten edits to the differential, two to each arm, each run under `karac
 __mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
 way under both backends.
 
-Ten edits to the differential, two to each arm, each run under `karac
-__mir-run` and `karac __mir-llvm-run`. All ten are killed, each the same
-way under both backends.
-
 | # | mutation | failures by property |
 |---|---|---|
 | M1 | ★: every failure link to the root | P1 35, P5 15, P6 35 |
