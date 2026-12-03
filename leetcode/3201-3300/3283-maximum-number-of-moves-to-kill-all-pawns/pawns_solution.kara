@@ -1,0 +1,127 @@
+// LeetCode #3283 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: a breadth-first search from every pawn and the start
+// into a table of distances per cell, then a recursive `dfs` over the
+// last pawn taken, the pawns left and whose turn it is, remembered.
+
+fn dfs(
+    last: i64,
+    state: i64,
+    k: i64,
+    n: i64,
+    positions: ref Vec[Vec[i32]],
+    dist: ref Vec[Vec[Vec[i32]]],
+    f: mut ref Vec[Vec[Vec[i32]]],
+) -> i32 {
+    if state == 0 {
+        return 0;
+    }
+    if f[last][state][k] != -1 {
+        return f[last][state][k];
+    }
+    let mut res = if k == 1 { 0 } else { i32.MAX };
+    for i in 0..n {
+        if (state >> i) & 1 == 1 {
+            let (x, y) = (positions[i][0] as i64, positions[i][1] as i64);
+            let t = dfs(i, state ^ (1 << i), k ^ 1, n, positions, dist, mut f) + dist[last][x][y];
+            if k == 1 {
+                res = res.max(t);
+            } else {
+                res = res.min(t);
+            }
+        }
+    }
+    f[last][state][k] = res;
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_moves(kx: i32, ky: i32, positions: Vec[Vec[i32]]) -> i32 {
+        let n = positions.len();
+        let dirs = [(1i32, 2i32), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+        let mut dist = Vec.filled(n + 1, Vec.filled(50, Vec.filled(50, -1)));
+        for i in 0..=n {
+            let (x, y) = if i < n { (positions[i][0], positions[i][1]) } else { (kx, ky) };
+            let mut q = VecDeque.new();
+            q.push_back((x, y));
+            dist[i][x][y] = 0;
+            while let Some((a, b)) = q.pop_front() {
+                for (dx, dy) in dirs.iter() {
+                    let (c, d) = (a + dx, b + dy);
+                    if c >= 0 and c < 50 and d >= 0 and d < 50 and dist[i][c][d] == -1 {
+                        dist[i][c][d] = dist[i][a][b] + 1;
+                        q.push_back((c, d));
+                    }
+                }
+            }
+        }
+        let mut f = Vec.filled(n + 1, Vec.filled(1 << n, Vec.filled(2, -1)));
+        dfs(n, (1 << n) - 1, 1, n, positions, dist, mut f)
+    }
+}
+
+fn max_moves(kx: i64, ky: i64, positions: ref Vec[Vec[i64]]) -> i64 {
+    Solution.max_moves(
+        kx as i32,
+        ky as i32,
+        positions.iter().map(|p| p.iter().map(|v| v as i32).collect()).collect(),
+    )
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` distinct cells of the 50 by 50 board, none at (kx, ky)
+fn pawns_of(count: i64, kx: i64, ky: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut taken: Vec[bool] = Vec.filled(2500, false);
+    taken[kx * 50 + ky] = true;
+    let mut pawns: Vec[Vec[i64]] = Vec.new();
+    while pawns.len() < count {
+        let cell = next_random(mut seed) % 2500;
+        if not taken[cell] {
+            taken[cell] = true;
+            pawns.push([cell / 50, cell % 50].to_vec());
+        }
+    }
+    pawns
+}
+
+fn main() {
+    // LeetCode's three examples and one more: a pawn in the far corner
+    let examples = [
+        (1, 1, [[0, 0].to_vec()].to_vec()),
+        (0, 2, [[1, 1].to_vec(), [2, 2].to_vec(), [3, 3].to_vec()].to_vec()),
+        (0, 0, [[1, 2].to_vec(), [2, 4].to_vec()].to_vec()),
+        (0, 0, [[49, 49].to_vec()].to_vec()),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(kx, ky, pawns)| max_moves(kx, ky, pawns)).collect();
+    println(f"{answers}");
+    // 15 pawns, the constraints' most, on one random board, and 10 on
+    // two more
+    let mut seed = 3283;
+    let mut big: Vec[i64] = Vec.new();
+    for count in [15, 10, 10].iter() {
+        let kx = next_random(mut seed) % 50;
+        let ky = next_random(mut seed) % 50;
+        let pawns = pawns_of(count, kx, ky, mut seed);
+        big.push(max_moves(kx, ky, pawns));
+    }
+    println(f"{big}");
+    // 300 random boards of 1 to 6 pawns, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..300 {
+        let kx = next_random(mut seed) % 50;
+        let ky = next_random(mut seed) % 50;
+        let count = 1 + next_random(mut seed) % 6;
+        let moves = max_moves(kx, ky, pawns_of(count, kx, ky, mut seed));
+        total += moves;
+        check = (check * 31 + moves) % 1000000007;
+    }
+    println(f"300 random boards: move sum {total}, checksum {check}");
+}

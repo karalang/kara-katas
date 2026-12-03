@@ -1,0 +1,112 @@
+// LeetCode #3283 -- the same game filled bottom up: every set of pawns
+// taken, from the full set down to none, so that each set's successors,
+// which hold one more pawn, are already done. best[mask][at] is the
+// rest of the game's moves with the knight on pawn `at` (or on its
+// start, at index n). O(n 2500 + 2^n n^2)
+
+fn knight_distances(x: i64, y: i64) -> Vec[i64] {
+    let steps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+    let mut distance: Vec[i64] = Vec.filled(2500, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    distance[x * 50 + y] = 0;
+    queue.push_back(x * 50 + y);
+    while let Some(cell) = queue.pop_front() {
+        for (dx, dy) in steps.iter() {
+            let nx = cell / 50 + dx;
+            let ny = cell % 50 + dy;
+            if nx >= 0 and nx < 50 and ny >= 0 and ny < 50 and distance[nx * 50 + ny] < 0 {
+                distance[nx * 50 + ny] = distance[cell] + 1;
+                queue.push_back(nx * 50 + ny);
+            }
+        }
+    }
+    distance
+}
+
+fn max_moves(kx: i64, ky: i64, positions: ref Vec[Vec[i64]]) -> i64 {
+    let n = positions.len();
+    let mut cells: Vec[i64] = positions.iter().map(|p| p[0] * 50 + p[1]).collect();
+    cells.push(kx * 50 + ky);
+    let gap: Vec[Vec[i64]] = cells.iter().map(|c| {
+        let distance = knight_distances(c / 50, c % 50);
+        cells.iter().map(|d| distance[d]).collect()
+    }).collect();
+    let full = (1 << n) - 1;
+    let mut best: Vec[Vec[i64]] = Vec.filled(full + 1, Vec.filled(n + 1, 0));
+    for mask in (0..full).rev() {
+        let alice = mask.count_ones() % 2 == 0;
+        for at in 0..n + 1 {
+            // the knight stands on a pawn already taken, or on its start
+            // before any is
+            if at == n and mask != 0 or at < n and mask >> at & 1 == 0 {
+                continue;
+            }
+            let mut value = if alice { i64.MIN } else { i64.MAX };
+            for next in 0..n {
+                if mask >> next & 1 == 0 {
+                    let total = gap[at][next] + best[mask | 1 << next][next];
+                    value = if alice { max(value, total) } else { min(value, total) };
+                }
+            }
+            best[mask][at] = value;
+        }
+    }
+    best[0][n]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` distinct cells of the 50 by 50 board, none at (kx, ky)
+fn pawns_of(count: i64, kx: i64, ky: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut taken: Vec[bool] = Vec.filled(2500, false);
+    taken[kx * 50 + ky] = true;
+    let mut pawns: Vec[Vec[i64]] = Vec.new();
+    while pawns.len() < count {
+        let cell = next_random(mut seed) % 2500;
+        if not taken[cell] {
+            taken[cell] = true;
+            pawns.push([cell / 50, cell % 50].to_vec());
+        }
+    }
+    pawns
+}
+
+fn main() {
+    // LeetCode's three examples and one more: a pawn in the far corner
+    let examples = [
+        (1, 1, [[0, 0].to_vec()].to_vec()),
+        (0, 2, [[1, 1].to_vec(), [2, 2].to_vec(), [3, 3].to_vec()].to_vec()),
+        (0, 0, [[1, 2].to_vec(), [2, 4].to_vec()].to_vec()),
+        (0, 0, [[49, 49].to_vec()].to_vec()),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(kx, ky, pawns)| max_moves(kx, ky, pawns)).collect();
+    println(f"{answers}");
+    // 15 pawns, the constraints' most, on one random board, and 10 on
+    // two more
+    let mut seed = 3283;
+    let mut big: Vec[i64] = Vec.new();
+    for count in [15, 10, 10].iter() {
+        let kx = next_random(mut seed) % 50;
+        let ky = next_random(mut seed) % 50;
+        let pawns = pawns_of(count, kx, ky, mut seed);
+        big.push(max_moves(kx, ky, pawns));
+    }
+    println(f"{big}");
+    // 300 random boards of 1 to 6 pawns, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..300 {
+        let kx = next_random(mut seed) % 50;
+        let ky = next_random(mut seed) % 50;
+        let count = 1 + next_random(mut seed) % 6;
+        let moves = max_moves(kx, ky, pawns_of(count, kx, ky, mut seed));
+        total += moves;
+        check = (check * 31 + moves) % 1000000007;
+    }
+    println(f"300 random boards: move sum {total}, checksum {check}");
+}
