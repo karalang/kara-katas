@@ -1,0 +1,198 @@
+// LeetCode #3196: Maximize Total Cost of Alternating Subarrays -- the
+// differential. The five arms against the statement read literally:
+// every way to split the array, one choice of cut or no cut between
+// each two neighbours, each subarray's cost summed with its signs
+// alternating from +, and the greatest total wins. 2000 random arrays
+// of 1 to 10 values, half of -9 to 9 and half of -3 * 10^8 to 3 * 10^8,
+// all drawn before any arm answers.
+//
+// P1  the cost is the literal reading's
+// P2  a 0 appended: the same cost
+// P3  every value tripled: the cost tripled
+// P4  cut in two at a random point: at least the two halves' costs
+//     summed
+// P5  at least the plain sum and at most the first value plus the sum
+//     of the others' sizes, and the plain sum exactly when no value past
+//     the first is negative
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = i64.MIN;
+    for cuts in 0..(1 << (n - 1)) {
+        let mut total = 0;
+        let mut start = 0;
+        for i in 0..n {
+            let sign = if (i - start) % 2 == 0 { 1 } else { -1 };
+            total += sign * nums[i];
+            if i + 1 < n and (cuts >> i) & 1 == 1 {
+                start = i + 1;
+            }
+        }
+        best = best.max(total);
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_total_cost(nums),
+        1 => pairs_maximum_total_cost(nums),
+        2 => flips_maximum_total_cost(nums),
+        3 => fold_maximum_total_cost(nums),
+        _ => solution_maximum_total_cost(nums),
+    }
+}
+
+
+// ---- star (a_cost.kara) ---------------------------------------------
+
+fn star_maximum_total_cost(nums: ref Vec[i64]) -> i64 {
+    let mut added = nums[0];
+    let mut subtracted = i64.MIN;
+    for x in nums[1..].iter() {
+        let next_added = added.max(subtracted) + x;
+        subtracted = added - x;
+        added = next_added;
+    }
+    added.max(subtracted)
+}
+
+
+// ---- pairs (a_cost_pairs.kara) --------------------------------------
+
+fn pairs_maximum_total_cost(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best: Vec[i64] = Vec.filled(n + 1, 0);
+    best[1] = nums[0];
+    for i in 2..=n {
+        best[i] = (best[i - 1] + nums[i - 1]).max(best[i - 2] + nums[i - 2] - nums[i - 1]);
+    }
+    best[n]
+}
+
+
+// ---- flips (a_cost_flips.kara) --------------------------------------
+
+fn flips_maximum_total_cost(nums: ref Vec[i64]) -> i64 {
+    let sum: i64 = nums.iter().sum();
+    let gains: Vec[i64] = nums.iter().skip(1).map(|x| if x < 0 { -2 * x } else { 0 }).collect();
+    let mut taken = 0;
+    let mut skipped = 0;
+    for gain in gains.iter() {
+        let next_taken = skipped + gain;
+        skipped = skipped.max(taken);
+        taken = next_taken;
+    }
+    sum + taken.max(skipped)
+}
+
+
+// ---- fold (a_cost_fold.kara) ----------------------------------------
+
+fn fold_maximum_total_cost(nums: ref Vec[i64]) -> i64 {
+    let (added, subtracted) = nums[1..].iter().fold((nums[0], None), |(added, subtracted), x| {
+        let before = match subtracted {
+            Some(s) => added.max(s),
+            None => added,
+        };
+        (before + x, Some(added - x))
+    });
+    match subtracted {
+        Some(s) => added.max(s),
+        None => added,
+    }
+}
+
+
+// ---- solution (a_cost_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_total_cost(nums: Vec[i32]) -> i64 {
+        let mut (f, g) = (nums[0] as i64, i64.MIN);
+        for x in nums.iter().skip(1) {
+            let x = x as i64;
+            f, g = f.max(g) + x, f - x;
+        }
+        f.max(g)
+    }
+}
+
+fn solution_maximum_total_cost(nums: ref Vec[i64]) -> i64 {
+    let v: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.maximum_total_cost(v)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "pairs", "flips", "fold", "solution"];
+    let mut seed = 3196;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|t| {
+        let n = 1 + next_random(mut seed) % 10;
+        let spread = if t % 2 == 0 { 9 } else { 300000000 };
+        (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % (2 * spread + 1) - spread).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want % 1000000007 + 1000000007) % 1000000007;
+        let mut padded = nums.clone();
+        padded.push(0);
+        let tripled: Vec[i64] = nums.iter().map(|x| 3 * x).collect();
+        let cut = if n > 1 { 1 + next_random(mut seed) % (n - 1) } else { 0 };
+        let sum: i64 = nums.iter().sum();
+        let ceiling = nums[0] + nums[1..].iter().map(|x| x.abs()).sum();
+        let none_negative = nums[1..].iter().all(|x| x >= 0);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let halves = if n > 1 {
+                g >= answer(arm, nums[..cut].to_vec()) + answer(arm, nums[cut..].to_vec())
+            } else {
+                true
+            };
+            let verdicts = [
+                g == want,
+                answer(arm, padded) == g,
+                answer(arm, tripled) == 3 * g,
+                halves,
+                g >= sum and g <= ceiling and (g == sum or not none_negative),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, cost sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
