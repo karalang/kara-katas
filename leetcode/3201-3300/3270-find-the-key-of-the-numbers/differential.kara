@@ -1,0 +1,214 @@
+// LeetCode #3270: Find the Key of the Numbers -- the differential. The
+// five arms against the statement read literally: each number written
+// as text and padded with '0' in front until it has four digits, the
+// i-th character of the key the smallest of the three i-th characters,
+// then the key's leading zeros stripped, an empty key being 0. 20000
+// random triples whose digits are each 0 two times in five, so that
+// zeros and ties are common, from 1 to 9999, all drawn before any arm
+// answers.
+//
+// P1  the key is the literal reading's
+// P2  the key lies between 0 and the smallest of the three numbers
+// P3  the three numbers in any of their six orders: the same key
+// P4  the key in place of the first number: the same key
+// P5  the key is the key of the three with their last digit dropped,
+//     times ten, plus the smallest last digit
+// P6  each arm agrees with at least three of the other four
+
+fn literal_padded(x: i64) -> Vec[char] {
+    let mut text = x.to_string();
+    while text.len() < 4 {
+        text = "0".to_string() + text;
+    }
+    text.chars().collect()
+}
+
+fn literal(num1: i64, num2: i64, num3: i64) -> i64 {
+    let a = literal_padded(num1);
+    let b = literal_padded(num2);
+    let c = literal_padded(num3);
+    let mut key = String.new();
+    for i in 0..4 {
+        let mut smallest = a[i];
+        if b[i] < smallest {
+            smallest = b[i];
+        }
+        if c[i] < smallest {
+            smallest = c[i];
+        }
+        key.push(smallest);
+    }
+    let mut stripped = key;
+    while let Some(rest) = stripped.strip_prefix("0") {
+        stripped = rest.to_string();
+    }
+    if stripped.is_empty() { 0 } else { i64.parse(stripped).unwrap() }
+}
+
+fn answer(arm: i64, num1: i64, num2: i64, num3: i64) -> i64 {
+    match arm {
+        0 => star_generate_key(num1, num2, num3),
+        1 => text_generate_key(num1, num2, num3),
+        2 => digits_generate_key(num1, num2, num3),
+        3 => recursive_generate_key(num1, num2, num3),
+        _ => solution_generate_key(num1, num2, num3),
+    }
+}
+
+
+// ---- star (a_key.kara) ----------------------------------------------
+
+fn star_generate_key(num1: i64, num2: i64, num3: i64) -> i64 {
+    let mut key = 0;
+    let mut place = 1;
+    for _ in 0..4 {
+        let digit = (num1 / place % 10).min(num2 / place % 10).min(num3 / place % 10);
+        key += digit * place;
+        place *= 10;
+    }
+    key
+}
+
+
+// ---- text (a_key_text.kara) -----------------------------------------
+
+fn text_generate_key(num1: i64, num2: i64, num3: i64) -> i64 {
+    let a: Vec[char] = f"{num1:04}".chars().collect();
+    let b: Vec[char] = f"{num2:04}".chars().collect();
+    let c: Vec[char] = f"{num3:04}".chars().collect();
+    let key: String = (0..4).map(|i| min(min(a[i], b[i]), c[i])).collect();
+    i64.parse(key).unwrap()
+}
+
+
+// ---- digits (a_key_digits.kara) -------------------------------------
+
+fn digits_digits(x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut rest = x;
+    for _ in 0..4 {
+        out.push(rest % 10);
+        rest /= 10;
+    }
+    out
+}
+
+fn digits_generate_key(num1: i64, num2: i64, num3: i64) -> i64 {
+    let a = digits_digits(num1);
+    let b = digits_digits(num2);
+    let c = digits_digits(num3);
+    let smallest: Vec[i64] = a.iter().zip(b.iter()).zip(c.iter()).map(|((x, y), z)| x.min(y).min(z)).collect();
+    smallest.iter().rev().fold(0, |key, d| key * 10 + d)
+}
+
+
+// ---- recursive (a_key_recursive.kara) -------------------------------
+
+fn recursive_key_of(num1: i64, num2: i64, num3: i64, places: i64) -> i64 {
+    if places == 0 {
+        return 0;
+    }
+    let last = [num1 % 10, num2 % 10, num3 % 10].iter().min().cloned().unwrap();
+    recursive_key_of(num1 / 10, num2 / 10, num3 / 10, places - 1) * 10 + last
+}
+
+fn recursive_generate_key(num1: i64, num2: i64, num3: i64) -> i64 {
+    recursive_key_of(num1, num2, num3, 4)
+}
+
+
+// ---- solution (a_key_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn generate_key(num1: i32, num2: i32, num3: i32) -> i32 {
+        let s: Vec[Vec[u8]] = [num1, num2, num3].iter().map(|n| f"{n:04}".bytes().to_vec()).collect();
+        let key: String = (0..4).map(|i| s.iter().map(|v| v[i]).min().unwrap() as char).collect();
+        i32.parse(key).unwrap()
+    }
+}
+
+fn solution_generate_key(num1: i64, num2: i64, num3: i64) -> i64 {
+    Solution.generate_key(num1 as i32, num2 as i32, num3 as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(seed: mut ref i64) -> i64 {
+    // four digits, each 0 two times in five, then 1 when all are 0
+    let mut x = 0;
+    for _ in 0..4 {
+        let digit = if next_random(mut seed) % 5 < 2 { 0 } else { 1 + next_random(mut seed) % 9 };
+        x = x * 10 + digit;
+    }
+    if x == 0 { 1 } else { x }
+}
+
+fn main() {
+    let names = ["star", "text", "digits", "recursive", "solution"];
+    let mut seed = 3270;
+    let mut cases: Vec[(i64, i64, i64)] = Vec.new();
+    for _ in 0..20000 {
+        let a = draw(mut seed);
+        let b = draw(mut seed);
+        let c = draw(mut seed);
+        cases.push((a, b, c));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (a, b, c)) in cases.iter().enumerate() {
+        let want = literal(a, b, c);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, a, b, c)).collect();
+        let smallest = min(min(a, b), c);
+        let last = min(min(a % 10, b % 10), c % 10);
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let orders = [
+                answer(arm, a, c, b),
+                answer(arm, b, a, c),
+                answer(arm, b, c, a),
+                answer(arm, c, a, b),
+                answer(arm, c, b, a),
+            ];
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= smallest,
+                orders.iter().all(|k| k == g),
+                answer(arm, g, b, c) == g,
+                answer(arm, a / 10, b / 10, c / 10) * 10 + last == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} ({a}, {b}, {c}), arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} triples, key sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
