@@ -1,0 +1,80 @@
+// LeetCode #3254 -- the length of the run of consecutive ascending
+// values (each one more than the last) ending at each index; a window
+// of size k ending at i has power nums[i] exactly when that run is at
+// least k long, and -1 otherwise. O(n)
+
+fn results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut results: Vec[i64] = Vec.new();
+    let mut run = 0;
+    for i in 0..nums.len() {
+        run = if i > 0 and nums[i] == nums[i - 1] + 1 { run + 1 } else { 1 };
+        if i + 1 >= k {
+            results.push(if run >= k { nums[i] } else { -1 });
+        }
+    }
+    results
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_runs(n: i64, seed: mut ref i64) -> Vec[i64] {
+    // n values from 1 to 100000 in runs: each value one more than the
+    // last three times in four, and otherwise drawn afresh
+    let mut nums: Vec[i64] = [1 + next_random(mut seed) % 100000].to_vec();
+    while nums.len() < n {
+        let last = nums[nums.len() - 1];
+        if next_random(mut seed) % 4 != 0 and last < 100000 {
+            nums.push(last + 1);
+        } else {
+            nums.push(1 + next_random(mut seed) % 100000);
+        }
+    }
+    nums
+}
+
+fn fold(results: ref Vec[i64]) -> (i64, i64) {
+    // how many windows have a power, and a checksum of all the results
+    let mut check = 0;
+    for r in results.iter() {
+        check = (check * 31 + r + 2) % 1000000007;
+    }
+    (results.iter().filter(|r| *r >= 0).count(), check)
+}
+
+fn main() {
+    // LeetCode's three examples and two more: windows of one, and a
+    // window the size of the array
+    let examples = [
+        ([1, 2, 3, 4, 3, 2, 5].to_vec(), 3),
+        ([2, 2, 2, 2, 2].to_vec(), 4),
+        ([3, 2, 3, 2, 3, 2].to_vec(), 2),
+        ([5, 1, 9].to_vec(), 1),
+        ([4, 5, 6, 7].to_vec(), 4),
+    ];
+    for (nums, k) in examples.iter() {
+        println(f"{results_array(nums, k)}");
+    }
+    // 500 values, the constraints' most: 1 to 500 with k = 250, the same
+    // descending with k = 2, and random runs with k = 1, 5 and 500
+    let mut seed = 3254;
+    let up: Vec[i64] = (1..=500).collect();
+    let down: Vec[i64] = (1..=500).rev().collect();
+    let runs = random_runs(500, mut seed);
+    println(f"{fold(results_array(up, 250))} {fold(results_array(down, 2))} {fold(results_array(runs, 1))} {fold(results_array(runs, 5))} {fold(results_array(runs, 500))}");
+    // 3000 random arrays of 1 to 40 values in runs, k from 1 to n
+    let mut powered = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let k = 1 + next_random(mut seed) % n;
+        let (count, folded) = fold(results_array(random_runs(n, mut seed), k));
+        powered += count;
+        check = (check * 31 + folded) % 1000000007;
+    }
+    println(f"3000 random arrays: {powered} windows with a power, checksum {check}");
+}

@@ -1,0 +1,205 @@
+// LeetCode #3254: Find the Power of K-Size Subarrays I -- the
+// differential. The five arms against the statement read literally:
+// each window is copied and sorted, and its power is its maximum when
+// the sorted copy equals the window and steps up by one each time, -1
+// otherwise. 2000 random arrays of 1 to 12 values from 1 to 12, each
+// value one more than the last half the time and otherwise drawn
+// afresh, with k from 1 to n, all drawn before any arm answers.
+//
+// P1  the results are the literal reading's
+// P2  n - k + 1 results, each -1 or the largest value of its window
+// P3  k = 1: every value is its own power
+// P4  every value raised by 7: every power raised by 7, every -1 kept
+// P5  a window with a power: the window one shorter at its right end
+//     (from k = 2 on) has the same power
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut results: Vec[i64] = Vec.new();
+    for start in 0..nums.len() - k + 1 {
+        let window: Vec[i64] = nums[start..start + k].to_vec();
+        let mut sorted = window.clone();
+        sorted.sort();
+        let steps = (1..k).all(|j| sorted[j] - sorted[j - 1] == 1);
+        results.push(if sorted == window and steps { sorted[k - 1] } else { -1 });
+    }
+    results
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    match arm {
+        0 => star_results_array(nums, k),
+        1 => brute_results_array(nums, k),
+        2 => windows_results_array(nums, k),
+        3 => breaks_results_array(nums, k),
+        _ => solution_results_array(nums, k),
+    }
+}
+
+
+// ---- star (a_power.kara) --------------------------------------------
+
+fn star_results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut results: Vec[i64] = Vec.new();
+    let mut run = 0;
+    for i in 0..nums.len() {
+        run = if i > 0 and nums[i] == nums[i - 1] + 1 { run + 1 } else { 1 };
+        if i + 1 >= k {
+            results.push(if run >= k { nums[i] } else { -1 });
+        }
+    }
+    results
+}
+
+
+// ---- brute (a_power_brute.kara) -------------------------------------
+
+fn brute_results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let n = nums.len();
+    let mut results: Vec[i64] = Vec.new();
+    for start in 0..n - k + 1 {
+        let mut ok = true;
+        for j in start + 1..start + k {
+            if nums[j] != nums[j - 1] + 1 {
+                ok = false;
+                break;
+            }
+        }
+        results.push(if ok { nums[start + k - 1] } else { -1 });
+    }
+    results
+}
+
+
+// ---- windows (a_power_windows.kara) ---------------------------------
+
+fn windows_results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    nums.windows(k)
+        .into_iter()
+        .map(|w| if w.windows(2).into_iter().all(|p| p[1] == p[0] + 1) { w[k - 1] } else { -1 })
+        .collect()
+}
+
+
+// ---- breaks (a_power_breaks.kara) -----------------------------------
+
+fn breaks_results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut results: Vec[i64] = Vec.new();
+    let mut last_break = 0;
+    for i in 0..nums.len() {
+        if i > 0 and nums[i] != nums[i - 1] + 1 {
+            last_break = i;
+        }
+        let start = i - k + 1;
+        if start >= 0 {
+            results.push(if last_break <= start { nums[i] } else { -1 });
+        }
+    }
+    results
+}
+
+
+// ---- solution (a_power_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn results_array(nums: Vec[i32], k: i32) -> Vec[i32] {
+        let n = nums.len();
+        let k = k as i64;
+        let mut f = Vec.filled(n, 1);
+        for i in 1..n {
+            if nums[i] == nums[i - 1] + 1 {
+                f[i] = f[i - 1] + 1;
+            }
+        }
+        let mut ans = Vec.new();
+        for i in k - 1..n {
+            ans.push(if f[i] >= k { nums[i] } else { -1 });
+        }
+        ans
+    }
+}
+
+fn solution_results_array(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    Solution.results_array(nums.iter().map(|v| v as i32).collect(), k as i32)
+        .into_iter()
+        .map(|v| v as i64)
+        .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "windows", "breaks", "solution"];
+    let mut seed = 3254;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [1 + next_random(mut seed) % 12].to_vec();
+        while nums.len() < n {
+            let last = nums[nums.len() - 1];
+            if next_random(mut seed) % 2 == 0 {
+                nums.push(last + 1);
+            } else {
+                nums.push(1 + next_random(mut seed) % 12);
+            }
+        }
+        let k = 1 + next_random(mut seed) % n;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut powered = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums, k);
+        for r in want.iter() {
+            if r >= 0 {
+                powered += 1;
+            }
+            check = (check * 31 + r + 2) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 7).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let shorter = if k >= 2 { answer(arm, nums, k - 1) } else { Vec.new() };
+            let verdicts = [
+                g == want,
+                g.len() == n - k + 1 and (0..g.len()).all(|s| g[s] == -1 or g[s] == *nums[s..s + k].iter().max().unwrap()),
+                answer(arm, nums, 1) == nums,
+                answer(arm, raised, k) == Vec[i64].from_iter(g.iter().map(|r| if r < 0 { -1 } else { r + 7 })),
+                k < 2 or (0..g.len()).all(|s| g[s] < 0 or shorter[s + 1] == g[s]),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, {powered} windows with a power: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
