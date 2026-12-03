@@ -1,0 +1,159 @@
+// LeetCode #2596: Check Knight Tour Configuration -- the knight walked.
+// From the top-left corner, each next step is looked for among the eight
+// cells a knight can reach; the tour fails the first time none of them
+// holds it. O(n^2).
+
+const JUMPS: Array[(i64, i64), 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+
+fn check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    if grid[0][0] != 0 {
+        return false;
+    }
+    let n = grid.len();
+    let mut r = 0;
+    let mut c = 0;
+    for step in 1..n * n {
+        let mut found = false;
+        for (dr, dc) in JUMPS.iter() {
+            let (nr, nc) = (r + dr, c + dc);
+            if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] == step {
+                r = nr;
+                c = nc;
+                found = true;
+                break;
+            }
+        }
+        if not found {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn board(cells: Slice[i64], n: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|r| cells[r * n..(r + 1) * n].to_vec()).collect()
+}
+
+fn free_around(grid: Slice[Vec[i64]], r: i64, c: i64) -> i64 {
+    let n = grid.len();
+    let jumps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+    let mut free = 0;
+    for (dr, dc) in jumps.iter() {
+        let (nr, nc) = (r + dr, c + dc);
+        if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] < 0 {
+            free += 1;
+        }
+    }
+    free
+}
+
+// a knight's tour of an n by n board from the top-left corner, by
+// Warnsdorff's rule (the move with the fewest onward moves next), ties
+// broken at random; a walk that gets stuck starts over
+fn tour(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let jumps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+    loop {
+        let mut grid: Vec[Vec[i64]] = (0..n).map(|_| Vec.filled(n, -1)).collect();
+        grid[0][0] = 0;
+        let mut r = 0;
+        let mut c = 0;
+        let mut stuck = false;
+        for step in 1..n * n {
+            let mut best = -1;
+            let mut next = (0, 0);
+            for (dr, dc) in jumps.iter() {
+                let (nr, nc) = (r + dr, c + dc);
+                if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] < 0 {
+                    let key = free_around(grid, nr, nc) * 1000 + next_random(mut seed) % 1000;
+                    if best < 0 or key < best {
+                        best = key;
+                        next = (nr, nc);
+                    }
+                }
+            }
+            if best < 0 {
+                stuck = true;
+                break;
+            }
+            r, c = next;
+            grid[r][c] = step;
+        }
+        if not stuck {
+            return grid;
+        }
+    }
+}
+
+fn transposed(grid: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    (0..n).map(|r| (0..n).map(|c| grid[c][r]).collect()).collect()
+}
+
+// the cells holding steps a and b swapped
+fn swapped(grid: Slice[Vec[i64]], a: i64, b: i64) -> Vec[Vec[i64]] {
+    grid.iter().map(|row| row.iter().map(|v| if v == a { b } else if v == b { a } else { v }).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples, then the first transposed (still a tour)
+    // and with its last two steps swapped (not one)
+    let first = board([0, 11, 16, 5, 20, 17, 4, 19, 10, 15, 12, 1, 8, 21, 6, 3, 18, 23, 14, 9, 24, 13, 2, 7, 22], 5);
+    let second = board([0, 3, 6, 5, 8, 1, 2, 7, 4], 3);
+    println(f"{first} -> {check_valid_grid(first)}");
+    println(f"{second} -> {check_valid_grid(second)}");
+    println(f"first transposed -> {check_valid_grid(transposed(first))}");
+    println(f"first, steps 23 and 24 swapped -> {check_valid_grid(swapped(first, 23, 24))}");
+    // 40 random tours on each board from 5 by 5 to 7 by 7, each asked
+    // as it is, transposed, with two random steps swapped, with steps k
+    // and k + 1 swapped, turned half round, and numbered backwards: how
+    // many of each are valid, and a checksum of every answer
+    let mut seed = 2596;
+    for n in 5..8 {
+        let last = n * n - 1;
+        let mut valid = [0, 0, 0, 0, 0, 0];
+        let mut check = 0;
+        for _ in 0..40 {
+            let grid = tour(n, mut seed);
+            let a = next_random(mut seed) % (last + 1);
+            let b = next_random(mut seed) % (last + 1);
+            let k = next_random(mut seed) % last;
+            let turned: Vec[Vec[i64]] = (0..n).map(|r| (0..n).map(|c| grid[n - 1 - r][n - 1 - c]).collect()).collect();
+            let backwards: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| last - v).collect()).collect();
+            let asks = [grid.clone(), transposed(grid), swapped(grid, a, b), swapped(grid, k, k + 1), turned, backwards];
+            for i in 0..6 {
+                let answer = check_valid_grid(asks[i]);
+                if answer {
+                    valid[i] += 1;
+                }
+                check = (check * 3 + if answer { 2 } else { 1 }) % 1000000007;
+            }
+        }
+        println(f"{n} by {n}, 40 tours: valid as is, transposed, two swapped, k and k + 1 swapped, turned, backwards {valid}, checksum {check}");
+    }
+    // 100 random orders of the steps on each board from 3 by 3 to 7 by
+    // 7, with step 0 in the top-left corner
+    let mut valid = 0;
+    let mut check = 0;
+    for n in 3..8 {
+        for _ in 0..100 {
+            let mut cells: Vec[i64] = (0..n * n).collect();
+            for i in (2..n * n).rev() {
+                let j = next_random(mut seed) % i + 1;
+                cells.swap(i, j);
+            }
+            let answer = check_valid_grid(board(cells, n));
+            if answer {
+                valid += 1;
+            }
+            check = (check * 3 + if answer { 2 } else { 1 }) % 1000000007;
+        }
+    }
+    println(f"500 shuffles, step 0 in the corner: {valid} valid, checksum {check}");
+}

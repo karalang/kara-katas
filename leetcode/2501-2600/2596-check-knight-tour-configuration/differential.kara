@@ -1,0 +1,381 @@
+// LeetCode #2596: Check Knight Tour Configuration -- the differential.
+// The six arms against the statement read literally: every two cells
+// whose steps follow one another, found by trying every pair of cells,
+// must be a knight's move apart (two rows and one column, or two columns
+// and one row), and step 0 must be in the top-left corner. 400 grids on
+// a 5 by 5 or 6 by 6 board: a random knight's tour as it is, transposed,
+// with two cells swapped, numbered backwards, or with the steps after 0
+// shuffled; or a walk from the corner over every cell but one, which
+// holds the last step; or a walk over every cell but the corner, which
+// holds step 0. Every one is drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the grid transposed: the same answer
+// P3  steps k and k + 1 swapped: never valid
+// P4  the grid turned half round, step 0 leaving the corner: never valid
+// P5  the tour the grid was made from: valid
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(grid: Slice[Vec[i64]]) -> bool {
+    let n = grid.len();
+    let mut knight_steps = 0;
+    for r0 in 0..n {
+        for c0 in 0..n {
+            for r1 in 0..n {
+                for c1 in 0..n {
+                    let (dr, dc) = ((r1 - r0).abs(), (c1 - c0).abs());
+                    let knight = (dr == 2 and dc == 1) or (dr == 1 and dc == 2);
+                    if grid[r1][c1] == grid[r0][c0] + 1 and knight {
+                        knight_steps += 1;
+                    }
+                }
+            }
+        }
+    }
+    grid[0][0] == 0 and knight_steps == n * n - 1
+}
+
+
+// ---- star (knight.kara) --------------------------------------------------
+
+fn star_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    if grid[0][0] != 0 {
+        return false;
+    }
+    let n = grid.len();
+    let mut places = Vec.filled(n * n, (0, 0));
+    for r in 0..n {
+        for c in 0..n {
+            places[grid[r][c]] = (r, c);
+        }
+    }
+    for step in 1..n * n {
+        let (r0, c0) = places[step - 1];
+        let (r1, c1) = places[step];
+        if (r1 - r0).abs() * (c1 - c0).abs() != 2 {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- walk (knight_walk.kara) ---------------------------------------------
+
+const WALK_JUMPS: Array[(i64, i64), 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+
+fn walk_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    if grid[0][0] != 0 {
+        return false;
+    }
+    let n = grid.len();
+    let mut r = 0;
+    let mut c = 0;
+    for step in 1..n * n {
+        let mut found = false;
+        for (dr, dc) in WALK_JUMPS.iter() {
+            let (nr, nc) = (r + dr, c + dc);
+            if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] == step {
+                r = nr;
+                c = nc;
+                found = true;
+                break;
+            }
+        }
+        if not found {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- naive (knight_naive.kara) -------------------------------------------
+
+fn naive_find(grid: Slice[Vec[i64]], step: i64) -> (i64, i64) {
+    for r in 0..grid.len() {
+        for c in 0..grid.len() {
+            if grid[r][c] == step {
+                return (r, c);
+            }
+        }
+    }
+    (-1, -1)
+}
+
+fn naive_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    if naive_find(grid, 0) != (0, 0) {
+        return false;
+    }
+    let n = grid.len();
+    for step in 1..n * n {
+        let (r0, c0) = naive_find(grid, step - 1);
+        let (r1, c1) = naive_find(grid, step);
+        let (dr, dc) = ((r1 - r0).abs(), (c1 - c0).abs());
+        if not ((dr == 1 and dc == 2) or (dr == 2 and dc == 1)) {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- rec (knight_rec.kara) -----------------------------------------------
+
+fn rec_goes_on(grid: Slice[Vec[i64]], r: i64, c: i64) -> bool {
+    let n = grid.len();
+    let step = grid[r][c] + 1;
+    if step == n * n {
+        return true;
+    }
+    for (dr, dc) in [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)] {
+        let (nr, nc) = (r + dr, c + dc);
+        if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] == step {
+            return rec_goes_on(grid, nr, nc);
+        }
+    }
+    false
+}
+
+fn rec_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    grid[0][0] == 0 and rec_goes_on(grid, 0, 0)
+}
+
+// ---- iter (knight_iter.kara) ---------------------------------------------
+
+fn iter_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    let n = grid.len();
+    let mut cells: Vec[(i64, i64, i64)] = (0..n * n).map(|i| (grid[i / n][i % n], i / n, i % n)).collect();
+    cells.sort();
+    cells[0] == (0, 0, 0) and cells.windows(2).into_iter().all(|pair| (pair[1].1 - pair[0].1).abs() * (pair[1].2 - pair[0].2).abs() == 2)
+}
+
+// ---- solution (knight_solution.kara) -------------------------------------
+
+impl Solution {
+    pub fn check_valid_grid(grid: Vec[Vec[i32]]) -> bool {
+        if grid[0][0] != 0 {
+            return false;
+        }
+        let n = grid.len();
+        let mut pos = Vec.filled(n * n, (0, 0));
+        for (i, row) in grid.iter().enumerate() {
+            for (j, v) in row.iter().enumerate() {
+                pos[v] = (i, j);
+            }
+        }
+        for k in 1..n * n {
+            let (r0, c0) = pos[k - 1];
+            let (r1, c1) = pos[k];
+            let dr = (r0 as i32 - r1 as i32).abs();
+            let dc = (c0 as i32 - c1 as i32).abs();
+            if not ((dr == 1 and dc == 2) or (dr == 2 and dc == 1)) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+struct Solution {}
+
+fn solution_check_valid_grid(grid: Slice[Vec[i64]]) -> bool {
+    let grid: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.check_valid_grid(grid)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn free_around(grid: Slice[Vec[i64]], r: i64, c: i64) -> i64 {
+    let n = grid.len();
+    let jumps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+    let mut free = 0;
+    for (dr, dc) in jumps.iter() {
+        let (nr, nc) = (r + dr, c + dc);
+        if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] < 0 {
+            free += 1;
+        }
+    }
+    free
+}
+
+// a knight's walk over every cell but `avoid` (a cell off the board for
+// none) from `start`, by Warnsdorff's rule (the move with the fewest
+// onward moves next), ties broken at random; up to 20 tries, and an
+// empty grid if every one got stuck
+fn walk(n: i64, start: (i64, i64), avoid: (i64, i64), seed: mut ref i64) -> Vec[Vec[i64]] {
+    let jumps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)];
+    let (ar, ac) = avoid;
+    let steps = if ar >= 0 { n * n - 1 } else { n * n };
+    for _ in 0..20 {
+        let mut grid: Vec[Vec[i64]] = (0..n).map(|_| Vec.filled(n, -1)).collect();
+        if ar >= 0 {
+            grid[ar][ac] = n * n;
+        }
+        let mut (r, c) = start;
+        grid[r][c] = 0;
+        let mut stuck = false;
+        for step in 1..steps {
+            let mut best = -1;
+            let mut next = (0, 0);
+            for (dr, dc) in jumps.iter() {
+                let (nr, nc) = (r + dr, c + dc);
+                if nr >= 0 and nr < n and nc >= 0 and nc < n and grid[nr][nc] < 0 {
+                    let key = free_around(grid, nr, nc) * 1000 + next_random(mut seed) % 1000;
+                    if best < 0 or key < best {
+                        best = key;
+                        next = (nr, nc);
+                    }
+                }
+            }
+            if best < 0 {
+                stuck = true;
+                break;
+            }
+            r, c = next;
+            grid[r][c] = step;
+        }
+        if not stuck {
+            return grid;
+        }
+    }
+    Vec.new()
+}
+
+// a knight's tour from the top-left corner
+fn tour(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    loop {
+        let grid = walk(n, (0, 0), (-1, -1), mut seed);
+        if grid.len() > 0 {
+            return grid;
+        }
+    }
+}
+
+// a random cell other than the corner
+fn off_corner(n: i64, seed: mut ref i64) -> (i64, i64) {
+    let i = next_random(mut seed) % (n * n - 1) + 1;
+    (i / n, i % n)
+}
+
+fn transposed(grid: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    (0..n).map(|r| (0..n).map(|c| grid[c][r]).collect()).collect()
+}
+
+fn swapped(grid: Slice[Vec[i64]], a: i64, b: i64) -> Vec[Vec[i64]] {
+    grid.iter().map(|row| row.iter().map(|v| if v == a { b } else if v == b { a } else { v }).collect()).collect()
+}
+
+fn turned(grid: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    (0..n).map(|r| (0..n).map(|c| grid[n - 1 - r][n - 1 - c]).collect()).collect()
+}
+
+fn answer(arm: i64, grid: Slice[Vec[i64]]) -> bool {
+    match arm {
+        0 => star_check_valid_grid(grid),
+        1 => walk_check_valid_grid(grid),
+        2 => naive_check_valid_grid(grid),
+        3 => rec_check_valid_grid(grid),
+        4 => iter_check_valid_grid(grid),
+        _ => solution_check_valid_grid(grid),
+    }
+}
+
+fn main() {
+    let names = ["star", "walk", "naive", "rec", "iter", "solution"];
+    let mut seed = 2596;
+    let mut problems: Vec[(Vec[Vec[i64]], Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 2 + 5;
+        let last = n * n - 1;
+        let base = tour(n, mut seed);
+        let kind = next_random(mut seed) % 7;
+        let grid = match kind {
+            0 => base.clone(),
+            1 => transposed(base),
+            2 => swapped(base, next_random(mut seed) % last + 1, next_random(mut seed) % last + 1),
+            3 => base.iter().map(|row| row.iter().map(|v| last - v).collect()).collect(),
+            5 => loop {
+                // a walk from the corner over every cell but one, which
+                // holds the last step
+                let (xr, xc) = off_corner(n, mut seed);
+                let mut grid = walk(n, (0, 0), (xr, xc), mut seed);
+                if grid.len() > 0 {
+                    grid[xr][xc] = last;
+                    break grid;
+                }
+            },
+            6 => loop {
+                // a walk over every cell but the corner, which holds step
+                // 0, from wherever step 1 lands
+                let start = off_corner(n, mut seed);
+                let grid = walk(n, start, (0, 0), mut seed);
+                if grid.len() > 0 {
+                    break grid.iter().map(|row| row.iter().map(|v| if v == n * n { 0 } else { v + 1 }).collect()).collect();
+                }
+            },
+            _ => {
+                let mut order: Vec[i64] = (0..last + 1).collect();
+                for i in (2..last + 1).rev() {
+                    let j = next_random(mut seed) % i + 1;
+                    order.swap(i, j);
+                }
+                base.iter().map(|row| row.iter().map(|v| order[v]).collect()).collect()
+            }
+        };
+        let k = next_random(mut seed) % last;
+        problems.push((grid, base, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut valid = 0;
+    let mut check = 0;
+    for (grid, base, k) in problems.iter() {
+        let truth = literal(grid);
+        if truth {
+            valid += 1;
+        }
+        check = (check * 3 + if truth { 2 } else { 1 }) % 1000000007;
+        let got: Vec[bool] = (0..6).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, transposed(grid)) == a,
+                not answer(arm, swapped(grid, k, k + 1)),
+                not answer(arm, turned(grid)),
+                answer(arm, base),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"grid {grid}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} grids, {valid} valid: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
