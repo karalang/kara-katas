@@ -1,0 +1,85 @@
+// LeetCode #3251 -- a closed form. Each rise from nums[i - 1] to
+// nums[i] must be taken by arr1 at least, since arr2 cannot rise; what
+// is left of the last value after all the rises, s = nums[n - 1] - (the
+// rises added up), spreads freely over the n + 1 gaps around arr1's
+// steps, which is C(s + n, n) ways, or none when s < 0. The binomial
+// comes from tables of factorials and inverse factorials mod p, the
+// top inverse by Fermat and the rest walking down. O(n + m + log p)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn count_of_pairs(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut slack = nums[n - 1];
+    for i in 1..n {
+        slack -= (nums[i] - nums[i - 1]).max(0);
+    }
+    if slack < 0 {
+        return 0;
+    }
+    let top = slack + n;
+    let mut fact: Vec[i64] = Vec.filled(top + 1, 1);
+    for k in 1..=top {
+        fact[k] = fact[k - 1] * k % MOD;
+    }
+    let mut inverse: Vec[i64] = Vec.filled(top + 1, 1);
+    inverse[top] = power(fact[top], MOD - 2);
+    for k in (1..=top).rev() {
+        inverse[k - 1] = inverse[k] * k % MOD;
+    }
+    fact[top] * inverse[n] % MOD * inverse[slack] % MOD
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and two more: one value, and values that
+    // rise too fast for any pair
+    let examples = [[2, 3, 2].to_vec(), [5, 5, 5, 5].to_vec(), [1000].to_vec(), [1, 3, 5, 2].to_vec()];
+    for nums in examples.iter() {
+        println(f"{count_of_pairs(nums)}");
+    }
+    // 2000 values, the constraints' most: all 1000, random from 1 to
+    // 1000, rising by one every 2 steps, and falling by one every 3
+    let mut seed = 3251;
+    let flat: Vec[i64] = Vec.filled(2000, 1000);
+    let random: Vec[i64] = (0..2000).map(|_| 1 + next_random(mut seed) % 1000).collect();
+    let stairs: Vec[i64] = (0..2000).map(|i| 1 + i / 2).collect();
+    let falling: Vec[i64] = (0..2000).map(|i| 1000 - i / 3).collect();
+    println(f"{count_of_pairs(flat)} {count_of_pairs(random)} {count_of_pairs(stairs)} {count_of_pairs(falling)}");
+    // 3000 random arrays of 1 to 30 values from 1 to 1000, each value
+    // the last moved by up to 50 either way
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut nums: Vec[i64] = [1 + next_random(mut seed) % 1000].to_vec();
+        while nums.len() < n {
+            let last = nums[nums.len() - 1];
+            nums.push((last + next_random(mut seed) % 101 - 50).clamp(1, 1000));
+        }
+        let ways = count_of_pairs(nums);
+        total = (total + ways) % 1000000007;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"3000 random arrays: ways sum {total}, checksum {check}");
+}
