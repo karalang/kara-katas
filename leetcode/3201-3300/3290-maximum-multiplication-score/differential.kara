@@ -1,0 +1,224 @@
+// LeetCode #3290: Maximum Multiplication Score -- the differential. The
+// five arms against the statement read literally: every choice of four
+// indices i0 < i1 < i2 < i3 of b, each scored as a[0] b[i0] + a[1] b[i1]
+// + a[2] b[i2] + a[3] b[i3], and the largest score. 2000 random cases,
+// b of 4 to 9 values, everything from -6 to 6 so that zeros and ties are
+// common, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer is at least the first four of b's score and at most the
+//     sum of |a[j]| times the largest |b[i]|
+// P3  a and b both negated: the same answer
+// P4  a and b both reversed: the same answer
+// P5  b times 3: the answer times 3
+// P6  each arm agrees with at least three of the other four
+
+fn literal(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let n = b.len();
+    let mut best = i64.MIN;
+    for i0 in 0..n {
+        for i1 in i0 + 1..n {
+            for i2 in i1 + 1..n {
+                for i3 in i2 + 1..n {
+                    best = max(best, a[0] * b[i0] + a[1] * b[i1] + a[2] * b[i2] + a[3] * b[i3]);
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_max_score(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let none = i64.MIN / 2;
+    let mut best = [0, none, none, none, none];
+    for x in b.iter() {
+        for j in (0..4).rev() {
+            best[j + 1] = max(best[j + 1], best[j] + a[j] * x);
+        }
+    }
+    best[4]
+}
+
+
+// ---- table (a_score_table.kara) -------------------------------------
+
+fn table_max_score(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let n = b.len();
+    let none = i64.MIN / 2;
+    let mut score: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(5, none));
+    for i in 0..n + 1 {
+        score[i][0] = 0;
+    }
+    for i in 1..n + 1 {
+        for j in 1..5 {
+            score[i][j] = max(score[i - 1][j], score[i - 1][j - 1] + a[j - 1] * b[i - 1]);
+        }
+    }
+    score[n][4]
+}
+
+
+// ---- memo (a_score_memo.kara) ---------------------------------------
+
+fn memo_best_from(i: i64, j: i64, a: ref Vec[i64], b: ref Vec[i64], memo: mut ref Vec[Vec[Option[i64]]]) -> Option[i64] {
+    if j == 4 {
+        return Some(0);
+    }
+    if b.len() - i < 4 - j {
+        return None;
+    }
+    if let Some(known) = memo[i][j] {
+        return Some(known);
+    }
+    let skip = memo_best_from(i + 1, j, a, b, mut memo);
+    let take = memo_best_from(i + 1, j + 1, a, b, mut memo).map(|rest| a[j] * b[i] + rest);
+    let best = match (skip, take) {
+        (Some(s), Some(t)) => max(s, t),
+        (Some(s), None) => s,
+        (None, Some(t)) => t,
+        (None, None) => 0,
+    };
+    memo[i][j] = Some(best);
+    Some(best)
+}
+
+fn memo_max_score(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let mut memo: Vec[Vec[Option[i64]]] = Vec.filled(b.len(), Vec.filled(4, None));
+    memo_best_from(0, 0, a, b, mut memo).unwrap()
+}
+
+
+// ---- split (a_score_split.kara) -------------------------------------
+
+fn split_max_score(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let n = b.len();
+    let none = i64.MIN / 2;
+    let mut left: Vec[i64] = Vec.filled(n, none);
+    let mut first = none;
+    for i in 0..n {
+        if i > 0 {
+            left[i] = max(left[i - 1], first + a[1] * b[i]);
+        }
+        first = max(first, a[0] * b[i]);
+    }
+    let mut right: Vec[i64] = Vec.filled(n, none);
+    let mut last = none;
+    for i in (0..n).rev() {
+        if i < n - 1 {
+            right[i] = max(right[i + 1], a[2] * b[i] + last);
+        }
+        last = max(last, a[3] * b[i]);
+    }
+    let mut best = none;
+    for i in 1..n - 2 {
+        best = max(best, left[i] + right[i + 1]);
+    }
+    best
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_score(a: Vec[i32], b: Vec[i32]) -> i64 {
+        let n = b.len();
+        let mut dp = Vec.filled(5, Vec.filled(n + 1, i64.MIN));
+        for i in 0..=n {
+            dp[0][i] = 0;
+        }
+        for j in 1..=4 {
+            for i in j..=n {
+                dp[j][i] = dp[j][i - 1].max(dp[j - 1][i - 1] + a[j - 1] as i64 * b[i - 1] as i64);
+            }
+        }
+        dp[4][n]
+    }
+}
+
+fn solution_max_score(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    Solution.max_score(a.iter().map(|v| v as i32).collect(), b.iter().map(|v| v as i32).collect())
+}
+
+fn answer(arm: i64, a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_score(a, b),
+        1 => table_max_score(a, b),
+        2 => memo_max_score(a, b),
+        3 => split_max_score(a, b),
+        _ => solution_max_score(a, b),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "memo", "split", "solution"];
+    let mut seed = 3290;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let a: Vec[i64] = (0..4).map(|_| next_random(mut seed) % 13 - 6).collect();
+        let n = 4 + next_random(mut seed) % 6;
+        let b: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 13 - 6).collect();
+        cases.push((a, b));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (a, b)) in cases.iter().enumerate() {
+        let want = literal(a, b);
+        total += want;
+        check = (check * 31 + want % 1000000007 + 1000000007) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, a, b)).collect();
+        let first_four = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+        let widest = b.iter().map(|x| x.abs()).max().unwrap();
+        let ceiling = a.iter().map(|x| x.abs() * widest).sum();
+        let neg_a: Vec[i64] = a.iter().map(|x| -x).collect();
+        let neg_b: Vec[i64] = b.iter().map(|x| -x).collect();
+        let rev_a: Vec[i64] = a.iter().rev().cloned().collect();
+        let rev_b: Vec[i64] = b.iter().rev().cloned().collect();
+        let triple_b: Vec[i64] = b.iter().map(|x| 3 * x).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= first_four and g <= ceiling,
+                answer(arm, neg_a, neg_b) == g,
+                answer(arm, rev_a, rev_b) == g,
+                answer(arm, a, triple_b) == 3 * g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} a {a} b {b}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
