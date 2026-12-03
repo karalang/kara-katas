@@ -1,0 +1,298 @@
+// LeetCode #3281: Maximize Score of Numbers in Ranges -- the
+// differential. The five arms against the statement read literally:
+// every way of choosing one number from each [start[i], start[i] + d],
+// each scored by the least distance between two of them, and the
+// largest score. 2000 random arrays of 2 to 5 starts from 0 to 8 and d
+// from 0 to 3, so that ranges overlap, all drawn before any arm answers.
+//
+// P1  the score is the literal reading's
+// P2  the score lies between 0 and (largest start + d - smallest start)
+//     / (n - 1)
+// P3  the starts in reverse order: the same score
+// P4  every start moved up by 7: the same score
+// P5  d one larger: a score no smaller
+// P6  each arm agrees with at least three of the other four
+
+fn literal(start: ref Vec[i64], d: i64) -> i64 {
+    let n = start.len();
+    let mut pick: Vec[i64] = start.clone();
+    let mut best = 0;
+    loop {
+        let mut least = i64.MAX;
+        for a in 0..n {
+            for b in a + 1..n {
+                least = min(least, (pick[a] - pick[b]).abs());
+            }
+        }
+        best = max(best, least);
+        // the next choice, as an odometer over the offsets 0..=d
+        let mut i = 0;
+        while i < n and pick[i] == start[i] + d {
+            pick[i] = start[i];
+            i += 1;
+        }
+        if i == n {
+            break;
+        }
+        pick[i] += 1;
+    }
+    best
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_fits(start: ref Vec[i64], d: i64, gap: i64) -> bool {
+    let mut last = start[0];
+    for i in 1..start.len() {
+        let here = max(start[i], last + gap);
+        if here > start[i] + d {
+            return false;
+        }
+        last = here;
+    }
+    true
+}
+
+fn star_max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    let mut sorted = start.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut low = 0;
+    let mut high = (sorted[n - 1] + d - sorted[0]) / (n - 1);
+    while low < high {
+        let middle = (low + high + 1) / 2;
+        if star_fits(sorted, d, middle) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    low
+}
+
+
+// ---- gallop (a_score_gallop.kara) -----------------------------------
+
+fn gallop_fits(start: ref Vec[i64], d: i64, gap: i64) -> bool {
+    let mut last = start[0];
+    for here in start.iter().skip(1) {
+        last = max(here, last + gap);
+        if last > here + d {
+            return false;
+        }
+    }
+    true
+}
+
+fn gallop_max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    let mut sorted = start.clone();
+    sorted.sort();
+    if not gallop_fits(sorted, d, 1) {
+        return 0;
+    }
+    let mut good = 1;
+    while gallop_fits(sorted, d, good * 2) {
+        good *= 2;
+    }
+    let mut bad = good * 2;
+    while bad - good > 1 {
+        let middle = good + (bad - good) / 2;
+        if gallop_fits(sorted, d, middle) {
+            good = middle;
+        } else {
+            bad = middle;
+        }
+    }
+    good
+}
+
+
+// ---- bits (a_score_bits.kara) ---------------------------------------
+
+fn bits_fits(start: ref Vec[i64], d: i64, gap: i64) -> bool {
+    let mut lowest = start[0];
+    for i in 1..start.len() {
+        lowest += gap;
+        if lowest < start[i] {
+            lowest = start[i];
+        } else if lowest - start[i] > d {
+            return false;
+        }
+    }
+    true
+}
+
+fn bits_max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    let mut sorted = start.clone();
+    sorted.sort();
+    let mut score = 0;
+    for bit in (0..33).rev() {
+        if bits_fits(sorted, d, score | 1 << bit) {
+            score |= 1 << bit;
+        }
+    }
+    score
+}
+
+
+// ---- hull (a_score_hull.kara) ---------------------------------------
+
+// the cross product of (b - a) and (c - a), for points as (x, y)
+fn hull_cross(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i64 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+fn hull_max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    let mut s = start.clone();
+    s.sort();
+    let n = s.len();
+    // the least slope so far, as a fraction top / bottom
+    let mut top = s[n - 1] + d - s[0];
+    let mut bottom = n - 1;
+    let mut hull: Vec[(i64, i64)] = Vec.new();
+    for k in 0..n {
+        if k > 0 {
+            let q = (k, s[k] + d);
+            // the slope to q falls along the hull and then rises: find
+            // the first vertex whose slope is no more than the next one's
+            let mut low = 0;
+            let mut high = hull.len() - 1;
+            while low < high {
+                let middle = (low + high) / 2;
+                // slope(hull[middle], q) <= slope(hull[middle + 1], q)
+                // exactly when hull[middle + 1] lies on or below the
+                // line from hull[middle] to q
+                if hull_cross(hull[middle], q, hull[middle + 1]) >= 0 {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            let p = hull[low];
+            let (t, b) = (q.1 - p.1, q.0 - p.0);
+            if t * bottom < top * b {
+                top = t;
+                bottom = b;
+            }
+        }
+        let point = (k, s[k]);
+        while hull.len() >= 2 and hull_cross(hull[hull.len() - 2], hull[hull.len() - 1], point) >= 0 {
+            hull.pop();
+        }
+        hull.push(point);
+    }
+    top / bottom
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_possible_score(start: own Vec[i32], d: i32) -> i32 {
+        let mut start = start;
+        start.sort();
+        let check = |mi: i32| {
+            let mut last = i64.MIN;
+            for st in start.iter() {
+                if last + mi > (st as i64) + (d as i64) {
+                    return false;
+                }
+                last = max(st as i64, last + mi);
+            }
+            true
+        };
+        let mut (l, r) = (0i32, start[start.len() - 1] - start[0] + d);
+        while l < r {
+            let mid = l + (r - l + 1) / 2;
+            if check(mid) {
+                l = mid;
+            } else {
+                r = mid - 1;
+            }
+        }
+        l
+    }
+}
+
+fn solution_max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    Solution.max_possible_score(start.iter().map(|v| v as i32).collect(), d as i32)
+}
+
+
+fn answer(arm: i64, start: ref Vec[i64], d: i64) -> i64 {
+    match arm {
+        0 => star_max_possible_score(start, d),
+        1 => gallop_max_possible_score(start, d),
+        2 => bits_max_possible_score(start, d),
+        3 => hull_max_possible_score(start, d),
+        _ => solution_max_possible_score(start, d),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "gallop", "bits", "hull", "solution"];
+    let mut seed = 3281;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 4;
+        let start: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 9).collect();
+        let d = next_random(mut seed) % 4;
+        cases.push((start, d));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (start, d)) in cases.iter().enumerate() {
+        let want = literal(start, d);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, start, d)).collect();
+        let n = start.len();
+        let ceiling = (*start.iter().max().unwrap() + d - *start.iter().min().unwrap()) / (n - 1);
+        let reversed: Vec[i64] = start.iter().rev().cloned().collect();
+        let moved: Vec[i64] = start.iter().map(|s| s + 7).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= ceiling,
+                answer(arm, reversed, d) == g,
+                answer(arm, moved, d) == g,
+                answer(arm, start, d + 1) >= g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} start {start} d {d}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

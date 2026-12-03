@@ -1,0 +1,94 @@
+// LeetCode #3281 -- in closed form. With the starts sorted as s, the
+// greedy puts the k-th number at the largest of s[i] + (k - i) g over
+// i <= k, so a gap g fits exactly when g <= (s[k] + d - s[i]) / (k - i)
+// for every i < k. The answer is the floor of the least such ratio: the
+// least slope from a point (i, s[i]) to a point (k, s[k] + d). For each
+// k that least slope is the tangent from (k, s[k] + d) to the upper
+// hull of the points before it, found by binary search on the hull,
+// which grows to the right one point at a time. O(n log n)
+
+// the cross product of (b - a) and (c - a), for points as (x, y)
+fn cross(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i64 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+fn max_possible_score(start: ref Vec[i64], d: i64) -> i64 {
+    let mut s = start.clone();
+    s.sort();
+    let n = s.len();
+    // the least slope so far, as a fraction top / bottom
+    let mut top = s[n - 1] + d - s[0];
+    let mut bottom = n - 1;
+    let mut hull: Vec[(i64, i64)] = Vec.new();
+    for k in 0..n {
+        if k > 0 {
+            let q = (k, s[k] + d);
+            // the slope to q falls along the hull and then rises: find
+            // the first vertex whose slope is no more than the next one's
+            let mut low = 0;
+            let mut high = hull.len() - 1;
+            while low < high {
+                let middle = (low + high) / 2;
+                // slope(hull[middle], q) <= slope(hull[middle + 1], q)
+                // exactly when hull[middle + 1] lies on or below the
+                // line from hull[middle] to q
+                if cross(hull[middle], q, hull[middle + 1]) >= 0 {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            let p = hull[low];
+            let (t, b) = (q.1 - p.1, q.0 - p.0);
+            if t * bottom < top * b {
+                top = t;
+                bottom = b;
+            }
+        }
+        let point = (k, s[k]);
+        while hull.len() >= 2 and cross(hull[hull.len() - 2], hull[hull.len() - 1], point) >= 0 {
+            hull.pop();
+        }
+        hull.push(point);
+    }
+    top / bottom
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: equal starts with d = 0,
+    // equal starts with room to spread, and two far apart
+    let cases = [
+        ([6, 0, 3].to_vec(), 2),
+        ([2, 6, 13, 13].to_vec(), 5),
+        ([4, 4, 4].to_vec(), 0),
+        ([4, 4, 4].to_vec(), 10),
+        ([0, 1000000000].to_vec(), 1000000000),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(start, d)| max_possible_score(start, d)).collect();
+    println(f"{answers}");
+    // 100000 starts below 2^30, the constraints' most, with d = 0, d =
+    // 10^9 and d = 12345
+    let mut seed = 3281;
+    let big: Vec[i64] = (0..100000).map(|_| next_random(mut seed) * 32768 + next_random(mut seed)).collect();
+    println(f"{max_possible_score(big, 0)} {max_possible_score(big, 1000000000)} {max_possible_score(big, 12345)}");
+    // 2000 random arrays of 2 to 10 starts from 0 to 20 and d from 0 to
+    // 10, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let start: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 21).collect();
+        let d = next_random(mut seed) % 11;
+        let score = max_possible_score(start, d);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random arrays: score sum {total}, checksum {check}");
+}
