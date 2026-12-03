@@ -1,0 +1,66 @@
+// LeetCode #3217 -- splice: the values to delete in a `Set`, and a
+// dummy node in front of the head so the head is spliced out like any
+// other; a trailing node's `next` is moved past each deleted node.
+// O(n + m)
+
+shared struct ListNode {
+    mut val: i64,
+    mut next: Option[ListNode],
+}
+
+// the harness's list, built from its values, and read back
+fn build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: *v, next: head });
+    }
+    head
+}
+
+fn values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val);
+        cur = node.next;
+    }
+    out
+}
+
+fn modified_list(nums: ref Vec[i64], head: Option[ListNode]) -> Option[ListNode] {
+    let banned: Set[i64] = nums.iter().cloned().collect();
+    let dummy = ListNode { val: 0, next: head };
+    let mut prev = dummy;
+    while let Some(node) = prev.next {
+        if banned.contains(node.val) {
+            prev.next = node.next;
+        } else {
+            prev = node;
+        }
+    }
+    dummy.next
+}
+
+// ---- the bench: 100000 nodes, 20000 values to delete, 120 rounds --------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100000 nodes, the constraints' most, valued 1 to 30000, and 20000
+    // values to delete drawn from the same range; each round builds the
+    // list afresh, deletes from it and reads it back
+    let mut seed = 3217;
+    let values: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 30000).collect();
+    let nums: Vec[i64] = (0..20000).map(|_| 1 + next_random(mut seed) % 30000).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..120 {
+        let left = values_of(modified_list(nums, build(values)));
+        total += left.len();
+        check = (check * 31 + left[r % left.len()]) % 1000000007;
+    }
+    println(f"100000 nodes, 20000 values to delete, 120 rounds: kept sum {total}, checksum {check}");
+}

@@ -1,0 +1,106 @@
+// Definition for singly-linked list.
+#[derive(PartialEq, Eq, Clone, Debug)]
+pub struct ListNode {
+    pub val: i32,
+    pub next: Option[ListNode],
+}
+
+impl ListNode {
+    #[inline]
+    fn new(val: i32) -> Self {
+        ListNode { next: None, val }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn modified_list(nums: own Vec[i32], head: own Option[ListNode]) -> Option[ListNode] {
+        let set: Set[i32] = nums.into_iter().collect();
+        let mut dummy = ListNode { val: 0, next: head };
+        let mut cur = mut ref dummy;
+        while let Some(next) = cur.next.take() {
+            if set.contains(next.val) {
+                cur.next = next.next;
+            } else {
+                cur.next = Some(next);
+                cur = cur.next.as_mut().unwrap();
+            }
+        }
+        dummy.next
+    }
+}
+
+// the harness's list, built from its values, and read back
+fn build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        let mut node = ListNode.new(v as i32);
+        node.next = head;
+        head = Some(node);
+    }
+    head
+}
+
+fn values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out = Vec.new();
+    let mut cur = ref head;
+    while let Some(node) = cur {
+        out.push(node.val as i64);
+        cur = ref node.next;
+    }
+    out
+}
+
+fn modified_list(nums: ref Vec[i64], head: own Option[ListNode]) -> Option[ListNode] {
+    Solution.modified_list(nums.iter().map(|x| x as i32).collect(), head)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn kept(nums: ref Vec[i64], values: ref Vec[i64]) -> Vec[i64] {
+    values_of(modified_list(nums, build(values)))
+}
+
+fn main() {
+    // LeetCode's three examples and two more: the head deleted along
+    // with a run after it, and the last node alone kept
+    println(f"{kept([1, 2, 3], [1, 2, 3, 4, 5])} {kept([1], [1, 2, 1, 2, 1, 2])} {kept([5], [1, 2, 3, 4])}");
+    println(f"{kept([7, 8], [7, 7, 8, 3, 8, 4])} {kept([1, 2, 3], [3, 2, 1, 9])}");
+    // 10^5 nodes and 10^5 values to delete, the constraints' most: 1 to
+    // 10^5 with every even value deleted, and every node but the last
+    // deleted
+    let all: Vec[i64] = (1..=100000).collect();
+    let evens: Vec[i64] = (1..=50000).map(|i| 2 * i).collect();
+    let halved = kept(evens, all);
+    let but_last: Vec[i64] = (1..100000).collect();
+    let last = kept(but_last, all);
+    println(f"[{halved.len()}, {halved.iter().sum()}, {last.len()}, {last[0]}]");
+    // 3000 random lists of 1 to 50 nodes valued 1 to 2, 10 or 30000,
+    // with 1 to 20 distinct values to delete, never the head's (a value
+    // past the top when that leaves none), folded into a checksum
+    let mut seed = 3217;
+    let mut total = 0;
+    let mut check = 0;
+    for t in 0..3000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let top = [2, 10, 30000][t % 3];
+        let values: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let m = 1 + next_random(mut seed) % 20;
+        let mut nums: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % top).filter(|v| v != values[0]).collect();
+        nums.sort();
+        nums.dedup();
+        if nums.is_empty() {
+            nums.push(top + 1);
+        }
+        let left = kept(nums, values);
+        total += left.len();
+        check = (check * 31 + left.iter().fold(left.len(), |a, v| (a * 7 + v) % 1000000007)) % 1000000007;
+    }
+    println(f"3000 random lists: kept sum {total}, checksum {check}");
+}

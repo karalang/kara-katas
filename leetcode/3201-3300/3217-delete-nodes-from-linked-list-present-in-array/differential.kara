@@ -1,0 +1,332 @@
+// LeetCode #3217: Delete Nodes From Linked List Present in Array -- the
+// differential. The five arms against the statement read literally:
+// each node's value looked for in nums by walking it, and the node kept
+// when it is not there. 2000 random lists of 1 to 12 nodes valued 1 up
+// to 2, 5 or 30, with 1 to 6 distinct values to delete, all drawn before
+// any arm answers. Each arm builds and reads back its own list.
+//
+// P1  the kept values are the literal reading's
+// P2  nums reversed: the same values
+// P3  a value no node holds added to nums: the same values
+// P4  nums split in two and applied one half after the other: the same
+//     values
+// P5  the list followed by a copy of itself: the kept values twice
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], values: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for v in values.iter() {
+        let mut deleted = false;
+        for x in nums.iter() {
+            if x == v {
+                deleted = true;
+            }
+        }
+        if not deleted {
+            out.push(v);
+        }
+    }
+    out
+}
+
+
+// ---- star (a_list.kara) ---------------------------------------------
+
+shared struct ListNode {
+    mut val: i64,
+    mut next: Option[ListNode],
+}
+
+// the harness's list, built from its values, and read back
+fn star_build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: *v, next: head });
+    }
+    head
+}
+
+fn star_values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val);
+        cur = node.next;
+    }
+    out
+}
+
+fn star_modified_list(nums: ref Vec[i64], head: Option[ListNode]) -> Option[ListNode] {
+    let banned: Set[i64] = nums.iter().cloned().collect();
+    let dummy = ListNode { val: 0, next: head };
+    let mut prev = dummy;
+    while let Some(node) = prev.next {
+        if banned.contains(node.val) {
+            prev.next = node.next;
+        } else {
+            prev = node;
+        }
+    }
+    dummy.next
+}
+
+
+// ---- rebuild (a_list_rebuild.kara) ----------------------------------
+
+// the harness's list, built from its values, and read back
+fn rebuild_build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: *v, next: head });
+    }
+    head
+}
+
+fn rebuild_values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val);
+        cur = node.next;
+    }
+    out
+}
+
+fn rebuild_modified_list(nums: ref Vec[i64], head: Option[ListNode]) -> Option[ListNode] {
+    let banned: Set[i64] = nums.iter().cloned().collect();
+    let kept: Vec[i64] = rebuild_values_of(head).into_iter().filter(|v| not banned.contains(v)).collect();
+    let mut result: Option[ListNode] = None;
+    for v in kept.iter().rev() {
+        result = Some(ListNode { val: *v, next: result });
+    }
+    result
+}
+
+
+// ---- table (a_list_table.kara) --------------------------------------
+
+// the harness's list, built from its values, and read back
+fn table_build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: *v, next: head });
+    }
+    head
+}
+
+fn table_values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val);
+        cur = node.next;
+    }
+    out
+}
+
+fn table_modified_list(nums: ref Vec[i64], head: Option[ListNode]) -> Option[ListNode] {
+    let mut banned: Vec[bool] = Vec.filled(100001, false);
+    for v in nums.iter() {
+        banned[v] = true;
+    }
+    let mut first = head;
+    while let Some(node) = first {
+        if not banned[node.val] {
+            break;
+        }
+        first = node.next;
+    }
+    let mut cur = first;
+    while let Some(node) = cur {
+        while let Some(after) = node.next {
+            if not banned[after.val] {
+                break;
+            }
+            node.next = after.next;
+        }
+        cur = node.next;
+    }
+    first
+}
+
+
+// ---- relink (a_list_relink.kara) ------------------------------------
+
+// the harness's list, built from its values, and read back
+fn relink_build(values: ref Vec[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: *v, next: head });
+    }
+    head
+}
+
+fn relink_values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val);
+        cur = node.next;
+    }
+    out
+}
+
+fn relink_modified_list(nums: ref Vec[i64], head: Option[ListNode]) -> Option[ListNode] {
+    let banned: Set[i64] = nums.iter().cloned().collect();
+    let mut kept: Vec[ListNode] = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        cur = node.next;
+        if not banned.contains(node.val) {
+            kept.push(node);
+        }
+    }
+    for i in 0..kept.len() {
+        kept[i].next = if i + 1 < kept.len() { Some(kept[i + 1]) } else { None };
+    }
+    kept.first().cloned()
+}
+
+
+// ---- solution (a_list_solution.kara) --------------------------------
+
+#[derive(PartialEq, Eq, Clone, Debug)]
+pub struct BoxNode {
+    pub val: i32,
+    pub next: Option[BoxNode],
+}
+
+impl BoxNode {
+    #[inline]
+    fn new(val: i32) -> Self {
+        BoxNode { next: None, val }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn modified_list(nums: own Vec[i32], head: own Option[BoxNode]) -> Option[BoxNode] {
+        let set: Set[i32] = nums.into_iter().collect();
+        let mut dummy = BoxNode { val: 0, next: head };
+        let mut cur = mut ref dummy;
+        while let Some(next) = cur.next.take() {
+            if set.contains(next.val) {
+                cur.next = next.next;
+            } else {
+                cur.next = Some(next);
+                cur = cur.next.as_mut().unwrap();
+            }
+        }
+        dummy.next
+    }
+}
+
+// the harness's list, built from its values, and read back
+fn solution_build(values: ref Vec[i64]) -> Option[BoxNode] {
+    let mut head: Option[BoxNode] = None;
+    for v in values.iter().rev() {
+        let mut node = BoxNode.new(v as i32);
+        node.next = head;
+        head = Some(node);
+    }
+    head
+}
+
+fn solution_values_of(head: Option[BoxNode]) -> Vec[i64] {
+    let mut out = Vec.new();
+    let mut cur = ref head;
+    while let Some(node) = cur {
+        out.push(node.val as i64);
+        cur = ref node.next;
+    }
+    out
+}
+
+fn solution_modified_list(nums: ref Vec[i64], head: own Option[BoxNode]) -> Option[BoxNode] {
+    Solution.modified_list(nums.iter().map(|x| x as i32).collect(), head)
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], values: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_values_of(star_modified_list(nums, star_build(values))),
+        1 => rebuild_values_of(rebuild_modified_list(nums, rebuild_build(values))),
+        2 => table_values_of(table_modified_list(nums, table_build(values))),
+        3 => relink_values_of(relink_modified_list(nums, relink_build(values))),
+        _ => solution_values_of(solution_modified_list(nums, solution_build(values))),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "rebuild", "table", "relink", "solution"];
+    let mut seed = 3217;
+    let cases: Vec[(Vec[i64], Vec[i64])] = (0..2000).map(|t| {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = [2, 5, 30][t % 3];
+        let values: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let m = 1 + next_random(mut seed) % 6;
+        let mut nums: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % top).collect();
+        nums.sort();
+        nums.dedup();
+        (nums, values)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, values)) in cases.iter().enumerate() {
+        let want = literal(nums, values);
+        total += want.len();
+        check = (check * 31 + want.iter().fold(want.len(), |a, v| (a * 7 + v) % 1000000007)) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mut wider = nums.clone();
+        wider.push(31);
+        let half = nums.len() / 2;
+        let first: Vec[i64] = nums[..half].to_vec();
+        let second: Vec[i64] = nums[half..].to_vec();
+        let mut twice = values.clone();
+        twice.extend_from_slice(values);
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, values)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut doubled = g.clone();
+            doubled.extend_from_slice(g);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, values) == g,
+                answer(arm, wider, values) == g,
+                answer(arm, second, answer(arm, first, values)) == g,
+                answer(arm, nums, twice) == doubled,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} list {values}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} lists, kept sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
