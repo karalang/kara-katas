@@ -119,17 +119,17 @@ them, and `karac fix` has nothing left to change. Checked at kara
 
 I wrote the four arms of my own with Rust habits, and `karac fix`
 carried them; a second run found nothing left in any. In the ★ arm (2
-fixes) `s.as_bytes()` became `s.bytes()`, a `Slice[u8]`, and `(bytes[i]
-- b'a') as i64` lost its cast, the widening from `u8` being implicit. In
-the chunks arm (2 fixes) `.chunks(k)` gained the `.into_iter()` that
-iterator adaptors need, and `char.from_u32(..).unwrap()` became
-`char.try_from(..).ok().unwrap()`; the E0210 the closure's `c as i64`
-had drawn ("cannot cast a value whose type nothing has fixed yet") was
-gone after the two. The running arm took the same `char.try_from` fix.
-The prefix arm checked clean as written. My first harness built its
-random letters as `('a' as u32 + r as u32) as char`, which Kāra refuses
-E_INT_AS_CHAR, as Rust does; it now casts a `u8`, `(b'a' + r as u8) as
-char`, as both languages allow.
+fixes) `s.as_bytes()` became `s.bytes()`, a `Slice[u8]`, and
+`(bytes[i] - b'a') as i64` lost its cast, the widening from `u8` being
+implicit. In the chunks arm (2 fixes) `.chunks(k)` gained the
+`.into_iter()` that iterator adaptors need, and
+`char.from_u32(..).unwrap()` became `char.try_from(..).ok().unwrap()`;
+the E0210 the closure's `c as i64` had drawn ("cannot cast a value whose
+type nothing has fixed yet") was gone after the two. The running arm
+took the same `char.try_from` fix. The prefix arm checked clean as
+written. My first harness built its random letters as `('a' as u32 + r
+as u32) as char`, which Kāra refuses E_INT_AS_CHAR, as Rust does; it now
+casts a `u8`, `(b'a' + r as u8) as char`, as both languages allow.
 
 LeetCode's Rust solution, with the glue, took one `karac fix` run, which
 reported 10 fixes; a second run found nothing left. `struct Solution {}`

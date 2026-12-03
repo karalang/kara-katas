@@ -60,13 +60,12 @@ which Python's `math.comb` gives too.
 
 ## Differential
 
-`differential.kara` holds copies of the five arms and the statement
-read literally: every `arr1` with `0 <= arr1[i] <= nums[i]` is tried,
-element by element, and kept when `arr1` never falls and `arr2 = nums
-- arr1` never rises. It draws 2000 random arrays of 1 to 6 values from
-1 to 8, all before any arm answers; the literal reading cannot reach
-the large values, which the harness's big cases and the closed-form
-arms cover.
+`differential.kara` holds copies of the five arms and the statement read
+literally: every `arr1` with `0 <= arr1[i] <= nums[i]` is tried, element
+by element, and kept when `arr1` never falls and `arr2 = nums - arr1`
+never rises. It draws 2000 random arrays of 1 to 6 values from 1 to 8,
+all before any arm answers; the literal reading cannot reach the large
+values, which the harness's big cases and the closed-form arms cover.
 
 | | property |
 |---|---|

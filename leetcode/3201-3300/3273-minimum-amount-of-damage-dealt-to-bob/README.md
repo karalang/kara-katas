@@ -104,8 +104,8 @@ damage and health from 1 to `10^4`, fought with 12 powers from 1 to
 sorts an index array with a comparator: C `qsort`, Rust `sort_by`, Go
 `sort.SliceStable` and Python `sorted` with `cmp_to_key`. Every
 implementation prints `100000 enemies, 12 powers: damage sum mod p
-6127326863, checksum 355686683`, the sum of each total taken mod `10^9
-+ 7`.
+6127326863, checksum 355686683`, the sum of each total taken mod `10^9 +
+7`.
 
 BENCHTAB
 

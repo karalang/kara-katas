@@ -142,10 +142,11 @@ them, and `karac fix` has nothing left to change. Checked at kara
 All four arms of my own checked clean as written: `(1..=n).collect()`
 into a `Vec[i64]` for the next pointers and the union-find, a
 `SortedSet[i64]` whose `range(u + 1, v)` was collected with `.map(|c|
-*c)` before the removals, a recursive segment tree over a `Vec.filled(4
-* n, 0)`, and in the harness a `while let Some((lo, hi)) = stack.pop()`
-over a `Vec[(i64, i64)]` in the bench and a `queries.iter().all(..)`
-closure calling a free function to keep the random roads from crossing.
+*c)` before the removals, a recursive segment tree over a
+`Vec.filled(4 * n, 0)`, and in the harness a `while let Some((lo, hi)) =
+stack.pop()` over a `Vec[(i64, i64)]` in the bench and a
+`queries.iter().all(..)` closure calling a free function to keep the
+random roads from crossing.
 
 LeetCode's Rust solution, with the glue, took one `karac fix` run, which
 reported 18 fixes; a second run found nothing left. `struct Solution {}`

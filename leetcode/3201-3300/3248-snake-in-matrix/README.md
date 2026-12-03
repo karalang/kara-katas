@@ -48,12 +48,11 @@ drawn until one keeps the snake in the grid, folded into a checksum.
 
 ## Differential
 
-`differential.kara` holds copies of the five arms and the statement
-read literally: the grid is laid out cell by cell with `grid[i][j] = i
-* n + j`, the snake steps from cell to neighbouring cell, and the
-answer is read off the grid where it stops. It draws 2000 random walks
-of 1 to 30 commands on grids of 2 by 2 to 10 by 10, all before any arm
-answers.
+`differential.kara` holds copies of the five arms and the statement read
+literally: the grid is laid out cell by cell with `grid[i][j] = i * n +
+j`, the snake steps from cell to neighbouring cell, and the answer is
+read off the grid where it stops. It draws 2000 random walks of 1 to 30
+commands on grids of 2 by 2 to 10 by 10, all before any arm answers.
 
 | | property |
 |---|---|

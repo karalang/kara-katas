@@ -31,12 +31,12 @@ of `r`, at most 31622.
 | `special_solution.kara` | a Rust solution as LeetCode's Rust users write it: `(r as f64).sqrt() as usize`, a `vec![true; m + 1]` sieve, and `.ceil()` for the lower root; carried to Kāra by `karac fix` |
 | `differential.kara` | the five arms against the statement read literally, six properties |
 
-Every arm prints the same 3 lines: LeetCode's two examples and four
-more (the single number 1, a prime's square alone, the square of 31607,
-the largest prime below the root of 10^9, alone, and the whole range of
-the constraints); three ranges at the top of the constraints (the last
-million below 10^9, and the ranges ending at 10^9 from 10^8 and from 9
-* 10^8); then 3000 random ranges with `l` up to 10^6 and lengths up to
+Every arm prints the same 3 lines: LeetCode's two examples and four more
+(the single number 1, a prime's square alone, the square of 31607, the
+largest prime below the root of 10^9, alone, and the whole range of the
+constraints); three ranges at the top of the constraints (the last
+million below 10^9, and the ranges ending at 10^9 from 10^8 and from 9 *
+10^8); then 3000 random ranges with `l` up to 10^6 and lengths up to
 10^6, folded into a checksum. `special.py` mirrors the ★ arm, with
 `math.isqrt` for the root, and its output is byte-identical.
 

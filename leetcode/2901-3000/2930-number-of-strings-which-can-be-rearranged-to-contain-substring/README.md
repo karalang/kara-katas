@@ -111,9 +111,9 @@ them, and `karac fix` has nothing left to change. Checked at kara
 
 The ★ arm's first draft was wrong, and the harness caught it on
 LeetCode's first example (36 for 12): its helper for "at most one `e`"
-took the alphabet with the `e` in it and powered `letters` and `letters
-- 1`, where both terms want the letters other than `e`. The other three
-arms checked clean as written and agreed from the start.
+took the alphabet with the `e` in it and powered `letters` and
+`letters - 1`, where both terms want the letters other than `e`. The
+other three arms checked clean as written and agreed from the start.
 
 LeetCode's Rust template took 5 `karac fix` edits, the wrapper
 included: `struct Solution {}` came for the `impl`; the two `[[[0i64;

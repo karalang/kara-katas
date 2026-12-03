@@ -25,8 +25,8 @@ nums = [1, 2, 1, 3, 5, 2], l = 3, r = 5  ->  9
 ```
 
 **Constraints:** `1 <= nums.length <= 2 * 10^4`; `0 <= nums[i] <= 2 *
-10^4`; the sum of `nums` does not exceed `2 * 10^4`; `0 <= l <= r <= 2
-* 10^4`.
+10^4`; the sum of `nums` does not exceed `2 * 10^4`; `0 <= l <= r <= 2 *
+10^4`.
 
 ## Approaches
 

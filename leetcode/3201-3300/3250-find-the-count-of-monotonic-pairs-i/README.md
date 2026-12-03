@@ -55,11 +55,11 @@ mirrors the ★ arm, and its output is byte-identical. The all-50 count,
 
 ## Differential
 
-`differential.kara` holds copies of the five arms and the statement
-read literally: every `arr1` with `0 <= arr1[i] <= nums[i]` is tried,
-element by element, and kept when `arr1` never falls and `arr2 = nums
-- arr1` never rises. It draws 2000 random arrays of 1 to 6 values from
-1 to 8, all before any arm answers.
+`differential.kara` holds copies of the five arms and the statement read
+literally: every `arr1` with `0 <= arr1[i] <= nums[i]` is tried, element
+by element, and kept when `arr1` never falls and `arr2 = nums - arr1`
+never rises. It draws 2000 random arrays of 1 to 6 values from 1 to 8,
+all before any arm answers.
 
 | | property |
 |---|---|
@@ -147,6 +147,6 @@ usize]`, were dropped; `vec![vec![0i64; m + 1]; n]` and `vec![0i64; m +
 1]` became `Vec.filled`s, losing the `i64` suffix that is Kāra's
 default; and in the glue `&Vec<i64>` became `ref Vec[i64]`, `|&v|` lost
 its `&`, `Solution::` became `Solution.` and the `as i64` was dropped.
-The `const MOD: i64 = 1_000_000_007;` inside the function body, `j.min(j
-+ nums[i - 1] - nums[i])` in `i32`, and the final `.fold(..) as i32`
-passed as written.
+The `const MOD: i64 = 1_000_000_007;` inside the function body,
+`j.min(j + nums[i - 1] - nums[i])` in `i32`, and the final `.fold(..) as
+i32` passed as written.

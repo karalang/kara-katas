@@ -110,10 +110,10 @@ them, and `karac fix` has nothing left to change. Checked at kara
 
 ## Writing it
 
-The chain arm first read the swapped case as `(case_cost(..) ?? none -
-1) + 1`, which leans on `??` binding looser than `-`; it was rewritten
-as `.map(|s| s + 1) ?? none` before it ran. The four arms of my own
-checked clean as written.
+The chain arm first read the swapped case as `(case_cost(..) ??
+none - 1) + 1`, which leans on `??` binding looser than `-`; it was
+rewritten as `.map(|s| s + 1) ?? none` before it ran. The four arms of
+my own checked clean as written.
 
 LeetCode's Rust template took 32 `karac fix` edits in one run, the
 wrapper included. The `fn count` nested in the method was moved out to

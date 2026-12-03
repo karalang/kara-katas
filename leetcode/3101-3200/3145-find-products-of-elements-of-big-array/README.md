@@ -2,14 +2,14 @@
 
 The powerful array of a non-negative integer `x` is defined as the
 shortest sorted array of powers of two that sum up to `x`; for example
-the powerful array of 11 is `[1, 2, 8]`. The array `big_nums` is
-created by concatenating the powerful arrays for every positive integer
-`i` in ascending order: 1, 2, 3, and so forth. Thus, `big_nums` begins
-as `[1, 2, 1, 2, 4, 1, 4, 2, 4, 1, 2, 4, 8, ...]`. You are given a 2D
-integer matrix `queries`, where for `queries[i] = [from_i, to_i,
-mod_i]` you should calculate `(big_nums[from_i] * big_nums[from_i + 1]
-* ... * big_nums[to_i]) % mod_i`. Return an integer array `answer`
-such that `answer[i]` is the answer to the `i`-th query.
+the powerful array of 11 is `[1, 2, 8]`. The array `big_nums` is created
+by concatenating the powerful arrays for every positive integer `i` in
+ascending order: 1, 2, 3, and so forth. Thus, `big_nums` begins as `[1,
+2, 1, 2, 4, 1, 4, 2, 4, 1, 2, 4, 8, ...]`. You are given a 2D integer
+matrix `queries`, where for `queries[i] = [from_i, to_i, mod_i]` you
+should calculate `(big_nums[from_i] * big_nums[from_i + 1] * ... *
+big_nums[to_i]) % mod_i`. Return an integer array `answer` such that
+`answer[i]` is the answer to the `i`-th query.
 
 ```
 queries = [[1, 3, 7]]             ->  [4]

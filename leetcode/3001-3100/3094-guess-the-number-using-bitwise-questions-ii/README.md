@@ -46,8 +46,8 @@ does not have.
 | `guess_solution.kara` | a Rust solution as LeetCode's Rust users write it, each bit asked twice in `i32`, with the API passed in, carried to Kāra by `karac fix` |
 | `differential.kara` | the five arms against the hidden number, six properties |
 
-Every arm prints the same 3 lines: LeetCode's two examples; 0 and 2^30
-- 1; then 20000 random numbers below 2^30, how many were found and a
+Every arm prints the same 3 lines: LeetCode's two examples; 0 and 2^30 -
+1; then 20000 random numbers below 2^30, how many were found and a
 checksum of the answers. `guess.py` mirrors the ★ arm, and its output is
 byte-identical.
 

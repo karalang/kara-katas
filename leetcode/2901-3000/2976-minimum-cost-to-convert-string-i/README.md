@@ -143,10 +143,10 @@ within half a second of each other.
 ## Writing it
 
 Three of the four arms of my own and the differential checked clean as
-written. The ★ arm read each place as `dist[(s[p] - b'a') as i64][(t[p]
-- b'a') as i64]`; the check warned that a `u8` widens to `i64` by
-itself (`lossless_cast`), and `karac fix` left `dist[s[p] - b'a'][t[p] -
-b'a']`. A `char` takes `c as i64 - 'a' as i64` as written.
+written. The ★ arm read each place as `dist[(s[p] - b'a') as
+i64][(t[p] - b'a') as i64]`; the check warned that a `u8` widens to
+`i64` by itself (`lossless_cast`), and `karac fix` left `dist[s[p] -
+b'a'][t[p] - b'a']`. A `char` takes `c as i64 - 'a' as i64` as written.
 
 LeetCode's Rust template took 38 `karac fix` edits in one run, the
 wrapper included: `struct Solution {}` came for the `impl`; `Vec<..>`

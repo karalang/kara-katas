@@ -118,8 +118,8 @@ pair taken apart by `let (count, below) = walk(..)` and `.1`.
 LeetCode's Rust template took 13 `karac fix` edits in one run, the
 wrapper included: `struct Solution {}` came for the `impl`; the
 closure's `-> bool` went, since a closure's return type is inferred;
-`&&` became `and`; `std::cmp::max(..)` became `max(..)`; `1i64 <<`
-lost its suffix; `let (mut l, mut r)` became `let mut (l, r)`; the
-`i += x as i64` widening went; `Solution::` took `.`. The closure
-reading `x` and `k` from the method, `let mut i = x as i64` and `(l + r
-+ 1) >> 1` passed as written.
+`&&` became `and`; `std::cmp::max(..)` became `max(..)`; `1i64 <<` lost
+its suffix; `let (mut l, mut r)` became `let mut (l, r)`; the `i += x as
+i64` widening went; `Solution::` took `.`. The closure reading `x` and
+`k` from the method, `let mut i = x as i64` and `(l + r + 1) >> 1`
+passed as written.

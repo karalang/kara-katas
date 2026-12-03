@@ -126,11 +126,11 @@ deprecated, and `karac fix` made it the list literal `[start]`.
 
 LeetCode's Rust template took 10 `karac fix` edits in one run, the
 wrapper included: `struct Solution {}` came for the `impl`; `Vec<..>`
-became `Vec[..]`; `vec![0; n]` became `Vec.filled(n, 0)`; the `as
-usize` casts became `as i64`, and `Solution::` took `.`. That left one
-error with no machine fix: on an `i64`, `abs_diff` gives a `u64`, as
-Rust's does, so the `usize` arithmetic that was `(j - i).min(i.abs_diff(x)
-+ 1 + j.abs_diff(y))` became an `i64` meeting a `u64`, refused E0200
+became `Vec[..]`; `vec![0; n]` became `Vec.filled(n, 0)`; the `as usize`
+casts became `as i64`, and `Solution::` took `.`. That left one error
+with no machine fix: on an `i64`, `abs_diff` gives a `u64`, as Rust's
+does, so the `usize` arithmetic that was `(j - i).min(i.abs_diff(x) +
+1 + j.abs_diff(y))` became an `i64` meeting a `u64`, refused E0200
 ("`min` expects an argument of type `i64`, got `u64`"). Fed back, it
 took `as i64` on the sum by hand. The fix that made the `i64`s could
 carry the cast itself; that gap is noted for a compiler fix. The

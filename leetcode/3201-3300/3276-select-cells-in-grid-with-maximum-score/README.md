@@ -120,10 +120,10 @@ pushed into a `Vec` with its reverse edge and updated through
 LeetCode's Rust solution, with the glue, took one `karac fix` run, which
 reported 20 fixes; a second run found nothing left. `struct Solution {}`
 was added; `vec![vec![false; m]; 101]` became `Vec.filled(101,
-Vec.filled(m, false))`, and the score table's `vec![vec![0; 1 << m]; mx
-+ 1]` became `Vec.filled(mx + 1, Vec.filled(1 << m, 0i32))`, the element
-type made explicit; `for &x in row` lost its `&`, the index `x as usize`
-went, and `mx = mx.max(x as usize)` became `mx.max(x as i64)`; `&&`
-became `and`; and in the glue `&Vec<Vec<i64>>` became `ref
+Vec.filled(m, false))`, and the score table's `vec![vec![0; 1 << m];
+mx + 1]` became `Vec.filled(mx + 1, Vec.filled(1 << m, 0i32))`, the
+element type made explicit; `for &x in row` lost its `&`, the index `x
+as usize` went, and `mx = mx.max(x as usize)` became `mx.max(x as i64)`;
+`&&` became `and`; and in the glue `&Vec<Vec<i64>>` became `ref
 Vec[Vec[i64]]`, `|&v|` lost its `&`, `Solution::` became `Solution.` and
 the closing `as i64` went.

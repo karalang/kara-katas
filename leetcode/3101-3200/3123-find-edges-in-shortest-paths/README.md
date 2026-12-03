@@ -15,8 +15,8 @@ n = 4, edges = [[2,0,1],[0,1,1],[0,3,4],[3,2,2]]
   ->  [true,false,false,true]
 ```
 
-**Constraints:** `2 <= n <= 5 * 10^4`; `1 <= m <= min(5 * 10^4, n (n -
-1) / 2)`; `0 <= a_i, b_i < n`, `a_i != b_i`; `1 <= w_i <= 10^5`.
+**Constraints:** `2 <= n <= 5 * 10^4`; `1 <= m <= min(5 * 10^4, n
+(n - 1) / 2)`; `0 <= a_i, b_i < n`, `a_i != b_i`; `1 <= w_i <= 10^5`.
 
 ## Approaches
 

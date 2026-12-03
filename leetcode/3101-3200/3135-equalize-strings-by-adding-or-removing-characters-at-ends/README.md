@@ -116,10 +116,10 @@ need an explicit `.iter()`, and `karac fix` wrote
 string's UTF-8 bytes, and `karac fix` rewrote both calls. The table and
 search arms and the differential checked clean as written.
 
-LeetCode's Rust template, with the glue, took one `karac fix` run,
-which reported 9 fixes; a second run found nothing left. `struct
-Solution {}` was added; `as_bytes()` became `bytes()`; `vec![vec![0; n
-+ 1]; m + 1]` became `Vec.filled(m + 1, Vec.filled(n + 1, 0))`; and in
-the glue `Solution::` became `Solution.`, the two `.clone()` calls were
-dropped (the parameters borrow) and the `as i64` on the result was
-dropped. The `(m + n - 2 * mx) as i32` cast was kept as written.
+LeetCode's Rust template, with the glue, took one `karac fix` run, which
+reported 9 fixes; a second run found nothing left. `struct Solution {}`
+was added; `as_bytes()` became `bytes()`; `vec![vec![0; n + 1]; m + 1]`
+became `Vec.filled(m + 1, Vec.filled(n + 1, 0))`; and in the glue
+`Solution::` became `Solution.`, the two `.clone()` calls were dropped
+(the parameters borrow) and the `as i64` on the result was dropped. The
+`(m + n - 2 * mx) as i32` cast was kept as written.

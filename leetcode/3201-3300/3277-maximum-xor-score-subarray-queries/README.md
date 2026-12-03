@@ -126,9 +126,10 @@ them, and `karac fix` has nothing left to change. Checked at kara
 All four arms of my own checked clean as written: `Vec.filled(n,
 Vec.filled(n, 0))` tables indexed twice; queries bucketed by length into
 a `Vec[Vec[i64]]` and answered through `for k in
-by_length[length].iter()`; the submask walk as a `loop` with `k = (k -
-1) & top` and a `break` at 0; `if let Some(x) = seen.get((i, j))` on a
-`Map[(i64, i64), i64]` passed down as `mut ref` through two recursions.
+by_length[length].iter()`; the submask walk as a `loop` with `k =
+(k - 1) & top` and a `break` at 0; `if let Some(x) = seen.get((i, j))`
+on a `Map[(i64, i64), i64]` passed down as `mut ref` through two
+recursions.
 
 LeetCode's Rust solution, with the glue, took one `karac fix` run, which
 reported 25 fixes; a second run found nothing left. `struct Solution {}`

@@ -113,19 +113,19 @@ them, and `karac fix` has nothing left to change. Checked at kara
 ## Writing it
 
 The ★ and the right-to-left arm checked clean as written: a `match` on
-`least.get(x)` with a guard `Some(p) if *p <= before`, `map_or(true,
-|p| *p < through)`, and `for start in [x - k, x + k]` over an array
-literal. The fold arm took Rust's `least.get(x).copied()`; the check
-refused `copied` on an `Option` (E0236) and `karac fix` made both
-`.cloned()`. The sorted arm wrote Rust's `if let Ok(j) =
+`least.get(x)` with a guard `Some(p) if *p <= before`, `map_or(true, |p|
+*p < through)`, and `for start in [x - k, x + k]` over an array literal.
+The fold arm took Rust's `least.get(x).copied()`; the check refused
+`copied` on an `Option` (E0236) and `karac fix` made both `.cloned()`.
+The sorted arm wrote Rust's `if let Ok(j) =
 values.binary_search(start)`; Kāra's `binary_search` returns an
-`Option`, the index of an equal element, and the check refused the
-`Ok` (E0200). `karac fix` rewrote it through `partition_point`, to
-`let j = values.partition_point(|y| y <= start); if j > 0 and values[j
-- 1] == start { let j = j - 1; .. }`, which names the last equal
-element as Rust's `Ok` might; the arm keeps the rewrite. With no `Err`
-arm, `if let Some(j) = values.binary_search(start)` says the same, as
-Rust's `binary_search` may name any equal element. The differential's
+`Option`, the index of an equal element, and the check refused the `Ok`
+(E0200). `karac fix` rewrote it through `partition_point`, to `let j =
+values.partition_point(|y| y <= start); if j > 0 and values[j - 1] ==
+start { let j = j - 1; .. }`, which names the last equal element as
+Rust's `Ok` might; the arm keeps the rewrite. With no `Err` arm, `if let
+Some(j) = values.binary_search(start)` says the same, as Rust's
+`binary_search` may name any equal element. The differential's
 `filter(|x| **x > 0)` lost its second `*` to `karac fix` (E0209), as in
 2951.
 
