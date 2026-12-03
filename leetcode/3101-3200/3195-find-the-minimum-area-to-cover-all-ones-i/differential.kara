@@ -1,0 +1,241 @@
+// LeetCode #3195: Find the Minimum Area to Cover All Ones I -- the
+// differential. The five arms against the statement read literally:
+// every rectangle of the grid, each pair of top and bottom rows with
+// each pair of left and right columns, is tried, kept when no 1 lies
+// outside it, and the least area kept wins. 2000 random grids of 1 to 6
+// by 1 to 6 cells, ones 1 in 2 to 6 and always at least one, all drawn
+// before any arm answers.
+//
+// P1  the area is the literal reading's
+// P2  the grid transposed: the same area
+// P3  the grid turned upside down: the same area
+// P4  the grid framed by a ring of zeros: the same area
+// P5  at least the count of ones and at most the grid, and 1 exactly
+//     when there is a single 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut best = rows * cols;
+    for top in 0..rows {
+        for bottom in top..rows {
+            for left in 0..cols {
+                for right in left..cols {
+                    let mut covers = true;
+                    for r in 0..rows {
+                        for c in 0..cols {
+                            let inside = r >= top and r <= bottom and c >= left and c <= right;
+                            if grid[r][c] == 1 and not inside {
+                                covers = false;
+                            }
+                        }
+                    }
+                    if covers {
+                        best = best.min((bottom - top + 1) * (right - left + 1));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_area(grid),
+        1 => edges_minimum_area(grid),
+        2 => points_minimum_area(grid),
+        3 => projections_minimum_area(grid),
+        _ => solution_minimum_area(grid),
+    }
+}
+
+
+// ---- star (a_area.kara) ---------------------------------------------
+
+fn star_minimum_area(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut (top, bottom) = (grid.len(), -1);
+    let mut (left, right) = (grid[0].len(), -1);
+    for (r, row) in grid.iter().enumerate() {
+        for (c, cell) in row.iter().enumerate() {
+            if cell == 1 {
+                top = top.min(r);
+                bottom = bottom.max(r);
+                left = left.min(c);
+                right = right.max(c);
+            }
+        }
+    }
+    (bottom - top + 1) * (right - left + 1)
+}
+
+
+// ---- edges (a_area_edges.kara) --------------------------------------
+
+fn edges_minimum_area(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let row_has = |r: i64| grid[r].iter().any(|cell| cell == 1);
+    let col_has = |c: i64| (0..rows).any(|r| grid[r][c] == 1);
+    let mut top = 0;
+    while not row_has(top) {
+        top += 1;
+    }
+    let mut bottom = rows - 1;
+    while not row_has(bottom) {
+        bottom -= 1;
+    }
+    let mut left = 0;
+    while not col_has(left) {
+        left += 1;
+    }
+    let mut right = cols - 1;
+    while not col_has(right) {
+        right -= 1;
+    }
+    (bottom - top + 1) * (right - left + 1)
+}
+
+
+// ---- points (a_area_points.kara) ------------------------------------
+
+fn points_minimum_area(grid: ref Vec[Vec[i64]]) -> i64 {
+    let points: Vec[(i64, i64)] = grid
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| row.iter().enumerate().filter(|(_, cell)| cell == 1).map(|(c, _)| (r, c)))
+        .collect();
+    let top = points.iter().map(|p| p.0).min().unwrap();
+    let bottom = points.iter().map(|p| p.0).max().unwrap();
+    let left = points.iter().map(|p| p.1).min().unwrap();
+    let right = points.iter().map(|p| p.1).max().unwrap();
+    (bottom - top + 1) * (right - left + 1)
+}
+
+
+// ---- projections (a_area_projections.kara) --------------------------
+
+fn projections_minimum_area(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut row_flags: Vec[bool] = Vec.filled(rows, false);
+    let mut col_flags: Vec[bool] = Vec.filled(cols, false);
+    for r in 0..rows {
+        for c in 0..cols {
+            if grid[r][c] == 1 {
+                row_flags[r] = true;
+                col_flags[c] = true;
+            }
+        }
+    }
+    let height = row_flags.iter().rposition(|f| f).unwrap() - row_flags.iter().position(|f| f).unwrap() + 1;
+    let width = col_flags.iter().rposition(|f| f).unwrap() - col_flags.iter().position(|f| f).unwrap() + 1;
+    height * width
+}
+
+
+// ---- solution (a_area_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_area(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut (x1, y1, x2, y2) = (m, n, 0, 0);
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] == 1 {
+                    x1 = x1.min(i);
+                    y1 = y1.min(j);
+                    x2 = x2.max(i);
+                    y2 = y2.max(j);
+                }
+            }
+        }
+        ((x2 - x1 + 1) * (y2 - y1 + 1)) as i32
+    }
+}
+
+fn solution_minimum_area(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.minimum_area(g)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "edges", "points", "projections", "solution"];
+    let mut seed = 3195;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 6;
+        let odds = 2 + next_random(mut seed) % 5;
+        let mut grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| if next_random(mut seed) % odds == 0 { 1 } else { 0 }).collect()).collect();
+        let r = next_random(mut seed) % rows;
+        let c = next_random(mut seed) % cols;
+        grid[r][c] = 1;
+        grid
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let transposed: Vec[Vec[i64]] = (0..cols).map(|c| (0..rows).map(|r| grid[r][c]).collect()).collect();
+        let upside_down: Vec[Vec[i64]] = grid.iter().rev().cloned().collect();
+        let mut framed: Vec[Vec[i64]] = [Vec.filled(cols + 2, 0)];
+        for row in grid.iter() {
+            let mut wide: Vec[i64] = [0];
+            wide.extend(row.iter());
+            wide.push(0);
+            framed.push(wide);
+        }
+        framed.push(Vec.filled(cols + 2, 0));
+        let ones = grid.iter().map(|row| row.iter().filter(|cell| cell == 1).count()).sum();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, upside_down) == g,
+                answer(arm, framed) == g,
+                g >= ones and g <= rows * cols and (g == 1) == (ones == 1),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {grid}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, area sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
