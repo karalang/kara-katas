@@ -1,0 +1,69 @@
+// LeetCode #3207 -- greedy: the battles played out on a sorted copy:
+// win as many points as the energy allows on the weakest, then mark the
+// strongest enemy left for its energy, and repeat until only the
+// weakest is unmarked. O(n log n)
+
+fn maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    let mut sorted = enemy_energies.clone();
+    sorted.sort();
+    let weakest = sorted[0];
+    if current_energy < weakest {
+        return 0;
+    }
+    let mut energy = current_energy;
+    let mut points = 0;
+    let mut strongest = sorted.len() - 1;
+    loop {
+        points += energy / weakest;
+        energy %= weakest;
+        if strongest == 0 {
+            break;
+        }
+        energy += sorted[strongest];
+        strongest -= 1;
+    }
+    points
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value of 0 to top - 1, from two draws so it reaches 10^9
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn main() {
+    // LeetCode's two examples and three more: energy short of every
+    // enemy, energy exactly the weakest, and one enemy
+    let cases: Vec[(Vec[i64], i64)] = [([3, 2, 2], 2), ([2], 10), ([5, 7, 9], 4), ([5, 7, 9], 5), ([1], 0)];
+    let answers: Vec[i64] = cases.iter().map(|(e, c)| maximum_points(e, c)).collect();
+    println(f"{answers}");
+    // 100000 enemies, the constraints' most: all 10^9 with energy 10^9,
+    // of 1 to 10^9 with energy 10^9, and one enemy of 1 among large
+    // ones with energy 1
+    let mut seed = 3207;
+    let strong: Vec[i64] = Vec.filled(100000, 1000000000);
+    let drawn: Vec[i64] = (0..100000).map(|_| 1 + draw(1000000000, mut seed)).collect();
+    let mut one_weak: Vec[i64] = (0..100000).map(|_| 500000000 + draw(500000001, mut seed)).collect();
+    one_weak[50000] = 1;
+    println(f"[{maximum_points(strong, 1000000000)}, {maximum_points(drawn, 1000000000)}, {maximum_points(one_weak, 1)}]");
+    // 3000 random cases of 1 to 40 enemies, half of 1 to 10^9 and half
+    // of 1 to 9, the energy of 0 to the same, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for t in 0..3000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let top = if t % 2 == 0 { 1000000000 } else { 9 };
+        let enemies: Vec[i64] = (0..n).map(|_| 1 + draw(top, mut seed)).collect();
+        let energy = draw(top + 1, mut seed);
+        let points = maximum_points(enemies, energy);
+        total += points;
+        check = (check * 31 + points) % 1000000007;
+    }
+    println(f"3000 random cases: point sum {total}, checksum {check}");
+}

@@ -1,0 +1,208 @@
+// LeetCode #3207: Maximum Points After Enemy Battles -- the
+// differential. The five arms against the statement read literally:
+// every sequence of moves is searched, a state being the enemies marked
+// so far, the energy left and whether a point is held; from it any
+// unmarked enemy the energy covers can be fought for a point, or, once
+// a point is held, any unmarked enemy can be marked for its energy. The
+// most points over all sequences, each state's best kept in a `Map`.
+// 2000 random cases of 1 to 5 enemies of 1 to 6 and an energy of 0 to
+// 8, all drawn before any arm answers.
+//
+// P1  the points are the literal reading's
+// P2  the enemies reversed: the same points
+// P3  every energy, enemies' and current, tripled: the same points
+// P4  one more unit of current energy: no fewer points
+// P5  at most (energy + sum) / weakest, and none exactly when the
+//     energy is below every enemy
+// P6  each arm agrees with at least three of the other four
+
+// the most points still to win from (marked, energy, holding a point)
+fn search(enemies: ref Vec[i64], marked: i64, energy: i64, holding: bool, memo: mut ref Map[(i64, i64, bool), i64]) -> i64 {
+    if let Some(known) = memo.get((marked, energy, holding)) {
+        return known;
+    }
+    let mut best = 0;
+    for i in 0..enemies.len() {
+        if (marked >> i) & 1 == 1 {
+            continue;
+        }
+        if energy >= enemies[i] {
+            best = best.max(1 + search(enemies, marked, energy - enemies[i], true, mut memo));
+        }
+        if holding {
+            best = best.max(search(enemies, marked | (1 << i), energy + enemies[i], true, mut memo));
+        }
+    }
+    memo.insert((marked, energy, holding), best);
+    best
+}
+
+fn literal(enemies: ref Vec[i64], energy: i64) -> i64 {
+    let mut memo: Map[(i64, i64, bool), i64] = Map.new();
+    search(enemies, 0, energy, false, mut memo)
+}
+
+fn answer(arm: i64, enemies: ref Vec[i64], energy: i64) -> i64 {
+    match arm {
+        0 => star_maximum_points(enemies, energy),
+        1 => greedy_maximum_points(enemies, energy),
+        2 => heap_maximum_points(enemies, energy),
+        3 => fold_maximum_points(enemies, energy),
+        _ => solution_maximum_points(enemies, energy),
+    }
+}
+
+
+// ---- star (a_points.kara) -------------------------------------------
+
+fn star_maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    let weakest = enemy_energies.iter().min().unwrap();
+    if current_energy < weakest {
+        return 0;
+    }
+    let sum: i64 = enemy_energies.iter().sum();
+    (current_energy + sum - weakest) / weakest
+}
+
+
+// ---- greedy (a_points_greedy.kara) ----------------------------------
+
+fn greedy_maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    let mut sorted = enemy_energies.clone();
+    sorted.sort();
+    let weakest = sorted[0];
+    if current_energy < weakest {
+        return 0;
+    }
+    let mut energy = current_energy;
+    let mut points = 0;
+    let mut strongest = sorted.len() - 1;
+    loop {
+        points += energy / weakest;
+        energy %= weakest;
+        if strongest == 0 {
+            break;
+        }
+        energy += sorted[strongest];
+        strongest -= 1;
+    }
+    points
+}
+
+
+// ---- heap (a_points_heap.kara) --------------------------------------
+
+fn heap_maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    let mut queue: PriorityQueue[i64] = PriorityQueue.new();
+    for e in enemy_energies.iter() {
+        queue.push(e);
+    }
+    let weakest = queue.pop().unwrap();
+    if current_energy < weakest {
+        return 0;
+    }
+    let mut energy = current_energy;
+    let mut points = energy / weakest;
+    energy %= weakest;
+    while let Some(e) = queue.pop() {
+        energy += e;
+        points += energy / weakest;
+        energy %= weakest;
+    }
+    points
+}
+
+
+// ---- fold (a_points_fold.kara) --------------------------------------
+
+fn fold_maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    let (weakest, sum) = enemy_energies.iter().fold((i64.MAX, 0), |(low, total), e| (low.min(e), total + e));
+    let first_win = if current_energy >= weakest { Some(current_energy + sum - weakest) } else { None };
+    match first_win {
+        Some(energy) => energy / weakest,
+        None => 0,
+    }
+}
+
+
+// ---- solution (a_points_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_points(enemy_energies: Vec[i32], current_energy: i32) -> i64 {
+        let mn = *enemy_energies.iter().min().unwrap() as i64;
+        if current_energy < mn {
+            return 0;
+        }
+        let sum: i64 = enemy_energies.iter().map(|x| x as i64).sum();
+        (current_energy + sum - mn) / mn
+    }
+}
+
+fn solution_maximum_points(enemy_energies: ref Vec[i64], current_energy: i64) -> i64 {
+    Solution.maximum_points(enemy_energies.iter().map(|x| x as i32).collect(), current_energy as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "greedy", "heap", "fold", "solution"];
+    let mut seed = 3207;
+    let cases: Vec[(Vec[i64], i64)] = (0..2000).map(|_| {
+        let n = 1 + next_random(mut seed) % 5;
+        let enemies: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        (enemies, next_random(mut seed) % 9)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (enemies, energy)) in cases.iter().enumerate() {
+        let want = literal(enemies, energy);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = enemies.iter().rev().cloned().collect();
+        let tripled: Vec[i64] = enemies.iter().map(|e| 3 * e).collect();
+        let weakest = enemies.iter().min().unwrap();
+        let sum: i64 = enemies.iter().sum();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, enemies, energy)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed, energy) == g,
+                answer(arm, tripled, 3 * energy) == g,
+                answer(arm, enemies, energy + 1) >= g,
+                g <= (energy + sum) / weakest and (g == 0) == (energy < weakest),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {enemies} energy {energy}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, point sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
