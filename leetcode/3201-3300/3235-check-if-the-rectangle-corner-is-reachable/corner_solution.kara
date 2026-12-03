@@ -1,0 +1,129 @@
+fn in_circle(ox: i64, oy: i64, r: i64, x: i64, y: i64) -> bool {
+    (ox - x) * (ox - x) + (oy - y) * (oy - y) <= r * r
+}
+
+fn dfs(i: i64, x_corner: i64, y_corner: i64, circles: ref Vec[Vec[i32]], vis: mut ref Vec[bool]) -> bool {
+    let x1 = circles[i][0] as i64;
+    let y1 = circles[i][1] as i64;
+    let r1 = circles[i][2] as i64;
+    if y1 <= y_corner and (x1 - x_corner).abs() <= r1
+        or x1 <= x_corner and y1 <= r1
+        or x1 > x_corner and in_circle(x1, y1, r1, x_corner, 0)
+    {
+        return true;
+    }
+    vis[i] = true;
+    for (j, c) in circles.iter().enumerate() {
+        let x2 = c[0] as i64;
+        let y2 = c[1] as i64;
+        let r2 = c[2] as i64;
+        if not vis[j]
+            and (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2) <= (r1 + r2) * (r1 + r2)
+            and x1 * r2 + x2 * r1 < (r1 + r2) * x_corner
+            and y1 * r2 + y2 * r1 < (r1 + r2) * y_corner
+            and dfs(j, x_corner, y_corner, circles, mut vis)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_reach_corner(x_corner: i32, y_corner: i32, circles: Vec[Vec[i32]]) -> bool {
+        let x_corner = x_corner as i64;
+        let y_corner = y_corner as i64;
+        let mut vis = Vec.filled(circles.len(), false);
+        for (i, c) in circles.iter().enumerate() {
+            let x = c[0] as i64;
+            let y = c[1] as i64;
+            let r = c[2] as i64;
+            if in_circle(x, y, r, 0, 0)
+                or in_circle(x, y, r, x_corner, y_corner)
+                or not vis[i]
+                    and (x <= x_corner and (y - y_corner).abs() <= r
+                        or y <= y_corner and x <= r
+                        or y > y_corner and in_circle(x, y, r, 0, y_corner))
+                    and dfs(i, x_corner, y_corner, circles, mut vis)
+            {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+fn can_reach_corner(x_corner: i64, y_corner: i64, circles: ref Vec[Vec[i64]]) -> bool {
+    Solution.can_reach_corner(
+        x_corner as i32,
+        y_corner as i32,
+        circles.iter().map(|c| c.iter().map(|v| v as i32).collect()).collect(),
+    )
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn chain(side: i64, shrink: i64) -> Vec[Vec[i64]] {
+    // 1000 circles of radius side / 2000 stacked up the middle, each
+    // touching the next, the first touching the bottom side and the last
+    // the top; circle 500 shrunk by `shrink`
+    let r = side / 2000;
+    (0..1000).map(|i| [side / 2, r + 2 * r * i, if i == 500 { r - shrink } else { r }].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's four examples and four more: a circle in the middle, a
+    // chain that just misses, the same chain touching, and two circles
+    // meeting only outside the rectangle by its far corner
+    let cases = [
+        (3, 4, [[2, 1, 1].to_vec()].to_vec()),
+        (3, 3, [[1, 1, 2].to_vec()].to_vec()),
+        (3, 3, [[2, 1, 1].to_vec(), [1, 2, 1].to_vec()].to_vec()),
+        (4, 4, [[5, 5, 1].to_vec()].to_vec()),
+        (4, 4, [[2, 2, 1].to_vec()].to_vec()),
+        (10, 10, [[2, 8, 2].to_vec(), [5, 5, 2].to_vec(), [8, 2, 2].to_vec()].to_vec()),
+        (10, 10, [[2, 8, 3].to_vec(), [5, 5, 3].to_vec(), [8, 2, 3].to_vec()].to_vec()),
+        (10, 10, [[9, 13, 3].to_vec(), [13, 9, 3].to_vec()].to_vec()),
+    ];
+    let answers: Vec[bool] = cases.iter().map(|(x, y, circles)| can_reach_corner(x, y, circles)).collect();
+    println(f"{answers}");
+    // 1000 circles, the constraints' most, with coordinates up to 10^9:
+    // the chain touching, the chain with one gap, and 1000 small circles
+    // scattered
+    let side = 1000000000;
+    let mut seed = 3235;
+    let scattered: Vec[Vec[i64]] = (0..1000).map(|_| {
+        let x = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % side;
+        let y = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % side;
+        [x, y, 1 + next_random(mut seed) % 1000000].to_vec()
+    }).collect();
+    let big = [can_reach_corner(side, side, chain(side, 0)), can_reach_corner(side, side, chain(side, 1)), can_reach_corner(side, side, scattered)];
+    println(f"{big}");
+    // 3000 random rectangles of 3 to 20 a side, holding 1 to 8 circles
+    // of radius 1 to 6 with centres up to 4 past the far sides
+    let mut reachable = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let x_corner = 3 + next_random(mut seed) % 18;
+        let y_corner = 3 + next_random(mut seed) % 18;
+        let count = 1 + next_random(mut seed) % 8;
+        let circles: Vec[Vec[i64]] = (0..count).map(|_| {
+            let x = 1 + next_random(mut seed) % (x_corner + 4);
+            let y = 1 + next_random(mut seed) % (y_corner + 4);
+            [x, y, 1 + next_random(mut seed) % 6].to_vec()
+        }).collect();
+        let found = can_reach_corner(x_corner, y_corner, circles);
+        if found {
+            reachable += 1;
+        }
+        check = (check * 31 + if found { x_corner * 100 + y_corner } else { count }) % 1000000007;
+    }
+    println(f"3000 random rectangles: reachable {reachable}, checksum {check}");
+}

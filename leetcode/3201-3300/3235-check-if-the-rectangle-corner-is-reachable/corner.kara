@@ -1,0 +1,117 @@
+// LeetCode #3235 -- the corners are cut off from each other exactly
+// when a chain of touching circles joins the left or top side to the
+// right or bottom side, or a circle covers a corner. Union-find over
+// the circles with two extra nodes for the two pairs of sides; two
+// circles join when they meet at a point inside the rectangle, tested
+// at the point on the segment between their centres weighted by the
+// radii. O(n^2 a(n))
+
+fn covers(x: i64, y: i64, r: i64, px: i64, py: i64) -> bool {
+    (x - px) * (x - px) + (y - py) * (y - py) <= r * r
+}
+
+fn find(parent: mut ref Vec[i64], a: i64) -> i64 {
+    let mut a = a;
+    while parent[a] != a {
+        parent[a] = parent[parent[a]];
+        a = parent[a];
+    }
+    a
+}
+
+fn join(parent: mut ref Vec[i64], a: i64, b: i64) {
+    let ra = find(mut parent, a);
+    let rb = find(mut parent, b);
+    parent[ra] = rb;
+}
+
+fn can_reach_corner(x_corner: i64, y_corner: i64, circles: ref Vec[Vec[i64]]) -> bool {
+    let n = circles.len();
+    // n stands for the left and top sides, n + 1 for the right and bottom
+    let mut parent: Vec[i64] = (0..n + 2).collect();
+    for i in 0..n {
+        let (x, y, r) = (circles[i][0], circles[i][1], circles[i][2]);
+        if covers(x, y, r, 0, 0) or covers(x, y, r, x_corner, y_corner) {
+            return false;
+        }
+        if (x <= x_corner and (y - y_corner).abs() <= r) or (y <= y_corner and x <= r) or (y > y_corner and covers(x, y, r, 0, y_corner)) {
+            join(mut parent, i, n);
+        }
+        if (y <= y_corner and (x - x_corner).abs() <= r) or (x <= x_corner and y <= r) or (x > x_corner and covers(x, y, r, x_corner, 0)) {
+            join(mut parent, i, n + 1);
+        }
+        for j in 0..i {
+            let (a, b, s) = (circles[j][0], circles[j][1], circles[j][2]);
+            let meet = (x - a) * (x - a) + (y - b) * (y - b) <= (r + s) * (r + s);
+            if meet and x * s + a * r < (r + s) * x_corner and y * s + b * r < (r + s) * y_corner {
+                join(mut parent, i, j);
+            }
+        }
+    }
+    find(mut parent, n) != find(mut parent, n + 1)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn chain(side: i64, shrink: i64) -> Vec[Vec[i64]] {
+    // 1000 circles of radius side / 2000 stacked up the middle, each
+    // touching the next, the first touching the bottom side and the last
+    // the top; circle 500 shrunk by `shrink`
+    let r = side / 2000;
+    (0..1000).map(|i| [side / 2, r + 2 * r * i, if i == 500 { r - shrink } else { r }].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's four examples and four more: a circle in the middle, a
+    // chain that just misses, the same chain touching, and two circles
+    // meeting only outside the rectangle by its far corner
+    let cases = [
+        (3, 4, [[2, 1, 1].to_vec()].to_vec()),
+        (3, 3, [[1, 1, 2].to_vec()].to_vec()),
+        (3, 3, [[2, 1, 1].to_vec(), [1, 2, 1].to_vec()].to_vec()),
+        (4, 4, [[5, 5, 1].to_vec()].to_vec()),
+        (4, 4, [[2, 2, 1].to_vec()].to_vec()),
+        (10, 10, [[2, 8, 2].to_vec(), [5, 5, 2].to_vec(), [8, 2, 2].to_vec()].to_vec()),
+        (10, 10, [[2, 8, 3].to_vec(), [5, 5, 3].to_vec(), [8, 2, 3].to_vec()].to_vec()),
+        (10, 10, [[9, 13, 3].to_vec(), [13, 9, 3].to_vec()].to_vec()),
+    ];
+    let answers: Vec[bool] = cases.iter().map(|(x, y, circles)| can_reach_corner(x, y, circles)).collect();
+    println(f"{answers}");
+    // 1000 circles, the constraints' most, with coordinates up to 10^9:
+    // the chain touching, the chain with one gap, and 1000 small circles
+    // scattered
+    let side = 1000000000;
+    let mut seed = 3235;
+    let scattered: Vec[Vec[i64]] = (0..1000).map(|_| {
+        let x = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % side;
+        let y = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % side;
+        [x, y, 1 + next_random(mut seed) % 1000000].to_vec()
+    }).collect();
+    let big = [can_reach_corner(side, side, chain(side, 0)), can_reach_corner(side, side, chain(side, 1)), can_reach_corner(side, side, scattered)];
+    println(f"{big}");
+    // 3000 random rectangles of 3 to 20 a side, holding 1 to 8 circles
+    // of radius 1 to 6 with centres up to 4 past the far sides
+    let mut reachable = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let x_corner = 3 + next_random(mut seed) % 18;
+        let y_corner = 3 + next_random(mut seed) % 18;
+        let count = 1 + next_random(mut seed) % 8;
+        let circles: Vec[Vec[i64]] = (0..count).map(|_| {
+            let x = 1 + next_random(mut seed) % (x_corner + 4);
+            let y = 1 + next_random(mut seed) % (y_corner + 4);
+            [x, y, 1 + next_random(mut seed) % 6].to_vec()
+        }).collect();
+        let found = can_reach_corner(x_corner, y_corner, circles);
+        if found {
+            reachable += 1;
+        }
+        check = (check * 31 + if found { x_corner * 100 + y_corner } else { count }) % 1000000007;
+    }
+    println(f"3000 random rectangles: reachable {reachable}, checksum {check}");
+}
