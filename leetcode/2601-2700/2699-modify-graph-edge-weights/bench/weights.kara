@@ -1,0 +1,97 @@
+// LeetCode #2699: Modify Graph Edge Weights -- the ★ arm, benched: every
+// -1 edge first at 2 * 10^9, then set to 1 one at a time until the
+// shortest path reaches the target.
+const BIG: i64 = 2000000000;
+
+fn shortest(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut dist = Vec.filled(n, BIG * 1000);
+    dist[source] = 0;
+    let mut heap = PriorityQueue.new();
+    heap.push((0, source));
+    while let Some((d, v)) = heap.pop() {
+        if d > dist[v] {
+            continue;
+        }
+        for (u, w) in adj[v].iter() {
+            if d + w < dist[u] {
+                dist[u] = d + w;
+                heap.push((d + w, u));
+            }
+        }
+    }
+    dist[destination]
+}
+
+fn modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], if e[2] == -1 { BIG } else { e[2] }].to_vec()).collect();
+    let d = shortest(n, out, source, destination);
+    if d < target {
+        return Vec.new();
+    }
+    if d == target {
+        return out;
+    }
+    for k in 0..edges.len() {
+        if edges[k][2] != -1 {
+            continue;
+        }
+        out[k][2] = 1;
+        let d = shortest(n, out, source, destination);
+        if d <= target {
+            out[k][2] += target - d;
+            return out;
+        }
+    }
+    Vec.new()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn place(seed: mut ref i64, n: i64) -> i64 {
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    (a * 32768 + b) % n
+}
+
+fn main() {
+    // a graph of 150 nodes and up to 600 edges, one in six of them -1,
+    // built once; then 1000 passes, each asking for a random source,
+    // destination and target, the weights of every answer and the pass
+    // folded into the checksum
+    let n = 150;
+    let mut seed = 2699;
+    let mut used = Vec.filled(n * n, false);
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..600 {
+        let a = place(mut seed, n);
+        let b = place(mut seed, n);
+        if a == b or used[a * n + b] {
+            continue;
+        }
+        used[a * n + b] = true;
+        used[b * n + a] = true;
+        let w = if place(mut seed, 6) == 0 { -1 } else { 1 + place(mut seed, 1000) };
+        edges.push([a, b, w].to_vec());
+    }
+    let mut check = 0;
+    for p in 0..1000 {
+        let source = place(mut seed, n);
+        let destination = (source + 1 + place(mut seed, n - 1)) % n;
+        let target = 1 + place(mut seed, 800);
+        let out = modified_graph_edges(n, edges, source, destination, target);
+        let mut s = out.len();
+        for e in out.iter() {
+            s += e[2];
+        }
+        check = (check * 1009 + s % 1000000007 + p) % 1000000007;
+    }
+    println(f"1000 passes over {edges.len()} edges: checksum {check}");
+}

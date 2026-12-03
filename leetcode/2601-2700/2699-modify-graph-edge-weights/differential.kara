@@ -1,0 +1,502 @@
+// LeetCode #2699: Modify Graph Edge Weights -- the differential. The six
+// arms against the statement read literally: every way to give the -1
+// edges a weight is tried, each from 1 to the target or 2 * 10^9, since
+// any weight above the target serves as well as that, and the graph can
+// be made when one way makes the shortest path exactly the target. An
+// arm's answer must agree, and an answer it gives must be valid: the same
+// edges in the same order, the positive weights kept, the -1 ones from 1
+// to 2 * 10^9, and a shortest path of exactly the target. 400 random
+// connected graphs of 2 to 5 nodes with at most three -1 edges and a
+// target from 1 to 8, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally, and a valid one
+// P2  the source and destination swapped: possible exactly as before
+// P3  the edges listed backwards: possible exactly as before
+// P4  the positive weights and the target doubled: possible when it was
+// P5  a new node joined to the destination by an edge of weight 1:
+//     possible exactly as before
+// P6  each arm agrees with at least three of the other five on whether
+//     it is possible
+
+// ---- the statement read literally
+
+fn literal_distance(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut dist = Vec.filled(n, 2000000000 * 1000);
+    dist[source] = 0;
+    for _ in 0..n {
+        for e in edges.iter() {
+            dist[e[1]] = dist[e[1]].min(dist[e[0]] + e[2]);
+            dist[e[0]] = dist[e[0]].min(dist[e[1]] + e[2]);
+        }
+    }
+    dist[destination]
+}
+
+fn literal(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> bool {
+    let open: Vec[i64] = (0..edges.len()).filter(|k| edges[k][2] == -1).collect();
+    let choices: Vec[i64] = (1..=target).chain([2000000000].into_iter()).collect();
+    let ways = choices.len().pow(open.len() as u32);
+    for way in 0..ways {
+        let mut tried: Vec[Vec[i64]] = edges.iter().map(|e| e.clone()).collect();
+        let mut left = way;
+        for k in open.iter() {
+            tried[k][2] = choices[left % choices.len()];
+            left /= choices.len();
+        }
+        if literal_distance(n, tried, source, destination) == target {
+            return true;
+        }
+    }
+    false
+}
+
+fn literal_valid(n: i64, edges: Slice[Vec[i64]], got: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> bool {
+    if got.len() != edges.len() {
+        return false;
+    }
+    for k in 0..edges.len() {
+        let (e, g) = (edges[k].clone(), got[k].clone());
+        if e[0] != g[0] or e[1] != g[1] or (e[2] != -1 and g[2] != e[2]) or g[2] < 1 or g[2] > 2000000000 {
+            return false;
+        }
+    }
+    literal_distance(n, got, source, destination) == target
+}
+
+// ---- star (weights.kara) -------------------------------------------------
+
+const STAR_BIG: i64 = 2000000000;
+
+fn star_shortest(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut dist = Vec.filled(n, STAR_BIG * 1000);
+    dist[source] = 0;
+    let mut heap = PriorityQueue.new();
+    heap.push((0, source));
+    while let Some((d, v)) = heap.pop() {
+        if d > dist[v] {
+            continue;
+        }
+        for (u, w) in adj[v].iter() {
+            if d + w < dist[u] {
+                dist[u] = d + w;
+                heap.push((d + w, u));
+            }
+        }
+    }
+    dist[destination]
+}
+
+fn star_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], if e[2] == -1 { STAR_BIG } else { e[2] }].to_vec()).collect();
+    let d = star_shortest(n, out, source, destination);
+    if d < target {
+        return Vec.new();
+    }
+    if d == target {
+        return out;
+    }
+    for k in 0..edges.len() {
+        if edges[k][2] != -1 {
+            continue;
+        }
+        out[k][2] = 1;
+        let d = star_shortest(n, out, source, destination);
+        if d <= target {
+            out[k][2] += target - d;
+            return out;
+        }
+    }
+    Vec.new()
+}
+
+// ---- twice (weights_twice.kara) ------------------------------------------
+
+const TWICE_BIG: i64 = 2000000000;
+
+fn twice_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = edges.iter().map(|e| e.clone()).collect();
+    let mut touching: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for k in 0..edges.len() {
+        touching[edges[k][0]].push(k);
+        touching[edges[k][1]].push(k);
+    }
+    let far = TWICE_BIG * 1000;
+    let mut first = Vec.filled(n, far);
+    first[source] = 0;
+    let mut done = Vec.filled(n, false);
+    for _ in 0..n {
+        let mut u = -1;
+        for v in 0..n {
+            if not done[v] and (u == -1 or first[v] < first[u]) {
+                u = v;
+            }
+        }
+        done[u] = true;
+        for k in touching[u].iter() {
+            let v = if edges[k][0] == u { edges[k][1] } else { edges[k][0] };
+            let w = if edges[k][2] == -1 { 1 } else { edges[k][2] };
+            if first[u] + w < first[v] {
+                first[v] = first[u] + w;
+            }
+        }
+    }
+    if first[destination] > target {
+        return Vec.new();
+    }
+    let slack = target - first[destination];
+    let mut second = Vec.filled(n, far);
+    second[source] = 0;
+    let mut done = Vec.filled(n, false);
+    for _ in 0..n {
+        let mut u = -1;
+        for v in 0..n {
+            if not done[v] and (u == -1 or second[v] < second[u]) {
+                u = v;
+            }
+        }
+        done[u] = true;
+        for k in touching[u].iter() {
+            let v = if out[k][0] == u { out[k][1] } else { out[k][0] };
+            if out[k][2] == -1 {
+                out[k][2] = (first[v] + slack - second[u]).max(1);
+            }
+            if second[u] + out[k][2] < second[v] {
+                second[v] = second[u] + out[k][2];
+            }
+        }
+    }
+    if second[destination] != target {
+        return Vec.new();
+    }
+    for e in out.iter_mut() {
+        if e[2] == -1 {
+            e[2] = TWICE_BIG;
+        }
+    }
+    out
+}
+
+// ---- naive (weights_naive.kara) ------------------------------------------
+
+const NAIVE_BIG: i64 = 2000000000;
+
+fn naive_shortest(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut dist = Vec.filled(n, NAIVE_BIG * 1000);
+    dist[source] = 0;
+    for _ in 1..n {
+        for e in edges.iter() {
+            if dist[e[0]] + e[2] < dist[e[1]] {
+                dist[e[1]] = dist[e[0]] + e[2];
+            }
+            if dist[e[1]] + e[2] < dist[e[0]] {
+                dist[e[0]] = dist[e[1]] + e[2];
+            }
+        }
+    }
+    dist[destination]
+}
+
+fn naive_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for e in edges.iter() {
+        let w = if e[2] == -1 { NAIVE_BIG } else { e[2] };
+        out.push([e[0], e[1], w].to_vec());
+    }
+    let d = naive_shortest(n, out, source, destination);
+    if d < target {
+        return Vec.new();
+    }
+    if d == target {
+        return out;
+    }
+    for k in 0..edges.len() {
+        if edges[k][2] == -1 {
+            out[k][2] = 1;
+            let d = naive_shortest(n, out, source, destination);
+            if d <= target {
+                out[k][2] += target - d;
+                return out;
+            }
+        }
+    }
+    Vec.new()
+}
+
+// ---- rec (weights_rec.kara) ----------------------------------------------
+
+const REC_BIG: i64 = 2000000000;
+
+fn rec_walk(adj: Slice[Vec[(i64, i64)]], dist: mut ref Vec[i64], v: i64, d: i64) {
+    if d >= dist[v] {
+        return;
+    }
+    dist[v] = d;
+    for (u, w) in adj[v].iter() {
+        rec_walk(adj, mut dist, u, d + w);
+    }
+}
+
+fn rec_shortest(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut dist = Vec.filled(n, REC_BIG * 1000);
+    rec_walk(adj, mut dist, source, 0);
+    dist[destination]
+}
+
+fn rec_try_from(n: i64, edges: Slice[Vec[i64]], out: own Vec[Vec[i64]], k: i64, source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    if k == edges.len() {
+        return Vec.new();
+    }
+    if edges[k][2] != -1 {
+        return rec_try_from(n, edges, out, k + 1, source, destination, target);
+    }
+    let mut out = out;
+    out[k][2] = 1;
+    let d = rec_shortest(n, out, source, destination);
+    if d <= target {
+        out[k][2] += target - d;
+        return out;
+    }
+    rec_try_from(n, edges, out, k + 1, source, destination, target)
+}
+
+fn rec_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let out: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], if e[2] == -1 { REC_BIG } else { e[2] }].to_vec()).collect();
+    let d = rec_shortest(n, out, source, destination);
+    if d < target {
+        Vec.new()
+    } else if d == target {
+        out
+    } else {
+        rec_try_from(n, edges, out, 0, source, destination, target)
+    }
+}
+
+// ---- iter (weights_iter.kara) --------------------------------------------
+
+const ITER_BIG: i64 = 2000000000;
+
+fn iter_shortest(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64) -> i64 {
+    let mut dist = Vec.filled(n, ITER_BIG * 1000);
+    let mut done = Vec.filled(n, false);
+    dist[source] = 0;
+    while let Some(u) = (0..n).filter(|v| not done[v]).min_by_key(|v| dist[v]) {
+        done[u] = true;
+        for e in edges.iter().filter(|e| e[0] == u or e[1] == u) {
+            let v = e[0] + e[1] - u;
+            dist[v] = dist[v].min(dist[u] + e[2]);
+        }
+    }
+    dist[destination]
+}
+
+fn iter_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], if e[2] == -1 { ITER_BIG } else { e[2] }].to_vec()).collect();
+    let d = iter_shortest(n, out, source, destination);
+    if d < target {
+        return Vec.new();
+    }
+    if d == target {
+        return out;
+    }
+    let found = (0..edges.len()).filter(|k| edges[k][2] == -1).find(|k| {
+        out[k][2] = 1;
+        iter_shortest(n, out, source, destination) <= target
+    });
+    match found {
+        Some(k) => {
+            let d = iter_shortest(n, out, source, destination);
+            out[k][2] += target - d;
+            out
+        }
+        None => Vec.new(),
+    }
+}
+
+// ---- solution (weights_solution.kara) ------------------------------------
+
+impl SolutionSolution {
+    pub fn modified_graph_edges(n: i32, edges: own Vec[Vec[i32]], source: i32, destination: i32, target: i32) -> Vec[Vec[i32]] {
+        let mut edges = edges;
+        let n = n as i64;
+        let (src, dst, target) = (source as i64, destination as i64, target as i64);
+        let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        for (i, e) in edges.iter().enumerate() {
+            adj[e[0]].push((e[1] as i64, i));
+            adj[e[1]].push((e[0] as i64, i));
+        }
+        let inf = i64.MAX / 4;
+        let mut d1 = Vec.filled(n, inf);
+        d1[src] = 0;
+        let mut heap = PriorityQueue.new();
+        heap.push((0, src));
+        while let Some((d, u)) = heap.pop() {
+            if d > d1[u] {
+                continue;
+            }
+            for (v, i) in ref adj[u] {
+                let w = if edges[i][2] == -1 { 1 } else { edges[i][2] as i64 };
+                if d + w < d1[v] {
+                    d1[v] = d + w;
+                    heap.push((d1[v], v));
+                }
+            }
+        }
+        if d1[dst] > target {
+            return Vec.new();
+        }
+        let slack = target - d1[dst];
+        let mut d2 = Vec.filled(n, inf);
+        d2[src] = 0;
+        heap.push((0, src));
+        while let Some((d, u)) = heap.pop() {
+            if d > d2[u] {
+                continue;
+            }
+            for (v, i) in ref adj[u] {
+                if edges[i][2] == -1 {
+                    let want = d1[v] + slack - d;
+                    edges[i][2] = want.max(1) as i32;
+                }
+                let w = edges[i][2] as i64;
+                if d + w < d2[v] {
+                    d2[v] = d + w;
+                    heap.push((d2[v], v));
+                }
+            }
+        }
+        if d2[dst] != target {
+            return Vec.new();
+        }
+        for e in edges.iter_mut() {
+            if e[2] == -1 {
+                e[2] = 2_000_000_000;
+            }
+        }
+        edges
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_modified_graph_edges(n: i64, edges: Slice[Vec[i64]], source: i64, destination: i64, target: i64) -> Vec[Vec[i64]] {
+    let e: Vec[Vec[i32]] = edges.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    SolutionSolution.modified_graph_edges(n as i32, e, source as i32, destination as i32, target as i32)
+        .into_iter()
+        .map(|row| row.into_iter().map(|x| x as i64).collect())
+        .collect()
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, edges: Slice[Vec[i64]], s: i64, d: i64, t: i64) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_modified_graph_edges(n, edges, s, d, t),
+        1 => twice_modified_graph_edges(n, edges, s, d, t),
+        2 => naive_modified_graph_edges(n, edges, s, d, t),
+        3 => rec_modified_graph_edges(n, edges, s, d, t),
+        4 => iter_modified_graph_edges(n, edges, s, d, t),
+        _ => solution_modified_graph_edges(n, edges, s, d, t),
+    }
+}
+
+fn possible(arm: i64, n: i64, edges: Slice[Vec[i64]], s: i64, d: i64, t: i64) -> bool {
+    not answer(arm, n, edges, s, d, t).is_empty()
+}
+
+fn main() {
+    let names = ["star", "twice", "naive", "rec", "iter", "solution"];
+    let mut seed = 2699;
+    let mut problems: Vec[(i64, Vec[Vec[i64]], i64, i64, i64)] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 4 + 2;
+        let mut pairs: Vec[(i64, i64)] = Vec.new();
+        for v in 1..n {
+            pairs.push((next_random(mut seed) % v, v));
+        }
+        for a in 0..n {
+            for b in a + 1..n {
+                if not pairs.contains((a, b)) and next_random(mut seed) % 3 == 0 {
+                    pairs.push((a, b));
+                }
+            }
+        }
+        let mut open = 0;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for (a, b) in pairs.iter() {
+            let w = if open < 3 and next_random(mut seed) % 3 == 0 { -1 } else { next_random(mut seed) % 5 + 1 };
+            if w == -1 {
+                open += 1;
+            }
+            edges.push([a, b, w].to_vec());
+        }
+        let s = next_random(mut seed) % n;
+        let d = (s + 1 + next_random(mut seed) % (n - 1)) % n;
+        let t = next_random(mut seed) % 8 + 1;
+        problems.push((n, edges, s, d, t));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, edges, s, d, t) in problems.iter() {
+        let truth = literal(n, edges, s, d, t);
+        if truth {
+            total += 1;
+        }
+        check = (check * 1009 + (if truth { 2 } else { 1 }) + t) % 1000000007;
+        let backwards: Vec[Vec[i64]] = edges.iter().rev().map(|e| e.clone()).collect();
+        let doubled: Vec[Vec[i64]] = edges.iter().map(|e| [e[0], e[1], if e[2] == -1 { -1 } else { 2 * e[2] }].to_vec()).collect();
+        let mut grown: Vec[Vec[i64]] = edges.iter().map(|e| e.clone()).collect();
+        grown.push([d, n, 1].to_vec());
+        let got: Vec[Vec[Vec[i64]]] = (0..6).map(|arm| answer(arm, n, edges, s, d, t)).collect();
+        for arm in 0..6 {
+            let a = not got[arm].is_empty();
+            let same = (0..6).filter(|o| o != arm and got[o].is_empty() == got[arm].is_empty()).count();
+            let verdicts = [
+                a == truth and (not a or literal_valid(n, edges, got[arm], s, d, t)),
+                possible(arm, n, edges, d, s, t) == a,
+                possible(arm, n, backwards, s, d, t) == a,
+                not a or possible(arm, n, doubled, s, d, 2 * t),
+                possible(arm, n + 1, grown, s, d, t) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n} edges {edges} {s} -> {d} at {t}, arm {names[arm]}: P{q + 1} fails, answer {got[arm]}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} graphs, {total} possible: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
