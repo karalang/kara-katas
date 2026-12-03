@@ -127,8 +127,8 @@ branches: expected 'ref i64', found 'i64'") and no machine fix, so the
 first branch reads `*f`, as the diagnostic asks. The refusal is
 uneven: the same closure over a `Vec[i64]`'s `.iter()` is accepted, as
 the solution arm's is, and over the array it is accepted with the
-branches in another order. That is held as a compiler finding for the
-kara repo, not worked around beyond the diagnostic's own advice. The
+branches in another order. That was filed as kara B-2026-12-03-78 and
+fixed there; the arm here still reads `*f`, as first written. The
 prefix arm's `vec![0; n + 1]` drew a deprecation warning, and `karac
 fix` wrote `Vec.filled(n + 1, 0)`. The ★ and map arms checked clean as
 written.
