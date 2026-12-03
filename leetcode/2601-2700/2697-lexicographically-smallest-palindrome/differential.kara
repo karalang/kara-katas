@@ -1,0 +1,239 @@
+// LeetCode #2697: Lexicographically Smallest Palindrome -- the
+// differential. The six arms against the statement read literally: every
+// palindrome of the string's length over the letters a to f is tried,
+// the fewest letters changed wins, and the smallest of those is the
+// answer. 400 random strings of 1 to 8 letters from a to e, every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the answer reads the same backwards
+// P3  the string reversed: the same answer
+// P4  the answer given as the string: the same answer back
+// P5  every letter one later in the alphabet: every letter of the answer
+//     one later
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(s: String) -> String {
+    let letters: Vec[char] = s.chars().collect();
+    let n = letters.len();
+    let half = (n + 1) / 2;
+    let alphabet: Vec[char] = "abcdef".chars().collect();
+    let mut ways = 1;
+    for _ in 0..half {
+        ways *= alphabet.len();
+    }
+    let mut best = String.new();
+    let mut best_cost = n + 1;
+    for way in 0..ways {
+        let mut left = way;
+        let mut front: Vec[char] = Vec.new();
+        for _ in 0..half {
+            front.push(alphabet[left % alphabet.len()]);
+            left /= alphabet.len();
+        }
+        let mut t = String.new();
+        for i in 0..n {
+            t.push(front[if i < half { i } else { n - 1 - i }]);
+        }
+        let cost = t.chars().zip(letters.iter()).filter(|(a, b)| a != b).count();
+        if cost < best_cost or (cost == best_cost and t < best) {
+            best = t;
+            best_cost = cost;
+        }
+    }
+    best
+}
+
+// ---- star (palindrome.kara) ----------------------------------------------
+
+fn star_make_smallest_palindrome(s: String) -> String {
+    let mut letters: Vec[char] = s.chars().collect();
+    let mut i = 0;
+    let mut j = letters.len() - 1;
+    while i < j {
+        let m = min(letters[i], letters[j]);
+        letters[i] = m;
+        letters[j] = m;
+        i += 1;
+        j -= 1;
+    }
+    letters.iter().collect()
+}
+
+// ---- half (palindrome_half.kara) -----------------------------------------
+
+fn half_make_smallest_palindrome(s: String) -> String {
+    let letters: Vec[char] = s.chars().collect();
+    let n = letters.len();
+    let mut out = String.new();
+    for i in 0..n {
+        let a = letters[i];
+        let b = letters[n - 1 - i];
+        out.push(if a < b { a } else { b });
+    }
+    out
+}
+
+// ---- naive (palindrome_naive.kara) ---------------------------------------
+
+fn naive_make_smallest_palindrome(s: String) -> String {
+    let mut letters: Vec[char] = s.chars().collect();
+    let n = letters.len();
+    for i in 0..n / 2 {
+        let j = n - 1 - i;
+        let mut best = letters[i];
+        let mut best_cost = 3;
+        for c in "abcdefghijklmnopqrstuvwxyz".chars() {
+            let mut cost = 0;
+            if letters[i] != c {
+                cost += 1;
+            }
+            if letters[j] != c {
+                cost += 1;
+            }
+            if cost < best_cost {
+                best = c;
+                best_cost = cost;
+            }
+        }
+        letters[i] = best;
+        letters[j] = best;
+    }
+    letters.iter().collect()
+}
+
+// ---- rec (palindrome_rec.kara) -------------------------------------------
+
+fn rec_between(letters: Slice[char], i: i64, j: i64) -> String {
+    if i > j {
+        return String.new();
+    }
+    if i == j {
+        return letters[i].to_string();
+    }
+    let m = min(letters[i], letters[j]).to_string();
+    m.clone() + rec_between(letters, i + 1, j - 1) + m
+}
+
+fn rec_make_smallest_palindrome(s: String) -> String {
+    let letters: Vec[char] = s.chars().collect();
+    rec_between(letters, 0, letters.len() - 1)
+}
+
+// ---- iter (palindrome_iter.kara) -----------------------------------------
+
+fn iter_make_smallest_palindrome(s: String) -> String {
+    s.chars().zip(s.chars().rev()).map(|(a, b)| min(a, b)).collect()
+}
+
+// ---- solution (palindrome_solution.kara) ---------------------------------
+
+impl SolutionSolution {
+    pub fn make_smallest_palindrome(s: String) -> String {
+        let mut b = s.bytes().to_vec();
+        let n = b.len();
+        for i in 0..n / 2 {
+            let m = b[i].min(b[n - 1 - i]);
+            b[i] = m;
+            b[n - 1 - i] = m;
+        }
+        String.from_utf8(b).unwrap()
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_make_smallest_palindrome(s: String) -> String {
+    SolutionSolution.make_smallest_palindrome(s.to_string())
+}
+
+// ---- the harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, s: String) -> String {
+    match arm {
+        0 => star_make_smallest_palindrome(s),
+        1 => half_make_smallest_palindrome(s),
+        2 => naive_make_smallest_palindrome(s),
+        3 => rec_make_smallest_palindrome(s),
+        4 => iter_make_smallest_palindrome(s),
+        _ => solution_make_smallest_palindrome(s),
+    }
+}
+
+fn shifted(s: String) -> String {
+    s.chars().map(|c| char.try_from(c as u32 + 1).unwrap()).collect()
+}
+
+fn main() {
+    let names = ["star", "half", "naive", "rec", "iter", "solution"];
+    let alphabet = "abcde";
+    let mut seed = 2697;
+    let mut problems: Vec[String] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 8 + 1;
+        let mut s = String.new();
+        for _ in 0..n {
+            let k = next_random(mut seed) % 5;
+            s.push_str(alphabet[k..k + 1]);
+        }
+        problems.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut changed = 0;
+    let mut check = 0;
+    for s in problems.iter() {
+        let truth = literal(s);
+        for (a, b) in s.bytes().iter().zip(truth.bytes().iter()) {
+            if a != b {
+                changed += 1;
+            }
+            check = (check * 31 + b) % 1000000007;
+        }
+        let reversed: String = s.chars().rev().collect();
+        let up = shifted(s);
+        let got: Vec[String] = (0..6).map(|arm| answer(arm, s)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let backwards: String = a.chars().rev().collect();
+            let verdicts = [
+                a == truth,
+                backwards == a,
+                answer(arm, reversed) == a,
+                answer(arm, a) == a,
+                answer(arm, up) == shifted(a),
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"s {s}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} strings, {changed} letters changed: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
