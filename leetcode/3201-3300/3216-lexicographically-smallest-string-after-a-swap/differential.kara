@@ -1,0 +1,228 @@
+// LeetCode #3216: Lexicographically Smallest String After a Swap -- the
+// differential. The five arms against the statement read literally:
+// the string with no swap and every string one swap of neighbouring
+// digits of the same parity away, the smallest found by comparing digit
+// by digit. 2000 random strings of 2 to 10 digits from 2 to 10
+// neighbouring digits, all drawn before any arm answers.
+//
+// P1  the string is the literal reading's
+// P2  s itself, or s with one pair of same-parity neighbours swapped
+// P3  no larger than s
+// P4  the same digits, in some order
+// P5  a 9 appended to s: the answer with a 9 appended
+// P6  each arm agrees with at least three of the other four
+
+// whether a comes before b, digit by digit; the strings are as long as
+// each other
+fn before(a: ref Vec[char], b: ref Vec[char]) -> bool {
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    false
+}
+
+fn literal(s: ref String) -> String {
+    let digits: Vec[char] = s.chars().collect();
+    let mut best = digits.clone();
+    for i in 0..digits.len() - 1 {
+        let a = digits[i].to_digit(10).unwrap();
+        let b = digits[i + 1].to_digit(10).unwrap();
+        if a % 2 == b % 2 {
+            let mut swapped = digits.clone();
+            swapped[i] = digits[i + 1];
+            swapped[i + 1] = digits[i];
+            if before(swapped, best) {
+                best = swapped;
+            }
+        }
+    }
+    best.iter().collect()
+}
+
+fn answer(arm: i64, s: ref String) -> String {
+    match arm {
+        0 => star_get_smallest_string(s),
+        1 => every_get_smallest_string(s),
+        2 => bytes_get_smallest_string(s),
+        3 => windows_get_smallest_string(s),
+        _ => solution_get_smallest_string(s),
+    }
+}
+
+
+// ---- star (a_swap.kara) ---------------------------------------------
+
+fn star_get_smallest_string(s: ref String) -> String {
+    let mut digits: Vec[char] = s.chars().collect();
+    for i in 0..digits.len() - 1 {
+        let a = digits[i].to_digit(10).unwrap();
+        let b = digits[i + 1].to_digit(10).unwrap();
+        if a > b and a % 2 == b % 2 {
+            digits.swap(i, i + 1);
+            break;
+        }
+    }
+    digits.iter().collect()
+}
+
+
+// ---- every (a_swap_every.kara) --------------------------------------
+
+fn every_get_smallest_string(s: ref String) -> String {
+    let digits: Vec[char] = s.chars().collect();
+    let mut best = s.clone();
+    for i in 0..digits.len() - 1 {
+        let a = digits[i] as i64;
+        let b = digits[i + 1] as i64;
+        if (a - b) % 2 != 0 {
+            continue;
+        }
+        let mut swapped = digits.clone();
+        swapped.swap(i, i + 1);
+        let candidate: String = swapped.iter().collect();
+        if candidate < best {
+            best = candidate;
+        }
+    }
+    best
+}
+
+
+// ---- bytes (a_swap_bytes.kara) --------------------------------------
+
+fn bytes_get_smallest_string(s: ref String) -> String {
+    let mut bytes: Vec[u8] = s.bytes().to_vec();
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        if bytes[i] > bytes[i + 1] and (bytes[i] ^ bytes[i + 1]) & 1 == 0 {
+            let held = bytes[i];
+            bytes[i] = bytes[i + 1];
+            bytes[i + 1] = held;
+            break;
+        }
+        i += 1;
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+
+// ---- windows (a_swap_windows.kara) ----------------------------------
+
+fn windows_get_smallest_string(s: ref String) -> String {
+    let mut digits: Vec[u32] = s.chars().map(|c| c.to_digit(10).unwrap()).collect();
+    let falls = digits.windows(2).into_iter().position(|w| w[0] > w[1] and (w[0] + w[1]) % 2 == 0);
+    if let Some(i) = falls {
+        digits.swap(i, i + 1);
+    }
+    digits.iter().map(|d| char.from_digit(*d, 10).unwrap()).collect()
+}
+
+
+// ---- solution (a_swap_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_smallest_string(s: String) -> String {
+        let mut cs: Vec[char] = s.chars().collect();
+        for i in 0..cs.len() - 1 {
+            let a = cs[i] as u32 as u8;
+            let b = cs[i + 1] as u32 as u8;
+            if a > b and a % 2 == b % 2 {
+                cs.swap(i, i + 1);
+                break;
+            }
+        }
+        cs.into_iter().collect()
+    }
+}
+
+fn solution_get_smallest_string(s: ref String) -> String {
+    Solution.get_smallest_string(s)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn sorted_digits(s: ref String) -> Vec[char] {
+    let mut digits: Vec[char] = s.chars().collect();
+    digits.sort();
+    digits
+}
+
+// whether t is s, or s with one pair of same-parity neighbours swapped
+fn one_swap(s: ref String, t: ref String) -> bool {
+    let a: Vec[char] = s.chars().collect();
+    let b: Vec[char] = t.chars().collect();
+    let differ: Vec[i64] = (0..a.len()).filter(|i| a[i] != b[i]).collect();
+    if differ.len() == 0 {
+        return true;
+    }
+    if differ.len() != 2 or differ[1] != differ[0] + 1 {
+        return false;
+    }
+    let i = differ[0];
+    a[i] == b[i + 1] and a[i + 1] == b[i] and (a[i] as i64 - a[i + 1] as i64) % 2 == 0
+}
+
+fn main() {
+    let names = ["star", "every", "bytes", "windows", "solution"];
+    let mut seed = 3216;
+    let cases: Vec[String] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 9;
+        let width = 2 + next_random(mut seed) % 9;
+        let low = next_random(mut seed) % (11 - width);
+        let s: String = (0..n).map(|_| char.from_digit((low + next_random(mut seed) % width) as u32, 10).unwrap()).collect();
+        s
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        let d = want.bytes().iter().fold(7, |a, c| (a * 131 + c) % 1000000007);
+        total += d % 1000;
+        check = (check * 31 + d) % 1000000007;
+        let longer = f"{s}9";
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                one_swap(s, g),
+                g <= *s,
+                sorted_digits(g) == sorted_digits(s),
+                answer(arm, longer) == f"{g}9",
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, digest sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
