@@ -1,0 +1,3 @@
+module minimumnumberofsecondstomakemountainheightzero
+
+go 1.21

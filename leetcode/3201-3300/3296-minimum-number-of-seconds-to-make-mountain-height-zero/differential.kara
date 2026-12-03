@@ -1,0 +1,257 @@
+// LeetCode #3296: Minimum Number of Seconds to Make Mountain Height Zero
+// -- the differential. The five arms against the statement read
+// literally: every way to split the height among the workers, each
+// worker's seconds t (1 + 2 + .. + x) summed term by term, the slowest
+// worker's seconds that split's time, and the fastest split. 2000 random
+// cases, a mountain of 1 to 8 and 1 to 4 workers with times 1 to 6, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  at most the fastest worker's seconds for the whole mountain, and at
+//     least its seconds for the height shared evenly, rounded up
+// P3  the workers in reverse order: the same answer
+// P4  every time multiplied by 3: the answer multiplied by 3
+// P5  one more worker, with the slowest time: no more seconds
+// P6  each arm agrees with at least three of the other four
+
+fn seconds_for(t: i64, x: i64) -> i64 {
+    let mut total = 0;
+    for k in 1..x + 1 {
+        total += t * k;
+    }
+    total
+}
+
+fn split_from(i: i64, left: i64, times: ref Vec[i64]) -> i64 {
+    if i == times.len() - 1 {
+        return seconds_for(times[i], left);
+    }
+    let mut best = i64.MAX;
+    for x in 0..left + 1 {
+        best = min(best, max(seconds_for(times[i], x), split_from(i + 1, left - x, times)));
+    }
+    best
+}
+
+fn literal(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    split_from(0, mountain_height, worker_times)
+}
+
+
+// ---- star (a_seconds.kara) ------------------------------------------
+
+fn star_isqrt(v: i64) -> i64 {
+    let mut r = (v as f64).sqrt() as i64;
+    while r * r > v {
+        r -= 1;
+    }
+    while (r + 1) * (r + 1) <= v {
+        r += 1;
+    }
+    r
+}
+
+fn star_min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    let fastest = worker_times.iter().min().unwrap();
+    let mut low = 1;
+    let mut high = fastest * mountain_height * (mountain_height + 1) / 2;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let mut lowered = 0;
+        for t in worker_times.iter() {
+            lowered += (star_isqrt(8 * (middle / t) + 1) - 1) / 2;
+            if lowered >= mountain_height {
+                break;
+            }
+        }
+        if lowered >= mountain_height {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    low
+}
+
+
+// ---- heap (a_seconds_heap.kara) -------------------------------------
+
+fn heap_min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    // (time the next unit would finish, units done, the worker's time)
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    for t in worker_times.iter() {
+        queue.push((t, 0, t));
+    }
+    let mut finish = 0;
+    for _ in 0..mountain_height {
+        let (at, done, t) = queue.pop().unwrap();
+        finish = at;
+        queue.push((t * (done + 2) * (done + 3) / 2, done + 1, t));
+    }
+    finish
+}
+
+
+// ---- nested (a_seconds_nested.kara) ---------------------------------
+
+fn nested_share(t: i64, seconds: i64, cap: i64) -> i64 {
+    let mut low = 0;
+    let mut high = cap;
+    while low < high {
+        let x = (low + high + 1) / 2;
+        if t * x * (x + 1) / 2 <= seconds {
+            low = x;
+        } else {
+            high = x - 1;
+        }
+    }
+    low
+}
+
+fn nested_min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    let fastest = worker_times.iter().min().unwrap();
+    let mut low = 1;
+    let mut high = fastest * mountain_height * (mountain_height + 1) / 2;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let lowered: i64 = worker_times.iter().map(|t| nested_share(t, middle, mountain_height)).sum();
+        if lowered >= mountain_height {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    low
+}
+
+
+// ---- sorted (a_seconds_sorted.kara) ---------------------------------
+
+fn sorted_min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    let mut done: Vec[i64] = Vec.filled(worker_times.len(), 0);
+    let mut order: SortedSet[(i64, i64)] = SortedSet.new();
+    for (i, t) in worker_times.iter().enumerate() {
+        order.insert((t, i));
+    }
+    let mut finish = 0;
+    for _ in 0..mountain_height {
+        let (at, i) = order.pop_first().unwrap();
+        finish = at;
+        done[i] += 1;
+        let k = done[i] + 1;
+        order.insert((worker_times[i] * k * (k + 1) / 2, i));
+    }
+    finish
+}
+
+
+// ---- solution (a_seconds_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_number_of_seconds(mountain_height: i32, worker_times: Vec[i32]) -> i64 {
+        let h = mountain_height as i64;
+        let mut l: i64 = 1;
+        let mut r: i64 = 1_000_000 * h * (h + 1) / 2;
+        while l < r {
+            let mid = l + (r - l) / 2;
+            let mut cnt: i64 = 0;
+            for t in worker_times.iter() {
+                let x = (((2.0 * mid as f64 / t as f64) + 0.25).sqrt() - 0.5) as i64;
+                cnt += x;
+                if cnt >= h {
+                    break;
+                }
+            }
+            if cnt >= h {
+                r = mid;
+            } else {
+                l = mid + 1;
+            }
+        }
+        l
+    }
+}
+
+fn solution_min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    Solution.min_number_of_seconds(mountain_height as i32, worker_times.iter().map(|v| v as i32).collect())
+}
+
+fn answer(arm: i64, mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_number_of_seconds(mountain_height, worker_times),
+        1 => heap_min_number_of_seconds(mountain_height, worker_times),
+        2 => nested_min_number_of_seconds(mountain_height, worker_times),
+        3 => sorted_min_number_of_seconds(mountain_height, worker_times),
+        _ => solution_min_number_of_seconds(mountain_height, worker_times),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "nested", "sorted", "solution"];
+    let mut seed = 3296;
+    let mut cases: Vec[(i64, Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let height = 1 + next_random(mut seed) % 8;
+        let n = 1 + next_random(mut seed) % 4;
+        let times: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        cases.push((height, times));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (height, times)) in cases.iter().enumerate() {
+        let want = literal(height, times);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, height, times)).collect();
+        let fastest = times.iter().min().unwrap();
+        let slowest = times.iter().max().unwrap();
+        let even = (height + times.len() - 1) / times.len();
+        let reversed: Vec[i64] = times.iter().rev().cloned().collect();
+        let tripled: Vec[i64] = times.iter().map(|t| 3 * t).collect();
+        let mut more = times.clone();
+        more.push(slowest);
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g <= fastest * height * (height + 1) / 2 and g >= fastest * even * (even + 1) / 2,
+                answer(arm, height, reversed) == g,
+                answer(arm, height, tripled) == 3 * g,
+                answer(arm, height, more) <= g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} height {height} times {times}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, second sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

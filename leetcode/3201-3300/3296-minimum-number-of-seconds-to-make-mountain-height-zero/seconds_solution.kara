@@ -1,0 +1,78 @@
+// LeetCode #3296 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: binary search on the seconds, each worker's share by
+// the quadratic formula in `f64`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_number_of_seconds(mountain_height: i32, worker_times: Vec[i32]) -> i64 {
+        let h = mountain_height as i64;
+        let mut l: i64 = 1;
+        let mut r: i64 = 1_000_000 * h * (h + 1) / 2;
+        while l < r {
+            let mid = l + (r - l) / 2;
+            let mut cnt: i64 = 0;
+            for t in worker_times.iter() {
+                let x = (((2.0 * mid as f64 / t as f64) + 0.25).sqrt() - 0.5) as i64;
+                cnt += x;
+                if cnt >= h {
+                    break;
+                }
+            }
+            if cnt >= h {
+                r = mid;
+            } else {
+                l = mid + 1;
+            }
+        }
+        l
+    }
+}
+
+fn min_number_of_seconds(mountain_height: i64, worker_times: ref Vec[i64]) -> i64 {
+    Solution.min_number_of_seconds(mountain_height as i32, worker_times.iter().map(|v| v as i32).collect())
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and two more: a mountain of 1, and the
+    // largest mountain for one slowest worker
+    let examples = [
+        (4, [2, 1, 1].to_vec()),
+        (10, [3, 2, 2, 4].to_vec()),
+        (5, [1].to_vec()),
+        (1, [5].to_vec()),
+        (100000, [1000000].to_vec()),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(h, times)| min_number_of_seconds(h, times)).collect();
+    println(f"{answers}");
+    // a mountain of 100000 against 10000 workers, the constraints' most,
+    // with times up to 10^6, then up to 10, then all 1
+    let mut seed = 3296;
+    let mut big: Vec[i64] = Vec.new();
+    for top in [1000000, 10].iter() {
+        let times: Vec[i64] = (0..10000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect();
+        big.push(min_number_of_seconds(100000, times));
+    }
+    big.push(min_number_of_seconds(100000, Vec.filled(10000, 1)));
+    println(f"{big}");
+    // 3000 random cases, a mountain of 1 to 40 and 1 to 6 workers with
+    // times 1 to 12, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let height = 1 + next_random(mut seed) % 40;
+        let n = 1 + next_random(mut seed) % 6;
+        let times: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 12).collect();
+        let seconds = min_number_of_seconds(height, times);
+        total += seconds;
+        check = (check * 31 + seconds) % 1000000007;
+    }
+    println(f"3000 random cases: second sum {total}, checksum {check}");
+}
