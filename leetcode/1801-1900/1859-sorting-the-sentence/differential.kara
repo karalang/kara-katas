@@ -1,0 +1,218 @@
+// LeetCode #1859: Sorting the Sentence --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- sort_sentence.kara ----
+fn a0_sort_sentence(s: String) -> String {
+    let mut slots: Vec[String] = Vec.filled(9, String.new());
+    let mut count = 0;
+    for word in s.split(" ") {
+        let n = word.len();
+        let place = (word.bytes()[n - 1] - b'1') as i64;
+        slots[place] = word[..n - 1].to_string();
+        count += 1;
+    }
+    slots[..count].join(" ")
+}
+
+// ---- sort_sentence_sort.kara ----
+fn a1_sort_sentence(s: String) -> String {
+    // the words sorted by their last character, the digit, then each
+    // stripped of it
+    let mut words: Vec[Str] = s.split(" ").collect();
+    words.sort_by_key(|w| w.chars().last().unwrap());
+    let stripped: Vec[Str] = words.iter().map(|w| w[..w.len() - 1]).collect();
+    stripped.join(" ")
+}
+
+// ---- sort_sentence_scan.kara ----
+fn a2_sort_sentence(s: String) -> String {
+    // for each place in turn, the word that ends in its digit, found by a
+    // scan of all the words
+    let words: Vec[String] = s.split(" ").map(|w| w.to_string()).collect();
+    let mut out = String.new();
+    for place in 1..words.len() + 1 {
+        let digit = char.from_digit(place as u32, 10).unwrap();
+        for word in words.iter() {
+            if word.ends_with(digit.to_string()) {
+                if place > 1 {
+                    out.push(' ');
+                }
+                out.push_str(word.strip_suffix(digit.to_string()).unwrap());
+            }
+        }
+    }
+    out
+}
+
+// ---- sort_sentence_bytes.kara ----
+fn a3_sort_sentence(s: String) -> String {
+    // one walk over the bytes, gathering letters until a digit ends the
+    // word and says where it goes
+    let mut slots: Vec[Vec[u8]] = Vec.filled(9, Vec.new());
+    let mut word: Vec[u8] = Vec.new();
+    let mut count = 0;
+    for b in s.bytes().iter() {
+        if b >= b'1' and b <= b'9' {
+            slots[b - b'1'] = word;
+            word = Vec.new();
+            count += 1;
+        } else if b != b' ' {
+            word.push(b);
+        }
+    }
+    let mut out: Vec[u8] = Vec.new();
+    for k in 0..count {
+        if k > 0 {
+            out.push(b' ');
+        }
+        out.extend(slots[k].iter());
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// ---- sort_sentence_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn sort_sentence(s: String) -> String {
+        let mut words: Vec[Str] = s.split_whitespace().collect();
+        words.sort_by_key(|w| w.bytes()[w.len() - 1]);
+        Vec[Str].from_iter(words
+            .iter()
+            .map(|w| w[..w.len() - 1]))
+            .join(" ")
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: a sentence is shuffled by appending each
+// word's 1-indexed place to it and rearranging the words, so the answer
+// is right when its words, each numbered so, are the shuffled words
+// rearranged
+fn literal(s: String, answer: String) -> bool {
+    let mut numbered: Vec[String] = Vec.new();
+    let mut place = 1;
+    for word in answer.split(" ") {
+        numbered.push(f"{word}{place}");
+        place += 1;
+    }
+    let mut given: Vec[String] = s.split(" ").map(|w| w.to_string()).collect();
+    numbered.sort();
+    given.sort();
+    numbered == given
+}
+
+fn arm(i: i64, s: String) -> String {
+    match i {
+        0 => a0_sort_sentence(s),
+        1 => a1_sort_sentence(s),
+        2 => a2_sort_sentence(s),
+        3 => a3_sort_sentence(s),
+        _ => A4Solution.sort_sentence(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn swap_case(s: String) -> String {
+    s.chars().map(|c| if c.is_uppercase() { c.to_lowercase() } else { c.to_uppercase() }).collect()
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, shuffled: Vec[String], extra: String) {
+    t.cases += 1;
+    let n = shuffled.len();
+    let s = shuffled.join(" ");
+    let star = arm(0, s);
+    for b in star.bytes().iter() {
+        t.check = (t.check * 31 + b) % 1000000007;
+    }
+    t.check = (t.check * 31 + 1) % 1000000007;
+    let backwards: Vec[String] = shuffled.iter().rev().cloned().collect();
+    let reordered = backwards.join(" ");
+    let swapped = swap_case(s);
+    let letters: Vec[char] = s.chars().filter(|c| c.is_alphabetic()).collect();
+    let mut want_letters = letters.clone();
+    want_letters.sort();
+    // one more word, numbered past the rest, in front
+    let longer = f"{extra}{n + 1} {s}";
+    for i in 0..5 {
+        let what = f"arm {i} on {s}";
+        let got = arm(i, s);
+        // P1: the statement read literally
+        expect(mut t, 1, literal(s, got), f"P1 {what}");
+        // P2: the words rearranged another way give the same sentence
+        expect(mut t, 2, arm(i, reordered) == got, f"P2 {what}");
+        // P3: every letter's case swapped gives the sentence swapped
+        expect(mut t, 3, arm(i, swapped) == swap_case(got), f"P3 {what}");
+        // P4: the sentence holds the same letters, and one space fewer than
+        // its words
+        let mut have: Vec[char] = got.chars().filter(|c| c.is_alphabetic()).collect();
+        have.sort();
+        let spaces = got.chars().filter(|c| c == ' ').count();
+        expect(mut t, 4, have == want_letters and spaces == n - 1 and got.len() == s.len() - n, f"P4 {what}");
+        // P5: one more word numbered past the rest ends the sentence
+        expect(mut t, 5, n == 9 or arm(i, longer) == f"{got} {extra}", f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn random_word(seed: mut ref i64) -> String {
+    let mut word = String.new();
+    for _ in 0..1 + next_random(mut seed) % 5 {
+        let r = next_random(mut seed) % 52;
+        let code = if r < 26 { 65 + r } else { 71 + r };
+        word.push(char.try_from(code as u32).ok().unwrap());
+    }
+    word
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 9 words of 1 to 5 letters of either case,
+    // shuffled, and one more word for P5
+    let mut seed = 1859;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let mut order: Vec[i64] = (1..n + 1).collect();
+        for k in (1..n).rev() {
+            let j = next_random(mut seed) % (k + 1);
+            order.swap(k, j);
+        }
+        let mut shuffled: Vec[String] = Vec.new();
+        for k in order.iter() {
+            let word = random_word(mut seed);
+            shuffled.push(f"{word}{k}");
+        }
+        let extra = random_word(mut seed);
+        check_case(mut t, shuffled, extra);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

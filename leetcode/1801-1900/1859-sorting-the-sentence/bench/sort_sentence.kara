@@ -1,0 +1,51 @@
+// LeetCode #1859: Sorting the Sentence -- the bench: the ★ arm over
+// 1000000 calls on 1000 shuffled sentences of 9 words of 1 to 20 letters,
+// built once, each call's sentence drawn from the checksum so far. Each
+// call is handed the sentence itself, not a copy.
+
+fn sort_sentence(s: String) -> String {
+    let mut slots: Vec[String] = Vec.filled(9, String.new());
+    let mut count = 0;
+    for word in s.split(" ") {
+        let n = word.len();
+        let place = (word.bytes()[n - 1] - b'1') as i64;
+        slots[place] = word[..n - 1].to_string();
+        count += 1;
+    }
+    slots[..count].join(" ")
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1859;
+    let mut sentences: Vec[String] = Vec.new();
+    for _ in 0..1000 {
+        let mut order: Vec[i64] = (1..10).collect();
+        for k in (1..9).rev() {
+            let j = next_random(mut seed) % (k + 1);
+            order.swap(k, j);
+        }
+        let mut words: Vec[String] = Vec.new();
+        for k in order.iter() {
+            let mut word = String.new();
+            for _ in 0..1 + next_random(mut seed) % 20 {
+                let r = next_random(mut seed) % 52;
+                let code = if r < 26 { 65 + r } else { 71 + r };
+                word.push(char.try_from(code as u32).ok().unwrap());
+            }
+            word.push_str(f"{k}");
+            words.push(word);
+        }
+        sentences.push(words.join(" "));
+    }
+    let mut check = 0;
+    for call in 0..1000000 {
+        let out = sort_sentence(sentences[(check * 7 + call) % 1000]);
+        check = (check * 31 + out.len() + out.bytes()[out.len() / 2]) % 1000000007;
+    }
+    println(f"1000000 calls: checksum {check}");
+}
