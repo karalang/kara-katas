@@ -1,0 +1,3 @@
+module minimumnumberofflipstomakebinarygridpalindromici
+
+go 1.21
