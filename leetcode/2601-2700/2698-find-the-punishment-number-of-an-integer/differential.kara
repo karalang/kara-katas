@@ -1,0 +1,303 @@
+// LeetCode #2698: Find the Punishment Number of an Integer -- the
+// differential. The six arms against the statement read literally: for
+// every i from 1 to n, every partition of the decimal text of i * i into
+// contiguous substrings is built as a list of strings, each is parsed
+// and summed, and i * i is added when one sum is i. 400 random n from 1
+// to 150, every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the answer less the answer for n - 1 is 0 or n * n
+// P3  the answer for n is the answer for n - 1 when n mod 9 is not 0 or
+//     1, as i * i and i leave the same remainder mod 9 as their digits'
+//     sums do
+// P4  the answer is at most the sum of i * i over the i up to n whose
+//     remainder mod 9 is 0 or 1
+// P5  the answer is at least the sum of the squares of the powers of ten
+//     up to n, each of which counts
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn partitions(text: Str) -> Vec[Vec[String]] {
+    if text.len() == 0 {
+        return [Vec.new()].to_vec();
+    }
+    let mut all: Vec[Vec[String]] = Vec.new();
+    for k in 1..=text.len() {
+        for rest in partitions(text[k..text.len()]).iter() {
+            let mut one = [text[0..k].to_string()].to_vec();
+            one.extend(rest.clone());
+            all.push(one);
+        }
+    }
+    all
+}
+
+fn literal(n: i64) -> i64 {
+    let mut total = 0;
+    for i in 1..=n {
+        let square = (i * i).to_string();
+        let counts = partitions(square).iter().any(|parts| parts.iter().map(|p| i64.parse(p).unwrap()).sum() == i);
+        if counts {
+            total += i * i;
+        }
+    }
+    total
+}
+
+// ---- star (punish.kara) --------------------------------------------------
+
+fn star_splits(x: i64, target: i64) -> bool {
+    if target < 0 {
+        return false;
+    }
+    if x == target {
+        return true;
+    }
+    let mut p = 10;
+    while p <= x {
+        if star_splits(x / p, target - x % p) {
+            return true;
+        }
+        p *= 10;
+    }
+    false
+}
+
+fn star_punishment_number(n: i64) -> i64 {
+    let mut total = 0;
+    for i in 1..=n {
+        if star_splits(i * i, i) {
+            total += i * i;
+        }
+    }
+    total
+}
+
+// ---- digits (punish_digits.kara) -----------------------------------------
+
+fn digits_punishes(i: i64) -> bool {
+    let digits: Vec[i64] = (i * i).to_string().chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let d = digits.len();
+    let mut stack: Vec[(i64, i64)] = [(0, 0)].to_vec();
+    while let Some((at, sum)) = stack.pop() {
+        if at == d {
+            if sum == i {
+                return true;
+            }
+            continue;
+        }
+        let mut piece = 0;
+        for end in at..d {
+            piece = piece * 10 + digits[end];
+            if sum + piece <= i {
+                stack.push((end + 1, sum + piece));
+            }
+        }
+    }
+    false
+}
+
+fn digits_punishment_number(n: i64) -> i64 {
+    let mut total = 0;
+    for i in 1..=n {
+        if digits_punishes(i) {
+            total += i * i;
+        }
+    }
+    total
+}
+
+// ---- naive (punish_naive.kara) -------------------------------------------
+
+fn naive_punishes(i: i64) -> bool {
+    let text = (i * i).to_string();
+    let d = text.len();
+    for mask in 0..(1 << (d - 1)) {
+        let mut sum = 0;
+        let mut start = 0;
+        for k in 1..=d {
+            if k == d or (mask >> (k - 1)) & 1 == 1 {
+                sum += i64.parse(text[start..k]).unwrap();
+                start = k;
+            }
+        }
+        if sum == i {
+            return true;
+        }
+    }
+    false
+}
+
+fn naive_punishment_number(n: i64) -> i64 {
+    let mut total = 0;
+    for i in 1..=n {
+        if naive_punishes(i) {
+            total += i * i;
+        }
+    }
+    total
+}
+
+// ---- rec (punish_rec.kara) -----------------------------------------------
+
+fn rec_cuts(digits: Slice[i64], at: i64, left: i64) -> bool {
+    if at == digits.len() {
+        return left == 0;
+    }
+    let mut piece = 0;
+    for end in at..digits.len() {
+        piece = piece * 10 + digits[end];
+        if piece > left {
+            return false;
+        }
+        if rec_cuts(digits, end + 1, left - piece) {
+            return true;
+        }
+    }
+    false
+}
+
+fn rec_punishment_number(n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let digits: Vec[i64] = (n * n).to_string().chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let own = if rec_cuts(digits, 0, n) { n * n } else { 0 };
+    rec_punishment_number(n - 1) + own
+}
+
+// ---- iter (punish_iter.kara) ---------------------------------------------
+
+fn iter_punishes(i: i64) -> bool {
+    let digits: Vec[i64] = (i * i).to_string().chars().map(|c| c.to_digit(10).unwrap() as i64).collect();
+    let d = digits.len();
+    (0..(1 << (d - 1))).any(|mask| {
+        let (done, last) = (1..d).fold((0, digits[0]), |(done, piece), k| {
+            if (mask >> (k - 1)) & 1 == 1 {
+                (done + piece, digits[k])
+            } else {
+                (done, piece * 10 + digits[k])
+            }
+        });
+        done + last == i
+    })
+}
+
+fn iter_punishment_number(n: i64) -> i64 {
+    (1..=n).filter(|i| iter_punishes(i)).map(|i| i * i).sum()
+}
+
+// ---- solution (punish_solution.kara) -------------------------------------
+
+impl SolutionSolution {
+    pub fn punishment_number(n: i32) -> i32 {
+        let mut ans: i32 = 0;
+        for i in 1..=n {
+            let sq = i * i;
+            if SolutionSolution.can(sq.to_string().bytes(), i) {
+                ans += sq;
+            }
+        }
+        ans
+    }
+
+    fn can(s: Slice[u8], target: i32) -> bool {
+        if s.is_empty() {
+            return target == 0;
+        }
+        let mut num: i32 = 0;
+        for j in 0..s.len() {
+            num = num * 10 + (s[j] - b'0');
+            if num > target {
+                break;
+            }
+            if SolutionSolution.can(s[j + 1..], target - num) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_punishment_number(n: i64) -> i64 {
+    SolutionSolution.punishment_number(n as i32)
+}
+
+// ---- harness ----------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_punishment_number(n),
+        1 => digits_punishment_number(n),
+        2 => naive_punishment_number(n),
+        3 => rec_punishment_number(n),
+        4 => iter_punishment_number(n),
+        _ => solution_punishment_number(n),
+    }
+}
+
+fn main() {
+    let names = ["star", "digits", "naive", "rec", "iter", "solution"];
+    let mut seed = 2698;
+    let problems: Vec[i64] = (0..400).map(|_| next_random(mut seed) % 150 + 1).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for n in problems.iter() {
+        let truth = literal(n);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let bound: i64 = (1..=n).filter(|i| i % 9 == 0 or i % 9 == 1).map(|i| i * i).sum();
+        let mut floor = 0;
+        let mut p = 1;
+        while p <= n {
+            floor += p * p;
+            p *= 10;
+        }
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let before = answer(arm, n - 1);
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                a - before == 0 or a - before == n * n,
+                n % 9 == 0 or n % 9 == 1 or a == before,
+                a <= bound,
+                a >= floor,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} values of n, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
