@@ -1,0 +1,325 @@
+// LeetCode #3260: Find the Largest Palindrome Divisible by K -- the
+// differential. The five arms against the statement read literally:
+// every palindrome of n digits, largest first, built from its first
+// half counting down, until one divides by k. Every n from 1 to 12 with
+// every k from 1 to 9.
+//
+// P1  the answer is the literal reading's
+// P2  n digits, no leading 0, and the same read backwards
+// P3  it divides by k
+// P4  no smaller than the answer for any multiple of k up to 9
+// P5  the next palindrome above it, if it still has n digits, does not
+//     divide by k
+// P6  each arm agrees with at least three of the other four
+
+fn palindrome_of(half: i64, n: i64) -> i64 {
+    // the n-digit palindrome whose first (n + 1) / 2 digits are half
+    let mut value = half;
+    let mut rest = if n % 2 == 1 { half / 10 } else { half };
+    while rest > 0 {
+        value = value * 10 + rest % 10;
+        rest /= 10;
+    }
+    value
+}
+
+fn literal(n: i64, k: i64) -> String {
+    let digits = (n + 1) / 2;
+    let top = (0..digits).fold(1, |p, _| p * 10);
+    let mut half = top - 1;
+    while half >= top / 10 {
+        let value = palindrome_of(half, n);
+        if value % k == 0 {
+            return value.to_string();
+        }
+        half -= 1;
+    }
+    String.new()
+}
+
+fn answer(arm: i64, n: i64, k: i64) -> String {
+    match arm {
+        0 => star_largest_palindrome(n, k),
+        1 => cases_largest_palindrome(n, k),
+        2 => mask_largest_palindrome(n, k),
+        3 => ranks_largest_palindrome(n, k),
+        _ => solution_largest_palindrome(n, k),
+    }
+}
+
+
+// ---- star (a_palindrome.kara) ---------------------------------------
+
+fn star_largest_palindrome(n: i64, k: i64) -> String {
+    let pairs = (n + 1) / 2;
+    // power[i] = 10^i mod k
+    let mut power: Vec[i64] = Vec.filled(n, 1 % k);
+    for i in 1..n {
+        power[i] = power[i - 1] * 10 % k;
+    }
+    let weight: Vec[i64] = (0..pairs).map(|i| if i == n - 1 - i { power[i] } else { (power[i] + power[n - 1 - i]) % k }).collect();
+    let mut reach: Vec[Vec[bool]] = Vec.filled(pairs + 1, Vec.filled(k, false));
+    reach[pairs][0] = true;
+    for i in (0..pairs).rev() {
+        for r in 0..k {
+            if reach[i + 1][r] {
+                for d in 0..10 {
+                    reach[i][(r + d * weight[i]) % k] = true;
+                }
+            }
+        }
+    }
+    let mut digits: Vec[i64] = Vec.filled(n, 0);
+    // the remainder the pairs from i on still have to make
+    let mut need = 0;
+    for i in 0..pairs {
+        let mut d = 9;
+        while not reach[i + 1][((need - d * weight[i]) % k + k) % k] {
+            d -= 1;
+        }
+        digits[i] = d;
+        digits[n - 1 - i] = d;
+        need = ((need - d * weight[i]) % k + k) % k;
+    }
+    Vec[String].from_iter(digits.iter().map(|d| d.to_string())).join("")
+}
+
+
+// ---- cases (a_palindrome_cases.kara) --------------------------------
+
+fn cases_remainder(digits: ref Vec[i64], k: i64) -> i64 {
+    digits.iter().fold(0, |r, d| (r * 10 + d) % k)
+}
+
+fn cases_largest_palindrome(n: i64, k: i64) -> String {
+    let mut digits: Vec[i64] = Vec.filled(n, 9);
+    let (ends, end_digit) = match k {
+        2 | 6 => (1, 8),
+        4 => (2, 8),
+        8 => (3, 8),
+        5 => (1, 5),
+        _ => (0, 9),
+    };
+    for i in 0..ends.min(n) {
+        digits[i] = end_digit;
+        digits[n - 1 - i] = end_digit;
+    }
+    if k == 6 or k == 7 {
+        let low = (n - 1) / 2;
+        let high = n / 2;
+        for d in (0..10).rev() {
+            digits[low] = d;
+            digits[high] = d;
+            if cases_remainder(digits, k) == 0 {
+                break;
+            }
+        }
+    }
+    let mut s = String.new();
+    for d in digits.iter() {
+        s.push_str(d.to_string());
+    }
+    s
+}
+
+
+// ---- mask (a_palindrome_mask.kara) ----------------------------------
+
+fn mask_rotate(row: i64, by: i64, k: i64) -> i64 {
+    // every remainder r in the row moved to (r + by) mod k
+    let all = (1 << k) - 1;
+    ((row << by) | (row >> (k - by))) & all
+}
+
+fn mask_largest_palindrome(n: i64, k: i64) -> String {
+    let pairs = (n + 1) / 2;
+    let mut power = 1 % k;
+    let mut powers: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        powers.push(power);
+        power = power * 10 % k;
+    }
+    let weight = |i: i64| if i == n - 1 - i { powers[i] } else { (powers[i] + powers[n - 1 - i]) % k };
+    // inner[i]: the remainders pairs i .. pairs - 1 can sum to, as bits
+    let mut inner: Vec[i64] = Vec.filled(pairs + 1, 0);
+    inner[pairs] = 1;
+    for i in (0..pairs).rev() {
+        let w = weight(i);
+        let mut row = 0;
+        for d in 0..10 {
+            row |= mask_rotate(inner[i + 1], d * w % k, k);
+        }
+        inner[i] = row;
+    }
+    let mut half = String.new();
+    let mut need = 0;
+    for i in 0..pairs {
+        let w = weight(i);
+        let mut d = 9;
+        while inner[i + 1] >> ((need - d * w % k + k) % k) & 1 == 0 {
+            d -= 1;
+        }
+        half.push_str(d.to_string());
+        need = (need - d * w % k + k) % k;
+    }
+    // the second half mirrors the first, without the middle digit of an
+    // odd length
+    let mirror: String = half.chars().rev().skip(n % 2).collect();
+    half + mirror
+}
+
+
+// ---- ranks (a_palindrome_ranks.kara) --------------------------------
+
+fn ranks_largest_palindrome(n: i64, k: i64) -> String {
+    let pairs = (n + 1) / 2;
+    let mut powers: Vec[i64] = Vec.filled(n, 1 % k);
+    for i in 1..n {
+        powers[i] = powers[i - 1] * 10 % k;
+    }
+    // rank[r]: how the best choice reaching r compares to the others,
+    // higher better, -1 when nothing reaches r
+    let mut rank: Vec[i64] = Vec.filled(k, -1);
+    rank[0] = 0;
+    // parent[i][r]: the remainder before pair i and the digit pair i took
+    let mut parent: Vec[Vec[(i64, i64)]] = Vec.new();
+    for i in 0..pairs {
+        let w = if i == n - 1 - i { powers[i] } else { (powers[i] + powers[n - 1 - i]) % k };
+        let mut key: Vec[i64] = Vec.filled(k, -1);
+        let mut from: Vec[(i64, i64)] = Vec.filled(k, (0, 0));
+        for r in 0..k {
+            if rank[r] < 0 {
+                continue;
+            }
+            for d in 0..10 {
+                let to = (r + d * w) % k;
+                if rank[r] * 10 + d > key[to] {
+                    key[to] = rank[r] * 10 + d;
+                    from[to] = (r, d);
+                }
+            }
+        }
+        let mut order: Vec[i64] = (0..k).filter(|r| key[r] >= 0).collect();
+        order.sort_by_key(|r| key[r]);
+        rank = Vec.filled(k, -1);
+        for (place, r) in order.iter().enumerate() {
+            rank[r] = place;
+        }
+        parent.push(from);
+    }
+    let mut digits: Vec[i64] = Vec.filled(n, 0);
+    let mut r = 0;
+    for i in (0..pairs).rev() {
+        let (before, d) = parent[i][r];
+        digits[i] = d;
+        digits[n - 1 - i] = d;
+        r = before;
+    }
+    digits.iter().map(|d| char.from_digit(d as u32, 10).unwrap()).collect()
+}
+
+
+// ---- solution (a_palindrome_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn largest_palindrome(n: i32, k: i32) -> String {
+        let n = n as i64;
+        let k = k as i64;
+        let m = (n + 1) / 2;
+        let mut pow10 = Vec.filled(n, 1);
+        for i in 1..n {
+            pow10[i] = pow10[i - 1] * 10 % k;
+        }
+        let weight = |i: i64| if i == n - 1 - i { pow10[i] % k } else { (pow10[i] + pow10[n - 1 - i]) % k };
+        // can[i][j]: with remainder j after the first i pairs, the rest can finish at 0
+        let mut can = Vec.filled(m + 1, Vec.filled(k, false));
+        can[m][0] = true;
+        for i in (0..m).rev() {
+            let w = weight(i);
+            for j in 0..k {
+                for d in 0..10 {
+                    if can[i + 1][(j + d * w) % k] {
+                        can[i][j] = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let mut ans = Vec.filled(n, b'0');
+        let mut j = 0;
+        for i in 0..m {
+            let w = weight(i);
+            for d in (0..10).rev() {
+                let j2 = (j + d * w) % k;
+                if can[i + 1][j2] {
+                    ans[i] = b'0' + d as u8;
+                    ans[n - 1 - i] = ans[i];
+                    j = j2;
+                    break;
+                }
+            }
+        }
+        String.from_utf8(ans).unwrap()
+    }
+}
+
+fn solution_largest_palindrome(n: i64, k: i64) -> String {
+    Solution.largest_palindrome(n as i32, k as i32)
+}
+
+fn main() {
+    let names = ["star", "cases", "mask", "ranks", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut cases = 0;
+    for n in 1..13 {
+        let top = (0..(n + 1) / 2).fold(1, |p, _| p * 10);
+        for k in 1..10 {
+            cases += 1;
+            let want = literal(n, k);
+            check = (check * 31 + i64.parse(want).unwrap() % 1000000007) % 1000000007;
+            let got: Vec[String] = (0..5).map(|arm| answer(arm, n, k)).collect();
+            for arm in 0..5 {
+                let g = ref got[arm];
+                let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+                let value = i64.parse(g).unwrap_or(-1);
+                let reversed: String = g.chars().rev().collect();
+                let half = value / (0..n / 2).fold(1, |p, _| p * 10);
+                let next = palindrome_of(half + 1, n);
+                let verdicts = [
+                    g == want,
+                    g.len() == n and not g.starts_with("0") and reversed == g,
+                    value % k == 0,
+                    (2..10).filter(|m| m % k == 0).all(|m| i64.parse(answer(arm, n, m)).unwrap_or(-1) <= value),
+                    half + 1 >= top or next % k != 0,
+                    same >= 3,
+                ];
+                for p in 0..6 {
+                    checks += 1;
+                    if not verdicts[p] {
+                        by_property[p] += 1;
+                        if failures.len() < 10 {
+                            failures.push(f"n {n} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases} lengths and divisors: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

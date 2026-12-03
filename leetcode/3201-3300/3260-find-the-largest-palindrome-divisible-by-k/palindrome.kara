@@ -1,0 +1,82 @@
+// LeetCode #3260 -- a greedy over the digit pairs, outermost first, with
+// a table that says which remainders the pairs further in can still
+// make. Pair i is the digit at i and its mirror at n - 1 - i, worth
+// (10^i + 10^(n-1-i)) mod k for each unit of the digit, or just 10^i
+// for the middle digit of an odd length. reach[i][r]: the pairs i and
+// further in can sum to r mod k. Each pair takes the largest digit that
+// leaves the rest a reachable remainder. O(n k)
+
+fn largest_palindrome(n: i64, k: i64) -> String {
+    let pairs = (n + 1) / 2;
+    // power[i] = 10^i mod k
+    let mut power: Vec[i64] = Vec.filled(n, 1 % k);
+    for i in 1..n {
+        power[i] = power[i - 1] * 10 % k;
+    }
+    let weight: Vec[i64] = (0..pairs).map(|i| if i == n - 1 - i { power[i] } else { (power[i] + power[n - 1 - i]) % k }).collect();
+    let mut reach: Vec[Vec[bool]] = Vec.filled(pairs + 1, Vec.filled(k, false));
+    reach[pairs][0] = true;
+    for i in (0..pairs).rev() {
+        for r in 0..k {
+            if reach[i + 1][r] {
+                for d in 0..10 {
+                    reach[i][(r + d * weight[i]) % k] = true;
+                }
+            }
+        }
+    }
+    let mut digits: Vec[i64] = Vec.filled(n, 0);
+    // the remainder the pairs from i on still have to make
+    let mut need = 0;
+    for i in 0..pairs {
+        let mut d = 9;
+        while not reach[i + 1][((need - d * weight[i]) % k + k) % k] {
+            d -= 1;
+        }
+        digits[i] = d;
+        digits[n - 1 - i] = d;
+        need = ((need - d * weight[i]) % k + k) % k;
+    }
+    Vec[String].from_iter(digits.iter().map(|d| d.to_string())).join("")
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(s: ref String) -> i64 {
+    // a hash of a long answer: its digits folded left to right
+    s.chars().fold(0, |h, c| (h * 131 + c.to_digit(10).unwrap() + 1) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{largest_palindrome(3, 5)} {largest_palindrome(1, 4)} {largest_palindrome(5, 6)}");
+    // every k for 1 to 8 digits, one line per length
+    for n in 1..9 {
+        let row: Vec[String] = (1..10).map(|k| largest_palindrome(n, k)).collect();
+        println(row.join(" "));
+    }
+    // 100000 and 99999 digits, the constraints' most, every k, each
+    // folded to a hash
+    for n in [100000, 99999].iter() {
+        let hashes: Vec[i64] = (1..10).map(|k| fold(largest_palindrome(n, k))).collect();
+        println(f"{n}: {hashes}");
+    }
+    // 3000 random lengths from 1 to 60 with k from 1 to 9, folded into a
+    // checksum
+    let mut seed = 3260;
+    let mut check = 0;
+    let mut nines = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let k = 1 + next_random(mut seed) % 9;
+        let s = largest_palindrome(n, k);
+        nines += s.chars().filter(|c| c == '9').count();
+        check = (check * 31 + fold(s)) % 1000000007;
+    }
+    println(f"3000 random lengths: {nines} nines, checksum {check}");
+}
