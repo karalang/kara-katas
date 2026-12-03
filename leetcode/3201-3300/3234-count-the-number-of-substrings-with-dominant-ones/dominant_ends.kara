@@ -1,0 +1,80 @@
+// LeetCode #3234 -- the same count read from the right: for each end,
+// the starts with exactly z zeros form one stretch between two zeros
+// walking left, and those far enough back, z * z + z or more digits,
+// all count; z stops once z * z + z passes n. O(n sqrt(n))
+
+fn number_of_substrings(s: ref String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    // last_zero[j]: the last zero at or before j, or -1
+    let mut last_zero: Vec[i64] = Vec.filled(n, -1);
+    for j in 0..n {
+        last_zero[j] = if digits[j] == '0' { j } else if j > 0 { last_zero[j - 1] } else { -1 };
+    }
+    let mut total = 0;
+    for j in 0..n {
+        let mut z = 0;
+        // the zero that bounds the stretch for z zeros: starts lie in
+        // (bound, upper]
+        let mut upper = j;
+        let mut bound = last_zero[j];
+        while z * z + z <= n {
+            let latest = j + 1 - (z * z + z);
+            let top = upper.min(latest);
+            if top > bound {
+                total += top - bound;
+            }
+            if bound < 0 {
+                break;
+            }
+            upper = bound;
+            bound = if bound > 0 { last_zero[bound - 1] } else { -1 };
+            z += 1;
+        }
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digits(count: i64, zero_in: i64, seed: mut ref i64) -> String {
+    // each digit a 0 one time in zero_in, else a 1
+    let mut s = String.new();
+    for _ in 0..count {
+        s.push(if next_random(mut seed) % zero_in == 0 { '0' } else { '1' });
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples and four more: a lone 0, a lone 1, 10,
+    // and a 0 between runs of four 1s
+    let cases = ["00011", "101101", "0", "1", "10", "1111011110"];
+    let answers: Vec[i64] = cases.iter().map(|s| number_of_substrings(String.from(s))).collect();
+    println(f"{answers}");
+    // 40000 digits, the constraints' most: all 1s, a 0 one time in 50,
+    // and a 0 one time in 2
+    let mut seed = 3234;
+    let ones = "1".repeat(40000);
+    let sparse = digits(40000, 50, mut seed);
+    let dense = digits(40000, 2, mut seed);
+    println(f"[{number_of_substrings(ones)}, {number_of_substrings(sparse)}, {number_of_substrings(dense)}]");
+    // 2000 random strings of 1 to 60 digits, a 0 one time in 1 to 8,
+    // folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 60;
+        let zero_in = 1 + next_random(mut seed) % 8;
+        let s = digits(count, zero_in, mut seed);
+        let found = number_of_substrings(s);
+        total += found;
+        check = (check * 31 + found * count + zero_in) % 1000000007;
+    }
+    println(f"2000 random strings: substring sum {total}, checksum {check}");
+}

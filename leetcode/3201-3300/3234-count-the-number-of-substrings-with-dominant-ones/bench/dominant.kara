@@ -1,0 +1,68 @@
+// LeetCode #3234 -- a substring with z zeros needs at least z * z ones,
+// so z * z + z <= n and no start has to look past about sqrt(n) zeros.
+// From each start, the ends with exactly z zeros form one stretch
+// between two zeros, and those long enough, z * z + z or more, all
+// count. O(n sqrt(n))
+
+fn number_of_substrings(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let zeros: Vec[i64] = (0..n).filter(|i| bytes[i] == 48).collect();
+    let m = zeros.len();
+    let mut total = 0;
+    let mut k = 0;
+    for i in 0..n {
+        // zeros[k] is the first zero at or after i
+        while k < m and zeros[k] < i {
+            k += 1;
+        }
+        let mut z = 0;
+        while z * z + z <= n {
+            // ends with exactly z zeros run from lo to hi
+            let lo = if z == 0 { i } else { zeros[k + z - 1] };
+            let hi = if k + z < m { zeros[k + z] - 1 } else { n - 1 };
+            let need = i + z * z + z - 1;
+            if hi >= lo.max(need) {
+                total += hi - lo.max(need) + 1;
+            }
+            if k + z >= m {
+                break;
+            }
+            z += 1;
+        }
+    }
+    total
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digits(count: i64, zero_in: i64, seed: mut ref i64) -> String {
+    // each digit a 0 one time in zero_in, else a 1
+    let mut s = String.new();
+    for _ in 0..count {
+        s.push(if next_random(mut seed) % zero_in == 0 { '0' } else { '1' });
+    }
+    s
+}
+
+fn main() {
+    // 3 strings of 40000 digits, the constraints' most, a 0 one time in
+    // 2 to 50; all drawn before any is answered
+    let mut seed = 3234;
+    let mut strings: Vec[String] = Vec.new();
+    for _ in 0..3 {
+        let zero_in = 2 + next_random(mut seed) % 49;
+        strings.push(digits(40000, zero_in, mut seed));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for s in strings.iter() {
+        let count = number_of_substrings(s);
+        total += count;
+        check = (check * 31 + count % 1000003) % 1000000007;
+    }
+    println(f"3 strings of 40000 digits: substring sum {total}, checksum {check}");
+}

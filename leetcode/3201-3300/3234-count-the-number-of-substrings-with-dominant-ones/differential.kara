@@ -1,0 +1,300 @@
+// LeetCode #3234: Count the Number of Substrings With Dominant Ones --
+// the differential. The five arms against the statement read
+// literally: every substring is taken in turn, its 1s and 0s counted by
+// reading it through, and it counts when the 1s are at least the square
+// of the 0s. 2000 random strings of 1 to 20 digits, a 0 one time in 1
+// to 5, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the string reversed: the same count
+// P3  a 1 added at the end: at least one more
+// P4  every 0 made a 1: n * (n + 1) / 2, every substring
+// P5  at least the number of 1s and at most n * (n + 1) / 2, the most
+//     exactly when there is no 0
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut total = 0;
+    for i in 0..n {
+        for j in i..n {
+            let mut ones = 0;
+            let mut zeros = 0;
+            for k in i..=j {
+                if digits[k] == '1' {
+                    ones += 1;
+                } else {
+                    zeros += 1;
+                }
+            }
+            if ones >= zeros * zeros {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_number_of_substrings(s),
+        1 => ends_number_of_substrings(s),
+        2 => window_number_of_substrings(s),
+        3 => search_number_of_substrings(s),
+        _ => solution_number_of_substrings(s),
+    }
+}
+
+
+// ---- star (a_dominant.kara) -----------------------------------------
+
+fn star_number_of_substrings(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let zeros: Vec[i64] = (0..n).filter(|i| bytes[i] == 48).collect();
+    let m = zeros.len();
+    let mut total = 0;
+    let mut k = 0;
+    for i in 0..n {
+        // zeros[k] is the first zero at or after i
+        while k < m and zeros[k] < i {
+            k += 1;
+        }
+        let mut z = 0;
+        while z * z + z <= n {
+            // ends with exactly z zeros run from lo to hi
+            let lo = if z == 0 { i } else { zeros[k + z - 1] };
+            let hi = if k + z < m { zeros[k + z] - 1 } else { n - 1 };
+            let need = i + z * z + z - 1;
+            if hi >= lo.max(need) {
+                total += hi - lo.max(need) + 1;
+            }
+            if k + z >= m {
+                break;
+            }
+            z += 1;
+        }
+    }
+    total
+}
+
+
+// ---- ends (a_dominant_ends.kara) ------------------------------------
+
+fn ends_number_of_substrings(s: ref String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    // last_zero[j]: the last zero at or before j, or -1
+    let mut last_zero: Vec[i64] = Vec.filled(n, -1);
+    for j in 0..n {
+        last_zero[j] = if digits[j] == '0' { j } else if j > 0 { last_zero[j - 1] } else { -1 };
+    }
+    let mut total = 0;
+    for j in 0..n {
+        let mut z = 0;
+        // the zero that bounds the stretch for z zeros: starts lie in
+        // (bound, upper]
+        let mut upper = j;
+        let mut bound = last_zero[j];
+        while z * z + z <= n {
+            let latest = j + 1 - (z * z + z);
+            let top = upper.min(latest);
+            if top > bound {
+                total += top - bound;
+            }
+            if bound < 0 {
+                break;
+            }
+            upper = bound;
+            bound = if bound > 0 { last_zero[bound - 1] } else { -1 };
+            z += 1;
+        }
+    }
+    total
+}
+
+
+// ---- window (a_dominant_window.kara) --------------------------------
+
+fn window_number_of_substrings(s: ref String) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut zeros: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if bytes[i] == 48 {
+            zeros.push(i);
+        }
+    }
+    zeros.push(n);
+    let mut total = 0;
+    let mut z = 0;
+    while z * z + z <= n {
+        // first: index into zeros of the first zero at or after the start
+        let mut first = 0;
+        for start in 0..n {
+            while zeros[first] < start {
+                first += 1;
+            }
+            if first + z >= zeros.len() {
+                break;
+            }
+            let lo = if z == 0 { start } else { zeros[first + z - 1] };
+            if lo >= n {
+                break;
+            }
+            let hi = zeros[first + z] - 1;
+            let shortest = start + z * z + z - 1;
+            if hi >= lo.max(shortest) {
+                total += hi - lo.max(shortest) + 1;
+            }
+        }
+        z += 1;
+    }
+    total
+}
+
+
+// ---- search (a_dominant_search.kara) --------------------------------
+
+fn search_number_of_substrings(s: ref String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut ones: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut zeros: Vec[i64] = Vec.new();
+    for i in 0..n {
+        ones[i + 1] = ones[i] + if digits[i] == '1' { 1 } else { 0 };
+        if digits[i] == '0' {
+            zeros.push(i);
+        }
+    }
+    let mut total = 0;
+    let mut k = 0;
+    for i in 0..n {
+        while k < zeros.len() and zeros[k] < i {
+            k += 1;
+        }
+        let mut z = 0;
+        while z * z <= n {
+            let lo = if z == 0 { i } else if k + z - 1 < zeros.len() { zeros[k + z - 1] } else { break };
+            let hi = if k + z < zeros.len() { zeros[k + z] - 1 } else { n - 1 };
+            // the first end e in [lo, hi] with ones[e + 1] - ones[i] >= z * z
+            let mut a = lo;
+            let mut b = hi + 1;
+            while a < b {
+                let mid = (a + b) / 2;
+                if ones[mid + 1] - ones[i] >= z * z {
+                    b = mid;
+                } else {
+                    a = mid + 1;
+                }
+            }
+            total += hi + 1 - a;
+            z += 1;
+        }
+    }
+    total
+}
+
+
+// ---- solution (a_dominant_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_substrings(s: String) -> i32 {
+        let s = s.bytes();
+        let n = s.len();
+        let mut nxt = Vec.filled(n + 1, n);
+        for i in (0..n).rev() {
+            nxt[i] = nxt[i + 1];
+            if s[i] == b'0' {
+                nxt[i] = i;
+            }
+        }
+        let mut ans: i32 = 0;
+        for i in 0..n {
+            let mut cnt0 = if s[i] == b'0' { 1 } else { 0 };
+            let mut j = i;
+            while j < n and cnt0 * cnt0 <= n {
+                let cnt1 = (nxt[j + 1] - i) - cnt0;
+                if cnt1 >= cnt0 * cnt0 {
+                    ans += (cnt1 - cnt0 * cnt0 + 1).min(nxt[j + 1] - j) as i32;
+                }
+                j = nxt[j + 1];
+                cnt0 += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_substrings(s: ref String) -> i64 {
+    Solution.number_of_substrings(s)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "ends", "window", "search", "solution"];
+    let mut seed = 3234;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 20;
+        let zero_in = 1 + next_random(mut seed) % 5;
+        let s: String = (0..count).map(|_| if next_random(mut seed) % zero_in == 0 { '0' } else { '1' }).collect();
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let n = s.len();
+        let want = literal(s);
+        sum += want;
+        check = (check * 31 + want * n + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        let reversed: String = s.chars().rev().collect();
+        let all_ones = "1".repeat(n);
+        let ones = s.chars().filter(|c| c == '1').count();
+        let every = n * (n + 1) / 2;
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, s.clone() + "1") >= g + 1,
+                answer(arm, all_ones) == every,
+                g >= ones and g <= every and (g == every) == (ones == n),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, substring sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,87 @@
+// LeetCode #3234 -- prefix counts of 1s, and for each start and each
+// zero count z the stretch of ends that hold exactly z zeros; the first
+// end in it with z * z ones or more is found by binary search over the
+// prefix counts, and every end after it counts. O(n sqrt(n) log n)
+
+fn number_of_substrings(s: ref String) -> i64 {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut ones: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut zeros: Vec[i64] = Vec.new();
+    for i in 0..n {
+        ones[i + 1] = ones[i] + if digits[i] == '1' { 1 } else { 0 };
+        if digits[i] == '0' {
+            zeros.push(i);
+        }
+    }
+    let mut total = 0;
+    let mut k = 0;
+    for i in 0..n {
+        while k < zeros.len() and zeros[k] < i {
+            k += 1;
+        }
+        let mut z = 0;
+        while z * z <= n {
+            let lo = if z == 0 { i } else if k + z - 1 < zeros.len() { zeros[k + z - 1] } else { break };
+            let hi = if k + z < zeros.len() { zeros[k + z] - 1 } else { n - 1 };
+            // the first end e in [lo, hi] with ones[e + 1] - ones[i] >= z * z
+            let mut a = lo;
+            let mut b = hi + 1;
+            while a < b {
+                let mid = (a + b) / 2;
+                if ones[mid + 1] - ones[i] >= z * z {
+                    b = mid;
+                } else {
+                    a = mid + 1;
+                }
+            }
+            total += hi + 1 - a;
+            z += 1;
+        }
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn digits(count: i64, zero_in: i64, seed: mut ref i64) -> String {
+    // each digit a 0 one time in zero_in, else a 1
+    let mut s = String.new();
+    for _ in 0..count {
+        s.push(if next_random(mut seed) % zero_in == 0 { '0' } else { '1' });
+    }
+    s
+}
+
+fn main() {
+    // LeetCode's two examples and four more: a lone 0, a lone 1, 10,
+    // and a 0 between runs of four 1s
+    let cases = ["00011", "101101", "0", "1", "10", "1111011110"];
+    let answers: Vec[i64] = cases.iter().map(|s| number_of_substrings(String.from(s))).collect();
+    println(f"{answers}");
+    // 40000 digits, the constraints' most: all 1s, a 0 one time in 50,
+    // and a 0 one time in 2
+    let mut seed = 3234;
+    let ones = "1".repeat(40000);
+    let sparse = digits(40000, 50, mut seed);
+    let dense = digits(40000, 2, mut seed);
+    println(f"[{number_of_substrings(ones)}, {number_of_substrings(sparse)}, {number_of_substrings(dense)}]");
+    // 2000 random strings of 1 to 60 digits, a 0 one time in 1 to 8,
+    // folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 60;
+        let zero_in = 1 + next_random(mut seed) % 8;
+        let s = digits(count, zero_in, mut seed);
+        let found = number_of_substrings(s);
+        total += found;
+        check = (check * 31 + found * count + zero_in) % 1000000007;
+    }
+    println(f"2000 random strings: substring sum {total}, checksum {check}");
+}

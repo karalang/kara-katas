@@ -1,0 +1,3 @@
+module countthenumberofsubstringswithdominantones
+
+go 1.21
