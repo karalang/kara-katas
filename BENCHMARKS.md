@@ -13,7 +13,7 @@ trends or time series. (As the corpus grows the dots pile into a density band pe
 language — that band, and where Kāra's sits relative to the baseline, is the
 whole story.) Raw absolute numbers are in the feed.
 
-Languages: **Kāra** (`karac build`), **Rust** (`rustc -O`), **C** (`clang -O3`),
+Languages: **Kāra** (`karac build --release`), **Rust** (`rustc -O`), **C** (`clang -O3`),
 **Go** (`go build`). Python is excluded from these charts — at 10–70× the
 compiled languages it would flatten everything; its numbers are in the per-kata
 READMEs and the JSON feed.
@@ -22,6 +22,28 @@ Python is also **opt-in per run** (`KARA_BENCH_INCLUDE_PY=1`), so which katas
 carry a `python` row tracks how each was last benched, not the corpus's
 coverage. A kata without one is the expected state, not a gap — Python is the
 authoring-parity oracle, not a timed comparison lane.
+
+**Build profiles (since 2026-12-03).** Both compiled sides of the comparison
+build in their release profile: Kāra with `karac build --release` and Rust with
+`rustc -O`. The sequential lane adds `KARAC_AUTO_PAR=0`; the auto-parallel lane
+and the compile-cost lanes run the same `karac build --release` without it, so a
+row's time, binary size and compile cost all come from one profile.
+`--release` keeps the optimizer where a plain build has it (`-O2`); it strips
+what a debug build keeps for the developer: `dbg()`, contracts, the `?`
+error-return trace and the runtime's debug metadata (kara `karac build --help`).
+On a program that uses none of them the two builds are byte-identical, which
+held for 21 of 21 sampled katas. Of the 88 kata sources that use `?`, `dbg()`
+or a contract, 80 still build byte-identical and 8 differ, one of them a bench
+source (#133's `clone_bfs_par`). Where a hot path propagates errors with `?`
+the plain build is slower and pulls in more runtime (the rv32 app: 1.93 s plain,
+1.25 s `--release`). `scripts/lint-katas.sh` fails any bench that builds Kāra
+without `--release`.
+
+**Numbers recorded before the switch are plain-build numbers.** Every
+`results.json` row, and every figure on this page, measured before 2026-12-03
+came from a plain `karac build`. They are left as recorded until each kata is
+re-measured; for a kata that uses none of the stripped features the binary
+is the same either way.
 
 **One baseline caveat, made explicit:** Kāra checks integer overflow by default;
 `rustc -O` **silently wraps** — defined behavior (not UB), but a wrong value where
