@@ -1,0 +1,3 @@
+module finalarraystateafterkmultiplicationoperationsi
+
+go 1.21

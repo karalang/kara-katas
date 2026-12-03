@@ -1,0 +1,213 @@
+// LeetCode #3264: Final Array State After K Multiplication Operations I
+// -- the differential. The five arms against the statement read
+// literally: k times, the minimum value found with `min`, its first
+// occurrence found with `position`, and that element multiplied. 2000
+// random arrays of 1 to 8 values from 1 to 6, so that ties are common,
+// with k from 1 to 10 and a multiplier from 1 to 5, all drawn before
+// any arm answers.
+//
+// P1  the final state is the literal reading's
+// P2  each value is its start times a power of the multiplier, and
+//     with a multiplier over 1 the powers add up to k
+// P3  a multiplier of 1: nothing changes
+// P4  every value multiplied by 7: the final state multiplied by 7
+// P5  one more operation on the final state: the state after k + 1
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut state = nums.clone();
+    for _ in 0..k {
+        let x = *state.iter().min().unwrap();
+        let first = state.iter().position(|v| v == x).unwrap();
+        state[first] = x * multiplier;
+    }
+    state
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    match arm {
+        0 => star_get_final_state(nums, k, multiplier),
+        1 => heap_get_final_state(nums, k, multiplier),
+        2 => sorted_get_final_state(nums, k, multiplier),
+        3 => order_get_final_state(nums, k, multiplier),
+        _ => solution_get_final_state(nums, k, multiplier),
+    }
+}
+
+fn exponent(start: i64, end: i64, multiplier: i64) -> i64 {
+    // e with end == start * multiplier^e, or -1 when there is none
+    let mut value = start;
+    let mut e = 0;
+    while value < end and multiplier > 1 {
+        value *= multiplier;
+        e += 1;
+    }
+    if value == end { e } else { -1 }
+}
+
+
+// ---- star (a_state.kara) --------------------------------------------
+
+fn star_get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut state = nums.clone();
+    for _ in 0..k {
+        let mut smallest = 0;
+        for i in 1..state.len() {
+            if state[i] < state[smallest] {
+                smallest = i;
+            }
+        }
+        state[smallest] *= multiplier;
+    }
+    state
+}
+
+
+// ---- heap (a_state_heap.kara) ---------------------------------------
+
+fn heap_get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (i, v) in nums.iter().enumerate() {
+        queue.push((v, i));
+    }
+    for _ in 0..k {
+        let (v, i) = queue.pop().unwrap();
+        queue.push((v * multiplier, i));
+    }
+    let mut state: Vec[i64] = Vec.filled(nums.len(), 0);
+    for (v, i) in queue.into_iter() {
+        state[i] = v;
+    }
+    state
+}
+
+
+// ---- sorted (a_state_sorted.kara) -----------------------------------
+
+fn sorted_get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut pairs: SortedSet[(i64, i64)] = SortedSet.new();
+    for (i, v) in nums.iter().enumerate() {
+        pairs.insert((v, i));
+    }
+    for _ in 0..k {
+        let (v, i) = pairs.pop_first().unwrap();
+        pairs.insert((v * multiplier, i));
+    }
+    let mut state = nums.clone();
+    for (v, i) in pairs.iter() {
+        state[i] = v;
+    }
+    state
+}
+
+
+// ---- order (a_state_order.kara) -------------------------------------
+
+fn order_get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut state = nums.clone();
+    let mut order: Vec[i64] = (0..state.len()).collect();
+    order.sort_by_key(|i| (state[i], i));
+    for _ in 0..k {
+        let front = order[0];
+        state[front] *= multiplier;
+        let mut at = 0;
+        while at + 1 < order.len() and (state[order[at + 1]], order[at + 1]) < (state[front], front) {
+            order[at] = order[at + 1];
+            at += 1;
+        }
+        order[at] = front;
+    }
+    state
+}
+
+
+// ---- solution (a_state_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_final_state(nums: own Vec[i32], k: i32, multiplier: i32) -> Vec[i32] {
+        let mut nums = nums;
+        for _ in 0..k {
+            let (i, _) = nums.iter().enumerate().min_by_key(|(i, x)| (x, i)).unwrap();
+            nums[i] *= multiplier;
+        }
+        nums
+    }
+}
+
+fn solution_get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    Solution.get_final_state(nums.iter().map(|v| v as i32).collect(), k as i32, multiplier as i32)
+        .into_iter()
+        .map(|v| v as i64)
+        .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "sorted", "order", "solution"];
+    let mut seed = 3264;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 6).collect();
+        let k = 1 + next_random(mut seed) % 10;
+        let multiplier = 1 + next_random(mut seed) % 5;
+        cases.push((nums, k, multiplier));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k, multiplier)) in cases.iter().enumerate() {
+        let want = literal(nums, k, multiplier);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, k, multiplier)).collect();
+        let sevens: Vec[i64] = nums.iter().map(|v| v * 7).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let powers: Vec[i64] = (0..nums.len()).map(|i| exponent(nums[i], g[i], multiplier)).collect();
+            let powered = g.len() == nums.len()
+                and powers.iter().all(|e| e >= 0)
+                and (multiplier == 1 or powers.iter().sum() == k);
+            let verdicts = [
+                g == want,
+                powered,
+                answer(arm, nums, k, 1) == nums,
+                answer(arm, sevens, k, multiplier) == Vec[i64].from_iter(g.iter().map(|v| v * 7)),
+                answer(arm, g, 1, multiplier) == answer(arm, nums, k + 1, multiplier),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k} multiplier {multiplier}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

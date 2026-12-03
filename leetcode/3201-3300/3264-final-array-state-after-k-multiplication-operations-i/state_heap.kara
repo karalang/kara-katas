@@ -1,0 +1,57 @@
+// LeetCode #3264 -- a priority queue of (value, index), smallest first,
+// so a tie goes to the first index: pop the front, multiply it, push it
+// back. O(n + k log n)
+
+fn get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (i, v) in nums.iter().enumerate() {
+        queue.push((v, i));
+    }
+    for _ in 0..k {
+        let (v, i) = queue.pop().unwrap();
+        queue.push((v * multiplier, i));
+    }
+    let mut state: Vec[i64] = Vec.filled(nums.len(), 0);
+    for (v, i) in queue.into_iter() {
+        state[i] = v;
+    }
+    state
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: a multiplier of 1, ties
+    // broken by the first index, and one value taking every turn
+    println(f"{get_final_state([2, 1, 3, 5, 6].to_vec(), 5, 2)}");
+    println(f"{get_final_state([1, 2].to_vec(), 3, 4)}");
+    println(f"{get_final_state([3, 1, 2].to_vec(), 10, 1)}");
+    println(f"{get_final_state([5, 5, 5, 5].to_vec(), 6, 3)}");
+    println(f"{get_final_state([1, 100].to_vec(), 10, 2)}");
+    // the constraints' most: 100 values of 100, k = 10, multiplier 5;
+    // and 100 random values from 1 to 100 with multipliers 2 and 5
+    let mut seed = 3264;
+    let flat: Vec[i64] = Vec.filled(100, 100);
+    let random: Vec[i64] = (0..100).map(|_| 1 + next_random(mut seed) % 100).collect();
+    let fold = |v: Vec[i64]| v.iter().fold(0, |h, x| (h * 31 + x) % 1000000007);
+    println(f"{fold(get_final_state(flat, 10, 5))} {fold(get_final_state(random, 10, 2))} {fold(get_final_state(random, 10, 5))}");
+    // 3000 random arrays of 1 to 100 values from 1 to 100, k from 1 to
+    // 10, a multiplier from 1 to 5, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 100;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 100).collect();
+        let k = 1 + next_random(mut seed) % 10;
+        let multiplier = 1 + next_random(mut seed) % 5;
+        let state = get_final_state(nums, k, multiplier);
+        total += state.iter().sum();
+        check = (check * 31 + fold(state)) % 1000000007;
+    }
+    println(f"3000 random arrays: value sum {total}, checksum {check}");
+}
