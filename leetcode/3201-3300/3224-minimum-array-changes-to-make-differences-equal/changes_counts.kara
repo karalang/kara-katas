@@ -1,0 +1,80 @@
+// LeetCode #3224 -- two count arrays: how many pairs have each gap, and
+// how many pairs one change cannot stretch past each reach. For a target
+// X every pair but those already at X pays at least 1, and those whose
+// reach is below X pay 1 more; the reaches below X kept as a running
+// sum. O(n + k)
+
+fn min_changes(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let pairs = n / 2;
+    let mut at_gap: Vec[i64] = Vec.filled(k + 1, 0);
+    let mut at_reach: Vec[i64] = Vec.filled(k + 1, 0);
+    for i in 0..pairs {
+        let (a, b) = (nums[i], nums[n - 1 - i]);
+        let gap = (a - b).abs();
+        at_gap[gap] += 1;
+        at_reach[a.max(b).max(k - a.min(b))] += 1;
+    }
+    let mut best = pairs;
+    let mut short = 0;
+    for x in 0..=k {
+        best = best.min(pairs - at_gap[x] + short);
+        short += at_reach[x];
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    // 0 to top: two draws joined, since one is below 32768
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1)
+}
+
+fn values(count: i64, k: i64, seed: mut ref i64) -> Vec[i64] {
+    (0..count).map(|_| draw(k, mut seed)).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and four more: k of 0, one pair at the
+    // widest gap, two pairs wanting different gaps, and a palindrome
+    let cases = [
+        ([1, 0, 1, 2, 4, 3], 4),
+        ([0, 1, 2, 3, 3, 6, 5, 4], 6),
+        ([0, 0], 0),
+        ([0, 9], 9),
+        ([0, 3, 2, 3], 3),
+        ([4, 1, 7, 7, 1, 4], 7),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(nums, k)| min_changes(nums, k)).collect();
+    println(f"{answers}");
+    // 100000 values, the constraints' most, with k of 100000: random
+    // values, every value the same, and pairs whose gap is k minus their
+    // index
+    let mut seed = 3224;
+    let random = values(100000, 100000, mut seed);
+    let same: Vec[i64] = Vec.filled(100000, 77777);
+    let mut spread: Vec[i64] = Vec.filled(100000, 0);
+    for i in 0..50000 {
+        spread[99999 - i] = 100000 - i;
+    }
+    println(f"[{min_changes(random, 100000)}, {min_changes(same, 100000)}, {min_changes(spread, 100000)}]");
+    // 3000 random arrays of 2 to 20 values with k of 0 to 20, folded
+    // into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 * (1 + next_random(mut seed) % 10);
+        let k = next_random(mut seed) % 21;
+        let nums = values(n, k, mut seed);
+        let changes = min_changes(nums, k);
+        total += changes;
+        check = (check * 31 + changes * n + k) % 1000000007;
+    }
+    println(f"3000 random arrays: change sum {total}, checksum {check}");
+}
