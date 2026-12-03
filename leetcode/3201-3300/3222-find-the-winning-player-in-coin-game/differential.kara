@@ -1,0 +1,172 @@
+// LeetCode #3222: Find the Winning Player in Coin Game -- the
+// differential. The five arms against the statement read literally:
+// the player to move tries every count of 75s and 10s they hold, keeps
+// those worth exactly 115 (a count stops growing once it passes 115),
+// and wins when one of them leaves the other player without a winning
+// move; searched in full with no memo. 2000 random games with x and y
+// from 1 to 40, all drawn before any arm answers.
+//
+// P1  the winner is the literal reading's
+// P2  y rounded down to a multiple of 4: the same winner
+// P3  x and y / 4 traded, x' = y / 4 and y' = 4x: the same winner
+// P4  one more 75 and four more 10s: the other player wins
+// P5  the answer is Alice or Bob
+// P6  each arm agrees with at least three of the other four
+
+fn mover_wins(x: i64, y: i64) -> bool {
+    for fives in 0..=x {
+        for tens in 0..=y {
+            let worth = 75 * fives + 10 * tens;
+            if worth > 115 {
+                break;
+            }
+            if worth == 115 and not mover_wins(x - fives, y - tens) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn literal(x: i64, y: i64) -> String {
+    if mover_wins(x, y) { "Alice".to_string() } else { "Bob".to_string() }
+}
+
+fn answer(arm: i64, x: i64, y: i64) -> String {
+    match arm {
+        0 => star_losing_player(x, y),
+        1 => play_losing_player(x, y),
+        2 => recursive_losing_player(x, y),
+        3 => table_losing_player(x, y),
+        _ => solution_losing_player(x, y),
+    }
+}
+
+
+// ---- star (a_winner.kara) -------------------------------------------
+
+fn star_losing_player(x: i64, y: i64) -> String {
+    let turns = x.min(y / 4);
+    if turns % 2 == 1 { "Alice".to_string() } else { "Bob".to_string() }
+}
+
+
+// ---- play (a_winner_play.kara) --------------------------------------
+
+fn play_losing_player(x: i64, y: i64) -> String {
+    let players = ["Alice", "Bob"];
+    let mut fives = x;
+    let mut tens = y;
+    let mut to_move = 0;
+    while fives >= 1 and tens >= 4 {
+        fives -= 1;
+        tens -= 4;
+        to_move = 1 - to_move;
+    }
+    players[1 - to_move].to_string()
+}
+
+
+// ---- recursive (a_winner_recursive.kara) ----------------------------
+
+fn recursive_mover_wins(x: i64, y: i64) -> bool {
+    x >= 1 and y >= 4 and not recursive_mover_wins(x - 1, y - 4)
+}
+
+fn recursive_losing_player(x: i64, y: i64) -> String {
+    match recursive_mover_wins(x, y) {
+        true => "Alice".to_string(),
+        false => "Bob".to_string(),
+    }
+}
+
+
+// ---- table (a_winner_table.kara) ------------------------------------
+
+fn table_losing_player(x: i64, y: i64) -> String {
+    let mut wins: Vec[Vec[bool]] = Vec.filled(x + 1, Vec.filled(y + 1, false));
+    for a in 1..=x {
+        for b in 4..=y {
+            wins[a][b] = not wins[a - 1][b - 4];
+        }
+    }
+    String.from(if wins[x][y] { "Alice" } else { "Bob" })
+}
+
+
+// ---- solution (a_winner_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn losing_player(x: i32, y: i32) -> String {
+        let k = x.min(y / 4);
+        if k % 2 == 1 {
+            "Alice".to_string()
+        } else {
+            "Bob".to_string()
+        }
+    }
+}
+
+fn solution_losing_player(x: i64, y: i64) -> String {
+    Solution.losing_player(x as i32, y as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "play", "recursive", "table", "solution"];
+    let mut seed = 3222;
+    let cases: Vec[(i64, i64)] = (0..2000).map(|_| (1 + next_random(mut seed) % 40, 1 + next_random(mut seed) % 40)).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut alice = 0;
+    for (case, (x, y)) in cases.iter().enumerate() {
+        let want = literal(x, y);
+        if want == "Alice" {
+            alice += 1;
+        }
+        check = (check * 3 + if want == "Alice" { 1 } else { 2 }) % 1000000007;
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, x, y)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let traded = (y / 4).max(1);
+            let verdicts = [
+                g == want,
+                answer(arm, x, y - y % 4) == g,
+                y < 4 or answer(arm, traded, 4 * x) == g,
+                answer(arm, x + 1, y + 4) != g,
+                g == "Alice" or g == "Bob",
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} x {x} y {y}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} games, Alice wins {alice}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
