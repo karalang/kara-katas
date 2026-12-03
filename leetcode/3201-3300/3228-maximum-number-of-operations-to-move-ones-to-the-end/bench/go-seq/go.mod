@@ -1,0 +1,3 @@
+module maximumnumberofoperationstomoveonestotheend
+
+go 1.21
