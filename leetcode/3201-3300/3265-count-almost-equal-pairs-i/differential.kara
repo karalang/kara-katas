@@ -1,0 +1,299 @@
+// LeetCode #3265: Count Almost Equal Pairs I -- the differential. The
+// five arms against the statement read literally: for each pair, every
+// value one swap of two digits makes in either number, digits taken
+// arithmetically, and the pair counted when either number's values hold
+// the other. 2000 random arrays of 2 to 10 numbers, each 0 to 2 random
+// swaps of one of a handful of bases, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the array reversed: the same count
+// P3  the array written twice: four times the count, plus n
+// P4  every number multiplied by 10: the same count
+// P5  at least the pairs of equal numbers, at most every pair
+// P6  each arm agrees with at least three of the other four
+
+fn made(x: i64) -> Vec[i64] {
+    // x and every value one swap of two of its digits makes
+    let mut digits: Vec[i64] = Vec.new();
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    let mut values: Vec[i64] = [x].to_vec();
+    for i in 0..digits.len() {
+        for j in i + 1..digits.len() {
+            let mut swapped = digits.clone();
+            swapped.swap(i, j);
+            values.push(swapped.iter().rev().fold(0, |v, d| v * 10 + d));
+        }
+    }
+    values
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut count = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if made(nums[i]).contains(nums[j]) or made(nums[j]).contains(nums[i]) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_count_pairs(nums),
+        1 => brute_count_pairs(nums),
+        2 => mutual_count_pairs(nums),
+        3 => padded_count_pairs(nums),
+        _ => solution_count_pairs(nums),
+    }
+}
+
+
+// ---- star (a_pairs.kara) --------------------------------------------
+
+fn star_swaps(x: i64) -> Set[i64] {
+    // x and every value one exchange of two of its digits makes
+    let digits: Vec[char] = x.to_string().chars().collect();
+    let mut values: Set[i64] = Set.new();
+    values.insert(x);
+    for i in 0..digits.len() {
+        for j in i + 1..digits.len() {
+            let mut swapped = digits.clone();
+            swapped.swap(i, j);
+            values.insert(i64.parse(String.from_iter(swapped.iter().cloned())).unwrap());
+        }
+    }
+    values
+}
+
+fn star_count_pairs(nums: ref Vec[i64]) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut seen: Map[i64, i64] = Map.new();
+    let mut pairs = 0;
+    for x in sorted.iter() {
+        for v in star_swaps(x).iter() {
+            pairs += seen.get(v).cloned().unwrap_or(0);
+        }
+        seen[x] = seen.get(x).cloned().unwrap_or(0) + 1;
+    }
+    pairs
+}
+
+
+// ---- brute (a_pairs_brute.kara) -------------------------------------
+
+fn brute_almost_equal(x: i64, y: i64) -> bool {
+    let mut a: Vec[i64] = Vec.new();
+    let mut b: Vec[i64] = Vec.new();
+    let mut p = x;
+    let mut q = y;
+    while p > 0 or q > 0 {
+        a.push(p % 10);
+        b.push(q % 10);
+        p /= 10;
+        q /= 10;
+    }
+    let differ: Vec[i64] = (0..a.len()).filter(|i| a[i] != b[i]).collect();
+    match differ.len() {
+        0 => true,
+        2 => a[differ[0]] == b[differ[1]] and a[differ[1]] == b[differ[0]],
+        _ => false,
+    }
+}
+
+fn brute_count_pairs(nums: ref Vec[i64]) -> i64 {
+    let mut pairs = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if brute_almost_equal(nums[i], nums[j]) {
+                pairs += 1;
+            }
+        }
+    }
+    pairs
+}
+
+
+// ---- mutual (a_pairs_mutual.kara) -----------------------------------
+
+fn mutual_one_swap(x: i64) -> Vec[i64] {
+    let mut digits: Vec[char] = x.to_string().chars().collect();
+    let mut values: Vec[i64] = [x].to_vec();
+    for i in 0..digits.len() {
+        for j in i + 1..digits.len() {
+            digits.swap(i, j);
+            let text: String = digits.iter().collect();
+            values.push(i64.parse(text).unwrap());
+            digits.swap(i, j);
+        }
+    }
+    values
+}
+
+fn mutual_count_pairs(nums: ref Vec[i64]) -> i64 {
+    let made: Vec[Vec[i64]] = nums.iter().map(|x| mutual_one_swap(x)).collect();
+    let mut pairs = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if made[i].contains(nums[j]) or made[j].contains(nums[i]) {
+                pairs += 1;
+            }
+        }
+    }
+    pairs
+}
+
+
+// ---- padded (a_pairs_padded.kara) -----------------------------------
+
+fn padded_padded(x: i64) -> String {
+    let text = x.to_string();
+    "0".repeat(7 - text.len()) + text
+}
+
+fn padded_count_pairs(nums: ref Vec[i64]) -> i64 {
+    let mut seen: Map[String, i64] = Map.new();
+    let mut pairs = 0;
+    for x in nums.iter() {
+        let form = padded_padded(x);
+        let digits: Vec[char] = form.chars().collect();
+        let mut made: Set[String] = Set.new();
+        made.insert(form.clone());
+        for i in 0..7 {
+            for j in i + 1..7 {
+                if digits[i] != digits[j] {
+                    let mut swapped = digits.clone();
+                    swapped.swap(i, j);
+                    made.insert(swapped.iter().collect());
+                }
+            }
+        }
+        for m in made.iter() {
+            pairs += seen.get(m).cloned().unwrap_or(0);
+        }
+        let value = seen.get(form).cloned().unwrap_or(0) + 1;
+        seen[form] = value;
+    }
+    pairs
+}
+
+
+// ---- solution (a_pairs_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_pairs(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort();
+        let mut ans: i32 = 0;
+        let mut cnt: Map[i32, i32] = Map.new();
+        for x in ref nums {
+            let mut set = Set.new();
+            set.insert(x);
+            let mut s: Vec[u8] = x.to_string().bytes().to_vec();
+            let m = s.len();
+            for i in 0..m {
+                for j in i + 1..m {
+                    s.swap(i, j);
+                    set.insert(i32.parse(String.from_utf8(s.clone()).unwrap()).unwrap());
+                    s.swap(i, j);
+                }
+            }
+            for y in ref set {
+                ans += cnt.get(y).unwrap_or(0);
+            }
+            *cnt.entry(x).or_insert(0) += 1;
+        }
+        ans
+    }
+}
+
+fn solution_count_pairs(nums: ref Vec[i64]) -> i64 {
+    Solution.count_pairs(nums.iter().map(|v| v as i32).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "brute", "mutual", "padded", "solution"];
+    let bases = [7, 10, 21, 100, 102, 1203, 3030, 10001, 99000];
+    let mut seed = 3265;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            let base = bases[next_random(mut seed) % 9];
+            let mut digits: Vec[char] = base.to_string().chars().collect();
+            for _ in 0..next_random(mut seed) % 3 {
+                let a = next_random(mut seed) % digits.len();
+                let b = next_random(mut seed) % digits.len();
+                digits.swap(a, b);
+            }
+            let text: String = digits.iter().collect();
+            let value = i64.parse(text).unwrap();
+            nums.push(if value == 0 { base } else { value });
+        }
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter().cloned());
+        let tens: Vec[i64] = nums.iter().map(|v| v * 10).collect();
+        let equal = (0..n).map(|i| (i + 1..n).filter(|j| nums[j] == nums[i]).count()).sum();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, twice) == 4 * g + n,
+                answer(arm, tens) == g,
+                equal <= g and g <= n * (n - 1) / 2,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, pair sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

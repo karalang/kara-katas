@@ -1,0 +1,87 @@
+// LeetCode #3265 -- the definition as written, pair by pair: each number
+// generates every value one swap of its digits makes, and two numbers
+// are almost equal when either one's values hold the other.
+// O(n^2 d^2)
+
+fn one_swap(x: i64) -> Vec[i64] {
+    let mut digits: Vec[char] = x.to_string().chars().collect();
+    let mut values: Vec[i64] = [x].to_vec();
+    for i in 0..digits.len() {
+        for j in i + 1..digits.len() {
+            digits.swap(i, j);
+            let text: String = digits.iter().collect();
+            values.push(i64.parse(text).unwrap());
+            digits.swap(i, j);
+        }
+    }
+    values
+}
+
+fn count_pairs(nums: ref Vec[i64]) -> i64 {
+    let made: Vec[Vec[i64]] = nums.iter().map(|x| one_swap(x)).collect();
+    let mut pairs = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if made[i].contains(nums[j]) or made[j].contains(nums[i]) {
+                pairs += 1;
+            }
+        }
+    }
+    pairs
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(value: i64, swaps: i64, seed: mut ref i64) -> i64 {
+    // value with up to `swaps` random pairs of its digits exchanged, its
+    // leading zeros then dropped; never 0, which the statement excludes
+    let mut digits: Vec[i64] = value.to_string().chars().map(|c| (c.to_digit(10).unwrap()) as i64).collect();
+    for _ in 0..swaps {
+        let a = next_random(mut seed) % digits.len();
+        let b = next_random(mut seed) % digits.len();
+        digits.swap(a, b);
+    }
+    let result = digits.iter().fold(0, |v, d| v * 10 + d);
+    if result == 0 { value } else { result }
+}
+
+fn main() {
+    // LeetCode's three examples and three more: a swap that makes a
+    // leading zero, two swaps needed, and equal numbers
+    let cases = [
+        [3, 12, 30, 17, 21].to_vec(),
+        [1, 1, 1, 1, 1].to_vec(),
+        [123, 231].to_vec(),
+        [100, 1, 10, 1000].to_vec(),
+        [1234, 2143, 4321].to_vec(),
+        [5, 50, 500, 5, 50].to_vec(),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|nums| count_pairs(nums)).collect();
+    println(f"{answers}");
+    // 100 numbers, the constraints' most: one or two swaps of one
+    // 7-digit number, one or two swaps of 1000000, and random numbers
+    // from 1 to 10^6
+    let mut seed = 3265;
+    let near: Vec[i64] = (0..100).map(|_| shuffled(1234567, 1 + next_random(mut seed) % 2, mut seed)).collect();
+    let round: Vec[i64] = (0..100).map(|_| shuffled(1000000, 1 + next_random(mut seed) % 2, mut seed)).collect();
+    let random: Vec[i64] = (0..100).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000).collect();
+    println(f"{count_pairs(near)} {count_pairs(round)} {count_pairs(random)}");
+    // 3000 random arrays of 2 to 30 numbers, each a few swaps of one of
+    // a handful of bases, folded into a checksum
+    let bases = [12, 105, 3003, 4321, 90210, 120000, 654321];
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let nums: Vec[i64] = (0..n).map(|_| shuffled(bases[next_random(mut seed) % 7], next_random(mut seed) % 3, mut seed)).collect();
+        let pairs = count_pairs(nums);
+        total += pairs;
+        check = (check * 31 + pairs) % 1000000007;
+    }
+    println(f"3000 random arrays: pair sum {total}, checksum {check}");
+}
