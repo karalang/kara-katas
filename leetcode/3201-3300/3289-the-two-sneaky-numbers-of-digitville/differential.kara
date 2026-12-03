@@ -1,0 +1,203 @@
+// LeetCode #3289: The Two Sneaky Numbers of Digitville -- the
+// differential. The five arms against the statement read literally:
+// every value from 0 to n - 1 counted with `filter` over the whole
+// array, and those that appear twice. 2000 random arrays with n from 2
+// to 12, so that the two repeats are often neighbours or at the ends of
+// the range, all drawn before any arm answers. The answer is compared
+// sorted, since either order is allowed.
+//
+// P1  the answer is the literal reading's
+// P2  two values, different, each from 0 to n - 1
+// P3  the array reversed: the same answer
+// P4  every value v turned to n - 1 - v: the answer turned the same way
+// P5  one copy of each answer taken out: 0 to n - 1, once each, is left
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len() - 2;
+    (0..n).filter(|v| nums.iter().filter(|x| x == v).count() == 2).collect()
+}
+
+
+// ---- star (a_sneaky.kara) -------------------------------------------
+
+fn star_get_sneaky_numbers(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len() - 2;
+    let mut count: Vec[i64] = Vec.filled(n, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    (0..n).filter(|v| count[v] == 2).collect()
+}
+
+
+// ---- xor (a_sneaky_xor.kara) ----------------------------------------
+
+fn xor_get_sneaky_numbers(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len() - 2;
+    let mut both = 0;
+    for x in nums.iter() {
+        both ^= x;
+    }
+    for v in 0..n {
+        both ^= v;
+    }
+    let bit = both & -both;
+    let mut one = 0;
+    for x in nums.iter() {
+        if x & bit != 0 {
+            one ^= x;
+        }
+    }
+    for v in 0..n {
+        if v & bit != 0 {
+            one ^= v;
+        }
+    }
+    let other = one ^ both;
+    [min(one, other), max(one, other)].to_vec()
+}
+
+
+// ---- sort (a_sneaky_sort.kara) --------------------------------------
+
+fn sort_get_sneaky_numbers(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    sorted.windows(2).into_iter().filter(|pair| pair[0] == pair[1]).map(|pair| pair[0]).collect()
+}
+
+
+// ---- sum (a_sneaky_sum.kara) ----------------------------------------
+
+fn sum_get_sneaky_numbers(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len() - 2;
+    let sum: i64 = nums.iter().sum() - n * (n - 1) / 2;
+    let squares: i64 = nums.iter().map(|x| x * x).sum() - (n - 1) * n * (2 * n - 1) / 6;
+    let gap_squared = 2 * squares - sum * sum;
+    let mut gap = 0;
+    while (gap + 1) * (gap + 1) <= gap_squared {
+        gap += 1;
+    }
+    [(sum - gap) / 2, (sum + gap) / 2].to_vec()
+}
+
+
+// ---- solution (a_sneaky_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_sneaky_numbers(nums: Vec[i32]) -> Vec[i32] {
+        let mut seen = Set.new();
+        let mut ans = Vec.new();
+        for x in nums.iter() {
+            if not seen.insert(x) {
+                ans.push(x);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_get_sneaky_numbers(nums: ref Vec[i64]) -> Vec[i64] {
+    Solution.get_sneaky_numbers(nums.iter().map(|v| v as i32).collect()).iter().map(|v| v as i64).collect()
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> Vec[i64] {
+    let mut found = match arm {
+        0 => star_get_sneaky_numbers(nums),
+        1 => xor_get_sneaky_numbers(nums),
+        2 => sort_get_sneaky_numbers(nums),
+        3 => sum_get_sneaky_numbers(nums),
+        _ => solution_get_sneaky_numbers(nums),
+    };
+    found.sort();
+    found
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "xor", "sort", "sum", "solution"];
+    let mut seed = 3289;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let mut nums: Vec[i64] = (0..n).collect();
+        let a = next_random(mut seed) % n;
+        let mut b = next_random(mut seed) % n;
+        while b == a {
+            b = next_random(mut seed) % n;
+        }
+        nums.push(a);
+        nums.push(b);
+        for i in (1..nums.len()).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            nums.swap(i, j);
+        }
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        for v in want.iter() {
+            total += v;
+            check = (check * 31 + v) % 1000000007;
+        }
+        let n = nums.len() - 2;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let turned: Vec[i64] = nums.iter().map(|v| n - 1 - v).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let mut rest = nums.clone();
+            for v in g.iter() {
+                if let Some(at) = rest.iter().position(|x| x == v) {
+                    rest.remove(at);
+                }
+            }
+            rest.sort();
+            let whole: Vec[i64] = (0..n).collect();
+            let mut turned_back: Vec[i64] = g.iter().map(|v| n - 1 - v).collect();
+            turned_back.sort();
+            let verdicts = [
+                g == want,
+                g.len() == 2 and g[0] != g[1] and g.iter().all(|v| v >= 0 and v < n),
+                answer(arm, reversed) == g,
+                answer(arm, turned) == turned_back,
+                rest == whole,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
