@@ -1,0 +1,124 @@
+// LeetCode #3197 -- split: three rectangles cost one cut and then two
+// rectangles on one side; two rectangles cost one cut and one rectangle
+// on each side. `two` and `three` try every cut across and down of the
+// region they are given, a `Region` struct of inclusive bounds.
+// O(rows * cols * (rows + cols) * rows * cols)
+
+struct Region {
+    top: i64,
+    bottom: i64,
+    left: i64,
+    right: i64,
+}
+
+// more than any grid of 30 by 30 can cost, for a region too small to cut
+const NONE: i64 = 1000000;
+
+fn one(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    let mut found = false;
+    let mut (r1, r2, c1, c2) = (0, 0, 0, 0);
+    for r in region.top..=region.bottom {
+        for c in region.left..=region.right {
+            if grid[r][c] == 1 {
+                if not found {
+                    r1 = r;
+                    r2 = r;
+                    c1 = c;
+                    c2 = c;
+                    found = true;
+                } else {
+                    r1 = r1.min(r);
+                    r2 = r2.max(r);
+                    c1 = c1.min(c);
+                    c2 = c2.max(c);
+                }
+            }
+        }
+    }
+    if found { (r2 - r1 + 1) * (c2 - c1 + 1) } else { 0 }
+}
+
+// the region's cuts: each across and each down, as the two parts
+fn cuts(region: Region) -> Vec[(Region, Region)] {
+    let mut parts: Vec[(Region, Region)] = Vec.new();
+    for r in region.top..region.bottom {
+        parts.push((Region { bottom: r, ..region }, Region { top: r + 1, ..region }));
+    }
+    for c in region.left..region.right {
+        parts.push((Region { right: c, ..region }, Region { left: c + 1, ..region }));
+    }
+    parts
+}
+
+fn two(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    cuts(region).iter().map(|(a, b)| one(grid, a) + one(grid, b)).min().unwrap_or(NONE)
+}
+
+fn three(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    cuts(region)
+        .iter()
+        .map(|(a, b)| (one(grid, a) + two(grid, b)).min(two(grid, a) + one(grid, b)))
+        .min()
+        .unwrap_or(NONE)
+}
+
+fn minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    three(grid, Region { top: 0, bottom: grid.len() - 1, left: 0, right: grid[0].len() - 1 })
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a rows by cols grid whose cells are 1 with a chance of 1 in `odds`,
+// with cells set at random until it holds at least three ones
+fn draw_grid(rows: i64, cols: i64, odds: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| if next_random(mut seed) % odds == 0 { 1 } else { 0 }).collect()).collect();
+    while grid.iter().map(|row| row.iter().sum()).sum() < 3 {
+        let r = next_random(mut seed) % rows;
+        let c = next_random(mut seed) % cols;
+        grid[r][c] = 1;
+    }
+    grid
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one row of three ones, one
+    // column of three ones, and the diagonal of a 3 by 3 grid
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[1, 0, 1], [1, 1, 1]],
+        [[1, 0, 1, 0], [0, 1, 0, 1]],
+        [[1, 1, 1]],
+        [[1], [1], [1]],
+        [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    ];
+    let answers: Vec[i64] = examples.iter().map(|grid| minimum_sum(grid)).collect();
+    println(f"{answers}");
+    // three grids of 30 by 30, the constraints' largest: all ones, ones
+    // 1 in 2, and ones 1 in 60
+    let mut seed = 3197;
+    let full: Vec[Vec[i64]] = Vec.filled(30, Vec.filled(30, 1));
+    let half = draw_grid(30, 30, 2, mut seed);
+    let sparse = draw_grid(30, 30, 60, mut seed);
+    println(f"[{minimum_sum(full)}, {minimum_sum(half)}, {minimum_sum(sparse)}]");
+    // 1000 random grids of 1 to 10 by 1 to 10 cells, at least three,
+    // ones 1 in 2 to 9, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..1000 {
+        let mut rows = 1 + next_random(mut seed) % 10;
+        let mut cols = 1 + next_random(mut seed) % 10;
+        while rows * cols < 3 {
+            rows = 1 + next_random(mut seed) % 10;
+            cols = 1 + next_random(mut seed) % 10;
+        }
+        let odds = 2 + next_random(mut seed) % 8;
+        let area = minimum_sum(draw_grid(rows, cols, odds, mut seed));
+        total += area;
+        check = (check * 31 + area) % 1000000007;
+    }
+    println(f"1000 random grids: area sum {total}, checksum {check}");
+}

@@ -1,0 +1,457 @@
+// LeetCode #3197: Find the Minimum Area to Cover All Ones II -- the
+// differential. The five arms against the statement read literally:
+// three rectangles that do not overlap, each with an area, covering
+// every 1. Each rectangle is at least the box of the ones it covers, so
+// every way to share the ones out into three groups, none empty, is
+// tried, the first 1 always in the first group; a sharing counts when
+// the groups' boxes do not overlap, and the least sum of their areas
+// wins. 2000 random grids of 1 to 5 by 1 to 5 cells, at least three,
+// with 3 to 7 ones set, all drawn before any arm answers.
+//
+// P1  the sum is the literal reading's
+// P2  the grid transposed: the same sum
+// P3  the grid mirrored left to right: the same sum
+// P4  the grid framed by a ring of zeros: the same sum
+// P5  at least the count of ones and at most the box of all the ones,
+//     and 3 exactly when there are three ones
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut ones: Vec[(i64, i64)] = Vec.new();
+    for r in 0..grid.len() {
+        for c in 0..grid[0].len() {
+            if grid[r][c] == 1 {
+                ones.push((r, c));
+            }
+        }
+    }
+    let k = ones.len();
+    let mut ways = 1;
+    for _ in 1..k {
+        ways *= 3;
+    }
+    let mut best = i64.MAX;
+    for way in 0..ways {
+        // group of the first 1 is 0; the rest read as base-3 digits
+        let mut groups: Vec[i64] = [0];
+        let mut rest = way;
+        for _ in 1..k {
+            groups.push(rest % 3);
+            rest /= 3;
+        }
+        // each group's box as (top, bottom, left, right), and its size
+        let mut boxes = [(100, -1, 100, -1), (100, -1, 100, -1), (100, -1, 100, -1)];
+        let mut sizes = [0, 0, 0];
+        for i in 0..k {
+            let g = groups[i];
+            let (r, c) = ones[i];
+            let (t, b, l, rt) = boxes[g];
+            boxes[g] = (t.min(r), b.max(r), l.min(c), rt.max(c));
+            sizes[g] += 1;
+        }
+        if sizes.iter().any(|s| s == 0) {
+            continue;
+        }
+        let mut apart = true;
+        for a in 0..3 {
+            for b in a + 1..3 {
+                let (t1, b1, l1, r1) = boxes[a];
+                let (t2, b2, l2, r2) = boxes[b];
+                if not (b1 < t2 or b2 < t1 or r1 < l2 or r2 < l1) {
+                    apart = false;
+                }
+            }
+        }
+        if apart {
+            let sum = boxes.iter().map(|(t, b, l, r)| (b - t + 1) * (r - l + 1)).sum();
+            best = best.min(sum);
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_minimum_sum(grid),
+        1 => rotations_minimum_sum(grid),
+        2 => split_minimum_sum(grid),
+        3 => points_minimum_sum(grid),
+        _ => solution_minimum_sum(grid),
+    }
+}
+
+
+// ---- star (a_sum.kara) ----------------------------------------------
+
+// the area of the box around the ones in rows top..=bottom and columns
+// left..=right, 0 when there are none
+fn star_box_area(grid: ref Vec[Vec[i64]], top: i64, bottom: i64, left: i64, right: i64) -> i64 {
+    let mut (r1, r2, c1, c2) = (bottom + 1, top - 1, right + 1, left - 1);
+    for r in top..=bottom {
+        for c in left..=right {
+            if grid[r][c] == 1 {
+                r1 = r1.min(r);
+                r2 = r2.max(r);
+                c1 = c1.min(c);
+                c2 = c2.max(c);
+            }
+        }
+    }
+    if r2 < r1 { 0 } else { (r2 - r1 + 1) * (c2 - c1 + 1) }
+}
+
+fn star_minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let last_row = rows - 1;
+    let last_col = cols - 1;
+    let mut best = i64.MAX;
+    // a cut below row i, and a second below row j or down after column j
+    for i in 0..last_row {
+        let top = star_box_area(grid, 0, i, 0, last_col);
+        let bottom = star_box_area(grid, i + 1, last_row, 0, last_col);
+        for j in i + 1..last_row {
+            best = best.min(top + star_box_area(grid, i + 1, j, 0, last_col) + star_box_area(grid, j + 1, last_row, 0, last_col));
+        }
+        for j in 0..last_col {
+            best = best.min(top + star_box_area(grid, i + 1, last_row, 0, j) + star_box_area(grid, i + 1, last_row, j + 1, last_col));
+            best = best.min(star_box_area(grid, 0, i, 0, j) + star_box_area(grid, 0, i, j + 1, last_col) + bottom);
+        }
+    }
+    // a cut after column i, and a second after column j or across below row j
+    for i in 0..last_col {
+        let left = star_box_area(grid, 0, last_row, 0, i);
+        let right = star_box_area(grid, 0, last_row, i + 1, last_col);
+        for j in i + 1..last_col {
+            best = best.min(left + star_box_area(grid, 0, last_row, i + 1, j) + star_box_area(grid, 0, last_row, j + 1, last_col));
+        }
+        for j in 0..last_row {
+            best = best.min(left + star_box_area(grid, 0, j, i + 1, last_col) + star_box_area(grid, j + 1, last_row, i + 1, last_col));
+            best = best.min(star_box_area(grid, 0, j, 0, i) + star_box_area(grid, j + 1, last_row, 0, i) + right);
+        }
+    }
+    best
+}
+
+
+// ---- rotations (a_sum_rotations.kara) -------------------------------
+
+// the area of the box around the ones in rows top..bottom and columns
+// left..right, half-open, 0 when there are none
+fn rotations_box_area(grid: ref Vec[Vec[i64]], top: i64, bottom: i64, left: i64, right: i64) -> i64 {
+    let mut rows_hit: Vec[i64] = Vec.new();
+    let mut cols_hit: Vec[i64] = Vec.new();
+    for r in top..bottom {
+        for c in left..right {
+            if grid[r][c] == 1 {
+                rows_hit.push(r);
+                cols_hit.push(c);
+            }
+        }
+    }
+    if rows_hit.is_empty() {
+        return 0;
+    }
+    let height = rows_hit.iter().max().unwrap() - rows_hit.iter().min().unwrap() + 1;
+    let width = cols_hit.iter().max().unwrap() - cols_hit.iter().min().unwrap() + 1;
+    height * width
+}
+
+// the grid turned a quarter clockwise
+fn rotations_turned(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    (0..cols).map(|c| (0..rows).map(|r| grid[rows - 1 - r][c]).collect()).collect()
+}
+
+// the best of the two shapes on the grid as it stands
+fn rotations_two_shapes(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut best = i64.MAX;
+    for i in 1..rows {
+        let top = rotations_box_area(grid, 0, i, 0, cols);
+        for j in i + 1..rows {
+            best = best.min(top + rotations_box_area(grid, i, j, 0, cols) + rotations_box_area(grid, j, rows, 0, cols));
+        }
+        for j in 1..cols {
+            best = best.min(top + rotations_box_area(grid, i, rows, 0, j) + rotations_box_area(grid, i, rows, j, cols));
+        }
+    }
+    best
+}
+
+fn rotations_minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut best = rotations_two_shapes(grid);
+    let mut current = grid.clone();
+    for _ in 0..3 {
+        current = rotations_turned(current);
+        best = best.min(rotations_two_shapes(current));
+    }
+    best
+}
+
+
+// ---- split (a_sum_split.kara) ---------------------------------------
+
+struct Region {
+    top: i64,
+    bottom: i64,
+    left: i64,
+    right: i64,
+}
+
+// more than any grid of 30 by 30 can cost, for a region too small to cut
+const SPLIT_NONE: i64 = 1000000;
+
+fn split_one(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    let mut found = false;
+    let mut (r1, r2, c1, c2) = (0, 0, 0, 0);
+    for r in region.top..=region.bottom {
+        for c in region.left..=region.right {
+            if grid[r][c] == 1 {
+                if not found {
+                    r1 = r;
+                    r2 = r;
+                    c1 = c;
+                    c2 = c;
+                    found = true;
+                } else {
+                    r1 = r1.min(r);
+                    r2 = r2.max(r);
+                    c1 = c1.min(c);
+                    c2 = c2.max(c);
+                }
+            }
+        }
+    }
+    if found { (r2 - r1 + 1) * (c2 - c1 + 1) } else { 0 }
+}
+
+// the region's cuts: each across and each down, as the two parts
+fn split_cuts(region: Region) -> Vec[(Region, Region)] {
+    let mut parts: Vec[(Region, Region)] = Vec.new();
+    for r in region.top..region.bottom {
+        parts.push((Region { bottom: r, ..region }, Region { top: r + 1, ..region }));
+    }
+    for c in region.left..region.right {
+        parts.push((Region { right: c, ..region }, Region { left: c + 1, ..region }));
+    }
+    parts
+}
+
+fn split_two(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    split_cuts(region).iter().map(|(a, b)| split_one(grid, a) + split_one(grid, b)).min().unwrap_or(SPLIT_NONE)
+}
+
+fn split_three(grid: ref Vec[Vec[i64]], region: Region) -> i64 {
+    split_cuts(region)
+        .iter()
+        .map(|(a, b)| (split_one(grid, a) + split_two(grid, b)).min(split_two(grid, a) + split_one(grid, b)))
+        .min()
+        .unwrap_or(SPLIT_NONE)
+}
+
+fn split_minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    split_three(grid, Region { top: 0, bottom: grid.len() - 1, left: 0, right: grid[0].len() - 1 })
+}
+
+
+// ---- points (a_sum_points.kara) -------------------------------------
+
+// a region as (top, bottom, left, right), inclusive
+fn points_box_area(points: ref Vec[(i64, i64)], region: (i64, i64, i64, i64)) -> i64 {
+    let (top, bottom, left, right) = region;
+    let inside: Vec[(i64, i64)] = points.iter().filter(|(r, c)| r >= top and r <= bottom and c >= left and c <= right).cloned().collect();
+    if inside.is_empty() {
+        return 0;
+    }
+    let height = inside.iter().map(|p| p.0).max().unwrap() - inside.iter().map(|p| p.0).min().unwrap() + 1;
+    let width = inside.iter().map(|p| p.1).max().unwrap() - inside.iter().map(|p| p.1).min().unwrap() + 1;
+    height * width
+}
+
+fn points_minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let points: Vec[(i64, i64)] = grid
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| row.iter().enumerate().filter(|(_, cell)| cell == 1).map(|(c, _)| (r, c)))
+        .collect();
+    let m = grid.len() - 1;
+    let n = grid[0].len() - 1;
+    let mut shapes: Vec[Array[(i64, i64, i64, i64), 3]] = Vec.new();
+    for i in 0..m {
+        for j in i + 1..m {
+            shapes.push([(0, i, 0, n), (i + 1, j, 0, n), (j + 1, m, 0, n)]);
+        }
+        for j in 0..n {
+            shapes.push([(0, i, 0, n), (i + 1, m, 0, j), (i + 1, m, j + 1, n)]);
+            shapes.push([(0, i, 0, j), (0, i, j + 1, n), (i + 1, m, 0, n)]);
+        }
+    }
+    for i in 0..n {
+        for j in i + 1..n {
+            shapes.push([(0, m, 0, i), (0, m, i + 1, j), (0, m, j + 1, n)]);
+        }
+        for j in 0..m {
+            shapes.push([(0, m, 0, i), (0, j, i + 1, n), (j + 1, m, i + 1, n)]);
+            shapes.push([(0, j, 0, i), (j + 1, m, 0, i), (0, m, i + 1, n)]);
+        }
+    }
+    shapes.iter().map(|shape| shape.iter().map(|region| points_box_area(points, region)).sum()).min().unwrap()
+}
+
+
+// ---- solution (a_sum_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_sum(grid: Vec[Vec[i32]]) -> i32 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let f = |i1: i64, j1: i64, i2: i64, j2: i64| {
+            let mut (x1, y1) = (i64.MAX, i64.MAX);
+            let mut (x2, y2) = (0, 0);
+            for i in i1..=i2 {
+                for j in j1..=j2 {
+                    if grid[i][j] == 1 {
+                        x1 = x1.min(i);
+                        y1 = y1.min(j);
+                        x2 = x2.max(i);
+                        y2 = y2.max(j);
+                    }
+                }
+            }
+            if x1 == i64.MAX {
+                0
+            } else {
+                ((x2 - x1 + 1) * (y2 - y1 + 1)) as i32
+            }
+        };
+        let mut ans = i32.MAX;
+        for i1 in 0..m - 1 {
+            for i2 in i1 + 1..m - 1 {
+                ans = ans.min(f(0, 0, i1, n - 1) + f(i1 + 1, 0, i2, n - 1) + f(i2 + 1, 0, m - 1, n - 1));
+            }
+            for j in 0..n - 1 {
+                ans = ans.min(f(0, 0, i1, n - 1) + f(i1 + 1, 0, m - 1, j) + f(i1 + 1, j + 1, m - 1, n - 1));
+                ans = ans.min(f(0, 0, i1, j) + f(0, j + 1, i1, n - 1) + f(i1 + 1, 0, m - 1, n - 1));
+            }
+        }
+        for j1 in 0..n - 1 {
+            for j2 in j1 + 1..n - 1 {
+                ans = ans.min(f(0, 0, m - 1, j1) + f(0, j1 + 1, m - 1, j2) + f(0, j2 + 1, m - 1, n - 1));
+            }
+            for i in 0..m - 1 {
+                ans = ans.min(f(0, 0, m - 1, j1) + f(0, j1 + 1, i, n - 1) + f(i + 1, j1 + 1, m - 1, n - 1));
+                ans = ans.min(f(0, 0, i, j1) + f(i + 1, 0, m - 1, j1) + f(0, j1 + 1, m - 1, n - 1));
+            }
+        }
+        ans
+    }
+}
+
+fn solution_minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let g: Vec[Vec[i32]] = grid.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.minimum_sum(g)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "rotations", "split", "points", "solution"];
+    let mut seed = 3197;
+    let cases: Vec[Vec[Vec[i64]]] = (0..2000).map(|_| {
+        let mut rows = 1 + next_random(mut seed) % 5;
+        let mut cols = 1 + next_random(mut seed) % 5;
+        while rows * cols < 3 {
+            rows = 1 + next_random(mut seed) % 5;
+            cols = 1 + next_random(mut seed) % 5;
+        }
+        let want = (3 + next_random(mut seed) % 5).min(rows * cols);
+        let mut grid: Vec[Vec[i64]] = Vec.filled(rows, Vec.filled(cols, 0));
+        let mut set = 0;
+        while set < want {
+            let r = next_random(mut seed) % rows;
+            let c = next_random(mut seed) % cols;
+            if grid[r][c] == 0 {
+                grid[r][c] = 1;
+                set += 1;
+            }
+        }
+        grid
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let transposed: Vec[Vec[i64]] = (0..cols).map(|c| (0..rows).map(|r| grid[r][c]).collect()).collect();
+        let mirrored: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+        let mut framed: Vec[Vec[i64]] = [Vec.filled(cols + 2, 0)];
+        for row in grid.iter() {
+            let mut wide: Vec[i64] = [0];
+            wide.extend(row.iter());
+            wide.push(0);
+            framed.push(wide);
+        }
+        framed.push(Vec.filled(cols + 2, 0));
+        let ones = grid.iter().map(|row| row.iter().filter(|cell| cell == 1).count()).sum();
+        let mut (top, bottom, left, right) = (rows, -1, cols, -1);
+        for r in 0..rows {
+            for c in 0..cols {
+                if grid[r][c] == 1 {
+                    top = top.min(r);
+                    bottom = bottom.max(r);
+                    left = left.min(c);
+                    right = right.max(c);
+                }
+            }
+        }
+        let whole = (bottom - top + 1) * (right - left + 1);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, mirrored) == g,
+                answer(arm, framed) == g,
+                g >= ones and g <= whole and (ones != 3 or g == 3),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {grid}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, area sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

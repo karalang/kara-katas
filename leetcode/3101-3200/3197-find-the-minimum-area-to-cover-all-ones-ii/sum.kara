@@ -1,0 +1,113 @@
+// LeetCode #3197 -- shapes: three rectangles that do not overlap can
+// always be parted by straight cuts, so the grid is cut into three
+// regions in one of six shapes (three strips across, three strips down,
+// or one strip and the other side cut in two, four ways), and each
+// region costs the bounding box of its ones. Every cut of every shape
+// is tried. O(rows * cols * (rows + cols) * rows * cols)
+
+// the area of the box around the ones in rows top..=bottom and columns
+// left..=right, 0 when there are none
+fn box_area(grid: ref Vec[Vec[i64]], top: i64, bottom: i64, left: i64, right: i64) -> i64 {
+    let mut (r1, r2, c1, c2) = (bottom + 1, top - 1, right + 1, left - 1);
+    for r in top..=bottom {
+        for c in left..=right {
+            if grid[r][c] == 1 {
+                r1 = r1.min(r);
+                r2 = r2.max(r);
+                c1 = c1.min(c);
+                c2 = c2.max(c);
+            }
+        }
+    }
+    if r2 < r1 { 0 } else { (r2 - r1 + 1) * (c2 - c1 + 1) }
+}
+
+fn minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let last_row = rows - 1;
+    let last_col = cols - 1;
+    let mut best = i64.MAX;
+    // a cut below row i, and a second below row j or down after column j
+    for i in 0..last_row {
+        let top = box_area(grid, 0, i, 0, last_col);
+        let bottom = box_area(grid, i + 1, last_row, 0, last_col);
+        for j in i + 1..last_row {
+            best = best.min(top + box_area(grid, i + 1, j, 0, last_col) + box_area(grid, j + 1, last_row, 0, last_col));
+        }
+        for j in 0..last_col {
+            best = best.min(top + box_area(grid, i + 1, last_row, 0, j) + box_area(grid, i + 1, last_row, j + 1, last_col));
+            best = best.min(box_area(grid, 0, i, 0, j) + box_area(grid, 0, i, j + 1, last_col) + bottom);
+        }
+    }
+    // a cut after column i, and a second after column j or across below row j
+    for i in 0..last_col {
+        let left = box_area(grid, 0, last_row, 0, i);
+        let right = box_area(grid, 0, last_row, i + 1, last_col);
+        for j in i + 1..last_col {
+            best = best.min(left + box_area(grid, 0, last_row, i + 1, j) + box_area(grid, 0, last_row, j + 1, last_col));
+        }
+        for j in 0..last_row {
+            best = best.min(left + box_area(grid, 0, j, i + 1, last_col) + box_area(grid, j + 1, last_row, i + 1, last_col));
+            best = best.min(box_area(grid, 0, j, 0, i) + box_area(grid, j + 1, last_row, 0, i) + right);
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a rows by cols grid whose cells are 1 with a chance of 1 in `odds`,
+// with cells set at random until it holds at least three ones
+fn draw_grid(rows: i64, cols: i64, odds: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = (0..rows).map(|_| (0..cols).map(|_| if next_random(mut seed) % odds == 0 { 1 } else { 0 }).collect()).collect();
+    while grid.iter().map(|row| row.iter().sum()).sum() < 3 {
+        let r = next_random(mut seed) % rows;
+        let c = next_random(mut seed) % cols;
+        grid[r][c] = 1;
+    }
+    grid
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one row of three ones, one
+    // column of three ones, and the diagonal of a 3 by 3 grid
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[1, 0, 1], [1, 1, 1]],
+        [[1, 0, 1, 0], [0, 1, 0, 1]],
+        [[1, 1, 1]],
+        [[1], [1], [1]],
+        [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    ];
+    let answers: Vec[i64] = examples.iter().map(|grid| minimum_sum(grid)).collect();
+    println(f"{answers}");
+    // three grids of 30 by 30, the constraints' largest: all ones, ones
+    // 1 in 2, and ones 1 in 60
+    let mut seed = 3197;
+    let full: Vec[Vec[i64]] = Vec.filled(30, Vec.filled(30, 1));
+    let half = draw_grid(30, 30, 2, mut seed);
+    let sparse = draw_grid(30, 30, 60, mut seed);
+    println(f"[{minimum_sum(full)}, {minimum_sum(half)}, {minimum_sum(sparse)}]");
+    // 1000 random grids of 1 to 10 by 1 to 10 cells, at least three,
+    // ones 1 in 2 to 9, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..1000 {
+        let mut rows = 1 + next_random(mut seed) % 10;
+        let mut cols = 1 + next_random(mut seed) % 10;
+        while rows * cols < 3 {
+            rows = 1 + next_random(mut seed) % 10;
+            cols = 1 + next_random(mut seed) % 10;
+        }
+        let odds = 2 + next_random(mut seed) % 8;
+        let area = minimum_sum(draw_grid(rows, cols, odds, mut seed));
+        total += area;
+        check = (check * 31 + area) % 1000000007;
+    }
+    println(f"1000 random grids: area sum {total}, checksum {check}");
+}

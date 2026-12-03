@@ -1,0 +1,90 @@
+// LeetCode #3197 -- shapes: three rectangles that do not overlap can
+// always be parted by straight cuts, so the grid is cut into three
+// regions in one of six shapes (three strips across, three strips down,
+// or one strip and the other side cut in two, four ways), and each
+// region costs the bounding box of its ones. Every cut of every shape
+// is tried. O(rows * cols * (rows + cols) * rows * cols)
+
+// the area of the box around the ones in rows top..=bottom and columns
+// left..=right, 0 when there are none
+fn box_area(grid: ref Vec[Vec[i64]], top: i64, bottom: i64, left: i64, right: i64) -> i64 {
+    let mut (r1, r2, c1, c2) = (bottom + 1, top - 1, right + 1, left - 1);
+    for r in top..=bottom {
+        for c in left..=right {
+            if grid[r][c] == 1 {
+                r1 = r1.min(r);
+                r2 = r2.max(r);
+                c1 = c1.min(c);
+                c2 = c2.max(c);
+            }
+        }
+    }
+    if r2 < r1 { 0 } else { (r2 - r1 + 1) * (c2 - c1 + 1) }
+}
+
+fn minimum_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let last_row = rows - 1;
+    let last_col = cols - 1;
+    let mut best = i64.MAX;
+    // a cut below row i, and a second below row j or down after column j
+    for i in 0..last_row {
+        let top = box_area(grid, 0, i, 0, last_col);
+        let bottom = box_area(grid, i + 1, last_row, 0, last_col);
+        for j in i + 1..last_row {
+            best = best.min(top + box_area(grid, i + 1, j, 0, last_col) + box_area(grid, j + 1, last_row, 0, last_col));
+        }
+        for j in 0..last_col {
+            best = best.min(top + box_area(grid, i + 1, last_row, 0, j) + box_area(grid, i + 1, last_row, j + 1, last_col));
+            best = best.min(box_area(grid, 0, i, 0, j) + box_area(grid, 0, i, j + 1, last_col) + bottom);
+        }
+    }
+    // a cut after column i, and a second after column j or across below row j
+    for i in 0..last_col {
+        let left = box_area(grid, 0, last_row, 0, i);
+        let right = box_area(grid, 0, last_row, i + 1, last_col);
+        for j in i + 1..last_col {
+            best = best.min(left + box_area(grid, 0, last_row, i + 1, j) + box_area(grid, 0, last_row, j + 1, last_col));
+        }
+        for j in 0..last_row {
+            best = best.min(left + box_area(grid, 0, j, i + 1, last_col) + box_area(grid, j + 1, last_row, i + 1, last_col));
+            best = best.min(box_area(grid, 0, j, 0, i) + box_area(grid, j + 1, last_row, 0, i) + right);
+        }
+    }
+    best
+}
+
+// ---- the bench: 4 grids of 30 by 30, 10 rounds ---------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 4 grids of 30 by 30, the constraints' largest, with ones 1 in 2,
+    // 5, 20 and 100, and cells set at random until each holds three; all
+    // drawn before any is answered, each answered 10 rounds over
+    let mut seed = 3197;
+    let mut grids: Vec[Vec[Vec[i64]]] = Vec.new();
+    for odds in [2, 5, 20, 100] {
+        let mut grid: Vec[Vec[i64]] = (0..30).map(|_| (0..30).map(|_| if next_random(mut seed) % odds == 0 { 1 } else { 0 }).collect()).collect();
+        while grid.iter().map(|row| row.iter().sum()).sum() < 3 {
+            let r = next_random(mut seed) % 30;
+            let c = next_random(mut seed) % 30;
+            grid[r][c] = 1;
+        }
+        grids.push(grid);
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..10 {
+        for grid in grids.iter() {
+            let area = minimum_sum(grid);
+            total += area;
+            check = (check * 31 + area) % 1000000007;
+        }
+    }
+    println(f"4 grids of 30 by 30, 10 rounds: area sum {total}, checksum {check}");
+}
