@@ -1,0 +1,312 @@
+// LeetCode #3297: Count Substrings That Can Be Rearranged to Contain a
+// String I -- the differential. The five arms against the statement read
+// literally: every substring of word1, and word2's letters taken out of
+// it one by one, each from wherever it first appears; the substring
+// counts when every letter is found. 2000 random cases, word1 of 1 to 8
+// letters and word2 of 1 to 3, over a, b and c, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to n (n + 1) / 2, and 0 when word2 is longer than word1
+// P3  word1 reversed: the same answer
+// P4  word2 reversed: the same answer
+// P5  the letters renamed a to b, b to c, c to a in both: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word1: ref String, word2: ref String) -> i64 {
+    let text: Vec[char] = word1.chars().collect();
+    let n = text.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let mut left: Vec[char] = text[i..j].to_vec();
+            let mut found = true;
+            for c in word2.chars() {
+                match left.iter().position(|x| x == c) {
+                    Some(at) => {
+                        left.remove(at);
+                    }
+                    None => {
+                        found = false;
+                    }
+                }
+            }
+            if found {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_rearranged.kara) ---------------------------------------
+
+fn star_valid_substring_count(word1: ref String, word2: ref String) -> i64 {
+    let mut need = [0; 26];
+    for c in word2.bytes().iter() {
+        need[c - b'a'] += 1;
+    }
+    // letters of word2 the window still lacks, counted with repeats
+    let mut missing = word2.len();
+    let text = word1.bytes();
+    let n = text.len();
+    let mut count = 0;
+    let mut end = 0;
+    for start in 0..n {
+        while end < n and missing > 0 {
+            let c = text[end] - b'a';
+            if need[c] > 0 {
+                missing -= 1;
+            }
+            need[c] -= 1;
+            end += 1;
+        }
+        if missing > 0 {
+            break;
+        }
+        count += n - end + 1;
+        let c = text[start] - b'a';
+        need[c] += 1;
+        if need[c] > 0 {
+            missing += 1;
+        }
+    }
+    count
+}
+
+
+// ---- prefix (a_rearranged_prefix.kara) ------------------------------
+
+fn prefix_valid_substring_count(word1: ref String, word2: ref String) -> i64 {
+    let text = word1.bytes();
+    let n = text.len();
+    let mut need: Vec[i64] = Vec.filled(26, 0);
+    for c in word2.bytes().iter() {
+        need[c - b'a'] += 1;
+    }
+    let letters: Vec[i64] = (0..26).filter(|c| need[c] > 0).collect();
+    // seen[c][i]: how many of letter c are in word1[..i]
+    let mut seen: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(n + 1, 0));
+    for i in 0..n {
+        for c in 0..26 {
+            seen[c][i + 1] = seen[c][i];
+        }
+        seen[text[i] - b'a'][i + 1] += 1;
+    }
+    let mut count = 0;
+    for start in 0..n {
+        let holds = |end: i64| letters.iter().all(|c| seen[c][end] - seen[c][start] >= need[c]);
+        if not holds(n) {
+            break;
+        }
+        let mut low = start;
+        let mut high = n;
+        while low < high {
+            let middle = (low + high) / 2;
+            if holds(middle) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        count += n - low + 1;
+    }
+    count
+}
+
+
+// ---- right (a_rearranged_right.kara) --------------------------------
+
+fn right_valid_substring_count(word1: ref String, word2: ref String) -> i64 {
+    let mut surplus: Vec[i64] = Vec.filled(26, 0);
+    for c in word2.bytes().iter() {
+        surplus[c - b'a'] -= 1;
+    }
+    let mut short = surplus.iter().filter(|s| s < 0).count();
+    let text = word1.bytes();
+    let mut start = 0;
+    let mut count = 0;
+    for end in 0..text.len() {
+        let c = text[end] - b'a';
+        surplus[c] += 1;
+        if surplus[c] == 0 {
+            short -= 1;
+        }
+        if short > 0 {
+            continue;
+        }
+        while surplus[text[start] - b'a'] > 0 {
+            surplus[text[start] - b'a'] -= 1;
+            start += 1;
+        }
+        count += start + 1;
+    }
+    count
+}
+
+
+// ---- spots (a_rearranged_spots.kara) --------------------------------
+
+fn spots_valid_substring_count(word1: ref String, word2: ref String) -> i64 {
+    let text = word1.bytes();
+    let n = text.len();
+    let mut need: Vec[i64] = Vec.filled(26, 0);
+    for c in word2.bytes().iter() {
+        need[c - b'a'] += 1;
+    }
+    let mut spots: Vec[Vec[i64]] = Vec.filled(26, Vec.new());
+    for (i, c) in text.iter().enumerate() {
+        spots[c - b'a'].push(i);
+    }
+    let mut first: Vec[i64] = Vec.filled(26, 0);
+    let mut count = 0;
+    for i in 0..n {
+        let mut end = i;
+        for c in 0..26 {
+            if need[c] == 0 {
+                continue;
+            }
+            let k = first[c] + need[c] - 1;
+            if k >= spots[c].len() {
+                return count;
+            }
+            end = max(end, spots[c][k] + 1);
+        }
+        count += n - end + 1;
+        let c = text[i] - b'a';
+        first[c] += 1;
+    }
+    count
+}
+
+
+// ---- solution (a_rearranged_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn valid_substring_count(word1: String, word2: String) -> i64 {
+        let mut cnt = [0i32; 26];
+        for b in word2.bytes() {
+            cnt[(b - b'a') as usize] += 1;
+        }
+        let mut need = cnt.iter().filter(|c| c > 0).count();
+        let w = word1.bytes();
+        let mut ans = 0;
+        let mut l = 0;
+        for r in 0..w.len() {
+            let c = (w[r] - b'a') as usize;
+            cnt[c] -= 1;
+            if cnt[c] == 0 {
+                need -= 1;
+            }
+            while need == 0 {
+                let d = (w[l] - b'a') as usize;
+                if cnt[d] == 0 {
+                    need += 1;
+                }
+                cnt[d] += 1;
+                l += 1;
+            }
+            ans += l;
+        }
+        ans
+    }
+}
+
+fn solution_valid_substring_count(word1: ref String, word2: ref String) -> i64 {
+    Solution.valid_substring_count(word1, word2)
+}
+
+fn answer(arm: i64, word1: ref String, word2: ref String) -> i64 {
+    match arm {
+        0 => star_valid_substring_count(word1, word2),
+        1 => prefix_valid_substring_count(word1, word2),
+        2 => right_valid_substring_count(word1, word2),
+        3 => spots_valid_substring_count(word1, word2),
+        _ => solution_valid_substring_count(word1, word2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn text_of(length: i64, seed: mut ref i64) -> String {
+    let mut text = String.new();
+    for _ in 0..length {
+        text.push((97 + next_random(mut seed) % 3) as u8 as char);
+    }
+    text
+}
+
+fn renamed(text: ref String) -> String {
+    text.chars().map(|c| if c == 'a' { 'b' } else if c == 'b' { 'c' } else { 'a' }).collect()
+}
+
+fn reversed(text: ref String) -> String {
+    text.chars().rev().collect()
+}
+
+fn main() {
+    let names = ["star", "prefix", "right", "spots", "solution"];
+    let mut seed = 3297;
+    let mut cases: Vec[(String, String)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let word1 = text_of(n, mut seed);
+        let m = 1 + next_random(mut seed) % 3;
+        cases.push((word1, text_of(m, mut seed)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (word1, word2)) in cases.iter().enumerate() {
+        let want = literal(word1, word2);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word1, word2)).collect();
+        let n = word1.len();
+        let back1 = reversed(word1);
+        let back2 = reversed(word2);
+        let renamed1 = renamed(word1);
+        let renamed2 = renamed(word2);
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= n * (n + 1) / 2 and (word2.len() <= n or g == 0),
+                answer(arm, back1, word2) == g,
+                answer(arm, word1, back2) == g,
+                answer(arm, renamed1, renamed2) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} word1 {word1} word2 {word2}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, substring sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
