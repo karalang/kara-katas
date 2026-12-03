@@ -1,0 +1,61 @@
+// LeetCode #2673: Make Costs of Paths Equal in a Binary Tree -- recursion.
+// A recursion from the root returns, for each node, the cost of its
+// heaviest path down once the paths below it are even, and the raises
+// those took; a parent evens its two children with one more raise.
+// Depth: the levels
+
+// (the heaviest path from v down, the raises made below v)
+fn even(cost: Slice[i64], v: i64) -> (i64, i64) {
+    if 2 * v + 1 >= cost.len() {
+        return (cost[v], 0);
+    }
+    let (left, left_raised) = even(cost, 2 * v + 1);
+    let (right, right_raised) = even(cost, 2 * v + 2);
+    (cost[v] + left.max(right), left_raised + right_raised + (left - right).abs())
+}
+
+fn min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let (_, raised) = even(cost, 0);
+    raised
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples, then four more: a heavy right leaf, a tree
+    // already even, one heavy leaf deep on the right, and costs rising
+    // level by level
+    let fixed = [
+        (7, [1, 5, 2, 2, 3, 3, 1].to_vec()),
+        (3, [5, 3, 3].to_vec()),
+        (3, [1, 2, 9].to_vec()),
+        (15, Vec.filled(15, 1)),
+        (7, [4, 1, 1, 1, 1, 9, 1].to_vec()),
+        (15, (1..16).collect()),
+    ];
+    for (n, cost) in fixed.iter() {
+        println(f"{n} {cost} -> {min_increments(n, cost)}");
+    }
+    // 2000 random trees of 2 to 5 levels with costs from 1 to 10, and 3
+    // trees of 14 levels with costs from 1 to 10000: the total of the
+    // answers and a checksum
+    let mut seed = 2673;
+    for (count, deepest, most) in [(2000, 5, 10), (3, 14, 10000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..count {
+            let depth = if count == 3 { deepest } else { next_random(mut seed) % (deepest - 1) + 2 };
+            let n = (1 << depth) - 1;
+            let cost: Vec[i64] = (0..n).map(|_| next_random(mut seed) % most + 1).collect();
+            let a = min_increments(n, cost);
+            total += a;
+            check = (check * 1009 + a + 1) % 1000000007;
+        }
+        println(f"{count} trees of up to {(1 << deepest) - 1} nodes: total {total}, checksum {check}");
+    }
+}

@@ -1,0 +1,268 @@
+// LeetCode #2673: Make Costs of Paths Equal in a Binary Tree -- the
+// differential. The six arms against the statement read literally: for
+// each path cost the paths could all be raised to, from the heaviest
+// path's to one more, every value each node could be raised to is tried,
+// from its own cost to what the path still allows, and the fewest raises
+// that bring every path to that cost exactly wins. 400 random trees of 2
+// to 4 levels with costs from 1 to 3, every one drawn before any arm
+// answers.
+//
+// P1  the answer is the statement read literally
+// P2  each node's two children swapped, the whole tree mirrored: the
+//     same answer
+// P3  every cost one more: the same answer
+// P4  every cost doubled: twice the answer
+// P5  the root's cost raised by 5: the same answer
+// P6  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+// The fewest raises that bring every path from v down to `need` exactly,
+// or -1 when no raising can, as v's cost is past it
+fn literal_below(n: i64, cost: Slice[i64], v: i64, need: i64) -> i64 {
+    if v >= n {
+        return if need == 0 { 0 } else { -1 };
+    }
+    let mut best = -1;
+    for x in cost[v]..=need {
+        let left = literal_below(n, cost, 2 * v + 1, need - x);
+        let right = literal_below(n, cost, 2 * v + 2, need - x);
+        if left >= 0 and right >= 0 {
+            let total = x - cost[v] + left + right;
+            if best < 0 or total < best {
+                best = total;
+            }
+        }
+    }
+    best
+}
+
+fn literal(n: i64, cost: Slice[i64]) -> i64 {
+    let mut heaviest = 0;
+    for leaf in n / 2..n {
+        let mut v = leaf;
+        let mut path = cost[v];
+        while v > 0 {
+            v = (v - 1) / 2;
+            path += cost[v];
+        }
+        heaviest = heaviest.max(path);
+    }
+    let mut best = -1;
+    for target in heaviest..=heaviest + 1 {
+        let got = literal_below(n, cost, 0, target);
+        if got >= 0 and (best < 0 or got < best) {
+            best = got;
+        }
+    }
+    best
+}
+
+// ---- star (costs.kara) ---------------------------------------------------
+
+fn star_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let mut below = cost.to_vec();
+    let mut raised = 0;
+    for i in (0..n / 2).rev() {
+        let left = below[2 * i + 1];
+        let right = below[2 * i + 2];
+        raised += (left - right).abs();
+        below[i] += left.max(right);
+    }
+    raised
+}
+
+// ---- slack (costs_slack.kara) --------------------------------------------
+
+fn slack_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    // down[v]: the cost of the heaviest path from v to a leaf
+    let mut down = cost.to_vec();
+    for v in (0..n / 2).rev() {
+        down[v] = cost[v] + down[2 * v + 1].max(down[2 * v + 2]);
+    }
+    let mut raised = 0;
+    for v in 1..n {
+        let parent = (v - 1) / 2;
+        raised += down[parent] - cost[parent] - down[v];
+    }
+    raised
+}
+
+// ---- naive (costs_naive.kara) --------------------------------------------
+
+fn naive_heaviest(n: i64, cost: Slice[i64], v: i64) -> i64 {
+    let mut first = v;
+    let mut last = v;
+    while 2 * first + 1 < n {
+        first = 2 * first + 1;
+        last = 2 * last + 2;
+    }
+    let mut best = 0;
+    for leaf in first..last + 1 {
+        let mut sum = 0;
+        let mut u = leaf;
+        while u != v {
+            sum += cost[u];
+            u = (u - 1) / 2;
+        }
+        best = best.max(sum + cost[v]);
+    }
+    best
+}
+
+fn naive_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let mut raised = 0;
+    for p in 0..n / 2 {
+        raised += (naive_heaviest(n, cost, 2 * p + 1) - naive_heaviest(n, cost, 2 * p + 2)).abs();
+    }
+    raised
+}
+
+// ---- rec (costs_rec.kara) ------------------------------------------------
+
+fn rec_even(cost: Slice[i64], v: i64) -> (i64, i64) {
+    if 2 * v + 1 >= cost.len() {
+        return (cost[v], 0);
+    }
+    let (left, left_raised) = rec_even(cost, 2 * v + 1);
+    let (right, right_raised) = rec_even(cost, 2 * v + 2);
+    (cost[v] + left.max(right), left_raised + right_raised + (left - right).abs())
+}
+
+fn rec_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let (_, raised) = rec_even(cost, 0);
+    raised
+}
+
+// ---- iter (costs_iter.kara) ----------------------------------------------
+
+fn iter_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let mut start = n / 2;
+    let mut below: Vec[i64] = cost[start..n].to_vec();
+    let mut raised = 0;
+    while start > 0 {
+        let level = (start + 1) / 2 - 1;
+        raised += below.chunks(2).into_iter().map(|pair| (pair[0] - pair[1]).abs()).sum();
+        below = cost[level..start].iter().zip(below.chunks(2).into_iter()).map(|(c, pair)| c + pair[0].max(pair[1])).collect();
+        start = level;
+    }
+    raised
+}
+
+// ---- solution (costs_solution.kara) --------------------------------------
+
+impl SolutionSolution {
+    pub fn min_increments(n: i32, cost: own Vec[i32]) -> i32 {
+        let mut cost = cost;
+        let n = n as usize;
+        let mut ans: i32 = 0;
+        let mut i = n - 1;
+        while i > 0 {
+            let (a, b) = (cost[i - 1], cost[i]);
+            ans += (a - b).abs();
+            cost[(i - 1) / 2] += a.max(b);
+            i -= 2;
+        }
+        ans
+    }
+}
+
+struct SolutionSolution {}
+
+fn solution_min_increments(n: i64, cost: Slice[i64]) -> i64 {
+    let c: Vec[i32] = cost.iter().map(|x| x as i32).collect();
+    SolutionSolution.min_increments(n as i32, c)
+}
+
+// ---- the harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, n: i64, cost: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_min_increments(n, cost),
+        1 => slack_min_increments(n, cost),
+        2 => naive_min_increments(n, cost),
+        3 => rec_min_increments(n, cost),
+        4 => iter_min_increments(n, cost),
+        _ => solution_min_increments(n, cost),
+    }
+}
+
+// The tree mirrored: each level's costs in reverse order
+fn mirrored(n: i64, cost: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut start = 0;
+    while start < n {
+        let end = 2 * start + 1;
+        for v in (start..end).rev() {
+            out.push(cost[v]);
+        }
+        start = end;
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "slack", "naive", "rec", "iter", "solution"];
+    let mut seed = 2673;
+    let mut problems: Vec[(i64, Vec[i64])] = Vec.new();
+    for _ in 0..400 {
+        let levels = next_random(mut seed) % 3 + 2;
+        let n = (1 << levels) - 1;
+        let cost: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 3 + 1).collect();
+        problems.push((n, cost));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (n, cost) in problems.iter() {
+        let truth = literal(n, cost);
+        total += truth;
+        check = (check * 1009 + truth + 1) % 1000000007;
+        let mirror = mirrored(n, cost);
+        let plus: Vec[i64] = cost.iter().map(|c| c + 1).collect();
+        let doubled: Vec[i64] = cost.iter().map(|c| 2 * c).collect();
+        let mut rooted = cost.clone();
+        rooted[0] += 5;
+        let got: Vec[i64] = (0..6).map(|arm| answer(arm, n, cost)).collect();
+        for arm in 0..6 {
+            let a = got[arm];
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, n, mirror) == a,
+                answer(arm, n, plus) == a,
+                answer(arm, n, doubled) == 2 * a,
+                answer(arm, n, rooted) == a,
+                same >= 3,
+            ];
+            for q in 0..6 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"n {n} cost {cost}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} trees, total {total}: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..6 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
