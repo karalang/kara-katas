@@ -1,0 +1,95 @@
+// LeetCode #3242 -- the grid copied into one two cells wider and
+// taller, a border of zeros all round, so every cell has all eight
+// neighbours and a sum needs no bounds test; the positions are kept by
+// value in the padded frame. O(n^2) to build, O(1) a query
+
+struct NeighborSum {
+    padded: Vec[Vec[i64]],
+    row_of: Vec[i64],
+    column_of: Vec[i64],
+}
+
+impl NeighborSum {
+    fn new(grid: ref Vec[Vec[i64]]) -> NeighborSum {
+        let n = grid.len();
+        let mut padded: Vec[Vec[i64]] = (0..n + 2).map(|_| Vec.filled(n + 2, 0)).collect();
+        let mut row_of = Vec.filled(n * n, 0);
+        let mut column_of = Vec.filled(n * n, 0);
+        for r in 0..n {
+            for c in 0..n {
+                padded[r + 1][c + 1] = grid[r][c];
+                row_of[grid[r][c]] = r + 1;
+                column_of[grid[r][c]] = c + 1;
+            }
+        }
+        NeighborSum { padded, row_of, column_of }
+    }
+
+    fn adjacent_sum(self, value: i64) -> i64 {
+        let (r, c) = (self.row_of[value], self.column_of[value]);
+        let p = ref self.padded;
+        p[r - 1][c] + p[r + 1][c] + p[r][c - 1] + p[r][c + 1]
+    }
+
+    fn diagonal_sum(self, value: i64) -> i64 {
+        let (r, c) = (self.row_of[value], self.column_of[value]);
+        let p = ref self.padded;
+        p[r - 1][c - 1] + p[r - 1][c + 1] + p[r + 1][c - 1] + p[r + 1][c + 1]
+    }
+}
+
+fn answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    // each op is (0, value) for adjacentSum, (1, value) for diagonalSum
+    let service = NeighborSum.new(grid);
+    ops.iter().map(|(kind, value)| if kind == 0 { service.adjacent_sum(value) } else { service.diagonal_sum(value) }).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled_grid(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    // 0 to n * n - 1 shuffled into an n by n grid
+    let mut values: Vec[i64] = (0..n * n).collect();
+    for i in (1..n * n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        values.swap(i, j);
+    }
+    (0..n).map(|r| (0..n).map(|c| values[r * n + c]).collect()).collect()
+}
+
+fn random_ops(n: i64, count: i64, seed: mut ref i64) -> Vec[(i64, i64)] {
+    (0..count).map(|_| {
+        let kind = next_random(mut seed) % 2;
+        (kind, next_random(mut seed) % (n * n))
+    }).collect()
+}
+
+fn main() {
+    // LeetCode's two examples, and the first grid asked about every
+    // value both ways
+    let first = [[0, 1, 2].to_vec(), [3, 4, 5].to_vec(), [6, 7, 8].to_vec()].to_vec();
+    println(f"{answers(first, [(0, 1), (0, 4), (1, 4), (1, 8)].to_vec())}");
+    let second = [[1, 2, 0, 3].to_vec(), [4, 7, 15, 6].to_vec(), [8, 9, 10, 11].to_vec(), [12, 13, 14, 5].to_vec()].to_vec();
+    println(f"{answers(second, [(0, 15), (1, 9)].to_vec())}");
+    let every: Vec[(i64, i64)] = (0..18).map(|k| (k % 2, k / 2)).collect();
+    println(f"{answers(first, every)}");
+    // 3000 random grids of 3 to 10 a side, the constraints' range, each
+    // asked 2 n^2 times, the constraints' most
+    let mut seed = 3242;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let grid = shuffled_grid(n, mut seed);
+        let ops = random_ops(n, 2 * n * n, mut seed);
+        for s in answers(grid, ops).iter() {
+            total += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+    }
+    println(f"3000 random grids: sum {total}, checksum {check}");
+}

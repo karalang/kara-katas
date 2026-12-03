@@ -1,0 +1,382 @@
+// LeetCode #3242: Design Neighbor Sum Service -- the differential. The
+// five arms against the statement read literally: for each query the
+// whole grid is scanned, once to find the value and once to add every
+// cell one row or column away on a side (adjacentSum) or one row and
+// one column away at a corner (diagonalSum). 2000 random grids of 3 to
+// 6 a side, each asked 2 n^2 random queries, all drawn before any arm
+// answers.
+//
+// P1  the answers are the literal reading's
+// P2  the grid transposed: the same answers
+// P3  the grid turned a quarter clockwise: the same answers
+// P4  for every value, its side sum and corner sum together make the
+//     sum of the 3 by 3 block round it, less the value
+// P5  every side sum at least 1, and every answer at most 4 (n^2 - 1)
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    let n = grid.len();
+    ops.iter().map(|(kind, value)| {
+        let mut sum = 0;
+        for r in 0..n {
+            for c in 0..n {
+                if grid[r][c] != value {
+                    continue;
+                }
+                for y in 0..n {
+                    for x in 0..n {
+                        let (dy, dx) = ((y - r).abs(), (x - c).abs());
+                        if (kind == 0 and dy + dx == 1) or (kind == 1 and dy == 1 and dx == 1) {
+                            sum += grid[y][x];
+                        }
+                    }
+                }
+            }
+        }
+        sum
+    }).collect()
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    match arm {
+        0 => star_answers(grid, ops),
+        1 => tables_answers(grid, ops),
+        2 => scan_answers(grid, ops),
+        3 => padded_answers(grid, ops),
+        _ => solution_answers(grid, ops),
+    }
+}
+
+
+// ---- star (a_neighbors.kara) ----------------------------------------
+
+struct StarNeighborSum {
+    grid: Vec[Vec[i64]],
+    at: Vec[(i64, i64)],
+}
+
+impl StarNeighborSum {
+    fn new(grid: ref Vec[Vec[i64]]) -> StarNeighborSum {
+        let n = grid.len();
+        let mut at = Vec.filled(n * n, (0, 0));
+        for r in 0..n {
+            for c in 0..n {
+                at[grid[r][c]] = (r, c);
+            }
+        }
+        StarNeighborSum { grid: grid.clone(), at }
+    }
+
+    fn around(self, value: i64, steps: ref Vec[(i64, i64)]) -> i64 {
+        let n = self.grid.len();
+        let (r, c) = self.at[value];
+        let mut sum = 0;
+        for (dr, dc) in steps.iter() {
+            let (y, x) = (r + dr, c + dc);
+            if y >= 0 and y < n and x >= 0 and x < n {
+                sum += self.grid[y][x];
+            }
+        }
+        sum
+    }
+
+    fn adjacent_sum(self, value: i64) -> i64 {
+        self.around(value, [(-1, 0), (1, 0), (0, -1), (0, 1)].to_vec())
+    }
+
+    fn diagonal_sum(self, value: i64) -> i64 {
+        self.around(value, [(-1, -1), (-1, 1), (1, -1), (1, 1)].to_vec())
+    }
+}
+
+fn star_answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    // each op is (0, value) for adjacentSum, (1, value) for diagonalSum
+    let service = StarNeighborSum.new(grid);
+    ops.iter().map(|(kind, value)| if kind == 0 { service.adjacent_sum(value) } else { service.diagonal_sum(value) }).collect()
+}
+
+
+// ---- tables (a_neighbors_tables.kara) -------------------------------
+
+struct TablesNeighborSum {
+    adjacent: Vec[i64],
+    diagonal: Vec[i64],
+}
+
+impl TablesNeighborSum {
+    fn new(grid: ref Vec[Vec[i64]]) -> TablesNeighborSum {
+        let n = grid.len();
+        let mut adjacent = Vec.filled(n * n, 0);
+        let mut diagonal = Vec.filled(n * n, 0);
+        for r in 0..n {
+            for c in 0..n {
+                for dr in -1..=1 {
+                    for dc in -1..=1 {
+                        let (y, x) = (r + dr, c + dc);
+                        if (dr == 0 and dc == 0) or y < 0 or y >= n or x < 0 or x >= n {
+                            continue;
+                        }
+                        if dr == 0 or dc == 0 {
+                            adjacent[grid[r][c]] += grid[y][x];
+                        } else {
+                            diagonal[grid[r][c]] += grid[y][x];
+                        }
+                    }
+                }
+            }
+        }
+        TablesNeighborSum { adjacent, diagonal }
+    }
+
+    fn adjacent_sum(self, value: i64) -> i64 {
+        self.adjacent[value]
+    }
+
+    fn diagonal_sum(self, value: i64) -> i64 {
+        self.diagonal[value]
+    }
+}
+
+fn tables_answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    // each op is (0, value) for adjacentSum, (1, value) for diagonalSum
+    let service = TablesNeighborSum.new(grid);
+    ops.iter().map(|(kind, value)| if kind == 0 { service.adjacent_sum(value) } else { service.diagonal_sum(value) }).collect()
+}
+
+
+// ---- scan (a_neighbors_scan.kara) -----------------------------------
+
+struct ScanNeighborSum {
+    grid: Vec[Vec[i64]],
+}
+
+impl ScanNeighborSum {
+    fn new(grid: ref Vec[Vec[i64]]) -> ScanNeighborSum {
+        ScanNeighborSum { grid: grid.clone() }
+    }
+
+    fn find(self, value: i64) -> (i64, i64) {
+        for (r, row) in self.grid.iter().enumerate() {
+            if let Some(c) = row.iter().position(|v| v == value) {
+                return (r, c);
+            }
+        }
+        (-1, -1)
+    }
+
+    fn sum_at(self, value: i64, corners: bool) -> i64 {
+        let n = self.grid.len();
+        let (r, c) = self.find(value);
+        let mut sum = 0;
+        for y in (r - 1).max(0)..=(r + 1).min(n - 1) {
+            for x in (c - 1).max(0)..=(c + 1).min(n - 1) {
+                let corner = y != r and x != c;
+                let side = (y == r) != (x == c);
+                if (corners and corner) or (not corners and side) {
+                    sum += self.grid[y][x];
+                }
+            }
+        }
+        sum
+    }
+
+    fn adjacent_sum(self, value: i64) -> i64 {
+        self.sum_at(value, false)
+    }
+
+    fn diagonal_sum(self, value: i64) -> i64 {
+        self.sum_at(value, true)
+    }
+}
+
+fn scan_answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    // each op is (0, value) for adjacentSum, (1, value) for diagonalSum
+    let service = ScanNeighborSum.new(grid);
+    ops.iter().map(|(kind, value)| if kind == 0 { service.adjacent_sum(value) } else { service.diagonal_sum(value) }).collect()
+}
+
+
+// ---- padded (a_neighbors_padded.kara) -------------------------------
+
+struct PaddedNeighborSum {
+    padded: Vec[Vec[i64]],
+    row_of: Vec[i64],
+    column_of: Vec[i64],
+}
+
+impl PaddedNeighborSum {
+    fn new(grid: ref Vec[Vec[i64]]) -> PaddedNeighborSum {
+        let n = grid.len();
+        let mut padded: Vec[Vec[i64]] = (0..n + 2).map(|_| Vec.filled(n + 2, 0)).collect();
+        let mut row_of = Vec.filled(n * n, 0);
+        let mut column_of = Vec.filled(n * n, 0);
+        for r in 0..n {
+            for c in 0..n {
+                padded[r + 1][c + 1] = grid[r][c];
+                row_of[grid[r][c]] = r + 1;
+                column_of[grid[r][c]] = c + 1;
+            }
+        }
+        PaddedNeighborSum { padded, row_of, column_of }
+    }
+
+    fn adjacent_sum(self, value: i64) -> i64 {
+        let (r, c) = (self.row_of[value], self.column_of[value]);
+        let p = ref self.padded;
+        p[r - 1][c] + p[r + 1][c] + p[r][c - 1] + p[r][c + 1]
+    }
+
+    fn diagonal_sum(self, value: i64) -> i64 {
+        let (r, c) = (self.row_of[value], self.column_of[value]);
+        let p = ref self.padded;
+        p[r - 1][c - 1] + p[r - 1][c + 1] + p[r + 1][c - 1] + p[r + 1][c + 1]
+    }
+}
+
+fn padded_answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    // each op is (0, value) for adjacentSum, (1, value) for diagonalSum
+    let service = PaddedNeighborSum.new(grid);
+    ops.iter().map(|(kind, value)| if kind == 0 { service.adjacent_sum(value) } else { service.diagonal_sum(value) }).collect()
+}
+
+
+// ---- solution (a_neighbors_solution.kara) ---------------------------
+
+const SOLUTION_DIRS: Array[(i32, i32), 8] = [(-1, 0), (1, 0), (0, -1), (0, 1), (1, 1), (-1, 1), (-1, -1), (1, -1)];
+
+struct SolutionNeighborSum {
+    s: Vec[Array[i32, 2]],
+}
+
+impl SolutionNeighborSum {
+    fn new(grid: Vec[Vec[i32]]) -> Self {
+        let n = grid.len();
+        let mut s: Vec[Array[i32, 2]] = Vec.filled(n * n, [0, 0]);
+        for i in 0..n {
+            for j in 0..n {
+                let v = grid[i][j] as usize;
+                for k in 0..8 {
+                    let x = i as i32 + SOLUTION_DIRS[k].0;
+                    let y = j as i32 + SOLUTION_DIRS[k].1;
+                    if x >= 0 and x < n as i32 and y >= 0 and y < n as i32 {
+                        s[v][k / 4] += grid[x as usize][y as usize];
+                    }
+                }
+            }
+        }
+        SolutionNeighborSum { s }
+    }
+
+    fn adjacent_sum(self, value: i32) -> i32 {
+        self.s[value as usize][0]
+    }
+
+    fn diagonal_sum(self, value: i32) -> i32 {
+        self.s[value as usize][1]
+    }
+}
+
+fn solution_answers(grid: ref Vec[Vec[i64]], ops: ref Vec[(i64, i64)]) -> Vec[i64] {
+    let obj = SolutionNeighborSum.new(grid.iter().map(|row| row.iter().map(|v| v as i32).collect()).collect());
+    ops.iter()
+        .map(|(kind, value)| {
+            if kind == 0 {
+                obj.adjacent_sum(value as i32) as i64
+            } else {
+                obj.diagonal_sum(value as i32) as i64
+            }
+        })
+        .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "tables", "scan", "padded", "solution"];
+    let mut seed = 3242;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[(i64, i64)])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 4;
+        let mut values: Vec[i64] = (0..n * n).collect();
+        for i in (1..n * n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            values.swap(i, j);
+        }
+        let grid: Vec[Vec[i64]] = (0..n).map(|r| (0..n).map(|c| values[r * n + c]).collect()).collect();
+        let ops: Vec[(i64, i64)] = (0..2 * n * n).map(|_| {
+            let kind = next_random(mut seed) % 2;
+            (kind, next_random(mut seed) % (n * n))
+        }).collect();
+        cases.push((grid, ops));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (grid, ops)) in cases.iter().enumerate() {
+        let n = grid.len();
+        let want = literal(grid, ops);
+        for s in want.iter() {
+            sum += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, grid, ops)).collect();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|r| (0..n).map(|c| grid[c][r]).collect()).collect();
+        let turned: Vec[Vec[i64]] = (0..n).map(|r| (0..n).map(|c| grid[n - 1 - c][r]).collect()).collect();
+        // every value asked both ways, side sums first
+        let both: Vec[(i64, i64)] = (0..2 * n * n).map(|k| (k / (n * n), k % (n * n))).collect();
+        let blocks: Vec[i64] = (0..n * n).map(|value| {
+            let mut block = 0;
+            for r in 0..n {
+                for c in 0..n {
+                    if grid[r][c] == value {
+                        for y in (r - 1).max(0)..=(r + 1).min(n - 1) {
+                            for x in (c - 1).max(0)..=(c + 1).min(n - 1) {
+                                block += grid[y][x];
+                            }
+                        }
+                    }
+                }
+            }
+            block - value
+        }).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let all = answer(arm, grid, both);
+            let verdicts = [
+                g == want,
+                answer(arm, transposed, ops) == g,
+                answer(arm, turned, ops) == g,
+                (0..n * n).all(|v| all[v] + all[n * n + v] == blocks[v]),
+                (0..ops.len()).all(|k| g[k] <= 4 * (n * n - 1) and (ops[k].0 == 1 or g[k] >= 1)),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} grid {grid}, arm {names[arm]}: P{p + 1} fails");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, answer sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
