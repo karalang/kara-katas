@@ -1,0 +1,85 @@
+// LeetCode #3193 -- prefix: a permutation of the first i + 1 values is
+// one of the first i, read as ranks, with the new last value placed
+// among them, adding 0 to i inversions; so ways[j] for i + 1 values is
+// the sum of ways over j - i .. j for i values, taken from a running
+// prefix sum, and at a required end every count but the required one
+// is cleared. O(n * c), c the largest count asked for
+
+const MOD: i64 = 1000000007;
+
+fn number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut need: Vec[i64] = Vec.filled(n, -1);
+    for r in requirements.iter() {
+        need[r[0]] = r[1];
+    }
+    let top = requirements.iter().map(|r| r[1]).max().unwrap();
+    let mut ways: Vec[i64] = Vec.filled(top + 1, 0);
+    ways[0] = if need[0] > 0 { 0 } else { 1 };
+    for i in 1..n {
+        let mut prefix: Vec[i64] = Vec.filled(top + 2, 0);
+        for j in 0..=top {
+            prefix[j + 1] = (prefix[j] + ways[j]) % MOD;
+        }
+        for j in 0..=top {
+            let low = (j - i).max(0);
+            ways[j] = (prefix[j + 1] - prefix[low] + MOD) % MOD;
+        }
+        if need[i] >= 0 {
+            for j in 0..=top {
+                if j != need[i] {
+                    ways[j] = 0;
+                }
+            }
+        }
+    }
+    ways[need[n - 1]]
+}
+
+// ---- the bench: 40 cases of n = 300, 12 rounds -------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// requirements read off a permutation of 0 .. n - 1 made by `swaps`
+// random swaps of neighbours: a random set of prefix ends, always with
+// n - 1; when `spoil` is set one count is raised by 1
+fn draw(n: i64, swaps: i64, spoil: bool, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut perm: Vec[i64] = (0..n).collect();
+    for _ in 0..swaps {
+        let i = next_random(mut seed) % (n - 1);
+        perm.swap(i, i + 1);
+    }
+    let mut requirements: Vec[Vec[i64]] = Vec.new();
+    let mut inversions = 0;
+    for end in 0..n {
+        inversions += (0..end).filter(|k| perm[k] > perm[end]).count();
+        if end == n - 1 or next_random(mut seed) % 3 == 0 {
+            requirements.push([end, inversions]);
+        }
+    }
+    if spoil {
+        let at = next_random(mut seed) % requirements.len();
+        requirements[at][1] += 1;
+    }
+    requirements
+}
+
+fn main() {
+    // 40 cases of n = 300, the constraints' largest, read off
+    // permutations of 400 swaps, every fourth one spoiled; all drawn
+    // before any is answered, each answered 12 rounds over
+    let mut seed = 3193;
+    let cases: Vec[Vec[Vec[i64]]] = (0..40).map(|t| draw(300, 400, t % 4 == 3, mut seed)).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..12 {
+        for requirements in cases.iter() {
+            let ways = number_of_permutations(300, requirements);
+            total += ways;
+            check = (check * 31 + ways) % 1000000007;
+        }
+    }
+    println(f"40 cases of n = 300, 12 rounds: ways sum {total}, checksum {check}");
+}

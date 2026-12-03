@@ -1,0 +1,111 @@
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_permutations(n: i32, requirements: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = n as i64;
+        let mut req = Vec.filled(n, -1i32);
+        for r in requirements.iter() {
+            req[r[0]] = r[1];
+        }
+        if req[0] > 0 {
+            return 0;
+        }
+        let m = requirements.iter().map(|r| r[1]).max().unwrap() as i64;
+        let mut dp = Vec.filled(m + 1, 0);
+        dp[0] = 1;
+        for i in 1..n {
+            let mut ndp = Vec.filled(m + 1, 0);
+            let mut s = 0;
+            for j in 0..=m {
+                s = (s + dp[j]) % MOD;
+                if j > i {
+                    s = (s - dp[j - i - 1] + MOD) % MOD;
+                }
+                ndp[j] = s;
+            }
+            if req[i] >= 0 {
+                let r = req[i] as i64;
+                for j in 0..=m {
+                    if j != r {
+                        ndp[j] = 0;
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        dp[req[n - 1]] as i32
+    }
+}
+
+fn number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let r: Vec[Vec[i32]] = requirements.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.number_of_permutations(n as i32, r)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// requirements read off a permutation of 0 .. n - 1 made by `swaps`
+// random swaps of neighbours, so every prefix has at most `swaps`
+// inversions: a random set of prefix ends, always with n - 1; when
+// `spoil` is set one count is raised by 1, which can make it unmeetable
+fn draw(n: i64, swaps: i64, spoil: bool, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut perm: Vec[i64] = (0..n).collect();
+    for _ in 0..swaps {
+        let i = next_random(mut seed) % (n - 1);
+        perm.swap(i, i + 1);
+    }
+    let mut requirements: Vec[Vec[i64]] = Vec.new();
+    let mut inversions = 0;
+    for end in 0..n {
+        inversions += (0..end).filter(|k| perm[k] > perm[end]).count();
+        if end == n - 1 or next_random(mut seed) % 3 == 0 {
+            requirements.push([end, inversions]);
+        }
+    }
+    if spoil {
+        let at = next_random(mut seed) % requirements.len();
+        requirements[at][1] += 1;
+    }
+    requirements
+}
+
+fn main() {
+    // LeetCode's three examples and two more: n = 2 with its one
+    // inversion, and n = 300 asking only for 400 inversions in all
+    let examples: Vec[(i64, Vec[Vec[i64]])] = [
+        (3, [[2, 2], [0, 0]]),
+        (3, [[2, 2], [1, 1], [0, 0]]),
+        (2, [[0, 0], [1, 0]]),
+        (2, [[1, 1]]),
+        (300, [[299, 400]]),
+    ];
+    let answers: Vec[i64] = examples.iter().map(|(n, requirements)| number_of_permutations(n, requirements)).collect();
+    println(f"{answers}");
+    // 6 cases of n = 300, the constraints' largest, read off
+    // permutations of 400 swaps, every third one spoiled
+    let mut seed = 3193;
+    let big: Vec[i64] = (0..6).map(|t| {
+        let requirements = draw(300, 400, t % 3 == 2, mut seed);
+        number_of_permutations(300, requirements)
+    }).collect();
+    println(f"{big}");
+    // 3000 random cases of n = 2 to 8 from 0 to 9 swaps, a quarter
+    // spoiled, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let swaps = next_random(mut seed) % 10;
+        let spoil = next_random(mut seed) % 4 == 0;
+        let ways = number_of_permutations(n, draw(n, swaps, spoil, mut seed));
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"3000 random cases: ways sum {total}, checksum {check}");
+}

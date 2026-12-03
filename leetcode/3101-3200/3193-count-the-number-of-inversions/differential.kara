@@ -1,0 +1,330 @@
+// LeetCode #3193: Count the Number of Inversions -- the differential.
+// The five arms against the statement read literally: every
+// permutation of 0 .. n - 1 is generated, and one is counted when each
+// required prefix holds exactly the required inversions, counted pair
+// by pair. 2000 random cases of n = 2 to 6, read off permutations of 0
+// to 11 swaps of neighbours, a quarter of them with one count raised by
+// 1, all drawn before any arm answers.
+//
+// P1  the ways are the literal reading's
+// P2  the requirements listed in reverse: the same ways
+// P3  a requirement of 0 inversions over the first value added, where
+//     none is given: the same ways
+// P4  every count c at end e replaced by e (e + 1) / 2 - c, the values
+//     complemented: the same ways
+// P5  0 to n! ways, and at least 1 when no count was raised
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut perm: Vec[i64] = (0..n).collect();
+    let mut ways = 0;
+    loop {
+        let fits = requirements.iter().all(|r| {
+            let end = r[0];
+            let mut inversions = 0;
+            for a in 0..=end {
+                for b in a + 1..=end {
+                    if perm[a] > perm[b] {
+                        inversions += 1;
+                    }
+                }
+            }
+            inversions == r[1]
+        });
+        if fits {
+            ways += 1;
+        }
+        // the next permutation in lexicographic order, or the end
+        let mut i = n - 2;
+        while i >= 0 and perm[i] > perm[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            return ways;
+        }
+        let mut j = n - 1;
+        while perm[j] < perm[i] {
+            j -= 1;
+        }
+        perm.swap(i, j);
+        perm[i + 1..].reverse();
+    }
+}
+
+fn answer(arm: i64, n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_number_of_permutations(n, requirements),
+        1 => direct_number_of_permutations(n, requirements),
+        2 => rolling_number_of_permutations(n, requirements),
+        3 => memo_number_of_permutations(n, requirements),
+        _ => solution_number_of_permutations(n, requirements),
+    }
+}
+
+
+// ---- star (a_inversions.kara) ---------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut need: Vec[i64] = Vec.filled(n, -1);
+    for r in requirements.iter() {
+        need[r[0]] = r[1];
+    }
+    let top = requirements.iter().map(|r| r[1]).max().unwrap();
+    let mut ways: Vec[i64] = Vec.filled(top + 1, 0);
+    ways[0] = if need[0] > 0 { 0 } else { 1 };
+    for i in 1..n {
+        let mut prefix: Vec[i64] = Vec.filled(top + 2, 0);
+        for j in 0..=top {
+            prefix[j + 1] = (prefix[j] + ways[j]) % STAR_MOD;
+        }
+        for j in 0..=top {
+            let low = (j - i).max(0);
+            ways[j] = (prefix[j + 1] - prefix[low] + STAR_MOD) % STAR_MOD;
+        }
+        if need[i] >= 0 {
+            for j in 0..=top {
+                if j != need[i] {
+                    ways[j] = 0;
+                }
+            }
+        }
+    }
+    ways[need[n - 1]]
+}
+
+
+// ---- direct (a_inversions_direct.kara) ------------------------------
+
+const DIRECT_MOD: i64 = 1000000007;
+
+fn direct_number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut need: Vec[i64] = Vec.filled(n, -1);
+    for r in requirements.iter() {
+        need[r[0]] = r[1];
+    }
+    let top = requirements.iter().map(|r| r[1]).max().unwrap();
+    let mut ways: Vec[i64] = Vec.filled(top + 1, 0);
+    if need[0] <= 0 {
+        ways[0] = 1;
+    }
+    for i in 1..n {
+        let mut next: Vec[i64] = Vec.filled(top + 1, 0);
+        for j in 0..=top {
+            if need[i] >= 0 and j != need[i] {
+                continue;
+            }
+            for added in 0..=i.min(j) {
+                next[j] = (next[j] + ways[j - added]) % DIRECT_MOD;
+            }
+        }
+        ways = next;
+    }
+    ways[need[n - 1]]
+}
+
+
+// ---- rolling (a_inversions_rolling.kara) ----------------------------
+
+const ROLLING_MOD: i64 = 1000000007;
+
+fn rolling_number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut need: Vec[i64] = Vec.filled(n, -1);
+    for r in requirements.iter() {
+        need[r[0]] = r[1];
+    }
+    let top = requirements.iter().map(|r| r[1]).max().unwrap();
+    let mut ways: Vec[i64] = Vec.filled(top + 1, 0);
+    ways[0] = if need[0] > 0 { 0 } else { 1 };
+    for i in 1..n {
+        // the window old[j - i ..= j], first for j = top
+        let mut window = 0;
+        for k in (top - i).max(0)..=top {
+            window = (window + ways[k]) % ROLLING_MOD;
+        }
+        let mut j = top;
+        while j >= 0 {
+            let old = ways[j];
+            ways[j] = if need[i] < 0 or need[i] == j { window } else { 0 };
+            window = (window - old + ROLLING_MOD) % ROLLING_MOD;
+            if j - i - 1 >= 0 {
+                window = (window + ways[j - i - 1]) % ROLLING_MOD;
+            }
+            j -= 1;
+        }
+    }
+    ways[need[n - 1]]
+}
+
+
+// ---- memo (a_inversions_memo.kara) ----------------------------------
+
+const MEMO_MOD: i64 = 1000000007;
+
+struct Counter {
+    need: Vec[i64],
+    memo: Vec[Vec[i64]],
+}
+
+impl Counter {
+    fn count(mut ref self, i: i64, j: i64) -> i64 {
+        if self.need[i] >= 0 and self.need[i] != j {
+            return 0;
+        }
+        if i == 0 {
+            return if j == 0 { 1 } else { 0 };
+        }
+        if self.memo[i][j] >= 0 {
+            return self.memo[i][j];
+        }
+        let mut ways = 0;
+        for added in 0..=i.min(j) {
+            ways = (ways + self.count(i - 1, j - added)) % MEMO_MOD;
+        }
+        self.memo[i][j] = ways;
+        ways
+    }
+}
+
+fn memo_number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let mut need: Vec[i64] = Vec.filled(n, -1);
+    for r in requirements.iter() {
+        need[r[0]] = r[1];
+    }
+    let last = need[n - 1];
+    let mut counter = Counter { need: need, memo: Vec.filled(n, Vec.filled(last + 1, -1)) };
+    counter.count(n - 1, last)
+}
+
+
+// ---- solution (a_inversions_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_permutations(n: i32, requirements: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = n as i64;
+        let mut req = Vec.filled(n, -1i32);
+        for r in requirements.iter() {
+            req[r[0]] = r[1];
+        }
+        if req[0] > 0 {
+            return 0;
+        }
+        let m = requirements.iter().map(|r| r[1]).max().unwrap() as i64;
+        let mut dp = Vec.filled(m + 1, 0);
+        dp[0] = 1;
+        for i in 1..n {
+            let mut ndp = Vec.filled(m + 1, 0);
+            let mut s = 0;
+            for j in 0..=m {
+                s = (s + dp[j]) % MOD;
+                if j > i {
+                    s = (s - dp[j - i - 1] + MOD) % MOD;
+                }
+                ndp[j] = s;
+            }
+            if req[i] >= 0 {
+                let r = req[i] as i64;
+                for j in 0..=m {
+                    if j != r {
+                        ndp[j] = 0;
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        dp[req[n - 1]] as i32
+    }
+}
+
+fn solution_number_of_permutations(n: i64, requirements: ref Vec[Vec[i64]]) -> i64 {
+    let r: Vec[Vec[i32]] = requirements.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.number_of_permutations(n as i32, r)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "direct", "rolling", "memo", "solution"];
+    let mut seed = 3193;
+    let cases: Vec[(i64, Vec[Vec[i64]], bool)] = (0..2000).map(|_| {
+        let n = 2 + next_random(mut seed) % 5;
+        let swaps = next_random(mut seed) % 12;
+        let spoil = next_random(mut seed) % 4 == 0;
+        let mut perm: Vec[i64] = (0..n).collect();
+        for _ in 0..swaps {
+            let i = next_random(mut seed) % (n - 1);
+            perm.swap(i, i + 1);
+        }
+        let mut requirements: Vec[Vec[i64]] = Vec.new();
+        let mut inversions = 0;
+        for end in 0..n {
+            inversions += (0..end).filter(|k| perm[k] > perm[end]).count();
+            if end == n - 1 or next_random(mut seed) % 3 == 0 {
+                requirements.push([end, inversions]);
+            }
+        }
+        if spoil {
+            let at = next_random(mut seed) % requirements.len();
+            requirements[at][1] += 1;
+        }
+        (n, requirements, spoil)
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (n, requirements, spoiled)) in cases.iter().enumerate() {
+        let want = literal(n, requirements);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[Vec[i64]] = requirements.iter().rev().cloned().collect();
+        let mut led = requirements.clone();
+        if requirements.iter().all(|r| r[0] != 0) {
+            led.push([0, 0]);
+        }
+        let complemented: Vec[Vec[i64]] = requirements.iter().map(|r| [r[0], r[0] * (r[0] + 1) / 2 - r[1]]).collect();
+        let factorial = (1..=n).product();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, requirements)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, n, reversed) == g,
+                answer(arm, n, led) == g,
+                complemented.iter().any(|r| r[1] < 0) or answer(arm, n, complemented) == g,
+                g >= 0 and g <= factorial and (spoiled or g >= 1),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n = {n} {requirements}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, ways sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
