@@ -1,0 +1,183 @@
+// LeetCode #3206: Alternating Groups I -- the differential. The five
+// arms against the statement read literally: every ordered triple of
+// distinct tiles is tried, kept when the three are contiguous around
+// the circle in that order, and counted when the middle tile's colour
+// differs from both the others'. 2000 random circles of 3 to 12 tiles,
+// all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the circle turned by one tile: the same count
+// P3  every colour flipped: the same count
+// P4  the circle read backwards: the same count
+// P5  at most n, and n exactly when every two neighbours differ
+// P6  each arm agrees with at least three of the other four
+
+fn literal(colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let mut count = 0;
+    for a in 0..n {
+        for b in 0..n {
+            for c in 0..n {
+                let distinct = a != b and b != c and a != c;
+                let contiguous = b == (a + 1) % n and c == (b + 1) % n;
+                if distinct and contiguous and colors[b] != colors[a] and colors[b] != colors[c] {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, colors: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_number_of_alternating_groups(colors),
+        1 => windows_number_of_alternating_groups(colors),
+        2 => zip_number_of_alternating_groups(colors),
+        3 => edges_number_of_alternating_groups(colors),
+        _ => solution_number_of_alternating_groups(colors),
+    }
+}
+
+
+// ---- star (a_groups.kara) -------------------------------------------
+
+fn star_number_of_alternating_groups(colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let mut count = 0;
+    for i in 0..n {
+        let left = colors[(i + n - 1) % n];
+        let right = colors[(i + 1) % n];
+        if colors[i] != left and colors[i] != right {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- windows (a_groups_windows.kara) --------------------------------
+
+fn windows_number_of_alternating_groups(colors: ref Vec[i64]) -> i64 {
+    let mut unrolled = colors.clone();
+    unrolled.push(colors[0]);
+    unrolled.push(colors[1]);
+    unrolled.windows(3).into_iter().filter(|w| w[0] != w[1] and w[1] != w[2]).count()
+}
+
+
+// ---- zip (a_groups_zip.kara) ----------------------------------------
+
+fn zip_number_of_alternating_groups(colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let middles = colors.iter().cycle().skip(1);
+    let rights = colors.iter().cycle().skip(2);
+    colors.iter().zip(middles).zip(rights).take(n).filter(|((a, b), c)| a != b and b != c).count()
+}
+
+
+// ---- edges (a_groups_edges.kara) ------------------------------------
+
+fn edges_number_of_alternating_groups(colors: ref Vec[i64]) -> i64 {
+    let n = colors.len();
+    let differs: Vec[bool] = (0..n).map(|i| colors[i] != colors[(i + 1) % n]).collect();
+    let mut count = 0;
+    for i in 0..n {
+        if differs[i] and differs[(i + 1) % n] {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_groups_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_alternating_groups(colors: Vec[i32]) -> i32 {
+        let n = colors.len();
+        let mut ans = 0;
+        for i in 0..n {
+            if colors[i] != colors[(i + n - 1) % n] and colors[i] != colors[(i + 1) % n] {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_alternating_groups(colors: ref Vec[i64]) -> i64 {
+    Solution.number_of_alternating_groups(colors.iter().map(|c| c as i32).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "windows", "zip", "edges", "solution"];
+    let mut seed = 3206;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|_| {
+        let n = 3 + next_random(mut seed) % 10;
+        let odds = 2 + next_random(mut seed) % 4;
+        let mut colors: Vec[i64] = [next_random(mut seed) % 2];
+        for i in 1..n {
+            let last = colors[i - 1];
+            colors.push(if next_random(mut seed) % odds == 0 { last } else { 1 - last });
+        }
+        colors
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, colors) in cases.iter().enumerate() {
+        let n = colors.len();
+        let want = literal(colors);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mut turned: Vec[i64] = colors[1..].to_vec();
+        turned.push(colors[0]);
+        let flipped: Vec[i64] = colors.iter().map(|c| 1 - c).collect();
+        let backwards: Vec[i64] = colors.iter().rev().cloned().collect();
+        let all_differ = (0..n).all(|i| colors[i] != colors[(i + 1) % n]);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, colors)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, turned) == g,
+                answer(arm, flipped) == g,
+                answer(arm, backwards) == g,
+                g >= 0 and g <= n and (g == n) == all_differ,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {colors}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} circles, group sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
