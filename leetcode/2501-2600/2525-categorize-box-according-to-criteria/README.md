@@ -171,6 +171,12 @@ __mir-llvm-asan` (AddressSanitizer and LeakSanitizer) with no error.
 arm and the differential. `karac check --output=json` reports nothing on
 any of them, and `karac fix --dry-run` has nothing to apply.
 
+For a while the iter arm and the differential were refused E0509: after a
+closure began returning its `Str` by value (kara f0fdf31fa9), the borrow
+checker charged the iterator's loan on the table of literals to the name
+the call returned, as if it borrowed the table (B-2026-12-03-1). Kara
+d1bd0484be fixed it; both pass again on every lane above.
+
 Under `karac __mir-run` the arms take 1.4 to 5.2 s and the differential 0.4 s; under `karac __mir-llvm-asan` the arms take 0.5 to 1.2 s and the differential 0.5 s; and under `karac run` the differential takes 0.5 s.
 
 ## Benchmarks
