@@ -1,0 +1,65 @@
+// LeetCode #3226 -- the differing bits n ^ k: if any of them is in k,
+// k wants a bit n lacks; otherwise they are all n's to clear, counted by
+// clearing the lowest one, d & (d - 1), until none is left. O(changes)
+
+fn min_changes(n: i64, k: i64) -> i64 {
+    let mut d = n ^ k;
+    if d & k != 0 {
+        return -1;
+    }
+    let mut changes = 0;
+    while d != 0 {
+        d &= d - 1;
+        changes += 1;
+    }
+    changes
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one bit, the
+    // constraints' most against 1, and every bit of 2^19 - 1 but the
+    // lowest cleared
+    let cases = [(13, 4), (21, 21), (14, 13), (1, 1), (1000000, 1), (524287, 1)];
+    let answers: Vec[i64] = cases.iter().map(|(n, k)| min_changes(n, k)).collect();
+    println(f"{answers}");
+    // every n and k from 1 to 300: how many pairs cannot be made, the
+    // changes over the rest, and every answer folded into a checksum
+    let mut never = 0;
+    let mut changes = 0;
+    let mut check = 0;
+    for n in 1..=300 {
+        for k in 1..=300 {
+            let c = min_changes(n, k);
+            if c < 0 {
+                never += 1;
+            } else {
+                changes += c;
+            }
+            check = (check * 31 + c + 2) % 1000000007;
+        }
+    }
+    println(f"n and k of 1 to 300: {never} cannot be made, {changes} changes, checksum {check}");
+    // 3000 random pairs up to 10^6, k drawn inside n half of the time,
+    // folded into a checksum
+    let mut seed = 3226;
+    let mut total = 0;
+    let mut mixed = 0;
+    for _ in 0..3000 {
+        let n = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000;
+        let mut k = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000;
+        if next_random(mut seed) % 2 == 0 {
+            k = (n & k).max(1);
+        }
+        let c = min_changes(n, k);
+        total += c;
+        mixed = (mixed * 31 + c * 7 + n % 1000) % 1000000007;
+    }
+    println(f"3000 random pairs: answer sum {total}, checksum {mixed}");
+}

@@ -1,0 +1,187 @@
+// LeetCode #3226: Number of Bit Changes to Make Two Integers Equal --
+// the differential. The five arms against the statement read
+// literally: every set of n's 1 bits is tried as the set of changes,
+// each bit in it cleared one at a time, and the answer is the smallest
+// set that leaves n equal to k, or -1 when none does. 2000 random pairs
+// with n and k of 1 to 255, k drawn inside n half of the time, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  2^20 added to both: the same answer
+// P3  both doubled: the same answer
+// P4  n given a bit 2^19 that k lacks: one more change, or still -1
+// P5  -1, or 0 to the count of n's bits, 0 exactly when n == k
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, k: i64) -> i64 {
+    let ones: Vec[i64] = (0..8).filter(|b| (n >> b) % 2 == 1).collect();
+    let mut best = -1;
+    for subset in 0..(1 << ones.len()) {
+        let mut value = n;
+        let mut changes = 0;
+        for i in 0..ones.len() {
+            if (subset >> i) % 2 == 1 {
+                value -= 1 << ones[i];
+                changes += 1;
+            }
+        }
+        if value == k and (best < 0 or changes < best) {
+            best = changes;
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, n: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_min_changes(n, k),
+        1 => walk_min_changes(n, k),
+        2 => kernighan_min_changes(n, k),
+        3 => text_min_changes(n, k),
+        _ => solution_min_changes(n, k),
+    }
+}
+
+
+// ---- star (a_bits.kara) ---------------------------------------------
+
+fn star_min_changes(n: i64, k: i64) -> i64 {
+    if n & k == k { (n ^ k).count_ones() } else { -1 }
+}
+
+
+// ---- walk (a_bits_walk.kara) ----------------------------------------
+
+fn walk_min_changes(n: i64, k: i64) -> i64 {
+    let mut a = n;
+    let mut b = k;
+    let mut changes = 0;
+    while a > 0 or b > 0 {
+        let (x, y) = (a % 2, b % 2);
+        if y == 1 and x == 0 {
+            return -1;
+        }
+        if x == 1 and y == 0 {
+            changes += 1;
+        }
+        a /= 2;
+        b /= 2;
+    }
+    changes
+}
+
+
+// ---- kernighan (a_bits_kernighan.kara) ------------------------------
+
+fn kernighan_min_changes(n: i64, k: i64) -> i64 {
+    let mut d = n ^ k;
+    if d & k != 0 {
+        return -1;
+    }
+    let mut changes = 0;
+    while d != 0 {
+        d &= d - 1;
+        changes += 1;
+    }
+    changes
+}
+
+
+// ---- text (a_bits_text.kara) ----------------------------------------
+
+fn text_min_changes(n: i64, k: i64) -> i64 {
+    let a: Vec[char] = f"{n:032b}".chars().collect();
+    let b: Vec[char] = f"{k:032b}".chars().collect();
+    let mut changes = 0;
+    for (x, y) in a.iter().zip(b.iter()) {
+        match (x, y) {
+            ('0', '1') => return -1,
+            ('1', '0') => changes += 1,
+            _ => {}
+        }
+    }
+    changes
+}
+
+
+// ---- solution (a_bits_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_changes(n: i32, k: i32) -> i32 {
+        if n & k != k {
+            return -1;
+        }
+        (n ^ k).count_ones() as i32
+    }
+}
+
+fn solution_min_changes(n: i64, k: i64) -> i64 {
+    Solution.min_changes(n as i32, k as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "walk", "kernighan", "text", "solution"];
+    let mut seed = 3226;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 255;
+        let mut k = 1 + next_random(mut seed) % 255;
+        if next_random(mut seed) % 2 == 0 {
+            k = (n & k).max(1);
+        }
+        cases.push((n, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (n, k)) in cases.iter().enumerate() {
+        let want = literal(n, k);
+        sum += want;
+        check = (check * 31 + want + 2) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, k)).collect();
+        let bits = (0..8).filter(|b| (n >> b) % 2 == 1).count();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let wider = answer(arm, n + (1 << 19), k);
+            let verdicts = [
+                g == want,
+                answer(arm, n + (1 << 20), k + (1 << 20)) == g,
+                answer(arm, 2 * n, 2 * k) == g,
+                if g < 0 { wider == -1 } else { wider == g + 1 },
+                g == -1 or (g >= 0 and g <= bits and (g == 0) == (n == k)),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, answer sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
