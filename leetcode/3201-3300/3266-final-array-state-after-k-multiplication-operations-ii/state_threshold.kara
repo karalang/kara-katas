@@ -1,0 +1,133 @@
+// LeetCode #3266 -- the first phase by a binary search on the value
+// the k-th operation multiplies. Each index i can be multiplied while
+// its value times the multiplier stays within the largest starting
+// value; count, for a bound x, the multiplications of values up to x.
+// The smallest x whose count reaches k is the last value multiplied:
+// every candidate below x is taken, and the rest of the k go to the
+// values equal to x in index order. The rest is the round-robin phase.
+// O(n log(max)^2 + n log n + n log k)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn steps(v: i64, bound: i64, multiplier: i64, top: i64) -> i64 {
+    let mut value = v;
+    let mut count = 0;
+    while value <= bound and value * multiplier <= top {
+        count += 1;
+        value *= multiplier;
+    }
+    count
+}
+
+fn count_up_to(nums: ref Vec[i64], bound: i64, multiplier: i64, top: i64) -> i64 {
+    nums.iter().map(|v| steps(v, bound, multiplier, top)).sum()
+}
+
+fn get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    if multiplier == 1 {
+        return nums.clone();
+    }
+    let n = nums.len();
+    let top = *nums.iter().max().unwrap();
+    let mut values = nums.clone();
+    let mut left = k;
+    if count_up_to(nums, top, multiplier, top) <= k {
+        for i in 0..n {
+            let times = steps(nums[i], top, multiplier, top);
+            for _ in 0..times {
+                values[i] *= multiplier;
+            }
+            left -= times;
+        }
+    } else {
+        let mut (low, high) = (1, top);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if count_up_to(nums, middle, multiplier, top) >= k {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        for i in 0..n {
+            let times = steps(nums[i], low - 1, multiplier, top);
+            for _ in 0..times {
+                values[i] *= multiplier;
+            }
+            left -= times;
+        }
+        for i in 0..n {
+            if left > 0 and values[i] == low {
+                values[i] *= multiplier;
+                left -= 1;
+            }
+        }
+    }
+    let mut order: Vec[(i64, i64)] = values.iter().enumerate().map(|(i, v)| (v, i)).collect();
+    order.sort();
+    let mut state: Vec[i64] = Vec.filled(n, 0);
+    for (rank, (v, i)) in order.iter().enumerate() {
+        let times = left / n + if rank < left % n { 1 } else { 0 };
+        state[i] = v % MOD * power(multiplier, times) % MOD;
+    }
+    state
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(v: ref Vec[i64]) -> i64 {
+    v.iter().fold(0, |h, x| (h * 31 + x) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples and three more: a multiplier of 1, k far
+    // past the first round, and ties broken by the first index
+    println(f"{get_final_state([2, 1, 3, 5, 6].to_vec(), 5, 2)}");
+    println(f"{get_final_state([100000, 2000].to_vec(), 2, 1000000)}");
+    println(f"{get_final_state([3, 1, 2].to_vec(), 1000000000, 1)}");
+    println(f"{get_final_state([1, 2, 3].to_vec(), 1000000000, 2)}");
+    println(f"{get_final_state([4, 4, 2, 2].to_vec(), 7, 2)}");
+    // 10000 values from 1 to 10^9, the constraints' most, with k = 10^9
+    // and multipliers 2 and 10^6; k = 5000 with multiplier 3; and 10000
+    // equal values with k = 10^9 - 1
+    let mut seed = 3266;
+    let random: Vec[i64] = (0..10000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000).collect();
+    let equal: Vec[i64] = Vec.filled(10000, 999999999);
+    let results = [
+        fold(get_final_state(random, 1000000000, 2)),
+        fold(get_final_state(random, 1000000000, 1000000)),
+        fold(get_final_state(random, 5000, 3)),
+        fold(get_final_state(equal, 999999999, 7)),
+    ];
+    println(f"{results}");
+    // 3000 random arrays of 1 to 20 values from 1 to 50, k from 1 to
+    // 60, a multiplier from 1 to 4, folded into a checksum
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 50).collect();
+        let k = 1 + next_random(mut seed) % 60;
+        let multiplier = 1 + next_random(mut seed) % 4;
+        check = (check * 31 + fold(get_final_state(nums, k, multiplier))) % 1000000007;
+    }
+    println(f"3000 random arrays: checksum {check}");
+}

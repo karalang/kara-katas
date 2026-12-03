@@ -1,0 +1,90 @@
+// LeetCode #3266 -- two phases. While the smallest value times the
+// multiplier stays within the largest starting value, run the
+// operations one at a time from a priority queue of (value, index).
+// Once it does not, every value is within one factor of the multiplier
+// of every other, so multiplying the smallest sends it past the rest:
+// the operations then go round the values in sorted order. The k left
+// give every value k / n more multiplications and the first k % n in
+// that order one more, raised by fast powers mod 10^9 + 7.
+// O(n log n log(max) + n log k)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn get_final_state(nums: ref Vec[i64], k: i64, multiplier: i64) -> Vec[i64] {
+    if multiplier == 1 {
+        return nums.clone();
+    }
+    let n = nums.len();
+    let top = *nums.iter().max().unwrap();
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (i, v) in nums.iter().enumerate() {
+        queue.push((v, i));
+    }
+    let mut left = k;
+    while left > 0 {
+        let (v, i) = *queue.peek().unwrap();
+        if v * multiplier > top {
+            break;
+        }
+        queue.pop();
+        queue.push((v * multiplier, i));
+        left -= 1;
+    }
+    let order = queue.into_sorted_vec();
+    let mut state: Vec[i64] = Vec.filled(n, 0);
+    for (rank, (v, i)) in order.iter().enumerate() {
+        let times = left / n + if rank < left % n { 1 } else { 0 };
+        state[i] = v % MOD * power(multiplier, times) % MOD;
+    }
+    state
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 100 arrays of 5000 values from 1 to 10^9, spread over every order of
+    // magnitude so that the first phase runs long, each with k = 10^9 and
+    // a multiplier of 2 or 3, all drawn before any is answered
+    let mut seed = 3266;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..100 {
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..5000 {
+            let a = next_random(mut seed);
+            let b = next_random(mut seed);
+            let digits = 1 + next_random(mut seed) % 9;
+            let mut bound = 1;
+            for _ in 0..digits {
+                bound *= 10;
+            }
+            nums.push(1 + (a * 32768 + b) % bound);
+        }
+        cases.push((nums, 2 + next_random(mut seed) % 2));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for (nums, multiplier) in cases.iter() {
+        for x in get_final_state(nums, 1000000000, multiplier).iter() {
+            total += x;
+            check = (check * 31 + x) % 1000000007;
+        }
+    }
+    println(f"100 arrays of 5000 values, k = 10^9: value sum {total}, checksum {check}");
+}
