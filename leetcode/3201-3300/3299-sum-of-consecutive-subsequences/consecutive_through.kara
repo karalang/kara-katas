@@ -1,0 +1,70 @@
+// LeetCode #3299 -- each value's share: x at index i is in (runs going
+// up that end at i) times (runs going up that start at i) runs going up,
+// and the same going down, less one for x alone, which is both. The
+// ends come from a pass left to right and the starts from a pass right
+// to left, each a count per value. O(n + max)
+
+const MOD: i64 = 1000000007;
+
+fn get_sum(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let top = nums.iter().max().unwrap();
+    let mut end_up: Vec[i64] = Vec.filled(n, 0);
+    let mut end_down: Vec[i64] = Vec.filled(n, 0);
+    let mut up: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut down: Vec[i64] = Vec.filled(top + 2, 0);
+    for i in 0..n {
+        let x = nums[i];
+        end_up[i] = (up[x - 1] + 1) % MOD;
+        end_down[i] = (down[x + 1] + 1) % MOD;
+        up[x] = (up[x] + end_up[i]) % MOD;
+        down[x] = (down[x] + end_down[i]) % MOD;
+    }
+    let mut start_up: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut start_down: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut total = 0;
+    for i in (0..n).rev() {
+        let x = nums[i];
+        let from_up = (start_up[x + 1] + 1) % MOD;
+        let from_down = (start_down[x - 1] + 1) % MOD;
+        start_up[x] = (start_up[x] + from_up) % MOD;
+        start_down[x] = (start_down[x] + from_down) % MOD;
+        let through = (end_up[i] * from_up % MOD + end_down[i] * from_down % MOD + MOD - 1) % MOD;
+        total = (total + x % MOD * through) % MOD;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one value, a run going
+    // down, and two equal values, which make no run of two
+    let examples: Vec[Vec[i64]] = [[1, 2].to_vec(), [1, 4, 2, 3].to_vec(), [5].to_vec(), [3, 2, 1].to_vec(), [2, 2].to_vec()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| get_sum(nums)).collect();
+    println(f"{answers}");
+    // 100000 values, the constraints' most: drawn from 1 to 100000, from
+    // 1 to 10, and 1 to 100000 in order
+    let mut seed = 3299;
+    let wide: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000).collect();
+    let narrow: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 10).collect();
+    let rising: Vec[i64] = (1..100001).collect();
+    println(f"{[get_sum(wide), get_sum(narrow), get_sum(rising)]}");
+    // 2000 random arrays of 1 to 8 values from 1 to 5, folded into a
+    // sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let value = get_sum(nums);
+        total += value;
+        check = (check * 31 + value) % 1000000007;
+    }
+    println(f"2000 random arrays: value sum {total}, checksum {check}");
+}

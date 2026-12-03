@@ -1,0 +1,265 @@
+// LeetCode #3299: Sum of Consecutive Subsequences -- the differential.
+// The five arms against the statement read literally: every non-empty
+// subsequence of nums, one bit of a mask per index, kept when each step
+// is +1 throughout or -1 throughout, its values summed. 2000 random
+// arrays of 1 to 10 values from 1 to 6, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  at least the sum of the values, each a run of its own
+// P3  nums reversed: the same answer
+// P4  100 appended, which no other value is next to: 100 more
+// P5  the last value dropped: no more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for mask in 1..(1 << n) {
+        let picked: Vec[i64] = (0..n).filter(|i| mask >> i & 1 == 1).map(|i| nums[i]).collect();
+        let rising = (1..picked.len()).all(|k| picked[k] - picked[k - 1] == 1);
+        let falling = (1..picked.len()).all(|k| picked[k] - picked[k - 1] == -1);
+        if rising or falling {
+            total += picked.iter().sum();
+        }
+    }
+    total % 1000000007
+}
+
+
+// ---- star (a_consecutive.kara) --------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_get_sum(nums: ref Vec[i64]) -> i64 {
+    let top = nums.iter().max().unwrap();
+    let mut total = 0;
+    for step in [1, -1] {
+        let mut count: Vec[i64] = Vec.filled(top + 2, 0);
+        let mut sum: Vec[i64] = Vec.filled(top + 2, 0);
+        for x in nums.iter() {
+            let runs = (count[x - step] + 1) % STAR_MOD;
+            let value = (sum[x - step] + x * runs) % STAR_MOD;
+            count[x] = (count[x] + runs) % STAR_MOD;
+            sum[x] = (sum[x] + value) % STAR_MOD;
+            total = (total + value) % STAR_MOD;
+        }
+    }
+    for x in nums.iter() {
+        total = (total - x % STAR_MOD + STAR_MOD) % STAR_MOD;
+    }
+    total
+}
+
+
+// ---- map (a_consecutive_map.kara) -----------------------------------
+
+const MAP_MOD: i64 = 1000000007;
+
+fn map_get_sum(nums: ref Vec[i64]) -> i64 {
+    let mut up: Map[i64, (i64, i64)] = Map.new();
+    let mut down: Map[i64, (i64, i64)] = Map.new();
+    let mut total = 0;
+    for x in nums.iter() {
+        let (up_count, up_sum) = up.get(x - 1).unwrap_or((0, 0));
+        let (down_count, down_sum) = down.get(x + 1).unwrap_or((0, 0));
+        let up_runs = (up_count + 1) % MAP_MOD;
+        let up_value = (up_sum + x * up_runs) % MAP_MOD;
+        let down_runs = (down_count + 1) % MAP_MOD;
+        let down_value = (down_sum + x * down_runs) % MAP_MOD;
+        let (c, s) = up.get(x).unwrap_or((0, 0));
+        up[x] = ((c + up_runs) % MAP_MOD, (s + up_value) % MAP_MOD);
+        let (c, s) = down.get(x).unwrap_or((0, 0));
+        down[x] = ((c + down_runs) % MAP_MOD, (s + down_value) % MAP_MOD);
+        // x alone is in both, so it is counted once
+        total = (total + up_value + down_value - x % MAP_MOD + MAP_MOD) % MAP_MOD;
+    }
+    total
+}
+
+
+// ---- through (a_consecutive_through.kara) ---------------------------
+
+const THROUGH_MOD: i64 = 1000000007;
+
+fn through_get_sum(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let top = nums.iter().max().unwrap();
+    let mut end_up: Vec[i64] = Vec.filled(n, 0);
+    let mut end_down: Vec[i64] = Vec.filled(n, 0);
+    let mut up: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut down: Vec[i64] = Vec.filled(top + 2, 0);
+    for i in 0..n {
+        let x = nums[i];
+        end_up[i] = (up[x - 1] + 1) % THROUGH_MOD;
+        end_down[i] = (down[x + 1] + 1) % THROUGH_MOD;
+        up[x] = (up[x] + end_up[i]) % THROUGH_MOD;
+        down[x] = (down[x] + end_down[i]) % THROUGH_MOD;
+    }
+    let mut start_up: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut start_down: Vec[i64] = Vec.filled(top + 2, 0);
+    let mut total = 0;
+    for i in (0..n).rev() {
+        let x = nums[i];
+        let from_up = (start_up[x + 1] + 1) % THROUGH_MOD;
+        let from_down = (start_down[x - 1] + 1) % THROUGH_MOD;
+        start_up[x] = (start_up[x] + from_up) % THROUGH_MOD;
+        start_down[x] = (start_down[x] + from_down) % THROUGH_MOD;
+        let through = (end_up[i] * from_up % THROUGH_MOD + end_down[i] * from_down % THROUGH_MOD + THROUGH_MOD - 1) % THROUGH_MOD;
+        total = (total + x % THROUGH_MOD * through) % THROUGH_MOD;
+    }
+    total
+}
+
+
+// ---- levels (a_consecutive_levels.kara) -----------------------------
+
+const LEVELS_MOD: i64 = 1000000007;
+
+fn levels_sweep(spots: ref Vec[Vec[i64]], values: ref Vec[i64], step: i64) -> i64 {
+    let mut total = 0;
+    // prefix sums of the run counts and of the run sums over the
+    // previous value's indices
+    let mut runs_before: Vec[i64] = [0].to_vec();
+    let mut sums_before: Vec[i64] = [0].to_vec();
+    for v in values.iter() {
+        let before = ref spots[v - step];
+        let mut runs_here: Vec[i64] = [0].to_vec();
+        let mut sums_here: Vec[i64] = [0].to_vec();
+        for i in spots[v].iter() {
+            let k = before.partition_point(|j| j < i);
+            let runs = (runs_before[k] + 1) % LEVELS_MOD;
+            let value = (sums_before[k] + v * runs) % LEVELS_MOD;
+            total = (total + value) % LEVELS_MOD;
+            runs_here.push((runs_here[runs_here.len() - 1] + runs) % LEVELS_MOD);
+            sums_here.push((sums_here[sums_here.len() - 1] + value) % LEVELS_MOD);
+        }
+        runs_before = runs_here;
+        sums_before = sums_here;
+    }
+    total
+}
+
+fn levels_get_sum(nums: ref Vec[i64]) -> i64 {
+    let top = nums.iter().max().unwrap();
+    let mut spots: Vec[Vec[i64]] = Vec.filled(top + 2, Vec.new());
+    for (i, x) in nums.iter().enumerate() {
+        spots[x].push(i);
+    }
+    let rising: Vec[i64] = (1..top + 1).collect();
+    let falling: Vec[i64] = (1..top + 1).rev().collect();
+    let mut total = (levels_sweep(spots, rising, 1) + levels_sweep(spots, falling, -1)) % LEVELS_MOD;
+    for x in nums.iter() {
+        total = (total - x % LEVELS_MOD + LEVELS_MOD) % LEVELS_MOD;
+    }
+    total
+}
+
+
+// ---- solution (a_consecutive_solution.kara) -------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_sum(nums: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut ans: i64 = 0;
+        for d in [1i32, -1] {
+            let mut cnt: Map[i32, i64] = Map.new();
+            let mut sum: Map[i32, i64] = Map.new();
+            for x in ref nums {
+                let c = *cnt.get(x - d).unwrap_or(0);
+                let s = *sum.get(x - d).unwrap_or(0);
+                let nc = (c + 1) % MOD;
+                let ns = (s + x * nc) % MOD;
+                let e = cnt.entry(x).or_insert(0);
+                *e = (*e + nc) % MOD;
+                let e = sum.entry(x).or_insert(0);
+                *e = (*e + ns) % MOD;
+                ans = (ans + ns) % MOD;
+            }
+        }
+        for x in ref nums {
+            ans = (ans - x + MOD) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn solution_get_sum(nums: ref Vec[i64]) -> i64 {
+    Solution.get_sum(nums.iter().map(|v| v as i32).collect())
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_get_sum(nums),
+        1 => map_get_sum(nums),
+        2 => through_get_sum(nums),
+        3 => levels_get_sum(nums),
+        _ => solution_get_sum(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "map", "through", "levels", "solution"];
+    let mut seed = 3299;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % 6).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let values: i64 = nums.iter().sum();
+        let back: Vec[i64] = nums.iter().rev().collect();
+        let mut more = nums.clone();
+        more.push(100);
+        let fewer: Vec[i64] = nums[0..nums.len() - 1].to_vec();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= values,
+                answer(arm, back) == g,
+                answer(arm, more) == g + 100,
+                fewer.is_empty() or answer(arm, fewer) <= g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
