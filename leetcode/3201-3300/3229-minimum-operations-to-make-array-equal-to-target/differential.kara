@@ -1,0 +1,249 @@
+// LeetCode #3229: Minimum Operations to Make Array Equal to Target --
+// the differential. The five arms against the statement read
+// literally: an operation adds 1 to, or takes 1 from, every value of
+// one stretch of nums, so it moves the differences target - nums the
+// same way, and a breadth-first search from the all-zero differences
+// over every array of up to 4 differences within -6 to 6 gives the
+// fewest operations to each; one search per length serves every case.
+// 2000 random pairs of 1 to 4 values of 1 to 5, all drawn before any
+// arm answers.
+//
+// P1  the count is the literal reading's
+// P2  both arrays reversed: the same count
+// P3  nums and target swapped: the same count
+// P4  7 added to every value of both: the same count
+// P5  at least the largest difference and at most the sum of them, and
+//     0 exactly when the arrays are equal
+// P6  each arm agrees with at least three of the other four
+
+const BOUND: i64 = 6;
+
+fn encode(d: ref Vec[i64]) -> i64 {
+    d.iter().rev().fold(0, |code, v| code * (2 * BOUND + 1) + v + BOUND)
+}
+
+fn search(n: i64) -> Vec[i64] {
+    let width = 2 * BOUND + 1;
+    let states = (0..n).fold(1, |s, _| s * width);
+    let mut steps: Vec[i64] = Vec.filled(states, -1);
+    let start: Vec[i64] = Vec.filled(n, 0);
+    steps[encode(start)] = 0;
+    let mut queue: Vec[Vec[i64]] = [start];
+    let mut head = 0;
+    while head < queue.len() {
+        let d = queue[head].clone();
+        head += 1;
+        let here = steps[encode(d)];
+        for l in 0..n {
+            for r in l..n {
+                for delta in [-1, 1] {
+                    let mut next = d.clone();
+                    let mut inside = true;
+                    for i in l..=r {
+                        next[i] += delta;
+                        if next[i].abs() > BOUND {
+                            inside = false;
+                        }
+                    }
+                    if inside and steps[encode(next)] < 0 {
+                        steps[encode(next)] = here + 1;
+                        queue.push(next);
+                    }
+                }
+            }
+        }
+    }
+    steps
+}
+
+fn answer(arm: i64, nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_minimum_operations(nums, target),
+        1 => split_minimum_operations(nums, target),
+        2 => stack_minimum_operations(nums, target),
+        3 => variation_minimum_operations(nums, target),
+        _ => solution_minimum_operations(nums, target),
+    }
+}
+
+
+// ---- star (a_ops.kara) ----------------------------------------------
+
+fn star_minimum_operations(nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    let mut total = 0;
+    let mut previous = 0;
+    for i in 0..nums.len() {
+        let d = target[i] - nums[i];
+        if (d > 0 and previous > 0) or (d < 0 and previous < 0) {
+            total += (d.abs() - previous.abs()).max(0);
+        } else {
+            total += d.abs();
+        }
+        previous = d;
+    }
+    total
+}
+
+
+// ---- split (a_ops_split.kara) ---------------------------------------
+
+fn split_rises(heights: ref Vec[i64]) -> i64 {
+    let mut total = 0;
+    let mut previous = 0;
+    for h in heights.iter() {
+        if h > previous {
+            total += h - previous;
+        }
+        previous = h;
+    }
+    total
+}
+
+fn split_minimum_operations(nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    let up: Vec[i64] = (0..nums.len()).map(|i| (target[i] - nums[i]).max(0)).collect();
+    let down: Vec[i64] = (0..nums.len()).map(|i| (nums[i] - target[i]).max(0)).collect();
+    split_rises(up) + split_rises(down)
+}
+
+
+// ---- stack (a_ops_stack.kara) ---------------------------------------
+
+fn stack_minimum_operations(nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    let mut total = 0;
+    let mut open: Vec[i64] = Vec.new();
+    let mut sign = 0;
+    for i in 0..nums.len() {
+        let d = target[i] - nums[i];
+        let s = if d > 0 { 1 } else if d < 0 { -1 } else { 0 };
+        if s != sign {
+            open.clear();
+            sign = s;
+        }
+        let h = d.abs();
+        let mut closed = false;
+        while open.len() > 0 and open[open.len() - 1] > h {
+            open.pop();
+            closed = true;
+        }
+        let top = if open.len() > 0 { open[open.len() - 1] } else { 0 };
+        if h > top {
+            if not closed {
+                total += h - top;
+            }
+            open.push(h);
+        }
+    }
+    total
+}
+
+
+// ---- variation (a_ops_variation.kara) -------------------------------
+
+fn variation_minimum_operations(nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let d: Vec[i64] = (0..n).map(|i| target[i] - nums[i]).collect();
+    let inner: i64 = (1..n).map(|i| (d[i] - d[i - 1]).abs()).sum();
+    (d[0].abs() + inner + d[n - 1].abs()) / 2
+}
+
+
+// ---- solution (a_ops_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_operations(nums: Vec[i32], target: Vec[i32]) -> i64 {
+        let n = nums.len();
+        let mut f = (target[0] - nums[0]).abs() as i64;
+        for i in 1..n {
+            let x = (target[i] - nums[i]) as i64;
+            let y = (target[i - 1] - nums[i - 1]) as i64;
+            if x * y > 0 {
+                let d = x.abs() - y.abs();
+                if d > 0 {
+                    f += d;
+                }
+            } else {
+                f += x.abs();
+            }
+        }
+        f
+    }
+}
+
+fn solution_minimum_operations(nums: ref Vec[i64], target: ref Vec[i64]) -> i64 {
+    Solution.minimum_operations(
+        nums.iter().map(|x| x as i32).collect(),
+        target.iter().map(|x| x as i32).collect(),
+    )
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "split", "stack", "variation", "solution"];
+    let mut seed = 3229;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let target: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        cases.push((nums, target));
+    }
+    let searches: Vec[Vec[i64]] = (0..=4).map(|n| search(n)).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (nums, target)) in cases.iter().enumerate() {
+        let n = nums.len();
+        let d: Vec[i64] = (0..n).map(|i| target[i] - nums[i]).collect();
+        let want = searches[n][encode(d)];
+        sum += want;
+        check = (check * 31 + want * n + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, target)).collect();
+        let nums_reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let target_reversed: Vec[i64] = target.iter().rev().cloned().collect();
+        let nums_up: Vec[i64] = nums.iter().map(|v| v + 7).collect();
+        let target_up: Vec[i64] = target.iter().map(|v| v + 7).collect();
+        let largest = d.iter().map(|v| v.abs()).max().unwrap();
+        let spread: i64 = d.iter().map(|v| v.abs()).sum();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, nums_reversed, target_reversed) == g,
+                answer(arm, target, nums) == g,
+                answer(arm, nums_up, target_up) == g,
+                g >= largest and g <= spread and (g == 0) == (largest == 0),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} target {target}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, operation sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
