@@ -1,0 +1,192 @@
+// LeetCode #3227: Vowels Game in a String -- the differential. The five
+// arms against the statement read literally: the game is played out in
+// full, Alice removing any non-empty substring with an odd number of
+// vowels and Bob any with an even number, and the player to move wins
+// when some removal leaves the other without a winning move; each
+// position is remembered in a map, looked up and never walked. 2000
+// random strings of 1 to 7 letters from a, e, b and c, all drawn before
+// any arm answers.
+//
+// P1  the winner is the literal reading's
+// P2  the string reversed: the same winner
+// P3  every vowel made a and every consonant b: the same winner
+// P4  a z added at the end: the same winner
+// P5  a u added at the end: Alice wins
+// P6  each arm agrees with at least three of the other four
+
+fn is_vowel(c: char) -> bool {
+    c == 'a' or c == 'e' or c == 'i' or c == 'o' or c == 'u'
+}
+
+fn mover_wins(s: ref String, alice: bool, seen: mut ref Map[String, bool]) -> bool {
+    let key = f"{if alice { "A" } else { "B" }}{s}";
+    if let Some(known) = seen.get(key) {
+        return *known;
+    }
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    let mut wins = false;
+    for i in 0..n {
+        let mut vowels = 0;
+        for j in i..n {
+            if is_vowel(chars[j]) {
+                vowels += 1;
+            }
+            if (vowels % 2 == 1) == alice {
+                let rest: String = chars[0..i].iter().chain(chars[j + 1..n].iter()).cloned().collect();
+                if not mover_wins(rest, not alice, mut seen) {
+                    wins = true;
+                    break;
+                }
+            }
+        }
+        if wins {
+            break;
+        }
+    }
+    seen.insert(key, wins);
+    wins
+}
+
+fn literal(s: ref String) -> bool {
+    let mut seen: Map[String, bool] = Map.new();
+    mover_wins(s, true, mut seen)
+}
+
+fn answer(arm: i64, s: ref String) -> bool {
+    match arm {
+        0 => star_does_alice_win(s),
+        1 => count_does_alice_win(s),
+        2 => bytes_does_alice_win(s),
+        3 => set_does_alice_win(s),
+        _ => solution_does_alice_win(s),
+    }
+}
+
+
+// ---- star (a_vowels.kara) -------------------------------------------
+
+fn star_does_alice_win(s: ref String) -> bool {
+    s.chars().any(|c| "aeiou".contains(c.to_string()))
+}
+
+
+// ---- count (a_vowels_count.kara) ------------------------------------
+
+fn count_does_alice_win(s: ref String) -> bool {
+    let mut vowels = 0;
+    for c in s.chars() {
+        match c {
+            'a' | 'e' | 'i' | 'o' | 'u' => vowels += 1,
+            _ => {}
+        }
+    }
+    vowels > 0
+}
+
+
+// ---- bytes (a_vowels_bytes.kara) ------------------------------------
+
+fn bytes_does_alice_win(s: ref String) -> bool {
+    let bytes = s.bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == 97 or b == 101 or b == 105 or b == 111 or b == 117 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+
+// ---- set (a_vowels_set.kara) ----------------------------------------
+
+fn set_does_alice_win(s: ref String) -> bool {
+    let vowels: Set[char] = "aeiou".chars().collect();
+    let letters: Set[char] = s.chars().collect();
+    letters.iter().any(|c| vowels.contains(c))
+}
+
+
+// ---- solution (a_vowels_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn does_alice_win(s: String) -> bool {
+        s.chars().any(|c| "aeiou".contains(c.to_string()))
+    }
+}
+
+fn solution_does_alice_win(s: ref String) -> bool {
+    Solution.does_alice_win(s)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "count", "bytes", "set", "solution"];
+    let alphabet = ['a', 'e', 'b', 'c'];
+    let mut seed = 3227;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 7;
+        let s: String = (0..count).map(|_| alphabet[next_random(mut seed) % 4]).collect();
+        cases.push(s);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut wins = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        if want {
+            wins += 1;
+        }
+        check = (check * 31 + if want { s.len() } else { 100 }) % 1000000007;
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, s)).collect();
+        let reversed: String = s.chars().rev().collect();
+        let plain: String = s.chars().map(|c| if is_vowel(c) { 'a' } else { 'b' }).collect();
+        let with_z = s.clone() + "z";
+        let with_u = s.clone() + "u";
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, plain) == g,
+                answer(arm, with_z) == g,
+                answer(arm, with_u),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, Alice wins {wins}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
