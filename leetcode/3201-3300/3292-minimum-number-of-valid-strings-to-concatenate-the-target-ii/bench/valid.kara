@@ -1,0 +1,104 @@
+// LeetCode #3292 -- an Aho-Corasick automaton over the words: the state
+// after reading target[..j + 1] is the longest end of it that is a
+// prefix of some word, so its depth is the longest valid string ending
+// at j. The fewest pieces for a prefix never fall as the prefix grows,
+// so the best last piece is always the longest one: from the end, jump
+// back by the depth each time. O(26 W + n)
+
+fn min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    // next[node * 26 + letter], -1 for none until the links fill it
+    let mut next: Vec[i64] = Vec.filled(26, -1);
+    let mut depth: Vec[i64] = [0].to_vec();
+    for word in words.iter() {
+        let mut node = 0;
+        for c in word.bytes().iter() {
+            let letter = (c - b'a') as i64;
+            if next[node * 26 + letter] < 0 {
+                next[node * 26 + letter] = depth.len();
+                depth.push(depth[node] + 1);
+                next.extend(Vec.filled(26, -1));
+            }
+            node = next[node * 26 + letter];
+        }
+    }
+    // breadth first: each node's failure link, then its missing moves
+    // taken from the link's
+    let mut link: Vec[i64] = Vec.filled(depth.len(), 0);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for letter in 0..26 {
+        if next[letter] < 0 {
+            next[letter] = 0;
+        } else {
+            queue.push_back(next[letter]);
+        }
+    }
+    while let Some(node) = queue.pop_front() {
+        for letter in 0..26 {
+            let child = next[node * 26 + letter];
+            if child < 0 {
+                next[node * 26 + letter] = next[link[node] * 26 + letter];
+            } else {
+                link[child] = next[link[node] * 26 + letter];
+                queue.push_back(child);
+            }
+        }
+    }
+    let text = target.bytes();
+    let n = text.len();
+    let mut ending: Vec[i64] = Vec.filled(n, 0);
+    let mut state = 0;
+    for j in 0..n {
+        state = next[state * 26 + (text[j] - b'a')];
+        ending[j] = depth[state];
+    }
+    let mut pieces = 0;
+    let mut at = n;
+    while at > 0 {
+        if ending[at - 1] == 0 {
+            return -1;
+        }
+        at -= ending[at - 1];
+        pieces += 1;
+    }
+    pieces
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `length` letters drawn from the first `letters` of the alphabet
+fn text_of(length: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut text = String.new();
+    for _ in 0..length {
+        text.push((97 + next_random(mut seed) % letters) as u8 as char);
+    }
+    text
+}
+
+fn main() {
+    // 12 cases of 20 words of 5000 letters over a and b, the
+    // constraints' most, and a target of 50000 made of prefixes of 100 to
+    // 4999 letters of the words, all drawn before any is answered
+    let mut seed = 3292;
+    let mut cases: Vec[(Vec[String], String)] = Vec.new();
+    for _ in 0..12 {
+        let words: Vec[String] = (0..20).map(|_| text_of(5000, 2, mut seed)).collect();
+        let mut target = String.new();
+        while target.len() < 50000 {
+            let word = words[next_random(mut seed) % 20].clone();
+            let length = 100 + next_random(mut seed) % 4900;
+            target.push_str(word[0..length]);
+        }
+        cases.push((words, target[0..50000].to_string()));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for (words, target) in cases.iter() {
+        let pieces = min_valid_strings(words, target);
+        total += pieces;
+        check = (check * 31 + pieces + 1) % 1000000007;
+    }
+    println(f"12 cases of 20 words and 50000 letters: piece sum {total}, checksum {check}");
+}

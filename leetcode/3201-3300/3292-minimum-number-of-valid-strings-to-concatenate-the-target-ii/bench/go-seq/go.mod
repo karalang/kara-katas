@@ -1,0 +1,3 @@
+module minimumnumberofvalidstringstoconcatenatethetargetii
+
+go 1.21

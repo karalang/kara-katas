@@ -1,0 +1,399 @@
+// LeetCode #3292: Minimum Number of Valid Strings to Concatenate the
+// Target II -- the differential. The five arms against the statement
+// read literally: every way to cut the target into pieces, tried
+// recursively with nothing remembered, a piece allowed when some word
+// `starts_with` it, and the fewest pieces. 2000 random cases of 1 to 3
+// words of 1 to 4 letters and a target of 1 to 8, over two or three
+// letters, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer is -1 or from 1 to the target's length
+// P3  the words in reverse order: the same answer
+// P4  the letters a and b swapped everywhere: the same answer
+// P5  the target written twice: -1 stays -1, otherwise at most twice
+//     the answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal_from(i: i64, words: ref Vec[String], target: ref String) -> i64 {
+    let n = target.len();
+    if i == n {
+        return 0;
+    }
+    let mut best = -1;
+    for end in i + 1..n + 1 {
+        let piece = target[i..end].to_string();
+        if words.iter().any(|w| w.starts_with(piece)) {
+            let rest = literal_from(end, words, target);
+            if rest >= 0 and (best < 0 or rest + 1 < best) {
+                best = rest + 1;
+            }
+        }
+    }
+    best
+}
+
+fn literal(words: ref Vec[String], target: ref String) -> i64 {
+    literal_from(0, words, target)
+}
+
+
+// ---- star (a_valid.kara) --------------------------------------------
+
+fn star_min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    // next[node * 26 + letter], -1 for none until the links fill it
+    let mut next: Vec[i64] = Vec.filled(26, -1);
+    let mut depth: Vec[i64] = [0].to_vec();
+    for word in words.iter() {
+        let mut node = 0;
+        for c in word.bytes().iter() {
+            let letter = (c - b'a') as i64;
+            if next[node * 26 + letter] < 0 {
+                next[node * 26 + letter] = depth.len();
+                depth.push(depth[node] + 1);
+                next.extend(Vec.filled(26, -1));
+            }
+            node = next[node * 26 + letter];
+        }
+    }
+    // breadth first: each node's failure link, then its missing moves
+    // taken from the link's
+    let mut link: Vec[i64] = Vec.filled(depth.len(), 0);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for letter in 0..26 {
+        if next[letter] < 0 {
+            next[letter] = 0;
+        } else {
+            queue.push_back(next[letter]);
+        }
+    }
+    while let Some(node) = queue.pop_front() {
+        for letter in 0..26 {
+            let child = next[node * 26 + letter];
+            if child < 0 {
+                next[node * 26 + letter] = next[link[node] * 26 + letter];
+            } else {
+                link[child] = next[link[node] * 26 + letter];
+                queue.push_back(child);
+            }
+        }
+    }
+    let text = target.bytes();
+    let n = text.len();
+    let mut ending: Vec[i64] = Vec.filled(n, 0);
+    let mut state = 0;
+    for j in 0..n {
+        state = next[state * 26 + (text[j] - b'a')];
+        ending[j] = depth[state];
+    }
+    let mut pieces = 0;
+    let mut at = n;
+    while at > 0 {
+        if ending[at - 1] == 0 {
+            return -1;
+        }
+        at -= ending[at - 1];
+        pieces += 1;
+    }
+    pieces
+}
+
+
+// ---- hash (a_valid_hash.kara) ---------------------------------------
+
+fn hash_min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    let moduli = [1000000007, 998244353];
+    let base = 131;
+    let mut prefixes: Set[(i64, i64, i64)] = Set.new();
+    for word in words.iter() {
+        let mut h = [0, 0];
+        let mut length = 0;
+        for c in word.bytes().iter() {
+            for k in 0..2 {
+                h[k] = (h[k] * base + c) % moduli[k];
+            }
+            length += 1;
+            prefixes.insert((length, h[0], h[1]));
+        }
+    }
+    let text = target.bytes();
+    let n = text.len();
+    let mut power: Vec[Vec[i64]] = [Vec.filled(n + 1, 1), Vec.filled(n + 1, 1)].to_vec();
+    let mut running: Vec[Vec[i64]] = [Vec.filled(n + 1, 0), Vec.filled(n + 1, 0)].to_vec();
+    for k in 0..2 {
+        for i in 0..n {
+            power[k][i + 1] = power[k][i] * base % moduli[k];
+            running[k][i + 1] = (running[k][i] * base + text[i]) % moduli[k];
+        }
+    }
+    let mut pieces = 0;
+    let mut end = 0;
+    let mut farthest = 0;
+    for i in 0..n {
+        let mut low = 0;
+        let mut high = n - i;
+        while low < high {
+            let length = (low + high + 1) / 2;
+            let mut h = [0, 0];
+            for k in 0..2 {
+                h[k] = ((running[k][i + length] - running[k][i] * power[k][length]) % moduli[k] + moduli[k]) % moduli[k];
+            }
+            if prefixes.contains((length, h[0], h[1])) {
+                low = length;
+            } else {
+                high = length - 1;
+            }
+        }
+        farthest = max(farthest, i + low);
+        if i == end {
+            if farthest <= i {
+                return -1;
+            }
+            pieces += 1;
+            end = farthest;
+        }
+    }
+    pieces
+}
+
+
+// ---- kmp (a_valid_kmp.kara) -----------------------------------------
+
+fn kmp_prefix_function(s: ref Vec[u8]) -> Vec[i64] {
+    let m = s.len();
+    let mut pi: Vec[i64] = Vec.filled(m, 0);
+    for i in 1..m {
+        let mut k = pi[i - 1];
+        while k > 0 and s[i] != s[k] {
+            k = pi[k - 1];
+        }
+        if s[i] == s[k] {
+            k += 1;
+        }
+        pi[i] = k;
+    }
+    pi
+}
+
+fn kmp_min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    let n = target.len();
+    let mut ending: Vec[i64] = Vec.filled(n, 0);
+    for word in words.iter() {
+        let mut joined: Vec[u8] = word.bytes().to_vec();
+        joined.push(0);
+        joined.extend(target.bytes().to_vec());
+        let pi = kmp_prefix_function(joined);
+        let offset = word.len() + 1;
+        for j in 0..n {
+            ending[j] = max(ending[j], pi[offset + j]);
+        }
+    }
+    let mut fewest: Vec[Option[i64]] = Vec.filled(n + 1, None);
+    fewest[0] = Some(0);
+    for j in 0..n {
+        if ending[j] > 0 {
+            fewest[j + 1] = fewest[j + 1 - ending[j]].map(|f| f + 1);
+        }
+    }
+    fewest[n].unwrap_or(-1)
+}
+
+
+// ---- z (a_valid_z.kara) ---------------------------------------------
+
+fn z_z_function(s: ref Vec[u8]) -> Vec[i64] {
+    let m = s.len();
+    let mut z: Vec[i64] = Vec.filled(m, 0);
+    z[0] = m;
+    let mut left = 0;
+    let mut right = 0;
+    for i in 1..m {
+        if i < right {
+            z[i] = min(right - i, z[i - left]);
+        }
+        while i + z[i] < m and s[z[i]] == s[i + z[i]] {
+            z[i] += 1;
+        }
+        if i + z[i] > right {
+            left = i;
+            right = i + z[i];
+        }
+    }
+    z
+}
+
+fn z_min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    let n = target.len();
+    let mut longest: Vec[i64] = Vec.filled(n, 0);
+    for word in words.iter() {
+        let mut joined: Vec[u8] = word.bytes().to_vec();
+        joined.push(0);
+        joined.extend(target.bytes().to_vec());
+        let z = z_z_function(joined);
+        let offset = word.len() + 1;
+        for i in 0..n {
+            longest[i] = max(longest[i], z[offset + i]);
+        }
+    }
+    let mut pieces: Vec[i64] = Vec.filled(n + 1, -1);
+    pieces[0] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(0);
+    let mut unseen = 1;
+    while let Some(i) = queue.pop_front() {
+        if i == n {
+            break;
+        }
+        while unseen <= i + longest[i] {
+            pieces[unseen] = pieces[i] + 1;
+            queue.push_back(unseen);
+            unseen += 1;
+        }
+    }
+    pieces[n]
+}
+
+
+// ---- solution (a_valid_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_valid_strings(words: Vec[String], target: String) -> i32 {
+        let t = target.bytes();
+        let n = t.len();
+        let mut far = Vec.filled(n, 0);
+        for w in words.iter() {
+            let mut s: Vec[u8] = w.bytes().to_vec();
+            s.push(b'#');
+            s.extend_from_slice(t);
+            let m = s.len();
+            let mut z = Vec.filled(m, 0);
+            let mut (l, r) = (0, 0);
+            for i in 1..m {
+                if i < r {
+                    z[i] = (r - i).min(z[i - l]);
+                }
+                while i + z[i] < m and s[z[i]] == s[i + z[i]] {
+                    z[i] += 1;
+                }
+                if i + z[i] > r {
+                    l = i;
+                    r = i + z[i];
+                }
+            }
+            let k = w.len() + 1;
+            for i in 0..n {
+                far[i] = far[i].max(z[k + i]);
+            }
+        }
+        let mut (ans, cur, nxt) = (0, 0, 0);
+        for i in 0..n {
+            nxt = nxt.max(i + far[i]);
+            if i == cur {
+                if nxt == cur {
+                    return -1;
+                }
+                ans += 1;
+                cur = nxt;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_min_valid_strings(words: ref Vec[String], target: ref String) -> i64 {
+    Solution.min_valid_strings(words, target)
+}
+
+fn answer(arm: i64, words: ref Vec[String], target: ref String) -> i64 {
+    match arm {
+        0 => star_min_valid_strings(words, target),
+        1 => hash_min_valid_strings(words, target),
+        2 => kmp_min_valid_strings(words, target),
+        3 => z_min_valid_strings(words, target),
+        _ => solution_min_valid_strings(words, target),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn text_of(length: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut text = String.new();
+    for _ in 0..length {
+        text.push((97 + next_random(mut seed) % letters) as u8 as char);
+    }
+    text
+}
+
+fn swapped(text: ref String) -> String {
+    text.chars().map(|c| if c == 'a' { 'b' } else if c == 'b' { 'a' } else { c }).collect()
+}
+
+fn main() {
+    let names = ["star", "hash", "kmp", "z", "solution"];
+    let mut seed = 3292;
+    let mut cases: Vec[(Vec[String], String)] = Vec.new();
+    for _ in 0..2000 {
+        let letters = 2 + next_random(mut seed) % 2;
+        let count = 1 + next_random(mut seed) % 3;
+        let mut words: Vec[String] = Vec.new();
+        for _ in 0..count {
+            let length = 1 + next_random(mut seed) % 4;
+            words.push(text_of(length, letters, mut seed));
+        }
+        let length = 1 + next_random(mut seed) % 8;
+        cases.push((words, text_of(length, letters, mut seed)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (words, target)) in cases.iter().enumerate() {
+        let want = literal(words, target);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, words, target)).collect();
+        let reversed: Vec[String] = words.iter().rev().cloned().collect();
+        let swapped_words: Vec[String] = words.iter().map(|w| swapped(w)).collect();
+        let swapped_target = swapped(target);
+        let twice = f"{target}{target}";
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let doubled = answer(arm, words, twice);
+            let verdicts = [
+                g == want,
+                g == -1 or (g >= 1 and g <= target.len()),
+                answer(arm, reversed, target) == g,
+                answer(arm, swapped_words, swapped_target) == g,
+                if g < 0 { doubled == -1 } else { doubled >= 1 and doubled <= 2 * g },
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} words {words} target {target}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, piece sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
