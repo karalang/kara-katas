@@ -1,0 +1,92 @@
+// LeetCode #3225 -- each column ends up black down to some height, and a
+// white cell scores when a neighbouring column is black at its row, so
+// column j scores its cells from its own height down to the taller of
+// its neighbours. Read that as the larger of two runs, one paid by the
+// left neighbour and one by the right, and keep one of them: a column
+// at height h is open while it has not been paid from the left, and
+// paid once it has, and only an open column takes the run its right
+// neighbour pays. One step per pair of neighbouring heights. O(n^3)
+
+fn maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    // above[j][h]: the sum of the top h cells of column j
+    let mut above: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n + 1, 0));
+    for j in 0..n {
+        for i in 0..n {
+            above[j][i + 1] = above[j][i] + grid[i][j];
+        }
+    }
+    let mut open: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut paid: Vec[i64] = Vec.filled(n + 1, 0);
+    for j in 0..n - 1 {
+        let mut next_open: Vec[i64] = Vec.filled(n + 1, 0);
+        let mut next_paid: Vec[i64] = Vec.filled(n + 1, 0);
+        for next in 0..=n {
+            for h in 0..=n {
+                if next > h {
+                    // the right neighbour pays column j, if it is open
+                    let right = above[j][next] - above[j][h];
+                    next_open[next] = next_open[next].max(open[h] + right).max(paid[h]);
+                } else {
+                    // column j pays the right neighbour, now or never
+                    let left = above[j + 1][h] - above[j + 1][next];
+                    let before = open[h].max(paid[h]);
+                    next_paid[next] = next_paid[next].max(before + left);
+                    next_open[next] = next_open[next].max(before);
+                }
+            }
+        }
+        open = next_open;
+        paid = next_paid;
+    }
+    open.iter().chain(paid.iter()).max().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn draw(top: i64, seed: mut ref i64) -> i64 {
+    // 0 to top: two draws joined, since one is below 32768
+    (next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1)
+}
+
+fn random_grid(n: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..n).map(|_| draw(top, mut seed)).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and four more: one cell, a 2 x 2, a grid
+    // of zeros, and a 3 x 3 whose best colours a middle column
+    let cases = [
+        [[0, 0, 0, 0, 0], [0, 0, 3, 0, 0], [0, 1, 0, 0, 0], [5, 0, 0, 3, 0], [0, 0, 0, 0, 2]],
+        [[10, 9, 0, 0, 15], [7, 1, 0, 8, 0], [5, 20, 0, 11, 0], [0, 0, 0, 1, 2], [8, 12, 1, 10, 3]],
+        [[5]],
+        [[1, 2], [3, 4]],
+        [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+        [[9, 1, 9], [9, 1, 9], [9, 1, 9]],
+    ];
+    let answers: Vec[i64] = cases.iter().map(|grid| maximum_score(grid)).collect();
+    println(f"{answers}");
+    // 100 x 100, the constraints' most, with values up to 10^9: random
+    // values, and every value 10^9
+    let mut seed = 3225;
+    let random = random_grid(100, 1000000000, mut seed);
+    let full: Vec[Vec[i64]] = Vec.filled(100, Vec.filled(100, 1000000000));
+    println(f"[{maximum_score(random)}, {maximum_score(full)}]");
+    // 1000 random grids of 1 x 1 to 8 x 8 with values of 0 to 20, folded
+    // into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let grid = random_grid(n, 20, mut seed);
+        let score = maximum_score(grid);
+        total += score;
+        check = (check * 31 + score * n + 1) % 1000000007;
+    }
+    println(f"1000 random grids: score sum {total}, checksum {check}");
+}

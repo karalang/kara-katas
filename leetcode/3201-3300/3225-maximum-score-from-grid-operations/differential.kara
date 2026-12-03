@@ -1,0 +1,364 @@
+// LeetCode #3225: Maximum Score From Grid Operations -- the
+// differential. The five arms against the statement read literally:
+// every choice of how far down each column is coloured black, from 0
+// to n, is tried, and each white cell with a black cell to its left or
+// right in the same row adds its value; the answer is the best total.
+// 2000 random grids of 1 x 1 to 4 x 4 with values of 0 to 9, all drawn
+// before any arm answers.
+//
+// P1  the score is the literal reading's
+// P2  the grid mirrored left to right: the same score
+// P3  every value doubled: twice the score
+// P4  one cell raised by 1: the same score or one more
+// P5  between 0 and the sum of the grid, and 0 for a single cell
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut heights: Vec[i64] = Vec.filled(n, 0);
+    let mut best = 0;
+    loop {
+        let mut total = 0;
+        for i in 0..n {
+            for j in 0..n {
+                let white = i >= heights[j];
+                let left = j > 0 and heights[j - 1] > i;
+                let right = j + 1 < n and heights[j + 1] > i;
+                if white and (left or right) {
+                    total += grid[i][j];
+                }
+            }
+        }
+        best = best.max(total);
+        // the next choice of heights, counted in base n + 1
+        let mut j = 0;
+        while j < n and heights[j] == n {
+            heights[j] = 0;
+            j += 1;
+        }
+        if j == n {
+            break;
+        }
+        heights[j] += 1;
+    }
+    best
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_maximum_score(grid),
+        1 => prefix_maximum_score(grid),
+        2 => memo_maximum_score(grid),
+        3 => valley_maximum_score(grid),
+        _ => solution_maximum_score(grid),
+    }
+}
+
+
+// ---- star (a_score.kara) --------------------------------------------
+
+fn star_maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    // above[j][h]: the sum of the top h cells of column j
+    let mut above: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n + 1, 0));
+    for j in 0..n {
+        for i in 0..n {
+            above[j][i + 1] = above[j][i] + grid[i][j];
+        }
+    }
+    let mut open: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut paid: Vec[i64] = Vec.filled(n + 1, 0);
+    for j in 0..n - 1 {
+        let mut next_open: Vec[i64] = Vec.filled(n + 1, 0);
+        let mut next_paid: Vec[i64] = Vec.filled(n + 1, 0);
+        for next in 0..=n {
+            for h in 0..=n {
+                if next > h {
+                    // the right neighbour pays column j, if it is open
+                    let right = above[j][next] - above[j][h];
+                    next_open[next] = next_open[next].max(open[h] + right).max(paid[h]);
+                } else {
+                    // column j pays the right neighbour, now or never
+                    let left = above[j + 1][h] - above[j + 1][next];
+                    let before = open[h].max(paid[h]);
+                    next_paid[next] = next_paid[next].max(before + left);
+                    next_open[next] = next_open[next].max(before);
+                }
+            }
+        }
+        open = next_open;
+        paid = next_paid;
+    }
+    open.iter().chain(paid.iter()).max().unwrap()
+}
+
+
+// ---- prefix (a_score_prefix.kara) -----------------------------------
+
+fn prefix_maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut above: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n + 1, 0));
+    for j in 0..n {
+        for i in 0..n {
+            above[j][i + 1] = above[j][i] + grid[i][j];
+        }
+    }
+    let mut open: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut paid: Vec[i64] = Vec.filled(n + 1, 0);
+    for j in 0..n - 1 {
+        let mut next_open: Vec[i64] = Vec.filled(n + 1, 0);
+        let mut next_paid: Vec[i64] = Vec.filled(n + 1, 0);
+        // heights below next: the best open column less its own top run,
+        // and the best paid column
+        let mut open_less = i64.MIN;
+        let mut paid_below = i64.MIN;
+        for next in 0..=n {
+            if next > 0 {
+                open_less = open_less.max(open[next - 1] - above[j][next - 1]);
+                paid_below = paid_below.max(paid[next - 1]);
+                next_open[next] = (open_less + above[j][next]).max(paid_below);
+            }
+        }
+        // heights at or above next: the best column, and the best column
+        // plus the top run of column j + 1 down to it
+        let mut before = i64.MIN;
+        let mut before_more = i64.MIN;
+        for next in (0..=n).rev() {
+            let best = open[next].max(paid[next]);
+            before = before.max(best);
+            before_more = before_more.max(best + above[j + 1][next]);
+            next_open[next] = next_open[next].max(before);
+            next_paid[next] = before_more - above[j + 1][next];
+        }
+        open = next_open;
+        paid = next_paid;
+    }
+    open.iter().chain(paid.iter()).max().unwrap()
+}
+
+
+// ---- memo (a_score_memo.kara) ---------------------------------------
+
+fn memo_best(j: i64, h: i64, paid: i64, above: ref Vec[Vec[i64]], memo: mut ref Vec[i64]) -> i64 {
+    let n = above.len();
+    if j == n - 1 {
+        return 0;
+    }
+    let key = (j * (n + 1) + h) * 2 + paid;
+    if memo[key] >= 0 {
+        return memo[key];
+    }
+    let mut most = 0;
+    for next in 0..=n {
+        if next > h {
+            let right = if paid == 0 { above[j][next] - above[j][h] } else { 0 };
+            most = most.max(right + memo_best(j + 1, next, 0, above, mut memo));
+        } else {
+            let left = above[j + 1][h] - above[j + 1][next];
+            most = most.max(memo_best(j + 1, next, 0, above, mut memo));
+            most = most.max(left + memo_best(j + 1, next, 1, above, mut memo));
+        }
+    }
+    memo[key] = most;
+    most
+}
+
+fn memo_maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut above: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n + 1, 0));
+    for j in 0..n {
+        for i in 0..n {
+            above[j][i + 1] = above[j][i] + grid[i][j];
+        }
+    }
+    let mut memo: Vec[i64] = Vec.filled(n * (n + 1) * 2, -1);
+    (0..=n).map(|h| memo_best(0, h, 0, above, mut memo)).max().unwrap()
+}
+
+
+// ---- valley (a_score_valley.kara) -----------------------------------
+
+fn valley_maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let mut above: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n + 1, 0));
+    for j in 0..n {
+        for i in 0..n {
+            above[j][i + 1] = above[j][i] + grid[i][j];
+        }
+    }
+    let run = |j: i64, from: i64, to: i64| if to > from { above[j][to] - above[j][from] } else { 0 };
+    // low[a]: column j at 0, its left neighbour at a, not yet scored;
+    // under[h]: column j at h under a taller left neighbour, scored;
+    // level[h]: column j at h, no taller left neighbour, not scored;
+    // -1 where unreachable
+    let mut low: Vec[i64] = Vec.filled(n + 1, -1);
+    let mut under: Vec[i64] = Vec.filled(n + 1, -1);
+    let mut level: Vec[i64] = Vec.filled(n + 1, -1);
+    low[0] = 0;
+    for h in 1..=n {
+        level[h] = 0;
+    }
+    for j in 0..n - 1 {
+        let mut next_low: Vec[i64] = Vec.filled(n + 1, -1);
+        let mut next_under: Vec[i64] = Vec.filled(n + 1, -1);
+        let mut next_level: Vec[i64] = Vec.filled(n + 1, -1);
+        for c in 0..=n {
+            // column j + 1 at height c
+            for a in 0..=n {
+                if low[a] >= 0 {
+                    let score = low[a] + above[j][a.max(c)];
+                    if c == 0 {
+                        next_low[0] = next_low[0].max(score);
+                    } else {
+                        next_level[c] = next_level[c].max(score);
+                    }
+                }
+            }
+            for h in 1..=n {
+                let mut from = -1;
+                if under[h] >= 0 and c <= h {
+                    from = under[h];
+                }
+                if level[h] >= 0 {
+                    from = from.max(level[h] + run(j, h, c));
+                }
+                if from < 0 {
+                    continue;
+                }
+                if c == 0 {
+                    next_low[h] = next_low[h].max(from);
+                } else if c < h {
+                    next_under[c] = next_under[c].max(from + run(j + 1, c, h));
+                } else {
+                    next_level[c] = next_level[c].max(from);
+                }
+            }
+        }
+        low = next_low;
+        under = next_under;
+        level = next_level;
+    }
+    let mut most = 0;
+    for h in 0..=n {
+        if low[h] >= 0 {
+            most = most.max(low[h] + above[n - 1][h]);
+        }
+        most = most.max(under[h]).max(level[h]);
+    }
+    most
+}
+
+
+// ---- solution (a_score_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_score(grid: Vec[Vec[i32]]) -> i64 {
+        let n = grid.len();
+        let mut pre = Vec.filled(n, Vec.filled(n + 1, 0));
+        for j in 0..n {
+            for i in 0..n {
+                pre[j][i + 1] = pre[j][i] + grid[i][j];
+            }
+        }
+        // dp[h][0]: column j has height h and has not been scored by its left
+        // dp[h][1]: column j has height h and was scored by its left
+        let mut dp = Vec.filled(n + 1, [0; 2]);
+        for j in 0..n - 1 {
+            let mut ndp = Vec.filled(n + 1, [0; 2]);
+            for nh in 0..=n {
+                for h in 0..=n {
+                    if nh > h {
+                        let gain = pre[j][nh] - pre[j][h];
+                        ndp[nh][0] = ndp[nh][0].max(dp[h][0] + gain).max(dp[h][1]);
+                    } else {
+                        let gain = pre[j + 1][h] - pre[j + 1][nh];
+                        let best = dp[h][0].max(dp[h][1]);
+                        ndp[nh][1] = ndp[nh][1].max(best + gain);
+                        ndp[nh][0] = ndp[nh][0].max(best);
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        dp.iter().map(|x| x[0].max(x[1])).max().unwrap()
+    }
+}
+
+fn solution_maximum_score(grid: ref Vec[Vec[i64]]) -> i64 {
+    let grid: Vec[Vec[i32]] = grid
+        .iter()
+        .map(|row| row.iter().map(|v| v as i32).collect())
+        .collect();
+    Solution.maximum_score(grid)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "prefix", "memo", "valley", "solution"];
+    let mut seed = 3225;
+    let mut cases: Vec[(Vec[Vec[i64]], i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let grid: Vec[Vec[i64]] = (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % 10).collect()).collect();
+        let row = next_random(mut seed) % n;
+        let column = next_random(mut seed) % n;
+        cases.push((grid, row, column));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (grid, row, column)) in cases.iter().enumerate() {
+        let n = grid.len();
+        let want = literal(grid);
+        sum += want;
+        check = (check * 31 + want * n + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        let mirrored: Vec[Vec[i64]] = grid.iter().map(|r| r.iter().rev().cloned().collect()).collect();
+        let doubled: Vec[Vec[i64]] = grid.iter().map(|r| r.iter().map(|v| 2 * v).collect()).collect();
+        let mut raised = grid.clone();
+        raised[row][column] += 1;
+        let cells: i64 = grid.iter().map(|r| r.iter().sum()).sum();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let up = answer(arm, raised);
+            let verdicts = [
+                g == want,
+                answer(arm, mirrored) == g,
+                answer(arm, doubled) == 2 * g,
+                up == g or up == g + 1,
+                g >= 0 and g <= cells and (n > 1 or g == 0),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} grid {grid}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, score sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
