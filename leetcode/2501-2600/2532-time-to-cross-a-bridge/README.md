@@ -109,6 +109,12 @@ pushes and patterns, `.cloned()` for the `&` patterns, and the
 wrapper's `as i64` dropped as lossless; a second and third call find
 nothing.
 
+The scan arm fills its places with `Vec.filled(k, Place.WaitLeft)` over
+an enum written with no derive. Since `Vec.filled` came to need its
+value to clone (B-2026-11-25-48), `check` refuses that with E0232, and
+`karac fix` adds `#[derive(Copy, Clone)]` to the enum, in the arm and in
+its copy in the differential; their output is unchanged.
+
 ## Differential
 
 `differential.kara` holds copies of the six arms and the statement read
