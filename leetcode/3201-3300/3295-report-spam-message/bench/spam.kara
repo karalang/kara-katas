@@ -1,0 +1,69 @@
+// LeetCode #3295 -- the banned words in a `Set[String]`, and the message
+// words counted against it, stopping at the second match. O(m + b)
+// expected
+
+fn report_spam(message: ref Vec[String], banned_words: ref Vec[String]) -> bool {
+    let mut banned: Set[String] = Set.new();
+    for word in banned_words.iter() {
+        banned.insert(word.clone());
+    }
+    let mut matches = 0;
+    for word in message.iter() {
+        if banned.contains(word) {
+            matches += 1;
+            if matches == 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a word of `low` to `high` letters drawn from the first `letters` of
+// the alphabet
+fn word_of(low: i64, high: i64, letters: i64, seed: mut ref i64) -> String {
+    let length = low + next_random(mut seed) % (high - low + 1);
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push((97 + next_random(mut seed) % letters) as u8 as char);
+    }
+    word
+}
+
+fn main() {
+    // 28 cases of 100000 message words and 100000 banned words, the
+    // constraints' most, the message picked from the first half of a pool
+    // of 50000 words of 6 to 15 letters and the banned words from the
+    // second, then 0, 1 or 2 banned words copied into the message, all
+    // drawn before any is answered; each asked both ways round, in 2
+    // rounds
+    let mut seed = 3295;
+    let pool: Vec[String] = (0..50000).map(|_| word_of(6, 15, 26, mut seed)).collect();
+    let mut cases: Vec[(Vec[String], Vec[String])] = Vec.new();
+    for _ in 0..28 {
+        let mut message: Vec[String] = (0..100000).map(|_| pool[next_random(mut seed) % 25000].clone()).collect();
+        let banned: Vec[String] = (0..100000).map(|_| pool[25000 + next_random(mut seed) % 25000].clone()).collect();
+        for _ in 0..next_random(mut seed) % 3 {
+            let at = (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000;
+            message[at] = banned[next_random(mut seed) % 100000].clone();
+        }
+        cases.push((message, banned));
+    }
+    let mut spam = 0;
+    let mut check = 0;
+    for _ in 0..2 {
+        for (message, banned) in cases.iter() {
+            for verdict in [report_spam(message, banned), report_spam(banned, message)].iter() {
+                let v = if verdict { 1 } else { 0 };
+                spam += v;
+                check = (check * 31 + v + 1) % 1000000007;
+            }
+        }
+    }
+    println(f"28 cases of 100000 words, both ways, 2 rounds: {spam} spam, checksum {check}");
+}
