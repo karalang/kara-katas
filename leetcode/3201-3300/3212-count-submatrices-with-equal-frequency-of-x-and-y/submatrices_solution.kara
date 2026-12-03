@@ -1,0 +1,84 @@
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_submatrices(grid: Vec[Vec[char]]) -> i32 {
+        let n = grid[0].len();
+        let mut col = Vec.filled(n, [0; 2]);
+        let mut ans = 0;
+        for row in grid.iter() {
+            let mut s = [0, 0];
+            for (j, c) in row.iter().enumerate() {
+                if c != '.' {
+                    col[j][(c as u32 as u8 & 1) as usize] += 1;
+                }
+                s[0] += col[j][0];
+                s[1] += col[j][1];
+                if s[0] > 0 and s[0] == s[1] {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    Solution.number_of_submatrices(grid)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// an m x n grid, each cell X or Y with a chance of 1 in `odds` each,
+// and '.' otherwise
+fn draw(m: i64, n: i64, odds: i64, seed: mut ref i64) -> Vec[Vec[char]] {
+    (0..m).map(|_| (0..n).map(|_| {
+        let r = next_random(mut seed) % odds;
+        if r == 0 { 'X' } else if r == 1 { 'Y' } else { '.' }
+    }).collect()).collect()
+}
+
+fn parse(rows: ref Vec[String]) -> Vec[Vec[char]] {
+    rows.iter().map(|r| r.chars().collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one X, an X beside a
+    // Y, and an X under a Y
+    let cases: Vec[Vec[String]] = [
+        ["XY.", "Y.."],
+        ["XX", "XY"],
+        ["..", ".."],
+        ["X"],
+        ["XY"],
+        ["Y", "X"],
+    ];
+    let answers: Vec[i64] = cases.iter().map(|rows| number_of_submatrices(parse(rows))).collect();
+    println(f"{answers}");
+    // 1000 x 1000, the constraints' most: a checkerboard of X and Y,
+    // only X down the first column and Y elsewhere, and cells drawn with
+    // X and Y each 1 in 3
+    let mut seed = 3212;
+    let board: Vec[Vec[char]] = (0..1000).map(|i| (0..1000).map(|j| if (i + j) % 2 == 0 { 'X' } else { 'Y' }).collect()).collect();
+    let edge: Vec[Vec[char]] = (0..1000).map(|_| (0..1000).map(|j| if j == 0 { 'X' } else { 'Y' }).collect()).collect();
+    let drawn = draw(1000, 1000, 3, mut seed);
+    println(f"[{number_of_submatrices(board)}, {number_of_submatrices(edge)}, {number_of_submatrices(drawn)}]");
+    // 3000 random grids of 1 to 30 rows and columns, X and Y each 1 in
+    // 2 to 6, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 30;
+        let n = 1 + next_random(mut seed) % 30;
+        let odds = 2 + next_random(mut seed) % 5;
+        let grid = draw(m, n, odds, mut seed);
+        let count = number_of_submatrices(grid);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"3000 random grids: count sum {total}, checksum {check}");
+}

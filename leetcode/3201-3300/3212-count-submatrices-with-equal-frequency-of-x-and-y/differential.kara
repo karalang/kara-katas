@@ -1,0 +1,272 @@
+// LeetCode #3212: Count Submatrices With Equal Frequency of X and Y --
+// the differential. The five arms against the statement read
+// literally: every submatrix holding grid[0][0] is one per bottom-right
+// cell, and its X and Y are counted afresh, cell by cell. 2000 random
+// grids of 1 to 8 rows and columns, X and Y each 1 in 2 to 5, all drawn
+// before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the grid transposed: the same count
+// P3  X and Y swapped: the same count
+// P4  at most m * n, and 0 when the grid holds no X
+// P5  a row of '.' added below: no fewer, and at most n more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(grid: ref Vec[Vec[char]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut count = 0;
+    for bottom in 0..m {
+        for right in 0..n {
+            let mut xs = 0;
+            let mut ys = 0;
+            for i in 0..=bottom {
+                for j in 0..=right {
+                    if grid[i][j] == 'X' {
+                        xs += 1;
+                    }
+                    if grid[i][j] == 'Y' {
+                        ys += 1;
+                    }
+                }
+            }
+            if xs >= 1 and xs == ys {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, grid: ref Vec[Vec[char]]) -> i64 {
+    match arm {
+        0 => star_number_of_submatrices(grid),
+        1 => table_number_of_submatrices(grid),
+        2 => balance_number_of_submatrices(grid),
+        3 => columns_number_of_submatrices(grid),
+        _ => solution_number_of_submatrices(grid),
+    }
+}
+
+
+// ---- star (a_submatrices.kara) --------------------------------------
+
+fn star_number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    let n = grid[0].len();
+    let mut col_x: Vec[i64] = Vec.filled(n, 0);
+    let mut col_y: Vec[i64] = Vec.filled(n, 0);
+    let mut count = 0;
+    for row in grid.iter() {
+        let mut xs = 0;
+        let mut ys = 0;
+        for j in 0..n {
+            if row[j] == 'X' {
+                col_x[j] += 1;
+            } else if row[j] == 'Y' {
+                col_y[j] += 1;
+            }
+            xs += col_x[j];
+            ys += col_y[j];
+            if xs > 0 and xs == ys {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- table (a_submatrices_table.kara) -------------------------------
+
+fn table_number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut px: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut py: Vec[Vec[i64]] = Vec.filled(m + 1, Vec.filled(n + 1, 0));
+    let mut count = 0;
+    for i in 0..m {
+        for j in 0..n {
+            let x = if grid[i][j] == 'X' { 1 } else { 0 };
+            let y = if grid[i][j] == 'Y' { 1 } else { 0 };
+            px[i + 1][j + 1] = px[i][j + 1] + px[i + 1][j] - px[i][j] + x;
+            py[i + 1][j + 1] = py[i][j + 1] + py[i + 1][j] - py[i][j] + y;
+            if px[i + 1][j + 1] > 0 and px[i + 1][j + 1] == py[i + 1][j + 1] {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- balance (a_submatrices_balance.kara) ---------------------------
+
+fn balance_number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    let n = grid[0].len();
+    let mut balance_above: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut seen_above: Vec[bool] = Vec.filled(n + 1, false);
+    let mut count = 0;
+    for row in grid.iter() {
+        let mut balance: Vec[i64] = Vec.filled(n + 1, 0);
+        let mut seen: Vec[bool] = Vec.filled(n + 1, false);
+        for j in 0..n {
+            let here = match row[j] {
+                'X' => 1,
+                'Y' => -1,
+                _ => 0,
+            };
+            balance[j + 1] = balance_above[j + 1] + balance[j] - balance_above[j] + here;
+            seen[j + 1] = seen_above[j + 1] or seen[j] or row[j] == 'X';
+            if seen[j + 1] and balance[j + 1] == 0 {
+                count += 1;
+            }
+        }
+        balance_above = balance;
+        seen_above = seen;
+    }
+    count
+}
+
+
+// ---- columns (a_submatrices_columns.kara) ---------------------------
+
+struct Tally {
+    x: i64,
+    y: i64,
+}
+
+fn columns_number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut along: Vec[Vec[Tally]] = Vec.new();
+    for row in grid.iter() {
+        let mut running = Tally { x: 0, y: 0 };
+        let mut prefixes: Vec[Tally] = Vec.new();
+        for c in row.iter() {
+            if c == 'X' {
+                running.x += 1;
+            }
+            if c == 'Y' {
+                running.y += 1;
+            }
+            prefixes.push(Tally { x: running.x, y: running.y });
+        }
+        along.push(prefixes);
+    }
+    let mut count = 0;
+    for j in 0..n {
+        let mut down = Tally { x: 0, y: 0 };
+        for i in 0..m {
+            down.x += along[i][j].x;
+            down.y += along[i][j].y;
+            if down.x > 0 and down.x == down.y {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_submatrices_solution.kara) -------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_submatrices(grid: Vec[Vec[char]]) -> i32 {
+        let n = grid[0].len();
+        let mut col = Vec.filled(n, [0; 2]);
+        let mut ans = 0;
+        for row in grid.iter() {
+            let mut s = [0, 0];
+            for (j, c) in row.iter().enumerate() {
+                if c != '.' {
+                    col[j][(c as u32 as u8 & 1) as usize] += 1;
+                }
+                s[0] += col[j][0];
+                s[1] += col[j][1];
+                if s[0] > 0 and s[0] == s[1] {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_number_of_submatrices(grid: ref Vec[Vec[char]]) -> i64 {
+    Solution.number_of_submatrices(grid)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "balance", "columns", "solution"];
+    let mut seed = 3212;
+    let cases: Vec[Vec[Vec[char]]] = (0..2000).map(|_| {
+        let m = 1 + next_random(mut seed) % 8;
+        let n = 1 + next_random(mut seed) % 8;
+        let odds = 2 + next_random(mut seed) % 4;
+        let grid: Vec[Vec[char]] = (0..m).map(|_| (0..n).map(|_| {
+            let r = next_random(mut seed) % odds;
+            if r == 0 { 'X' } else if r == 1 { 'Y' } else { '.' }
+        }).collect()).collect();
+        grid
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, grid) in cases.iter().enumerate() {
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let transposed: Vec[Vec[char]] = (0..n).map(|j| (0..m).map(|i| grid[i][j]).collect()).collect();
+        let swapped: Vec[Vec[char]] = grid.iter().map(|row| row.iter().map(|c| if c == 'X' { 'Y' } else if c == 'Y' { 'X' } else { c }).collect()).collect();
+        let mut padded = grid.clone();
+        padded.push(Vec.filled(n, '.'));
+        let any_x = grid.iter().any(|row| row.contains('X'));
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let grown = answer(arm, padded) - g;
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, swapped) == g,
+                g >= 0 and g <= m * n and (any_x or g == 0),
+                grown >= 0 and grown <= n,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        let rows: Vec[String] = grid.iter().map(|row| row.iter().collect()).collect();
+                        failures.push(f"case {case} {rows}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, count sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
