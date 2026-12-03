@@ -1,0 +1,114 @@
+// LeetCode #3282 -- the dynamic programme as stated: best[j] is the
+// largest of best[i] + (j - i) * nums[i] over i < j. Each i is a line
+// with slope nums[i] and intercept best[i] - i * nums[i], asked for its
+// value at x = j, so the lines go into a Li Chao tree over 0..n that
+// keeps, in each node, the line highest at the node's middle.
+// O(n log n)
+
+struct LiChao {
+    slope: Vec[i64],
+    intercept: Vec[i64],
+    used: Vec[bool],
+}
+
+fn at(tree: ref LiChao, node: i64, x: i64) -> i64 {
+    tree.slope[node] * x + tree.intercept[node]
+}
+
+fn insert(tree: mut ref LiChao, node: i64, low: i64, high: i64, slope: i64, intercept: i64) {
+    if not tree.used[node] {
+        tree.used[node] = true;
+        tree.slope[node] = slope;
+        tree.intercept[node] = intercept;
+        return;
+    }
+    let middle = (low + high) / 2;
+    let mut s = slope;
+    let mut c = intercept;
+    if s * middle + c > at(tree, node, middle) {
+        let (old_s, old_c) = (tree.slope[node], tree.intercept[node]);
+        tree.slope[node] = s;
+        tree.intercept[node] = c;
+        s = old_s;
+        c = old_c;
+    }
+    if low == high {
+        return;
+    }
+    // the line that lost at the middle can only win on one side
+    if s * low + c > at(tree, node, low) {
+        insert(mut tree, 2 * node, low, middle, s, c);
+    } else if s * high + c > at(tree, node, high) {
+        insert(mut tree, 2 * node + 1, middle + 1, high, s, c);
+    }
+}
+
+fn query(tree: ref LiChao, node: i64, low: i64, high: i64, x: i64) -> i64 {
+    if not tree.used[node] {
+        return i64.MIN;
+    }
+    let here = at(tree, node, x);
+    if low == high {
+        return here;
+    }
+    let middle = (low + high) / 2;
+    let below = if x <= middle {
+        query(tree, 2 * node, low, middle, x)
+    } else {
+        query(tree, 2 * node + 1, middle + 1, high, x)
+    };
+    max(here, below)
+}
+
+fn find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut tree = LiChao { slope: Vec.filled(4 * n, 0), intercept: Vec.filled(4 * n, 0), used: Vec.filled(4 * n, false) };
+    let mut best = 0;
+    for j in 0..n {
+        if j > 0 {
+            best = query(tree, 1, 0, n - 1, j);
+        }
+        insert(mut tree, 1, 0, n - 1, nums[j], best - j * nums[j]);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one value, values falling,
+    // and values rising
+    let cases = [
+        [1, 3, 1, 5].to_vec(),
+        [4, 3, 1, 3, 2].to_vec(),
+        [5].to_vec(),
+        [9, 7, 5, 3, 1].to_vec(),
+        [1, 2, 3, 4, 5].to_vec(),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|nums| find_maximum_score(nums)).collect();
+    println(f"{answers}");
+    // 100000 values, the constraints' most: random from 1 to 10^5,
+    // rising 1 to 10^5, and falling 10^5 to 1
+    let mut seed = 3282;
+    let random: Vec[i64] = (0..100000).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 100000).collect();
+    let rising: Vec[i64] = (1..100001).collect();
+    let falling: Vec[i64] = (1..100001).rev().collect();
+    println(f"{find_maximum_score(random)} {find_maximum_score(rising)} {find_maximum_score(falling)}");
+    // 2000 random arrays of 1 to 10 values from 1 to 10, folded into a
+    // sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 10).collect();
+        let score = find_maximum_score(nums);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random arrays: score sum {total}, checksum {check}");
+}

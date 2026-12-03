@@ -1,0 +1,265 @@
+// LeetCode #3282: Reach End of Array With Max Score -- the
+// differential. The five arms against the statement read literally:
+// every way to get from index 0 to the last index, each a set of
+// intermediate indices to land on in order, scored by the sum of each
+// jump's length times the value it leaves from, and the largest score.
+// 2000 random arrays of 1 to 8 values from 1 to 5, so that values
+// repeat, all drawn before any arm answers.
+//
+// P1  the score is the literal reading's
+// P2  the score lies between (n - 1) * nums[0], one jump, and
+//     (n - 1) * the largest value
+// P3  the last value changed to 99: the same score
+// P4  every value times 3: the score times 3
+// P5  any value appended: the score plus the largest value
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 1 {
+        return 0;
+    }
+    let mut best = 0;
+    // bit k of `landings` set: land on index k + 1 on the way
+    for landings in 0..1 << (n - 2) {
+        let mut at = 0;
+        let mut score = 0;
+        for k in 1..n {
+            if k == n - 1 or landings >> (k - 1) & 1 == 1 {
+                score += (k - at) * nums[at];
+                at = k;
+            }
+        }
+        best = max(best, score);
+    }
+    best
+}
+
+
+// ---- star (a_reach.kara) --------------------------------------------
+
+fn star_find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    let mut score = 0;
+    for x in nums[0..nums.len() - 1].iter() {
+        best = max(best, x);
+        score += best;
+    }
+    score
+}
+
+
+// ---- jumps (a_reach_jumps.kara) -------------------------------------
+
+fn jumps_find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut i = 0;
+    let mut score = 0;
+    while i < n - 1 {
+        let mut j = i + 1;
+        while j < n - 1 and nums[j] <= nums[i] {
+            j += 1;
+        }
+        score += (j - i) * nums[i];
+        i = j;
+    }
+    score
+}
+
+
+// ---- stack (a_reach_stack.kara) -------------------------------------
+
+fn stack_find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut next: Vec[i64] = Vec.filled(n, n - 1);
+    let mut stack: Vec[i64] = Vec.new();
+    for i in (0..n).rev() {
+        while let Some(top) = stack.last() {
+            if nums[top] <= nums[i] {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        if let Some(top) = stack.last() {
+            next[i] = top;
+        }
+        stack.push(i);
+    }
+    let mut i = 0;
+    let mut score = 0;
+    while i < n - 1 {
+        score += (next[i] - i) * nums[i];
+        i = next[i];
+    }
+    score
+}
+
+
+// ---- lichao (a_reach_lichao.kara) -----------------------------------
+
+struct LichaoLiChao {
+    slope: Vec[i64],
+    intercept: Vec[i64],
+    used: Vec[bool],
+}
+
+fn lichao_at(tree: ref LichaoLiChao, node: i64, x: i64) -> i64 {
+    tree.slope[node] * x + tree.intercept[node]
+}
+
+fn lichao_insert(tree: mut ref LichaoLiChao, node: i64, low: i64, high: i64, slope: i64, intercept: i64) {
+    if not tree.used[node] {
+        tree.used[node] = true;
+        tree.slope[node] = slope;
+        tree.intercept[node] = intercept;
+        return;
+    }
+    let middle = (low + high) / 2;
+    let mut s = slope;
+    let mut c = intercept;
+    if s * middle + c > lichao_at(tree, node, middle) {
+        let (old_s, old_c) = (tree.slope[node], tree.intercept[node]);
+        tree.slope[node] = s;
+        tree.intercept[node] = c;
+        s = old_s;
+        c = old_c;
+    }
+    if low == high {
+        return;
+    }
+    // the line that lost at the middle can only win on one side
+    if s * low + c > lichao_at(tree, node, low) {
+        lichao_insert(mut tree, 2 * node, low, middle, s, c);
+    } else if s * high + c > lichao_at(tree, node, high) {
+        lichao_insert(mut tree, 2 * node + 1, middle + 1, high, s, c);
+    }
+}
+
+fn lichao_query(tree: ref LichaoLiChao, node: i64, low: i64, high: i64, x: i64) -> i64 {
+    if not tree.used[node] {
+        return i64.MIN;
+    }
+    let here = lichao_at(tree, node, x);
+    if low == high {
+        return here;
+    }
+    let middle = (low + high) / 2;
+    let below = if x <= middle {
+        lichao_query(tree, 2 * node, low, middle, x)
+    } else {
+        lichao_query(tree, 2 * node + 1, middle + 1, high, x)
+    };
+    max(here, below)
+}
+
+fn lichao_find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut tree = LichaoLiChao { slope: Vec.filled(4 * n, 0), intercept: Vec.filled(4 * n, 0), used: Vec.filled(4 * n, false) };
+    let mut best = 0;
+    for j in 0..n {
+        if j > 0 {
+            best = lichao_query(tree, 1, 0, n - 1, j);
+        }
+        lichao_insert(mut tree, 1, 0, n - 1, nums[j], best - j * nums[j]);
+    }
+    best
+}
+
+
+// ---- solution (a_reach_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_maximum_score(nums: Vec[i32]) -> i64 {
+        let mut ans = 0;
+        let mut mx = 0;
+        for x in nums[..nums.len() - 1] {
+            mx = mx.max(x);
+            ans += mx;
+        }
+        ans
+    }
+}
+
+fn solution_find_maximum_score(nums: ref Vec[i64]) -> i64 {
+    Solution.find_maximum_score(nums.iter().map(|v| v as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_find_maximum_score(nums),
+        1 => jumps_find_maximum_score(nums),
+        2 => stack_find_maximum_score(nums),
+        3 => lichao_find_maximum_score(nums),
+        _ => solution_find_maximum_score(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "jumps", "stack", "lichao", "solution"];
+    let mut seed = 3282;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        cases.push((0..n).map(|_| 1 + next_random(mut seed) % 5).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let n = nums.len();
+        let largest = *nums.iter().max().unwrap();
+        let mut last_changed = nums.clone();
+        last_changed[n - 1] = 99;
+        let tripled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        let mut appended = nums.clone();
+        appended.push(1 + case % 5);
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= (n - 1) * nums[0] and g <= (n - 1) * largest,
+                answer(arm, last_changed) == g,
+                answer(arm, tripled) == 3 * g,
+                answer(arm, appended) == g + largest,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, score sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
