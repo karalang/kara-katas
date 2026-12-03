@@ -1,0 +1,196 @@
+// LeetCode #3271: Hash Divided String -- the differential. The five arms
+// against the statement read literally: `s` divided into its `n / k`
+// substrings with `substring`, each character's hash value found by
+// its position in the text "abcdefghijklmnopqrstuvwxyz", their sum mod
+// 26 looked up in that text again, and the letter appended. 5000
+// random strings of 1 to 8 blocks of 1 to 8 letters, all drawn before
+// any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  the result has n / k characters, every one a lowercase letter
+// P3  blocks of one letter: the string itself
+// P4  the string followed by its own reverse: the two results joined
+// P5  the result hashed again in one block: the string hashed in one
+//     block
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, k: i64) -> String {
+    let alphabet = "abcdefghijklmnopqrstuvwxyz".to_string();
+    let letters: Vec[char] = alphabet.chars().collect();
+    let mut result = String.new();
+    for block in 0..s.len() / k {
+        let part = s.substring(block * k, block * k + k);
+        let mut sum = 0;
+        for c in part.chars() {
+            sum += letters.iter().position(|l| l == c).unwrap();
+        }
+        result.push(letters[sum % 26]);
+    }
+    result
+}
+
+fn answer(arm: i64, s: ref String, k: i64) -> String {
+    match arm {
+        0 => star_string_hash(s, k),
+        1 => chunks_string_hash(s, k),
+        2 => prefix_string_hash(s, k),
+        3 => running_string_hash(s, k),
+        _ => solution_string_hash(s, k),
+    }
+}
+
+
+// ---- star (a_hash.kara) ---------------------------------------------
+
+fn star_string_hash(s: ref String, k: i64) -> String {
+    let bytes = s.bytes();
+    let mut result = String.new();
+    let mut start = 0;
+    while start < bytes.len() {
+        let mut sum = 0;
+        for i in start..start + k {
+            sum += bytes[i] - b'a';
+        }
+        result.push((b'a' + (sum % 26) as u8) as char);
+        start += k;
+    }
+    result
+}
+
+
+// ---- chunks (a_hash_chunks.kara) ------------------------------------
+
+fn chunks_string_hash(s: ref String, k: i64) -> String {
+    let letters: Vec[char] = s.chars().collect();
+    letters
+        .chunks(k).into_iter()
+        .map(|block| {
+            let sum: i64 = block.iter().map(|c| (c as i64) - ('a' as i64)).sum();
+            char.try_from(('a' as i64 + sum % 26) as u32).ok().unwrap()
+        })
+        .collect()
+}
+
+
+// ---- prefix (a_hash_prefix.kara) ------------------------------------
+
+fn prefix_string_hash(s: ref String, k: i64) -> String {
+    let places: Vec[i64] = s.chars().map(|c| (c as i64) - ('a' as i64)).collect();
+    let mut prefix: Vec[i64] = Vec.filled(places.len() + 1, 0);
+    for i in 0..places.len() {
+        prefix[i + 1] = prefix[i] + places[i];
+    }
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut result = String.new();
+    for block in 0..places.len() / k {
+        let sum = prefix[(block + 1) * k] - prefix[block * k];
+        result.push(alphabet[sum % 26]);
+    }
+    result
+}
+
+
+// ---- running (a_hash_running.kara) ----------------------------------
+
+fn running_string_hash(s: ref String, k: i64) -> String {
+    let mut result = String.new();
+    let mut sum = 0;
+    let mut count = 0;
+    for c in s.chars() {
+        sum = (sum + (c as i64) - ('a' as i64)) % 26;
+        count += 1;
+        if count == k {
+            result.push(char.try_from(('a' as i64 + sum) as u32).ok().unwrap());
+            sum = 0;
+            count = 0;
+        }
+    }
+    result
+}
+
+
+// ---- solution (a_hash_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn string_hash(s: String, k: i32) -> String {
+        s.bytes()
+            .chunks(k).into_iter()
+            .map(|c| (b'a' + (c.iter().map(|b| (b - b'a') as u32).sum() % 26) as u8) as char)
+            .collect()
+    }
+}
+
+fn solution_string_hash(s: ref String, k: i64) -> String {
+    Solution.string_hash(s, k as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(text: ref String) -> i64 {
+    text.chars().fold(0, |h, c| (h * 31 + (c as i64)) % 1000000007)
+}
+
+fn main() {
+    let names = ["star", "chunks", "prefix", "running", "solution"];
+    let mut seed = 3271;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..5000 {
+        let k = 1 + next_random(mut seed) % 8;
+        let blocks = 1 + next_random(mut seed) % 8;
+        let s: String = (0..k * blocks).map(|_| (b'a' + (next_random(mut seed) % 26) as u8) as char).collect();
+        cases.push((s, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (s, k)) in cases.iter().enumerate() {
+        let want = literal(s, k);
+        total += want.len();
+        check = (check * 31 + fold(want)) % 1000000007;
+        let n = s.len();
+        let got: Vec[String] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        let reversed: String = s.chars().rev().collect();
+        let joined = s.clone() + reversed;
+        let whole = n / k;
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g.len() == n / k and g.chars().all(|c| c >= 'a' and c <= 'z'),
+                answer(arm, s, 1) == s,
+                answer(arm, joined, k) == g.clone() + answer(arm, reversed, k),
+                answer(arm, g, whole) == answer(arm, s, n),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, hash length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

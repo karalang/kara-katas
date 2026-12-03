@@ -1,0 +1,60 @@
+// LeetCode #3271 -- prefix sums of the letters' places, so that each
+// block's sum is a difference of two of them; mod 26, back to a letter.
+// O(n)
+
+fn string_hash(s: ref String, k: i64) -> String {
+    let places: Vec[i64] = s.chars().map(|c| (c as i64) - ('a' as i64)).collect();
+    let mut prefix: Vec[i64] = Vec.filled(places.len() + 1, 0);
+    for i in 0..places.len() {
+        prefix[i + 1] = prefix[i] + places[i];
+    }
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut result = String.new();
+    for block in 0..places.len() / k {
+        let sum = prefix[(block + 1) * k] - prefix[block * k];
+        result.push(alphabet[sum % 26]);
+    }
+    result
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(text: ref String) -> i64 {
+    text.chars().fold(0, |h, c| (h * 31 + (c as i64)) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one letter a block, a
+    // block summing past 26 twice, and the whole string one block
+    let hashes = [
+        string_hash("abcd".to_string(), 2),
+        string_hash("mxz".to_string(), 3),
+        string_hash("zyxw".to_string(), 1),
+        string_hash("zzzz".to_string(), 2),
+        string_hash("thequickbrownfoxjumpsoverthelazydog".to_string(), 35),
+    ];
+    println(f"{hashes}");
+    // 1000 random letters, the constraints' most, hashed with blocks of
+    // 1, 10, 100 and 1000
+    let mut seed = 3271;
+    let long: String = (0..1000).map(|_| (b'a' + (next_random(mut seed) % 26) as u8) as char).collect();
+    println(f"{fold(string_hash(long, 1))} {fold(string_hash(long, 10))} {string_hash(long, 100)} {string_hash(long, 1000)}");
+    // 5000 random strings of 1 to 10 blocks of 1 to 10 letters, each
+    // hash folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5000 {
+        let k = 1 + next_random(mut seed) % 10;
+        let blocks = 1 + next_random(mut seed) % 10;
+        let s: String = (0..k * blocks).map(|_| (b'a' + (next_random(mut seed) % 26) as u8) as char).collect();
+        let hash = string_hash(s, k);
+        total += hash.len();
+        check = (check * 31 + fold(hash)) % 1000000007;
+    }
+    println(f"5000 random strings: hash length sum {total}, checksum {check}");
+}
