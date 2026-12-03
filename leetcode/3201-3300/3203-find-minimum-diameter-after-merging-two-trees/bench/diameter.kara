@@ -1,0 +1,74 @@
+// LeetCode #3203 -- two sweeps: joining the trees by their centres is
+// best, which gives a path through the new edge of ceil(d1 / 2) + 1 +
+// ceil(d2 / 2); the answer is that or the larger old diameter. Each
+// diameter by two breadth-first sweeps: the node farthest from node 0
+// is one end, and the farthest from it is the diameter. O(n + m)
+
+// the farthest node from `start` and its distance
+fn farthest(adjacent: ref Vec[Vec[i64]], start: i64) -> (i64, i64) {
+    let mut distance: Vec[i64] = Vec.filled(adjacent.len(), -1);
+    distance[start] = 0;
+    let mut queue: Vec[i64] = [start];
+    let mut head = 0;
+    let mut best = (start, 0);
+    while head < queue.len() {
+        let node = queue[head];
+        head += 1;
+        if distance[node] > best.1 {
+            best = (node, distance[node]);
+        }
+        for next in adjacent[node].iter() {
+            if distance[next] < 0 {
+                distance[next] = distance[node] + 1;
+                queue.push(next);
+            }
+        }
+    }
+    best
+}
+
+fn diameter(edges: ref Vec[(i64, i64)]) -> i64 {
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for (a, b) in edges.iter() {
+        adjacent[a].push(b);
+        adjacent[b].push(a);
+    }
+    let (end, _) = farthest(adjacent, 0);
+    farthest(adjacent, end).1
+}
+
+fn minimum_diameter_after_merge(edges1: ref Vec[(i64, i64)], edges2: ref Vec[(i64, i64)]) -> i64 {
+    let d1 = diameter(edges1);
+    let d2 = diameter(edges2);
+    d1.max(d2).max((d1 + 1) / 2 + (d2 + 1) / 2 + 1)
+}
+
+// ---- the bench: 4 pairs of trees of 100000 nodes, 5 rounds ---------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 4 pairs of trees of 100000 nodes, the constraints' largest, each
+    // node joined to a random earlier one within 10, 100, 1000 or any;
+    // all drawn before any is answered, each answered 5 rounds over
+    let mut seed = 3203;
+    let mut pairs: Vec[(Vec[(i64, i64)], Vec[(i64, i64)])] = Vec.new();
+    for reach in [10, 100, 1000, 100000] {
+        let e1: Vec[(i64, i64)] = (1..100000).map(|i| (i - 1 - next_random(mut seed) % i.min(reach), i)).collect();
+        let e2: Vec[(i64, i64)] = (1..100000).map(|i| (i - 1 - next_random(mut seed) % i.min(reach), i)).collect();
+        pairs.push((e1, e2));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..5 {
+        for (e1, e2) in pairs.iter() {
+            let d = minimum_diameter_after_merge(e1, e2);
+            total += d;
+            check = (check * 31 + d) % 1000000007;
+        }
+    }
+    println(f"4 pairs of trees of 100000 nodes, 5 rounds: diameter sum {total}, checksum {check}");
+}

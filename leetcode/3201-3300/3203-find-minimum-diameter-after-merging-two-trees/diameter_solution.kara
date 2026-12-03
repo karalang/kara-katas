@@ -1,0 +1,94 @@
+struct Solution {}
+
+impl Solution {
+    pub fn minimum_diameter_after_merge(edges1: Vec[Vec[i32]], edges2: Vec[Vec[i32]]) -> i32 {
+        let d1 = Solution.diameter(edges1);
+        let d2 = Solution.diameter(edges2);
+        d1.max(d2).max((d1 + 1) / 2 + (d2 + 1) / 2 + 1)
+    }
+
+    fn diameter(edges: ref Vec[Vec[i32]]) -> i32 {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in edges {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let bfs = |s: usize| {
+            let mut dist = Vec.filled(n, -1);
+            let mut q = VecDeque.new();
+            dist[s] = 0;
+            q.push_back(s);
+            let mut far = s;
+            while let Some(u) = q.pop_front() {
+                if dist[u] > dist[far] {
+                    far = u;
+                }
+                for v in ref g[u] {
+                    if dist[v] < 0 {
+                        dist[v] = dist[u] + 1;
+                        q.push_back(v);
+                    }
+                }
+            }
+            (far, dist[far])
+        };
+        let (a, _) = bfs(0);
+        bfs(a).1
+    }
+}
+
+fn minimum_diameter_after_merge(edges1: ref Vec[(i64, i64)], edges2: ref Vec[(i64, i64)]) -> i64 {
+    let to_vecs: Fn(ref Vec[(i64, i64)]) -> Vec[Vec[i32]] = |edges: ref Vec[(i64, i64)]| { edges.iter().map(|(a, b)| [a as i32, b as i32]).collect() };
+    Solution.minimum_diameter_after_merge(to_vecs(edges1), to_vecs(edges2))
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a tree of n nodes, each node after the first joined to a random
+// earlier one within `reach` of it
+fn draw_tree(n: i64, reach: i64, seed: mut ref i64) -> Vec[(i64, i64)] {
+    (1..n).map(|i| (i - 1 - next_random(mut seed) % i.min(reach), i)).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and two more: two single nodes, and a
+    // single node against a path of three
+    let cases: Vec[(Vec[(i64, i64)], Vec[(i64, i64)])] = [
+        ([(0, 1), (0, 2), (0, 3)], [(0, 1)]),
+        ([(0, 1), (0, 2), (0, 3), (2, 4), (2, 5), (3, 6), (2, 7)], [(0, 1), (0, 2), (0, 3), (2, 4), (2, 5), (3, 6), (2, 7)]),
+        ([], []),
+        ([], [(0, 1), (1, 2)]),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(e1, e2)| minimum_diameter_after_merge(e1, e2)).collect();
+    println(f"{answers}");
+    // trees of 100000 nodes, the constraints' largest: a path against a
+    // star, two random trees, and two trees grown within 3 of each node
+    let mut seed = 3203;
+    let path: Vec[(i64, i64)] = (1..100000).map(|i| (i - 1, i)).collect();
+    let star: Vec[(i64, i64)] = (1..100000).map(|i| (0, i)).collect();
+    let random1 = draw_tree(100000, 100000, mut seed);
+    let random2 = draw_tree(100000, 100000, mut seed);
+    let narrow1 = draw_tree(100000, 3, mut seed);
+    let narrow2 = draw_tree(100000, 3, mut seed);
+    println(f"[{minimum_diameter_after_merge(path, star)}, {minimum_diameter_after_merge(random1, random2)}, {minimum_diameter_after_merge(narrow1, narrow2)}]");
+    // 1000 random pairs of trees of 1 to 40 nodes, each grown within 1
+    // to 6 or anywhere, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for t in 0..1000 {
+        let reach = if t % 2 == 0 { 1 + next_random(mut seed) % 6 } else { 40 };
+        let n1 = 1 + next_random(mut seed) % 40;
+        let n2 = 1 + next_random(mut seed) % 40;
+        let d = minimum_diameter_after_merge(draw_tree(n1, reach, mut seed), draw_tree(n2, reach, mut seed));
+        total += d;
+        check = (check * 31 + d) % 1000000007;
+    }
+    println(f"1000 random pairs: diameter sum {total}, checksum {check}");
+}
