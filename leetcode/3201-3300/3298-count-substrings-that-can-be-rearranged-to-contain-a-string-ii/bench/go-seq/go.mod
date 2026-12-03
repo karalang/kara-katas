@@ -1,0 +1,3 @@
+module countsubstringsthatcanberearrangedtocontainastringii
+
+go 1.21
