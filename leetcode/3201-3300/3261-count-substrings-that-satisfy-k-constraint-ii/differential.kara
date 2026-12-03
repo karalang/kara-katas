@@ -1,0 +1,333 @@
+// LeetCode #3261: Count Substrings That Satisfy K-Constraint II -- the
+// differential. The five arms against the statement read literally:
+// for each range, every pair of a start and an end inside it, the
+// digits between counted, kept when the 0s or the 1s number at most k.
+// 2000 random strings of 1 to 12 digits, a 1 one time in 1 to 3, k
+// from 1 to the length and 5 random ranges each, all drawn before any
+// arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  every digit flipped: the same answers
+// P3  each range asked alone of its own substring, as the whole of it:
+//     the same answer
+// P4  the string reversed and each range mirrored: the same answers
+// P5  each answer at least every substring of at most 2k + 1 digits in
+//     its range, and no more than every substring
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let digits: Vec[char] = s.chars().collect();
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        let mut count = 0;
+        for start in query[0]..query[1] + 1 {
+            for end in start..query[1] + 1 {
+                let ones = (start..end + 1).filter(|i| digits[i] == '1').count();
+                let zeros = end + 1 - start - ones;
+                if zeros <= k or ones <= k {
+                    count += 1;
+                }
+            }
+        }
+        answers.push(count);
+    }
+    answers
+}
+
+fn answer(arm: i64, s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_count_k_constraint_substrings(s, k, queries),
+        1 => reach_count_k_constraint_substrings(s, k, queries),
+        2 => table_count_k_constraint_substrings(s, k, queries),
+        3 => offline_count_k_constraint_substrings(s, k, queries),
+        _ => solution_count_k_constraint_substrings(s, k, queries),
+    }
+}
+
+
+// ---- star (a_ranges.kara) -------------------------------------------
+
+fn star_count_k_constraint_substrings(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut left: Vec[i64] = Vec.filled(n, 0);
+    // prefix[i]: the sum of i - left[i] + 1 over right ends before i
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut count = [0, 0];
+    let mut start = 0;
+    for i in 0..n {
+        count[if digits[i] == '1' { 1 } else { 0 }] += 1;
+        while count[0] > k and count[1] > k {
+            count[if digits[start] == '1' { 1 } else { 0 }] -= 1;
+            start += 1;
+        }
+        left[i] = start;
+        prefix[i + 1] = prefix[i] + i - start + 1;
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        let (l, r) = (query[0], query[1]);
+        // the first right end in l .. r whose left end is at or after l
+        let mut low = l;
+        let mut high = r + 1;
+        while low < high {
+            let middle = (low + high) / 2;
+            if left[middle] >= l {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        let cut = low;
+        // right ends l .. cut - 1 count 1, 2, .., cut - l starts
+        let length = cut - l;
+        answers.push(length * (length + 1) / 2 + prefix[r + 1] - prefix[cut]);
+    }
+    answers
+}
+
+
+// ---- reach (a_ranges_reach.kara) ------------------------------------
+
+fn reach_count_k_constraint_substrings(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut reach: Vec[i64] = Vec.filled(n, 0);
+    let mut zeros = 0;
+    let mut ones = 0;
+    let mut end = 0;
+    for i in 0..n {
+        // extend while the substring i .. end stays valid
+        while end < n {
+            let (z, o) = if digits[end] == '1' { (zeros, ones + 1) } else { (zeros + 1, ones) };
+            if z > k and o > k {
+                break;
+            }
+            zeros = z;
+            ones = o;
+            end += 1;
+        }
+        reach[i] = end;
+        if digits[i] == '1' {
+            ones -= 1;
+        } else {
+            zeros -= 1;
+        }
+    }
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + reach[i] - i;
+    }
+    queries
+        .iter()
+        .map(|query| {
+            let (l, r) = (query[0], query[1]);
+            // the first start in l .. r whose reach passes r
+            let cut = l + reach[l..r + 1].partition_point(|e| e <= r + 1);
+            let tail = r + 1 - cut;
+            prefix[cut] - prefix[l] + tail * (tail + 1) / 2
+        })
+        .collect()
+}
+
+
+// ---- table (a_ranges_table.kara) ------------------------------------
+
+fn table_count_k_constraint_substrings(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut left: Vec[i64] = Vec.new();
+    let mut count = [0, 0];
+    let mut start = 0;
+    for i in 0..n {
+        count[if digits[i] == '1' { 1 } else { 0 }] += 1;
+        while count[0] > k and count[1] > k {
+            count[if digits[start] == '1' { 1 } else { 0 }] -= 1;
+            start += 1;
+        }
+        left.push(start);
+    }
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + i - left[i] + 1;
+    }
+    let mut first: Vec[i64] = Vec.filled(n, n);
+    let mut j = 0;
+    for l in 0..n {
+        while j < n and left[j] < l {
+            j += 1;
+        }
+        first[l] = j;
+    }
+    let mut answers: Vec[i64] = Vec.new();
+    for query in queries.iter() {
+        let l = query[0];
+        let r = query[1];
+        let cut = first[l].min(r + 1);
+        let length = cut - l;
+        answers.push(length * (length + 1) / 2 + prefix[r + 1] - prefix[cut]);
+    }
+    answers
+}
+
+
+// ---- offline (a_ranges_offline.kara) --------------------------------
+
+fn offline_count_k_constraint_substrings(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let digits: Vec[char] = s.chars().collect();
+    let n = digits.len();
+    let mut left: Vec[i64] = Vec.filled(n, 0);
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut count = [0, 0];
+    let mut start = 0;
+    for i in 0..n {
+        count[if digits[i] == '1' { 1 } else { 0 }] += 1;
+        while count[0] > k and count[1] > k {
+            count[if digits[start] == '1' { 1 } else { 0 }] -= 1;
+            start += 1;
+        }
+        left[i] = start;
+        prefix[i + 1] = prefix[i] + i - start + 1;
+    }
+    let mut order: Vec[i64] = (0..queries.len()).collect();
+    order.sort_by_key(|q| queries[q][0]);
+    let mut answers: Vec[i64] = Vec.filled(queries.len(), 0);
+    let mut j = 0;
+    for q in order.iter() {
+        let l = queries[q][0];
+        let r = queries[q][1];
+        while j < n and left[j] < l {
+            j += 1;
+        }
+        let cut = j.min(r + 1);
+        let length = cut - l;
+        answers[q] = length * (length + 1) / 2 + prefix[r + 1] - prefix[cut];
+    }
+    answers
+}
+
+
+// ---- solution (a_ranges_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_k_constraint_substrings(s: String, k: i32, queries: Vec[Vec[i32]]) -> Vec[i64] {
+        let s = s.bytes();
+        let n = s.len();
+        let mut left = Vec.filled(n, 0);
+        let mut sum = Vec.filled(n + 1, 0);
+        let mut cnt = [0; 2];
+        let mut l = 0;
+        for (i, c) in s.iter().enumerate() {
+            cnt[c & 1] += 1;
+            while cnt[0] > k and cnt[1] > k {
+                cnt[s[l] & 1] -= 1;
+                l += 1;
+            }
+            left[i] = l;
+            sum[i + 1] = sum[i] + (i - l + 1);
+        }
+        queries
+            .iter()
+            .map(|q| {
+                let (ql, qr) = (q[0] as i64, q[1] as i64);
+                let j = ql + left[ql..=qr].partition_point(|x| x < ql);
+                sum[qr + 1] - sum[j] + ((j - ql + 1) * (j - ql) / 2)
+            })
+            .collect()
+    }
+}
+
+fn solution_count_k_constraint_substrings(s: ref String, k: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.count_k_constraint_substrings(
+        s,
+        k as i32,
+        queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect(),
+    )
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "reach", "table", "offline", "solution"];
+    let mut seed = 3261;
+    let mut cases: Vec[(String, i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let one_in = 1 + next_random(mut seed) % 3;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % one_in == 0 { '1' } else { '0' });
+        }
+        let k = 1 + next_random(mut seed) % n;
+        let queries: Vec[Vec[i64]] = (0..5).map(|_| {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            [a.min(b), a.max(b)].to_vec()
+        }).collect();
+        cases.push((s, k, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (s, k, queries)) in cases.iter().enumerate() {
+        let n = s.len();
+        let want = literal(s, k, queries);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, s, k, queries)).collect();
+        let flipped: String = s.chars().map(|c| if c == '1' { '0' } else { '1' }).collect();
+        let reversed: String = s.chars().rev().collect();
+        let mirrored: Vec[Vec[i64]] = queries.iter().map(|q| [n - 1 - q[1], n - 1 - q[0]].to_vec()).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let alone = (0..queries.len()).all(|q| {
+                let (l, r) = (queries[q][0], queries[q][1]);
+                answer(arm, s.substring(l, r + 1), k, [[0, r - l].to_vec()].to_vec())[0] == g[q]
+            });
+            let bounded = (0..queries.len()).all(|q| {
+                let len = queries[q][1] - queries[q][0] + 1;
+                let short = (1..len + 1).filter(|m| m <= 2 * k + 1).map(|m| len - m + 1).sum();
+                short <= g[q] and g[q] <= len * (len + 1) / 2
+            });
+            let verdicts = [
+                g == want,
+                answer(arm, flipped, k, queries) == g,
+                alone,
+                answer(arm, reversed, k, mirrored) == g,
+                bounded,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} k {k} queries {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, 5 ranges each, substring sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
