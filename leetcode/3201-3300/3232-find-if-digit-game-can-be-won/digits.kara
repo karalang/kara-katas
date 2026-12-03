@@ -1,0 +1,83 @@
+// LeetCode #3232 -- Alice takes the side with the larger sum: the
+// single-digit numbers or the double-digit ones. She loses only when
+// the two sums are equal. O(n)
+
+fn can_alice_win(nums: ref Vec[i64]) -> bool {
+    let mut single = 0;
+    let mut double = 0;
+    for x in nums.iter() {
+        if x < 10 {
+            single += x;
+        } else {
+            double += x;
+        }
+    }
+    single != double
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one double-digit
+    // number, two nines, and sums of 10 on each side
+    let cases = [[1, 2, 3, 4, 10], [1, 2, 3, 4, 5, 14], [5, 5, 5, 25], [10], [9, 9], [1, 9, 10]];
+    let answers: Vec[bool] = cases.iter().map(|nums| can_alice_win(nums)).collect();
+    println(f"{answers}");
+    // every array of two single-digit numbers and one double-digit
+    // number, how many Alice wins, and the results folded in order into
+    // a checksum
+    let mut wins = 0;
+    let mut check = 0;
+    for a in 1..=9 {
+        for b in 1..=9 {
+            for c in 10..=99 {
+                let won = can_alice_win([a, b, c]);
+                if won {
+                    wins += 1;
+                }
+                check = (check * 3 + if won { 1 } else { 2 }) % 1000000007;
+            }
+        }
+    }
+    println(f"two singles and a double: Alice wins {wins} of 7290, checksum {check}");
+    // 3000 random arrays of up to 100 numbers, the constraints' most:
+    // half drawn freely, a single digit one time in 2, and half built
+    // even, 1 to 4 double-digit numbers and single digits of 5 to 9
+    // summing to the same, at most 84 numbers
+    let mut seed = 3232;
+    let mut wins = 0;
+    let mut mixed = 0;
+    for _ in 0..3000 {
+        let mut nums: Vec[i64] = Vec.new();
+        if next_random(mut seed) % 2 == 0 {
+            let n = 1 + next_random(mut seed) % 100;
+            for _ in 0..n {
+                nums.push(if next_random(mut seed) % 2 == 0 { 1 + next_random(mut seed) % 9 } else { 10 + next_random(mut seed) % 90 });
+            }
+        } else {
+            let doubles = 1 + next_random(mut seed) % 4;
+            let mut owed = 0;
+            for _ in 0..doubles {
+                let d = 10 + next_random(mut seed) % 90;
+                nums.push(d);
+                owed += d;
+            }
+            while owed > 0 {
+                let s = (5 + next_random(mut seed) % 5).min(owed);
+                nums.insert(next_random(mut seed) % (nums.len() + 1), s);
+                owed -= s;
+            }
+        }
+        let won = can_alice_win(nums);
+        if won {
+            wins += 1;
+        }
+        mixed = (mixed * 31 + if won { nums.len() } else { 1000 }) % 1000000007;
+    }
+    println(f"3000 random arrays: Alice wins {wins}, checksum {mixed}");
+}

@@ -1,0 +1,199 @@
+// LeetCode #3232: Find if Digit Game Can Be Won -- the differential.
+// The five arms against the statement read literally: Alice tries both
+// choices, every number whose digits, counted by repeated division by
+// 10, number one, and then every number whose digits number two; Bob
+// gets the rest, and Alice wins when either choice gives her the
+// strictly larger sum. 2000 random arrays of 1 to 12 numbers, half of
+// them built even, all drawn before any arm answers.
+//
+// P1  the result is the literal reading's
+// P2  the array reversed: the same result
+// P3  the array turned by one place: the same result
+// P4  the array written twice over: the same result
+// P5  10, 1 and 9 added at the end: the same result
+// P6  each arm agrees with at least three of the other four
+
+fn digit_count(x: i64) -> i64 {
+    let mut count = 0;
+    let mut rest = x;
+    while rest > 0 {
+        rest /= 10;
+        count += 1;
+    }
+    count
+}
+
+fn literal(nums: ref Vec[i64]) -> bool {
+    for digits in 1..=2 {
+        let mut alice = 0;
+        let mut bob = 0;
+        for x in nums.iter() {
+            if digit_count(x) == digits {
+                alice += x;
+            } else {
+                bob += x;
+            }
+        }
+        if alice > bob {
+            return true;
+        }
+    }
+    false
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> bool {
+    match arm {
+        0 => star_can_alice_win(nums),
+        1 => signed_can_alice_win(nums),
+        2 => partition_can_alice_win(nums),
+        3 => text_can_alice_win(nums),
+        _ => solution_can_alice_win(nums),
+    }
+}
+
+
+// ---- star (a_digits.kara) -------------------------------------------
+
+fn star_can_alice_win(nums: ref Vec[i64]) -> bool {
+    let mut single = 0;
+    let mut double = 0;
+    for x in nums.iter() {
+        if x < 10 {
+            single += x;
+        } else {
+            double += x;
+        }
+    }
+    single != double
+}
+
+
+// ---- signed (a_digits_signed.kara) ----------------------------------
+
+fn signed_can_alice_win(nums: ref Vec[i64]) -> bool {
+    nums.iter().map(|x| if x < 10 { x } else { -x }).sum() != 0
+}
+
+
+// ---- partition (a_digits_partition.kara) ----------------------------
+
+fn partition_can_alice_win(nums: ref Vec[i64]) -> bool {
+    let (single, double): (Vec[i64], Vec[i64]) = nums.iter().cloned().partition(|x| x < 10);
+    single.iter().sum() != double.iter().sum()
+}
+
+
+// ---- text (a_digits_text.kara) --------------------------------------
+
+fn text_can_alice_win(nums: ref Vec[i64]) -> bool {
+    let mut by_length = [0, 0, 0];
+    for x in nums.iter() {
+        by_length[x.to_string().len()] += x;
+    }
+    by_length[1] != by_length[2]
+}
+
+
+// ---- solution (a_digits_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_alice_win(nums: Vec[i32]) -> bool {
+        let mut (a, b) = (0, 0);
+        for x in nums {
+            if x < 10 {
+                a += x;
+            } else {
+                b += x;
+            }
+        }
+        a != b
+    }
+}
+
+fn solution_can_alice_win(nums: ref Vec[i64]) -> bool {
+    Solution.can_alice_win(nums.iter().map(|x| x as i32).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "signed", "partition", "text", "solution"];
+    let mut seed = 3232;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let mut nums: Vec[i64] = Vec.new();
+        if next_random(mut seed) % 2 == 0 {
+            let n = 1 + next_random(mut seed) % 12;
+            for _ in 0..n {
+                nums.push(if next_random(mut seed) % 2 == 0 { 1 + next_random(mut seed) % 9 } else { 10 + next_random(mut seed) % 90 });
+            }
+        } else {
+            let mut owed = 10 + next_random(mut seed) % 30;
+            nums.push(owed);
+            while owed > 0 {
+                let s = (1 + next_random(mut seed) % 9).min(owed);
+                nums.insert(next_random(mut seed) % (nums.len() + 1), s);
+                owed -= s;
+            }
+        }
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut wins = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        if want {
+            wins += 1;
+        }
+        check = (check * 31 + if want { nums.len() } else { 100 }) % 1000000007;
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mut turned: Vec[i64] = nums[1..].to_vec();
+        turned.push(nums[0]);
+        let mut twice = nums.clone();
+        twice.extend(nums.iter().cloned());
+        let mut more = nums.clone();
+        more.extend([10, 1, 9]);
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, turned) == g,
+                answer(arm, twice) == g,
+                answer(arm, more) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, Alice wins {wins}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
