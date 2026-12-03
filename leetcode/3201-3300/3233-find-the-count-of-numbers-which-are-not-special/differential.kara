@@ -1,0 +1,284 @@
+// LeetCode #3233: Find the Count of Numbers Which Are Not Special --
+// the differential. The five arms against the statement read
+// literally: every number in the range has its proper divisors counted
+// by trying every d from 1 to x - 1, and it is special when there are
+// exactly two. 2000 random ranges with r up to 200 and up to 30 numbers
+// long, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  the range cut in two at its middle: the two counts add up
+// P3  one more number at the top: the count grows by 0 or 1, and by 0
+//     exactly when that number is special
+// P4  the count from 1 to r less the count from 1 to l - 1: the same
+// P5  between 0 and the size of the range, and the whole range when it
+//     holds no square
+// P6  each arm agrees with at least three of the other four
+
+fn special(x: i64) -> bool {
+    (1..x).filter(|d| x % d == 0).count() == 2
+}
+
+fn literal(l: i64, r: i64) -> i64 {
+    (l..=r).filter(|x| not special(x)).count()
+}
+
+fn answer(arm: i64, l: i64, r: i64) -> i64 {
+    match arm {
+        0 => star_non_special_count(l, r),
+        1 => linear_non_special_count(l, r),
+        2 => trial_non_special_count(l, r),
+        3 => segment_non_special_count(l, r),
+        _ => solution_non_special_count(l, r),
+    }
+}
+
+
+// ---- star (a_special.kara) ------------------------------------------
+
+fn star_root(x: i64) -> i64 {
+    // the largest k with k * k <= x
+    let mut k = (x as f64).sqrt() as i64;
+    while k * k > x {
+        k -= 1;
+    }
+    while (k + 1) * (k + 1) <= x {
+        k += 1;
+    }
+    k
+}
+
+fn star_non_special_count(l: i64, r: i64) -> i64 {
+    let top = star_root(r);
+    let mut prime: Vec[bool] = Vec.filled(top + 1, true);
+    let mut special = 0;
+    for p in 2..=top {
+        if prime[p] {
+            if p * p >= l {
+                special += 1;
+            }
+            let mut m = p * p;
+            while m <= top {
+                prime[m] = false;
+                m += p;
+            }
+        }
+    }
+    r - l + 1 - special
+}
+
+
+// ---- linear (a_special_linear.kara) ---------------------------------
+
+fn linear_root(x: i64) -> i64 {
+    let mut k = 0;
+    let mut step = 1 << 16;
+    while step > 0 {
+        if (k + step) * (k + step) <= x {
+            k += step;
+        }
+        step /= 2;
+    }
+    k
+}
+
+fn linear_non_special_count(l: i64, r: i64) -> i64 {
+    let top = linear_root(r);
+    let mut smallest: Vec[i64] = Vec.filled(top + 1, 0);
+    let mut primes: Vec[i64] = Vec.new();
+    for i in 2..=top {
+        if smallest[i] == 0 {
+            smallest[i] = i;
+            primes.push(i);
+        }
+        for p in primes.iter() {
+            if p > smallest[i] or i * p > top {
+                break;
+            }
+            smallest[i * p] = p;
+        }
+    }
+    // primes with p * p >= l start at the first p >= linear_root(l - 1) + 1
+    let low = linear_root(l - 1) + 1;
+    let first = primes.partition_point(|p| p < low);
+    r - l + 1 - (primes.len() - first)
+}
+
+
+// ---- trial (a_special_trial.kara) -----------------------------------
+
+fn trial_is_prime(k: i64) -> bool {
+    if k < 2 {
+        return false;
+    }
+    if k % 2 == 0 {
+        return k == 2;
+    }
+    let mut d = 3;
+    while d * d <= k {
+        if k % d == 0 {
+            return false;
+        }
+        d += 2;
+    }
+    true
+}
+
+fn trial_non_special_count(l: i64, r: i64) -> i64 {
+    let mut k = 1;
+    while k * k < l {
+        k += 1;
+    }
+    let mut special = 0;
+    while k * k <= r {
+        if trial_is_prime(k) {
+            special += 1;
+        }
+        k += 1;
+    }
+    r - l + 1 - special
+}
+
+
+// ---- segment (a_special_segment.kara) -------------------------------
+
+fn segment_non_special_count(l: i64, r: i64) -> i64 {
+    let mut a = 1;
+    while a * a < l {
+        a += 1;
+    }
+    let mut b = a - 1;
+    while (b + 1) * (b + 1) <= r {
+        b += 1;
+    }
+    if b < a {
+        return r - l + 1;
+    }
+    let mut c = 1;
+    while (c + 1) * (c + 1) <= b {
+        c += 1;
+    }
+    let mut small: Vec[bool] = Vec.filled(c + 1, true);
+    let mut window: Vec[bool] = Vec.filled(b - a + 1, true);
+    for p in 2..=c {
+        if not small[p] {
+            continue;
+        }
+        let mut m = p * p;
+        while m <= c {
+            small[m] = false;
+            m += p;
+        }
+        // the first multiple of p in the window that is not p itself
+        let mut start = ((a + p - 1) / p) * p;
+        if start < p * p {
+            start = p * p;
+        }
+        while start <= b {
+            window[start - a] = false;
+            start += p;
+        }
+    }
+    let special = (a..=b).filter(|k| k >= 2 and window[k - a]).count();
+    r - l + 1 - special
+}
+
+
+// ---- solution (a_special_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn non_special_count(l: i32, r: i32) -> i32 {
+        let m = (r as f64).sqrt() as i64;
+        let mut is_prime = Vec.filled(m + 1, true);
+        is_prime[0] = false;
+        is_prime[1] = false;
+        for i in 2..=m {
+            if is_prime[i] {
+                let mut j = i * i;
+                while j <= m {
+                    is_prime[j] = false;
+                    j += i;
+                }
+            }
+        }
+        let lo = (l as f64).sqrt().ceil() as i64;
+        let mut cnt: i32 = 0;
+        for i in lo..=m {
+            if is_prime[i] {
+                cnt += 1;
+            }
+        }
+        r - l + 1 - cnt
+    }
+}
+
+fn solution_non_special_count(l: i64, r: i64) -> i64 {
+    Solution.non_special_count(l as i32, r as i32)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "linear", "trial", "segment", "solution"];
+    let mut seed = 3233;
+    let mut cases: Vec[(i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let l = 1 + next_random(mut seed) % 180;
+        let r = (l + next_random(mut seed) % 30).min(200);
+        cases.push((l, r));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (l, r)) in cases.iter().enumerate() {
+        let want = literal(l, r);
+        sum += want;
+        check = (check * 31 + want * l + r) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, l, r)).collect();
+        let middle = (l + r) / 2;
+        let size = r - l + 1;
+        let has_square = (l..=r).any(|x| (1..=x).any(|k| k * k == x));
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let halves = if middle < r { answer(arm, l, middle) + answer(arm, middle + 1, r) } else { g };
+            let grown = answer(arm, l, r + 1) - g;
+            let from_one = if l > 1 { answer(arm, 1, r) - answer(arm, 1, l - 1) } else { answer(arm, 1, r) };
+            let verdicts = [
+                g == want,
+                halves == g,
+                grown == if special(r + 1) { 0 } else { 1 },
+                from_one == g,
+                g >= 0 and g <= size and (has_square or g == size),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} l {l} r {r}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} ranges, count sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,74 @@
+// LeetCode #3233 -- the primes up to the square root of r from a linear
+// sieve, each composite crossed out once by its smallest prime factor;
+// the primes whose squares fall in the range are the tail of the sorted
+// list from a binary search, and the rest of the range is the answer.
+// O(sqrt(r))
+
+fn root(x: i64) -> i64 {
+    let mut k = 0;
+    let mut step = 1 << 16;
+    while step > 0 {
+        if (k + step) * (k + step) <= x {
+            k += step;
+        }
+        step /= 2;
+    }
+    k
+}
+
+fn non_special_count(l: i64, r: i64) -> i64 {
+    let top = root(r);
+    let mut smallest: Vec[i64] = Vec.filled(top + 1, 0);
+    let mut primes: Vec[i64] = Vec.new();
+    for i in 2..=top {
+        if smallest[i] == 0 {
+            smallest[i] = i;
+            primes.push(i);
+        }
+        for p in primes.iter() {
+            if p > smallest[i] or i * p > top {
+                break;
+            }
+            smallest[i * p] = p;
+        }
+    }
+    // primes with p * p >= l start at the first p >= root(l - 1) + 1
+    let low = root(l - 1) + 1;
+    let first = primes.partition_point(|p| p < low);
+    r - l + 1 - (primes.len() - first)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and four more: the single number 1, a
+    // prime's square alone, the square of 31607, the largest prime
+    // below the root of 10^9, alone, and the whole range of the
+    // constraints
+    let cases = [(5, 7), (4, 16), (1, 1), (961, 961), (999002449, 999002449), (1, 1000000000)];
+    let answers: Vec[i64] = cases.iter().map(|(l, r)| non_special_count(l, r)).collect();
+    println(f"{answers}");
+    // ranges at the top of the constraints: the last million below
+    // 10^9, and the ranges ending at 10^9 from 10^8 and from 9 * 10^8
+    let top = [(999000000, 1000000000), (100000000, 1000000000), (900000000, 1000000000)];
+    let answers: Vec[i64] = top.iter().map(|(l, r)| non_special_count(l, r)).collect();
+    println(f"{answers}");
+    // 3000 random ranges with l up to 10^6 and lengths up to 10^6,
+    // folded into a checksum
+    let mut seed = 3233;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let l = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000;
+        let r = l + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000;
+        let count = non_special_count(l, r);
+        total += r - l + 1 - count;
+        check = (check * 31 + count % 1000003) % 1000000007;
+    }
+    println(f"3000 random ranges: {total} special numbers, checksum {check}");
+}
