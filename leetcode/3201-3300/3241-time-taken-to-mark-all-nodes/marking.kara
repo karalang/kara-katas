@@ -1,0 +1,119 @@
+// LeetCode #3241 -- a node is marked 1 after an odd neighbour reaches
+// it, 2 after an even one, so the time to mark everything from a start
+// is its longest path out, each node on it weighing 1 if odd and 2 if
+// even, the start itself free. Rerooting: a sweep up the tree keeps
+// each node's two best paths down through different children, and a
+// sweep down hands every child the best path that leaves through its
+// parent. O(n)
+
+fn weight(v: i64) -> i64 {
+    if v % 2 == 1 { 1 } else { 2 }
+}
+
+fn time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut next_to: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for e in edges.iter() {
+        next_to[e[0]].push(e[1]);
+        next_to[e[1]].push(e[0]);
+    }
+    // a breadth-first order from node 0, parents before children
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < order.len() {
+        let u = order[head];
+        head += 1;
+        for v in next_to[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    // the best and second best paths down, and the child the best runs
+    // through
+    let mut best = Vec.filled(n, 0);
+    let mut second = Vec.filled(n, 0);
+    let mut through = Vec.filled(n, -1);
+    for k in (1..n).rev() {
+        let v = order[k];
+        let p = parent[v];
+        let path = weight(v) + best[v];
+        if path > best[p] {
+            second[p] = best[p];
+            best[p] = path;
+            through[p] = v;
+        } else if path > second[p] {
+            second[p] = path;
+        }
+    }
+    // the best path leaving each node through its parent
+    let mut up = Vec.filled(n, 0);
+    for k in 1..n {
+        let v = order[k];
+        let p = parent[v];
+        let sideways = if through[p] == v { second[p] } else { best[p] };
+        up[v] = weight(p) + up[p].max(sideways);
+    }
+    (0..n).map(|v| best[v].max(up[v])).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(n: i64, reach: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    // node v joined to one of the `reach` nodes before it, or any
+    // before it when it has fewer
+    (1..n).map(|v| [v, v - 1 - next_random(mut seed) % v.min(reach)].to_vec()).collect()
+}
+
+fn fold(times: ref Vec[i64]) -> (i64, i64) {
+    // the largest time, and a checksum of all of them in node order
+    let mut check = 0;
+    for t in times.iter() {
+        check = (check * 31 + t) % 1000000007;
+    }
+    (times.iter().max().unwrap(), check)
+}
+
+fn main() {
+    // LeetCode's three examples and three more: a path of five from an
+    // even end, a star of six round node 3, and the second example with
+    // its edge written the other way
+    let cases = [
+        [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(),
+        [[0, 1].to_vec()].to_vec(),
+        [[2, 4].to_vec(), [0, 1].to_vec(), [2, 3].to_vec(), [0, 2].to_vec()].to_vec(),
+        [[0, 1].to_vec(), [1, 2].to_vec(), [2, 3].to_vec(), [3, 4].to_vec()].to_vec(),
+        [[3, 0].to_vec(), [3, 1].to_vec(), [3, 2].to_vec(), [3, 4].to_vec(), [3, 5].to_vec()].to_vec(),
+        [[1, 0].to_vec()].to_vec(),
+    ];
+    for edges in cases.iter() {
+        println(f"{time_taken(edges)}");
+    }
+    // 100000 nodes, the constraints' most: a path, a star round node 0,
+    // and a random tree, each folded to its largest time and a checksum
+    let mut seed = 3241;
+    let path: Vec[Vec[i64]] = (1..100000).map(|v| [v - 1, v].to_vec()).collect();
+    let star: Vec[Vec[i64]] = (1..100000).map(|v| [0, v].to_vec()).collect();
+    let random = random_tree(100000, 100000, mut seed);
+    println(f"{fold(time_taken(path))} {fold(time_taken(star))} {fold(time_taken(random))}");
+    // 3000 random trees of 2 to 40 nodes, each node joined to one of the
+    // 1 to 6 nodes before it
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let reach = 1 + next_random(mut seed) % 6;
+        let edges = random_tree(n, reach, mut seed);
+        let (largest, folded) = fold(time_taken(edges));
+        total += largest;
+        check = (check * 31 + folded) % 1000000007;
+    }
+    println(f"3000 random trees: largest-time sum {total}, checksum {check}");
+}

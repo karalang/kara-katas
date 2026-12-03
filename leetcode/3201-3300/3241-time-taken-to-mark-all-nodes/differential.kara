@@ -1,0 +1,406 @@
+// LeetCode #3241: Time Taken to Mark All Nodes -- the differential. The
+// five arms against the statement read literally: for each start, time
+// runs one step at a time from 0, an odd node is marked at time x when
+// a neighbour was marked by time x - 1 and an even node when one was
+// marked by time x - 2, and the start's answer is the time the last
+// node is marked. 2000 random trees of 2 to 12 nodes, each node joined
+// to one of the 1 to 4 nodes before it, all drawn before any arm
+// answers.
+//
+// P1  the times are the literal reading's
+// P2  the edges listed backwards, each with its ends swapped: the same
+//     times
+// P3  across every edge (u, v), u's time is at most v's time and v's
+//     own weight, and the other way round
+// P4  a new leaf hung on node 0: no time drops
+// P5  every time at least 1 and at most 2 (n - 1)
+// P6  each arm agrees with at least three of the other four
+
+fn literal(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    (0..n).map(|start| {
+        let mut marked = Vec.filled(n, -1);
+        marked[start] = 0;
+        let mut time = 0;
+        while marked.iter().any(|t| t < 0) {
+            time += 1;
+            let before = marked.clone();
+            for e in edges.iter() {
+                for (a, b) in [(e[0], e[1]), (e[1], e[0])] {
+                    let wait = if b % 2 == 1 { 1 } else { 2 };
+                    if before[b] < 0 and before[a] >= 0 and before[a] <= time - wait {
+                        marked[b] = time;
+                    }
+                }
+            }
+        }
+        time
+    }).collect()
+}
+
+fn answer(arm: i64, edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_time_taken(edges),
+        1 => sweeps_time_taken(edges),
+        2 => split_time_taken(edges),
+        3 => multiset_time_taken(edges),
+        _ => solution_time_taken(edges),
+    }
+}
+
+
+// ---- star (a_marking.kara) ------------------------------------------
+
+fn star_weight(v: i64) -> i64 {
+    if v % 2 == 1 { 1 } else { 2 }
+}
+
+fn star_time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut next_to: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for e in edges.iter() {
+        next_to[e[0]].push(e[1]);
+        next_to[e[1]].push(e[0]);
+    }
+    // a breadth-first order from node 0, parents before children
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < order.len() {
+        let u = order[head];
+        head += 1;
+        for v in next_to[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    // the best and second best paths down, and the child the best runs
+    // through
+    let mut best = Vec.filled(n, 0);
+    let mut second = Vec.filled(n, 0);
+    let mut through = Vec.filled(n, -1);
+    for k in (1..n).rev() {
+        let v = order[k];
+        let p = parent[v];
+        let path = star_weight(v) + best[v];
+        if path > best[p] {
+            second[p] = best[p];
+            best[p] = path;
+            through[p] = v;
+        } else if path > second[p] {
+            second[p] = path;
+        }
+    }
+    // the best path leaving each node through its parent
+    let mut up = Vec.filled(n, 0);
+    for k in 1..n {
+        let v = order[k];
+        let p = parent[v];
+        let sideways = if through[p] == v { second[p] } else { best[p] };
+        up[v] = star_weight(p) + up[p].max(sideways);
+    }
+    (0..n).map(|v| best[v].max(up[v])).collect()
+}
+
+
+// ---- sweeps (a_marking_sweeps.kara) ---------------------------------
+
+fn sweeps_weight(v: i64) -> i64 {
+    if v % 2 == 1 { 1 } else { 2 }
+}
+
+fn sweeps_path_weights(next_to: ref Vec[Vec[i64]], from: i64) -> Vec[i64] {
+    // the weight of the path from `from` to each node, both ends counted
+    let n = next_to.len();
+    let mut total = Vec.filled(n, -1);
+    total[from] = sweeps_weight(from);
+    let mut stack: Vec[i64] = [from].to_vec();
+    while let Some(u) = stack.pop() {
+        for v in next_to[u].iter() {
+            if total[v] < 0 {
+                total[v] = total[u] + sweeps_weight(v);
+                stack.push(v);
+            }
+        }
+    }
+    total
+}
+
+fn sweeps_farthest(next_to: ref Vec[Vec[i64]], from: i64) -> i64 {
+    let total = sweeps_path_weights(next_to, from);
+    let mut best = if from == 0 { 1 } else { 0 };
+    for v in 0..total.len() {
+        if v != from and total[v] > total[best] {
+            best = v;
+        }
+    }
+    best
+}
+
+fn sweeps_time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut next_to: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for e in edges.iter() {
+        next_to[e[0]].push(e[1]);
+        next_to[e[1]].push(e[0]);
+    }
+    let a = sweeps_farthest(next_to, 0);
+    let b = sweeps_farthest(next_to, a);
+    let from_a = sweeps_path_weights(next_to, a);
+    let from_b = sweeps_path_weights(next_to, b);
+    (0..n).map(|u| {
+        let to_a = if u == a { 0 } else { from_a[u] };
+        let to_b = if u == b { 0 } else { from_b[u] };
+        to_a.max(to_b) - sweeps_weight(u)
+    }).collect()
+}
+
+
+// ---- split (a_marking_split.kara) -----------------------------------
+
+fn split_weight(v: i64) -> i64 {
+    if v % 2 == 1 { 1 } else { 2 }
+}
+
+fn split_down(next_to: ref Vec[Vec[i64]], u: i64, from: i64, below: mut ref Vec[i64]) {
+    let mut best = 0;
+    for v in next_to[u].iter() {
+        if v != from {
+            split_down(next_to, v, u, mut below);
+            best = best.max(split_weight(v) + below[v]);
+        }
+    }
+    below[u] = best;
+}
+
+fn split_across(next_to: ref Vec[Vec[i64]], u: i64, from: i64, below: ref Vec[i64], above: mut ref Vec[i64]) {
+    let children: Vec[i64] = next_to[u].iter().filter(|v| v != from).collect();
+    let k = children.len();
+    let paths: Vec[i64] = children.iter().map(|v| split_weight(v) + below[v]).collect();
+    // prefix[i]: the best of paths[..i]; suffix[i]: the best of paths[i..]
+    let mut prefix = Vec.filled(k + 1, 0);
+    let mut suffix = Vec.filled(k + 1, 0);
+    for i in 0..k {
+        prefix[i + 1] = prefix[i].max(paths[i]);
+        suffix[k - 1 - i] = suffix[k - i].max(paths[k - 1 - i]);
+    }
+    for i in 0..k {
+        let v = children[i];
+        let outside = above[u].max(prefix[i]).max(suffix[i + 1]);
+        above[v] = split_weight(u) + outside;
+        split_across(next_to, v, u, below, mut above);
+    }
+}
+
+fn split_time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut next_to: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for e in edges.iter() {
+        next_to[e[0]].push(e[1]);
+        next_to[e[1]].push(e[0]);
+    }
+    let mut below = Vec.filled(n, 0);
+    split_down(next_to, 0, -1, mut below);
+    let mut above = Vec.filled(n, 0);
+    split_across(next_to, 0, -1, below, mut above);
+    (0..n).map(|v| below[v].max(above[v])).collect()
+}
+
+
+// ---- multiset (a_marking_multiset.kara) -----------------------------
+
+fn multiset_weight(v: i64) -> i64 {
+    if v % 2 == 1 { 1 } else { 2 }
+}
+
+fn multiset_largest(paths: ref SortedMap[i64, i64]) -> i64 {
+    match paths.last() {
+        Some((path, _)) => path,
+        None => 0,
+    }
+}
+
+fn multiset_time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut next_to: Vec[Vec[i64]] = (0..n).map(|_| Vec.new()).collect();
+    for e in edges.iter() {
+        next_to[e[0]].push(e[1]);
+        next_to[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < order.len() {
+        let u = order[head];
+        head += 1;
+        for v in next_to[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut paths: Vec[SortedMap[i64, i64]] = (0..n).map(|_| SortedMap.new()).collect();
+    let mut below = Vec.filled(n, 0);
+    for k in (1..n).rev() {
+        let v = order[k];
+        below[v] = multiset_largest(paths[v]);
+        let path = multiset_weight(v) + below[v];
+        let p = parent[v];
+        paths[p][path] = paths[p].get(path).unwrap_or(0) + 1;
+    }
+    below[0] = multiset_largest(paths[0]);
+    let mut above = Vec.filled(n, 0);
+    for k in 1..n {
+        let v = order[k];
+        let p = parent[v];
+        let own = multiset_weight(v) + below[v];
+        let left = paths[p][own] - 1;
+        if left == 0 {
+            paths[p].remove(own);
+        } else {
+            paths[p][own] = left;
+        }
+        above[v] = multiset_weight(p) + above[p].max(multiset_largest(paths[p]));
+        paths[p][own] = paths[p].get(own).unwrap_or(0) + 1;
+    }
+    (0..n).map(|v| below[v].max(above[v])).collect()
+}
+
+
+// ---- solution (a_marking_solution.kara) -----------------------------
+
+fn solution_reroot(x: usize, fa: usize, from_up: i32, g: ref Vec[Vec[usize]], nodes: ref Vec[(i32, i32, usize)], ans: mut ref Vec[i32]) {
+    let (max_d, max_d2, my) = nodes[x];
+    ans[x] = from_up.max(max_d);
+    let w = 2 - (x % 2) as i32;
+    for y in ref g[x] {
+        if y != fa {
+            let up = from_up.max(if y == my { max_d2 } else { max_d }) + w;
+            solution_reroot(y, x, up, g, nodes, mut ans);
+        }
+    }
+}
+
+fn solution_dfs(x: usize, fa: usize, g: ref Vec[Vec[usize]], nodes: mut ref Vec[(i32, i32, usize)]) -> i32 {
+    let mut max_d = 0;
+    let mut max_d2 = 0;
+    let mut my = 0;
+    for y in ref g[x] {
+        if y == fa {
+            continue;
+        }
+        let depth = solution_dfs(y, x, g, mut nodes) + 2 - (y % 2) as i32;
+        if depth > max_d {
+            max_d2 = max_d;
+            max_d = depth;
+            my = y;
+        } else if depth > max_d2 {
+            max_d2 = depth;
+        }
+    }
+    nodes[x] = (max_d, max_d2, my);
+    max_d
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn time_taken(edges: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let x = e[0] as usize;
+            let y = e[1] as usize;
+            g[x].push(y);
+            g[y].push(x);
+        }
+
+        // nodes[x] = (max_d, max_d2, my): the longest and second longest
+        // path down from x, and the child the longest goes through
+        let mut nodes = Vec.filled(n, (0, 0, 0));
+        solution_dfs(0, usize.MAX, g, mut nodes);
+
+        let mut ans = Vec.filled(n, 0);
+        solution_reroot(0, usize.MAX, 0, g, nodes, mut ans);
+        ans
+    }
+}
+
+fn solution_time_taken(edges: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.time_taken(edges.iter().map(|e| e.iter().map(|v| v as i32).collect()).collect())
+        .into_iter()
+        .map(|t| t as i64)
+        .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sweeps", "split", "multiset", "solution"];
+    let mut seed = 3241;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let reach = 1 + next_random(mut seed) % 4;
+        let edges: Vec[Vec[i64]] = (1..n).map(|v| [v, v - 1 - next_random(mut seed) % v.min(reach)].to_vec()).collect();
+        cases.push(edges);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, edges) in cases.iter().enumerate() {
+        let n = edges.len() + 1;
+        let want = literal(edges);
+        for t in want.iter() {
+            sum += t;
+            check = (check * 31 + t) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, edges)).collect();
+        let backwards: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let mut grown = edges.clone();
+        grown.push([0, n].to_vec());
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let weight = |v: i64| if v % 2 == 1 { 1 } else { 2 };
+            let after = answer(arm, grown);
+            let verdicts = [
+                g == want,
+                answer(arm, backwards) == g,
+                edges.iter().all(|e| g[e[0]] <= g[e[1]] + weight(e[1]) and g[e[1]] <= g[e[0]] + weight(e[0])),
+                (0..n).all(|v| after[v] >= g[v]),
+                g.iter().all(|t| t >= 1 and t <= 2 * (n - 1)),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} edges {edges}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, time sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
