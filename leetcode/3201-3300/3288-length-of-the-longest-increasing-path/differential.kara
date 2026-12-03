@@ -1,0 +1,320 @@
+// LeetCode #3288: Length of the Longest Increasing Path -- the
+// differential. The five arms against the statement read literally:
+// every subset of the points, by bitmask, taken in order of x, counted
+// when it holds point k and both x and y rise strictly along it, and
+// the largest such count. 2000 random sets of 1 to 8 distinct points
+// with coordinates 0 to 5, so that equal x and equal y are common, with
+// k drawn among them, all before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the answer is at least 1 and at most the number of distinct x
+//     values and the number of distinct y values
+// P3  the points listed in reverse, k following its point: the same
+// P4  the points transposed, x and y swapped: the same answer
+// P5  the points mirrored, (5 - x, 5 - y): the same answer, the path
+//     walked backwards
+// P6  each arm agrees with at least three of the other four
+
+fn literal(points: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let n = points.len();
+    let mut best = 0;
+    for mask in 0..(1 << n) {
+        if mask >> k & 1 == 0 {
+            continue;
+        }
+        let mut chosen: Vec[(i64, i64)] = Vec.new();
+        for i in 0..n {
+            if mask >> i & 1 == 1 {
+                chosen.push((points[i][0], points[i][1]));
+            }
+        }
+        chosen.sort();
+        let mut rising = true;
+        for i in 1..chosen.len() {
+            if not (chosen[i - 1].0 < chosen[i].0 and chosen[i - 1].1 < chosen[i].1) {
+                rising = false;
+            }
+        }
+        if rising {
+            best = max(best, chosen.len());
+        }
+    }
+    best
+}
+
+
+// ---- star (a_path.kara) ---------------------------------------------
+
+fn star_longest_chain(points: own Vec[(i64, i64)]) -> i64 {
+    let mut points = points;
+    points.sort_by(|a, b| if a.0 != b.0 { a.0.cmp(b.0) } else { b.1.cmp(a.1) });
+    let mut tails: Vec[i64] = Vec.new();
+    for (_, y) in points.iter() {
+        let place = tails.partition_point(|t| t < y);
+        if place == tails.len() {
+            tails.push(y);
+        } else {
+            tails[place] = y;
+        }
+    }
+    tails.len()
+}
+
+fn star_max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let (kx, ky) = (coordinates[k][0], coordinates[k][1]);
+    let mut before: Vec[(i64, i64)] = Vec.new();
+    let mut after: Vec[(i64, i64)] = Vec.new();
+    for point in coordinates.iter() {
+        let (x, y) = (point[0], point[1]);
+        if x < kx and y < ky {
+            before.push((x, y));
+        } else if x > kx and y > ky {
+            after.push((x, y));
+        }
+    }
+    star_longest_chain(before) + 1 + star_longest_chain(after)
+}
+
+
+// ---- fenwick (a_path_fenwick.kara) ----------------------------------
+
+fn fenwick_ending_lengths(xs: ref Vec[i64], ranks: ref Vec[i64], size: i64) -> Vec[i64] {
+    let n = xs.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| xs[i]);
+    let mut tree: Vec[i64] = Vec.filled(size + 1, 0);
+    let mut lengths: Vec[i64] = Vec.filled(n, 0);
+    let mut start = 0;
+    while start < n {
+        let mut stop = start;
+        while stop < n and xs[order[stop]] == xs[order[start]] {
+            stop += 1;
+        }
+        for i in order[start..stop].iter() {
+            // the best length over ranks below this one
+            let mut best = 0;
+            let mut at = ranks[i];
+            while at > 0 {
+                best = max(best, tree[at]);
+                at -= at & -at;
+            }
+            lengths[i] = best + 1;
+        }
+        for i in order[start..stop].iter() {
+            let mut at = ranks[i] + 1;
+            while at <= size {
+                tree[at] = max(tree[at], lengths[i]);
+                at += at & -at;
+            }
+        }
+        start = stop;
+    }
+    lengths
+}
+
+fn fenwick_max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let n = coordinates.len();
+    let mut ys: Vec[i64] = coordinates.iter().map(|p| p[1]).collect();
+    ys.sort();
+    ys.dedup();
+    let size = ys.len();
+    let xs: Vec[i64] = coordinates.iter().map(|p| p[0]).collect();
+    let ranks: Vec[i64] = coordinates.iter().map(|p| ys.partition_point(|y| y < p[1])).collect();
+    let ending = fenwick_ending_lengths(xs, ranks, size);
+    // the same walk with both coordinates turned around gives the
+    // longest path starting at each point
+    let flipped_xs: Vec[i64] = xs.iter().map(|x| -x).collect();
+    let flipped_ranks: Vec[i64] = ranks.iter().map(|r| size - 1 - r).collect();
+    let starting = fenwick_ending_lengths(flipped_xs, flipped_ranks, size);
+    ending[k] + starting[k] - 1
+}
+
+
+// ---- sorted (a_path_sorted.kara) ------------------------------------
+
+fn sorted_chain_length(points: own Vec[(i64, i64)]) -> i64 {
+    let mut points = points;
+    points.sort_by_key(|p| (p.0, -p.1));
+    let mut tails: SortedSet[i64] = SortedSet.new();
+    for (_, y) in points.iter() {
+        if let Some(above) = tails.range_inclusive(y, i64.MAX).next() {
+            tails.remove(above);
+        }
+        tails.insert(y);
+    }
+    tails.len()
+}
+
+fn sorted_max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let (kx, ky) = (coordinates[k][0], coordinates[k][1]);
+    let below: Vec[(i64, i64)] = coordinates.iter().filter(|p| p[0] < kx and p[1] < ky).map(|p| (p[0], p[1])).collect();
+    let above: Vec[(i64, i64)] = coordinates.iter().filter(|p| p[0] > kx and p[1] > ky).map(|p| (p[0], p[1])).collect();
+    sorted_chain_length(below) + 1 + sorted_chain_length(above)
+}
+
+
+// ---- ends (a_path_ends.kara) ----------------------------------------
+
+fn ends_ending_at(points: ref Vec[(i64, i64)]) -> Vec[i64] {
+    let n = points.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by(|a, b| {
+        let (pa, pb) = (points[a], points[b]);
+        if pa.0 == pb.0 { pb.1.cmp(pa.1) } else { pa.0.cmp(pb.0) }
+    });
+    let mut tails: Vec[i64] = Vec.new();
+    let mut lengths: Vec[i64] = Vec.filled(n, 0);
+    for i in order.iter() {
+        let y = points[i].1;
+        let mut low = 0;
+        let mut high = tails.len();
+        while low < high {
+            let middle = (low + high) / 2;
+            if tails[middle] < y {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        if low == tails.len() {
+            tails.push(y);
+        } else {
+            tails[low] = y;
+        }
+        lengths[i] = low + 1;
+    }
+    lengths
+}
+
+fn ends_max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let forward: Vec[(i64, i64)] = coordinates.iter().map(|p| (p[0], p[1])).collect();
+    let backward: Vec[(i64, i64)] = coordinates.iter().map(|p| (-p[0], -p[1])).collect();
+    ends_ending_at(forward)[k] + ends_ending_at(backward)[k] - 1
+}
+
+
+// ---- solution (a_path_solution.kara) --------------------------------
+
+fn solution_lis(v: own Vec[(i32, i32)]) -> i32 {
+    let mut v = v;
+    v.sort_by(|a, b| a.0.cmp(b.0).then(b.1.cmp(a.1)));
+    let mut d: Vec[i32] = Vec.new();
+    for (_, y) in v {
+        let i = d.partition_point(|t| t < y);
+        if i == d.len() {
+            d.push(y);
+        } else {
+            d[i] = y;
+        }
+    }
+    d.len() as i32
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_path_length(coordinates: Vec[Vec[i32]], k: i32) -> i32 {
+        let k = k as usize;
+        let (xk, yk) = (coordinates[k][0], coordinates[k][1]);
+        let mut left = Vec.new();
+        let mut right = Vec.new();
+        for c in ref coordinates {
+            if c[0] < xk and c[1] < yk {
+                left.push((c[0], c[1]));
+            } else if c[0] > xk and c[1] > yk {
+                right.push((c[0], c[1]));
+            }
+        }
+        solution_lis(left) + 1 + solution_lis(right)
+    }
+}
+
+fn solution_max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    Solution.max_path_length(coordinates.iter().map(|r| r.iter().map(|v| v as i32).collect()).collect(), k as i32)
+}
+
+fn answer(arm: i64, points: ref Vec[Vec[i64]], k: i64) -> i64 {
+    match arm {
+        0 => star_max_path_length(points, k),
+        1 => fenwick_max_path_length(points, k),
+        2 => sorted_max_path_length(points, k),
+        3 => ends_max_path_length(points, k),
+        _ => solution_max_path_length(points, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "fenwick", "sorted", "ends", "solution"];
+    let mut seed = 3288;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut points: Vec[Vec[i64]] = Vec.new();
+        while points.len() < n {
+            let point = [next_random(mut seed) % 6, next_random(mut seed) % 6].to_vec();
+            if not points.contains(point) {
+                points.push(point);
+            }
+        }
+        cases.push((points, next_random(mut seed) % n));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (points, k)) in cases.iter().enumerate() {
+        let want = literal(points, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, points, k)).collect();
+        let n = points.len();
+        let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+        let mut ys: Vec[i64] = points.iter().map(|p| p[1]).collect();
+        xs.sort();
+        xs.dedup();
+        ys.sort();
+        ys.dedup();
+        let reversed: Vec[Vec[i64]] = points.iter().rev().cloned().collect();
+        let transposed: Vec[Vec[i64]] = points.iter().map(|p| [p[1], p[0]].to_vec()).collect();
+        let mirrored: Vec[Vec[i64]] = points.iter().map(|p| [5 - p[0], 5 - p[1]].to_vec()).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 1 and g <= xs.len() and g <= ys.len(),
+                answer(arm, reversed, n - 1 - k) == g,
+                answer(arm, transposed, k) == g,
+                answer(arm, mirrored, k) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} points {points} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} sets, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

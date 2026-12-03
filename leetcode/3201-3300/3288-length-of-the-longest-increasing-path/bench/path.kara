@@ -1,0 +1,70 @@
+// LeetCode #3288 -- a path through point k holds only points below and
+// left of it before it, and only points above and right of it after it,
+// so the answer is the longest increasing path among the first plus the
+// longest among the second plus one. Each is a longest increasing
+// subsequence: the points sorted by x, ties by y falling so that two
+// points of one x never both count, then patience sorting on y with the
+// smallest tail of every length, placed by binary search. O(n log n)
+
+fn longest_chain(points: own Vec[(i64, i64)]) -> i64 {
+    let mut points = points;
+    points.sort_by(|a, b| if a.0 != b.0 { a.0.cmp(b.0) } else { b.1.cmp(a.1) });
+    let mut tails: Vec[i64] = Vec.new();
+    for (_, y) in points.iter() {
+        let place = tails.partition_point(|t| t < y);
+        if place == tails.len() {
+            tails.push(y);
+        } else {
+            tails[place] = y;
+        }
+    }
+    tails.len()
+}
+
+fn max_path_length(coordinates: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let (kx, ky) = (coordinates[k][0], coordinates[k][1]);
+    let mut before: Vec[(i64, i64)] = Vec.new();
+    let mut after: Vec[(i64, i64)] = Vec.new();
+    for point in coordinates.iter() {
+        let (x, y) = (point[0], point[1]);
+        if x < kx and y < ky {
+            before.push((x, y));
+        } else if x > kx and y > ky {
+            after.push((x, y));
+        }
+    }
+    longest_chain(before) + 1 + longest_chain(after)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 10 sets of 100000 points, the constraints' most: x distinct by
+    // construction and out of order, y up to 10^9, each asked for 8 k
+    // drawn among them, all drawn before any is answered
+    let mut seed = 3288;
+    let mut sets: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..10 {
+        let mut points: Vec[Vec[i64]] = Vec.new();
+        for i in 0..100000 {
+            let x = (i * 7919) % 100000 * 10000 + next_random(mut seed) % 10000;
+            let y = (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000;
+            points.push([x, y].to_vec());
+        }
+        let ks: Vec[i64] = (0..8).map(|_| next_random(mut seed) % 100000).collect();
+        sets.push((points, ks));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for (points, ks) in sets.iter() {
+        for k in ks.iter() {
+            let length = max_path_length(points, k);
+            total += length;
+            check = (check * 31 + length) % 1000000007;
+        }
+    }
+    println(f"10 sets of 100000 points, 8 k each: length sum {total}, checksum {check}");
+}
