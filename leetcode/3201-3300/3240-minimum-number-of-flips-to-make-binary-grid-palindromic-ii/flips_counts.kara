@@ -1,0 +1,79 @@
+// LeetCode #3240 -- a dynamic program over the count of 1s modulo 4:
+// each group of mirrored cells is set all 0s or all 1s, a group of
+// four adding 0 to the count either way, a pair adding 0 or 2 and the
+// centre 0 or 1, and best[k] keeps the fewest flips that leave the
+// count at k modulo 4. The answer is best[0]. O(m n)
+
+fn min_flips(grid: ref Vec[Vec[i64]]) -> i64 {
+    let (m, n) = (grid.len(), grid[0].len());
+    let unreachable = m * n + 1;
+    let mut best = [0, unreachable, unreachable, unreachable].to_vec();
+    for i in 0..(m + 1) / 2 {
+        for j in 0..(n + 1) / 2 {
+            let mut cells: Vec[(i64, i64)] = [(i, j), (i, n - 1 - j), (m - 1 - i, j), (m - 1 - i, n - 1 - j)].to_vec();
+            cells.sort();
+            cells.dedup();
+            let size = cells.len();
+            let ones: i64 = cells.iter().map(|(r, c)| grid[r][c]).sum();
+            // all 0s costs `ones` flips, all 1s costs `size - ones` and
+            // adds `size` to the count
+            let mut next = Vec.filled(4, unreachable);
+            for k in 0..4 {
+                next[k] = next[k].min(best[k] + ones);
+                let to = (k + size) % 4;
+                next[to] = next[to].min(best[k] + size - ones);
+            }
+            best = next;
+        }
+    }
+    best[0]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(m: i64, n: i64, one_in: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    // an m by n grid, each cell a 1 one time in one_in
+    (0..m).map(|_| (0..n).map(|_| if next_random(mut seed) % one_in == 0 { 1 } else { 0 }).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and four more: a single 1, a row of six
+    // 1s, five rows of three whose middle column pairs two 1s and holds
+    // a 1 at the centre, and a checkerboard of five by five
+    let cases = [
+        [[1, 0, 0].to_vec(), [0, 1, 0].to_vec(), [0, 0, 1].to_vec()].to_vec(),
+        [[0, 1].to_vec(), [0, 1].to_vec(), [0, 0].to_vec()].to_vec(),
+        [[1].to_vec(), [1].to_vec()].to_vec(),
+        [[1].to_vec()].to_vec(),
+        [[1, 1, 1, 1, 1, 1].to_vec()].to_vec(),
+        [[0, 1, 0].to_vec(), [1, 0, 1].to_vec(), [0, 1, 0].to_vec(), [1, 0, 1].to_vec(), [0, 1, 0].to_vec()].to_vec(),
+        (0..5).map(|r| (0..5).map(|c| (r + c) % 2).collect()).collect(),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|g| min_flips(g)).collect();
+    println(f"{answers}");
+    // 200000 cells, the constraints' most: one row, one column, and 400
+    // rows of 500
+    let mut seed = 3240;
+    let wide = random_grid(1, 200000, 2, mut seed);
+    let tall = random_grid(200000, 1, 3, mut seed);
+    let square = random_grid(400, 500, 2, mut seed);
+    println(f"[{min_flips(wide)}, {min_flips(tall)}, {min_flips(square)}]");
+    // 3000 random grids of 1 to 9 by 1 to 9, a 1 one time in 1 to 4
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let m = 1 + next_random(mut seed) % 9;
+        let n = 1 + next_random(mut seed) % 9;
+        let one_in = 1 + next_random(mut seed) % 4;
+        let grid = random_grid(m, n, one_in, mut seed);
+        let flips = min_flips(grid);
+        total += flips;
+        check = (check * 31 + flips * 100 + m * 10 + n) % 1000000007;
+    }
+    println(f"3000 random grids: flip sum {total}, checksum {check}");
+}
