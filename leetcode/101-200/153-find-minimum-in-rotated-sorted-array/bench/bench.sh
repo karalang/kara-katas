@@ -78,7 +78,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -103,7 +103,7 @@ build_kara_seq() {
     local out="target/${stem}_kara_seq"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (seq twin, KARAC_AUTO_PAR=0) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -282,12 +282,12 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach linear_scan --mode codegen \
     --prepare 'rm -f target/linear_scan_kara linear_scan' \
-    --name 'karac build linear_scan.kara' \
-    --cmd 'sh -c "karac build linear_scan.kara >/dev/null && mv linear_scan target/linear_scan_kara"'
+    --name 'karac build --release linear_scan.kara' \
+    --cmd 'sh -c "karac build --release linear_scan.kara >/dev/null && mv linear_scan target/linear_scan_kara"'
 ce_cmd --lang kara --approach binary_search --mode codegen \
     --prepare 'rm -f target/binary_search_kara binary_search' \
-    --name 'karac build binary_search.kara' \
-    --cmd 'sh -c "karac build binary_search.kara >/dev/null && mv binary_search target/binary_search_kara"'
+    --name 'karac build --release binary_search.kara' \
+    --cmd 'sh -c "karac build --release binary_search.kara >/dev/null && mv binary_search target/binary_search_kara"'
 ce_cmd --lang rust --approach linear_scan --mode native \
     --prepare 'rm -f target/linear_scan' \
     --name 'rustc -O linear_scan.rs' --cmd 'rustc -O linear_scan.rs -o target/linear_scan'
@@ -346,7 +346,7 @@ for src in linear_scan.kara binary_search.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

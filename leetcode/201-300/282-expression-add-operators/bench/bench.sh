@@ -73,7 +73,7 @@ build_kara_par() {
     local out="target/${stem}_par_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (auto-par ON, #[par_order_free]) ..." >&2
-        karac build "$src" -o "$out" >/dev/null
+        karac build --release "$src" -o "$out" >/dev/null
     fi
 }
 
@@ -97,7 +97,7 @@ build_go_seq
 # compared only against mirrors that also opted into parallelism.
 if [ ! -x "target/${STEM}_seq_kara" ] || [ "${STEM}_seq.kara" -nt "target/${STEM}_seq_kara" ] || [ "$(command -v karac)" -nt "target/${STEM}_seq_kara" ]; then
     echo "compiling ${STEM}_seq.kara (seq, KARAC_AUTO_PAR=0) ..." >&2
-    KARAC_AUTO_PAR=0 karac build "${STEM}_seq.kara" -o "target/${STEM}_seq_kara" >/dev/null
+    KARAC_AUTO_PAR=0 karac build --release "${STEM}_seq.kara" -o "target/${STEM}_seq_kara" >/dev/null
 fi
 if [ ! -x "target/${STEM}_c_par" ] || [ "${STEM}_par.c" -nt "target/${STEM}_c_par" ]; then
     echo "compiling ${STEM}_par.c (pthreads) ..." >&2
@@ -185,8 +185,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach "$STEM" --mode codegen \
     --prepare "rm -f target/${STEM}_kara.ce ${STEM}" \
-    --name "karac build ${STEM}.kara" \
-    --cmd "sh -c \"karac build ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
+    --name "karac build --release ${STEM}.kara" \
+    --cmd "sh -c \"karac build --release ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
 ce_cmd --lang rust --approach "$STEM" --mode native \
     --prepare "rm -f target/${STEM}" \
     --name "rustc -O ${STEM}.rs" --cmd "rustc -O ${STEM}.rs -o target/${STEM}"
@@ -219,7 +219,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's build_kara freshness check satisfied and the seq lane
 # silently measuring an auto-par binary.
 rm -f "${STEM}"
-bytes=$(mem_peak karac build "${STEM}.kara")
+bytes=$(mem_peak karac build --release "${STEM}.kara")
 rm -f "${STEM}"
 cmem_put --lang kara --approach "${STEM}" --mode codegen --bytes "$bytes"
 rm -f "target/${STEM}"

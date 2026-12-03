@@ -78,7 +78,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -105,7 +105,7 @@ build_kara_seq() {
     local out="target/${stem}_kara_seq"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -283,12 +283,12 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach brute_force --mode codegen \
     --prepare 'rm -f target/brute_force_kara brute_force' \
-    --name 'karac build brute_force.kara' \
-    --cmd 'sh -c "karac build brute_force.kara >/dev/null && mv brute_force target/brute_force_kara"'
+    --name 'karac build --release brute_force.kara' \
+    --cmd 'sh -c "karac build --release brute_force.kara >/dev/null && mv brute_force target/brute_force_kara"'
 ce_cmd --lang kara --approach hash_map --mode codegen \
     --prepare 'rm -f target/hash_map_kara hash_map' \
-    --name 'karac build hash_map.kara' \
-    --cmd 'sh -c "karac build hash_map.kara >/dev/null && mv hash_map target/hash_map_kara"'
+    --name 'karac build --release hash_map.kara' \
+    --cmd 'sh -c "karac build --release hash_map.kara >/dev/null && mv hash_map target/hash_map_kara"'
 ce_cmd --lang rust --approach brute_force --mode native \
     --prepare 'rm -f target/brute_force' \
     --name 'rustc -O brute_force.rs' --cmd 'rustc -O brute_force.rs -o target/brute_force'
@@ -358,7 +358,7 @@ for src in brute_force.kara hash_map.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

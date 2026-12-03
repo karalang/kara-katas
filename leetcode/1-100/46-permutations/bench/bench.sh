@@ -82,7 +82,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (auto-par default) ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -93,7 +93,7 @@ build_kara_seq() {
     local out="target/${stem}_kara_seq"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -181,8 +181,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach permutations --mode codegen \
     --prepare 'rm -f target/permutations_kara permutations' \
-    --name 'karac build permutations.kara' \
-    --cmd 'sh -c "karac build permutations.kara >/dev/null && mv permutations target/permutations_kara"'
+    --name 'karac build --release permutations.kara' \
+    --cmd 'sh -c "karac build --release permutations.kara >/dev/null && mv permutations target/permutations_kara"'
 ce_cmd --lang rust --approach permutations --mode native \
     --prepare 'rm -f target/permutations' \
     --name 'rustc -O permutations.rs' --cmd 'rustc -O permutations.rs -o target/permutations'
@@ -216,7 +216,7 @@ for src in permutations.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

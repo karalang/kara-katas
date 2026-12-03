@@ -70,7 +70,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ bench.sh -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -214,8 +214,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach clone_bfs --mode codegen \
     --prepare 'rm -f target/clone_bfs_kara.ce clone_bfs' \
-    --name 'karac build clone_bfs.kara' \
-    --cmd 'sh -c "karac build clone_bfs.kara >/dev/null && mv clone_bfs target/clone_bfs_kara.ce"'
+    --name 'karac build --release clone_bfs.kara' \
+    --cmd 'sh -c "karac build --release clone_bfs.kara >/dev/null && mv clone_bfs target/clone_bfs_kara.ce"'
 ce_cmd --lang rust --approach clone_bfs --mode native \
     --prepare 'rm -f target/clone_bfs' \
     --name 'rustc -O clone_bfs.rs' --cmd 'rustc -O clone_bfs.rs -o target/clone_bfs'
@@ -259,7 +259,7 @@ for src in clone_bfs.kara clone_bfs_par.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

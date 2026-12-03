@@ -79,7 +79,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (auto-par default) ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -90,7 +90,7 @@ build_kara_seq() {
     local out="target/${stem}_kara_seq"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -178,8 +178,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach jump_game_ii --mode codegen \
     --prepare 'rm -f target/jump_game_ii_kara jump_game_ii' \
-    --name 'karac build jump_game_ii.kara' \
-    --cmd 'sh -c "karac build jump_game_ii.kara >/dev/null && mv jump_game_ii target/jump_game_ii_kara"'
+    --name 'karac build --release jump_game_ii.kara' \
+    --cmd 'sh -c "karac build --release jump_game_ii.kara >/dev/null && mv jump_game_ii target/jump_game_ii_kara"'
 ce_cmd --lang rust --approach jump_game_ii --mode native \
     --prepare 'rm -f target/jump_game_ii' \
     --name 'rustc -O jump_game_ii.rs' --cmd 'rustc -O jump_game_ii.rs -o target/jump_game_ii'
@@ -213,7 +213,7 @@ for src in jump_game_ii.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

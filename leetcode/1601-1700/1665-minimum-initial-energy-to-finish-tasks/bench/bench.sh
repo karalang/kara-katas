@@ -76,7 +76,7 @@ build_kara() {
     # a dependency so an earlier auto-par binary is never taken as fresh.
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ bench.sh -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -161,8 +161,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach greedy --mode codegen \
     --prepare 'rm -f target/greedy_kara.ce greedy' \
-    --name 'karac build greedy.kara' \
-    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build greedy.kara >/dev/null && mv greedy target/greedy_kara.ce"'
+    --name 'karac build --release greedy.kara' \
+    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build --release greedy.kara >/dev/null && mv greedy target/greedy_kara.ce"'
 ce_cmd --lang rust --approach greedy --mode native \
     --prepare 'rm -f target/greedy' \
     --name 'rustc -O greedy.rs' --cmd 'rustc -O greedy.rs -o target/greedy'
@@ -196,7 +196,7 @@ for src in greedy.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build "$src")
+    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

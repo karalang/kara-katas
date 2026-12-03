@@ -66,11 +66,13 @@ this app (`package` in `app.toml`) and the kara repo pins it instead:
 ## The bench
 
 `bench/bench.sh` times `rv32_demo bench` (the 120-million-instruction
-guest) built by `karac build` with `KARAC_AUTO_PAR=0`, against the Rust
+guest) built by `karac build --release` with `KARAC_AUTO_PAR=0` (the
+benches' release profile since 2026-12-03, BENCHMARKS.md), against the Rust
 draft built by cargo in release with `overflow-checks = true`, since Kāra
 checks integer overflow by default (BENCHMARKS.md). It first checks that
 both print the same thing. Measured on the cloud container (x86-64, 4
-cores, rustc 1.97.0), median of 7 runs at `KARAC_THREADS=1`:
+cores, rustc 1.97.0), median of 7 runs at `KARAC_THREADS=1`, taken
+before the switch, so the Kāra row is the plain build:
 
 | build | wall | user |
 |---|---|---|

@@ -72,7 +72,7 @@ build_kara() {
     local out="target/utf8_codepoints_kara"
     if [ ! -x "$out" ] || [ utf8_codepoints.kara -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling utf8_codepoints.kara (auto-par default) ..." >&2
-        karac build utf8_codepoints.kara >/dev/null
+        karac build --release utf8_codepoints.kara >/dev/null
         mv utf8_codepoints "$out"
     fi
 }
@@ -80,7 +80,7 @@ build_kara_seq() {
     local out="target/utf8_codepoints_kara_seq"
     if [ ! -x "$out" ] || [ utf8_codepoints.kara -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling utf8_codepoints.kara (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build utf8_codepoints.kara >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release utf8_codepoints.kara >/dev/null
         mv utf8_codepoints "$out"
     fi
 }
@@ -166,8 +166,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach utf8_codepoints --mode codegen \
     --prepare 'rm -f target/utf8_codepoints_kara utf8_codepoints' \
-    --name 'karac build utf8_codepoints.kara' \
-    --cmd 'sh -c "karac build utf8_codepoints.kara >/dev/null && mv utf8_codepoints target/utf8_codepoints_kara"'
+    --name 'karac build --release utf8_codepoints.kara' \
+    --cmd 'sh -c "karac build --release utf8_codepoints.kara >/dev/null && mv utf8_codepoints target/utf8_codepoints_kara"'
 ce_cmd --lang rust --approach utf8_codepoints --mode native \
     --prepare 'rm -f target/utf8_codepoints' \
     --name 'rustc -O utf8_codepoints.rs' --cmd 'rustc -O utf8_codepoints.rs -o target/utf8_codepoints'
@@ -199,7 +199,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's freshness check satisfied and the seq lane silently
 # measuring an auto-par binary.
 rm -f utf8_codepoints
-bytes=$(mem_peak karac build utf8_codepoints.kara); rm -f utf8_codepoints
+bytes=$(mem_peak karac build --release utf8_codepoints.kara); rm -f utf8_codepoints
 cmem_put --lang kara --approach utf8_codepoints --mode codegen --bytes "$bytes"
 rm -f target/utf8_codepoints
 cmem_put --lang rust --approach utf8_codepoints --mode native --bytes "$(mem_peak rustc -O utf8_codepoints.rs -o target/utf8_codepoints)"

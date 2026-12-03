@@ -68,7 +68,7 @@ build_kara() {
     # a dependency so an earlier auto-par binary is never taken as fresh.
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ bench.sh -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -178,12 +178,12 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach recursive --mode codegen \
     --prepare 'rm -f target/recursive_kara.ce recursive' \
-    --name 'karac build recursive.kara' \
-    --cmd 'sh -c "karac build recursive.kara >/dev/null && mv recursive target/recursive_kara.ce"'
+    --name 'karac build --release recursive.kara' \
+    --cmd 'sh -c "karac build --release recursive.kara >/dev/null && mv recursive target/recursive_kara.ce"'
 ce_cmd --lang kara --approach iterative --mode codegen \
     --prepare 'rm -f target/iterative_kara.ce iterative' \
-    --name 'karac build iterative.kara' \
-    --cmd 'sh -c "karac build iterative.kara >/dev/null && mv iterative target/iterative_kara.ce"'
+    --name 'karac build --release iterative.kara' \
+    --cmd 'sh -c "karac build --release iterative.kara >/dev/null && mv iterative target/iterative_kara.ce"'
 ce_cmd --lang rust --approach recursive --mode native \
     --prepare 'rm -f target/recursive' \
     --name 'rustc -O recursive.rs' --cmd 'rustc -O recursive.rs -o target/recursive'
@@ -234,7 +234,7 @@ for src in recursive.kara iterative.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

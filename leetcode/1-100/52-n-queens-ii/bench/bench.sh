@@ -58,7 +58,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -141,8 +141,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach "$STEM" --mode codegen \
     --prepare "rm -f target/${STEM}_kara.ce ${STEM}" \
-    --name "karac build ${STEM}.kara" \
-    --cmd "sh -c \"KARAC_AUTO_PAR=0 karac build ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
+    --name "karac build --release ${STEM}.kara" \
+    --cmd "sh -c \"KARAC_AUTO_PAR=0 karac build --release ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
 ce_cmd --lang rust --approach "$STEM" --mode native \
     --prepare "rm -f target/${STEM}" \
     --name "rustc -O ${STEM}.rs" --cmd "rustc -O ${STEM}.rs -o target/${STEM}"
@@ -171,7 +171,7 @@ echo "=== compile memory (cold) ==="
 for src in "${STEM}.kara"; do
     stem="$(basename "$src" .kara)"
     rm -f "target/${stem}_kara.ce" "$stem"
-    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build "$src")
+    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build --release "$src")
     mv "$stem" "target/${stem}_kara.ce" 2>/dev/null || true
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

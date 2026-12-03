@@ -59,7 +59,7 @@ build_kara() {      # src out   (auto-par default)
     stem="$(basename "$src" .kara)"
     if newer "$src" "$out"; then
         echo "compiling $src (auto-par default) ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -68,7 +68,7 @@ build_kara_seq() {  # src out   (KARAC_AUTO_PAR=0)
     stem="$(basename "$src" .kara)"
     if newer "$src" "$out"; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -214,12 +214,12 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach factorial --mode codegen \
     --prepare "rm -f target/ps_fact_kara.ce permutation_sequence" \
-    --name "karac build factorial" \
-    --cmd "sh -c \"karac build permutation_sequence.kara >/dev/null && mv permutation_sequence target/ps_fact_kara.ce\""
+    --name "karac build --release factorial" \
+    --cmd "sh -c \"karac build --release permutation_sequence.kara >/dev/null && mv permutation_sequence target/ps_fact_kara.ce\""
 ce_cmd --lang kara --approach nextperm --mode codegen \
     --prepare "rm -f target/ps_next_kara.ce permutation_sequence_nextperm" \
-    --name "karac build nextperm" \
-    --cmd "sh -c \"karac build permutation_sequence_nextperm.kara >/dev/null && mv permutation_sequence_nextperm target/ps_next_kara.ce\""
+    --name "karac build --release nextperm" \
+    --cmd "sh -c \"karac build --release permutation_sequence_nextperm.kara >/dev/null && mv permutation_sequence_nextperm target/ps_next_kara.ce\""
 ce_cmd --lang rust --approach factorial --mode native \
     --prepare "rm -f target/ps_fact_rust" \
     --name "rustc -O factorial" --cmd "rustc -O permutation_sequence.rs -o target/ps_fact_rust"
@@ -260,7 +260,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's freshness check satisfied and the seq lane silently
 # measuring an auto-par binary.
 rm -f permutation_sequence
-cmem_put --lang kara --approach factorial --mode codegen --bytes "$(mem_peak karac build permutation_sequence.kara)"
+cmem_put --lang kara --approach factorial --mode codegen --bytes "$(mem_peak karac build --release permutation_sequence.kara)"
 rm -f permutation_sequence
 rm -f target/ps_fact_rust
 cmem_put --lang rust --approach factorial --mode native --bytes "$(mem_peak rustc -O permutation_sequence.rs -o target/ps_fact_rust)"

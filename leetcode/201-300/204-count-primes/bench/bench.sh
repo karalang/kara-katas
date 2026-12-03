@@ -84,7 +84,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ bench.sh -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -198,8 +198,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach count --mode codegen \
     --prepare 'rm -f target/count_kara count' \
-    --name 'karac build count.kara' \
-    --cmd 'sh -c "karac build count.kara >/dev/null && mv count target/count_kara"'
+    --name 'karac build --release count.kara' \
+    --cmd 'sh -c "karac build --release count.kara >/dev/null && mv count target/count_kara"'
 ce_cmd --lang rust --approach count --mode native \
     --prepare 'rm -f target/count' \
     --name 'rustc -O count.rs' --cmd 'rustc -O count.rs -o target/count'
@@ -238,7 +238,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's freshness check satisfied and the seq lane silently
 # measuring an auto-par binary.
 rm -f count
-cmem_put --lang kara --approach count --mode codegen --bytes "$(mem_peak karac build count.kara)"
+cmem_put --lang kara --approach count --mode codegen --bytes "$(mem_peak karac build --release count.kara)"
 rm -f count
 rm -f target/count
 cmem_put --lang rust --approach count --mode native --bytes "$(mem_peak rustc -O count.rs -o target/count)"

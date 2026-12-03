@@ -92,7 +92,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (seq twin, KARAC_AUTO_PAR=0) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -188,8 +188,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach sliding_window --mode codegen \
     --prepare 'rm -f target/sliding_window_kara sliding_window' \
-    --name 'karac build sliding_window.kara' \
-    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build sliding_window.kara >/dev/null && mv sliding_window target/sliding_window_kara"'
+    --name 'karac build --release sliding_window.kara' \
+    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build --release sliding_window.kara >/dev/null && mv sliding_window target/sliding_window_kara"'
 ce_cmd --lang rust --approach sliding_window --mode native \
     --prepare 'rm -f target/sliding_window' \
     --name 'rustc -O sliding_window.rs' --cmd 'rustc -O sliding_window.rs -o target/sliding_window'
@@ -222,7 +222,7 @@ echo "=== compile memory (cold) ==="
 for src in sliding_window.kara; do
     stem="$(basename "$src" .kara)"
     rm -f "target/${stem}_kara" "$stem"
-    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build "$src")
+    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build --release "$src")
     mv "$stem" "target/${stem}_kara" 2>/dev/null || true
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

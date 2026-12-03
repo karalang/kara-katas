@@ -59,7 +59,7 @@ build_kara() {
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ bench.sh -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
         rm -f "$stem"
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -174,8 +174,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach decode_ways --mode codegen \
     --prepare 'rm -f target/decode_ways_kara.ce decode_ways' \
-    --name 'karac build decode_ways.kara' \
-    --cmd 'sh -c "karac build decode_ways.kara >/dev/null && mv decode_ways target/decode_ways_kara.ce"'
+    --name 'karac build --release decode_ways.kara' \
+    --cmd 'sh -c "karac build --release decode_ways.kara >/dev/null && mv decode_ways target/decode_ways_kara.ce"'
 ce_cmd --lang rust --approach decode_ways --mode native \
     --prepare 'rm -f target/decode_ways' \
     --name 'rustc -O decode_ways.rs' --cmd 'rustc -O decode_ways.rs -o target/decode_ways'
@@ -209,7 +209,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's freshness check satisfied and the seq lane silently
 # measuring an auto-par binary.
 rm -f decode_ways
-cmem_put --lang kara --approach decode_ways --mode codegen --bytes "$(mem_peak karac build decode_ways.kara)"
+cmem_put --lang kara --approach decode_ways --mode codegen --bytes "$(mem_peak karac build --release decode_ways.kara)"
 rm -f decode_ways
 rm -f target/decode_ways
 cmem_put --lang rust --approach decode_ways --mode native --bytes "$(mem_peak rustc -O decode_ways.rs -o target/decode_ways)"

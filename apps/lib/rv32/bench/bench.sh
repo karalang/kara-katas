@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The long guest (`mix`, 120,000,115 instructions) on the Kāra build and on
 # the Rust draft it was mended from, in the sequential lane: Kāra built with
-# KARAC_AUTO_PAR=0, Rust in release with overflow checks on, as Kāra checks
+# KARAC_AUTO_PAR=0 and --release, Rust in release with overflow checks on, as Kāra checks
 # integer overflow by default (BENCHMARKS.md). Needs karac, cargo, hyperfine.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Kāra: the mended packages, built in a copy.
 cp -R "$app/rv32" "$app/rv32_demo" "$work/"
-(cd "$work/rv32_demo" && KARAC_AUTO_PAR=0 karac build >/dev/null)
+(cd "$work/rv32_demo" && KARAC_AUTO_PAR=0 karac build --release >/dev/null)
 kara="$work/rv32_demo/dist/native/rv32_demo"
 
 # Rust: the draft's files are the .rs files of a cargo workspace.

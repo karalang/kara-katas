@@ -96,7 +96,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (auto-par default) ..." >&2
-        karac build "$src" >/dev/null
+        karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -107,7 +107,7 @@ build_kara_seq() {
     local out="target/${stem}_kara_seq"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (KARAC_AUTO_PAR=0, seq lane) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -235,8 +235,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach column_number --mode codegen \
     --prepare 'rm -f target/column_number_kara column_number' \
-    --name 'karac build column_number.kara' \
-    --cmd 'sh -c "karac build column_number.kara >/dev/null && mv column_number target/column_number_kara"'
+    --name 'karac build --release column_number.kara' \
+    --cmd 'sh -c "karac build --release column_number.kara >/dev/null && mv column_number target/column_number_kara"'
 ce_cmd --lang rust --approach column_number --mode native \
     --prepare 'rm -f target/column_number' \
     --name 'rustc -O column_number.rs' --cmd 'rustc -O column_number.rs -o target/column_number'
@@ -277,7 +277,7 @@ for src in column_number.kara; do
     # left the next run's build_kara freshness check satisfied and the seq lane
     # silently measuring an auto-par binary.
     rm -f "$stem"
-    bytes=$(mem_peak karac build "$src")
+    bytes=$(mem_peak karac build --release "$src")
     rm -f "$stem"
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done

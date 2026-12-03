@@ -89,7 +89,7 @@ build_kara() {          # default build → auto-par (PAR lane)
     local out="target/${STEM}_kara"
     if [ ! -x "$out" ] || [ "${STEM}.kara" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling ${STEM}.kara (default, auto-par) ..." >&2
-        karac build "${STEM}.kara" >/dev/null
+        karac build --release "${STEM}.kara" >/dev/null
         mv "${STEM}" "$out"
     fi
 }
@@ -97,7 +97,7 @@ build_kara_seq() {      # KARAC_AUTO_PAR=0 → single-threaded twin (SEQ lane)
     local out="target/${STEM}_kara_seq"
     if [ ! -x "$out" ] || [ "${STEM}.kara" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling ${STEM}.kara (KARAC_AUTO_PAR=0, seq) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "${STEM}.kara" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "${STEM}.kara" >/dev/null
         mv "${STEM}" "$out"
     fi
 }
@@ -214,8 +214,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach sort_colors --mode codegen \
     --prepare "rm -f target/${STEM}_kara.ce ${STEM}" \
-    --name "karac build ${STEM}.kara" \
-    --cmd "sh -c \"karac build ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
+    --name "karac build --release ${STEM}.kara" \
+    --cmd "sh -c \"karac build --release ${STEM}.kara >/dev/null && mv ${STEM} target/${STEM}_kara.ce\""
 ce_cmd --lang rust --approach sort_colors --mode native \
     --prepare "rm -f target/${STEM}" \
     --name "rustc -O ${STEM}.rs" --cmd "rustc -O ${STEM}.rs -o target/${STEM}"
@@ -249,7 +249,7 @@ echo "=== compile memory (cold) ==="
 # left the next run's build_kara freshness check satisfied and the seq lane
 # silently measuring an auto-par binary.
 rm -f "${STEM}"
-bytes=$(mem_peak karac build "${STEM}.kara")
+bytes=$(mem_peak karac build --release "${STEM}.kara")
 rm -f "${STEM}"
 cmem_put --lang kara --approach sort_colors --mode codegen --bytes "$bytes"
 rm -f "target/${STEM}"

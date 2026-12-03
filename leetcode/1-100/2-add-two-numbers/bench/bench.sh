@@ -79,7 +79,7 @@ build_kara() {
     local out="target/${stem}_kara"
     if [ ! -x "$out" ] || [ "$src" -nt "$out" ] || [ "$(command -v karac)" -nt "$out" ]; then
         echo "compiling $src (seq twin, KARAC_AUTO_PAR=0) ..." >&2
-        KARAC_AUTO_PAR=0 karac build "$src" >/dev/null
+        KARAC_AUTO_PAR=0 karac build --release "$src" >/dev/null
         mv "$stem" "$out"
     fi
 }
@@ -173,8 +173,8 @@ echo "=== compile elapsed (cold) ==="
 ce_begin --warmup 1 --runs 10
 ce_cmd --lang kara --approach iterative --mode codegen \
     --prepare 'rm -f target/iterative_kara iterative' \
-    --name 'karac build iterative.kara' \
-    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build iterative.kara >/dev/null && mv iterative target/iterative_kara"'
+    --name 'karac build --release iterative.kara' \
+    --cmd 'sh -c "KARAC_AUTO_PAR=0 karac build --release iterative.kara >/dev/null && mv iterative target/iterative_kara"'
 ce_cmd --lang rust --approach iterative --mode native \
     --prepare 'rm -f target/iterative' \
     --name 'rustc -O iterative.rs' --cmd 'rustc -O iterative.rs -o target/iterative'
@@ -207,7 +207,7 @@ echo "=== compile memory (cold) ==="
 for src in iterative.kara; do
     stem="$(basename "$src" .kara)"
     rm -f "target/${stem}_kara" "$stem"
-    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build "$src")
+    bytes=$(mem_peak env KARAC_AUTO_PAR=0 karac build --release "$src")
     mv "$stem" "target/${stem}_kara" 2>/dev/null || true
     cmem_put --lang kara --approach "$stem" --mode codegen --bytes "$bytes"
 done
