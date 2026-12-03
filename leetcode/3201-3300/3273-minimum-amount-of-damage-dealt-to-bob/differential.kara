@@ -1,0 +1,293 @@
+// LeetCode #3273: Minimum Amount of Damage Dealt to Bob -- the
+// differential. The five arms against the statement read literally:
+// every order in which Bob could fight the enemies, each simulated
+// second by second (every enemy still standing deals its damage, then
+// Bob hits the first one in his order that still stands for `power`),
+// and the least total over all orders. 2000 random fights of 1 to 6
+// enemies, damage from 1 to 9, health from 1 to 12 and power from 1 to
+// 4, so that ties in damage per second are common, all drawn before any
+// arm answers.
+//
+// P1  the total is the literal reading's
+// P2  the total lies between the sum of each enemy's damage times its
+//     own seconds and the sum of the damage times the sum of the seconds
+// P3  the enemies in reverse order: the same total
+// P4  every damage times 3: the total times 3
+// P5  a power past every health: the damage sorted largest first, each
+//     charged its place in that order
+// P6  each arm agrees with at least three of the other four
+
+fn literal_fight(power: i64, damage: ref Vec[i64], health: ref Vec[i64], order: ref Vec[i64]) -> i64 {
+    let mut left = health.clone();
+    let mut total = 0;
+    loop {
+        let standing: Vec[i64] = (0..left.len()).filter(|i| left[i] > 0).collect();
+        if standing.is_empty() {
+            return total;
+        }
+        for i in standing.iter() {
+            total += damage[i];
+        }
+        let target = order.iter().find(|i| left[i] > 0).cloned().unwrap();
+        left[target] -= power;
+    }
+}
+
+fn literal_orders(power: i64, damage: ref Vec[i64], health: ref Vec[i64], order: mut ref Vec[i64], used: mut ref Vec[bool]) -> i64 {
+    if order.len() == damage.len() {
+        return literal_fight(power, damage, health, order);
+    }
+    let mut best = i64.MAX;
+    for i in 0..damage.len() {
+        if not used[i] {
+            used[i] = true;
+            order.push(i);
+            best = min(best, literal_orders(power, damage, health, mut order, mut used));
+            order.pop();
+            used[i] = false;
+        }
+    }
+    best
+}
+
+fn literal(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let mut order: Vec[i64] = Vec.new();
+    let mut used: Vec[bool] = Vec.filled(damage.len(), false);
+    literal_orders(power, damage, health, mut order, mut used)
+}
+
+fn answer(arm: i64, power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_damage(power, damage, health),
+        1 => heap_min_damage(power, damage, health),
+        2 => float_min_damage(power, damage, health),
+        3 => merge_min_damage(power, damage, health),
+        _ => solution_min_damage(power, damage, health),
+    }
+}
+
+
+// ---- star (a_damage.kara) -------------------------------------------
+
+fn star_min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let n = damage.len();
+    let time: Vec[i64] = health.iter().map(|h| (h + power - 1) / power).collect();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by(|a, b| (damage[b] * time[a]).cmp(damage[a] * time[b]));
+    let mut elapsed = 0;
+    let mut total = 0;
+    for i in order.iter() {
+        elapsed += time[i];
+        total += damage[i] * elapsed;
+    }
+    total
+}
+
+
+// ---- heap (a_damage_heap.kara) --------------------------------------
+
+struct HeapEnemy {
+    damage: i64,
+    time: i64,
+}
+
+impl PartialEq for HeapEnemy {
+    fn eq(self, other: HeapEnemy) -> bool {
+        self.cmp(other) == Ordering.Equal
+    }
+}
+
+impl Eq for HeapEnemy {}
+
+impl PartialOrd for HeapEnemy {
+    fn partial_cmp(self, other: HeapEnemy) -> Option[Ordering] {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for HeapEnemy {
+    // the one that should fall first is the larger
+    fn cmp(self, other: HeapEnemy) -> Ordering {
+        (self.damage * other.time).cmp(other.damage * self.time)
+    }
+}
+
+fn heap_min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let mut queue: PriorityQueue[HeapEnemy] = PriorityQueue.max_first();
+    for i in 0..damage.len() {
+        queue.push(HeapEnemy { damage: damage[i], time: (health[i] + power - 1) / power });
+    }
+    let mut elapsed = 0;
+    let mut total = 0;
+    while let Some(enemy) = queue.pop() {
+        elapsed += enemy.time;
+        total += enemy.damage * elapsed;
+    }
+    total
+}
+
+
+// ---- float (a_damage_float.kara) ------------------------------------
+
+fn float_min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let mut enemies: Vec[(f64, i64, i64)] = Vec.new();
+    for i in 0..damage.len() {
+        let time = (health[i] + power - 1) / power;
+        enemies.push((damage[i] as f64 / time as f64, damage[i], time));
+    }
+    enemies.sort_by(|a, b| b.0.partial_cmp(a.0).unwrap());
+    let mut elapsed = 0;
+    let mut total = 0;
+    for (_, d, t) in enemies.iter() {
+        elapsed += t;
+        total += d * elapsed;
+    }
+    total
+}
+
+
+// ---- merge (a_damage_merge.kara) ------------------------------------
+
+fn merge_goes_first(a: (i64, i64), b: (i64, i64)) -> bool {
+    // (damage, time): a before b when a's damage per second is larger
+    a.0 * b.1 > b.0 * a.1
+}
+
+fn merge_merge_sort(items: ref Vec[(i64, i64)]) -> Vec[(i64, i64)] {
+    if items.len() <= 1 {
+        return items.clone();
+    }
+    let middle = items.len() / 2;
+    let left = merge_merge_sort(items[..middle].to_vec());
+    let right = merge_merge_sort(items[middle..].to_vec());
+    let mut merged: Vec[(i64, i64)] = Vec.new();
+    let mut (i, j) = (0, 0);
+    while i < left.len() and j < right.len() {
+        if merge_goes_first(right[j], left[i]) {
+            merged.push(right[j]);
+            j += 1;
+        } else {
+            merged.push(left[i]);
+            i += 1;
+        }
+    }
+    merged.extend(left[i..].iter().cloned());
+    merged.extend(right[j..].iter().cloned());
+    merged
+}
+
+fn merge_min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let items: Vec[(i64, i64)] = (0..damage.len()).map(|i| (damage[i], (health[i] + power - 1) / power)).collect();
+    let order = merge_merge_sort(items);
+    let mut standing: i64 = damage.iter().sum();
+    let mut total = 0;
+    for (d, t) in order.iter() {
+        total += standing * t;
+        standing -= d;
+    }
+    total
+}
+
+
+// ---- solution (a_damage_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_damage(power: i32, damage: Vec[i32], health: Vec[i32]) -> i64 {
+        let n = damage.len();
+        let mut idx: Vec[i64] = (0..n).collect();
+        let t: Vec[i64] = health.iter().map(|h| ((h + power - 1) / power) as i64).collect();
+        idx.sort_by(|a, b| (damage[b] * t[a]).cmp(damage[a] * t[b]));
+        let mut ans = 0;
+        let mut s: i64 = damage.iter().map(|d| d as i64).sum();
+        for i in ref idx {
+            ans += s * t[i];
+            s -= damage[i];
+        }
+        ans
+    }
+}
+
+fn solution_min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    Solution.min_damage(
+        power as i32,
+        damage.iter().map(|d| d as i32).collect(),
+        health.iter().map(|h| h as i32).collect(),
+    )
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "heap", "float", "merge", "solution"];
+    let mut seed = 3273;
+    let mut cases: Vec[(i64, Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let power = 1 + next_random(mut seed) % 4;
+        let damage: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let health: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 12).collect();
+        cases.push((power, damage, health));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (power, damage, health)) in cases.iter().enumerate() {
+        let want = literal(power, damage, health);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, power, damage, health)).collect();
+        let n = damage.len();
+        let time: Vec[i64] = health.iter().map(|h| (h + power - 1) / power).collect();
+        let low: i64 = (0..n).map(|i| damage[i] * time[i]).sum();
+        let high = damage.iter().sum() * time.iter().sum();
+        let mut reversed_damage = damage.clone();
+        reversed_damage.reverse();
+        let mut reversed_health = health.clone();
+        reversed_health.reverse();
+        let tripled: Vec[i64] = damage.iter().map(|d| d * 3).collect();
+        let mut largest_first = damage.clone();
+        largest_first.sort();
+        largest_first.reverse();
+        let ranked: i64 = (0..n).map(|i| largest_first[i] * (i + 1)).sum();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= low and g <= high,
+                answer(arm, power, reversed_damage, reversed_health) == g,
+                answer(arm, power, tripled, health) == 3 * g,
+                answer(arm, 12, damage, health) == ranked,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} power {power} damage {damage} health {health}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} fights, damage sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

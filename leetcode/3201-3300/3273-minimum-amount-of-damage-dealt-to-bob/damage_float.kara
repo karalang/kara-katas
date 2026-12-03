@@ -1,0 +1,62 @@
+// LeetCode #3273 -- the exchange order by a floating-point key: each
+// enemy's damage per second of Bob's attacks as an `f64`, sorted
+// largest first with `partial_cmp`. Damage and seconds are at most
+// 10^4, so two different ratios differ by at least 10^-8 of their size,
+// far above an `f64`'s rounding, and equal ratios cost the same in
+// either order. O(n log n)
+
+fn min_damage(power: i64, damage: ref Vec[i64], health: ref Vec[i64]) -> i64 {
+    let mut enemies: Vec[(f64, i64, i64)] = Vec.new();
+    for i in 0..damage.len() {
+        let time = (health[i] + power - 1) / power;
+        enemies.push((damage[i] as f64 / time as f64, damage[i], time));
+    }
+    enemies.sort_by(|a, b| b.0.partial_cmp(a.0).unwrap());
+    let mut elapsed = 0;
+    let mut total = 0;
+    for (_, d, t) in enemies.iter() {
+        elapsed += t;
+        total += d * elapsed;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and two more: equal ratios in a
+    // different order, and a power past every health
+    let answers = [
+        min_damage(4, [1, 2, 3, 4].to_vec(), [4, 5, 6, 8].to_vec()),
+        min_damage(1, [1, 1, 1, 1].to_vec(), [1, 2, 3, 4].to_vec()),
+        min_damage(8, [40].to_vec(), [59].to_vec()),
+        min_damage(2, [2, 4, 6].to_vec(), [4, 8, 12].to_vec()),
+        min_damage(10000, [5, 1, 3].to_vec(), [7, 9, 2].to_vec()),
+    ];
+    println(f"{answers}");
+    // 100000 enemies, the constraints' most, damage and health from 1
+    // to 10^4, with powers 1, 37 and 10^4
+    let mut seed = 3273;
+    let damage: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 10000).collect();
+    let health: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 10000).collect();
+    println(f"{min_damage(1, damage, health)} {min_damage(37, damage, health)} {min_damage(10000, damage, health)}");
+    // 3000 random fights of 1 to 12 enemies, damage and health from 1
+    // to 30, power from 1 to 10, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let power = 1 + next_random(mut seed) % 10;
+        let d: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let h: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 30).collect();
+        let answer = min_damage(power, d, h);
+        total += answer;
+        check = (check * 31 + answer) % 1000000007;
+    }
+    println(f"3000 random fights: damage sum {total}, checksum {check}");
+}
