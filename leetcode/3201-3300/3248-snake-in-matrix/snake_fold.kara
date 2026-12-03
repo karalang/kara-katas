@@ -1,0 +1,69 @@
+// LeetCode #3248 -- a fold over the commands, each told by its first
+// letter, carrying the row and column. O(k)
+
+fn final_position_of_snake(n: i64, commands: ref Vec[String]) -> i64 {
+    let (row, col) = commands.iter().fold((0, 0), |(r, c), command| match command.chars().next().unwrap() {
+        'U' => (r - 1, c),
+        'D' => (r + 1, c),
+        'L' => (r, c - 1),
+        _ => (r, c + 1),
+    });
+    row * n + col
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_walk(n: i64, count: i64, seed: mut ref i64) -> Vec[String] {
+    // count commands from cell 0, each drawn from the four until one
+    // keeps the snake in the grid
+    let names = ["UP", "RIGHT", "DOWN", "LEFT"];
+    let steps = [(-1, 0), (0, 1), (1, 0), (0, -1)];
+    let mut (row, col) = (0, 0);
+    let mut commands: Vec[String] = Vec.new();
+    while commands.len() < count {
+        let d = next_random(mut seed) % 4;
+        let (r, c) = (row + steps[d].0, col + steps[d].1);
+        if 0 <= r and r < n and 0 <= c and c < n {
+            row = r;
+            col = c;
+            commands.push(names[d].to_string());
+        }
+    }
+    commands
+}
+
+fn strings(words: Slice[Str]) -> Vec[String] {
+    words.iter().map(|w| w.to_string()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and two more: round the edge of a 3 by 3
+    // grid and back, and a walk down the diagonal of a 10 by 10 grid
+    println(f"{final_position_of_snake(2, strings(["RIGHT", "DOWN"]))}");
+    println(f"{final_position_of_snake(3, strings(["DOWN", "RIGHT", "UP"]))}");
+    println(f"{final_position_of_snake(3, strings(["RIGHT", "RIGHT", "DOWN", "DOWN", "LEFT", "LEFT", "UP", "UP"]))}");
+    let mut diagonal: Vec[String] = Vec.new();
+    for _ in 0..9 {
+        diagonal.push("RIGHT".to_string());
+        diagonal.push("DOWN".to_string());
+    }
+    println(f"{final_position_of_snake(10, diagonal)}");
+    // 20000 random walks of 1 to 100 commands on grids of 2 by 2 to 10
+    // by 10, the constraints' range
+    let mut seed = 3248;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..20000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let count = 1 + next_random(mut seed) % 100;
+        let cell = final_position_of_snake(n, random_walk(n, count, mut seed));
+        total += cell;
+        check = (check * 31 + cell) % 1000000007;
+    }
+    println(f"20000 random walks: cell sum {total}, checksum {check}");
+}
