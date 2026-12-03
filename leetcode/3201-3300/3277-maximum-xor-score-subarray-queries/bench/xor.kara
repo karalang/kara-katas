@@ -1,0 +1,52 @@
+// LeetCode #3277 -- the xor score of a[i..=j] is the score of a[i..j]
+// xor the score of a[i+1..=j]: one step of the reduction pairs every
+// neighbour, and the two shorter arrays share every pairing but their
+// ends. So score[i][j] fills by length, and best[i][j], the largest
+// score of any subarray inside a[i..=j], is the largest of score[i][j],
+// best[i][j-1] and best[i+1][j]. Each query is then one lookup. O(n^2 +
+// q)
+
+fn maximum_subarray_xor(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut score: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    let mut best: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 0));
+    for i in (0..n).rev() {
+        score[i][i] = nums[i];
+        best[i][i] = nums[i];
+        for j in i + 1..n {
+            score[i][j] = score[i][j - 1] ^ score[i + 1][j];
+            best[i][j] = max(score[i][j], max(best[i][j - 1], best[i + 1][j]));
+        }
+    }
+    queries.iter().map(|q| best[q[0]][q[1]]).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 4 arrays of 2000 values below 2^31, the constraints' most,
+    // each with 100000 random queries, all drawn before any is answered
+    let mut seed = 3277;
+    let mut arrays: Vec[Vec[i64]] = Vec.new();
+    let mut asked: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..4 {
+        arrays.push((0..2000).map(|_| next_random(mut seed) * 65536 + next_random(mut seed)).collect());
+        asked.push((0..100000).map(|_| {
+            let a = next_random(mut seed) % 2000;
+            let b = next_random(mut seed) % 2000;
+            [min(a, b), max(a, b)].to_vec()
+        }).collect());
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..4 {
+        for x in maximum_subarray_xor(arrays[r], asked[r]).iter() {
+            total += x;
+            check = (check * 31 + x) % 1000000007;
+        }
+    }
+    println(f"4 arrays of 2000 values, 100000 queries each: answer sum {total}, checksum {check}");
+}

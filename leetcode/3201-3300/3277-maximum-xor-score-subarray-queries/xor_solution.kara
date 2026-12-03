@@ -1,0 +1,76 @@
+// LeetCode #3277 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: f[i][j] the xor score of nums[i..=j] and g[i][j] the
+// largest score inside it, filled from the last start backwards, each
+// query one lookup.
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_subarray_xor(nums: Vec[i32], queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = nums.len();
+        let mut f = Vec.filled(n, Vec.filled(n, 0));
+        let mut g = Vec.filled(n, Vec.filled(n, 0));
+        for i in (0..n).rev() {
+            f[i][i] = nums[i];
+            g[i][i] = nums[i];
+            for j in i + 1..n {
+                f[i][j] = f[i][j - 1] ^ f[i + 1][j];
+                g[i][j] = f[i][j].max(g[i][j - 1]).max(g[i + 1][j]);
+            }
+        }
+        queries.iter().map(|q| g[q[0] as usize][q[1] as usize]).collect()
+    }
+}
+
+fn maximum_subarray_xor(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.maximum_subarray_xor(
+        nums.iter().map(|v| v as i32).collect(),
+        queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect(),
+    )
+    .iter()
+    .map(|v| v as i64)
+    .collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(v: ref Vec[i64]) -> i64 {
+    v.iter().fold(0, |h, x| (h * 31 + x) % 1000000007)
+}
+
+fn main() {
+    // LeetCode's two examples and one more: a single value
+    println(f"{maximum_subarray_xor([2, 8, 4, 32, 16, 1].to_vec(), [[0, 2].to_vec(), [1, 4].to_vec(), [0, 5].to_vec()].to_vec())}");
+    println(f"{maximum_subarray_xor([0, 7, 3, 2, 8, 5, 1].to_vec(), [[0, 3].to_vec(), [1, 5].to_vec(), [2, 4].to_vec(), [2, 6].to_vec(), [5, 6].to_vec()].to_vec())}");
+    println(f"{maximum_subarray_xor([5].to_vec(), [[0, 0].to_vec()].to_vec())}");
+    // 500 values below 2^31 and 100000 random queries, folded
+    let mut seed = 3277;
+    let nums: Vec[i64] = (0..500).map(|_| next_random(mut seed) * 65536 + next_random(mut seed)).collect();
+    let queries: Vec[Vec[i64]] = (0..100000).map(|_| {
+        let a = next_random(mut seed) % 500;
+        let b = next_random(mut seed) % 500;
+        [min(a, b), max(a, b)].to_vec()
+    }).collect();
+    let answers = maximum_subarray_xor(nums, queries);
+    println(f"100000 queries on 500 values: answer sum {answers.iter().sum()}, checksum {fold(answers)}");
+    // 1000 random arrays of 1 to 12 values below 16, every query on
+    // each, folded into a checksum
+    let mut check = 0;
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let small: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 16).collect();
+        let mut all: Vec[Vec[i64]] = Vec.new();
+        for l in 0..n {
+            for r in l..n {
+                all.push([l, r].to_vec());
+            }
+        }
+        check = (check * 31 + fold(maximum_subarray_xor(small, all))) % 1000000007;
+    }
+    println(f"1000 random arrays, every query: checksum {check}");
+}
