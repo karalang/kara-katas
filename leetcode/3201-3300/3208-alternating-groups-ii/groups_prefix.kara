@@ -1,0 +1,66 @@
+// LeetCode #3208 -- prefix: the edges between neighbours, twice round
+// the circle, marked 1 where the colours differ, and summed into
+// prefix sums; the group starting at tile i alternates when its k - 1
+// edges all differ, read off as one difference of the sums. O(n)
+
+fn number_of_alternating_groups(colors: ref Vec[i64], k: i64) -> i64 {
+    let n = colors.len();
+    let mut sums: Vec[i64] = [0];
+    for i in 0..2 * n {
+        let differs = if colors[i % n] != colors[(i + 1) % n] { 1 } else { 0 };
+        sums.push(sums[i] + differs);
+    }
+    (0..n).filter(|i| sums[i + k - 1] - sums[i] == k - 1).count()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n tiles round a circle, each changing colour from the one before with
+// a chance of 1 - 1 / odds
+fn draw(n: i64, odds: i64, seed: mut ref i64) -> Vec[i64] {
+    let mut colors: Vec[i64] = [next_random(mut seed) % 2];
+    for i in 1..n {
+        let last = colors[i - 1];
+        colors.push(if next_random(mut seed) % odds == 0 { last } else { 1 - last });
+    }
+    colors
+}
+
+fn main() {
+    // LeetCode's three examples and two more: an alternating circle with
+    // k = n, and an odd alternating circle, whose ends clash
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([0, 1, 0, 1, 0], 3),
+        ([0, 1, 0, 0, 1, 0, 1], 6),
+        ([1, 1, 0, 1], 4),
+        ([0, 1, 0, 1], 4),
+        ([0, 1, 0, 1, 0], 5),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(colors, k)| number_of_alternating_groups(colors, k)).collect();
+    println(f"{answers}");
+    // 100000 tiles, the constraints' most: alternating with k = 100000,
+    // a clash 1 in 50 with k = 20, and a clash 1 in 4 with k = 3
+    let mut seed = 3208;
+    let alternating: Vec[i64] = (0..100000).map(|i| i % 2).collect();
+    let rare = draw(100000, 50, mut seed);
+    let often = draw(100000, 4, mut seed);
+    println(f"[{number_of_alternating_groups(alternating, 100000)}, {number_of_alternating_groups(rare, 20)}, {number_of_alternating_groups(often, 3)}]");
+    // 3000 random circles of 3 to 60 tiles, a clash 1 in 2 to 9, with k
+    // of 3 to n, folded into a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 3 + next_random(mut seed) % 58;
+        let odds = 2 + next_random(mut seed) % 8;
+        let k = 3 + next_random(mut seed) % (n - 2);
+        let count = number_of_alternating_groups(draw(n, odds, mut seed), k);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"3000 random circles: group sum {total}, checksum {check}");
+}
