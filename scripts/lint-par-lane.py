@@ -85,8 +85,8 @@ def main():
         for rel, path in bad:
             print(f"  {rel}  ->  {path}", file=sys.stderr)
         print(file=sys.stderr)
-        print("  Fix: give the par binary its own helper that runs plain "
-              "`karac build` (no KARAC_AUTO_PAR=0) and writes a distinct path,",
+        print("  Fix: give the par binary its own helper that runs "
+              "`karac build --release` (no KARAC_AUTO_PAR=0) and writes a distinct path,",
               file=sys.stderr)
         print("  e.g. target/<stem>_par_kara, then point the par row at it.",
               file=sys.stderr)

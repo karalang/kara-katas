@@ -22,7 +22,7 @@
 #
 # --cmd takes the command as a single string exactly as hyperfine wants it
 # (hyperfine parses quotes itself even under --shell=none), so a compile
-# command like  --cmd 'sh -c "karac build x.kara && mv x target/x"'  round-trips
+# command like  --cmd 'sh -c "karac build --release x.kara && mv x target/x"'  round-trips
 # its inner quoting intact.
 #
 #     size_put --lang kara --approach count --lane par --mode codegen \
@@ -30,7 +30,7 @@
 #     mem_put  --lang kara --approach count --lane par --mode codegen \
 #         --bytes "$(mem_peak ./target/count_kara)"
 #     cmem_put --lang kara --approach count --mode codegen \
-#         --bytes "$(mem_peak karac build count.kara)"
+#         --bytes "$(mem_peak karac build --release count.kara)"
 #
 #     bench_emit          # writes bench/results.json
 #
