@@ -1,0 +1,121 @@
+// LeetCode #3272 -- from the multisets instead of the palindromes. A
+// multiset of n digits makes a palindrome when it is two copies of a
+// half of n / 2 digits, plus one middle digit when n is odd. So run
+// over every half multiset and middle, and try each distinct order of
+// the half, by next permutation, as the palindrome's front: the
+// multiset is good when one order with no leading zero gives a
+// palindrome k divides. Good multisets count their arrangements.
+// O(C(n / 2 + 9, 9) 10 (n / 2)! n)
+
+fn next_permutation(digits: mut ref Vec[i64]) -> bool {
+    let n = digits.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 1;
+    while i > 0 and digits[i - 1] >= digits[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while digits[j] <= digits[i - 1] {
+        j -= 1;
+    }
+    digits.swap(i - 1, j);
+    digits[i..].reverse();
+    true
+}
+
+fn some_order_works(half: ref Vec[i64], middle: i64, k: i64) -> bool {
+    let mut order = half.clone();
+    loop {
+        let leading = if order.is_empty() { middle } else { order[0] };
+        if leading != 0 {
+            let mut value = 0;
+            for d in order.iter() {
+                value = value * 10 + d;
+            }
+            if middle >= 0 {
+                value = value * 10 + middle;
+            }
+            for d in order.iter().rev() {
+                value = value * 10 + d;
+            }
+            if value % k == 0 {
+                return true;
+            }
+        }
+        if not next_permutation(mut order) {
+            return false;
+        }
+    }
+}
+
+fn arrangements(counts: ref Vec[i64], n: i64) -> i64 {
+    let mut factorial = 1;
+    for i in 1..n + 1 {
+        factorial *= i;
+    }
+    let mut all = factorial;
+    for c in counts.iter() {
+        for i in 1..c + 1 {
+            all /= i;
+        }
+    }
+    all * (n - counts[0]) / n
+}
+
+fn halves(digit: i64, left: i64, half: mut ref Vec[i64], n: i64, k: i64) -> i64 {
+    // every way to give the digits digit..9 the `left` places of the half
+    if digit == 10 {
+        if left > 0 {
+            return 0;
+        }
+        let middles: Vec[i64] = if n % 2 == 1 { (0..10).collect() } else { [-1].to_vec() };
+        let mut total = 0;
+        for middle in middles.iter() {
+            if some_order_works(half, middle, k) {
+                let mut counts: Vec[i64] = Vec.filled(10, 0);
+                for d in half.iter() {
+                    counts[d] += 2;
+                }
+                if middle >= 0 {
+                    counts[middle] += 1;
+                }
+                total += arrangements(counts, n);
+            }
+        }
+        return total;
+    }
+    let mut total = 0;
+    for take in 0..left + 1 {
+        for _ in 0..take {
+            half.push(digit);
+        }
+        total += halves(digit + 1, left - take, mut half, n, k);
+        for _ in 0..take {
+            half.pop();
+        }
+    }
+    total
+}
+
+fn count_good_integers(n: i64, k: i64) -> i64 {
+    let mut half: Vec[i64] = Vec.new();
+    halves(0, n / 2, mut half, n, k)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{[count_good_integers(3, 5), count_good_integers(1, 4), count_good_integers(5, 6)]}");
+    // every n from 1 to 10 and k from 1 to 9, the constraints' whole
+    // range, one line per n
+    for n in 1..11 {
+        let counts: Vec[i64] = (1..10).map(|k| count_good_integers(n, k)).collect();
+        println(f"n = {n}: {counts}");
+    }
+}

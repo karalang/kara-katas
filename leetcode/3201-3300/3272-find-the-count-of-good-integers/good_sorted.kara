@@ -1,0 +1,77 @@
+// LeetCode #3272 -- the palindromes' digit lists, sorted, gathered in a
+// vector, which is then sorted and stripped of repeats in place of a
+// set. Each distinct list counts its arrangements as a product of
+// binomials: the first place from the n - zeros nonzero digits, then
+// the rest filled digit by digit. O(10^(n/2) n log)
+
+fn binomial(n: i64, r: i64) -> i64 {
+    let mut result = 1;
+    for i in 0..r {
+        result = result * (n - i) / (i + 1);
+    }
+    result
+}
+
+fn arrangements(digits: ref Vec[i64]) -> i64 {
+    let n = digits.len();
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    for d in digits.iter() {
+        counts[d] += 1;
+    }
+    let mut total = 0;
+    for first in 1..10 {
+        if counts[first] > 0 {
+            counts[first] -= 1;
+            let mut ways = 1;
+            let mut left = n - 1;
+            for d in 0..10 {
+                ways *= binomial(left, counts[d]);
+                left -= counts[d];
+            }
+            total += ways;
+            counts[first] += 1;
+        }
+    }
+    total
+}
+
+fn count_good_integers(n: i64, k: i64) -> i64 {
+    let half = (n + 1) / 2;
+    let mut low = 1;
+    for _ in 1..half {
+        low *= 10;
+    }
+    let mut lists: Vec[Vec[i64]] = Vec.new();
+    for first in low..low * 10 {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut rest = first;
+        while rest > 0 {
+            digits.push(rest % 10);
+            rest /= 10;
+        }
+        digits.reverse();
+        let mirror: Vec[i64] = digits.iter().rev().skip(n % 2).cloned().collect();
+        digits.extend(mirror.iter().cloned());
+        let value = digits.iter().fold(0, |v, d| v * 10 + d);
+        if value % k == 0 {
+            digits.sort();
+            lists.push(digits);
+        }
+    }
+    lists.sort();
+    lists.dedup();
+    lists.iter().map(|digits| arrangements(digits)).sum()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{[count_good_integers(3, 5), count_good_integers(1, 4), count_good_integers(5, 6)]}");
+    // every n from 1 to 10 and k from 1 to 9, the constraints' whole
+    // range, one line per n
+    for n in 1..11 {
+        let counts: Vec[i64] = (1..10).map(|k| count_good_integers(n, k)).collect();
+        println(f"n = {n}: {counts}");
+    }
+}

@@ -1,0 +1,63 @@
+// LeetCode #3272 -- a good integer is an arrangement, with no leading
+// zero, of the digits of some k-palindromic integer of n digits. So run
+// over every palindrome of n digits by its first half, keep those k
+// divides, and gather their digits, sorted, as a set of multisets. Each
+// multiset then counts its arrangements: n! over the product of its
+// counts' factorials, less those that start with a 0.
+// O(10^(n/2) n log n)
+
+fn factorial(n: i64) -> i64 {
+    (1..n + 1).product()
+}
+
+fn count_good_integers(n: i64, k: i64) -> i64 {
+    let half = (n + 1) / 2;
+    let mut low = 1;
+    for _ in 1..half {
+        low *= 10;
+    }
+    let mut seen: Set[String] = Set.new();
+    for first in low..low * 10 {
+        let text = first.to_string();
+        let tail: String = text.chars().rev().skip(n % 2).collect();
+        let palindrome = text + tail;
+        if i64.parse(palindrome).unwrap() % k == 0 {
+            let mut digits: Vec[char] = palindrome.chars().collect();
+            digits.sort();
+            seen.insert(String.from_iter(digits.iter().cloned()));
+        }
+    }
+    let mut total = 0;
+    for key in seen.iter() {
+        let mut counts = [0; 10];
+        for c in key.chars() {
+            counts[(c as i64) - ('0' as i64)] += 1;
+        }
+        let mut arrangements = factorial(n);
+        for c in counts.iter() {
+            arrangements /= factorial(c);
+        }
+        if counts[0] > 0 {
+            let mut leading = factorial(n - 1) / factorial(counts[0] - 1);
+            for d in 1..10 {
+                leading /= factorial(counts[d]);
+            }
+            arrangements -= leading;
+        }
+        total += arrangements;
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{[count_good_integers(3, 5), count_good_integers(1, 4), count_good_integers(5, 6)]}");
+    // every n from 1 to 10 and k from 1 to 9, the constraints' whole
+    // range, one line per n
+    for n in 1..11 {
+        let counts: Vec[i64] = (1..10).map(|k| count_good_integers(n, k)).collect();
+        println(f"n = {n}: {counts}");
+    }
+}

@@ -1,0 +1,424 @@
+// LeetCode #3272: Find the Count of Good Integers -- the differential.
+// The five arms on every n from 1 to 10 and k from 1 to 9, against the
+// statement read literally for n up to 5: every n-digit integer tested
+// as a palindrome by comparing its text with the text reversed, those k
+// divides gathered by their sorted digits, and then every n-digit
+// integer counted whose sorted digits are among them.
+//
+// P1  for n up to 5, the count is the literal reading's
+// P2  the count lies between 0 and 9 * 10^(n - 1)
+// P3  the count is at most the count for k = 1
+// P4  the count is at most the count for every divisor of k
+// P5  for n up to 2, the count is 9 / k: the palindromes are d and
+//     11 d, and k, at most 9, is prime to 11
+// P6  each arm agrees with at least three of the other four
+
+fn literal_sorted(x: i64) -> String {
+    let mut digits: Vec[char] = x.to_string().chars().collect();
+    digits.sort();
+    String.from_iter(digits.iter().cloned())
+}
+
+fn literal(n: i64, k: i64) -> i64 {
+    let mut low = 1;
+    for _ in 1..n {
+        low *= 10;
+    }
+    let mut good: Set[String] = Set.new();
+    for x in low..low * 10 {
+        let text = x.to_string();
+        let reversed: String = text.chars().rev().collect();
+        if text == reversed and x % k == 0 {
+            good.insert(literal_sorted(x));
+        }
+    }
+    let mut count = 0;
+    for x in low..low * 10 {
+        if good.contains(literal_sorted(x)) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, n: i64, k: i64) -> i64 {
+    match arm {
+        0 => star_count_good_integers(n, k),
+        1 => counts_count_good_integers(n, k),
+        2 => multisets_count_good_integers(n, k),
+        3 => sorted_count_good_integers(n, k),
+        _ => solution_count_good_integers(n, k),
+    }
+}
+
+
+// ---- star (a_good.kara) ---------------------------------------------
+
+fn star_factorial(n: i64) -> i64 {
+    (1..n + 1).product()
+}
+
+fn star_count_good_integers(n: i64, k: i64) -> i64 {
+    let half = (n + 1) / 2;
+    let mut low = 1;
+    for _ in 1..half {
+        low *= 10;
+    }
+    let mut seen: Set[String] = Set.new();
+    for first in low..low * 10 {
+        let text = first.to_string();
+        let tail: String = text.chars().rev().skip(n % 2).collect();
+        let palindrome = text + tail;
+        if i64.parse(palindrome).unwrap() % k == 0 {
+            let mut digits: Vec[char] = palindrome.chars().collect();
+            digits.sort();
+            seen.insert(String.from_iter(digits.iter().cloned()));
+        }
+    }
+    let mut total = 0;
+    for key in seen.iter() {
+        let mut counts = [0; 10];
+        for c in key.chars() {
+            counts[(c as i64) - ('0' as i64)] += 1;
+        }
+        let mut arrangements = star_factorial(n);
+        for c in counts.iter() {
+            arrangements /= star_factorial(c);
+        }
+        if counts[0] > 0 {
+            let mut leading = star_factorial(n - 1) / star_factorial(counts[0] - 1);
+            for d in 1..10 {
+                leading /= star_factorial(counts[d]);
+            }
+            arrangements -= leading;
+        }
+        total += arrangements;
+    }
+    total
+}
+
+
+// ---- counts (a_good_counts.kara) ------------------------------------
+
+fn counts_arrangements(counts: ref Vec[i64], n: i64) -> i64 {
+    // arrangements of the multiset with no leading zero
+    let mut factorials: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        factorials[i] = factorials[i - 1] * i;
+    }
+    let mut all = factorials[n];
+    for c in counts.iter() {
+        all /= factorials[c];
+    }
+    all * (n - counts[0]) / n
+}
+
+fn counts_count_good_integers(n: i64, k: i64) -> i64 {
+    let half = (n + 1) / 2;
+    let mut low = 1;
+    for _ in 1..half {
+        low *= 10;
+    }
+    let mut keys: Set[i64] = Set.new();
+    for first in low..low * 10 {
+        let mut palindrome = first;
+        let mut rest = if n % 2 == 1 { first / 10 } else { first };
+        while rest > 0 {
+            palindrome = palindrome * 10 + rest % 10;
+            rest /= 10;
+        }
+        if palindrome % k == 0 {
+            let mut key = 0;
+            let mut digits = palindrome;
+            while digits > 0 {
+                let mut place = 1;
+                for _ in 0..digits % 10 {
+                    place *= 11;
+                }
+                key += place;
+                digits /= 10;
+            }
+            keys.insert(key);
+        }
+    }
+    let mut total = 0;
+    for key in keys.iter() {
+        let mut counts: Vec[i64] = Vec.filled(10, 0);
+        let mut rest = key;
+        for d in 0..10 {
+            counts[d] = rest % 11;
+            rest /= 11;
+        }
+        total += counts_arrangements(counts, n);
+    }
+    total
+}
+
+
+// ---- multisets (a_good_multisets.kara) ------------------------------
+
+fn multisets_next_permutation(digits: mut ref Vec[i64]) -> bool {
+    let n = digits.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 1;
+    while i > 0 and digits[i - 1] >= digits[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while digits[j] <= digits[i - 1] {
+        j -= 1;
+    }
+    digits.swap(i - 1, j);
+    digits[i..].reverse();
+    true
+}
+
+fn multisets_some_order_works(half: ref Vec[i64], middle: i64, k: i64) -> bool {
+    let mut order = half.clone();
+    loop {
+        let leading = if order.is_empty() { middle } else { order[0] };
+        if leading != 0 {
+            let mut value = 0;
+            for d in order.iter() {
+                value = value * 10 + d;
+            }
+            if middle >= 0 {
+                value = value * 10 + middle;
+            }
+            for d in order.iter().rev() {
+                value = value * 10 + d;
+            }
+            if value % k == 0 {
+                return true;
+            }
+        }
+        if not multisets_next_permutation(mut order) {
+            return false;
+        }
+    }
+}
+
+fn multisets_arrangements(counts: ref Vec[i64], n: i64) -> i64 {
+    let mut factorial = 1;
+    for i in 1..n + 1 {
+        factorial *= i;
+    }
+    let mut all = factorial;
+    for c in counts.iter() {
+        for i in 1..c + 1 {
+            all /= i;
+        }
+    }
+    all * (n - counts[0]) / n
+}
+
+fn multisets_halves(digit: i64, left: i64, half: mut ref Vec[i64], n: i64, k: i64) -> i64 {
+    // every way to give the digits digit..9 the `left` places of the half
+    if digit == 10 {
+        if left > 0 {
+            return 0;
+        }
+        let middles: Vec[i64] = if n % 2 == 1 { (0..10).collect() } else { [-1].to_vec() };
+        let mut total = 0;
+        for middle in middles.iter() {
+            if multisets_some_order_works(half, middle, k) {
+                let mut counts: Vec[i64] = Vec.filled(10, 0);
+                for d in half.iter() {
+                    counts[d] += 2;
+                }
+                if middle >= 0 {
+                    counts[middle] += 1;
+                }
+                total += multisets_arrangements(counts, n);
+            }
+        }
+        return total;
+    }
+    let mut total = 0;
+    for take in 0..left + 1 {
+        for _ in 0..take {
+            half.push(digit);
+        }
+        total += multisets_halves(digit + 1, left - take, mut half, n, k);
+        for _ in 0..take {
+            half.pop();
+        }
+    }
+    total
+}
+
+fn multisets_count_good_integers(n: i64, k: i64) -> i64 {
+    let mut half: Vec[i64] = Vec.new();
+    multisets_halves(0, n / 2, mut half, n, k)
+}
+
+
+// ---- sorted (a_good_sorted.kara) ------------------------------------
+
+fn sorted_binomial(n: i64, r: i64) -> i64 {
+    let mut result = 1;
+    for i in 0..r {
+        result = result * (n - i) / (i + 1);
+    }
+    result
+}
+
+fn sorted_arrangements(digits: ref Vec[i64]) -> i64 {
+    let n = digits.len();
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    for d in digits.iter() {
+        counts[d] += 1;
+    }
+    let mut total = 0;
+    for first in 1..10 {
+        if counts[first] > 0 {
+            counts[first] -= 1;
+            let mut ways = 1;
+            let mut left = n - 1;
+            for d in 0..10 {
+                ways *= sorted_binomial(left, counts[d]);
+                left -= counts[d];
+            }
+            total += ways;
+            counts[first] += 1;
+        }
+    }
+    total
+}
+
+fn sorted_count_good_integers(n: i64, k: i64) -> i64 {
+    let half = (n + 1) / 2;
+    let mut low = 1;
+    for _ in 1..half {
+        low *= 10;
+    }
+    let mut lists: Vec[Vec[i64]] = Vec.new();
+    for first in low..low * 10 {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut rest = first;
+        while rest > 0 {
+            digits.push(rest % 10);
+            rest /= 10;
+        }
+        digits.reverse();
+        let mirror: Vec[i64] = digits.iter().rev().skip(n % 2).cloned().collect();
+        digits.extend(mirror.iter().cloned());
+        let value = digits.iter().fold(0, |v, d| v * 10 + d);
+        if value % k == 0 {
+            digits.sort();
+            lists.push(digits);
+        }
+    }
+    lists.sort();
+    lists.dedup();
+    lists.iter().map(|digits| sorted_arrangements(digits)).sum()
+}
+
+
+// ---- solution (a_good_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_good_integers(n: i32, k: i32) -> i64 {
+        let n = n as i64;
+        let k = k as i64;
+        let mut fac = Vec.filled(n + 1, 1);
+        for i in 1..=n {
+            fac[i] = fac[i - 1] * i;
+        }
+        let base = 10.pow(((n - 1) / 2) as u32);
+        let mut vis: Set[String] = Set.new();
+        for i in base..base * 10 {
+            let s = i.to_string();
+            let rev: String = s.chars().rev().skip(n % 2).collect();
+            let p = f"{s}{rev}";
+            if i64.parse(p).unwrap() % k != 0 {
+                continue;
+            }
+            let mut b: Vec[u8] = p.bytes().to_vec();
+            b.sort();
+            vis.insert(String.from_utf8(b).unwrap());
+        }
+        let mut ans = 0;
+        for s in vis {
+            let mut cnt = [0; 10];
+            for c in s.bytes() {
+                cnt[c - b'0'] += 1;
+            }
+            let mut res = (n - cnt[0]) * fac[n - 1];
+            for x in ref cnt {
+                res /= fac[x];
+            }
+            ans += res;
+        }
+        ans
+    }
+}
+
+fn solution_count_good_integers(n: i64, k: i64) -> i64 {
+    Solution.count_good_integers(n as i32, k as i32)
+}
+
+fn main() {
+    let names = ["star", "counts", "multisets", "sorted", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    let mut cases = 0;
+    for n in 1..11 {
+        let mut most = 9;
+        for _ in 1..n {
+            most *= 10;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| (0..10).map(|k| if k == 0 { 0 } else { answer(arm, n, k) }).collect()).collect();
+        for k in 1..10 {
+            cases += 1;
+            let want = if n <= 5 { literal(n, k) } else { -1 };
+            if n <= 5 {
+                total += want;
+                check = (check * 31 + want) % 1000000007;
+            }
+            for arm in 0..5 {
+                let g = got[arm][k];
+                let same = (0..5).filter(|o| o != arm and got[o][k] == g).count();
+                let verdicts = [
+                    n > 5 or g == want,
+                    g >= 0 and g <= most,
+                    g <= got[arm][1],
+                    (1..k).filter(|d| k % d == 0).all(|d| g <= got[arm][d]),
+                    n > 2 or g == 9 / k,
+                    same >= 3,
+                ];
+                for p in 0..6 {
+                    checks += 1;
+                    if not verdicts[p] {
+                        by_property[p] += 1;
+                        if failures.len() < 10 {
+                            failures.push(f"n {n} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases} cases, literal count sum {total} for n up to 5: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
