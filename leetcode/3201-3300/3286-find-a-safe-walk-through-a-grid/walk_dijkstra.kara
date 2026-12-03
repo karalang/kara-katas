@@ -1,0 +1,80 @@
+// LeetCode #3286 -- Dijkstra: a min-first `PriorityQueue` of (health
+// lost, row, column), each cell settled the first time it is popped,
+// and the walk is safe when the corner settles below the health. O(m n
+// log(m n))
+
+fn find_safe_walk(grid: ref Vec[Vec[i64]], health: i64) -> bool {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut settled: Vec[Vec[bool]] = Vec.filled(rows, Vec.filled(cols, false));
+    let mut queue: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    queue.push((grid[0][0], 0, 0));
+    while let Some((lost, r, c)) = queue.pop() {
+        if settled[r][c] {
+            continue;
+        }
+        settled[r][c] = true;
+        if r == rows - 1 and c == cols - 1 {
+            return lost < health;
+        }
+        for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)].iter() {
+            let (nr, nc) = (r + dr, c + dc);
+            if nr >= 0 and nr < rows and nc >= 0 and nc < cols and not settled[nr][nc] {
+                queue.push((lost + grid[nr][nc], nr, nc));
+            }
+        }
+    }
+    false
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn grid_of(rows: i64, cols: i64, percent: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    (0..rows).map(|_| (0..cols).map(|_| if next_random(mut seed) % 100 < percent { 1 } else { 0 }).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and two more: one cell that is unsafe
+    // with health 1, and with health 2
+    let cases = [
+        ([[0, 1, 0, 0, 0].to_vec(), [0, 1, 0, 1, 0].to_vec(), [0, 0, 0, 1, 0].to_vec()].to_vec(), 1),
+        ([[0, 1, 1, 0, 0, 0].to_vec(), [1, 0, 1, 0, 0, 0].to_vec(), [0, 1, 1, 1, 0, 1].to_vec(), [0, 0, 1, 0, 1, 0].to_vec()].to_vec(), 3),
+        ([[1, 1, 1].to_vec(), [1, 0, 1].to_vec(), [1, 1, 1].to_vec()].to_vec(), 5),
+        ([[1].to_vec()].to_vec(), 1),
+        ([[1].to_vec()].to_vec(), 2),
+    ];
+    let answers: Vec[bool] = cases.iter().map(|(grid, health)| find_safe_walk(grid, health)).collect();
+    println(f"{answers}");
+    // 50 by 50 grids, the constraints' most, a third and a half of the
+    // cells unsafe, each asked with every health from 1 to 100 and the
+    // number of healths that get through counted
+    let mut seed = 3286;
+    let mut through: Vec[i64] = Vec.new();
+    for percent in [33, 50].iter() {
+        let grid = grid_of(50, 50, percent, mut seed);
+        through.push((1..101).filter(|h| find_safe_walk(grid, h)).count());
+    }
+    println(f"{through}");
+    // 2000 random grids of 1 to 8 rows and columns, 40 in 100 cells
+    // unsafe, with health from 1 to 10, folded into a count and a
+    // checksum
+    let mut safe = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 8;
+        let cols = 1 + next_random(mut seed) % 8;
+        let grid = grid_of(rows, cols, 40, mut seed);
+        let health = 1 + next_random(mut seed) % 10;
+        let ok = find_safe_walk(grid, health);
+        if ok {
+            safe += 1;
+        }
+        check = (check * 3 + if ok { 2 } else { 1 }) % 1000000007;
+    }
+    println(f"2000 random grids: {safe} safe, checksum {check}");
+}
