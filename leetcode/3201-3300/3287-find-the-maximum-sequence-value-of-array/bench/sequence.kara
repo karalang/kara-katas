@@ -1,0 +1,70 @@
+// LeetCode #3287 -- every value is below 2^7, so an OR of any picks is
+// one of 128. before[i][j][v]: some j of the first i values OR to v;
+// after[i][j][v]: some j of the values from i on do. The first half of
+// the sequence ends before index i and the second starts there, so the
+// answer is the largest v xor w over every i with before[i][k][v] and
+// after[i][k][w]. O(n k 128 + n 128^2)
+
+fn max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let empty: Vec[Vec[bool]] = Vec.filled(k + 1, Vec.filled(128, false));
+    let mut before: Vec[Vec[Vec[bool]]] = Vec.filled(n + 1, empty.clone());
+    let mut after: Vec[Vec[Vec[bool]]] = Vec.filled(n + 1, empty);
+    before[0][0][0] = true;
+    for i in 0..n {
+        before[i + 1] = before[i].clone();
+        for j in 0..k {
+            for v in 0..128 {
+                if before[i][j][v] {
+                    before[i + 1][j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+    }
+    after[n][0][0] = true;
+    for i in (0..n).rev() {
+        after[i] = after[i + 1].clone();
+        for j in 0..k {
+            for v in 0..128 {
+                if after[i + 1][j][v] {
+                    after[i][j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+    }
+    let mut best = 0;
+    for i in k..n - k + 1 {
+        for v in 0..128 {
+            if before[i][k][v] {
+                for w in 0..128 {
+                    if after[i][k][w] {
+                        best = max(best, v ^ w);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 6 arrays of 400 values below 2^7, the constraints' most, all drawn
+    // before any is answered; asked with k = 200, 175, 150, 125, 100 and
+    // 75
+    let mut seed = 3287;
+    let arrays: Vec[Vec[i64]] = (0..6).map(|_| (0..400).map(|_| next_random(mut seed) % 128).collect()).collect();
+    let ks = [200, 175, 150, 125, 100, 75];
+    let mut total = 0;
+    let mut check = 0;
+    for a in 0..6 {
+        let value = max_value(arrays[a], ks[a]);
+        total += value;
+        check = (check * 31 + value) % 1000000007;
+    }
+    println(f"6 arrays of 400 values: value sum {total}, checksum {check}");
+}

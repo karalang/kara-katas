@@ -1,0 +1,340 @@
+// LeetCode #3287: Find the Maximum Sequence Value of Array -- the
+// differential. The five arms against the statement read literally:
+// every subsequence of 2k values, by bitmask over the indices, its first
+// k ORed, its last k ORed, the two xored, and the largest value. 2000
+// random arrays of 2 to 10 values below 8, so that ORs collide, with k
+// from 1 to half the length, all drawn before any arm answers.
+//
+// P1  the value is the literal reading's
+// P2  the value has no bit outside the OR of the whole array
+// P3  every value shifted left 2 bits: the value times 4
+// P4  the array reversed: the same value
+// P5  k = 1: the largest xor of two values
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for chosen in 0..1 << n {
+        if chosen.count_ones() != 2 * k {
+            continue;
+        }
+        let picked: Vec[i64] = (0..n).filter(|i| chosen >> i & 1 == 1).map(|i| nums[i]).collect();
+        let mut first = 0;
+        let mut second = 0;
+        for i in 0..k {
+            first |= picked[i];
+            second |= picked[k + i];
+        }
+        best = max(best, first ^ second);
+    }
+    best
+}
+
+
+// ---- star (a_sequence.kara) -----------------------------------------
+
+fn star_max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let empty: Vec[Vec[bool]] = Vec.filled(k + 1, Vec.filled(128, false));
+    let mut before: Vec[Vec[Vec[bool]]] = Vec.filled(n + 1, empty.clone());
+    let mut after: Vec[Vec[Vec[bool]]] = Vec.filled(n + 1, empty);
+    before[0][0][0] = true;
+    for i in 0..n {
+        before[i + 1] = before[i].clone();
+        for j in 0..k {
+            for v in 0..128 {
+                if before[i][j][v] {
+                    before[i + 1][j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+    }
+    after[n][0][0] = true;
+    for i in (0..n).rev() {
+        after[i] = after[i + 1].clone();
+        for j in 0..k {
+            for v in 0..128 {
+                if after[i + 1][j][v] {
+                    after[i][j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+    }
+    let mut best = 0;
+    for i in k..n - k + 1 {
+        for v in 0..128 {
+            if before[i][k][v] {
+                for w in 0..128 {
+                    if after[i][k][w] {
+                        best = max(best, v ^ w);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- bits (a_sequence_bits.kara) ------------------------------------
+
+fn bits_grow(sets: mut ref Vec[u128], x: i64) {
+    for j in (1..sets.len()).rev() {
+        let mut rest = sets[j - 1];
+        while rest != 0 {
+            let v = rest.trailing_zeros();
+            rest &= rest - 1;
+            sets[j] |= (1 as u128) << (v | x);
+        }
+    }
+}
+
+fn bits_max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut sets: Vec[u128] = Vec.filled(k + 1, 0);
+    sets[0] = 1;
+    let mut ending: Vec[u128] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        bits_grow(mut sets, nums[i]);
+        ending[i + 1] = sets[k];
+    }
+    let mut sets: Vec[u128] = Vec.filled(k + 1, 0);
+    sets[0] = 1;
+    let mut best = 0;
+    for i in (k..n).rev() {
+        bits_grow(mut sets, nums[i]);
+        let left = ending[i];
+        let right = sets[k];
+        for v in 0..128 {
+            if left >> v & 1 == 1 {
+                for w in 0..128 {
+                    if right >> w & 1 == 1 {
+                        best = max(best, v ^ w);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- reach (a_sequence_reach.kara) ----------------------------------
+
+fn reach_max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let never = n + 1;
+    let mut can: Vec[Vec[bool]] = Vec.filled(k + 1, Vec.filled(128, false));
+    can[0][0] = true;
+    let mut first: Vec[i64] = Vec.filled(128, never);
+    for i in 0..n {
+        for j in (0..k).rev() {
+            for v in 0..128 {
+                if can[j][v] {
+                    can[j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+        for v in 0..128 {
+            if can[k][v] and first[v] == never {
+                first[v] = i + 1;
+            }
+        }
+    }
+    let mut can: Vec[Vec[bool]] = Vec.filled(k + 1, Vec.filled(128, false));
+    can[0][0] = true;
+    let mut last: Vec[i64] = Vec.filled(128, -1);
+    for i in (0..n).rev() {
+        for j in (0..k).rev() {
+            for v in 0..128 {
+                if can[j][v] {
+                    can[j + 1][v | nums[i]] = true;
+                }
+            }
+        }
+        for v in 0..128 {
+            if can[k][v] and last[v] < 0 {
+                last[v] = i;
+            }
+        }
+    }
+    let mut best = 0;
+    for v in 0..128 {
+        for w in 0..128 {
+            if first[v] != never and last[w] >= 0 and first[v] <= last[w] {
+                best = max(best, v ^ w);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- sets (a_sequence_sets.kara) ------------------------------------
+
+fn sets_roll(sets: mut ref Vec[SortedSet[i64]], x: i64) {
+    for j in (1..sets.len()).rev() {
+        let grown: Vec[i64] = sets[j - 1].iter().map(|v| v | x).collect();
+        for v in grown.iter() {
+            sets[j].insert(v);
+        }
+    }
+}
+
+fn sets_max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut sets: Vec[SortedSet[i64]] = (0..k + 1).map(|_| SortedSet.new()).collect();
+    sets[0].insert(0);
+    let mut saved: Vec[Vec[i64]] = [Vec.new()].to_vec();
+    for x in nums.iter() {
+        sets_roll(mut sets, x);
+        saved.push(sets[k].iter().cloned().collect());
+    }
+    let mut sets: Vec[SortedSet[i64]] = (0..k + 1).map(|_| SortedSet.new()).collect();
+    sets[0].insert(0);
+    let mut best = 0;
+    for i in (0..n).rev() {
+        sets_roll(mut sets, nums[i]);
+        for v in saved[i].iter() {
+            for w in sets[k].iter() {
+                best = max(best, v ^ w);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_sequence_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_value(nums: Vec[i32], k: i32) -> i32 {
+        let m = 1 << 7;
+        let n = nums.len();
+        let k = k as i64;
+        let mut f = Vec.filled(n + 1, Vec.filled(k + 2, Vec.filled(m, false)));
+        f[0][0][0] = true;
+        for i in 0..n {
+            for j in 0..=k {
+                for x in 0..m {
+                    if f[i][j][x] {
+                        f[i + 1][j][x] = true;
+                        f[i + 1][j + 1][x | nums[i]] = true;
+                    }
+                }
+            }
+        }
+        let mut g = Vec.filled(n + 1, Vec.filled(k + 2, Vec.filled(m, false)));
+        g[n][0][0] = true;
+        for i in (1..=n).rev() {
+            for j in 0..=k {
+                for y in 0..m {
+                    if g[i][j][y] {
+                        g[i - 1][j][y] = true;
+                        g[i - 1][j + 1][y | nums[i - 1]] = true;
+                    }
+                }
+            }
+        }
+        let mut ans: i32 = 0;
+        for i in k..=n - k {
+            for x in 0..m {
+                if f[i][k][x] {
+                    for y in 0..m {
+                        if g[i][k][y] {
+                            ans = ans.max((x ^ y) as i32);
+                        }
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_value(nums: ref Vec[i64], k: i64) -> i64 {
+    Solution.max_value(nums.iter().map(|v| v as i32).collect(), k as i32)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => star_max_value(nums, k),
+        1 => bits_max_value(nums, k),
+        2 => reach_max_value(nums, k),
+        3 => sets_max_value(nums, k),
+        _ => solution_max_value(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bits", "reach", "sets", "solution"];
+    let mut seed = 3287;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 8).collect();
+        cases.push((nums, 1 + next_random(mut seed) % (n / 2)));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        let all = nums.iter().fold(0, |a, x| a | x);
+        let shifted: Vec[i64] = nums.iter().map(|x| x << 2).collect();
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let mut pair = 0;
+        for i in 0..nums.len() {
+            for j in i + 1..nums.len() {
+                pair = max(pair, nums[i] ^ nums[j]);
+            }
+        }
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g & (127 ^ all) == 0,
+                answer(arm, shifted, k) == 4 * g,
+                answer(arm, reversed, k) == g,
+                answer(arm, nums, 1) == pair,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, value sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
