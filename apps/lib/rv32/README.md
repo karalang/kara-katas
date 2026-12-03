@@ -83,6 +83,14 @@ hot loop is one `match` over `Op` per instruction, so the number says more
 about how each compiler lowers that dispatch than about either language.
 These are container numbers, not the bench machine's.
 
+Most of the gap is the plain build's `?` error trace, not the dispatch
+(kara `B-2026-12-03-13`, with callgrind's frames). A later container
+measured the plain build at 1.93 s, `karac build --release`, which strips
+the trace, at 1.25 s, and Rust at 1.40 s. In the plain build each
+successful `?` tests a global counter (five per guest instruction), and the
+`alu` helper is not inlined. Both Kāra builds test the first `Op` arms one
+by one before their jump table, where Rust uses one table for all 47.
+
 ## From orig/ to rv32/ and rv32_demo/
 
 `orig/` is the draft, written as a Rust crate (`orig/rv32/src/*.kara` are
