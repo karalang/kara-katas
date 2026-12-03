@@ -1,0 +1,390 @@
+// LeetCode #3257: Maximum Value Sum by Placing Three Rooks II -- the
+// differential. The five arms against the statement read literally:
+// every triple of cells, kept when its rows and its columns are all
+// different. 2000 random boards of 3 to 6 by 3 to 6, values from -9 to
+// 9 so that ties are common, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  the transposed board has the same answer
+// P3  every cell raised by 5: the answer raised by 15
+// P4  rows and columns both reversed: the same answer
+// P5  no less than the main diagonal's first three cells, no more than
+//     the three largest cells together
+// P6  each arm agrees with at least three of the other four
+
+fn literal(board: ref Vec[Vec[i64]]) -> i64 {
+    let mut cells: Vec[(i64, i64, i64)] = Vec.new();
+    for r in 0..board.len() {
+        for c in 0..board[r].len() {
+            cells.push((board[r][c], r, c));
+        }
+    }
+    let mut best = i64.MIN;
+    for a in 0..cells.len() {
+        for b in a + 1..cells.len() {
+            for c in b + 1..cells.len() {
+                let (v1, r1, c1) = cells[a];
+                let (v2, r2, c2) = cells[b];
+                let (v3, r3, c3) = cells[c];
+                if r1 != r2 and r1 != r3 and r2 != r3 and c1 != c2 and c1 != c3 and c2 != c3 {
+                    best = best.max(v1 + v2 + v3);
+                }
+            }
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, board: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_maximum_value_sum(board),
+        1 => columns_maximum_value_sum(board),
+        2 => filter_maximum_value_sum(board),
+        3 => pruned_maximum_value_sum(board),
+        _ => solution_maximum_value_sum(board),
+    }
+}
+
+
+// ---- star (a_rooks.kara) --------------------------------------------
+
+fn star_top_three(values: ref Vec[i64]) -> Vec[(i64, i64)] {
+    // the three largest entries, as (value, column), best first
+    let mut top: Vec[(i64, i64)] = Vec.new();
+    for (col, v) in values.iter().enumerate() {
+        top.push((v, col));
+        let mut i = top.len() - 1;
+        while i > 0 and top[i].0 > top[i - 1].0 {
+            top.swap(i, i - 1);
+            i -= 1;
+        }
+        if top.len() > 3 {
+            top.pop();
+        }
+    }
+    top
+}
+
+fn star_maximum_value_sum(board: ref Vec[Vec[i64]]) -> i64 {
+    let m = board.len();
+    let n = board[0].len();
+    // below[r]: the top three column maxima over rows r+1 .. m-1
+    let mut below: Vec[Vec[(i64, i64)]] = Vec.filled(m, Vec.new());
+    let mut column_best: Vec[i64] = Vec.filled(n, i64.MIN);
+    for r in (1..m).rev() {
+        for c in 0..n {
+            column_best[c] = column_best[c].max(board[r][c]);
+        }
+        below[r - 1] = star_top_three(column_best);
+    }
+    let mut best = i64.MIN;
+    let mut column_above: Vec[i64] = board[0].clone();
+    for r in 1..m - 1 {
+        let above = star_top_three(column_above);
+        let middle = star_top_three(board[r]);
+        for (v1, c1) in above.iter() {
+            for (v2, c2) in middle.iter() {
+                if c2 == c1 {
+                    continue;
+                }
+                for (v3, c3) in below[r].iter() {
+                    if c3 != c1 and c3 != c2 {
+                        best = best.max(v1 + v2 + v3);
+                    }
+                }
+            }
+        }
+        for c in 0..n {
+            column_above[c] = column_above[c].max(board[r][c]);
+        }
+    }
+    best
+}
+
+
+// ---- columns (a_rooks_columns.kara) ---------------------------------
+
+fn columns_top_three(values: ref Vec[i64]) -> Vec[(i64, i64)] {
+    // the three largest entries, as (value, index), best first
+    let mut top: Vec[(i64, i64)] = Vec.new();
+    for (i, v) in values.iter().enumerate() {
+        top.push((v, i));
+        let mut j = top.len() - 1;
+        while j > 0 and top[j].0 > top[j - 1].0 {
+            top.swap(j, j - 1);
+            j -= 1;
+        }
+        if top.len() > 3 {
+            top.pop();
+        }
+    }
+    top
+}
+
+fn columns_column(board: ref Vec[Vec[i64]], c: i64) -> Vec[i64] {
+    board.iter().map(|row| row[c]).collect()
+}
+
+fn columns_maximum_value_sum(board: ref Vec[Vec[i64]]) -> i64 {
+    let m = board.len();
+    let n = board[0].len();
+    // right[c]: the top three row maxima over columns c+1 .. n-1
+    let mut right: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    let mut row_best: Vec[i64] = Vec.filled(m, i64.MIN);
+    for c in (1..n).rev() {
+        for r in 0..m {
+            row_best[r] = row_best[r].max(board[r][c]);
+        }
+        right[c - 1] = columns_top_three(row_best);
+    }
+    let mut best = i64.MIN;
+    let mut row_left = columns_column(board, 0);
+    for c in 1..n - 1 {
+        let left = columns_top_three(row_left);
+        let middle = columns_top_three(columns_column(board, c));
+        for (v1, r1) in left.iter() {
+            for (v2, r2) in middle.iter() {
+                if r2 == r1 {
+                    continue;
+                }
+                for (v3, r3) in right[c].iter() {
+                    if r3 != r1 and r3 != r2 {
+                        best = best.max(v1 + v2 + v3);
+                    }
+                }
+            }
+        }
+        for r in 0..m {
+            row_left[r] = row_left[r].max(board[r][c]);
+        }
+    }
+    best
+}
+
+
+// ---- filter (a_rooks_filter.kara) -----------------------------------
+
+fn filter_best_three_by(cells: ref Vec[(i64, i64, i64)], groups: i64, by_row: bool) -> Vec[(i64, i64, i64)] {
+    // the cells that are among the three best of their row (or column),
+    // as (value, row, column), best first
+    let mut sorted = cells.clone();
+    sorted.sort_by(|a, b| b.cmp(a));
+    let mut taken: Vec[i64] = Vec.filled(groups, 0);
+    let mut kept: Vec[(i64, i64, i64)] = Vec.new();
+    for (v, r, c) in sorted.iter() {
+        let g = if by_row { r } else { c };
+        if taken[g] < 3 {
+            taken[g] += 1;
+            kept.push((v, r, c));
+        }
+    }
+    kept
+}
+
+fn filter_maximum_value_sum(board: ref Vec[Vec[i64]]) -> i64 {
+    let m = board.len();
+    let n = board[0].len();
+    let mut all: Vec[(i64, i64, i64)] = Vec.new();
+    for (r, row) in board.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            all.push((v, r, c));
+        }
+    }
+    let cells = filter_best_three_by(filter_best_three_by(all, m, true), n, false);
+    let len = cells.len();
+    let mut best = i64.MIN;
+    for i in 0..len - 2 {
+        let (v1, r1, c1) = cells[i];
+        if v1 + cells[i + 1].0 + cells[i + 2].0 <= best {
+            break;
+        }
+        for j in i + 1..len - 1 {
+            let (v2, r2, c2) = cells[j];
+            if v1 + v2 + cells[j + 1].0 <= best {
+                break;
+            }
+            if r2 == r1 or c2 == c1 {
+                continue;
+            }
+            for k in j + 1..len {
+                let (v3, r3, c3) = cells[k];
+                if v1 + v2 + v3 <= best {
+                    break;
+                }
+                if r3 != r1 and r3 != r2 and c3 != c1 and c3 != c2 {
+                    best = v1 + v2 + v3;
+                    break;
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- pruned (a_rooks_pruned.kara) -----------------------------------
+
+fn pruned_maximum_value_sum(board: ref Vec[Vec[i64]]) -> i64 {
+    let mut cells: Vec[(i64, i64, i64)] = Vec.new();
+    for (r, row) in board.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            cells.push((v, r, c));
+        }
+    }
+    cells.sort_by(|a, b| b.cmp(a));
+    let len = cells.len();
+    let mut best = i64.MIN;
+    for i in 0..len - 2 {
+        let (v1, r1, c1) = cells[i];
+        if v1 + cells[i + 1].0 + cells[i + 2].0 <= best {
+            break;
+        }
+        for j in i + 1..len - 1 {
+            let (v2, r2, c2) = cells[j];
+            if v1 + v2 + cells[j + 1].0 <= best {
+                break;
+            }
+            if r2 == r1 or c2 == c1 {
+                continue;
+            }
+            for k in j + 1..len {
+                let (v3, r3, c3) = cells[k];
+                if v1 + v2 + v3 <= best {
+                    break;
+                }
+                if r3 != r1 and r3 != r2 and c3 != c1 and c3 != c2 {
+                    best = v1 + v2 + v3;
+                    break;
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_rooks_solution.kara) -------------------------------
+
+fn solution_update(row: Slice[i32], p: mut ref Array[(i32, i64), 3]) {
+    for (j, x) in row.iter().enumerate() {
+        if x > p[0].0 {
+            if p[0].1 != j {
+                if p[1].1 != j {
+                    p[2] = p[1];
+                }
+                p[1] = p[0];
+            }
+            p[0] = (x, j);
+        } else if x > p[1].0 and j != p[0].1 {
+            if p[1].1 != j {
+                p[2] = p[1];
+            }
+            p[1] = (x, j);
+        } else if x > p[2].0 and j != p[0].1 and j != p[1].1 {
+            p[2] = (x, j);
+        }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_value_sum(board: Vec[Vec[i32]]) -> i64 {
+        let m = board.len();
+        let mut suf = Vec.filled(m, [(0, 0); 3]);
+        let mut p = [(i32.MIN, 0); 3];
+        for i in (2..m).rev() {
+            solution_update(board[i], mut p);
+            suf[i] = p;
+        }
+        let mut ans = i64.MIN;
+        p = [(i32.MIN, 0); 3];
+        for i in 1..m - 1 {
+            solution_update(board[i - 1], mut p);
+            for (j, x) in board[i].iter().enumerate() {
+                for (y, k) in ref p {
+                    for (z, l) in ref suf[i + 1] {
+                        if j != k and j != l and k != l {
+                            ans = ans.max(x as i64 + y as i64 + z);
+                        }
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_maximum_value_sum(board: ref Vec[Vec[i64]]) -> i64 {
+    Solution.maximum_value_sum(board.iter().map(|r| r.iter().map(|v| v as i32).collect()).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "columns", "filter", "pruned", "solution"];
+    let mut seed = 3257;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let m = 3 + next_random(mut seed) % 4;
+        let n = 3 + next_random(mut seed) % 4;
+        let board: Vec[Vec[i64]] = (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % 19 - 9).collect()).collect();
+        cases.push(board);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, board) in cases.iter().enumerate() {
+        let m = board.len();
+        let n = board[0].len();
+        let want = literal(board);
+        total += want;
+        check = (check * 31 + want + 100) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, board)).collect();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|c| (0..m).map(|r| board[r][c]).collect()).collect();
+        let raised: Vec[Vec[i64]] = board.iter().map(|row| row.iter().map(|v| v + 5).collect()).collect();
+        let reversed: Vec[Vec[i64]] = board.iter().rev().map(|row| row.iter().rev().cloned().collect()).collect();
+        let mut values: Vec[i64] = board.iter().flat_map(|row| row.iter().cloned()).collect();
+        values.sort();
+        let top = values[values.len() - 1] + values[values.len() - 2] + values[values.len() - 3];
+        let diagonal = board[0][0] + board[1][1] + board[2][2];
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, transposed) == g,
+                answer(arm, raised) == g + 15,
+                answer(arm, reversed) == g,
+                diagonal <= g and g <= top,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} board {board}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} boards, best sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
