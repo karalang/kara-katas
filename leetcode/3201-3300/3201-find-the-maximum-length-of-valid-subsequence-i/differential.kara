@@ -1,0 +1,198 @@
+// LeetCode #3201: Find the Maximum Length of Valid Subsequence I -- the
+// differential. The five arms against the statement read literally:
+// every subsequence of two or more values, one choice to keep or drop
+// each value, is kept when all its neighbouring sums share one parity,
+// and the longest kept wins. 2000 random arrays of 2 to 12 values, half
+// of 1 to 10^7 and half of 1 to 4, all drawn before any arm answers.
+//
+// P1  the length is the literal reading's
+// P2  the array reversed: the same length
+// P3  every value raised by one, so every parity flips: the same length
+// P4  the array followed by itself: at least the length and at most
+//     twice it
+// P5  between 2 and n, and at least the count of evens and of odds
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for keep in 0..(1 << n) {
+        let picked: Vec[i64] = (0..n).filter(|i| (keep >> i) & 1 == 1).map(|i| nums[i]).collect();
+        if picked.len() < 2 {
+            continue;
+        }
+        let parity = (picked[0] + picked[1]) % 2;
+        let valid = (1..picked.len() - 1).all(|i| (picked[i] + picked[i + 1]) % 2 == parity);
+        if valid {
+            best = best.max(picked.len());
+        }
+    }
+    best
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_maximum_length(nums),
+        1 => table_maximum_length(nums),
+        2 => runs_maximum_length(nums),
+        3 => fold_maximum_length(nums),
+        _ => solution_maximum_length(nums),
+    }
+}
+
+
+// ---- star (a_valid.kara) --------------------------------------------
+
+fn star_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let evens = nums.iter().filter(|v| v % 2 == 0).count();
+    let odds = nums.len() - evens;
+    let mut alternating = 1;
+    for i in 1..nums.len() {
+        if nums[i] % 2 != nums[i - 1] % 2 {
+            alternating += 1;
+        }
+    }
+    evens.max(odds).max(alternating)
+}
+
+
+// ---- table (a_valid_table.kara) -------------------------------------
+
+fn table_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut best = [[0, 0], [0, 0]];
+    for v in nums.iter() {
+        let p = v % 2;
+        for s in 0..2 {
+            let before = (s - p + 2) % 2;
+            best[s][p] = best[s][p].max(best[s][before] + 1);
+        }
+    }
+    best.iter().map(|row| row.iter().max().unwrap()).max().unwrap()
+}
+
+
+// ---- runs (a_valid_runs.kara) ---------------------------------------
+
+fn runs_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let mut parities: Vec[i64] = nums.iter().map(|v| v % 2).collect();
+    let odds = parities.iter().filter(|p| p == 1).count();
+    let evens = parities.len() - odds;
+    parities.dedup();
+    [evens, odds, parities.len()].iter().max().unwrap()
+}
+
+
+// ---- fold (a_valid_fold.kara) ---------------------------------------
+
+struct Tally {
+    evens: i64,
+    odds: i64,
+    alternating: i64,
+    last: i64,
+}
+
+fn fold_maximum_length(nums: ref Vec[i64]) -> i64 {
+    let start = Tally { evens: 0, odds: 0, alternating: 0, last: -1 };
+    let t = nums.iter().fold(start, |t, v| {
+        let p = v % 2;
+        Tally {
+            evens: t.evens + (1 - p),
+            odds: t.odds + p,
+            alternating: if p != t.last { t.alternating + 1 } else { t.alternating },
+            last: p,
+        }
+    });
+    t.evens.max(t.odds).max(t.alternating)
+}
+
+
+// ---- solution (a_valid_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn maximum_length(nums: Vec[i32]) -> i32 {
+        let mut f = [[0i32; 2]; 2];
+        let mut ans: i32 = 0;
+        for x in nums {
+            let x = (x % 2) as usize;
+            for j in 0..2 {
+                let y = (j + 2 - x) % 2;
+                f[x][y] = f[y][x] + 1;
+                ans = ans.max(f[x][y]);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_maximum_length(nums: ref Vec[i64]) -> i64 {
+    Solution.maximum_length(nums.iter().map(|x| x as i32).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "runs", "fold", "solution"];
+    let mut seed = 3201;
+    let cases: Vec[Vec[i64]] = (0..2000).map(|t| {
+        let n = 2 + next_random(mut seed) % 11;
+        let top = if t % 2 == 0 { 10000000 } else { 4 };
+        (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()
+    }).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let n = nums.len();
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().cloned().collect();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 1).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter());
+        let evens = nums.iter().filter(|v| v % 2 == 0).count();
+        let odds = n - evens;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let doubled = answer(arm, twice);
+            let verdicts = [
+                g == want,
+                answer(arm, reversed) == g,
+                answer(arm, raised) == g,
+                doubled >= g and doubled <= 2 * g,
+                g >= 2 and g <= n and g >= evens and g >= odds,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, length sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
