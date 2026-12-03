@@ -1,0 +1,3 @@
+module shortestdistanceafterroadadditionqueriesii
+
+go 1.21

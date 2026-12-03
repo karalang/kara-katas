@@ -1,0 +1,311 @@
+// LeetCode #3244: Shortest Distance After Road Addition Queries II --
+// the differential. The five arms against the statement read
+// literally: after each query every route from city 0 to city n - 1
+// over the roads so far is walked out in turn, and the answer is the
+// fewest roads on any of them. 2000 random cases of 3 to 10 cities and
+// 1 to 8 distinct roads of length 2 to 5, a road kept only when it
+// crosses none drawn before it, as the problem promises; all drawn
+// before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  no answer longer than the one before it
+// P3  every answer at most n - 1, and at least (n - 1) over the longest
+//     road so far, rounded up
+// P4  the roads given in reverse order: the same last answer
+// P5  the first answer is n - 1 less what the first road skips
+// P6  each arm agrees with at least three of the other four
+
+fn fewest(roads: ref Vec[Vec[i64]], city: i64, target: i64) -> i64 {
+    // the fewest roads on any route from city to target
+    if city == target {
+        return 0;
+    }
+    let mut best = i64.MAX;
+    for next in roads[city].iter() {
+        let rest = fewest(roads, next, target);
+        if rest < i64.MAX {
+            best = best.min(rest + 1);
+        }
+    }
+    best
+}
+
+fn literal(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut roads: Vec[Vec[i64]] = (0..n).map(|i| if i + 1 < n { [i + 1].to_vec() } else { Vec.new() }).collect();
+    queries.iter().map(|q| {
+        roads[q[0]].push(q[1]);
+        fewest(roads, 0, n - 1)
+    }).collect()
+}
+
+fn answer(arm: i64, n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => star_shortest_distance_after_queries(n, queries),
+        1 => set_shortest_distance_after_queries(n, queries),
+        2 => jump_shortest_distance_after_queries(n, queries),
+        3 => segment_shortest_distance_after_queries(n, queries),
+        _ => solution_shortest_distance_after_queries(n, queries),
+    }
+}
+
+
+// ---- star (a_roads.kara) --------------------------------------------
+
+fn star_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    // next[i]: the city after i on the route, or -1 once i is off it
+    let mut next: Vec[i64] = (1..=n).collect();
+    let mut left = n;
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let (u, v) = (q[0], q[1]);
+        if next[u] >= 0 and next[u] < v {
+            let mut i = next[u];
+            while i < v {
+                let after = next[i];
+                next[i] = -1;
+                left -= 1;
+                i = after;
+            }
+            next[u] = v;
+        }
+        answer.push(left - 1);
+    }
+    answer
+}
+
+
+// ---- set (a_roads_set.kara) -----------------------------------------
+
+fn set_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut route: SortedSet[i64] = SortedSet.new();
+    for city in 0..n {
+        route.insert(city);
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let (u, v) = (q[0], q[1]);
+        if route.contains(u) {
+            let skipped: Vec[i64] = route.range(u + 1, v).map(|c| *c).collect();
+            for city in skipped {
+                route.remove(city);
+            }
+        }
+        answer.push(route.len() - 1);
+    }
+    answer
+}
+
+
+// ---- jump (a_roads_jump.kara) ---------------------------------------
+
+fn jump_find(up: mut ref Vec[i64], city: i64) -> i64 {
+    let mut c = city;
+    while up[c] != c {
+        up[c] = up[up[c]];
+        c = up[c];
+    }
+    c
+}
+
+fn jump_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    // up[i] == i while city i is on the route; up[n] is a sentinel
+    let mut up: Vec[i64] = (0..=n).collect();
+    let mut left = n;
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let (u, v) = (q[0], q[1]);
+        if jump_find(mut up, u) == u {
+            let mut c = jump_find(mut up, u + 1);
+            while c < v {
+                up[c] = c + 1;
+                left -= 1;
+                c = jump_find(mut up, c + 1);
+            }
+        }
+        answer.push(left - 1);
+    }
+    answer
+}
+
+
+// ---- segment (a_roads_segment.kara) ---------------------------------
+
+fn segment_build(tree: mut ref Vec[i64], node: i64, lo: i64, hi: i64) {
+    if lo == hi {
+        tree[node] = 1;
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    segment_build(mut tree, 2 * node, lo, mid);
+    segment_build(mut tree, 2 * node + 1, mid + 1, hi);
+    tree[node] = tree[2 * node] + tree[2 * node + 1];
+}
+
+fn segment_clear(tree: mut ref Vec[i64], node: i64, lo: i64, hi: i64, a: i64, b: i64) {
+    if b < lo or hi < a or tree[node] == 0 {
+        return;
+    }
+    if lo == hi {
+        tree[node] = 0;
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    segment_clear(mut tree, 2 * node, lo, mid, a, b);
+    segment_clear(mut tree, 2 * node + 1, mid + 1, hi, a, b);
+    tree[node] = tree[2 * node] + tree[2 * node + 1];
+}
+
+fn segment_on_route(tree: ref Vec[i64], node: i64, lo: i64, hi: i64, city: i64) -> bool {
+    if tree[node] == 0 {
+        return false;
+    }
+    if lo == hi {
+        return true;
+    }
+    let mid = (lo + hi) / 2;
+    if city <= mid {
+        segment_on_route(tree, 2 * node, lo, mid, city)
+    } else {
+        segment_on_route(tree, 2 * node + 1, mid + 1, hi, city)
+    }
+}
+
+fn segment_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut tree: Vec[i64] = Vec.filled(4 * n, 0);
+    segment_build(mut tree, 1, 0, n - 1);
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let (u, v) = (q[0], q[1]);
+        if segment_on_route(tree, 1, 0, n - 1, u) {
+            segment_clear(mut tree, 1, 0, n - 1, u + 1, v - 1);
+        }
+        answer.push(tree[1] - 1);
+    }
+    answer
+}
+
+
+// ---- solution (a_roads_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn shortest_distance_after_queries(n: i32, queries: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = n as usize;
+        let mut nxt: Vec[usize] = (1..=n).collect();
+        let mut ans = Vec.with_capacity(queries.len());
+        let mut cnt = n as i32 - 1;
+        for q in queries.iter() {
+            let (u, v) = (q[0] as usize, q[1] as usize);
+            if nxt[u] != 0 and nxt[u] < v {
+                let mut i = nxt[u];
+                while i < v {
+                    cnt -= 1;
+                    let t = nxt[i];
+                    nxt[i] = 0;
+                    i = t;
+                }
+                nxt[u] = v;
+            }
+            ans.push(cnt);
+        }
+        ans
+    }
+}
+
+fn solution_shortest_distance_after_queries(n: i64, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    Solution.shortest_distance_after_queries(
+        n as i32,
+        queries.iter().map(|q| q.iter().map(|v| v as i32).collect()).collect(),
+    )
+    .into_iter()
+    .map(|d| d as i64)
+    .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn crosses(a: ref Vec[i64], b: ref Vec[i64]) -> bool {
+    (a[0] < b[0] and b[0] < a[1] and a[1] < b[1]) or (b[0] < a[0] and a[0] < b[1] and b[1] < a[1])
+}
+
+fn main() {
+    let names = ["star", "set", "jump", "segment", "solution"];
+    let mut seed = 3244;
+    let mut cases: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    while cases.len() < 2000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let count = 1 + next_random(mut seed) % 8;
+        let mut queries: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..count {
+            let u = next_random(mut seed) % (n - 2);
+            let v = u + 2 + next_random(mut seed) % 4;
+            let road = [u, v].to_vec();
+            if v < n and queries.iter().all(|q| q != road and not crosses(q, road)) {
+                queries.push(road);
+            }
+        }
+        if not queries.is_empty() {
+            cases.push((n, queries));
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, (n, queries)) in cases.iter().enumerate() {
+        let want = literal(n, queries);
+        for d in want.iter() {
+            sum += d;
+            check = (check * 31 + d) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, n, queries)).collect();
+        let reversed: Vec[Vec[i64]] = queries.iter().rev().cloned().collect();
+        let k = queries.len();
+        // the longest road so far after each query, the steps between
+        // neighbouring cities counted as roads of length 1
+        let mut longest: Vec[i64] = Vec.new();
+        let mut so_far = 1;
+        for q in queries.iter() {
+            so_far = so_far.max(q[1] - q[0]);
+            longest.push(so_far);
+        }
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                (1..k).all(|i| g[i] <= g[i - 1]),
+                (0..k).all(|i| g[i] <= n - 1 and g[i] * longest[i] >= n - 1),
+                answer(arm, n, reversed)[k - 1] == g[k - 1],
+                g[0] == n - 1 - (queries[0][1] - queries[0][0] - 1),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} queries {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, distance sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
