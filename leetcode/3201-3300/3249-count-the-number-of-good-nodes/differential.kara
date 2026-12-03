@@ -1,0 +1,366 @@
+// LeetCode #3249: Count the Number of Good Nodes -- the differential.
+// The five arms against the statement read literally: the tree rooted
+// at node 0, each node's children are the neighbours farther from 0,
+// each child's subtree is measured afresh by a flood from it that may
+// not cross back into the node, and the node is good when every such
+// measure is the same. 2000 random trees of 2 to 14 nodes, each node
+// from 1 on hung from a random earlier one, the edges written either
+// way round and shuffled, all drawn before any arm answers.
+//
+// P1  the count is the literal reading's
+// P2  every leaf is good: the count is at least the number of leaves
+// P3  every edge written the other way round, in reverse order: the
+//     same count
+// P4  nodes 1 to n - 1 renamed by a random permutation: the same count
+// P5  two copies of the tree hung from a new node 0: twice the count,
+//     and one more for the new root
+// P6  each arm agrees with at least three of the other four
+
+fn flood(adjacent: ref Vec[Vec[i64]], start: i64, blocked: i64) -> i64 {
+    // the nodes reachable from start without passing through blocked
+    let mut seen: Vec[bool] = Vec.filled(adjacent.len(), false);
+    seen[start] = true;
+    seen[blocked] = true;
+    let mut stack: Vec[i64] = [start].to_vec();
+    let mut count = 0;
+    while let Some(u) = stack.pop() {
+        count += 1;
+        for v in adjacent[u].iter() {
+            if not seen[v] {
+                seen[v] = true;
+                stack.push(v);
+            }
+        }
+    }
+    count
+}
+
+fn literal(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    // distance from node 0, to tell children from the parent
+    let mut depth: Vec[i64] = Vec.filled(n, -1);
+    depth[0] = 0;
+    let mut queue: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let u = queue[head];
+        head += 1;
+        for v in adjacent[u].iter() {
+            if depth[v] < 0 {
+                depth[v] = depth[u] + 1;
+                queue.push(v);
+            }
+        }
+    }
+    let mut good = 0;
+    for u in 0..n {
+        let sizes: Vec[i64] = adjacent[u].iter().filter(|v| depth[v] > depth[u]).map(|v| flood(adjacent, v, u)).collect();
+        if sizes.iter().all(|s| s == sizes[0]) {
+            good += 1;
+        }
+    }
+    good
+}
+
+fn answer(arm: i64, edges: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_count_good_nodes(edges),
+        1 => recursive_count_good_nodes(edges),
+        2 => peel_count_good_nodes(edges),
+        3 => euler_count_good_nodes(edges),
+        _ => solution_count_good_nodes(edges),
+    }
+}
+
+
+// ---- star (a_good.kara) ---------------------------------------------
+
+fn star_count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < order.len() {
+        let u = order[head];
+        head += 1;
+        for v in adjacent[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                order.push(v);
+            }
+        }
+    }
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    // the size of each node's first child seen, 0 for none yet
+    let mut first: Vec[i64] = Vec.filled(n, 0);
+    let mut good: Vec[bool] = Vec.filled(n, true);
+    for u in order.iter().rev() {
+        let p = parent[u];
+        if p >= 0 {
+            size[p] += size[u];
+            if first[p] == 0 {
+                first[p] = size[u];
+            } else if first[p] != size[u] {
+                good[p] = false;
+            }
+        }
+    }
+    good.iter().filter(|g| *g).count()
+}
+
+
+// ---- recursive (a_good_recursive.kara) ------------------------------
+
+fn recursive_visit(adjacent: ref Vec[Vec[i64]], u: i64, parent: i64, good: mut ref i64) -> i64 {
+    let mut size = 1;
+    let mut seen = -1;
+    let mut same = true;
+    for v in adjacent[u].iter() {
+        if v == parent {
+            continue;
+        }
+        let s = recursive_visit(adjacent, v, u, mut good);
+        if seen >= 0 and s != seen {
+            same = false;
+        }
+        seen = s;
+        size += s;
+    }
+    if same {
+        *good += 1;
+    }
+    size
+}
+
+fn recursive_count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut good = 0;
+    recursive_visit(adjacent, 0, -1, mut good);
+    good
+}
+
+
+// ---- peel (a_good_peel.kara) ----------------------------------------
+
+fn peel_count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut degree: Vec[i64] = adjacent.iter().map(|a| a.len()).collect();
+    let mut peeled: Vec[bool] = Vec.filled(n, false);
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    let mut least: Vec[i64] = Vec.filled(n, i64.MAX);
+    let mut most: Vec[i64] = Vec.filled(n, 0);
+    let mut queue: Vec[i64] = (1..n).filter(|u| degree[u] == 1).collect();
+    let mut head = 0;
+    while head < queue.len() {
+        let u = queue[head];
+        head += 1;
+        peeled[u] = true;
+        // the one neighbour not yet peeled is u's parent
+        let p = adjacent[u].iter().find(|v| not peeled[v]).unwrap();
+        size[p] += size[u];
+        least[p] = least[p].min(size[u]);
+        most[p] = most[p].max(size[u]);
+        degree[p] -= 1;
+        if degree[p] == 1 and p != 0 {
+            queue.push(p);
+        }
+    }
+    (0..n).filter(|u| most[u] == 0 or least[u] == most[u]).count()
+}
+
+
+// ---- euler (a_good_euler.kara) --------------------------------------
+
+fn euler_count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut enter: Vec[i64] = Vec.filled(n, 0);
+    let mut leave: Vec[i64] = Vec.filled(n, 0);
+    let mut next_edge: Vec[i64] = Vec.filled(n, 0);
+    let mut clock = 0;
+    let mut stack: Vec[i64] = [0].to_vec();
+    enter[0] = clock;
+    clock += 1;
+    while let Some(u) = stack.last().cloned() {
+        if next_edge[u] < adjacent[u].len() {
+            let v = adjacent[u][next_edge[u]];
+            next_edge[u] += 1;
+            if v != parent[u] {
+                parent[v] = u;
+                enter[v] = clock;
+                clock += 1;
+                stack.push(v);
+            }
+        } else {
+            leave[u] = clock;
+            stack.pop();
+        }
+    }
+    let mut good = 0;
+    for u in 0..n {
+        let sizes: Vec[i64] = adjacent[u].iter().filter(|v| v != parent[u]).map(|v| leave[v] - enter[v]).collect();
+        if sizes.iter().all(|s| s == sizes[0]) {
+            good += 1;
+        }
+    }
+    good
+}
+
+
+// ---- solution (a_good_solution.kara) --------------------------------
+
+fn solution_dfs(a: usize, fa: usize, g: ref Vec[Vec[usize]], ans: mut ref i32) -> i32 {
+    let mut pre = -1;
+    let mut cnt: i32 = 1;
+    let mut ok = 1;
+    for b in ref g[a] {
+        if b != fa {
+            let cur = solution_dfs(b, a, g, mut ans);
+            cnt += cur;
+            if pre < 0 {
+                pre = cur;
+            } else if pre != cur {
+                ok = 0;
+            }
+        }
+    }
+    *ans += ok;
+    cnt
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_good_nodes(edges: Vec[Vec[i32]]) -> i32 {
+        let n = edges.len() + 1;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (a, b) = (e[0] as usize, e[1] as usize);
+            g[a].push(b);
+            g[b].push(a);
+        }
+        let mut ans = 0;
+        solution_dfs(0, usize.MAX, g, mut ans);
+        ans
+    }
+}
+
+fn solution_count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    Solution.count_good_nodes(edges.iter().map(|e| e.iter().map(|v| v as i32).collect()).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "recursive", "peel", "euler", "solution"];
+    let mut seed = 3249;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 13;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            let p = next_random(mut seed) % i;
+            if next_random(mut seed) % 2 == 0 {
+                edges.push([p, i].to_vec());
+            } else {
+                edges.push([i, p].to_vec());
+            }
+        }
+        for i in (1..edges.len()).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            edges.swap(i, j);
+        }
+        cases.push(edges);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut sum = 0;
+    for (case, edges) in cases.iter().enumerate() {
+        let n = edges.len() + 1;
+        let want = literal(edges);
+        sum += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, edges)).collect();
+        let mut degree: Vec[i64] = Vec.filled(n, 0);
+        for e in edges.iter() {
+            degree[e[0]] += 1;
+            degree[e[1]] += 1;
+        }
+        let leaves = (1..n).filter(|u| degree[u] == 1).count();
+        let flipped: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let mut rename: Vec[i64] = (0..n).collect();
+        for i in (2..n).rev() {
+            let j = 1 + next_random(mut seed) % i;
+            rename.swap(i, j);
+        }
+        let renamed: Vec[Vec[i64]] = edges.iter().map(|e| [rename[e[0]], rename[e[1]]].to_vec()).collect();
+        let mut doubled: Vec[Vec[i64]] = [[0, 1].to_vec(), [0, n + 1].to_vec()].to_vec();
+        for e in edges.iter() {
+            doubled.push([e[0] + 1, e[1] + 1].to_vec());
+            doubled.push([e[0] + n + 1, e[1] + n + 1].to_vec());
+        }
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= leaves and g <= n,
+                answer(arm, flipped) == g,
+                answer(arm, renamed) == g,
+                answer(arm, doubled) == 2 * g + 1,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} edges {edges}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, good sum {sum}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

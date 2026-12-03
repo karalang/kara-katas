@@ -1,0 +1,106 @@
+// LeetCode #3249 -- an Euler tour from node 0 with an explicit stack:
+// each node is stamped on entry and again on leaving, and its subtree
+// size is the number of entries between, so no sizes are added at all.
+// A node is good when all its children's sizes, read from their
+// stamps, are equal. O(n)
+
+fn count_good_nodes(edges: ref Vec[Vec[i64]]) -> i64 {
+    let n = edges.len() + 1;
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        adjacent[e[0]].push(e[1]);
+        adjacent[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut enter: Vec[i64] = Vec.filled(n, 0);
+    let mut leave: Vec[i64] = Vec.filled(n, 0);
+    let mut next_edge: Vec[i64] = Vec.filled(n, 0);
+    let mut clock = 0;
+    let mut stack: Vec[i64] = [0].to_vec();
+    enter[0] = clock;
+    clock += 1;
+    while let Some(u) = stack.last().cloned() {
+        if next_edge[u] < adjacent[u].len() {
+            let v = adjacent[u][next_edge[u]];
+            next_edge[u] += 1;
+            if v != parent[u] {
+                parent[v] = u;
+                enter[v] = clock;
+                clock += 1;
+                stack.push(v);
+            }
+        } else {
+            leave[u] = clock;
+            stack.pop();
+        }
+    }
+    let mut good = 0;
+    for u in 0..n {
+        let sizes: Vec[i64] = adjacent[u].iter().filter(|v| v != parent[u]).map(|v| leave[v] - enter[v]).collect();
+        if sizes.iter().all(|s| s == sizes[0]) {
+            good += 1;
+        }
+    }
+    good
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(n: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    // each node from 1 on hangs from a random earlier one; each edge
+    // written either way round, and the edges shuffled
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        let p = next_random(mut seed) % i;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([p, i].to_vec());
+        } else {
+            edges.push([i, p].to_vec());
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn main() {
+    // LeetCode's three examples and one more: a node whose children's
+    // subtrees match in size but not in shape
+    let examples = [
+        [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]].to_vec(),
+        [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [1, 6], [2, 7], [3, 8]].to_vec(),
+        [[0, 1], [1, 2], [1, 3], [1, 4], [0, 5], [5, 6], [6, 7], [7, 8], [0, 9], [9, 10], [9, 12], [10, 11]].to_vec(),
+        [[0, 1], [1, 2], [1, 3], [0, 4], [4, 5], [5, 6]].to_vec(),
+    ];
+    for e in examples.iter() {
+        let edges: Vec[Vec[i64]] = e.iter().map(|p| p.to_vec()).collect();
+        println(f"{count_good_nodes(edges)}");
+    }
+    // 100000 nodes, the constraints' most: a random tree, a path, a
+    // star, and 316 legs of 316 nodes from node 0; and a perfect binary
+    // tree of 65535 nodes
+    let mut seed = 3249;
+    let random = random_tree(100000, mut seed);
+    let path: Vec[Vec[i64]] = (0..99999).map(|i| [i, i + 1].to_vec()).collect();
+    let star: Vec[Vec[i64]] = (1..100000).map(|i| [0, i].to_vec()).collect();
+    let legs: Vec[Vec[i64]] = (1..99857).map(|i| if i <= 316 { [0, i].to_vec() } else { [i - 316, i].to_vec() }).collect();
+    let binary: Vec[Vec[i64]] = (1..65535).map(|i| [(i - 1) / 2, i].to_vec()).collect();
+    println(f"{count_good_nodes(random)} {count_good_nodes(path)} {count_good_nodes(star)} {count_good_nodes(legs)} {count_good_nodes(binary)}");
+    // 3000 random trees of 2 to 40 nodes
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let good = count_good_nodes(random_tree(n, mut seed));
+        total += good;
+        check = (check * 31 + good) % 1000000007;
+    }
+    println(f"3000 random trees: good sum {total}, checksum {check}");
+}
