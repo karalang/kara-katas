@@ -1,0 +1,75 @@
+// LeetCode #3340 -- one pass over the digits, each added when its index
+// is even and taken off when it is odd: the string is balanced when the
+// two sums cancel. O(n)
+
+fn is_balanced(num: ref String) -> bool {
+    let mut difference = 0;
+    for (i, b) in num.bytes().iter().enumerate() {
+        let digit = (b - b'0') as i64;
+        if i % 2 == 0 {
+            difference += digit;
+        } else {
+            difference -= digit;
+        }
+    }
+    difference == 0
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_digits(seed: mut ref i64, n: i64, top: i64) -> String {
+    let digits = "0123456789";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % top;
+        parts.push(digits.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: two equal digits, two that
+    // differ, and zeros
+    let examples = ["1234", "24123", "77", "70", "0000"];
+    let answers: Vec[bool] = examples.iter().map(|num| is_balanced(num.to_string())).collect();
+    println(f"{answers}");
+    // 100 digits, the constraints' most: `90` fifty times, `45` fifty
+    // times, and a `9`, 98 zeros and another `9`, which balance
+    let mut tail = "9".to_string();
+    tail.push_str("0".repeat(98));
+    tail.push_str("9");
+    let big = ["90".repeat(50), "45".repeat(50), tail];
+    let wide: Vec[bool] = big.iter().map(|num| is_balanced(num)).collect();
+    println(f"{wide}");
+    // 2000 random strings of 2 to 12 digits from the first 1 to 10, and
+    // 2000 of 100 digits, each made balanced by its last digit when it can
+    // be, folded into a count of the balanced and a checksum
+    let mut seed = 3340;
+    let mut balanced = 0;
+    let mut check = 0;
+    for round in 0..4000 {
+        let n = if round < 2000 { 2 + next_random(mut seed) % 11 } else { 100 };
+        let top = 1 + next_random(mut seed) % 10;
+        let mut num = random_digits(mut seed, n - 1, top);
+        let mut difference = 0;
+        for (i, b) in num.bytes().iter().enumerate() {
+            difference += if i % 2 == 0 { (b - b'0') as i64 } else { -((b - b'0') as i64) };
+        }
+        // the last index is odd when `n` is even, so the digit that
+        // balances is the difference itself, else its negative
+        let wanted = if n % 2 == 0 { difference } else { -difference };
+        let last = if wanted >= 0 and wanted <= 9 and next_random(mut seed) % 2 == 0 { wanted } else { next_random(mut seed) % 10 };
+        num.push_str(last.to_string());
+        let answer = is_balanced(num);
+        if answer {
+            balanced += 1;
+        }
+        check = (check * 31 + if answer { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"4000 random strings: {balanced} balanced, checksum {check}");
+}
