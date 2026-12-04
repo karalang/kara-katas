@@ -1,0 +1,134 @@
+// LeetCode #3321 -- the values bucketed by count: a `SortedMap` from a
+// count to the `SortedSet` of values that occur that often. A value
+// moves from one bucket to the next as its count changes, and an empty
+// bucket is dropped. For each window the buckets are walked from the
+// highest count down, each from its largest value, until `x` are taken.
+// O(n x log n)
+
+fn move_value(buckets: mut ref SortedMap[i64, SortedSet[i64]], v: i64, from: i64, to: i64) {
+    if from > 0 {
+        let emptied = match buckets.get_mut(from) {
+            Some(set) => {
+                set.remove(v);
+                set.is_empty()
+            }
+            None => false,
+        };
+        if emptied {
+            buckets.remove(from);
+        }
+    }
+    if to > 0 {
+        match buckets.get_mut(to) {
+            Some(set) => {
+                set.insert(v);
+            }
+            None => {
+                let mut set: SortedSet[i64] = SortedSet.new();
+                set.insert(v);
+                buckets.insert(to, set);
+            }
+        }
+    }
+}
+
+fn find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut count: Map[i64, i64] = Map.new();
+    let mut buckets: SortedMap[i64, SortedSet[i64]] = SortedMap.new();
+    let mut sums: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let v = nums[i];
+        let c = count.get(v).cloned().unwrap_or(0);
+        move_value(mut buckets, v, c, c + 1);
+        count[v] = c + 1;
+        if i >= k {
+            let u = nums[i - k];
+            let d = count[u];
+            move_value(mut buckets, u, d, d - 1);
+            count[u] = d - 1;
+        }
+        if i + 1 >= k {
+            let mut left = x;
+            let mut sum = 0;
+            for (c, values) in buckets.iter().rev() {
+                for value in values.iter().rev() {
+                    if left == 0 {
+                        break;
+                    }
+                    sum += c * value;
+                    left -= 1;
+                }
+                if left == 0 {
+                    break;
+                }
+            }
+            sums.push(sum);
+        }
+    }
+    sums
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value from 1 to `top`, from two draws so it can reach 10^9
+fn draw(seed: mut ref i64, top: i64) -> i64 {
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    1 + (a * 32768 + b) % top
+}
+
+fn main() {
+    // LeetCode's two examples and three more: x equal to k, so every
+    // window sums whole; every value once, so ties go to the larger
+    // values; and values of 10^9, so a sum needs 64 bits
+    let examples: Vec[(Vec[i64], i64, i64)] = [
+        ([1, 1, 2, 2, 3, 4, 2, 3].to_vec(), 6, 2),
+        ([3, 8, 7, 8, 7, 5].to_vec(), 2, 2),
+        ([5, 1, 4, 2].to_vec(), 3, 3),
+        ([1, 2, 3, 4, 5, 6].to_vec(), 4, 2),
+        ([1000000000, 1000000000, 999999999, 1000000000].to_vec(), 3, 1),
+    ].to_vec();
+    for (nums, k, x) in examples.iter() {
+        println(f"{find_x_sum(nums, k, x)}");
+    }
+    // 100000 numbers, the constraints' most: all 10^9 with k = n and x =
+    // 1; values up to 10^9 with k = 1000 and x = 10; values up to 50 with
+    // k = 50000 and x = 25; each folded to a count of windows, a sum and
+    // a checksum
+    let mut seed = 3321;
+    let mut lines: Vec[String] = Vec.new();
+    for (top, k, x) in [(1, 100000, 1), (1000000000, 1000, 10), (50, 50000, 25)].iter() {
+        let nums: Vec[i64] = (0..100000).map(|_| if top == 1 { 1000000000 } else { draw(mut seed, top) }).collect();
+        let answer = find_x_sum(nums, k, x);
+        let total: i64 = answer.iter().sum();
+        let check = answer.iter().fold(0, |acc, s| (acc * 31 + s) % 1000000007);
+        lines.push(f"{answer.len()} windows, sum {total}, checksum {check}");
+    }
+    println(lines.join("; "));
+    // 2000 random arrays of 1 to 60 numbers, each from 1 to a top drawn
+    // from 1, 2 to 60, or 10^9, with k from 1 to n and x from 1 to k
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = match next_random(mut seed) % 3 {
+            0 => 1 + next_random(mut seed) % 8,
+            1 => 1 + next_random(mut seed) % 60,
+            _ => 1000000000,
+        };
+        let nums: Vec[i64] = (0..n).map(|_| draw(mut seed, top)).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let x = 1 + next_random(mut seed) % k;
+        for s in find_x_sum(nums, k, x).iter() {
+            total += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+        check = (check * 31 + n) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
