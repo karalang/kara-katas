@@ -1,0 +1,70 @@
+// LeetCode #3367 -- the bench, the ★ arm: the tree rooted at 0 and walked
+// in an order from a stack; then in reverse, each node's two bests from
+// its children's gains, sorted, the largest above 0 taken.
+
+fn maximize_sum_of_weights(edges: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut near: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push((e[1], e[2]));
+        near[e[1]].push((e[0], e[2]));
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut up: Vec[i64] = Vec.filled(n, 0);
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    seen[0] = true;
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for (v, w) in near[u].iter() {
+            if not seen[v] {
+                seen[v] = true;
+                parent[v] = u;
+                up[v] = w;
+                stack.push(v);
+            }
+        }
+    }
+    let mut free: Vec[i64] = Vec.filled(n, 0);
+    let mut held: Vec[i64] = Vec.filled(n, 0);
+    let mut base: Vec[i64] = Vec.filled(n, 0);
+    let mut gains: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for u in order.iter().rev() {
+        let mut g = gains[u].clone();
+        g.sort_by(|a, b| b.cmp(a));
+        free[u] = base[u] + g.iter().take(k).filter(|x| x > 0).sum();
+        held[u] = base[u] + g.iter().take(k - 1).filter(|x| x > 0).sum();
+        let p = parent[u];
+        if p >= 0 {
+            base[p] += free[u];
+            gains[p].push(up[u] + held[u] - free[u]);
+        }
+    }
+    free[0]
+}
+
+// ---- the bench ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // a random tree of 10^5 nodes, the constraints' most, weights up to
+    // 10^6, drawn once; then 10 rounds, the r-th setting one edge's
+    // weight and answering with k = 1 + r % 5
+    let mut seed = 3367;
+    let n = 100000;
+    let mut edges: Vec[Vec[i64]] = (1..n).map(|i| [next_random(mut seed) % i, i, 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000].to_vec()).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..10 {
+        edges[r * 7919 % (n - 1)][2] = 1 + r * 104729 % 1000000;
+        let got = maximize_sum_of_weights(edges, 1 + r % 5);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"10 rounds over 100000 nodes: sum {total}, checksum {check}");
+}

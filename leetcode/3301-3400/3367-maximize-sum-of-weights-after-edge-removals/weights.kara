@@ -1,0 +1,105 @@
+// LeetCode #3367 -- the tree rooted at 0 and walked in an order from a
+// stack, so every node comes before its children; then in reverse, each
+// node has two bests, one free to keep k edges to its children and one
+// keeping k - 1 for the edge to its parent. A child offers the gain of
+// keeping its edge, the weight plus its parent-edge best less its free
+// best, and the node takes the largest gains above 0. O(n log n)
+
+fn maximize_sum_of_weights(edges: ref Vec[Vec[i64]], k: i64) -> i64 {
+    let n = edges.len() + 1;
+    let mut near: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push((e[1], e[2]));
+        near[e[1]].push((e[0], e[2]));
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut up: Vec[i64] = Vec.filled(n, 0);
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    seen[0] = true;
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for (v, w) in near[u].iter() {
+            if not seen[v] {
+                seen[v] = true;
+                parent[v] = u;
+                up[v] = w;
+                stack.push(v);
+            }
+        }
+    }
+    let mut free: Vec[i64] = Vec.filled(n, 0);
+    let mut held: Vec[i64] = Vec.filled(n, 0);
+    let mut base: Vec[i64] = Vec.filled(n, 0);
+    let mut gains: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for u in order.iter().rev() {
+        let mut g = gains[u].clone();
+        g.sort_by(|a, b| b.cmp(a));
+        free[u] = base[u] + g.iter().take(k).filter(|x| x > 0).sum();
+        held[u] = base[u] + g.iter().take(k - 1).filter(|x| x > 0).sum();
+        let p = parent[u];
+        if p >= 0 {
+            base[p] += free[u];
+            gains[p].push(up[u] + held[u] - free[u]);
+        }
+    }
+    free[0]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_weight(seed: mut ref i64, top: i64) -> i64 {
+    1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top
+}
+
+fn random_tree(seed: mut ref i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    (1..n).map(|i| [next_random(mut seed) % i, i, random_weight(mut seed, top)].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one edge with k of 1, a
+    // star of three edges with k of 1, and a path with k of 1
+    let examples: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[0, 1, 4].to_vec(), [0, 2, 2].to_vec(), [2, 3, 12].to_vec(), [2, 4, 6].to_vec()].to_vec(), 2),
+        ([[0, 1, 5].to_vec(), [1, 2, 10].to_vec(), [0, 3, 15].to_vec(), [3, 4, 20].to_vec(), [3, 5, 5].to_vec(), [0, 6, 10].to_vec()].to_vec(), 3),
+        ([[0, 1, 7].to_vec()].to_vec(), 1),
+        ([[0, 1, 3].to_vec(), [0, 2, 9].to_vec(), [0, 3, 4].to_vec()].to_vec(), 1),
+        ([[0, 1, 5].to_vec(), [1, 2, 6].to_vec(), [2, 3, 5].to_vec(), [3, 4, 1].to_vec()].to_vec(), 1),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(edges, k)| maximize_sum_of_weights(edges, k)).collect();
+    println(f"{answers}");
+    // 10^5 nodes, the constraints' most, weights up to 10^6: a random
+    // tree with k of 2; a star with k of 1000; and a spine of 1000 nodes
+    // with the rest hung on it at random, k of 3
+    let mut seed = 3367;
+    let n = 100000;
+    let tree = random_tree(mut seed, n, 1000000);
+    let star: Vec[Vec[i64]] = (1..n).map(|i| [0, i, random_weight(mut seed, 1000000)].to_vec()).collect();
+    let spine: Vec[Vec[i64]] = (1..n).map(|i| [if i < 1000 { i - 1 } else { next_random(mut seed) % 1000 }, i, random_weight(mut seed, 1000000)].to_vec()).collect();
+    let big = [
+        maximize_sum_of_weights(tree, 2),
+        maximize_sum_of_weights(star, 1000),
+        maximize_sum_of_weights(spine, 3),
+    ];
+    println(f"{big}");
+    // 2000 random trees of 2 to 30 nodes, weights up to a top of 1 to 50,
+    // k from 1 to 4
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let top = 1 + next_random(mut seed) % 50;
+        let edges = random_tree(mut seed, n, top);
+        let k = 1 + next_random(mut seed) % 4;
+        let got = maximize_sum_of_weights(edges, k);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random trees: sum {total}, checksum {check}");
+}
