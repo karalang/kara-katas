@@ -1,0 +1,351 @@
+// LeetCode #3333: Find the Original Typed String II -- the differential.
+// The five arms against the statement read literally: every way of
+// typing fewer of each run's letters, 1 to all of them, counted through
+// like an odometer; each original built as a `String`, and the ones of
+// at least `k` letters gathered in a `Set` and counted. 2000 random
+// words of 1 to 6 runs, each of 1 to a longest of 1 to 4 letters, with
+// `k` from 1 to 2 past the word's length, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  no more than with `k - 1`, and with `k` 1, the product of the run
+//     lengths
+// P3  the word reversed: the same count
+// P4  every letter moved on one, `z` to `a`: the same count
+// P5  a letter unlike the last put at the end, and `k` one more: the
+//     same count
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: ref String, k: i64) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let mut runs: Vec[(char, i64)] = Vec.new();
+    for c in letters.iter() {
+        if runs.len() > 0 and runs[runs.len() - 1].0 == c {
+            let last = runs.len() - 1;
+            runs[last].1 += 1;
+        } else {
+            runs.push((c, 1));
+        }
+    }
+    let mut typed: Vec[i64] = Vec.filled(runs.len(), 1);
+    let mut originals: Set[String] = Set.new();
+    loop {
+        let mut original = String.new();
+        for i in 0..runs.len() {
+            original.push_str(runs[i].0.to_string().repeat(typed[i]));
+        }
+        if original.len() >= k {
+            originals.insert(original);
+        }
+        let mut at = 0;
+        while at < runs.len() and typed[at] == runs[at].1 {
+            typed[at] = 1;
+            at += 1;
+        }
+        if at == runs.len() {
+            break;
+        }
+        typed[at] += 1;
+    }
+    originals.len()
+}
+
+
+// ---- star (a_typed.kara) --------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_possible_string_count(word: ref String, k: i64) -> i64 {
+    let bytes = word.bytes();
+    let mut runs: Vec[i64] = Vec.new();
+    let mut length = 1;
+    for i in 1..bytes.len() {
+        if bytes[i] == bytes[i - 1] {
+            length += 1;
+        } else {
+            runs.push(length);
+            length = 1;
+        }
+    }
+    runs.push(length);
+    let mut total = 1;
+    for r in runs.iter() {
+        total = total * r % STAR_MOD;
+    }
+    let m = runs.len();
+    if m >= k {
+        return total;
+    }
+    let room = k - m;
+    let mut ways: Vec[i64] = Vec.filled(room, 0);
+    ways[0] = 1;
+    for r in runs.iter() {
+        let mut prefix: Vec[i64] = Vec.filled(room + 1, 0);
+        for j in 0..room {
+            prefix[j + 1] = (prefix[j] + ways[j]) % STAR_MOD;
+        }
+        for j in 0..room {
+            let low = max(0, j - r + 1);
+            ways[j] = (prefix[j + 1] - prefix[low] + STAR_MOD) % STAR_MOD;
+        }
+    }
+    let short = ways.iter().fold(0, |sum, w| (sum + w) % STAR_MOD);
+    (total - short + STAR_MOD) % STAR_MOD
+}
+
+
+// ---- window (a_typed_window.kara) -----------------------------------
+
+const WINDOW_MOD: i64 = 1000000007;
+
+fn window_possible_string_count(word: ref String, k: i64) -> i64 {
+    let bytes: Vec[u8] = word.bytes().to_vec();
+    let runs: Vec[i64] = bytes.chunk_by(|a, b| a == b).into_iter().map(|run| run.len()).collect();
+    let total = runs.iter().fold(1, |product, r| product * r % WINDOW_MOD);
+    let m = runs.len();
+    if m >= k {
+        return total;
+    }
+    let room = k - m;
+    let mut ways: Vec[i64] = Vec.filled(room, 0);
+    ways[0] = 1;
+    for r in runs.iter() {
+        let mut next: Vec[i64] = Vec.filled(room, 0);
+        let mut window = 0;
+        for j in 0..room {
+            window = (window + ways[j]) % WINDOW_MOD;
+            if j >= r {
+                window = (window - ways[j - r] + WINDOW_MOD) % WINDOW_MOD;
+            }
+            next[j] = window;
+        }
+        ways = next;
+    }
+    let short = ways.iter().fold(0, |sum, w| (sum + w) % WINDOW_MOD);
+    (total - short + WINDOW_MOD) % WINDOW_MOD
+}
+
+
+// ---- poly (a_typed_poly.kara) ---------------------------------------
+
+const POLY_MOD: i64 = 1000000007;
+
+fn poly_possible_string_count(word: ref String, k: i64) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let mut runs: Vec[i64] = Vec.new();
+    let mut start = 0;
+    while start < letters.len() {
+        let mut end = start;
+        while end < letters.len() and letters[end] == letters[start] {
+            end += 1;
+        }
+        runs.push(end - start);
+        start = end;
+    }
+    let mut total = 1;
+    for r in runs.iter() {
+        total = total * r % POLY_MOD;
+    }
+    if runs.len() >= k {
+        return total;
+    }
+    let room = k - runs.len();
+    let mut poly: Vec[i64] = Vec.filled(room, 0);
+    poly[0] = 1;
+    for r in runs.iter() {
+        for j in (r..room).rev() {
+            poly[j] = (poly[j] - poly[j - r] + POLY_MOD) % POLY_MOD;
+        }
+        for j in 1..room {
+            poly[j] = (poly[j] + poly[j - 1]) % POLY_MOD;
+        }
+    }
+    let short: i64 = poly.iter().sum() % POLY_MOD;
+    (total - short + POLY_MOD) % POLY_MOD
+}
+
+
+// ---- capped (a_typed_capped.kara) -----------------------------------
+
+const CAPPED_MOD: i64 = 1000000007;
+
+fn capped_possible_string_count(word: ref String, k: i64) -> i64 {
+    let mut runs: Vec[i64] = Vec.new();
+    let mut previous: Option[char] = None;
+    for c in word.chars() {
+        if previous == Some(c) {
+            let last = runs.len() - 1;
+            runs[last] += 1;
+        } else {
+            runs.push(1);
+        }
+        previous = Some(c);
+    }
+    if runs.len() >= k {
+        return runs.iter().fold(1, |product, r| product * r % CAPPED_MOD);
+    }
+    let mut count: Vec[i64] = Vec.filled(k + 1, 0);
+    count[0] = 1;
+    for r in runs.iter() {
+        let mut next: Vec[i64] = Vec.filled(k + 1, 0);
+        let mut window = 0;
+        for t in 1..k {
+            window = (window + count[t - 1]) % CAPPED_MOD;
+            if t - 1 - r >= 0 {
+                window = (window - count[t - 1 - r] + CAPPED_MOD) % CAPPED_MOD;
+            }
+            next[t] = window;
+        }
+        let mut capped = count[k] * r % CAPPED_MOD;
+        for s in 0..k {
+            let reach = r - (k - 1 - s);
+            if reach > 0 {
+                capped = (capped + count[s] * reach) % CAPPED_MOD;
+            }
+        }
+        next[k] = capped;
+        count = next;
+    }
+    count[k]
+}
+
+
+// ---- solution (a_typed_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn possible_string_count(word: String, k: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let w = word.bytes();
+        let mut groups: Vec[i64] = Vec.new();
+        let mut cnt = 1;
+        for i in 1..w.len() {
+            if w[i] == w[i - 1] {
+                cnt += 1;
+            } else {
+                groups.push(cnt);
+                cnt = 1;
+            }
+        }
+        groups.push(cnt);
+        let mut total: i64 = 1;
+        for g in ref groups {
+            total = total * g % MOD;
+        }
+        let k = k as i64;
+        if groups.len() >= k {
+            return total as i32;
+        }
+        let mut dp = Vec.filled(k, 0);
+        dp[0] = 1;
+        for g in ref groups {
+            let mut ndp = Vec.filled(k, 0);
+            let mut pre = Vec.filled(k + 1, 0);
+            for j in 0..k {
+                pre[j + 1] = (pre[j] + dp[j]) % MOD;
+            }
+            for j in 1..k {
+                let lo = if j - g > 0 { (j - g) } else { 0 };
+                ndp[j] = (pre[j] - pre[lo] + MOD) % MOD;
+            }
+            dp = ndp;
+        }
+        let less: i64 = dp.iter().fold(0, |a, b| (a + b) % MOD);
+        ((total - less + MOD) % MOD) as i32
+    }
+}
+
+fn solution_possible_string_count(word: ref String, k: i64) -> i64 {
+    Solution.possible_string_count(word, k as i32)
+}
+
+
+fn answer(arm: i64, word: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_possible_string_count(word, k),
+        1 => window_possible_string_count(word, k),
+        2 => poly_possible_string_count(word, k),
+        3 => capped_possible_string_count(word, k),
+        _ => solution_possible_string_count(word, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "window", "poly", "capped", "solution"];
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut seed = 3333;
+    let mut cases: Vec[(String, i64, Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 6;
+        let longest = 1 + next_random(mut seed) % 4;
+        let mut word = String.new();
+        let mut lengths: Vec[i64] = Vec.new();
+        let mut last = 0;
+        for _ in 0..count {
+            let at = (last + 1 + next_random(mut seed) % 25) % 26;
+            let length = 1 + next_random(mut seed) % longest;
+            word.push_str(alphabet.substring(at, at + 1).repeat(length));
+            lengths.push(length);
+            last = at;
+        }
+        let k = 1 + next_random(mut seed) % (word.len() + 2);
+        cases.push((word, k, lengths));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (word, k, lengths)) in cases.iter().enumerate() {
+        let want = literal(word, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let product = lengths.iter().fold(1, |p, r| p * r);
+        let reversed: String = word.chars().rev().collect();
+        let moved: String = word.chars().map(|c| if c == 'z' { 'a' } else { char.try_from(c as u32 + 1).unwrap() }).collect();
+        let last = word.chars().last().unwrap();
+        let unlike = if last == 'a' { "b" } else { "a" };
+        let longer = word.to_string() + unlike;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let fewer = if k > 1 { answer(arm, word, k - 1) } else { product };
+            let verdicts = [
+                g == want,
+                g <= fewer and answer(arm, word, 1) == product,
+                answer(arm, reversed, k) == g,
+                answer(arm, moved, k) == g,
+                answer(arm, longer, k + 1) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} word {word} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

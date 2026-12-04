@@ -1,0 +1,90 @@
+// LeetCode #3333 -- the bench, the ★ arm: the word cut into runs of one
+// letter: a run of `r` letters could have been typed as any of 1 to `r`
+// of them, so every original is a choice per run, the product of the
+// run lengths in all.
+// With `k` runs or more, every choice is long enough. Otherwise the
+// choices shorter than `k` are counted and taken off: a table by how
+// many letters past one per run have been chosen, below `k` less the
+// runs, each run adding 0 to `r - 1` of them, read from prefix sums.
+// O(n + k^2)
+
+const MOD: i64 = 1000000007;
+
+fn possible_string_count(word: ref String, k: i64) -> i64 {
+    let bytes = word.bytes();
+    let mut runs: Vec[i64] = Vec.new();
+    let mut length = 1;
+    for i in 1..bytes.len() {
+        if bytes[i] == bytes[i - 1] {
+            length += 1;
+        } else {
+            runs.push(length);
+            length = 1;
+        }
+    }
+    runs.push(length);
+    let mut total = 1;
+    for r in runs.iter() {
+        total = total * r % MOD;
+    }
+    let m = runs.len();
+    if m >= k {
+        return total;
+    }
+    let room = k - m;
+    let mut ways: Vec[i64] = Vec.filled(room, 0);
+    ways[0] = 1;
+    for r in runs.iter() {
+        let mut prefix: Vec[i64] = Vec.filled(room + 1, 0);
+        for j in 0..room {
+            prefix[j + 1] = (prefix[j] + ways[j]) % MOD;
+        }
+        for j in 0..room {
+            let low = max(0, j - r + 1);
+            ways[j] = (prefix[j + 1] - prefix[low] + MOD) % MOD;
+        }
+    }
+    let short = ways.iter().fold(0, |sum, w| (sum + w) % MOD);
+    (total - short + MOD) % MOD
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `runs` runs of one letter each, every letter different from the one
+// before it, each run 1 to `longest` letters
+fn random_runs(seed: mut ref i64, runs: i64, longest: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    let mut last = 0;
+    for _ in 0..runs {
+        let at = (last + 1 + next_random(mut seed) % 25) % 26;
+        parts.push(letters.substring(at, at + 1).repeat(1 + next_random(mut seed) % longest));
+        last = at;
+    }
+    parts.join("")
+}
+
+fn main() {
+    // 36 words of up to 500000 letters, the constraints' most, with `k`
+    // 2000, the most, all drawn before any is answered: 20 to 1999 runs,
+    // each of 1 to 500000 / runs letters
+    let mut seed = 3333;
+    let mut words: Vec[String] = Vec.new();
+    for _ in 0..36 {
+        let runs = 20 + next_random(mut seed) % 1980;
+        words.push(random_runs(mut seed, runs, 500000 / runs));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for word in words.iter() {
+        let count = possible_string_count(word, 2000);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"{words.len()} words of up to 500000 letters: sum {total}, checksum {check}");
+}
