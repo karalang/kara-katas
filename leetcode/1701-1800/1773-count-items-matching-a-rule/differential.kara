@@ -1,0 +1,221 @@
+// LeetCode #1773: Count Items Matching a Rule -- differential test of the
+// five arms against the statement read literally, with five more
+// properties.
+
+// ---- count_matches.kara ----
+fn a0_count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let field = match rule_key.as_str() {
+        "type" => 0,
+        "color" => 1,
+        _ => 2,
+    };
+    items.iter().filter(|item| item[field] == rule_value).count() as i32
+}
+
+// ---- count_matches_loop.kara ----
+fn a1_count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let mut count = 0;
+    for item in items.iter() {
+        let matched = if rule_key == "type" {
+            item[0] == rule_value
+        } else if rule_key == "color" {
+            item[1] == rule_value
+        } else {
+            item[2] == rule_value
+        };
+        if matched {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- count_matches_fields.kara ----
+struct A2Item {
+    kind: String,
+    color: String,
+    name: String,
+}
+
+impl A2Item {
+    fn from(fields: Vec[String]) -> A2Item {
+        A2Item { kind: fields[0].clone(), color: fields[1].clone(), name: fields[2].clone() }
+    }
+
+    fn field(self, key: Str) -> Str {
+        match key {
+            "type" => self.kind.as_str(),
+            "color" => self.color.as_str(),
+            _ => self.name.as_str(),
+        }
+    }
+}
+
+fn a2_count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let parsed: Vec[A2Item] = items.iter().map(|fields| A2Item.from(fields)).collect();
+    let mut count: i32 = 0;
+    for item in parsed.iter() {
+        if item.field(rule_key.as_str()) == rule_value.as_str() {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- count_matches_position.kara ----
+const A3_KEYS: Array[Str, 3] = ["type", "color", "name"];
+
+fn a3_count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let field = A3_KEYS.iter().position(|k| k == rule_key).unwrap();
+    items.iter().fold(0, |count, item| if item[field] == rule_value { count + 1 } else { count })
+}
+
+// ---- count_matches_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+        let idx = match rule_key.as_str() {
+            "type" => 0,
+            "color" => 1,
+            _ => 2,
+        };
+        items.iter().filter(|v| v[idx] == rule_value).count() as i32
+    }
+}
+
+fn a4_count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+
+    A4Solution.count_matches(items, rule_key, rule_value)
+
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, longest: i64, letters: i64) -> String {
+    let n = 1 + next_random(mut seed) % longest;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+    }
+    s
+}
+
+// the statement read literally: an item matches when the key is "type" and
+// the value is its type, or "color" and its color, or "name" and its name
+fn literal(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let mut count: i32 = 0;
+    for item in items.iter() {
+        let (kind, color, name) = (item[0].clone(), item[1].clone(), item[2].clone());
+        if (rule_key == "type" and rule_value == kind) or (rule_key == "color" and rule_value == color) or (rule_key == "name" and rule_value == name) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn arm(i: i64, items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    match i {
+        0 => a0_count_matches(items, rule_key, rule_value),
+        1 => a1_count_matches(items, rule_key, rule_value),
+        2 => a2_count_matches(items, rule_key, rule_value),
+        3 => a3_count_matches(items, rule_key, rule_value),
+        _ => a4_count_matches(items, rule_key, rule_value),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, items: Vec[Vec[String]], rule_key: String, rule_value: String) {
+    t.cases += 1;
+    let want = literal(items, rule_key, rule_value);
+    t.check = (t.check * 31 + want) % 1000000007;
+    let star = arm(0, items, rule_key, rule_value);
+    let backwards: Vec[Vec[String]] = items.iter().rev().cloned().collect();
+    let mut twice = items.clone();
+    twice.extend(items.iter().cloned());
+    // an item that matches, its other fields a letter no item uses
+    let place = match rule_key.as_str() {
+        "type" => 0,
+        "color" => 1,
+        _ => 2,
+    };
+    let mut fresh: Vec[String] = ["z".to_string(), "z".to_string(), "z".to_string()];
+    fresh[place] = rule_value.clone();
+    let mut more = items.clone();
+    more.push(fresh);
+    for i in 0..5 {
+        let what = f"arm {i} on {items} {rule_key} {rule_value}";
+        let got = arm(i, items, rule_key, rule_value);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: from none of the items to all of them
+        expect(mut t, 2, got >= 0 and got <= items.len(), f"P2 {what}");
+        // P3: the items in reverse give the same count
+        expect(mut t, 3, arm(i, backwards, rule_key, rule_value) == got, f"P3 {what}");
+        // P4: the items twice give the count twice
+        expect(mut t, 4, arm(i, twice, rule_key, rule_value) == 2 * got, f"P4 {what}");
+        // P5: one more item that matches adds one
+        expect(mut t, 5, arm(i, more, rule_key, rule_value) == got + 1, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges. Every case is drawn before any arm
+    // answers.
+    let items: Vec[Vec[String]] = [["phone", "blue", "pixel"], ["computer", "silver", "lenovo"], ["phone", "gold", "iphone"]];
+    let shop: Vec[Vec[String]] = [["phone", "blue", "pixel"], ["computer", "silver", "phone"], ["phone", "gold", "iphone"]];
+    let one: Vec[Vec[String]] = [["a", "b", "c"]];
+    let same: Vec[Vec[String]] = [["x", "x", "x"], ["x", "x", "x"]];
+    let mut cases: Vec[(Vec[Vec[String]], String, String)] = [(items, "color", "silver"), (shop.clone(), "type", "phone"), (one.clone(), "name", "c"), (one, "type", "b"), (shop.clone(), "name", "phone"), (shop, "color", "phone"), (same.clone(), "color", "x"), (same, "name", "y")];
+    let keys = ["type", "color", "name"];
+    let mut seed = 17731;
+    // 1992 random cases of 1 to 12 items of 1 to 3 letters from the first 1
+    // to 4 of the alphabet, each rule's value drawn the same way
+    for _ in 0..1992 {
+        let n = 1 + next_random(mut seed) % 12;
+        let letters = 1 + next_random(mut seed) % 4;
+        let mut items: Vec[Vec[String]] = Vec.new();
+        for _ in 0..n {
+            let kind = random_word(mut seed, 3, letters);
+            let color = random_word(mut seed, 3, letters);
+            let name = random_word(mut seed, 3, letters);
+            items.push([kind, color, name]);
+        }
+        let key = keys[next_random(mut seed) % 3].clone();
+        let value = random_word(mut seed, 3, letters);
+        cases.push((items, key, value));
+    }
+    for j in 0..cases.len() {
+        check_case(mut t, cases[j].0, cases[j].1, cases[j].2);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

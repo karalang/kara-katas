@@ -1,0 +1,71 @@
+// LeetCode #1773: Count Items Matching a Rule -- the ★ arm: the rule's key
+// picks a field's place, and the items whose field there equals the value
+// are counted.
+
+fn count_matches(items: Vec[Vec[String]], rule_key: String, rule_value: String) -> i32 {
+    let field = match rule_key.as_str() {
+        "type" => 0,
+        "color" => 1,
+        _ => 2,
+    };
+    items.iter().filter(|item| item[field] == rule_value).count() as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a word of 1 to `longest` letters from the first `letters` of the alphabet
+fn random_word(seed: mut ref i64, longest: i64, letters: i64) -> String {
+    let n = 1 + next_random(mut seed) % longest;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+    }
+    s
+}
+
+fn random_items(seed: mut ref i64, n: i64, longest: i64, letters: i64) -> Vec[Vec[String]] {
+    let mut items: Vec[Vec[String]] = Vec.new();
+    for _ in 0..n {
+        let kind = random_word(mut seed, longest, letters);
+        let color = random_word(mut seed, longest, letters);
+        let name = random_word(mut seed, longest, letters);
+        items.push([kind, color, name]);
+    }
+    items
+}
+
+fn main() {
+    // LeetCode's two examples
+    let items: Vec[Vec[String]] = [["phone", "blue", "pixel"], ["computer", "silver", "lenovo"], ["phone", "gold", "iphone"]];
+    let shop: Vec[Vec[String]] = [["phone", "blue", "pixel"], ["computer", "silver", "phone"], ["phone", "gold", "iphone"]];
+    println(f"{count_matches(items, "color", "silver")} {count_matches(shop, "type", "phone")}");
+    // the edges: one item, matching and not; by name; a value that is
+    // another field's; every item matching
+    let one: Vec[Vec[String]] = [["a", "b", "c"]];
+    let same: Vec[Vec[String]] = [["x", "x", "x"], ["x", "x", "x"]];
+    println(f"{count_matches(one, "name", "c")} {count_matches(one, "type", "b")} {count_matches(shop, "name", "phone")} {count_matches(shop, "color", "phone")} {count_matches(same, "color", "x")}");
+    // the constraints' most: 10000 items of 10-letter words, then 10000
+    // items of short words from 2 letters, so that many match
+    let mut seed = 1773;
+    let long = random_items(mut seed, 10000, 10, 26);
+    let short = random_items(mut seed, 10000, 2, 2);
+    println(f"the most: {count_matches(long, "type", long[0][0])} {count_matches(short, "type", "a")} {count_matches(short, "color", "ab")} {count_matches(short, "name", "bb")}");
+    // 3000 random cases of 1 to 20 items, each rule's value drawn from its
+    // own words
+    let keys = ["type", "color", "name"];
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let letters = 1 + next_random(mut seed) % 4;
+        let items = random_items(mut seed, n, 3, letters);
+        let key = ref keys[next_random(mut seed) % 3];
+        let value = random_word(mut seed, 3, letters);
+        check = (check * 31 + count_matches(items, key, value)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
