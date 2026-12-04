@@ -1,0 +1,235 @@
+// LeetCode #3365: Rearrange K Substrings to Form Target String -- the
+// differential. The five arms against the statement read literally: s
+// cut into its k pieces, every order of the pieces tried, each piece used
+// once, and the answer whether any order, joined, is t. 2000 random
+// strings, k from 1 to 5 pieces of 1 to 4 letters from the first 1 to 3,
+// t either s's pieces in another order or s's letters in another order,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  k = 1: true exactly when s is t; k = the length: true
+// P3  s and t swapped: the same answer
+// P4  t's first piece moved to its end: the same answer
+// P5  every letter of both moved one on, z to a: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn any_order(pieces: ref Vec[String], used: mut ref Vec[bool], built: String, t: ref String) -> bool {
+    if built.len() == t.len() {
+        return built == *t;
+    }
+    for p in 0..pieces.len() {
+        if not used[p] {
+            used[p] = true;
+            let found = any_order(pieces, mut used, f"{built}{pieces[p]}", t);
+            used[p] = false;
+            if found {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn literal(s: ref String, t: ref String, k: i64) -> bool {
+    let m = s.len() / k;
+    let pieces: Vec[String] = (0..k).map(|p| s[p * m..p * m + m].to_string()).collect();
+    let mut used: Vec[bool] = Vec.filled(k, false);
+    any_order(pieces, mut used, String.new(), t)
+}
+
+
+// ---- star (a_rearrange.kara) ----------------------------------------
+
+fn star_is_possible_to_rearrange(s: ref String, t: ref String, k: i64) -> bool {
+    let m = s.len() / k;
+    let mut counts: Map[String, i64] = Map.new();
+    for i in (0..s.len()).step_by(m) {
+        *counts.entry(s[i..i + m].to_string()).or_insert(0) += 1;
+        *counts.entry(t[i..i + m].to_string()).or_insert(0) -= 1;
+    }
+    counts.values().all(|c| c == 0)
+}
+
+
+// ---- sorted (a_rearrange_sorted.kara) -------------------------------
+
+fn sorted_is_possible_to_rearrange(s: ref String, t: ref String, k: i64) -> bool {
+    let m = s.len() / k;
+    let pieces = |word: ref String| {
+        let mut cut: Vec[String] = (0..k).map(|p| word[p * m..(p + 1) * m].to_string()).collect();
+        cut.sort();
+        cut
+    };
+    pieces(s) == pieces(t)
+}
+
+
+// ---- tree (a_rearrange_tree.kara) -----------------------------------
+
+fn tree_is_possible_to_rearrange(s: ref String, t: ref String, k: i64) -> bool {
+    let m = s.len() / k;
+    let mut left: SortedMap[String, i64] = SortedMap.new();
+    for p in 0..k {
+        *left.entry(s[p * m..(p + 1) * m].to_string()).or_insert(0) += 1;
+    }
+    for p in 0..k {
+        let piece = t[p * m..(p + 1) * m].to_string();
+        match left.get(piece) {
+            Some(c) if c > 0 => left[piece] = c - 1,
+            _ => return false,
+        }
+    }
+    true
+}
+
+
+// ---- indices (a_rearrange_indices.kara) -----------------------------
+
+fn indices_is_possible_to_rearrange(s: ref String, t: ref String, k: i64) -> bool {
+    let m = s.len() / k;
+    let a = s.bytes();
+    let b = t.bytes();
+    let mut from_s: Vec[i64] = (0..k).map(|p| p * m).collect();
+    let mut from_t: Vec[i64] = (0..k).map(|p| p * m).collect();
+    from_s.sort_by(|x, y| a[x..x + m].cmp(a[y..y + m]));
+    from_t.sort_by(|x, y| b[x..x + m].cmp(b[y..y + m]));
+    from_s.iter().zip(from_t.iter()).all(|(x, y)| a[x..x + m] == b[y..y + m])
+}
+
+
+// ---- solution (a_rearrange_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn is_possible_to_rearrange(s: String, t: String, k: i32) -> bool {
+        let n = s.len();
+        let m = n / k;
+        let mut cnt: Map[Str, i32] = Map.new();
+        for i in (0..n).step_by(m) {
+            *cnt.entry(s[i..i + m]).or_insert(0) += 1;
+            *cnt.entry(t[i..i + m]).or_insert(0) -= 1;
+        }
+        cnt.values().all(|v| v == 0)
+    }
+}
+
+fn solution_is_possible_to_rearrange(s: ref String, t: ref String, k: i64) -> bool {
+    Solution.is_possible_to_rearrange(s, t, k as i32)
+}
+
+
+fn answer(arm: i64, s: ref String, t: ref String, k: i64) -> bool {
+    match arm {
+        0 => star_is_possible_to_rearrange(s, t, k),
+        1 => sorted_is_possible_to_rearrange(s, t, k),
+        2 => tree_is_possible_to_rearrange(s, t, k),
+        3 => indices_is_possible_to_rearrange(s, t, k),
+        _ => solution_is_possible_to_rearrange(s, t, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, length: i64, letters: i64) -> String {
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+    }
+    word
+}
+
+fn shuffled_pieces(seed: mut ref i64, s: ref String, k: i64) -> String {
+    let m = s.len() / k;
+    let mut pieces: Vec[String] = (0..k).map(|p| s[p * m..p * m + m].to_string()).collect();
+    for i in (1..k).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        pieces.swap(i, j);
+    }
+    pieces.join("")
+}
+
+fn shuffled_letters(seed: mut ref i64, s: ref String) -> String {
+    let mut letters: Vec[char] = s.chars().collect();
+    for i in (1..letters.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        letters.swap(i, j);
+    }
+    letters.iter().collect()
+}
+
+fn moved_on(word: ref String) -> String {
+    word.chars().map(|c| if c == 'z' { 'a' } else { char.try_from((c as u32) + 1).ok().unwrap() }).collect()
+}
+
+fn main() {
+    let names = ["star", "sorted", "tree", "indices", "solution"];
+    let mut seed = 3365;
+    let mut cases: Vec[(String, String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let k = 1 + next_random(mut seed) % 5;
+        let m = 1 + next_random(mut seed) % 4;
+        let letters = 1 + next_random(mut seed) % 3;
+        let s = random_word(mut seed, k * m, letters);
+        let t = if next_random(mut seed) % 2 == 0 {
+            shuffled_pieces(mut seed, s, k)
+        } else {
+            shuffled_letters(mut seed, s)
+        };
+        cases.push((s, t, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut count = 0;
+    let mut check = 0;
+    for (case, (s, t, k)) in cases.iter().enumerate() {
+        let want = literal(s, t, k);
+        if want {
+            count += 1;
+        }
+        check = (check * 31 + if want { 2 } else { 1 }) % 1000000007;
+        let n = s.len();
+        let m = n / k;
+        let rotated = f"{t[m..n]}{t[0..m]}";
+        let s_on = moved_on(s);
+        let t_on = moved_on(t);
+        let got: Vec[bool] = (0..5).map(|arm| answer(arm, s, t, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, s, t, 1) == (s == t) and answer(arm, s, t, n),
+                answer(arm, t, s, k) == g,
+                answer(arm, s, rotated, k) == g,
+                answer(arm, s_on, t_on, k) == g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} t {t} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, {count} true: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
