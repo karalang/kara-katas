@@ -1,0 +1,195 @@
+// LeetCode #3307: Find the K-th Character in String Game II -- the
+// differential. The five arms against the statement read literally:
+// the word "a", and for each operation in turn, a copy of the word
+// appended, moved on one letter when the operation is 1; then the
+// word's k-th letter. 2000 random games of 1 to 12 operations, with k
+// from 1 to the word's length, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  no more letters past 'a' than there are shifting operations
+// P3  every operation made a 0: 'a'
+// P4  one more operation appended: the same letter
+// P5  every operation flipped: the two answers' shifts add up to the
+//     1 bits of k - 1
+// P6  each arm agrees with at least three of the other four
+
+fn next_letter(c: char) -> char {
+    if c == 'z' { 'a' } else { (c as u32 + 1) as u8 as char }
+}
+
+fn literal(k: i64, operations: ref Vec[i64]) -> char {
+    let mut word = "a".to_string();
+    for op in operations.iter() {
+        let copy: String = if op == 1 { word.chars().map(|c| next_letter(c)).collect() } else { word.clone() };
+        word = word + copy;
+    }
+    word.chars().nth(k - 1).unwrap()
+}
+
+fn shifts_of(c: char) -> i64 {
+    c as i64 - 'a' as i64
+}
+
+
+// ---- star (a_character.kara) ----------------------------------------
+
+fn star_kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    let mut rest = k - 1;
+    let mut shifts = 0;
+    let mut i = 0;
+    while rest > 0 {
+        if rest & 1 == 1 and operations[i] == 1 {
+            shifts += 1;
+        }
+        rest >>= 1;
+        i += 1;
+    }
+    (b'a' + (shifts % 26) as u8) as char
+}
+
+
+// ---- halves (a_character_halves.kara) -------------------------------
+
+fn halves_next_letter(c: char) -> char {
+    if c == 'z' { 'a' } else { (c as u32 + 1) as u8 as char }
+}
+
+fn halves_kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    if k == 1 {
+        return 'a';
+    }
+    let mut m = 0;
+    while (1 << m) < k {
+        m += 1;
+    }
+    let half = 1 << (m - 1);
+    let before = halves_kth_character(k - half, operations);
+    if operations[m - 1] == 1 { halves_next_letter(before) } else { before }
+}
+
+
+// ---- down (a_character_down.kara) -----------------------------------
+
+fn down_kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    let mut m = 0;
+    while (1 << m) < k {
+        m += 1;
+    }
+    let mut position = k;
+    let mut shifts = 0;
+    for i in (0..m).rev() {
+        let half = 1 << i;
+        if position > half {
+            position -= half;
+            shifts += operations[i];
+        }
+    }
+    "abcdefghijklmnopqrstuvwxyz".chars().nth(shifts % 26).unwrap()
+}
+
+
+// ---- fold (a_character_fold.kara) -----------------------------------
+
+fn fold_kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    let shifts: i64 = (0..64).filter(|i| (k - 1) >> i & 1 == 1).map(|i| operations[i]).sum();
+    ('a' as u32 + (shifts % 26) as u32) as u8 as char
+}
+
+
+// ---- solution (a_character_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn kth_character(k: i64, operations: Vec[i32]) -> char {
+        let mut k = k;
+        let mut ans = 0;
+        while k > 1 {
+            let p = 63 - (k - 1).leading_zeros() as usize;
+            ans += operations[p];
+            k -= 1 << p;
+        }
+        (b'a' + (ans % 26) as u8) as char
+    }
+}
+
+fn solution_kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    Solution.kth_character(k, operations.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, k: i64, operations: ref Vec[i64]) -> char {
+    match arm {
+        0 => star_kth_character(k, operations),
+        1 => halves_kth_character(k, operations),
+        2 => down_kth_character(k, operations),
+        3 => fold_kth_character(k, operations),
+        _ => solution_kth_character(k, operations),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "halves", "down", "fold", "solution"];
+    let mut seed = 3307;
+    let mut cases: Vec[(i64, Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let operations: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 2).collect();
+        let k = 1 + next_random(mut seed) % (1 << n);
+        let extra = next_random(mut seed) % 2;
+        cases.push((k, operations, extra));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (case, (k, operations, extra)) in cases.iter().enumerate() {
+        let want = literal(k, operations);
+        check = (check * 31 + want as i64) % 1000000007;
+        let got: Vec[char] = (0..5).map(|arm| answer(arm, k, operations)).collect();
+        let ones: i64 = operations.iter().sum();
+        let zeros: Vec[i64] = operations.iter().map(|_| 0).collect();
+        let mut longer = operations.clone();
+        longer.push(extra);
+        let flipped: Vec[i64] = operations.iter().map(|op| 1 - op).collect();
+        let bits = (k - 1).count_ones();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                shifts_of(g) >= 0 and shifts_of(g) <= ones,
+                answer(arm, k, zeros) == 'a',
+                answer(arm, k, longer) == g,
+                shifts_of(g) + shifts_of(answer(arm, k, flipped)) == bits,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} k {k} operations {operations}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} games: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

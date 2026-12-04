@@ -1,0 +1,56 @@
+// LeetCode #3307 -- by halves, recursively. The shortest word that
+// reaches k has 2^m letters, its second half made by operation m - 1;
+// past the half, the k-th letter is the one at k - 2^(m - 1), moved on
+// if that operation shifts. O(log k)
+
+fn next_letter(c: char) -> char {
+    if c == 'z' { 'a' } else { (c as u32 + 1) as u8 as char }
+}
+
+fn kth_character(k: i64, operations: ref Vec[i64]) -> char {
+    if k == 1 {
+        return 'a';
+    }
+    let mut m = 0;
+    while (1 << m) < k {
+        m += 1;
+    }
+    let half = 1 << (m - 1);
+    let before = kth_character(k - half, operations);
+    if operations[m - 1] == 1 { next_letter(before) } else { before }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: the first character, and
+    // k = 10^14, the constraints' most, after 47 shifting operations and
+    // after 100 that alternate
+    let alternate: Vec[i64] = (0..100).map(|i| i % 2).collect();
+    let examples: Vec[(i64, Vec[i64])] = [(5, [0, 0, 0].to_vec()), (10, [0, 1, 0, 1].to_vec()), (1, [1].to_vec()), (100000000000000, Vec.filled(47, 1)), (100000000000000, alternate)].to_vec();
+    let answers: Vec[char] = examples.iter().map(|(k, operations)| kth_character(k, operations)).collect();
+    println(f"{answers}");
+    // 2000 random games of 1 to 12 operations with every k that fits,
+    // and 2000 of 100 operations with k up to 10^14, folded into
+    // checksums
+    let mut seed = 3307;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let operations: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 2).collect();
+        let k = 1 + next_random(mut seed) % (1 << n);
+        check = (check * 31 + kth_character(k, operations) as i64) % 1000000007;
+    }
+    let mut wide = 0;
+    for _ in 0..2000 {
+        let operations: Vec[i64] = (0..100).map(|_| next_random(mut seed) % 2).collect();
+        let k = 1 + ((next_random(mut seed) * 32768 + next_random(mut seed)) * 32768 + next_random(mut seed)) * 3 % 100000000000000;
+        wide = (wide * 31 + kth_character(k, operations) as i64) % 1000000007;
+    }
+    println(f"2000 small games: checksum {check}; 2000 of 100 operations: checksum {wide}");
+}
