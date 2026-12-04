@@ -1,0 +1,85 @@
+// LeetCode #1818: Minimum Absolute Sum Difference -- no search: the values
+// are at most 10^5, so a table over them, up to the largest, holds for
+// every value the nearest element of nums1 at or below it and at or above
+// it, filled by one walk up and one walk down.
+// O(n + V), V the largest value
+
+fn min_absolute_sum_diff(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let top = 1 + nums1.iter().chain(nums2.iter()).max().unwrap();
+    let mut present = Vec.filled(top, false);
+    for x in nums1.iter() {
+        present[x] = true;
+    }
+    // below[v] is the largest element of nums1 at most v, above[v] the
+    // smallest at least v, and -1 when there is none
+    let mut below = Vec.filled(top, -1);
+    let mut last = -1;
+    for v in 0..top {
+        if present[v] {
+            last = v;
+        }
+        below[v] = last;
+    }
+    let mut above = Vec.filled(top, -1);
+    last = -1;
+    for v in (0..top).rev() {
+        if present[v] {
+            last = v;
+        }
+        above[v] = last;
+    }
+    let mut total = 0;
+    let mut gain = 0;
+    for i in 0..nums1.len() {
+        let b = nums2[i];
+        let diff = (nums1[i] - b).abs();
+        total += diff;
+        let mut best = diff;
+        if below[b] >= 0 {
+            best = best.min(b - below[b]);
+        }
+        if above[b] >= 0 {
+            best = best.min(above[b] - b);
+        }
+        gain = gain.max(diff - best);
+    }
+    (total - gain) % 1000000007
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_absolute_sum_diff([1, 7, 5], [2, 3, 5])} {min_absolute_sum_diff([2, 4, 6, 8, 10], [2, 4, 6, 8, 10])} {min_absolute_sum_diff([1, 10, 4, 4, 2, 7], [9, 3, 5, 1, 7, 4])}");
+    // the edges: one element; every element of nums1 alike, so nothing
+    // can be gained; the best replacement taken from below and from above;
+    // a replacement that only ties
+    println(f"{min_absolute_sum_diff([5], [3])} {min_absolute_sum_diff([4, 4, 4], [1, 9, 4])} {min_absolute_sum_diff([1, 50, 100], [49, 2, 51])} {min_absolute_sum_diff([3, 7], [5, 5])}");
+    // the constraints' most: 10^5 elements at the ends of the range, so
+    // the sum passes the modulus, and 1 to 10^5 against it reversed
+    let n = 100000;
+    let ones: Vec[i64] = Vec.filled(n, 1);
+    let tops: Vec[i64] = Vec.filled(n, 100000);
+    let up: Vec[i64] = (1..n + 1).collect();
+    let down: Vec[i64] = (1..n + 1).rev().collect();
+    println(f"the most: {min_absolute_sum_diff(ones, tops)} {min_absolute_sum_diff(up, down)}");
+    // 3000 random cases of 1 to 12 elements from 1 to 20
+    let mut seed = 1818;
+    let mut check = 0;
+    for _ in 0..3000 {
+        let len = 1 + next_random(mut seed) % 12;
+        let mut a: Vec[i64] = Vec.new();
+        let mut b: Vec[i64] = Vec.new();
+        for _ in 0..len {
+            a.push(1 + next_random(mut seed) % 20);
+            b.push(1 + next_random(mut seed) % 20);
+        }
+        check = (check * 31 + min_absolute_sum_diff(a, b)) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

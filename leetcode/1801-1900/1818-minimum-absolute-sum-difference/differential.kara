@@ -1,0 +1,264 @@
+// LeetCode #1818: Minimum Absolute Sum Difference --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- min_absolute_sum_diff.kara ----
+fn a0_min_absolute_sum_diff(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut sorted = nums1.clone();
+    sorted.sort();
+    let mut total = 0;
+    let mut gain = 0;
+    for i in 0..nums1.len() {
+        let diff = (nums1[i] - nums2[i]).abs();
+        total += diff;
+        let at = sorted.partition_point(|x| x < nums2[i]);
+        if at < sorted.len() {
+            gain = gain.max(diff - (sorted[at] - nums2[i]));
+        }
+        if at > 0 {
+            gain = gain.max(diff - (nums2[i] - sorted[at - 1]));
+        }
+    }
+    (total - gain) % 1000000007
+}
+
+// ---- min_absolute_sum_diff_nearest.kara ----
+fn a1_min_absolute_sum_diff(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let top = 1 + nums1.iter().chain(nums2.iter()).max().unwrap();
+    let mut present = Vec.filled(top, false);
+    for x in nums1.iter() {
+        present[x] = true;
+    }
+    // below[v] is the largest element of nums1 at most v, above[v] the
+    // smallest at least v, and -1 when there is none
+    let mut below = Vec.filled(top, -1);
+    let mut last = -1;
+    for v in 0..top {
+        if present[v] {
+            last = v;
+        }
+        below[v] = last;
+    }
+    let mut above = Vec.filled(top, -1);
+    last = -1;
+    for v in (0..top).rev() {
+        if present[v] {
+            last = v;
+        }
+        above[v] = last;
+    }
+    let mut total = 0;
+    let mut gain = 0;
+    for i in 0..nums1.len() {
+        let b = nums2[i];
+        let diff = (nums1[i] - b).abs();
+        total += diff;
+        let mut best = diff;
+        if below[b] >= 0 {
+            best = best.min(b - below[b]);
+        }
+        if above[b] >= 0 {
+            best = best.min(above[b] - b);
+        }
+        gain = gain.max(diff - best);
+    }
+    (total - gain) % 1000000007
+}
+
+// ---- min_absolute_sum_diff_sweep.kara ----
+fn a2_min_absolute_sum_diff(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut sorted = nums1.clone();
+    sorted.sort();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| nums2[i]);
+    let mut total = 0;
+    let mut gain = 0;
+    let mut p = 0;
+    for i in order.iter() {
+        let b = nums2[i];
+        while p < n and sorted[p] < b {
+            p += 1;
+        }
+        let diff = (nums1[i] - b).abs();
+        total += diff;
+        let mut best = diff;
+        if p < n {
+            best = best.min(sorted[p] - b);
+        }
+        if p > 0 {
+            best = best.min(b - sorted[p - 1]);
+        }
+        gain = gain.max(diff - best);
+    }
+    (total - gain) % 1000000007
+}
+
+// ---- min_absolute_sum_diff_set.kara ----
+fn a3_min_absolute_sum_diff(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let values: SortedSet[i64] = nums1.iter().collect();
+    let mut total = 0;
+    let mut gain = 0;
+    for i in 0..nums1.len() {
+        let b = nums2[i];
+        let diff = (nums1[i] - b).abs();
+        total += diff;
+        let mut best = diff;
+        if let Some(x) = values.floor(b) {
+            best = best.min(b - x);
+        }
+        if let Some(x) = values.ceiling(b) {
+            best = best.min(x - b);
+        }
+        gain = gain.max(diff - best);
+    }
+    (total - gain) % 1000000007
+}
+
+// ---- min_absolute_sum_diff_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_absolute_sum_diff(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let mut sorted = nums1.clone();
+        sorted.sort();
+        let mut sum: i64 = 0;
+        let mut max_gain = 0;
+        for i in 0..nums1.len() {
+            let a = nums1[i];
+            let b = nums2[i];
+            let diff = (a - b).abs();
+            sum += diff;
+            let idx = {
+                let i = sorted.partition_point(|y| y <= b);
+                if i > 0 and sorted[i - 1] == b {
+                    i - 1
+                } else {
+                    i
+                }
+            };
+            if idx < sorted.len() {
+                max_gain = max_gain.max(diff - (sorted[idx] - b).abs());
+            }
+            if idx > 0 {
+                max_gain = max_gain.max(diff - (sorted[idx - 1] - b).abs());
+            }
+        }
+        ((sum - max_gain) % 1_000_000_007) as i32
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: the sum with no element replaced, and with
+// each element of nums1 replaced by each element of nums1 in turn, the
+// least of them all, modulo 10^9 + 7
+fn literal(nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    let n = nums1.len();
+    let mut least = (0..n).map(|i| (nums1[i] - nums2[i]).abs()).sum();
+    for i in 0..n {
+        for j in 0..n {
+            let mut sum = 0;
+            for p in 0..n {
+                let a = if p == i { nums1[j] } else { nums1[p] };
+                sum += (a - nums2[p]).abs();
+            }
+            least = least.min(sum);
+        }
+    }
+    least % 1000000007
+}
+
+fn arm(i: i64, nums1: Slice[i64], nums2: Slice[i64]) -> i64 {
+    match i {
+        0 => a0_min_absolute_sum_diff(nums1.to_vec(), nums2.to_vec()),
+        1 => a1_min_absolute_sum_diff(nums1.to_vec(), nums2.to_vec()),
+        2 => a2_min_absolute_sum_diff(nums1.to_vec(), nums2.to_vec()),
+        3 => a3_min_absolute_sum_diff(nums1.to_vec(), nums2.to_vec()),
+        _ => {
+            let a: Vec[i32] = nums1.iter().map(|x| x as i32).collect();
+            let b: Vec[i32] = nums2.iter().map(|x| x as i32).collect();
+            A4Solution.min_absolute_sum_diff(a, b)
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums1: Slice[i64], nums2: Slice[i64]) {
+    t.cases += 1;
+    let star = arm(0, nums1, nums2);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(nums1, nums2);
+    let plain: i64 = (0..nums1.len()).map(|i| (nums1[i] - nums2[i]).abs()).sum();
+    let back1: Vec[i64] = nums1.iter().rev().collect();
+    let back2: Vec[i64] = nums2.iter().rev().collect();
+    let up1: Vec[i64] = nums1.iter().map(|x| x + 7).collect();
+    let up2: Vec[i64] = nums2.iter().map(|x| x + 7).collect();
+    let mut more1 = nums1.to_vec();
+    let mut more2 = nums2.to_vec();
+    more1.push(nums1[0]);
+    more2.push(nums1[0]);
+    for i in 0..5 {
+        let what = f"arm {i} on {nums1} and {nums2}";
+        let got = arm(i, nums1, nums2);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the answer is at most the sum with nothing replaced, and not
+        // below zero
+        expect(mut t, 2, got >= 0 and got <= plain, f"P2 {what}");
+        // P3: the positions in reverse order give the same answer
+        expect(mut t, 3, arm(i, back1[..], back2[..]) == got, f"P3 {what}");
+        // P4: every element moved up by 7 gives the same answer
+        expect(mut t, 4, arm(i, up1[..], up2[..]) == got, f"P4 {what}");
+        // P5: a position whose two values are an element of nums1 already
+        // changes nothing
+        expect(mut t, 5, arm(i, more1[..], more2[..]) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 10 elements from 1 to 30, near the
+    // largest value in a quarter of them
+    let mut seed = 1818;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let base = if next_random(mut seed) % 4 == 0 { 99960 } else { 0 };
+        let mut nums1: Vec[i64] = Vec.new();
+        let mut nums2: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums1.push(base + 1 + next_random(mut seed) % 30);
+            nums2.push(base + 1 + next_random(mut seed) % 30);
+        }
+        check_case(mut t, nums1[..], nums2[..]);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
