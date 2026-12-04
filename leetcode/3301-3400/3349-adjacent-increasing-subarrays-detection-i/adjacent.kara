@@ -1,0 +1,83 @@
+// LeetCode #3349 -- run lengths: `up[i]` is how many values end at `i`
+// in a strictly increasing run, one more than `up[i - 1]` when `nums[i]`
+// is above `nums[i - 1]` and 1 otherwise. Two adjacent increasing
+// subarrays of length `k`, the first ending at `i`, are there when
+// `up[i]` and `up[i + k]` both reach `k`. O(n)
+
+fn has_increasing_subarrays(nums: ref Vec[i64], k: i64) -> bool {
+    let n = nums.len();
+    let mut up: Vec[i64] = Vec.filled(n, 1);
+    for i in 1..n {
+        if nums[i] > nums[i - 1] {
+            up[i] = up[i - 1] + 1;
+        }
+    }
+    for i in k - 1..n - k {
+        if up[i] >= k and up[i + k] >= k {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and four more: two values with k of 1, one
+    // run exactly 2k long, a run of 2k - 1, and the two halves split by
+    // an equal pair
+    let examples: Vec[(Vec[i64], i64)] = [
+        ([2, 5, 7, 8, 9, 2, 3, 4, 3, 1].to_vec(), 3),
+        ([1, 2, 3, 4, 4, 4, 4, 5, 6, 7].to_vec(), 5),
+        ([5, 5].to_vec(), 1),
+        ([1, 2, 3, 4, 5, 6].to_vec(), 3),
+        ([1, 2, 3, 4, 5].to_vec(), 3),
+        ([1, 2, 3, 3, 4, 5].to_vec(), 3),
+    ].to_vec();
+    let answers: Vec[bool] = examples.iter().map(|(nums, k)| has_increasing_subarrays(nums, k)).collect();
+    println(f"{answers}");
+    // 100 values, the constraints' most: increasing throughout, and
+    // runs of 1 to 12, with every k from 1 to 50
+    let mut seed = 3349;
+    let rising: Vec[i64] = (0..100).map(|i| i - 1000).collect();
+    let mut stepped: Vec[i64] = Vec.new();
+    while stepped.len() < 100 {
+        let run = 1 + next_random(mut seed) % 12;
+        let base = next_random(mut seed) % 50;
+        for j in 0..run {
+            if stepped.len() < 100 {
+                stepped.push(base + j);
+            }
+        }
+    }
+    for nums in [rising, stepped] {
+        let line: String = (1..51).map(|k| if has_increasing_subarrays(nums, k) { '1' } else { '0' }).collect();
+        println(line);
+    }
+    // 2000 random arrays of 2 to 100 values from -1000 to 1000, rising
+    // in steps 1 time in 1 to 6, each asked for every k up to n / 2
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 99;
+        let rise = 1 + next_random(mut seed) % 6;
+        let mut nums: Vec[i64] = [next_random(mut seed) % 2001 - 1000].to_vec();
+        for i in 1..n {
+            let step = if next_random(mut seed) % rise == 0 { -(next_random(mut seed) % 50) } else { 1 + next_random(mut seed) % 50 };
+            nums.push(nums[i - 1] + step);
+        }
+        for k in 1..n / 2 + 1 {
+            let found = has_increasing_subarrays(nums, k);
+            if found {
+                yes += 1;
+            }
+            check = (check * 3 + if found { 2 } else { 1 }) % 1000000007;
+        }
+    }
+    println(f"2000 random arrays: {yes} true, checksum {check}");
+}
