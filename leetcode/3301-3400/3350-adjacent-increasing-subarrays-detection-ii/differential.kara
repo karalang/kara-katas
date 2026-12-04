@@ -1,0 +1,216 @@
+// LeetCode #3350: Adjacent Increasing Subarrays Detection II -- the
+// differential. The five arms against the statement read literally:
+// every `k` from 1 to `n / 2`, and for each every start `a` with room
+// for both, the subarray at `a` and the one at `a + k` checked value by
+// value for a strict rise; the answer the largest `k` that some start
+// passes. 2000 random arrays of 2 to 30 values from -20 to 20, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 1 to `n / 2`
+// P3  the array reversed with every value negated: the same answer
+// P4  every value raised by 10^9 - 20: the same answer
+// P5  the array written twice over: at least the answer, and at most
+//     `n`
+// P6  each arm agrees with at least three of the other four
+
+fn rises(nums: ref Vec[i64], from: i64, k: i64) -> bool {
+    for i in from + 1..from + k {
+        if nums[i] <= nums[i - 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = 0;
+    for k in 1..n / 2 + 1 {
+        for a in 0..n - 2 * k + 1 {
+            if rises(nums, a, k) and rises(nums, a + k, k) {
+                best = k;
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_adjacent.kara) -----------------------------------------
+
+fn star_max_increasing_subarrays(nums: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    let mut previous = 0;
+    let mut current = 1;
+    for i in 1..nums.len() {
+        if nums[i] > nums[i - 1] {
+            current += 1;
+        } else {
+            previous = current;
+            current = 1;
+        }
+        best = max(best, max(current / 2, min(previous, current)));
+    }
+    best
+}
+
+
+// ---- bisect (a_adjacent_bisect.kara) --------------------------------
+
+fn bisect_fits(up: ref Vec[i64], k: i64) -> bool {
+    (k - 1..up.len() - k).any(|i| up[i] >= k and up[i + k] >= k)
+}
+
+fn bisect_max_increasing_subarrays(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut up: Vec[i64] = Vec.filled(n, 1);
+    for i in 1..n {
+        if nums[i] > nums[i - 1] {
+            up[i] = up[i - 1] + 1;
+        }
+    }
+    // bisect_fits(low) holds and bisect_fits(high) does not
+    let mut (low, high) = (1, n / 2 + 1);
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if bisect_fits(up, middle) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+
+// ---- meet (a_adjacent_meet.kara) ------------------------------------
+
+fn meet_max_increasing_subarrays(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ending: Vec[i64] = Vec.filled(n, 1);
+    let mut starting: Vec[i64] = Vec.filled(n, 1);
+    for i in 1..n {
+        if nums[i] > nums[i - 1] {
+            ending[i] = ending[i - 1] + 1;
+        }
+    }
+    for i in (0..n - 1).rev() {
+        if nums[i] < nums[i + 1] {
+            starting[i] = starting[i + 1] + 1;
+        }
+    }
+    (0..n - 1).map(|i| min(ending[i], starting[i + 1])).max().unwrap()
+}
+
+
+// ---- lengths (a_adjacent_lengths.kara) ------------------------------
+
+fn lengths_max_increasing_subarrays(nums: ref Vec[i64]) -> i64 {
+    let lengths: Vec[i64] = nums.chunk_by(|a, b| a < b).into_iter().map(|run| run.len()).collect();
+    let inside = lengths.iter().fold(0, |best, run| max(best, run / 2));
+    let across = (1..lengths.len()).fold(0, |best, i| max(best, min(lengths[i - 1], lengths[i])));
+    max(inside, across)
+}
+
+
+// ---- solution (a_adjacent_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_increasing_subarrays(nums: Vec[i32]) -> i32 {
+        let mut (cnt, pre_cnt, ans) = (1i32, 0i32, 0i32);
+        for w in nums.windows(2) {
+            if w[1] > w[0] {
+                cnt += 1;
+            } else {
+                pre_cnt = cnt;
+                cnt = 1;
+            }
+            ans = ans.max(cnt / 2).max(pre_cnt.min(cnt));
+        }
+        ans
+    }
+}
+
+fn solution_max_increasing_subarrays(nums: ref Vec[i64]) -> i64 {
+    Solution.max_increasing_subarrays(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_increasing_subarrays(nums),
+        1 => bisect_max_increasing_subarrays(nums),
+        2 => meet_max_increasing_subarrays(nums),
+        3 => lengths_max_increasing_subarrays(nums),
+        _ => solution_max_increasing_subarrays(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "bisect", "meet", "lengths", "solution"];
+    let mut seed = 3350;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 41 - 20).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let mirrored: Vec[i64] = nums.iter().rev().map(|v| -v).collect();
+        let raised: Vec[i64] = nums.iter().map(|v| v + 999999980).collect();
+        let mut twice = nums.clone();
+        twice.extend(nums.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let doubled = answer(arm, twice);
+            let verdicts = [
+                g == want,
+                g >= 1 and g <= n / 2,
+                answer(arm, mirrored) == g,
+                answer(arm, raised) == g,
+                doubled >= g and doubled <= n,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
