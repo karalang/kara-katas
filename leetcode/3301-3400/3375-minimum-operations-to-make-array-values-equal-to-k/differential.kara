@@ -1,0 +1,204 @@
+// LeetCode #3375: Minimum Operations to Make Array Values Equal to K --
+// the differential. The five arms against the statement read literally: a
+// breadth-first search over the arrays the operations can make, from the
+// one given, each step trying every h from 0 up to the largest value, kept
+// when the values above h are all the same and setting them to h; the
+// answer the first step at which every value is k, or -1 when the search
+// runs out. 2000 random arrays of 1 to 6 values up to 9, k from 1 to 6,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1 exactly when some value is below k; otherwise from 0 to n
+// P3  the array reversed: the same answer
+// P4  every value and k each 5 more: the same answer
+// P5  a copy of the first value added: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut seen: Set[Vec[i64]] = Set.new();
+    let mut frontier: Vec[Vec[i64]] = [nums.clone()].to_vec();
+    seen.insert(nums.clone());
+    let mut steps = 0;
+    while not frontier.is_empty() {
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for state in frontier.iter() {
+            if state.iter().all(|x| x == k) {
+                return steps;
+            }
+            let high = state.iter().fold(0, |a, x| max(a, x));
+            for h in 0..high + 1 {
+                let above: Vec[i64] = state.iter().filter(|x| x > h).collect();
+                if above.is_empty() or above.iter().any(|x| x != above[0]) {
+                    continue;
+                }
+                let made: Vec[i64] = state.iter().map(|x| if x > h { h } else { x }).collect();
+                if not seen.contains(made) {
+                    seen.insert(made.clone());
+                    next.push(made);
+                }
+            }
+        }
+        frontier = next;
+        steps += 1;
+    }
+    -1
+}
+
+
+// ---- set (a_ops.kara) -----------------------------------------------
+
+fn set_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    if nums.iter().any(|x| x < k) {
+        return -1;
+    }
+    let above: Set[i64] = nums.iter().filter(|x| x > k).collect();
+    above.len()
+}
+
+
+// ---- sorted (a_ops_sorted.kara) -------------------------------------
+
+fn sorted_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut values = nums.clone();
+    values.sort();
+    values.dedup();
+    match values.first() {
+        Some(low) if low < k => -1,
+        _ => values.iter().filter(|x| x > k).count(),
+    }
+}
+
+
+// ---- tally (a_ops_tally.kara) ---------------------------------------
+
+fn tally_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut seen: Array[bool, 101] = [false; 101];
+    for x in nums.iter() {
+        seen[x] = true;
+    }
+    if (1..k).any(|v| seen[v]) {
+        return -1;
+    }
+    (k + 1..101).filter(|v| seen[v]).count()
+}
+
+
+// ---- simulate (a_ops_simulate.kara) ---------------------------------
+
+fn simulate_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut values = nums.clone();
+    if values.iter().min().unwrap() < k {
+        return -1;
+    }
+    let mut ops = 0;
+    loop {
+        let high = *values.iter().max().unwrap();
+        if high == k {
+            return ops;
+        }
+        let h = *values.iter().filter(|x| x < high).max().unwrap_or(k);
+        for x in values.iter_mut() {
+            if *x > h {
+                *x = h;
+            }
+        }
+        ops += 1;
+    }
+}
+
+
+// ---- solution (a_ops_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(nums: own Vec[i32], k: i32) -> i32 {
+        if nums.iter().any(|x| x < k) {
+            return -1;
+        }
+        let s: Set[i32] = nums.into_iter().filter(|x| x > k).collect();
+        s.len() as i32
+    }
+}
+
+fn solution_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    Solution.min_operations(nums.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => set_min_operations(nums, k),
+        1 => sorted_min_operations(nums, k),
+        2 => tally_min_operations(nums, k),
+        3 => simulate_min_operations(nums, k),
+        _ => solution_min_operations(nums, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["set", "sorted", "tally", "simulate", "solution"];
+    let mut seed = 3375;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let k = 1 + next_random(mut seed) % 6;
+        cases.push((nums, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (nums, k)) in cases.iter().enumerate() {
+        let want = literal(nums, k);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = nums.len();
+        let below = nums.iter().any(|x| x < k);
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let raised: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+        let mut doubled = nums.clone();
+        doubled.push(nums[0]);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                if below { g == -1 } else { g >= 0 and g <= n },
+                answer(arm, reversed, k) == g,
+                answer(arm, raised, k + 5) == g,
+                answer(arm, doubled, k) == g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

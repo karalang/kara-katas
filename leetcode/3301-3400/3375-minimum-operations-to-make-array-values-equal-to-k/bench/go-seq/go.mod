@@ -1,0 +1,3 @@
+module minimumoperationstomakearrayvaluesequaltok
+
+go 1.21
