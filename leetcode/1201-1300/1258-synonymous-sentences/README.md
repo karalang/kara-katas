@@ -53,7 +53,7 @@ The Mend loop: the ★, product and sorted arms checked clean as first
 written. The BFS arm was written `changed[i] = other;`, a `ref String`
 from the synonym list into a `Vec[Str]` slot; the check said only
 "expected 'Str', found 'ref String'", with no fix (B-2026-11-20-82, fixed
-at FIX2011: it now names `.as_str()`, and `karac fix` adds it). The
+at kara 3f61341c04: it now names `.as_str()`, and `karac fix` adds it). The
 solution arm takes one round of 64 fixes by `karac fix`'s count: the
 `use std::collections` line dropped, `HashMap` and `HashSet` to `Map` and
 `Set`, `or_default()` to `or_insert(Vec.new())`, `vec![]` to `Vec.new()`
@@ -76,7 +76,7 @@ Two gaps were met; both are fixed now.
   write through `mut ref Str`, into a `Vec[Str]` element, and into a
   `Slice` element all land.
 - **A borrowed `String` into a `Str` slot** (B-2026-11-20-82, fixed at
-  FIX2011), above.
+  kara 3f61341c04), above.
 
 ## Differential
 

@@ -74,10 +74,10 @@ now). All six check clean.
 
 ## Gaps
 
-Three gaps were met; two are fixed now.
+Three gaps were met; all three are fixed now.
 
 - **A `shared` handle read through a borrow could not become a `dyn`
-  value** (B-2026-11-20-83, fixed at FIX2012). The judge's natural
+  value** (B-2026-11-20-83, fixed at kara cfdae804f3). The judge's natural
   `get_next`, `match self.next { Some(n) => Some(n), None => None }` into
   an `Option[dyn ImmutableListNode]`, got E0313 ("cannot move 'n': it
   borrows its value ... This type has no `.clone()`"), though `Node` is a
@@ -89,9 +89,9 @@ Three gaps were met; two are fixed now.
   place a value becomes `dyn` (design.md § `dyn Trait` lists a `let`, an
   argument, a field, a return and an element), and the `match`, `if let`
   and `?` spellings check clean.
-- **E0400's every-effect clause** (B-2026-11-20-84, fixed at FIX2013),
+- **E0400's every-effect clause** (B-2026-11-20-84, fixed at kara d02c1e3113),
   above.
-- **`Some(head)` over a borrowed parameter** (B-2026-11-20-85, open),
+- **`Some(head)` over a borrowed parameter** (B-2026-11-20-85, fixed at kara 693c58c3d9),
   above.
 
 ## Differential
