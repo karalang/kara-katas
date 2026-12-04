@@ -1,0 +1,85 @@
+// LeetCode #3347 -- a sweep over the number line: each value `v` adds 1
+// to every target in `[v - k, v + k]`, recorded in a `SortedMap` of
+// changes at `v - k` and at `v + k + 1`, with an entry at `v` itself so
+// that every value is visited. Walking the map in order keeps the
+// count in reach, and at each point `min(in reach, count[x] +
+// numOperations)` is a candidate. O(n log n)
+
+fn max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut change: SortedMap[i64, i64] = SortedMap.new();
+    let mut count: Map[i64, i64] = Map.new();
+    for v in nums.iter() {
+        *change.entry(v - k).or_insert(0) += 1;
+        *change.entry(v + k + 1).or_insert(0) -= 1;
+        change.entry(v).or_insert(0);
+        *count.entry(v).or_insert(0) += 1;
+    }
+    let mut reach = 0;
+    let mut best = 0;
+    for (x, delta) in change.iter() {
+        reach += delta;
+        let here = count.get(x).cloned().unwrap_or(0);
+        best = max(best, min(reach, here + num_operations));
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_values(seed: mut ref i64, n: i64, top: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and four more: one value, no operations,
+    // a k of 0, and a target between the values that none of them holds
+    let examples: Vec[(Vec[i64], i64, i64)] = [
+        ([1, 4, 5].to_vec(), 1, 2),
+        ([5, 11, 20, 20].to_vec(), 5, 1),
+        ([7].to_vec(), 3, 1),
+        ([1, 2, 2, 3].to_vec(), 5, 0),
+        ([3, 3, 4, 4, 4].to_vec(), 0, 5),
+        ([1, 1000000000, 500000000].to_vec(), 500000000, 3),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, k, ops)| max_frequency(nums, k, ops)).collect();
+    println(f"{answers}");
+    // 10^5 values, the constraints' most, up to 10^9 with k of 10^6 and
+    // 500 operations; 20000 values up to 10^9 with k of 10^9, the most,
+    // and every one an operation, and with k of 0; and 10^5 values from 1
+    // to 50 with k of 3
+    let mut seed = 3347;
+    let wide = random_values(mut seed, 100000, 1000000000);
+    let fewer = random_values(mut seed, 20000, 1000000000);
+    let narrow = random_values(mut seed, 100000, 50);
+    let big = [
+        max_frequency(wide, 1000000, 500),
+        max_frequency(fewer, 1000000000, 20000),
+        max_frequency(fewer, 0, 20000),
+        max_frequency(narrow, 3, 20000),
+    ];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 40 values up to a top of 1 to 10^9, the
+    // top drawn as a power of ten times 1 to 9, with k up to the top
+    // and 0 to n operations
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let mut top = 1 + next_random(mut seed) % 9;
+        for _ in 0..next_random(mut seed) % 9 {
+            top *= 10;
+        }
+        let nums = random_values(mut seed, n, top);
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1);
+        let ops = next_random(mut seed) % (n + 1);
+        let best = max_frequency(nums, k, ops);
+        total += best;
+        check = (check * 31 + best) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

@@ -1,0 +1,3 @@
+module maximumfrequencyofanelementafterperformingoperationsii
+
+go 1.21

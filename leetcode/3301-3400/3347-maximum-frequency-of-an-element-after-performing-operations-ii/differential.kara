@@ -1,0 +1,279 @@
+// LeetCode #3347: Maximum Frequency of an Element After Performing
+// Operations II -- the differential. The five arms against the
+// statement read literally: every way to perform the operations, each
+// index either left alone or, while operations remain, given one of the
+// `2k + 1` amounts from `-k` to `k`, and the highest count of any value
+// in the array that results. 2000 random arrays of 1 to 5 values from 1
+// to a top of 1 to 8, with k from 0 to 2 and 0 to n operations, all
+// drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  at least the count of the most frequent value and 1, at most that
+//     count plus `numOperations`, and at most `n`
+// P3  every value raised by 1000: the same answer
+// P4  the values in reverse order: the same answer
+// P5  one more operation, up to `n`: the same answer or one more
+// P6  each arm agrees with at least three of the other four
+
+fn most_common(values: ref Vec[i64]) -> i64 {
+    values.iter().map(|v| values.iter().filter(|w| w == v).count()).max().unwrap()
+}
+
+fn perform(values: mut ref Vec[i64], at: i64, left: i64, k: i64) -> i64 {
+    if at == values.len() {
+        return most_common(values);
+    }
+    let mut best = perform(mut values, at + 1, left, k);
+    if left > 0 {
+        let held = values[at];
+        for amount in -k..k + 1 {
+            values[at] = held + amount;
+            best = max(best, perform(mut values, at + 1, left - 1, k));
+        }
+        values[at] = held;
+    }
+    best
+}
+
+fn literal(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut values = nums.clone();
+    perform(mut values, 0, num_operations, k)
+}
+
+
+// ---- star (a_frequency.kara) ----------------------------------------
+
+fn star_max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut best = 0;
+    for i in 0..n {
+        if i > 0 and sorted[i] == sorted[i - 1] {
+            continue;
+        }
+        let v = sorted[i];
+        for x in [v - k, v, v + k] {
+            let from = sorted.partition_point(|y| y < x - k);
+            let to = sorted.partition_point(|y| y <= x + k);
+            let equal = sorted.partition_point(|y| y <= x) - sorted.partition_point(|y| y < x);
+            best = max(best, min(to - from, equal + num_operations));
+        }
+    }
+    best
+}
+
+
+// ---- window (a_frequency_window.kara) -------------------------------
+
+fn window_max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let n = sorted.len();
+    let mut best = 0;
+    // a span of 2k: the window [left, right] with sorted[right] -
+    // sorted[left] <= 2k
+    let mut left = 0;
+    for right in 0..n {
+        while sorted[right] - sorted[left] > 2 * k {
+            left += 1;
+        }
+        best = max(best, min(right - left + 1, num_operations));
+    }
+    // each distinct value as the target
+    let mut (low, high) = (0, 0);
+    let mut start = 0;
+    while start < n {
+        let x = sorted[start];
+        let mut end = start;
+        while end < n and sorted[end] == x {
+            end += 1;
+        }
+        while sorted[low] < x - k {
+            low += 1;
+        }
+        while high < n and sorted[high] <= x + k {
+            high += 1;
+        }
+        best = max(best, min(high - low, end - start + num_operations));
+        start = end;
+    }
+    best
+}
+
+
+// ---- sweep (a_frequency_sweep.kara) ---------------------------------
+
+fn sweep_max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut change: SortedMap[i64, i64] = SortedMap.new();
+    let mut count: Map[i64, i64] = Map.new();
+    for v in nums.iter() {
+        *change.entry(v - k).or_insert(0) += 1;
+        *change.entry(v + k + 1).or_insert(0) -= 1;
+        change.entry(v).or_insert(0);
+        *count.entry(v).or_insert(0) += 1;
+    }
+    let mut reach = 0;
+    let mut best = 0;
+    for (x, delta) in change.iter() {
+        reach += delta;
+        let here = count.get(x).cloned().unwrap_or(0);
+        best = max(best, min(reach, here + num_operations));
+    }
+    best
+}
+
+
+// ---- runs (a_frequency_runs.kara) -----------------------------------
+
+struct RunsRun {
+    value: i64,
+    count: i64,
+}
+
+fn runs_max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut runs: Vec[RunsRun] = Vec.new();
+    for v in sorted.iter() {
+        if runs.len() > 0 and runs[runs.len() - 1].value == v {
+            runs[runs.len() - 1].count += 1;
+        } else { runs.push(RunsRun {
+            value: v,
+            count: 1,
+        }); }
+    }
+    let m = runs.len();
+    let mut prefix: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 0..m {
+        prefix[i + 1] = prefix[i] + runs[i].count;
+    }
+    let mut best = 0;
+    let mut (low, high, start) = (0, 0, 0);
+    for i in 0..m {
+        let x = runs[i].value;
+        while runs[low].value < x - k {
+            low += 1;
+        }
+        while high < m and runs[high].value <= x + k {
+            high += 1;
+        }
+        best = max(best, min(prefix[high] - prefix[low], runs[i].count + num_operations));
+        // the span [x - 2k, x], its target x - k held by no value or one
+        while runs[start].value < x - 2 * k {
+            start += 1;
+        }
+        best = max(best, min(prefix[i + 1] - prefix[start], num_operations));
+    }
+    best
+}
+
+
+// ---- solution (a_frequency_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_frequency(nums: Vec[i32], k: i32, num_operations: i32) -> i32 {
+        let mut cnt: Map[i32, i32] = Map.new();
+        let mut diff: SortedMap[i64, i32] = SortedMap.new();
+        for x in ref nums {
+            *cnt.entry(x).or_insert(0) += 1;
+            diff.entry(x).or_insert(0);
+            *diff.entry(x as i64 - k as i64).or_insert(0) += 1;
+            *diff.entry(x as i64 + k as i64 + 1).or_insert(0) -= 1;
+        }
+        let mut ans: i32 = 0;
+        let mut s: i32 = 0;
+        for (x, d) in diff.iter() {
+            s += d;
+            let c = *cnt.get(x as i32).unwrap_or(0);
+            ans = ans.max(s.min(c + num_operations));
+        }
+        ans
+    }
+}
+
+fn solution_max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.max_frequency(nums, k as i32, num_operations as i32)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64, ops: i64) -> i64 {
+    match arm {
+        0 => star_max_frequency(nums, k, ops),
+        1 => window_max_frequency(nums, k, ops),
+        2 => sweep_max_frequency(nums, k, ops),
+        3 => runs_max_frequency(nums, k, ops),
+        _ => solution_max_frequency(nums, k, ops),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "window", "sweep", "runs", "solution"];
+    let mut seed = 3347;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 5;
+        let k = next_random(mut seed) % 3;
+        let top = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let ops = next_random(mut seed) % (n + 1);
+        cases.push((nums, k, ops));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (nums, k, ops)) in cases.iter().enumerate() {
+        let want = literal(nums, k, ops);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let common = most_common(nums);
+        let raised: Vec[i64] = nums.iter().map(|v| v + 1000).collect();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k, ops)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let more = answer(arm, nums, k, min(ops + 1, n));
+            let verdicts = [
+                g == want,
+                g >= common and g >= 1 and g <= common + ops and g <= n,
+                answer(arm, raised, k, ops) == g,
+                answer(arm, reversed, k, ops) == g,
+                more == g or more == g + 1,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k} ops {ops}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

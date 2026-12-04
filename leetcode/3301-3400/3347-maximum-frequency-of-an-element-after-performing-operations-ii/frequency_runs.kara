@@ -1,0 +1,109 @@
+// LeetCode #3347 -- over runs of equal values: the sorted values
+// gathered into distinct values with their counts, and prefix sums over
+// the counts. Two pointers over the distinct values bound the reach of
+// each value as a target, `min(in reach, count + numOperations)`; a
+// third pointer, on the targets no value holds, keeps the runs inside a
+// span of `2k` from the current one, capped by `numOperations`.
+// O(n log n)
+
+struct Run {
+    value: i64,
+    count: i64,
+}
+
+fn max_frequency(nums: ref Vec[i64], k: i64, num_operations: i64) -> i64 {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut runs: Vec[Run] = Vec.new();
+    for v in sorted.iter() {
+        if runs.len() > 0 and runs[runs.len() - 1].value == v {
+            runs[runs.len() - 1].count += 1;
+        } else { runs.push(Run {
+            value: v,
+            count: 1,
+        }); }
+    }
+    let m = runs.len();
+    let mut prefix: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 0..m {
+        prefix[i + 1] = prefix[i] + runs[i].count;
+    }
+    let mut best = 0;
+    let mut (low, high, start) = (0, 0, 0);
+    for i in 0..m {
+        let x = runs[i].value;
+        while runs[low].value < x - k {
+            low += 1;
+        }
+        while high < m and runs[high].value <= x + k {
+            high += 1;
+        }
+        best = max(best, min(prefix[high] - prefix[low], runs[i].count + num_operations));
+        // the span [x - 2k, x], its target x - k held by no value or one
+        while runs[start].value < x - 2 * k {
+            start += 1;
+        }
+        best = max(best, min(prefix[i + 1] - prefix[start], num_operations));
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_values(seed: mut ref i64, n: i64, top: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and four more: one value, no operations,
+    // a k of 0, and a target between the values that none of them holds
+    let examples: Vec[(Vec[i64], i64, i64)] = [
+        ([1, 4, 5].to_vec(), 1, 2),
+        ([5, 11, 20, 20].to_vec(), 5, 1),
+        ([7].to_vec(), 3, 1),
+        ([1, 2, 2, 3].to_vec(), 5, 0),
+        ([3, 3, 4, 4, 4].to_vec(), 0, 5),
+        ([1, 1000000000, 500000000].to_vec(), 500000000, 3),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, k, ops)| max_frequency(nums, k, ops)).collect();
+    println(f"{answers}");
+    // 10^5 values, the constraints' most, up to 10^9 with k of 10^6 and
+    // 500 operations; 20000 values up to 10^9 with k of 10^9, the most,
+    // and every one an operation, and with k of 0; and 10^5 values from 1
+    // to 50 with k of 3
+    let mut seed = 3347;
+    let wide = random_values(mut seed, 100000, 1000000000);
+    let fewer = random_values(mut seed, 20000, 1000000000);
+    let narrow = random_values(mut seed, 100000, 50);
+    let big = [
+        max_frequency(wide, 1000000, 500),
+        max_frequency(fewer, 1000000000, 20000),
+        max_frequency(fewer, 0, 20000),
+        max_frequency(narrow, 3, 20000),
+    ];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 40 values up to a top of 1 to 10^9, the
+    // top drawn as a power of ten times 1 to 9, with k up to the top
+    // and 0 to n operations
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let mut top = 1 + next_random(mut seed) % 9;
+        for _ in 0..next_random(mut seed) % 9 {
+            top *= 10;
+        }
+        let nums = random_values(mut seed, n, top);
+        let k = (next_random(mut seed) * 32768 + next_random(mut seed)) % (top + 1);
+        let ops = next_random(mut seed) % (n + 1);
+        let best = max_frequency(nums, k, ops);
+        total += best;
+        check = (check * 31 + best) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
