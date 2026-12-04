@@ -1,0 +1,439 @@
+// LeetCode #3327: Check if DFS Strings Are Palindromes -- the
+// differential. The five arms against the statement read literally: for
+// each node, a fresh empty string, `dfs` run from that node, each child
+// in increasing order and then the node's own letter appended, and the
+// string compared with itself reversed. 2000 random trees of 1 to 30
+// nodes, each node's parent drawn from the nodes before it, from the
+// first 1 to 3 letters, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  one answer per node, and every leaf a palindrome
+// P3  every letter made an `a`: every node a palindrome
+// P4  the letters renamed, a to c, b to a, c to b: the same answers
+// P5  a new root put above node 0, every other number one higher: the
+//     same answers after the new root's
+// P6  each arm agrees with at least three of the other four
+
+fn literal_dfs(x: i64, children: ref Vec[Vec[i64]], s: ref Vec[u8], out: mut ref Vec[u8]) {
+    for y in children[x].iter() {
+        literal_dfs(y, children, s, mut out);
+    }
+    out.push(s[x]);
+}
+
+fn literal(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    let n = parent.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for y in 0..n {
+        if parent[y] >= 0 {
+            children[parent[y]].push(y);
+        }
+    }
+    for c in children.iter_mut() {
+        c.sort();
+    }
+    let letters = s.bytes().to_vec();
+    let mut answer: Vec[bool] = Vec.new();
+    for x in 0..n {
+        let mut out: Vec[u8] = Vec.new();
+        literal_dfs(x, children, letters, mut out);
+        let back: Vec[u8] = out.iter().rev().collect();
+        answer.push(out == back);
+    }
+    answer
+}
+
+
+// ---- star (a_palindromes.kara) --------------------------------------
+
+struct StarWalk {
+    order: Vec[u8],
+    start: Vec[i64],
+    finish: Vec[i64],
+}
+
+fn star_walk(x: i64, children: ref Vec[Vec[i64]], s: ref Vec[u8], w: mut ref StarWalk) {
+    w.start[x] = w.order.len();
+    for y in children[x].iter() {
+        star_walk(y, children, s, mut w);
+    }
+    w.order.push(s[x]);
+    w.finish[x] = w.order.len() - 1;
+}
+
+fn star_find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    let n = parent.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut w = StarWalk { order: Vec.new(), start: Vec.filled(n, 0), finish: Vec.filled(n, 0) };
+    star_walk(0, children, s.bytes().to_vec(), mut w);
+    // `#` before, between and after the letters, so the stretch from `l`
+    // to `r` has its centre at `l + r + 1`
+    let mut t: Vec[u8] = [b'#'].to_vec();
+    for c in w.order.iter() {
+        t.push(c);
+        t.push(b'#');
+    }
+    let m = t.len();
+    let mut radius: Vec[i64] = Vec.filled(m, 0);
+    let mut centre = 0;
+    let mut right = 0;
+    for i in 0..m {
+        let mut r = if i < right { min(radius[2 * centre - i], right - i) } else { 0 };
+        while i - r - 1 >= 0 and i + r + 1 < m and t[i - r - 1] == t[i + r + 1] {
+            r += 1;
+        }
+        radius[i] = r;
+        if i + r > right {
+            centre = i;
+            right = i + r;
+        }
+    }
+    (0..n).map(|x| radius[w.start[x] + w.finish[x] + 1] >= w.finish[x] - w.start[x] + 1).collect()
+}
+
+
+// ---- split (a_palindromes_split.kara) -------------------------------
+
+fn split_find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    let n = parent.len();
+    let letters = s.bytes();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut order: Vec[u8] = Vec.new();
+    let mut start: Vec[i64] = Vec.filled(n, 0);
+    let mut finish: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[(i64, bool)] = [(0, false)].to_vec();
+    while let Some((x, done)) = stack.pop() {
+        if done {
+            order.push(letters[x]);
+            finish[x] = order.len() - 1;
+        } else {
+            start[x] = order.len();
+            stack.push((x, true));
+            for y in children[x].iter().rev() {
+                stack.push((y, false));
+            }
+        }
+    }
+    let m = order.len();
+    // odd[i]: the most letters each side of `i`; even[i]: the most each
+    // side of the gap before `i`
+    let mut odd: Vec[i64] = Vec.filled(m, 0);
+    let mut even: Vec[i64] = Vec.filled(m, 0);
+    let mut (l, r) = (0, -1);
+    for i in 0..m {
+        let mut k = if i > r { 0 } else { min(odd[l + r - i], r - i) };
+        while i - k - 1 >= 0 and i + k + 1 < m and order[i - k - 1] == order[i + k + 1] {
+            k += 1;
+        }
+        odd[i] = k;
+        if i + k > r {
+            l = i - k;
+            r = i + k;
+        }
+    }
+    let mut (l, r) = (0, -1);
+    for i in 0..m {
+        let mut k = if i > r { 0 } else { min(even[l + r - i + 1], r - i + 1) };
+        while i - k - 1 >= 0 and i + k < m and order[i - k - 1] == order[i + k] {
+            k += 1;
+        }
+        even[i] = k;
+        if i + k - 1 > r {
+            l = i - k;
+            r = i + k - 1;
+        }
+    }
+    let mut answer: Vec[bool] = Vec.new();
+    for x in 0..n {
+        let (a, b) = (start[x], finish[x]);
+        let len = b - a + 1;
+        let fits = if len % 2 == 1 { odd[(a + b) / 2] >= len / 2 } else { even[(a + b + 1) / 2] >= len / 2 };
+        answer.push(fits);
+    }
+    answer
+}
+
+
+// ---- hash (a_palindromes_hash.kara) ---------------------------------
+
+const HASH_BASE: i64 = 131;
+
+fn hash_post_order(x: i64, children: ref Vec[Vec[i64]], letters: Slice[u8], order: mut ref Vec[u8], finish: mut ref Vec[i64], size: mut ref Vec[i64]) {
+    let mut count = 1;
+    for y in children[x].iter() {
+        hash_post_order(y, children, letters, mut order, mut finish, mut size);
+        count += size[y];
+    }
+    order.push(letters[x]);
+    finish[x] = order.len() - 1;
+    size[x] = count;
+}
+
+// `pre[i]` the hash of the first `i` letters, and `power[i]` = HASH_BASE^i
+fn hash_prefix_hashes(text: ref Vec[u8], modulus: i64) -> (Vec[i64], Vec[i64]) {
+    let mut pre: Vec[i64] = [0].to_vec();
+    let mut power: Vec[i64] = [1].to_vec();
+    for c in text.iter() {
+        pre.push((pre[pre.len() - 1] * HASH_BASE + c) % modulus);
+        power.push(power[power.len() - 1] * HASH_BASE % modulus);
+    }
+    (pre, power)
+}
+
+// the hash of the letters from `from` up to but not including `to`
+fn hash_piece(pre: ref Vec[i64], power: ref Vec[i64], from: i64, to: i64, modulus: i64) -> i64 {
+    ((pre[to] - pre[from] * power[to - from]) % modulus + modulus) % modulus
+}
+
+fn hash_find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    let n = parent.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut order: Vec[u8] = Vec.new();
+    let mut finish: Vec[i64] = Vec.filled(n, 0);
+    let mut size: Vec[i64] = Vec.filled(n, 0);
+    hash_post_order(0, children, s.bytes(), mut order, mut finish, mut size);
+    let back: Vec[u8] = order.iter().rev().collect();
+    let m = order.len();
+    let mut answer: Vec[bool] = Vec.filled(n, true);
+    for modulus in [1000000007, 998244353].iter() {
+        let (fwd, power) = hash_prefix_hashes(order, modulus);
+        let (bwd, _) = hash_prefix_hashes(back, modulus);
+        for x in 0..n {
+            // forwards from `a` to `b`; in the reversed string that stretch
+            // runs from `m - 1 - b` to `m - 1 - a`
+            let b = finish[x] + 1;
+            let a = b - size[x];
+            if hash_piece(fwd, power, a, b, modulus) != hash_piece(bwd, power, m - b, m - a, modulus) {
+                answer[x] = false;
+            }
+        }
+    }
+    answer
+}
+
+
+// ---- mirror (a_palindromes_mirror.kara) -----------------------------
+
+const MIRROR_BASE: i64 = 1000003;
+const MIRROR_PRIME: i64 = 2305843009213693951;
+
+fn mirror_times(a: i64, b: i64) -> i64 {
+    (a as i128 * b as i128 % MIRROR_PRIME) as i64
+}
+
+fn mirror_post(x: i64, kids: ref Vec[Vec[i64]], s: Slice[u8], out: mut ref Vec[u8], at: mut ref Vec[i64]) {
+    for y in kids[x].iter() {
+        mirror_post(y, kids, s, mut out, mut at);
+    }
+    at[x] = out.len();
+    out.push(s[x]);
+}
+
+fn mirror_mirrored(x: i64, kids: ref Vec[Vec[i64]], s: Slice[u8], out: mut ref Vec[u8], at: mut ref Vec[i64]) {
+    at[x] = out.len();
+    out.push(s[x]);
+    for y in kids[x].iter().rev() {
+        mirror_mirrored(y, kids, s, mut out, mut at);
+    }
+}
+
+fn mirror_hashes(text: ref Vec[u8]) -> Vec[i64] {
+    let mut pre: Vec[i64] = [0].to_vec();
+    for c in text.iter() {
+        pre.push((mirror_times(pre[pre.len() - 1], MIRROR_BASE) + c) % MIRROR_PRIME);
+    }
+    pre
+}
+
+fn mirror_find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    let n = parent.len();
+    let mut kids: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    for i in 1..n {
+        kids[parent[i]].push(i);
+    }
+    // parents come before children, so sizes add up from the end
+    for i in (1..n).rev() {
+        size[parent[i]] += size[i];
+    }
+    let mut forward: Vec[u8] = Vec.new();
+    let mut backward: Vec[u8] = Vec.new();
+    let mut last: Vec[i64] = Vec.filled(n, 0);
+    let mut first: Vec[i64] = Vec.filled(n, 0);
+    mirror_post(0, kids, s.bytes(), mut forward, mut last);
+    mirror_mirrored(0, kids, s.bytes(), mut backward, mut first);
+    let f = mirror_hashes(forward);
+    let g = mirror_hashes(backward);
+    let mut power: Vec[i64] = [1].to_vec();
+    for _ in 0..n {
+        power.push(mirror_times(power[power.len() - 1], MIRROR_BASE));
+    }
+    let stretch = |pre: ref Vec[i64], from: i64, len: i64| {
+        (pre[from + len] - mirror_times(pre[from], power[len]) + MIRROR_PRIME) % MIRROR_PRIME
+    };
+    (0..n).map(|x| stretch(f, last[x] + 1 - size[x], size[x]) == stretch(g, first[x], size[x])).collect()
+}
+
+
+// ---- solution (a_palindromes_solution.kara) -------------------------
+
+fn solution_dfs(u: i64, g: ref Vec[Vec[i64]], s: Slice[u8], t: mut ref Vec[u8], l: mut ref Vec[i64], r: mut ref Vec[i64]) {
+    l[u] = t.len();
+    for v in ref g[u] {
+        solution_dfs(v, g, s, mut t, mut l, mut r);
+    }
+    t.push(s[u]);
+    r[u] = t.len() - 1;
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_answer(parent: Vec[i32], s: String) -> Vec[bool] {
+        let n = parent.len();
+        let mut g = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            g[parent[i]].push(i);
+        }
+        let s = s.bytes();
+        let mut t = Vec.with_capacity(n);
+        let mut l = Vec.filled(n, 0);
+        let mut r = Vec.filled(n, 0);
+        solution_dfs(0, g, s, mut t, mut l, mut r);
+        let mut p = [b'^'];
+        for c in ref t {
+            p.push(b'#');
+            p.push(c);
+        }
+        p.push(b'#');
+        p.push(b'$');
+        let m = p.len();
+        let mut d = Vec.filled(m, 0);
+        let mut (c, rr) = (0, 0);
+        for i in 1..m - 1 {
+            if i < rr {
+                d[i] = d[2 * c - i].min(rr - i);
+            }
+            while p[i + d[i] + 1] == p[i - d[i] - 1] {
+                d[i] += 1;
+            }
+            if i + d[i] > rr {
+                c = i;
+                rr = i + d[i];
+            }
+        }
+        (0..n)
+            .map(|u| {
+                let len = r[u] - l[u] + 1;
+                d[l[u] + r[u] + 2] >= len
+            })
+            .collect()
+    }
+}
+
+fn solution_find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    Solution.find_answer(parent.iter().map(|p| p as i32).collect(), s)
+}
+
+
+fn answer(arm: i64, parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    match arm {
+        0 => star_find_answer(parent, s),
+        1 => split_find_answer(parent, s),
+        2 => hash_find_answer(parent, s),
+        3 => mirror_find_answer(parent, s),
+        _ => solution_find_answer(parent, s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "split", "hash", "mirror", "solution"];
+    let letters = "abc";
+    let mut seed = 3327;
+    let mut cases: Vec[(Vec[i64], String)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 3;
+        let parent: Vec[i64] = (0..n).map(|i| if i == 0 { -1 } else { next_random(mut seed) % i }).collect();
+        let mut s = String.new();
+        for _ in 0..n {
+            let at = next_random(mut seed) % top;
+            s.push_str(letters.substring(at, at + 1));
+        }
+        cases.push((parent, s));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut yes = 0;
+    let mut check = 0;
+    for (case, (parent, s)) in cases.iter().enumerate() {
+        let want = literal(parent, s);
+        for a in want.iter() {
+            let bit = if a { 1 } else { 0 };
+            yes += bit;
+            check = (check * 3 + bit + 1) % 1000000007;
+        }
+        let n = parent.len();
+        let mut leaf: Vec[bool] = Vec.filled(n, true);
+        for i in 1..n {
+            leaf[parent[i]] = false;
+        }
+        let same_letter = "a".repeat(n);
+        let renamed: String = s.chars().map(|c| if c == 'a' { 'c' } else if c == 'b' { 'a' } else { 'b' }).collect();
+        let mut raised: Vec[i64] = [-1].to_vec();
+        for p in parent.iter() {
+            raised.push(p + 1);
+        }
+        let raised_letters = "b".to_string() + s;
+        let got: Vec[Vec[bool]] = (0..5).map(|arm| answer(arm, parent, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let lifted = answer(arm, raised, raised_letters);
+            let verdicts = [
+                g == want,
+                g.len() == n and (0..n).all(|i| not leaf[i] or g[i]),
+                answer(arm, parent, same_letter).iter().all(|a| a),
+                answer(arm, parent, renamed) == g,
+                lifted.len() == n + 1 and lifted[1..].to_vec() == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} parent {parent} s {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, {yes} palindromes: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

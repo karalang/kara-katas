@@ -1,0 +1,133 @@
+// LeetCode #3327 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: a nested `fn dfs` over `usize` indexes writing the
+// post-order string and each node's first and last place, then
+// Manacher's algorithm over `^#a#b#...#$` with sentinels at both ends.
+
+fn dfs(u: i64, g: ref Vec[Vec[i64]], s: Slice[u8], t: mut ref Vec[u8], l: mut ref Vec[i64], r: mut ref Vec[i64]) {
+    l[u] = t.len();
+    for v in ref g[u] {
+        dfs(v, g, s, mut t, mut l, mut r);
+    }
+    t.push(s[u]);
+    r[u] = t.len() - 1;
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_answer(parent: Vec[i32], s: String) -> Vec[bool] {
+        let n = parent.len();
+        let mut g = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            g[parent[i]].push(i);
+        }
+        let s = s.bytes();
+        let mut t = Vec.with_capacity(n);
+        let mut l = Vec.filled(n, 0);
+        let mut r = Vec.filled(n, 0);
+        dfs(0, g, s, mut t, mut l, mut r);
+        let mut p = [b'^'];
+        for c in ref t {
+            p.push(b'#');
+            p.push(c);
+        }
+        p.push(b'#');
+        p.push(b'$');
+        let m = p.len();
+        let mut d = Vec.filled(m, 0);
+        let mut (c, rr) = (0, 0);
+        for i in 1..m - 1 {
+            if i < rr {
+                d[i] = d[2 * c - i].min(rr - i);
+            }
+            while p[i + d[i] + 1] == p[i - d[i] - 1] {
+                d[i] += 1;
+            }
+            if i + d[i] > rr {
+                c = i;
+                rr = i + d[i];
+            }
+        }
+        (0..n)
+            .map(|u| {
+                let len = r[u] - l[u] + 1;
+                d[l[u] + r[u] + 2] >= len
+            })
+            .collect()
+    }
+}
+
+fn find_answer(parent: ref Vec[i64], s: ref String) -> Vec[bool] {
+    Solution.find_answer(parent.iter().map(|p| p as i32).collect(), s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_letters(seed: mut ref i64, n: i64, top: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % top;
+        parts.push(letters.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+// how many nodes are palindromes, and a checksum over the answers
+fn fold(answer: ref Vec[bool]) -> String {
+    let mut yes = 0;
+    let mut check = 0;
+    for a in answer.iter() {
+        let bit = if a { 1 } else { 0 };
+        yes += bit;
+        check = (check * 3 + bit + 1) % 1000000007;
+    }
+    f"{yes} of {answer.len()}, checksum {check}"
+}
+
+fn main() {
+    // LeetCode's two examples and two more: one node, and a path whose
+    // post-order string is the letters read from the leaf up
+    let examples = [
+        ([-1, 0, 0, 1, 1, 2].to_vec(), "aababa"),
+        ([-1, 0, 0, 0, 0].to_vec(), "aabcb"),
+        ([-1].to_vec(), "z"),
+        ([-1, 0, 1, 2, 3].to_vec(), "abcba"),
+    ];
+    for (parent, s) in examples.iter() {
+        println(f"{find_answer(parent, s.to_string())}");
+    }
+    // 100000 nodes, the constraints' most: a path of `a`s, so every node
+    // is a palindrome; a star of two letters; and a random tree of two
+    // letters
+    let mut seed = 3327;
+    let n = 100000;
+    let path: Vec[i64] = (0..n).map(|i| i - 1).collect();
+    let star: Vec[i64] = (0..n).map(|i| if i == 0 { -1 } else { 0 }).collect();
+    let tree: Vec[i64] = (0..n).map(|i| if i == 0 { -1 } else { next_random(mut seed) % i }).collect();
+    let cases = [(path, "a".repeat(n)), (star, random_letters(mut seed, n, 2)), (tree, random_letters(mut seed, n, 2))];
+    for (parent, s) in cases.iter() {
+        println(fold(find_answer(parent, s)));
+    }
+    // 2000 random trees of 1 to 60 nodes, each node's parent drawn from
+    // the nodes before it, from the first 1 to 3 letters
+    let mut yes = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = 1 + next_random(mut seed) % 3;
+        let parent: Vec[i64] = (0..n).map(|i| if i == 0 { -1 } else { next_random(mut seed) % i }).collect();
+        let s = random_letters(mut seed, n, top);
+        for a in find_answer(parent, s).iter() {
+            let bit = if a { 1 } else { 0 };
+            yes += bit;
+            check = (check * 3 + bit + 1) % 1000000007;
+        }
+    }
+    println(f"2000 random trees: {yes} palindromes, checksum {check}");
+}
