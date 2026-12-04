@@ -1,0 +1,83 @@
+// LeetCode #3318 -- one window sliding: the counts kept as the window
+// moves, one value in and one out. The `x` most frequent are then
+// picked one at a time, each the best `(count, value)` not yet taken,
+// with no sort. O(n x V), V = 50
+
+fn find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut count: Vec[i64] = Vec.filled(51, 0);
+    let mut sums: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        count[nums[i]] += 1;
+        if i >= k {
+            count[nums[i - k]] -= 1;
+        }
+        if i + 1 < k {
+            continue;
+        }
+        let mut taken: Vec[bool] = Vec.filled(51, false);
+        let mut sum = 0;
+        for _ in 0..x {
+            let mut best = 0;
+            for v in 1..51 {
+                if not taken[v] and count[v] > 0 and (best == 0 or count[v] > count[best] or (count[v] == count[best] and v > best)) {
+                    best = v;
+                }
+            }
+            if best == 0 {
+                break;
+            }
+            taken[best] = true;
+            sum += best * count[best];
+        }
+        sums.push(sum);
+    }
+    sums
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and two more: x equal to k, so every window
+    // sums whole, and every value once, so ties go to the larger values
+    let examples: Vec[(Vec[i64], i64, i64)] = [
+        ([1, 1, 2, 2, 3, 4, 2, 3].to_vec(), 6, 2),
+        ([3, 8, 7, 8, 7, 5].to_vec(), 2, 2),
+        ([5, 1, 4, 2].to_vec(), 3, 3),
+        ([1, 2, 3, 4, 5, 6].to_vec(), 4, 2),
+    ].to_vec();
+    for (nums, k, x) in examples.iter() {
+        println(f"{find_x_sum(nums, k, x)}");
+    }
+    // 50 numbers, the constraints' most: all 50 with k = 50; values from 1
+    // to 50 with k = 25 and x = 5; values from 1 to 3 with k = 10, x = 2
+    let mut seed = 3318;
+    let mut lines: Vec[String] = Vec.new();
+    for (top, k, x) in [(1, 50, 1), (50, 25, 5), (3, 10, 2)].iter() {
+        let nums: Vec[i64] = (0..50).map(|_| if top == 1 { 50 } else { 1 + next_random(mut seed) % top }).collect();
+        let answer = find_x_sum(nums, k, x);
+        let total: i64 = answer.iter().sum();
+        lines.push(f"{answer.len()} windows, sum {total}");
+    }
+    println(lines.join("; "));
+    // 2000 random arrays of 1 to 50 numbers, each from 1 to a top drawn
+    // from 1 to 50, with k from 1 to n and x from 1 to k
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 50;
+        let top = 1 + next_random(mut seed) % 50;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let x = 1 + next_random(mut seed) % k;
+        for s in find_x_sum(nums, k, x).iter() {
+            total += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+        check = (check * 31 + n) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

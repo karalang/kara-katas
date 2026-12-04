@@ -1,0 +1,315 @@
+// LeetCode #3318: Find X-Sum of All K-Long Subarrays I -- the
+// differential. The five arms against the statement read literally: for
+// each window, the occurrences counted, the most frequent value picked
+// `x` times over, a tie going to the larger value, and the window's
+// elements added up when their value was picked. 2000 random arrays of 1
+// to 30 numbers, each from 1 to a top drawn from 1 to 8, with k from 1
+// to n and x from 1 to k, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  n - k + 1 sums, each at most its window's total, and the total when
+//     the window holds no more than x distinct values
+// P3  x = k: every window's total
+// P4  the numbers reversed: the sums reversed
+// P5  x one larger, while below k: no sum smaller
+// P6  each arm agrees with at least three of the other four
+
+fn distinct(window: ref Slice[i64]) -> i64 {
+    let mut seen: Vec[i64] = Vec.new();
+    for v in window.iter() {
+        if not seen.contains(v) {
+            seen.push(v);
+        }
+    }
+    seen.len()
+}
+
+fn literal(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut sums: Vec[i64] = Vec.new();
+    for start in 0..nums.len() - k + 1 {
+        let window = ref nums[start..start + k];
+        let mut picked: Vec[i64] = Vec.new();
+        for _ in 0..x {
+            let mut best = -1;
+            let mut best_count = 0;
+            for v in window.iter() {
+                if picked.contains(v) {
+                    continue;
+                }
+                let c = window.iter().filter(|w| w == v).count();
+                if c > best_count or (c == best_count and v > best) {
+                    best = v;
+                    best_count = c;
+                }
+            }
+            if best >= 0 {
+                picked.push(best);
+            }
+        }
+        let mut sum = 0;
+        for v in window.iter() {
+            if picked.contains(v) {
+                sum += v;
+            }
+        }
+        sums.push(sum);
+    }
+    sums
+}
+
+
+// ---- star (a_xsum.kara) ---------------------------------------------
+
+fn star_find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut sums: Vec[i64] = Vec.new();
+    for start in 0..nums.len() - k + 1 {
+        let mut count: Vec[i64] = Vec.filled(51, 0);
+        for i in start..start + k {
+            count[nums[i]] += 1;
+        }
+        let mut present: Vec[(i64, i64)] = (1..51).filter(|v| count[v] > 0).map(|v| (count[v], v)).collect();
+        present.sort();
+        present.reverse();
+        sums.push(present.iter().take(x).map(|(c, v)| c * v).sum());
+    }
+    sums
+}
+
+
+// ---- slide (a_xsum_slide.kara) --------------------------------------
+
+fn slide_find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut count: Vec[i64] = Vec.filled(51, 0);
+    let mut sums: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        count[nums[i]] += 1;
+        if i >= k {
+            count[nums[i - k]] -= 1;
+        }
+        if i + 1 < k {
+            continue;
+        }
+        let mut taken: Vec[bool] = Vec.filled(51, false);
+        let mut sum = 0;
+        for _ in 0..x {
+            let mut best = 0;
+            for v in 1..51 {
+                if not taken[v] and count[v] > 0 and (best == 0 or count[v] > count[best] or (count[v] == count[best] and v > best)) {
+                    best = v;
+                }
+            }
+            if best == 0 {
+                break;
+            }
+            taken[best] = true;
+            sum += best * count[best];
+        }
+        sums.push(sum);
+    }
+    sums
+}
+
+
+// ---- sets (a_xsum_sets.kara) ----------------------------------------
+
+struct SetsWindow {
+    top: SortedSet[(i64, i64)],
+    rest: SortedSet[(i64, i64)],
+    sum: i64,
+    x: i64,
+}
+
+fn sets_take_out(w: mut ref SetsWindow, pair: (i64, i64)) {
+    if w.top.remove(pair) {
+        w.sum -= pair.0 * pair.1;
+    } else {
+        w.rest.remove(pair);
+    }
+}
+
+fn sets_put_in(w: mut ref SetsWindow, pair: (i64, i64)) {
+    w.top.insert(pair);
+    w.sum += pair.0 * pair.1;
+    if w.top.len() > w.x {
+        let low = *w.top.min().unwrap();
+        w.top.remove(low);
+        w.sum -= low.0 * low.1;
+        w.rest.insert(low);
+    }
+}
+
+fn sets_settle(w: mut ref SetsWindow) {
+    while w.top.len() < w.x and not w.rest.is_empty() {
+        let high = *w.rest.max().unwrap();
+        w.rest.remove(high);
+        sets_put_in(mut w, high);
+    }
+    if let (Some(low), Some(high)) = (w.top.min(), w.rest.max()) {
+        if *high > *low {
+            let (low, high) = (*low, *high);
+            w.top.remove(low);
+            w.sum -= low.0 * low.1;
+            w.rest.remove(high);
+            w.rest.insert(low);
+            sets_put_in(mut w, high);
+        }
+    }
+}
+
+fn sets_find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut count: Vec[i64] = Vec.filled(51, 0);
+    let mut w = SetsWindow { top: SortedSet.new(), rest: SortedSet.new(), sum: 0, x: x };
+    let mut sums: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let v = nums[i];
+        if count[v] > 0 {
+            sets_take_out(mut w, (count[v], v));
+        }
+        count[v] += 1;
+        sets_put_in(mut w, (count[v], v));
+        if i >= k {
+            let u = nums[i - k];
+            sets_take_out(mut w, (count[u], u));
+            count[u] -= 1;
+            if count[u] > 0 {
+                w.rest.insert((count[u], u));
+            }
+        }
+        sets_settle(mut w);
+        if i + 1 >= k {
+            sums.push(w.sum);
+        }
+    }
+    sums
+}
+
+
+// ---- map (a_xsum_map.kara) ------------------------------------------
+
+fn map_find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let windows = nums.len() - k + 1;
+    (0..windows).map(|start| {
+        let mut count: Map[i64, i64] = Map.new();
+        for v in nums[start..start + k].iter() {
+            count[v] = count.get(v).unwrap_or(0) + 1;
+        }
+        let mut entries: Vec[(i64, i64)] = count.iter().map(|(v, c)| (v, c)).collect();
+        entries.sort_by(|a, b| b.1.cmp(a.1).then(b.0.cmp(a.0)));
+        entries.iter().take(x).map(|(v, c)| v * c).sum()
+    }).collect()
+}
+
+
+// ---- solution (a_xsum_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_x_sum(nums: Vec[i32], k: i32, x: i32) -> Vec[i32] {
+        let k = k as i64;
+        let mut ans = Vec.new();
+        for i in 0..=nums.len() - k {
+            let mut cnt: Map[i32, i32] = Map.new();
+            for v in nums[i..i + k] {
+                *cnt.entry(v).or_insert(0) += 1;
+            }
+            let mut v: Vec[(i32, i32)] = cnt.into_iter().collect();
+            v.sort_by(|a, b| b.1.cmp(a.1).then(b.0.cmp(a.0)));
+            ans.push(v.iter().take(x).map(|(val, c)| val * c).sum());
+        }
+        ans
+    }
+}
+
+fn solution_find_x_sum(nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let nums: Vec[i32] = nums.iter().map(|v| v as i32).collect();
+    Solution.find_x_sum(nums, k as i32, x as i32).iter().map(|s| s as i64).collect()
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    match arm {
+        0 => star_find_x_sum(nums, k, x),
+        1 => slide_find_x_sum(nums, k, x),
+        2 => sets_find_x_sum(nums, k, x),
+        3 => map_find_x_sum(nums, k, x),
+        _ => solution_find_x_sum(nums, k, x),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "slide", "sets", "map", "solution"];
+    let mut seed = 3318;
+    let mut cases: Vec[(Vec[i64], i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 8;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let x = 1 + next_random(mut seed) % k;
+        cases.push((nums, k, x));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, k, x)) in cases.iter().enumerate() {
+        let want = literal(nums, k, x);
+        for s in want.iter() {
+            total += s;
+            check = (check * 31 + s) % 1000000007;
+        }
+        check = (check * 31 + want.len()) % 1000000007;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, k, x)).collect();
+        let windows = nums.len() - k + 1;
+        let totals: Vec[i64] = (0..windows).map(|s| nums[s..s + k].iter().sum()).collect();
+        let back: Vec[i64] = nums.iter().rev().collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == *g).count();
+            let bounded = g.len() == windows and (0..g.len()).all(|s| g[s] <= totals[s] and (distinct(nums[s..s + k]) > x or g[s] == totals[s]));
+            let reversed: Vec[i64] = answer(arm, back, k, x).iter().rev().collect();
+            let wider = if x < k {
+                let more = answer(arm, nums, k, x + 1);
+                more.len() == g.len() and (0..g.len()).all(|s| more[s] >= g[s])
+            } else {
+                true
+            };
+            let verdicts = [
+                *g == want,
+                bounded,
+                answer(arm, nums, k, k) == totals,
+                reversed == *g,
+                wider,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k} x {x}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
