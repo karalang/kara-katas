@@ -1,0 +1,241 @@
+// LeetCode #1496: Path Crossing -- differential test of the five arms
+// against the statement read on a grid, with five more properties.
+
+// ---- is_path_crossing.kara ----
+fn a0_is_path_crossing(path: String) -> bool {
+    let mut seen: Set[(i32, i32)] = Set.new();
+    let mut (x, y) = (0, 0);
+    seen.insert((x, y));
+    for step in path.chars() {
+        match step {
+            'N' => y += 1,
+            'S' => y -= 1,
+            'E' => x += 1,
+            _ => x -= 1,
+        }
+        if not seen.insert((x, y)) {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- is_path_crossing_sorted.kara ----
+fn a1_is_path_crossing(path: String) -> bool {
+    let mut points: Vec[(i32, i32)] = Vec.new();
+    let mut at: (i32, i32) = (0, 0);
+    points.push(at);
+    for step in path.chars() {
+        at = match step {
+            'N' => (at.0, at.1 + 1),
+            'S' => (at.0, at.1 - 1),
+            'E' => (at.0 + 1, at.1),
+            _ => (at.0 - 1, at.1),
+        };
+        points.push(at);
+    }
+    points.sort();
+    points.windows(2).into_iter().any(|w| w[0] == w[1])
+}
+
+// ---- is_path_crossing_encode.kara ----
+const A2_WIDTH: i64 = 20001;
+
+fn a2_is_path_crossing(path: String) -> bool {
+    let mut seen: Set[i64] = Set.new();
+    let mut at = 10000 * A2_WIDTH + 10000;
+    seen.insert(at);
+    for step in path.bytes() {
+        at += match step {
+            b'N' => 1,
+            b'S' => -1,
+            b'E' => A2_WIDTH,
+            _ => -A2_WIDTH,
+        };
+        if seen.contains(at) {
+            return true;
+        }
+        seen.insert(at);
+    }
+    false
+}
+
+// ---- is_path_crossing_pairs.kara ----
+fn a3_is_path_crossing(path: String) -> bool {
+    let mut xs: Vec[i32] = [0].to_vec();
+    let mut ys: Vec[i32] = [0].to_vec();
+    for step in path.chars() {
+        let (dx, dy) = match step {
+            'N' => (0i32, 1i32),
+            'S' => (0, -1),
+            'E' => (1, 0),
+            _ => (-1, 0),
+        };
+        let x = xs[xs.len() - 1] + dx;
+        let y = ys[ys.len() - 1] + dy;
+        for i in 0..xs.len() {
+            if xs[i] == x and ys[i] == y {
+                return true;
+            }
+        }
+        xs.push(x);
+        ys.push(y);
+    }
+    false
+}
+
+// ---- is_path_crossing_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn is_path_crossing(path: String) -> bool {
+        let mut visited = Set.new();
+        let mut (x, y) = (0, 0);
+        visited.insert((x, y));
+        for c in path.chars() {
+            match c {
+                'N' => y += 1,
+                'S' => y -= 1,
+                'E' => x += 1,
+                'W' => x -= 1,
+                _ => unreachable(),
+            }
+            if not visited.insert((x, y)) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn a4_is_path_crossing(path: String) -> bool {
+    A4Solution.is_path_crossing(path)
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_path(seed: mut ref i64, n: i64) -> String {
+    let mut path = String.new();
+    for _ in 0..n {
+        path.push("NESW".char_at(next_random(mut seed) % 4) ?? 'N');
+    }
+    path
+}
+
+// the statement read on a grid: each square the walk stands on marked on a
+// board wide enough for any walk, from its middle; a marked square stood on
+// again is a crossing
+fn on_grid(path: String) -> bool {
+    let n = path.len();
+    let side = 2 * n + 1;
+    let mut marked: Vec[Vec[bool]] = Vec.filled(side, Vec.filled(side, false));
+    let mut (row, col) = (n, n);
+    marked[row][col] = true;
+    for step in path.chars() {
+        match step {
+            'N' => row -= 1,
+            'S' => row += 1,
+            'E' => col += 1,
+            _ => col -= 1,
+        }
+        if marked[row][col] {
+            return true;
+        }
+        marked[row][col] = true;
+    }
+    false
+}
+
+fn turned(step: char) -> char {
+    match step {
+        'N' => 'E',
+        'E' => 'S',
+        'S' => 'W',
+        _ => 'N',
+    }
+}
+
+fn back(step: char) -> char {
+    turned(turned(step))
+}
+
+fn arm(i: i64, path: String) -> bool {
+    match i {
+        0 => a0_is_path_crossing(path),
+        1 => a1_is_path_crossing(path),
+        2 => a2_is_path_crossing(path),
+        3 => a3_is_path_crossing(path),
+        _ => a4_is_path_crossing(path),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, path: String) {
+    t.cases += 1;
+    let want = on_grid(path);
+    t.check = (t.check * 31 + if want { 2 } else { 1 }) % 1000000007;
+    let star = arm(0, path);
+    let can_return = (path.contains("N") and path.contains("S")) or (path.contains("E") and path.contains("W"));
+    let walked_back: String = path.chars().rev().map(|c| back(c)).collect();
+    let longer = path.clone() + "N";
+    let rotated: String = path.chars().map(|c| turned(c)).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {path}";
+        let got = arm(i, path);
+        // P1: the statement read on a grid
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: a walk with no two opposite steps never comes back
+        expect(mut t, 2, not got or can_return, f"P2 {what}");
+        // P3: the walk taken back from its end crosses as it does
+        expect(mut t, 3, arm(i, walked_back) == got, f"P3 {what}");
+        // P4: a crossing walk still crosses with a step more
+        expect(mut t, 4, not got or arm(i, longer), f"P4 {what}");
+        // P5: the walk turned a quarter crosses as it does
+        expect(mut t, 5, arm(i, rotated) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges. Every case is drawn before any arm
+    // answers.
+    let mut cases: Vec[String] = ["NES", "NESWW", "N", "NS", "NESW", "EEEE", "NEESSWWWNNNN", "NNEESSWWN"].iter().map(|p| p.to_string()).collect();
+    let mut seed = 14961;
+    // 1992 random paths of 1 to 14 steps
+    for _ in 0..1992 {
+        let n = 1 + next_random(mut seed) % 14;
+        cases.push(random_path(mut seed, n));
+    }
+    for j in 0..cases.len() {
+        check_case(mut t, cases[j]);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
