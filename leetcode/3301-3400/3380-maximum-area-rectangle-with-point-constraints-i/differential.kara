@@ -1,0 +1,288 @@
+// LeetCode #3380: Maximum Area Rectangle With Point Constraints I -- the
+// differential. The five arms against the statement read literally: every
+// box on the coordinate grid, x1 < x2 and y1 < y2 from 0 to the top, kept
+// when all four of its corners are points and the points on it or inside
+// it number exactly four; the largest area, or -1. 2000 random sets of 1
+// to 8 distinct points with coordinates up to a top of 1 to 5, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1 or a positive area at most top squared; with fewer than four
+//     points, -1
+// P3  the points listed in reverse: the same answer
+// P4  every x mirrored to top - x: the same answer
+// P5  every point's x and y swapped: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(points: ref Vec[Vec[i64]], top: i64) -> i64 {
+    let mut best = -1;
+    for x1 in 0..top + 1 {
+        for x2 in x1 + 1..top + 1 {
+            for y1 in 0..top + 1 {
+                for y2 in y1 + 1..top + 1 {
+                    let corners = [[x1, y1].to_vec(), [x1, y2].to_vec(), [x2, y1].to_vec(), [x2, y2].to_vec()];
+                    if not corners.iter().all(|c| points.contains(c)) {
+                        continue;
+                    }
+                    let mut on_or_in = 0;
+                    for p in points.iter() {
+                        if x1 <= p[0] and p[0] <= x2 and y1 <= p[1] and p[1] <= y2 {
+                            on_or_in += 1;
+                        }
+                    }
+                    if on_or_in == 4 and (x2 - x1) * (y2 - y1) > best {
+                        best = (x2 - x1) * (y2 - y1);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- corners (a_rect.kara) ------------------------------------------
+
+fn corners_max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let at: Set[(i64, i64)] = points.iter().map(|p| (p[0], p[1])).collect();
+    let mut best: Option[i64] = None;
+    for a in points.iter() {
+        for b in points.iter() {
+            let (x1, y1, x2, y2) = (a[0], a[1], b[0], b[1]);
+            if x1 >= x2 or y1 >= y2 {
+                continue;
+            }
+            if not at.contains((x1, y2)) or not at.contains((x2, y1)) {
+                continue;
+            }
+            let within = points.iter().filter(|p| p[0] >= x1 and p[0] <= x2 and p[1] >= y1 and p[1] <= y2).count();
+            if within == 4 {
+                let area = (x2 - x1) * (y2 - y1);
+                best = Some(best.map_or(area, |b| max(b, area)));
+            }
+        }
+    }
+    best.unwrap_or(-1)
+}
+
+
+// ---- quads (a_rect_quads.kara) --------------------------------------
+
+fn quads_max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let n = points.len();
+    let mut best = -1;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                for l in k + 1..n {
+                    let four = [i, j, k, l];
+                    let mut xs: Vec[i64] = four.iter().map(|q| points[q][0]).collect();
+                    let mut ys: Vec[i64] = four.iter().map(|q| points[q][1]).collect();
+                    xs.sort();
+                    ys.sort();
+                    if xs[0] != xs[1] or xs[2] != xs[3] or xs[1] == xs[2] {
+                        continue;
+                    }
+                    if ys[0] != ys[1] or ys[2] != ys[3] or ys[1] == ys[2] {
+                        continue;
+                    }
+                    let corners_ok = four.iter().all(|q| {
+                        let p = points[q].clone();
+                        (p[0] == xs[0] or p[0] == xs[3]) and (p[1] == ys[0] or p[1] == ys[3])
+                    });
+                    let crowded = (0..n).any(|q| {
+                        not four.contains(q) and points[q][0] >= xs[0] and points[q][0] <= xs[3] and points[q][1] >= ys[0] and points[q][1] <= ys[3]
+                    });
+                    if corners_ok and not crowded {
+                        best = max(best, (xs[3] - xs[0]) * (ys[3] - ys[0]));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- prefix (a_rect_prefix.kara) ------------------------------------
+
+fn prefix_max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let mut grid: Vec[Vec[i64]] = Vec.filled(102, Vec.filled(102, 0));
+    for p in points.iter() {
+        grid[p[0] + 1][p[1] + 1] = 1;
+    }
+    for x in 1..102 {
+        for y in 1..102 {
+            grid[x][y] += grid[x - 1][y] + grid[x][y - 1] - grid[x - 1][y - 1];
+        }
+    }
+    let count = |x1: i64, y1: i64, x2: i64, y2: i64| grid[x2 + 1][y2 + 1] - grid[x1][y2 + 1] - grid[x2 + 1][y1] + grid[x1][y1];
+    let point = |x: i64, y: i64| count(x, y, x, y) == 1;
+    let mut xs: Vec[i64] = points.iter().map(|p| p[0]).collect();
+    let mut ys: Vec[i64] = points.iter().map(|p| p[1]).collect();
+    xs.sort();
+    xs.dedup();
+    ys.sort();
+    ys.dedup();
+    let mut best = -1;
+    for (i, x1) in xs.iter().enumerate() {
+        for x2 in xs[i + 1..].iter() {
+            for (j, y1) in ys.iter().enumerate() {
+                for y2 in ys[j + 1..].iter() {
+                    if point(x1, y1) and point(x1, y2) and point(x2, y1) and point(x2, y2) and count(x1, y1, x2, y2) == 4 {
+                        best = max(best, (x2 - x1) * (y2 - y1));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- columns (a_rect_columns.kara) ----------------------------------
+
+fn columns_max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let mut columns: SortedMap[i64, Vec[i64]] = SortedMap.new();
+    for p in points.iter() {
+        columns.entry(p[0]).or_insert(Vec.new()).push(p[1]);
+    }
+    for ys in columns.values_mut() {
+        ys.sort();
+    }
+    let xs: Vec[i64] = columns.keys().collect();
+    let mut best = -1;
+    for (i, x1) in xs.iter().enumerate() {
+        let left = columns[x1].clone();
+        for w in left.windows(2) {
+            let (low, high) = (w[0], w[1]);
+            for x2 in xs[i + 1..].iter() {
+                let right = columns[x2].clone();
+                let touching: Vec[i64] = right.iter().filter(|y| y >= low and y <= high).collect();
+                if touching.is_empty() {
+                    continue;
+                }
+                if touching == [low, high].to_vec() {
+                    best = max(best, (x2 - x1) * (high - low));
+                }
+                break;
+            }
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_rect_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_rectangle_area(points: Vec[Vec[i32]]) -> i32 {
+        let set: Set[(i32, i32)] = points.iter().map(|p| (p[0], p[1])).collect();
+        let n = points.len();
+        let mut ans: i32 = -1;
+        for i in 0..n {
+            for j in 0..n {
+                let (x1, y1) = (points[i][0], points[i][1]);
+                let (x2, y2) = (points[j][0], points[j][1]);
+                if x1 < x2 and y1 < y2 and set.contains((x1, y2)) and set.contains((x2, y1)) {
+                    let inside = points
+                        .iter()
+                        .filter(|p| p[0] >= x1 and p[0] <= x2 and p[1] >= y1 and p[1] <= y2)
+                        .count();
+                    if inside == 4 {
+                        ans = ans.max((x2 - x1) * (y2 - y1));
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let v: Vec[Vec[i32]] = points.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_rectangle_area(v)
+}
+
+
+fn answer(arm: i64, points: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => corners_max_rectangle_area(points),
+        1 => quads_max_rectangle_area(points),
+        2 => prefix_max_rectangle_area(points),
+        3 => columns_max_rectangle_area(points),
+        _ => solution_max_rectangle_area(points),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["corners", "quads", "prefix", "columns", "solution"];
+    let mut seed = 3380;
+    let mut cases: Vec[(Vec[Vec[i64]], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let top = 1 + next_random(mut seed) % 5;
+        let n = 1 + next_random(mut seed) % min(8, (top + 1) * (top + 1));
+        let mut points: Vec[Vec[i64]] = Vec.new();
+        while points.len() < n {
+            let p = [next_random(mut seed) % (top + 1), next_random(mut seed) % (top + 1)].to_vec();
+            if not points.contains(p) {
+                points.push(p);
+            }
+        }
+        cases.push((points, top));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (points, top)) in cases.iter().enumerate() {
+        let want = literal(points, top);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let reversed: Vec[Vec[i64]] = points.iter().rev().cloned().collect();
+        let mirrored: Vec[Vec[i64]] = points.iter().map(|p| [top - p[0], p[1]].to_vec()).collect();
+        let swapped: Vec[Vec[i64]] = points.iter().map(|p| [p[1], p[0]].to_vec()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, points)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                (g == -1 or (g > 0 and g <= top * top)) and (points.len() >= 4 or g == -1),
+                answer(arm, reversed) == g,
+                answer(arm, mirrored) == g,
+                answer(arm, swapped) == g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} points {points}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} sets, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

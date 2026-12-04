@@ -1,0 +1,87 @@
+// LeetCode #3380 -- a rectangle is fixed by two opposite corners, the
+// lower left and the upper right; for each such pair of points, the other
+// two corners must be points too, found in a `Set[(i64, i64)]`, and no
+// other point may lie inside the rectangle or on its edges. The largest
+// area kept in an `Option`. O(n^3)
+
+fn max_rectangle_area(points: ref Vec[Vec[i64]]) -> i64 {
+    let at: Set[(i64, i64)] = points.iter().map(|p| (p[0], p[1])).collect();
+    let mut best: Option[i64] = None;
+    for a in points.iter() {
+        for b in points.iter() {
+            let (x1, y1, x2, y2) = (a[0], a[1], b[0], b[1]);
+            if x1 >= x2 or y1 >= y2 {
+                continue;
+            }
+            if not at.contains((x1, y2)) or not at.contains((x2, y1)) {
+                continue;
+            }
+            let within = points.iter().filter(|p| p[0] >= x1 and p[0] <= x2 and p[1] >= y1 and p[1] <= y2).count();
+            if within == 4 {
+                let area = (x2 - x1) * (y2 - y1);
+                best = Some(best.map_or(area, |b| max(b, area)));
+            }
+        }
+    }
+    best.unwrap_or(-1)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn pts(pairs: ref Vec[(i64, i64)]) -> Vec[Vec[i64]] {
+    pairs.iter().map(|(x, y)| [x, y].to_vec()).collect()
+}
+
+// n distinct points with coordinates from 0 to top
+fn scatter(seed: mut ref i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    let mut taken: Vec[Vec[i64]] = Vec.new();
+    while taken.len() < n {
+        let p = [next_random(mut seed) % (top + 1), next_random(mut seed) % (top + 1)].to_vec();
+        if not taken.contains(p) {
+            taken.push(p);
+        }
+    }
+    taken
+}
+
+fn main() {
+    // LeetCode's three examples and three more: too few points, a
+    // rectangle with a point on its edge, and two rectangles side by side
+    let examples: Vec[Vec[Vec[i64]]] = [
+        pts([(1, 1), (1, 3), (3, 1), (3, 3)].to_vec()),
+        pts([(1, 1), (1, 3), (3, 1), (3, 3), (2, 2)].to_vec()),
+        pts([(1, 1), (1, 3), (3, 1), (3, 3), (1, 2), (3, 2)].to_vec()),
+        pts([(0, 0), (5, 5)].to_vec()),
+        pts([(0, 0), (0, 4), (4, 0), (4, 4), (2, 0)].to_vec()),
+        pts([(0, 0), (0, 2), (3, 0), (3, 2), (7, 0), (7, 2)].to_vec()),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|p| max_rectangle_area(p)).collect();
+    println(f"{answers}");
+    // 10 points, the constraints' most, coordinates up to 100: the four
+    // corners of the whole square with six points outside nothing; a 2 by
+    // 5 grid; and 10 random points
+    let mut seed = 3380;
+    let square = pts([(0, 0), (0, 100), (100, 0), (100, 100), (50, 0), (0, 50), (100, 50), (50, 100), (50, 50), (25, 75)].to_vec());
+    let grid: Vec[Vec[i64]] = (0..10).map(|i| [i % 2 * 100, i / 2 * 25].to_vec()).collect();
+    let random = scatter(mut seed, 10, 100);
+    let big = [max_rectangle_area(square), max_rectangle_area(grid), max_rectangle_area(random)];
+    println(f"{big}");
+    // 2000 random sets of 1 to 10 points with coordinates up to a top of
+    // 1 to 6
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let top = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % min(10, (top + 1) * (top + 1));
+        let points = scatter(mut seed, n, top);
+        let got = max_rectangle_area(points);
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random sets: sum {total}, checksum {check}");
+}
