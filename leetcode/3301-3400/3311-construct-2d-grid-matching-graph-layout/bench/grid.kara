@@ -1,0 +1,110 @@
+// LeetCode #3311 -- a corner first: a node of the fewest neighbours.
+// The first row runs from it, each step to the unplaced neighbour of
+// fewest neighbours, until a node with as few as the corner closes it.
+// Every later row is, under each node of the row above, that node's one
+// unplaced neighbour. O(n + m)
+
+fn construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut corner = 0;
+    for x in 0..n {
+        if near[x].len() < near[corner].len() {
+            corner = x;
+        }
+    }
+    let mut placed: Vec[bool] = Vec.filled(n, false);
+    let mut row: Vec[i64] = [corner].to_vec();
+    placed[corner] = true;
+    let mut x = corner;
+    loop {
+        let mut next = -1;
+        for y in near[x].iter() {
+            if not placed[y] and (next < 0 or near[y].len() < near[next].len()) {
+                next = y;
+            }
+        }
+        x = next;
+        row.push(x);
+        placed[x] = true;
+        if near[x].len() == near[corner].len() {
+            break;
+        }
+    }
+    let mut grid: Vec[Vec[i64]] = [row].to_vec();
+    let width = grid[0].len();
+    for _ in 1..n / width {
+        let mut below: Vec[i64] = Vec.new();
+        for x in grid[grid.len() - 1].iter() {
+            for y in near[x].iter() {
+                if not placed[y] {
+                    placed[y] = true;
+                    below.push(y);
+                    break;
+                }
+            }
+        }
+        grid.push(below);
+    }
+    grid
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn layout(rows: i64, cols: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = rows * cols;
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        label.swap(i, j);
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let x = label[r * cols + c];
+            if c + 1 < cols {
+                edges.push([x, label[r * cols + c + 1]].to_vec());
+            }
+            if r + 1 < rows {
+                edges.push([x, label[(r + 1) * cols + c]].to_vec());
+            }
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    edges
+}
+
+fn main() {
+    // 18 grids of 50000 nodes, the constraints' most, three of each shape
+    // from 1 by 50000 to 200 by 250, labels shuffled and edges in a random
+    // order, all drawn before any is answered
+    let mut seed = 3311;
+    let shapes = [(1, 50000), (2, 25000), (10, 5000), (50, 1000), (100, 500), (200, 250)];
+    let mut cases: Vec[(i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..3 {
+        for (rows, cols) in shapes.iter() {
+            cases.push((rows * cols, layout(rows, cols, mut seed)));
+        }
+    }
+    let mut check = 0;
+    let mut cells = 0;
+    for (n, edges) in cases.iter() {
+        let grid = construct_grid_layout(n, edges);
+        for row in grid.iter() {
+            for x in row.iter() {
+                check = (check * 31 + x + 1) % 1000000007;
+            }
+            cells += row.len();
+        }
+    }
+    println(f"{cases.len()} grids of 50000 nodes: {cells} cells, checksum {check}");
+}

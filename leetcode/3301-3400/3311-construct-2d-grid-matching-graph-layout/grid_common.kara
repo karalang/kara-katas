@@ -1,0 +1,224 @@
+// LeetCode #3311 -- cell by cell. The first row as the ★ arm finds it,
+// each step taken with `min_by_key` over the unplaced neighbours. Below
+// it, the first cell of a row is the one unplaced neighbour of the cell
+// above, and every other cell is the unplaced node joined both to the
+// cell above it and to the cell on its left, each join looked up in a
+// `Set` of the edges. O(n + m)
+
+fn construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut joined: Set[(i64, i64)] = Set.new();
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+        joined.insert((e[0], e[1]));
+        joined.insert((e[1], e[0]));
+    }
+    let corner = (0..n).min_by_key(|x| near[x].len()).unwrap();
+    let mut placed: Set[i64] = Set.new();
+    placed.insert(corner);
+    let mut first: Vec[i64] = [corner].to_vec();
+    loop {
+        let last = first[first.len() - 1];
+        let next = near[last].iter().filter(|y| not placed.contains(y)).min_by_key(|y| near[y].len()).unwrap();
+        placed.insert(next);
+        first.push(next);
+        if near[next].len() == near[corner].len() {
+            break;
+        }
+    }
+    let width = first.len();
+    let mut grid: Vec[Vec[i64]] = [first].to_vec();
+    for r in 1..n / width {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..width {
+            let above = grid[r - 1][c];
+            let cell = if c == 0 {
+                near[above].iter().find(|y| not placed.contains(y)).unwrap()
+            } else {
+                let left = row[c - 1];
+                near[above].iter().find(|y| not placed.contains(y) and joined.contains((left, y))).unwrap()
+            };
+            placed.insert(cell);
+            row.push(cell);
+        }
+        grid.push(row);
+    }
+    grid
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the grid as one of its eight turns and flips: `turn` 0 to 3 quarter
+// turns, then mirrored left to right when `flip`
+fn transform(grid: ref Vec[Vec[i64]], turn: i64, flip: bool) -> Vec[Vec[i64]] {
+    let mut out = grid.clone();
+    for _ in 0..turn {
+        let rows = out.len();
+        let cols = out[0].len();
+        let turned: Vec[Vec[i64]] = (0..cols).map(|c| (0..rows).map(|r| out[rows - 1 - r][c]).collect()).collect();
+        out = turned;
+    }
+    if flip {
+        for row in out.iter_mut() {
+            row.reverse();
+        }
+    }
+    out
+}
+
+// any answer is the true layout turned or flipped, so print the one of
+// the eight that is no taller than wide and smallest read row by row;
+// a grid with rows of different lengths, which no arm should give, as is
+fn canonical(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    if grid.is_empty() or grid.iter().any(|row| row.len() != grid[0].len() or row.is_empty()) {
+        return grid.clone();
+    }
+    let mut best: Vec[Vec[i64]] = Vec.new();
+    for turn in 0..4 {
+        for flip in [false, true].iter() {
+            let g = transform(grid, turn, flip);
+            if g.len() > g[0].len() {
+                continue;
+            }
+            let flat: Vec[i64] = g.iter().flat_map(|row| row.iter()).collect();
+            let best_flat: Vec[i64] = best.iter().flat_map(|row| row.iter()).collect();
+            if best.is_empty() or flat < best_flat {
+                best = g;
+            }
+        }
+    }
+    best
+}
+
+// every node once, and two nodes side by side exactly when an edge joins them
+fn valid(n: i64, edges: ref Vec[Vec[i64]], grid: ref Vec[Vec[i64]]) -> bool {
+    let mut joined: Set[i64] = Set.new();
+    for e in edges.iter() {
+        joined.insert(min(e[0], e[1]) * n + max(e[0], e[1]));
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut placed = 0;
+    let mut sides = 0;
+    if grid.iter().any(|row| row.len() != grid[0].len()) {
+        return false;
+    }
+    let rows = grid.len();
+    for r in 0..rows {
+        let cols = grid[r].len();
+        for c in 0..cols {
+            let x = grid[r][c];
+            if x < 0 or x >= n or seen[x] {
+                return false;
+            }
+            seen[x] = true;
+            placed += 1;
+            let mut beside: Vec[i64] = Vec.new();
+            if c + 1 < cols {
+                beside.push(grid[r][c + 1]);
+            }
+            if r + 1 < rows {
+                beside.push(grid[r + 1][c]);
+            }
+            for y in beside.iter() {
+                sides += 1;
+                if not joined.contains(min(x, y) * n + max(x, y)) {
+                    return false;
+                }
+            }
+        }
+    }
+    placed == n and sides == edges.len()
+}
+
+// a rows-by-cols grid with its labels shuffled and its edges in a random
+// order, each written either way round
+fn layout(rows: i64, cols: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = rows * cols;
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        label.swap(i, j);
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let x = label[r * cols + c];
+            if c + 1 < cols {
+                edges.push([x, label[r * cols + c + 1]].to_vec());
+            }
+            if r + 1 < rows {
+                edges.push([x, label[(r + 1) * cols + c]].to_vec());
+            }
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    for e in edges.iter_mut() {
+        if next_random(mut seed) % 2 == 1 {
+            e.swap(0, 1);
+        }
+    }
+    edges
+}
+
+fn fold(check: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut check = check;
+    for row in grid.iter() {
+        for x in row.iter() {
+            check = (check * 31 + x + 1) % 1000000007;
+        }
+        check = (check * 31 + row.len()) % 1000000007;
+    }
+    (check * 31 + grid.len()) % 1000000007
+}
+
+fn main() {
+    // LeetCode's three examples and two more: two nodes, and a 2 by 2 square
+    let examples: Vec[(i64, Vec[Vec[i64]])] = [
+        (4, [[0, 1].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [2, 3].to_vec()].to_vec()),
+        (5, [[0, 1].to_vec(), [1, 3].to_vec(), [2, 3].to_vec(), [2, 4].to_vec()].to_vec()),
+        (9, [[0, 1].to_vec(), [0, 4].to_vec(), [0, 5].to_vec(), [1, 7].to_vec(), [2, 3].to_vec(), [2, 4].to_vec(), [2, 5].to_vec(), [3, 6].to_vec(), [4, 6].to_vec(), [4, 7].to_vec(), [6, 8].to_vec(), [7, 8].to_vec()].to_vec()),
+        (2, [[1, 0].to_vec()].to_vec()),
+        (4, [[3, 1].to_vec(), [1, 0].to_vec(), [0, 2].to_vec(), [2, 3].to_vec()].to_vec()),
+    ].to_vec();
+    for (n, edges) in examples.iter() {
+        let grid = construct_grid_layout(n, edges);
+        println(f"{canonical(grid)} {valid(n, edges, grid)}");
+    }
+    // 50000 nodes, the constraints' most: one row, two rows, and 200 by 250
+    let mut seed = 3311;
+    let mut lines: Vec[String] = Vec.new();
+    for (rows, cols) in [(1, 50000), (2, 25000), (200, 250)].iter() {
+        let edges = layout(rows, cols, mut seed);
+        let grid = construct_grid_layout(rows * cols, edges);
+        let fit = valid(rows * cols, edges, grid);
+        lines.push(f"{rows}x{cols} {fit} checksum {fold(0, canonical(grid))}");
+    }
+    println(lines.join("; "));
+    // 2000 random grids of 1 to 6 rows and 1 to 8 columns, two nodes or more
+    let mut fits = 0;
+    let mut check = 0;
+    let mut tried = 0;
+    while tried < 2000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 8;
+        if rows * cols < 2 {
+            continue;
+        }
+        tried += 1;
+        let edges = layout(rows, cols, mut seed);
+        let grid = construct_grid_layout(rows * cols, edges);
+        if valid(rows * cols, edges, grid) {
+            fits += 1;
+        }
+        check = fold(check, canonical(grid));
+    }
+    println(f"2000 random grids: {fits} laid out, checksum {check}");
+}

@@ -1,0 +1,545 @@
+// LeetCode #3311: Construct 2D Grid Matching Graph Layout -- the
+// differential. The five arms against the statement read literally:
+// every shape of `n` cells tried, and in each the nodes placed cell by
+// cell, row by row, by backtracking, a node allowed where it is joined
+// to the cell on its left and the cell above, until a grid with every
+// node once and as many sides as edges is found. 2000 random grids of 1
+// to 6 rows and 1 to 8 columns, labels shuffled and edges in a random
+// order, all drawn before any arm answers. Grids are compared after the
+// harness's `canonical`, since any turn or flip of the layout answers.
+//
+// P1  the answer is the literal reading's
+// P2  every node once, and two side by side exactly when an edge joins them
+// P3  the edges in reverse order, each written the other way round: the same grid
+// P4  every label x written n - 1 - x: the same grid, relabelled back
+// P5  as many rows by columns as the grid drawn, either way round
+// P6  each arm agrees with at least three of the other four
+
+fn place(at: i64, cols: i64, cells: mut ref Vec[i64], used: mut ref Vec[bool], n: i64, joined: ref Set[i64]) -> bool {
+    if at == n {
+        return true;
+    }
+    let r = at / cols;
+    let c = at % cols;
+    for x in 0..n {
+        if used[x] {
+            continue;
+        }
+        if c > 0 and not joined.contains(cells[at - 1] * n + x) {
+            continue;
+        }
+        if r > 0 and not joined.contains(cells[at - cols] * n + x) {
+            continue;
+        }
+        used[x] = true;
+        cells.push(x);
+        if place(at + 1, cols, mut cells, mut used, n, joined) {
+            return true;
+        }
+        cells.pop();
+        used[x] = false;
+    }
+    false
+}
+
+fn literal(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut joined: Set[i64] = Set.new();
+    for e in edges.iter() {
+        joined.insert(e[0] * n + e[1]);
+        joined.insert(e[1] * n + e[0]);
+    }
+    for rows in 1..n + 1 {
+        if n % rows != 0 {
+            continue;
+        }
+        let cols = n / rows;
+        if rows * (cols - 1) + (rows - 1) * cols != edges.len() {
+            continue;
+        }
+        let mut cells: Vec[i64] = Vec.new();
+        let mut used: Vec[bool] = Vec.filled(n, false);
+        if place(0, cols, mut cells, mut used, n, joined) {
+            return (0..rows).map(|r| cells[r * cols..(r + 1) * cols].to_vec()).collect();
+        }
+    }
+    Vec.new()
+}
+
+
+// ---- star (a_grid.kara) ---------------------------------------------
+
+fn star_construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut corner = 0;
+    for x in 0..n {
+        if near[x].len() < near[corner].len() {
+            corner = x;
+        }
+    }
+    let mut placed: Vec[bool] = Vec.filled(n, false);
+    let mut row: Vec[i64] = [corner].to_vec();
+    placed[corner] = true;
+    let mut x = corner;
+    loop {
+        let mut next = -1;
+        for y in near[x].iter() {
+            if not placed[y] and (next < 0 or near[y].len() < near[next].len()) {
+                next = y;
+            }
+        }
+        x = next;
+        row.push(x);
+        placed[x] = true;
+        if near[x].len() == near[corner].len() {
+            break;
+        }
+    }
+    let mut grid: Vec[Vec[i64]] = [row].to_vec();
+    let width = grid[0].len();
+    for _ in 1..n / width {
+        let mut below: Vec[i64] = Vec.new();
+        for x in grid[grid.len() - 1].iter() {
+            for y in near[x].iter() {
+                if not placed[y] {
+                    placed[y] = true;
+                    below.push(y);
+                    break;
+                }
+            }
+        }
+        grid.push(below);
+    }
+    grid
+}
+
+
+// ---- distances (a_grid_distances.kara) ------------------------------
+
+fn distances_distances(near: ref Vec[Vec[i64]], from: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] = Vec.filled(near.len(), -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[from] = 0;
+    queue.push_back(from);
+    while let Some(x) = queue.pop_front() {
+        for y in near[x].iter() {
+            if dist[y] < 0 {
+                dist[y] = dist[x] + 1;
+                queue.push_back(y);
+            }
+        }
+    }
+    dist
+}
+
+fn distances_construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let fewest = near.iter().map(|ys| ys.len()).min().unwrap();
+    let a = (0..n).find(|x| near[x].len() == fewest).unwrap();
+    let from_a = distances_distances(near, a);
+    let mut b = -1;
+    for x in 0..n {
+        if x != a and near[x].len() == fewest and (b < 0 or from_a[x] < from_a[b]) {
+            b = x;
+        }
+    }
+    let from_b = distances_distances(near, b);
+    let width = from_a[b] + 1;
+    let mut grid: Vec[Vec[i64]] = Vec.filled(n / width, Vec.filled(width, 0));
+    for x in 0..n {
+        let c = (from_a[x] - from_b[x] + width - 1) / 2;
+        let r = from_a[x] - c;
+        grid[r][c] = x;
+    }
+    grid
+}
+
+
+// ---- common (a_grid_common.kara) ------------------------------------
+
+fn common_construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    let mut joined: Set[(i64, i64)] = Set.new();
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+        joined.insert((e[0], e[1]));
+        joined.insert((e[1], e[0]));
+    }
+    let corner = (0..n).min_by_key(|x| near[x].len()).unwrap();
+    let mut placed: Set[i64] = Set.new();
+    placed.insert(corner);
+    let mut first: Vec[i64] = [corner].to_vec();
+    loop {
+        let last = first[first.len() - 1];
+        let next = near[last].iter().filter(|y| not placed.contains(y)).min_by_key(|y| near[y].len()).unwrap();
+        placed.insert(next);
+        first.push(next);
+        if near[next].len() == near[corner].len() {
+            break;
+        }
+    }
+    let width = first.len();
+    let mut grid: Vec[Vec[i64]] = [first].to_vec();
+    for r in 1..n / width {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..width {
+            let above = grid[r - 1][c];
+            let cell = if c == 0 {
+                near[above].iter().find(|y| not placed.contains(y)).unwrap()
+            } else {
+                let left = row[c - 1];
+                near[above].iter().find(|y| not placed.contains(y) and joined.contains((left, y))).unwrap()
+            };
+            placed.insert(cell);
+            row.push(cell);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+
+// ---- layers (a_grid_layers.kara) ------------------------------------
+
+struct LayersWalk {
+    dist: Vec[i64],
+    parent: Vec[i64],
+}
+
+fn layers_search(near: ref Vec[Vec[i64]], starts: ref Vec[i64]) -> LayersWalk {
+    let n = near.len();
+    let mut walk = LayersWalk { dist: Vec.filled(n, -1), parent: Vec.filled(n, -1) };
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for s in starts.iter() {
+        walk.dist[s] = 0;
+        queue.push_back(s);
+    }
+    while let Some(x) = queue.pop_front() {
+        for y in near[x].iter() {
+            if walk.dist[y] < 0 {
+                walk.dist[y] = walk.dist[x] + 1;
+                walk.parent[y] = x;
+                queue.push_back(y);
+            }
+        }
+    }
+    walk
+}
+
+fn layers_construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut a = 0;
+    for x in 1..n {
+        if near[x].len() < near[a].len() {
+            a = x;
+        }
+    }
+    let from_a = layers_search(near, [a].to_vec());
+    let mut b = -1;
+    for x in 0..n {
+        if x != a and near[x].len() == near[a].len() and (b < 0 or from_a.dist[x] < from_a.dist[b]) {
+            b = x;
+        }
+    }
+    let mut side: Vec[i64] = [b].to_vec();
+    while side[side.len() - 1] != a {
+        side.push(from_a.parent[side[side.len() - 1]]);
+    }
+    let width = side.len();
+    let from_side = layers_search(near, side);
+    let mut grid: Vec[Vec[i64]] = Vec.filled(n / width, Vec.filled(width, 0));
+    for x in 0..n {
+        let r = from_side.dist[x];
+        grid[r][from_a.dist[x] - r] = x;
+    }
+    grid
+}
+
+
+// ---- solution (a_grid_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn construct_grid_layout(n: i32, edges: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let n = n as i64;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref edges {
+            let (x, y) = (e[0] as i64, e[1] as i64);
+            g[x].push(y);
+            g[y].push(x);
+        }
+        let mut deg_to_node = Vec.filled(5, -1);
+        for (x, to) in g.iter().enumerate() {
+            deg_to_node[to.len()] = x as i32;
+        }
+        let mut row = Vec.new();
+        if deg_to_node[1] != -1 {
+            row.push(deg_to_node[1]);
+        } else if deg_to_node[4] == -1 {
+            let x = deg_to_node[2];
+            for y in ref g[x] {
+                if g[y].len() == 2 {
+                    row.push(x);
+                    row.push(y as i32);
+                    break;
+                }
+            }
+        } else {
+            let mut x = deg_to_node[2];
+            row.push(x);
+            let mut pre = x;
+            x = g[x][0] as i32;
+            while g[x].len() == 3 {
+                row.push(x);
+                for y in ref g[x] {
+                    if y as i32 != pre and g[y].len() < 4 {
+                        pre = x;
+                        x = y as i32;
+                        break;
+                    }
+                }
+            }
+            row.push(x);
+        }
+        let k = row.len();
+        let mut ans = Vec.filled(n / k, Vec.filled(k, 0));
+        let mut vis = Vec.filled(n, false);
+        for j in 0..k {
+            ans[0][j] = row[j];
+            vis[row[j]] = true;
+        }
+        for i in 1..n / k {
+            for j in 0..k {
+                for y in ref g[ans[i - 1][j]] {
+                    if not vis[y] {
+                        vis[y] = true;
+                        ans[i][j] = y as i32;
+                        break;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_construct_grid_layout(n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let e: Vec[Vec[i32]] = edges.iter().map(|v| v.iter().map(|x| x as i32).collect()).collect();
+    Solution.construct_grid_layout(n as i32, e)
+        .iter()
+        .map(|r| r.iter().map(|x| x as i64).collect())
+        .collect()
+}
+
+
+fn answer(arm: i64, n: i64, edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    match arm {
+        0 => star_construct_grid_layout(n, edges),
+        1 => distances_construct_grid_layout(n, edges),
+        2 => common_construct_grid_layout(n, edges),
+        3 => layers_construct_grid_layout(n, edges),
+        _ => solution_construct_grid_layout(n, edges),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the grid as one of its eight turns and flips: `turn` 0 to 3 quarter
+// turns, then mirrored left to right when `flip`
+fn transform(grid: ref Vec[Vec[i64]], turn: i64, flip: bool) -> Vec[Vec[i64]] {
+    let mut out = grid.clone();
+    for _ in 0..turn {
+        let rows = out.len();
+        let cols = out[0].len();
+        let turned: Vec[Vec[i64]] = (0..cols).map(|c| (0..rows).map(|r| out[rows - 1 - r][c]).collect()).collect();
+        out = turned;
+    }
+    if flip {
+        for row in out.iter_mut() {
+            row.reverse();
+        }
+    }
+    out
+}
+
+// any answer is the true layout turned or flipped, so print the one of
+// the eight that is no taller than wide and smallest read row by row;
+// a grid with rows of different lengths, which no arm should give, as is
+fn canonical(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    if grid.is_empty() or grid.iter().any(|row| row.len() != grid[0].len() or row.is_empty()) {
+        return grid.clone();
+    }
+    let mut best: Vec[Vec[i64]] = Vec.new();
+    for turn in 0..4 {
+        for flip in [false, true].iter() {
+            let g = transform(grid, turn, flip);
+            if g.len() > g[0].len() {
+                continue;
+            }
+            let flat: Vec[i64] = g.iter().flat_map(|row| row.iter()).collect();
+            let best_flat: Vec[i64] = best.iter().flat_map(|row| row.iter()).collect();
+            if best.is_empty() or flat < best_flat {
+                best = g;
+            }
+        }
+    }
+    best
+}
+
+// every node once, and two nodes side by side exactly when an edge joins them
+fn valid(n: i64, edges: ref Vec[Vec[i64]], grid: ref Vec[Vec[i64]]) -> bool {
+    let mut joined: Set[i64] = Set.new();
+    for e in edges.iter() {
+        joined.insert(min(e[0], e[1]) * n + max(e[0], e[1]));
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut placed = 0;
+    let mut sides = 0;
+    if grid.iter().any(|row| row.len() != grid[0].len()) {
+        return false;
+    }
+    let rows = grid.len();
+    for r in 0..rows {
+        let cols = grid[r].len();
+        for c in 0..cols {
+            let x = grid[r][c];
+            if x < 0 or x >= n or seen[x] {
+                return false;
+            }
+            seen[x] = true;
+            placed += 1;
+            let mut beside: Vec[i64] = Vec.new();
+            if c + 1 < cols {
+                beside.push(grid[r][c + 1]);
+            }
+            if r + 1 < rows {
+                beside.push(grid[r + 1][c]);
+            }
+            for y in beside.iter() {
+                sides += 1;
+                if not joined.contains(min(x, y) * n + max(x, y)) {
+                    return false;
+                }
+            }
+        }
+    }
+    placed == n and sides == edges.len()
+}
+
+// a rows-by-cols grid with its labels shuffled and its edges in a random
+// order, each written either way round
+fn layout(rows: i64, cols: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = rows * cols;
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        label.swap(i, j);
+    }
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        for c in 0..cols {
+            let x = label[r * cols + c];
+            if c + 1 < cols {
+                edges.push([x, label[r * cols + c + 1]].to_vec());
+            }
+            if r + 1 < rows {
+                edges.push([x, label[(r + 1) * cols + c]].to_vec());
+            }
+        }
+    }
+    for i in (1..edges.len()).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        edges.swap(i, j);
+    }
+    for e in edges.iter_mut() {
+        if next_random(mut seed) % 2 == 1 {
+            e.swap(0, 1);
+        }
+    }
+    edges
+}
+
+fn main() {
+    let names = ["star", "distances", "common", "layers", "solution"];
+    let mut seed = 3311;
+    let mut cases: Vec[(i64, i64, Vec[Vec[i64]])] = Vec.new();
+    while cases.len() < 2000 {
+        let rows = 1 + next_random(mut seed) % 6;
+        let cols = 1 + next_random(mut seed) % 8;
+        if rows * cols < 2 {
+            continue;
+        }
+        let edges = layout(rows, cols, mut seed);
+        cases.push((rows, cols, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (case, (rows, cols, edges)) in cases.iter().enumerate() {
+        let n = rows * cols;
+        let want = canonical(literal(n, edges));
+        for row in want.iter() {
+            for x in row.iter() {
+                check = (check * 31 + x + 1) % 1000000007;
+            }
+        }
+        check = (check * 31 + want.len()) % 1000000007;
+        let grids: Vec[Vec[Vec[i64]]] = (0..5).map(|arm| answer(arm, n, edges)).collect();
+        let got: Vec[Vec[Vec[i64]]] = grids.iter().map(|g| canonical(g)).collect();
+        let back: Vec[Vec[i64]] = edges.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let relabelled: Vec[Vec[i64]] = edges.iter().map(|e| [n - 1 - e[0], n - 1 - e[1]].to_vec()).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == *g).count();
+            let turned: Vec[Vec[i64]] = answer(arm, n, relabelled).iter().map(|row| row.iter().map(|x| n - 1 - x).collect()).collect();
+            let height = grids[arm].len();
+            let width = if height > 0 { grids[arm][0].len() } else { 0 };
+            let verdicts = [
+                *g == want,
+                valid(n, edges, grids[arm]),
+                canonical(answer(arm, n, back)) == *g,
+                canonical(turned) == *g,
+                (height == rows and width == cols) or (height == cols and width == rows),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} {rows}x{cols} edges {edges}, arm {names[arm]}: P{p + 1} fails, gave {grids[arm]}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
