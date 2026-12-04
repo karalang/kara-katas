@@ -1,0 +1,164 @@
+// LeetCode #3382 -- every point's neighbour above it in its column and to
+// its right in its row, from the points sorted both ways; a rectangle
+// with no other point on its edges has its lower left corner's neighbour
+// above, then right, the same point as its neighbour right, then above.
+// Each such rectangle then has the points in it counted, offline: four
+// counts of the points below and left of a corner, by inclusion and
+// exclusion, the queries sorted by x and answered by a sweep with a
+// Fenwick tree over the y ranks; it holds no other point when the count
+// is 4. O(n log n)
+
+fn neighbours(order: ref Vec[i64], same: ref Vec[i64]) -> Vec[i64] {
+    let mut next: Vec[i64] = Vec.filled(order.len(), -1);
+    for k in 1..order.len() {
+        if same[order[k - 1]] == same[order[k]] {
+            next[order[k - 1]] = order[k];
+        }
+    }
+    next
+}
+
+fn max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let n = x_coord.len();
+    let mut by_x: Vec[i64] = (0..n).collect();
+    by_x.sort_by_key(|i| (x_coord[i], y_coord[i]));
+    let mut by_y: Vec[i64] = (0..n).collect();
+    by_y.sort_by_key(|i| (y_coord[i], x_coord[i]));
+    let up = neighbours(by_x, x_coord);
+    let right = neighbours(by_y, y_coord);
+    // the rectangles, as their lower left and upper right points
+    let mut boxes: Vec[(i64, i64)] = Vec.new();
+    for p in 0..n {
+        let (a, b) = (up[p], right[p]);
+        if a >= 0 and b >= 0 and right[a] >= 0 and right[a] == up[b] {
+            boxes.push((p, up[b]));
+        }
+    }
+    // each count: (x, y, which box, sign); the points with coordinates
+    // no greater than both
+    let mut queries: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for (k, (p, q)) in boxes.iter().enumerate() {
+        let (x1, y1, x2, y2) = (x_coord[p], y_coord[p], x_coord[q], y_coord[q]);
+        queries.push((x2, y2, k, 1));
+        queries.push((x1 - 1, y2, k, -1));
+        queries.push((x2, y1 - 1, k, -1));
+        queries.push((x1 - 1, y1 - 1, k, 1));
+    }
+    queries.sort();
+    let mut ys = y_coord.clone();
+    ys.sort();
+    ys.dedup();
+    let mut tree: Vec[i64] = Vec.filled(ys.len() + 1, 0);
+    let mut inside: Vec[i64] = Vec.filled(boxes.len(), 0);
+    let mut passed = 0;
+    for (x, y, k, sign) in queries.iter() {
+        while passed < n and x_coord[by_x[passed]] <= x {
+            let mut i = ys.partition_point(|v| v < y_coord[by_x[passed]]) + 1;
+            while i < tree.len() {
+                tree[i] += 1;
+                i += i & -i;
+            }
+            passed += 1;
+        }
+        let mut i = ys.partition_point(|v| v <= y);
+        let mut count = 0;
+        while i > 0 {
+            count += tree[i];
+            i -= i & -i;
+        }
+        inside[k] += sign * count;
+    }
+    boxes.iter().zip(inside.iter()).filter(|(_, c)| c == 4).map(|((p, q), _)| (x_coord[q] - x_coord[p]) * (y_coord[q] - y_coord[p])).max().unwrap_or(-1)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn split(pairs: ref Vec[(i64, i64)]) -> (Vec[i64], Vec[i64]) {
+    (pairs.iter().map(|(x, _)| x).collect(), pairs.iter().map(|(_, y)| y).collect())
+}
+
+// n distinct points with coordinates from 0 to top
+fn scatter(seed: mut ref i64, n: i64, top: i64) -> Vec[(i64, i64)] {
+    let mut taken: Vec[(i64, i64)] = Vec.new();
+    while taken.len() < n {
+        let p = (next_random(mut seed) % (top + 1), next_random(mut seed) % (top + 1));
+        if not taken.contains(p) {
+            taken.push(p);
+        }
+    }
+    taken
+}
+
+fn answer(pairs: ref Vec[(i64, i64)]) -> i64 {
+    let (xs, ys) = split(pairs);
+    max_rectangle_area(xs, ys)
+}
+
+fn main() {
+    // LeetCode's three examples and three more: too few points, a
+    // rectangle with a point on its edge, and two rectangles side by side
+    let examples: Vec[Vec[(i64, i64)]] = [
+        [(1, 1), (1, 3), (3, 1), (3, 3)].to_vec(),
+        [(1, 1), (1, 3), (3, 1), (3, 3), (2, 2)].to_vec(),
+        [(1, 1), (1, 3), (3, 1), (3, 3), (1, 2), (3, 2)].to_vec(),
+        [(0, 0), (5, 5)].to_vec(),
+        [(0, 0), (0, 4), (4, 0), (4, 4), (2, 0)].to_vec(),
+        [(0, 0), (0, 2), (3, 0), (3, 2), (7, 0), (7, 2)].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|p| answer(p)).collect();
+    println(f"{answers}");
+    // 200000 points, the constraints' most, coordinates up to 8 * 10^7:
+    // a 400 by 500 grid, its columns 1 to 200000 apart and its rows 1 to
+    // 160000; a fifth of the places on a 1000 by 1000 lattice 80000
+    // apart; and two columns 8 * 10^7 apart, each with 100000 points 1
+    // to 799 apart
+    let mut seed = 3382;
+    let mut gx: Vec[i64] = [0].to_vec();
+    for _ in 1..400 {
+        gx.push(gx[gx.len() - 1] + 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 200000);
+    }
+    let mut gy: Vec[i64] = [0].to_vec();
+    for _ in 1..500 {
+        gy.push(gy[gy.len() - 1] + 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 160000);
+    }
+    let mut grid: Vec[(i64, i64)] = Vec.new();
+    for x in gx.iter() {
+        for y in gy.iter() {
+            grid.push((x, y));
+        }
+    }
+    let mut seen: Set[(i64, i64)] = Set.new();
+    let mut lattice: Vec[(i64, i64)] = Vec.new();
+    while lattice.len() < 200000 {
+        let p = (next_random(mut seed) % 1000 * 80000, next_random(mut seed) % 1000 * 80000);
+        if seen.insert(p) {
+            lattice.push(p);
+        }
+    }
+    let mut columns: Vec[(i64, i64)] = Vec.new();
+    let mut y = 0;
+    for _ in 0..100000 {
+        columns.push((0, y));
+        columns.push((80000000, y));
+        y += 1 + next_random(mut seed) % 799;
+    }
+    let big = [answer(grid), answer(lattice), answer(columns)];
+    println(f"{big}");
+    // 2000 random sets of 1 to 12 points with coordinates up to a top of
+    // 1 to 6
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let top = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % min(12, (top + 1) * (top + 1));
+        let got = answer(scatter(mut seed, n, top));
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random sets: sum {total}, checksum {check}");
+}

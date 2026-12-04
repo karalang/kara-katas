@@ -1,0 +1,461 @@
+// LeetCode #3382: Maximum Area Rectangle With Point Constraints II -- the
+// differential. The five arms against the statement read literally: every
+// box on the coordinate grid, x1 < x2 and y1 < y2 from 0 to the top, kept
+// when all four of its corners are points and the points on it or inside
+// it number exactly four; the largest area, or -1. 2000 random sets of 1
+// to 10 distinct points with coordinates up to a top of 1 to 6, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1 or a positive area at most top squared; with fewer than four
+//     points, -1
+// P3  the points listed in reverse: the same answer
+// P4  every y mirrored to top - y: the same answer
+// P5  every x times 2 and every y times 3 plus 7 * 10^7: six times the
+//     answer, or -1 still
+// P6  each arm agrees with at least three of the other four
+
+fn literal(x_coord: ref Vec[i64], y_coord: ref Vec[i64], top: i64) -> i64 {
+    let has = |x: i64, y: i64| (0..x_coord.len()).any(|i| x_coord[i] == x and y_coord[i] == y);
+    let mut best = -1;
+    for x1 in 0..top + 1 {
+        for x2 in x1 + 1..top + 1 {
+            for y1 in 0..top + 1 {
+                for y2 in y1 + 1..top + 1 {
+                    if not (has(x1, y1) and has(x1, y2) and has(x2, y1) and has(x2, y2)) {
+                        continue;
+                    }
+                    let on_or_in = (0..x_coord.len()).filter(|i| x1 <= x_coord[i] and x_coord[i] <= x2 and y1 <= y_coord[i] and y_coord[i] <= y2).count();
+                    if on_or_in == 4 and (x2 - x1) * (y2 - y1) > best {
+                        best = (x2 - x1) * (y2 - y1);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- rect (a_rect.kara) ---------------------------------------------
+
+fn rect_add(tree: mut ref Vec[i64], rank: i64) {
+    let mut i = rank + 1;
+    while i < tree.len() {
+        tree[i] += 1;
+        i += i & -i;
+    }
+}
+
+// the points passed with a rank below `rank`
+fn rect_below(tree: ref Vec[i64], rank: i64) -> i64 {
+    let mut i = rank;
+    let mut sum = 0;
+    while i > 0 {
+        sum += tree[i];
+        i -= i & -i;
+    }
+    sum
+}
+
+fn rect_max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let n = x_coord.len();
+    let mut ys = y_coord.clone();
+    ys.sort();
+    ys.dedup();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| (x_coord[i], y_coord[i]));
+    let mut tree: Vec[i64] = Vec.filled(ys.len() + 1, 0);
+    let mut last: Map[(i64, i64), (i64, i64)] = Map.new();
+    let mut best: Option[i64] = None;
+    let mut start = 0;
+    while start < n {
+        let x = x_coord[order[start]];
+        let mut end = start;
+        while end < n and x_coord[order[end]] == x {
+            end += 1;
+        }
+        let column: Vec[i64] = order[start..end].iter().map(|i| ys.partition_point(|y| y < y_coord[i])).collect();
+        for k in 1..column.len() {
+            let (lo, hi) = (column[k - 1], column[k]);
+            if let Some((x0, seen)) = last.get((lo, hi)) {
+                if rect_below(tree, hi + 1) - rect_below(tree, lo) == seen {
+                    let area = (x - x0) * (ys[hi] - ys[lo]);
+                    best = Some(best.map_or(area, |b| max(b, area)));
+                }
+            }
+        }
+        for rank in column.iter() {
+            rect_add(mut tree, rank);
+        }
+        for k in 1..column.len() {
+            let (lo, hi) = (column[k - 1], column[k]);
+            last[(lo, hi)] = (x, rect_below(tree, hi + 1) - rect_below(tree, lo));
+        }
+        start = end;
+    }
+    best.unwrap_or(-1)
+}
+
+
+// ---- neighbours (a_rect_neighbours.kara) ----------------------------
+
+fn neighbours_neighbours(order: ref Vec[i64], same: ref Vec[i64]) -> Vec[i64] {
+    let mut next: Vec[i64] = Vec.filled(order.len(), -1);
+    for k in 1..order.len() {
+        if same[order[k - 1]] == same[order[k]] {
+            next[order[k - 1]] = order[k];
+        }
+    }
+    next
+}
+
+fn neighbours_max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let n = x_coord.len();
+    let mut by_x: Vec[i64] = (0..n).collect();
+    by_x.sort_by_key(|i| (x_coord[i], y_coord[i]));
+    let mut by_y: Vec[i64] = (0..n).collect();
+    by_y.sort_by_key(|i| (y_coord[i], x_coord[i]));
+    let up = neighbours_neighbours(by_x, x_coord);
+    let right = neighbours_neighbours(by_y, y_coord);
+    // the rectangles, as their lower left and upper right points
+    let mut boxes: Vec[(i64, i64)] = Vec.new();
+    for p in 0..n {
+        let (a, b) = (up[p], right[p]);
+        if a >= 0 and b >= 0 and right[a] >= 0 and right[a] == up[b] {
+            boxes.push((p, up[b]));
+        }
+    }
+    // each count: (x, y, which box, sign); the points with coordinates
+    // no greater than both
+    let mut queries: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for (k, (p, q)) in boxes.iter().enumerate() {
+        let (x1, y1, x2, y2) = (x_coord[p], y_coord[p], x_coord[q], y_coord[q]);
+        queries.push((x2, y2, k, 1));
+        queries.push((x1 - 1, y2, k, -1));
+        queries.push((x2, y1 - 1, k, -1));
+        queries.push((x1 - 1, y1 - 1, k, 1));
+    }
+    queries.sort();
+    let mut ys = y_coord.clone();
+    ys.sort();
+    ys.dedup();
+    let mut tree: Vec[i64] = Vec.filled(ys.len() + 1, 0);
+    let mut inside: Vec[i64] = Vec.filled(boxes.len(), 0);
+    let mut passed = 0;
+    for (x, y, k, sign) in queries.iter() {
+        while passed < n and x_coord[by_x[passed]] <= x {
+            let mut i = ys.partition_point(|v| v < y_coord[by_x[passed]]) + 1;
+            while i < tree.len() {
+                tree[i] += 1;
+                i += i & -i;
+            }
+            passed += 1;
+        }
+        let mut i = ys.partition_point(|v| v <= y);
+        let mut count = 0;
+        while i > 0 {
+            count += tree[i];
+            i -= i & -i;
+        }
+        inside[k] += sign * count;
+    }
+    boxes.iter().zip(inside.iter()).filter(|(_, c)| c == 4).map(|((p, q), _)| (x_coord[q] - x_coord[p]) * (y_coord[q] - y_coord[p])).max().unwrap_or(-1)
+}
+
+
+// ---- latest (a_rect_latest.kara) ------------------------------------
+
+struct LatestLatest {
+    size: i64,
+    tree: Vec[i64],
+}
+
+impl LatestLatest {
+    fn new(n: i64) -> LatestLatest {
+        LatestLatest { size: n, tree: Vec.filled(2 * n, -1) }
+    }
+
+    fn set(mut ref self, at: i64, x: i64) {
+        let mut i = at + self.size;
+        self.tree[i] = x;
+        while i > 1 {
+            i /= 2;
+            self.tree[i] = max(self.tree[2 * i], self.tree[2 * i + 1]);
+        }
+    }
+
+    // the latest column over the ranks from lo to hi, both included
+    fn latest(self, lo: i64, hi: i64) -> i64 {
+        let mut (l, r) = (lo + self.size, hi + self.size + 1);
+        let mut best = -1;
+        while l < r {
+            if l % 2 == 1 {
+                best = max(best, self.tree[l]);
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                best = max(best, self.tree[r]);
+            }
+            l /= 2;
+            r /= 2;
+        }
+        best
+    }
+}
+
+fn latest_max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let mut ys = y_coord.clone();
+    ys.sort();
+    ys.dedup();
+    let mut points: Vec[(i64, i64)] = x_coord.iter().zip(y_coord.iter()).map(|(x, y)| (x, ys.partition_point(|v| v < y))).collect();
+    points.sort();
+    let mut seen = LatestLatest.new(ys.len());
+    let mut above: Vec[i64] = Vec.filled(ys.len(), -1);
+    let mut best = -1;
+    for column in points.chunk_by(|a, b| a.0 == b.0) {
+        let x = column[0].0;
+        for pair in column.windows(2) {
+            let (lo, hi) = (pair[0].1, pair[1].1);
+            let x0 = seen.latest(lo, lo);
+            if x0 >= 0 and above[lo] == hi and seen.latest(hi, hi) == x0 and seen.latest(lo, hi) == x0 {
+                best = max(best, (x - x0) * (ys[hi] - ys[lo]));
+            }
+        }
+        for (k, (_, rank)) in column.iter().enumerate() {
+            seen.set(rank, x);
+            above[rank] = if k + 1 < column.len() { column[k + 1].1 } else { -1 };
+        }
+    }
+    best
+}
+
+
+// ---- merge (a_rect_merge.kara) --------------------------------------
+
+fn merge_merged(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.with_capacity(a.len() + b.len());
+    let mut (i, j) = (0, 0);
+    while i < a.len() or j < b.len() {
+        if j == b.len() or (i < a.len() and a[i] <= b[j]) {
+            out.push(a[i]);
+            i += 1;
+        } else {
+            out.push(b[j]);
+            j += 1;
+        }
+    }
+    out
+}
+
+// the y values in `ys` from lo to hi, both included
+fn merge_between(ys: ref Vec[i64], lo: i64, hi: i64) -> i64 {
+    ys.partition_point(|y| y <= hi) - ys.partition_point(|y| y < lo)
+}
+
+fn merge_max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let n = x_coord.len();
+    let mut points: Vec[(i64, i64)] = x_coord.iter().zip(y_coord.iter()).map(|(x, y)| (x, y)).collect();
+    points.sort();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree: Vec[Vec[i64]] = Vec.filled(2 * size, Vec.new());
+    for (i, (_, y)) in points.iter().enumerate() {
+        tree[size + i] = [y].to_vec();
+    }
+    for i in (1..size).rev() {
+        tree[i] = merge_merged(tree[2 * i], tree[2 * i + 1]);
+    }
+    // the points with x from x1 to x2 and y from y1 to y2
+    let count = |x1: i64, x2: i64, y1: i64, y2: i64| {
+        let mut l = points.partition_point(|p| p.0 < x1) + size;
+        let mut r = points.partition_point(|p| p.0 <= x2) + size;
+        let mut total = 0;
+        while l < r {
+            if l % 2 == 1 {
+                total += merge_between(tree[l], y1, y2);
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                total += merge_between(tree[r], y1, y2);
+            }
+            l /= 2;
+            r /= 2;
+        }
+        total
+    };
+    let mut last: Map[(i64, i64), i64] = Map.new();
+    let mut best = -1;
+    for pair in points.windows(2) {
+        let ((x, y1), (x_above, y2)) = (pair[0], pair[1]);
+        if x != x_above {
+            continue;
+        }
+        if let Some(x0) = last.get((y1, y2)) {
+            if count(x0, x, y1, y2) == 4 {
+                best = max(best, (x - x0) * (y2 - y1));
+            }
+        }
+        last[(y1, y2)] = x;
+    }
+    best
+}
+
+
+// ---- solution (a_rect_solution.kara) --------------------------------
+
+fn solution_sum(bit: ref Vec[i64], i: i64) -> i64 {
+    let mut i = i;
+    let mut s = 0;
+    while i > 0 {
+        s += bit[i];
+        i -= i & i.wrapping_neg();
+    }
+    s
+}
+
+fn solution_add(bit: mut ref Vec[i64], i: i64) {
+    let mut i = i;
+    i += 1;
+    while i < bit.len() {
+        bit[i] += 1;
+        i += i & i.wrapping_neg();
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_rectangle_area(x_coord: Vec[i32], y_coord: Vec[i32]) -> i64 {
+        let n = x_coord.len();
+        let mut pts: Vec[(i32, i32)] = (0..n).map(|i| (x_coord[i], y_coord[i])).collect();
+        pts.sort();
+        let mut ys = y_coord.clone();
+        ys.sort();
+        ys.dedup();
+        let m = ys.len();
+        let mut bit = Vec.filled(m + 1, 0);
+        let mut last: Map[(i64, i64), (i32, i64)] = Map.new();
+        let mut ans: i64 = -1;
+        let mut i = 0;
+        while i < n {
+            let mut j = i;
+            while j < n and pts[j].0 == pts[i].0 {
+                j += 1;
+            }
+            let x = pts[i].0;
+            let col: Vec[i64] = pts[i..j].iter().map(|(_, y)| ys.binary_search(y).unwrap()).collect();
+            for k in 1..col.len() {
+                let (lo, hi) = (col[k - 1], col[k]);
+                if let Some((px, c)) = last.get((lo, hi)).cloned() {
+                    if solution_sum(bit, hi + 1) - solution_sum(bit, lo) == c {
+                        ans = ans.max((x - px) as i64 * (ys[hi] - ys[lo]) as i64);
+                    }
+                }
+            }
+            for r in ref col {
+                solution_add(mut bit, r);
+            }
+            for k in 1..col.len() {
+                let (lo, hi) = (col[k - 1], col[k]);
+                last.insert((lo, hi), (x, solution_sum(bit, hi + 1) - solution_sum(bit, lo)));
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+fn solution_max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let xs: Vec[i32] = x_coord.iter().map(|x| x as i32).collect();
+    let ys: Vec[i32] = y_coord.iter().map(|y| y as i32).collect();
+    Solution.max_rectangle_area(xs, ys)
+}
+
+
+fn answer(arm: i64, x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => rect_max_rectangle_area(x_coord, y_coord),
+        1 => neighbours_max_rectangle_area(x_coord, y_coord),
+        2 => latest_max_rectangle_area(x_coord, y_coord),
+        3 => merge_max_rectangle_area(x_coord, y_coord),
+        _ => solution_max_rectangle_area(x_coord, y_coord),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["rect", "neighbours", "latest", "merge", "solution"];
+    let mut seed = 3382;
+    let mut cases: Vec[(Vec[i64], Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let top = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % min(10, (top + 1) * (top + 1));
+        let mut taken: Vec[(i64, i64)] = Vec.new();
+        while taken.len() < n {
+            let p = (next_random(mut seed) % (top + 1), next_random(mut seed) % (top + 1));
+            if not taken.contains(p) {
+                taken.push(p);
+            }
+        }
+        cases.push((taken.iter().map(|(x, _)| x).collect(), taken.iter().map(|(_, y)| y).collect(), top));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (xs, ys, top)) in cases.iter().enumerate() {
+        let want = literal(xs, ys, top);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let rev_x: Vec[i64] = xs.iter().rev().cloned().collect();
+        let rev_y: Vec[i64] = ys.iter().rev().cloned().collect();
+        let mirrored: Vec[i64] = ys.iter().map(|y| top - y).collect();
+        let wide_x: Vec[i64] = xs.iter().map(|x| 2 * x).collect();
+        let wide_y: Vec[i64] = ys.iter().map(|y| 3 * y + 70000000).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, xs, ys)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let widened = answer(arm, wide_x, wide_y);
+            let verdicts = [
+                g == want,
+                (g == -1 or (g > 0 and g <= top * top)) and (xs.len() >= 4 or g == -1),
+                answer(arm, rev_x, rev_y) == g,
+                answer(arm, xs, mirrored) == g,
+                if g == -1 { widened == -1 } else { widened == 6 * g },
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} x {xs} y {ys}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} sets, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

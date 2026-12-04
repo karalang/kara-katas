@@ -1,0 +1,101 @@
+// LeetCode #3382 bench -- the points swept column by column, left to
+// right, a Fenwick tree over the ranks of the y values counting the
+// points passed. A rectangle with no other point on it has, on its left
+// and right edges, two points next to each other in their column; for
+// each such pair, a `Map` keeps the last column it was seen in and the
+// count of points between its two y values by then. Seen again, the pair
+// makes a rectangle exactly when that count has not grown. O(n log n)
+
+fn add(tree: mut ref Vec[i64], rank: i64) {
+    let mut i = rank + 1;
+    while i < tree.len() {
+        tree[i] += 1;
+        i += i & -i;
+    }
+}
+
+// the points passed with a rank below `rank`
+fn below(tree: ref Vec[i64], rank: i64) -> i64 {
+    let mut i = rank;
+    let mut sum = 0;
+    while i > 0 {
+        sum += tree[i];
+        i -= i & -i;
+    }
+    sum
+}
+
+fn max_rectangle_area(x_coord: ref Vec[i64], y_coord: ref Vec[i64]) -> i64 {
+    let n = x_coord.len();
+    let mut ys = y_coord.clone();
+    ys.sort();
+    ys.dedup();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| (x_coord[i], y_coord[i]));
+    let mut tree: Vec[i64] = Vec.filled(ys.len() + 1, 0);
+    let mut last: Map[(i64, i64), (i64, i64)] = Map.new();
+    let mut best: Option[i64] = None;
+    let mut start = 0;
+    while start < n {
+        let x = x_coord[order[start]];
+        let mut end = start;
+        while end < n and x_coord[order[end]] == x {
+            end += 1;
+        }
+        let column: Vec[i64] = order[start..end].iter().map(|i| ys.partition_point(|y| y < y_coord[i])).collect();
+        for k in 1..column.len() {
+            let (lo, hi) = (column[k - 1], column[k]);
+            if let Some((x0, seen)) = last.get((lo, hi)) {
+                if below(tree, hi + 1) - below(tree, lo) == seen {
+                    let area = (x - x0) * (ys[hi] - ys[lo]);
+                    best = Some(best.map_or(area, |b| max(b, area)));
+                }
+            }
+        }
+        for rank in column.iter() {
+            add(mut tree, rank);
+        }
+        for k in 1..column.len() {
+            let (lo, hi) = (column[k - 1], column[k]);
+            last[(lo, hi)] = (x, below(tree, hi + 1) - below(tree, lo));
+        }
+        start = end;
+    }
+    best.unwrap_or(-1)
+}
+
+// ---- the bench --------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 2 * 10^5 points, the constraints' most, a fifth of the places on a
+    // 1000 by 1000 lattice 80000 apart, drawn once; then 5 rounds, the
+    // r-th moving one point off the lattice to a y of its own and
+    // answering again
+    let mut seed = 3382;
+    let n = 200000;
+    let mut seen: Set[(i64, i64)] = Set.new();
+    let mut xs: Vec[i64] = Vec.new();
+    let mut ys: Vec[i64] = Vec.new();
+    while xs.len() < n {
+        let p = (next_random(mut seed) % 1000 * 80000, next_random(mut seed) % 1000 * 80000);
+        if seen.insert(p) {
+            xs.push(p.0);
+            ys.push(p.1);
+        }
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..5 {
+        let i = (7919 * r + total % 1000) % n;
+        ys[i] = ys[i] / 80000 * 80000 + 1 + r;
+        let got = max_rectangle_area(xs, ys);
+        total += got;
+        check = (check * 31 + got % 1000000007 + 1) % 1000000007;
+    }
+    println(f"5 rounds over 200000 points: sum {total}, checksum {check}");
+}

@@ -1,0 +1,3 @@
+module maximumarearectanglewithpointconstraintsii
+
+go 1.21
