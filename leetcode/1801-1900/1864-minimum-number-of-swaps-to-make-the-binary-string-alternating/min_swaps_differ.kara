@@ -1,0 +1,66 @@
+// LeetCode #1864: Minimum Number of Swaps to Make the Binary String Alternating --
+// each alternating string built whole; one with as many ones as `s` is
+// reached in half the places where the two differ.
+// O(n)
+
+fn min_swaps(s: String) -> i64 {
+    // the places where `s` differs from each alternating string; a target
+    // with as many ones as `s` is reached in half its differences, one
+    // swap mending two places
+    let n = s.len();
+    let ones = s.chars().filter(|c| c == '1').count();
+    let mut best: Option[i64] = None;
+    for first in ['0', '1'] {
+        let target: Vec[char] = (0..n).map(|i| if i % 2 == 0 { first } else if first == '0' { '1' } else { '0' }).collect();
+        let target_ones = target.iter().filter(|c| *c == '1').count();
+        if target_ones != ones {
+            continue;
+        }
+        let differ = s.chars().zip(target.iter()).filter(|(a, b)| a != b).count();
+        let swaps = differ / 2;
+        best = Some(match best {
+            Some(b) => b.min(swaps),
+            None => swaps,
+        });
+    }
+    best.unwrap_or(-1)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{min_swaps("111000")} {min_swaps("010")} {min_swaps("1110")}");
+    // the edges: one character of each; two equal; already alternating
+    // from either end; one swap short, at odd and even lengths
+    println(f"{min_swaps("0")} {min_swaps("1")} {min_swaps("00")} {min_swaps("1010")} {min_swaps("0101")} {min_swaps("11000")} {min_swaps("110100")}");
+    // the constraints' most: 500 ones then 500 zeros; 1000 alternating;
+    // 1000 at random with 500 of each; and 501 ones then 499 zeros
+    let mut seed = 1864;
+    let halves = "1".repeat(500) + "0".repeat(500);
+    let alternating = "01".repeat(500);
+    let mut chars: Vec[char] = halves.chars().collect();
+    for k in (1..1000).rev() {
+        let j = next_random(mut seed) % (k + 1);
+        chars.swap(k, j);
+    }
+    let shuffled: String = chars.iter().collect();
+    let lopsided = "1".repeat(501) + "0".repeat(499);
+    println(f"the most: {min_swaps(halves)} {min_swaps(alternating)} {min_swaps(shuffled)} {min_swaps(lopsided)}");
+    // 3000 random cases of 1 to 12 characters
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push(if next_random(mut seed) % 2 == 0 { '0' } else { '1' });
+        }
+        check = (check * 31 + min_swaps(s) + 1) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
