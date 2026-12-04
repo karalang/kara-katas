@@ -1,0 +1,271 @@
+// LeetCode #1458: Max Dot Product of Two Subsequences -- differential
+// test of the five arms against the statement read literally, with five
+// more properties.
+
+// ---- max_dot_product.kara ----
+fn a0_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+    let n = nums1.len();
+    let m = nums2.len();
+    // best[i][j]: the largest dot product of non-empty subsequences of the
+    // first i values of nums1 and the first j of nums2, i32.MIN while there
+    // is none
+    let mut best = Vec.filled(n + 1, Vec.filled(m + 1, i32.MIN));
+    for i in 1..=n {
+        for j in 1..=m {
+            let pair = nums1[i - 1] * nums2[j - 1];
+            let with = pair + best[i - 1][j - 1].max(0);
+            best[i][j] = with.max(best[i - 1][j]).max(best[i][j - 1]);
+        }
+    }
+    best[n][m]
+}
+
+// ---- max_dot_product_rows.kara ----
+fn a1_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+    // one row of the table at a time: above[j] the best over the values of
+    // nums1 so far and the first j of nums2, i32.MIN while there is none
+    let mut above: Vec[i32] = Vec.filled(nums2.len() + 1, i32.MIN);
+    for x in nums1.iter() {
+        let mut row: Vec[i32] = Vec.filled(nums2.len() + 1, i32.MIN);
+        for (j, y) in nums2.iter().enumerate() {
+            let with = x * y + above[j].max(0);
+            row[j + 1] = with.max(above[j + 1]).max(row[j]);
+        }
+        above = row;
+    }
+    above[nums2.len()]
+}
+
+// ---- max_dot_product_memo.kara ----
+fn a2_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+    let mut memo: Vec[Vec[Option[i32]]] = Vec.filled(nums1.len(), Vec.filled(nums2.len(), None));
+    a2_best(nums1, nums2, 0, 0, mut memo)
+}
+
+// the largest dot product of non-empty subsequences of nums1 from i on and
+// nums2 from j on, i32.MIN when either is used up; each answer kept in
+// `memo` the first time it is worked out
+fn a2_best(nums1: Vec[i32], nums2: Vec[i32], i: i64, j: i64, memo: mut ref Vec[Vec[Option[i32]]]) -> i32 {
+    if i == nums1.len() or j == nums2.len() {
+        return i32.MIN;
+    }
+    if let Some(known) = memo[i][j] {
+        return known;
+    }
+    let take = nums1[i] * nums2[j] + a2_best(nums1, nums2, i + 1, j + 1, mut memo).max(0);
+    let answer = take.max(a2_best(nums1, nums2, i + 1, j, mut memo)).max(a2_best(nums1, nums2, i, j + 1, mut memo));
+    memo[i][j] = Some(answer);
+    answer
+}
+
+// ---- max_dot_product_signs.kara ----
+fn a3_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+    let high1 = nums1.iter().max().unwrap();
+    let low1 = nums1.iter().min().unwrap();
+    let high2 = nums2.iter().max().unwrap();
+    let low2 = nums2.iter().min().unwrap();
+    // every product negative: one side all below 0 and the other all
+    // above, and the best is the one pair nearest 0
+    if high1 < 0 and low2 > 0 {
+        return high1 * low2;
+    }
+    if high2 < 0 and low1 > 0 {
+        return low1 * high2;
+    }
+    // otherwise some pair's product is at least 0, so the best never needs
+    // a negative sum: the table allows the empty subsequences, at 0
+    let mut table = Vec.filled(nums1.len() + 1, Vec.filled(nums2.len() + 1, 0i32));
+    for i in 0..nums1.len() {
+        for j in 0..nums2.len() {
+            table[i + 1][j + 1] = (table[i][j] + nums1[i] * nums2[j]).max(table[i][j + 1]).max(table[i + 1][j]);
+        }
+    }
+    table[nums1.len()][nums2.len()]
+}
+
+// ---- max_dot_product_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn a4_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+        let (n, m) = (nums1.len(), nums2.len());
+        let mut dp = Vec.filled(n + 1, Vec.filled(m + 1, i32.MIN));
+        for i in 1..=n {
+            for j in 1..=m {
+                let prod = nums1[i - 1] * nums2[j - 1];
+                dp[i][j] = prod
+                    .max(prod + dp[i - 1][j - 1].max(0))
+                    .max(dp[i - 1][j])
+                    .max(dp[i][j - 1]);
+            }
+        }
+        dp[n][m]
+    }
+}
+
+fn a4_max_dot_product(nums1: Vec[i32], nums2: Vec[i32]) -> i32 {
+    A4Solution.a4_max_dot_product(nums1, nums2)
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n values from -top to top
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    (0..n).map(|_| (next_random(mut seed) % (2 * top + 1) - top) as i32).collect()
+}
+
+// the values of `nums` at the bits set in `mask`, in order
+fn picked(nums: Vec[i32], mask: i64) -> Vec[i32] {
+    let mut out: Vec[i32] = Vec.new();
+    for i in 0..nums.len() {
+        if (mask >> i) & 1 == 1 {
+            out.push(nums[i]);
+        }
+    }
+    out
+}
+
+// the statement read literally: every non-empty subsequence of nums1
+// against every one of nums2 of the same length, the largest dot product
+fn literal(nums1: Vec[i32], nums2: Vec[i32]) -> i64 {
+    let mut best = i64.MIN;
+    for p in 1..(1 << nums1.len()) {
+        let a = picked(nums1, p);
+        for q in 1..(1 << nums2.len()) {
+            let b = picked(nums2, q);
+            if a.len() == b.len() {
+                let mut dot: i64 = 0;
+                for k in 0..a.len() {
+                    dot += a[k] as i64 * b[k] as i64;
+                }
+                best = best.max(dot);
+            }
+        }
+    }
+    best
+}
+
+fn arm(i: i64, nums1: Vec[i32], nums2: Vec[i32]) -> i64 {
+    match i {
+        0 => a0_max_dot_product(nums1, nums2),
+        1 => a1_max_dot_product(nums1, nums2),
+        2 => a2_max_dot_product(nums1, nums2),
+        3 => a3_max_dot_product(nums1, nums2),
+        _ => a4_max_dot_product(nums1, nums2),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums1: Vec[i32], nums2: Vec[i32]) {
+    t.cases += 1;
+    let star = arm(0, nums1, nums2);
+    t.check = (t.check * 131 + star) % 1000000007;
+    let n = nums1.len();
+    let m = nums2.len();
+    let want = if n <= 8 and m <= 8 { Some(literal(nums1, nums2)) } else { None };
+    let back1: Vec[i32] = nums1.iter().rev().collect();
+    let back2: Vec[i32] = nums2.iter().rev().collect();
+    let neg1: Vec[i32] = nums1.iter().map(|x| -x).collect();
+    let neg2: Vec[i32] = nums2.iter().map(|x| -x).collect();
+    let mut longer = nums1.clone();
+    longer.push(0);
+    let mut pair = i64.MIN;
+    for x in nums1.iter() {
+        for y in nums2.iter() {
+            pair = pair.max(x as i64 * y as i64);
+        }
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {n} and {m} values";
+        let got = arm(i, nums1, nums2);
+        // P1: the statement read literally, while both have at most 8
+        // values
+        if let Some(w) = want {
+            expect(mut t, 1, got == w, f"P1 {what}");
+        }
+        // P2: the two swapped give the same answer
+        expect(mut t, 2, arm(i, nums2, nums1) == got, f"P2 {what}");
+        // P3: both reversed give the same answer
+        expect(mut t, 3, arm(i, back1, back2) == got, f"P3 {what}");
+        // P4: both negated give the same answer
+        expect(mut t, 4, arm(i, neg1, neg2) == got, f"P4 {what}");
+        // P5: at least the best single pair, and a 0 more on nums1 gives at
+        // least as much
+        expect(mut t, 5, got >= pair and arm(i, longer, nums2) >= got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges: one value each, of each sign
+    // pairing; all negative against all positive both ways; zeros; and 500
+    // values of 1000 against 500 of -1000 and of 1000, and the constraints'
+    // most. Every case is drawn before any arm answers.
+    let mut cases: Vec[(Vec[i32], Vec[i32])] = [
+        ([2, 1, -2, 5].to_vec(), [3, 0, -6].to_vec()),
+        ([3, -2].to_vec(), [2, -6, 7].to_vec()),
+        ([-1, -1].to_vec(), [1, 1].to_vec()),
+        ([-7].to_vec(), [3].to_vec()),
+        ([7].to_vec(), [3].to_vec()),
+        ([-7].to_vec(), [-3].to_vec()),
+        ([0].to_vec(), [-3].to_vec()),
+        ([-3, -1, -4].to_vec(), [2, 5, 1].to_vec()),
+        ([2, 5, 1].to_vec(), [-3, -1, -4].to_vec()),
+        ([0, 0, 0].to_vec(), [-5, 5].to_vec()),
+    ];
+    cases.push((Vec.filled(500, 1000), Vec.filled(500, -1000)));
+    cases.push((Vec.filled(500, 1000), Vec.filled(500, 1000)));
+    let mut seed = 14581;
+    let a = draw(mut seed, 500, 1000);
+    let b = draw(mut seed, 500, 1000);
+    cases.push((a, b));
+    // 1990 random pairs: half of 1 to 8 values, half of 1 to 60, each from
+    // -top to top, top from 0 to 1000; a quarter of them with one side all
+    // negative and the other all positive
+    for c in 0..1990 {
+        let most = if c % 2 == 0 { 8 } else { 60 };
+        let n = 1 + next_random(mut seed) % most;
+        let m = 1 + next_random(mut seed) % most;
+        let top = next_random(mut seed) % 1001;
+        let mut x = draw(mut seed, n, top);
+        let mut y = draw(mut seed, m, top);
+        if c % 4 == 1 {
+            x = x.iter().map(|v| -1 - v.abs()).collect();
+            y = y.iter().map(|v| 1 + v.abs()).collect();
+        }
+        cases.push((x, y));
+    }
+    for j in 0..cases.len() {
+        let (x, y) = cases[j].clone();
+        check_case(mut t, x, y);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
