@@ -1,0 +1,346 @@
+// LeetCode #3366: Minimum Array Sum -- the differential. The five arms
+// against the statement read literally: every way to treat each value,
+// chosen by the digits of a number in base 5 (left alone, halved, less
+// k, halved then less k, or less k then halved), the operations applied
+// in that order, a subtraction allowed only on a value at least k, kept
+// when it spends no more than op1 halvings and op2 subtractions; the
+// least sum. 2000 random arrays of 1 to 5 values up to a top of 0 to 20,
+// k up to 20, op1 and op2 each up to the length, all drawn before any
+// arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to the sum of the values
+// P3  the array reversed: the same answer
+// P4  op1 and op2 each one more, up to the length: an answer no greater
+// P5  k of 0: the same answer as with no subtractions at all
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let n = nums.len();
+    let mut count = 1;
+    for _ in 0..n {
+        count *= 5;
+    }
+    let plans = [Vec.new(), ['h'].to_vec(), ['s'].to_vec(), ['h', 's'].to_vec(), ['s', 'h'].to_vec()];
+    let mut best: Option[i64] = None;
+    for code in 0..count {
+        let mut digits = code;
+        let mut halvings = 0;
+        let mut subtractions = 0;
+        let mut sum = 0;
+        let mut allowed = true;
+        for i in 0..n {
+            let mut x = nums[i];
+            for step in plans[digits % 5].iter() {
+                if step == 'h' {
+                    x = (x + 1) / 2;
+                    halvings += 1;
+                } else {
+                    if x < k {
+                        allowed = false;
+                    }
+                    x -= k;
+                    subtractions += 1;
+                }
+            }
+            digits /= 5;
+            sum += x;
+        }
+        if allowed and halvings <= op1 and subtractions <= op2 {
+            best = Some(match best {
+                Some(b) => min(b, sum),
+                None => sum,
+            });
+        }
+    }
+    best.unwrap()
+}
+
+
+// ---- star (a_minsum.kara) -------------------------------------------
+
+fn star_min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let unset = i64.MAX;
+    let mut best: Vec[Vec[i64]] = Vec.filled(op1 + 1, Vec.filled(op2 + 1, unset));
+    best[0][0] = 0;
+    for x in nums.iter() {
+        let half = (x + 1) / 2;
+        let mut next: Vec[Vec[i64]] = Vec.filled(op1 + 1, Vec.filled(op2 + 1, unset));
+        for a in 0..op1 + 1 {
+            for b in 0..op2 + 1 {
+                let here = best[a][b];
+                if here == unset {
+                    continue;
+                }
+                next[a][b] = min(next[a][b], here + x);
+                if a < op1 {
+                    next[a + 1][b] = min(next[a + 1][b], here + half);
+                }
+                if b < op2 and x >= k {
+                    next[a][b + 1] = min(next[a][b + 1], here + x - k);
+                }
+                if a < op1 and b < op2 {
+                    let mut both = unset;
+                    if half >= k {
+                        both = half - k;
+                    }
+                    if x >= k {
+                        both = min(both, (x - k + 1) / 2);
+                    }
+                    if both != unset {
+                        next[a + 1][b + 1] = min(next[a + 1][b + 1], here + both);
+                    }
+                }
+            }
+        }
+        best = next;
+    }
+    best.iter().map(|row| row.iter().min().unwrap()).min().unwrap()
+}
+
+
+// ---- memo (a_minsum_memo.kara) --------------------------------------
+
+fn memo_min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let mut memo: Vec[i64] = Vec.filled(nums.len() * (op1 + 1) * (op2 + 1), -1);
+    memo_least(nums, k, op1, op2, mut memo, 0, op1, op2)
+}
+
+fn memo_least(nums: ref Vec[i64], k: i64, op1: i64, op2: i64, memo: mut ref Vec[i64], i: i64, a: i64, b: i64) -> i64 {
+    if i == nums.len() {
+        return 0;
+    }
+    let at = (i * (op1 + 1) + a) * (op2 + 1) + b;
+    if memo[at] >= 0 {
+        return memo[at];
+    }
+    let x = nums[i];
+    let half = (x + 1) / 2;
+    let mut best = x + memo_least(nums, k, op1, op2, mut memo, i + 1, a, b);
+    if a > 0 {
+        best = min(best, half + memo_least(nums, k, op1, op2, mut memo, i + 1, a - 1, b));
+    }
+    if b > 0 and x >= k {
+        best = min(best, x - k + memo_least(nums, k, op1, op2, mut memo, i + 1, a, b - 1));
+    }
+    if a > 0 and b > 0 and (half >= k or x >= k) {
+        let both = if half >= k and x >= k {
+            min(half - k, (x - k + 1) / 2)
+        } else if half >= k {
+            half - k
+        } else {
+            (x - k + 1) / 2
+        };
+        best = min(best, both + memo_least(nums, k, op1, op2, mut memo, i + 1, a - 1, b - 1));
+    }
+    memo[at] = best;
+    best
+}
+
+
+// ---- inplace (a_minsum_inplace.kara) --------------------------------
+
+fn inplace_ways(x: i64, k: i64) -> Array[Option[i64], 4] {
+    let half = (x + 1) / 2;
+    let less = if x >= k { Some(x - k) } else { None };
+    let both = match (half >= k, less) {
+        (true, Some(l)) => Some(min(half - k, (l + 1) / 2)),
+        (true, None) => Some(half - k),
+        (false, Some(l)) => Some((l + 1) / 2),
+        (false, None) => None,
+    };
+    [Some(half), less, both, Some(x)]
+}
+
+fn inplace_min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let mut best: Vec[Vec[Option[i64]]] = Vec.filled(op1 + 1, Vec.filled(op2 + 1, None));
+    best[0][0] = Some(0);
+    for x in nums.iter() {
+        let [half, less, both, alone] = inplace_ways(x, k);
+        for a in (0..op1 + 1).rev() {
+            for b in (0..op2 + 1).rev() {
+                let mut here: Option[i64] = None;
+                let mut take = |from: Option[i64], cost: Option[i64]| {
+                    if let (Some(f), Some(c)) = (from, cost) {
+                        here = Some(match here {
+                            Some(h) => min(h, f + c),
+                            None => f + c,
+                        });
+                    }
+                };
+                take(best[a][b], alone);
+                if a > 0 {
+                    take(best[a - 1][b], half);
+                }
+                if b > 0 {
+                    take(best[a][b - 1], less);
+                }
+                if a > 0 and b > 0 {
+                    take(best[a - 1][b - 1], both);
+                }
+                best[a][b] = here;
+            }
+        }
+    }
+    best.iter().flat_map(|row| row.iter().filter_map(|v| v.as_ref())).min().unwrap()
+}
+
+
+// ---- states (a_minsum_states.kara) ----------------------------------
+
+fn states_min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let mut states: Map[(i64, i64), i64] = Map.new();
+    states.insert((0, 0), 0);
+    for x in nums.iter() {
+        let half = (x + 1) / 2;
+        let mut moves: Vec[(i64, i64, i64)] = [(0, 0, x), (1, 0, half)].to_vec();
+        if x >= k {
+            moves.push((0, 1, x - k));
+            moves.push((1, 1, (x - k + 1) / 2));
+        }
+        if half >= k {
+            moves.push((1, 1, half - k));
+        }
+        let mut next: Map[(i64, i64), i64] = Map.new();
+        for ((a, b), sum) in states.iter() {
+            for (da, db, value) in moves.iter() {
+                let to = (a + da, b + db);
+                if to.0 > op1 or to.1 > op2 {
+                    continue;
+                }
+                let total = sum + value;
+                let slot = next.entry(to).or_insert(total);
+                if total < *slot {
+                    *slot = total;
+                }
+            }
+        }
+        states = next;
+    }
+    states.values().min().unwrap()
+}
+
+
+// ---- solution (a_minsum_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_array_sum(nums: Vec[i32], k: i32, op1: i32, op2: i32) -> i32 {
+        let (o1, o2) = (op1 as i64, op2 as i64);
+        let inf = i32.MAX / 2;
+        let mut dp = Vec.filled(o1 + 1, Vec.filled(o2 + 1, inf));
+        dp[0][0] = 0;
+        for x in ref nums {
+            let mut nd = Vec.filled(o1 + 1, Vec.filled(o2 + 1, inf));
+            for i in 0..=o1 {
+                for j in 0..=o2 {
+                    if dp[i][j] >= inf {
+                        continue;
+                    }
+                    let cur = dp[i][j];
+                    nd[i][j] = nd[i][j].min(cur + x);
+                    if i < o1 {
+                        nd[i + 1][j] = nd[i + 1][j].min(cur + (x + 1) / 2);
+                    }
+                    if j < o2 and x >= k {
+                        nd[i][j + 1] = nd[i][j + 1].min(cur + x - k);
+                    }
+                    if i < o1 and j < o2 {
+                        let h = (x + 1) / 2;
+                        if h >= k {
+                            nd[i + 1][j + 1] = nd[i + 1][j + 1].min(cur + h - k);
+                        }
+                        if x >= k {
+                            nd[i + 1][j + 1] = nd[i + 1][j + 1].min(cur + (x - k + 1) / 2);
+                        }
+                    }
+                }
+            }
+            dp = nd;
+        }
+        dp.into_iter().flat_map(|v| v.into_iter()).min().unwrap()
+    }
+}
+
+fn solution_min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    Solution.min_array_sum(nums.iter().map(|x| x as i32).collect(), k as i32, op1 as i32, op2 as i32)
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    match arm {
+        0 => star_min_array_sum(nums, k, op1, op2),
+        1 => memo_min_array_sum(nums, k, op1, op2),
+        2 => inplace_min_array_sum(nums, k, op1, op2),
+        3 => states_min_array_sum(nums, k, op1, op2),
+        _ => solution_min_array_sum(nums, k, op1, op2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "inplace", "states", "solution"];
+    let mut seed = 3366;
+    let mut cases: Vec[(Vec[i64], i64, i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 5;
+        let top = next_random(mut seed) % 21;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let k = next_random(mut seed) % 21;
+        let op1 = next_random(mut seed) % (n + 1);
+        let op2 = next_random(mut seed) % (n + 1);
+        cases.push((nums, k, op1, op2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (nums, k, op1, op2)) in cases.iter().enumerate() {
+        let want = literal(nums, k, op1, op2);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let sum: i64 = nums.iter().sum();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums, k, op1, op2)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= sum,
+                answer(arm, reversed, k, op1, op2) == g,
+                answer(arm, nums, k, min(op1 + 1, n), min(op2 + 1, n)) <= g,
+                answer(arm, nums, 0, op1, op2) == answer(arm, nums, 0, op1, 0),
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} k {k} op1 {op1} op2 {op2}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,85 @@
+// LeetCode #3366 -- only the counts actually reached, kept in a `Map`
+// from (halvings, subtractions) to the least sum there, each value moving
+// every state on by each of its ways that the budget allows; the answer
+// the least of the last map's sums. O(n op1 op2)
+
+fn min_array_sum(nums: ref Vec[i64], k: i64, op1: i64, op2: i64) -> i64 {
+    let mut states: Map[(i64, i64), i64] = Map.new();
+    states.insert((0, 0), 0);
+    for x in nums.iter() {
+        let half = (x + 1) / 2;
+        let mut moves: Vec[(i64, i64, i64)] = [(0, 0, x), (1, 0, half)].to_vec();
+        if x >= k {
+            moves.push((0, 1, x - k));
+            moves.push((1, 1, (x - k + 1) / 2));
+        }
+        if half >= k {
+            moves.push((1, 1, half - k));
+        }
+        let mut next: Map[(i64, i64), i64] = Map.new();
+        for ((a, b), sum) in states.iter() {
+            for (da, db, value) in moves.iter() {
+                let to = (a + da, b + db);
+                if to.0 > op1 or to.1 > op2 {
+                    continue;
+                }
+                let total = sum + value;
+                let slot = next.entry(to).or_insert(total);
+                if total < *slot {
+                    *slot = total;
+                }
+            }
+        }
+        states = next;
+    }
+    states.values().min().unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and three more: no operations, k of 0, and
+    // a value that must be halved before it is less k
+    let examples: Vec[(Vec[i64], i64, i64, i64)] = [
+        ([2, 8, 3, 19, 3].to_vec(), 3, 1, 1),
+        ([2, 4, 3].to_vec(), 3, 2, 1),
+        ([5, 6].to_vec(), 2, 0, 0),
+        ([7, 9].to_vec(), 0, 1, 2),
+        ([10, 1].to_vec(), 5, 1, 1),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, k, op1, op2)| min_array_sum(nums, k, op1, op2)).collect();
+    println(f"{answers}");
+    // 100 values up to 10^5, the constraints' most: every operation
+    // allowed with k of 5 * 10^4; half of them each with k of 1000; and
+    // every value 10^5 with k of 10^5
+    let mut seed = 3366;
+    let n = 100;
+    let nums: Vec[i64] = (0..n).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 100001).collect();
+    let big = [
+        min_array_sum(nums, 50000, n, n),
+        min_array_sum(nums, 1000, 50, 50),
+        min_array_sum(Vec.filled(n, 100000), 100000, n, n),
+    ];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 12 values up to a top of 0 to 40, k up
+    // to 40, op1 and op2 each up to the length
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = next_random(mut seed) % 41;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let k = next_random(mut seed) % 41;
+        let op1 = next_random(mut seed) % (n + 1);
+        let op2 = next_random(mut seed) % (n + 1);
+        let got = min_array_sum(nums, k, op1, op2);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
