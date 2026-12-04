@@ -1,0 +1,61 @@
+// LeetCode #1470: Shuffle the Array -- in place: every value is below
+// 2^10, so each y is packed above its x in the first half, and the pairs
+// unpacked from the back, where nothing unread is overwritten
+
+fn shuffle(nums: own Vec[i32], n: i32) -> Vec[i32] {
+    let mut nums = nums;
+    for i in 0..n {
+        nums[i] |= nums[i + n] << 10;
+    }
+    for i in (0..n).rev() {
+        let packed = nums[i];
+        nums[2 * i + 1] = packed >> 10;
+        nums[2 * i] = packed & 1023;
+    }
+    nums
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 2n values from 1 to top
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    (0..2 * n).map(|_| (1 + next_random(mut seed) % top) as i32).collect()
+}
+
+fn show(v: Vec[i32]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(",")}]"
+}
+
+fn main() {
+    // LeetCode's three examples, and three more: n = 1, the values all
+    // 1000, and n = 500 counting up
+    println(show(shuffle([2, 5, 1, 3, 4, 7].to_vec(), 3)));
+    println(show(shuffle([1, 2, 3, 4, 4, 3, 2, 1].to_vec(), 4)));
+    println(show(shuffle([1, 1, 2, 2].to_vec(), 2)));
+    println(show(shuffle([7, 9].to_vec(), 1)));
+    println(show(shuffle(Vec.filled(6, 1000), 3)));
+    let up: Vec[i32] = (1..=1000).collect();
+    let got = shuffle(up, 500);
+    println(f"1000 counting up: {got[0]} {got[1]} {got[2]} {got[3]} .. {got[998]} {got[999]}");
+    // 3000 random arrays of n from 1 to 500, values from 1 to top, top from
+    // 1 to 1000; each answer folded into a checksum in order
+    let mut seed = 1470;
+    let mut check = 0;
+    let mut length = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 500;
+        let top = 1 + next_random(mut seed) % 1000;
+        let got = shuffle(draw(mut seed, n, top), n as i32);
+        length += got.len();
+        for x in got.iter() {
+            check = (check * 31 + x) % 1000000007;
+        }
+    }
+    println(f"3000 random arrays: {length} values, checksum {check}");
+}

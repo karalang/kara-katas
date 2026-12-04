@@ -1,0 +1,343 @@
+// LeetCode #1434: Number of Ways to Wear Different Hats to Each Other -- differential
+// test of the five arms against the statement read literally, with five
+// more properties.
+
+// ---- number_ways.kara ----
+fn a0_number_ways(hats: Vec[Vec[i32]]) -> i32 {
+    // the hats in turn, and for each set of people already wearing one the
+    // ways they can, each hat given to a person who likes it and has none,
+    // or to no one; the sets taken from the largest down, so a hat goes to
+    // at most one person
+    let modulus = 1000000007;
+    let n = hats.len();
+    let mut likers: Vec[Vec[i64]] = Vec.filled(41, Vec.new());
+    for (p, liked) in hats.iter().enumerate() {
+        for h in liked.iter() {
+            likers[h].push(p);
+        }
+    }
+    let mut ways: Vec[i64] = Vec.filled(1 << n, 0);
+    ways[0] = 1;
+    for h in 1..=40 {
+        for mask in (0..1 << n).rev() {
+            if ways[mask] == 0 {
+                continue;
+            }
+            for p in likers[h].iter() {
+                if mask & (1 << p) == 0 {
+                    let next = mask | (1 << p);
+                    ways[next] = (ways[next] + ways[mask]) % modulus;
+                }
+            }
+        }
+    }
+    ways[(1 << n) - 1] as i32
+}
+
+// ---- number_ways_memo.kara ----
+fn a1_ways_from(h: i64, worn: i64, likers: Vec[Vec[i64]], full: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if worn == full {
+        return 1;
+    }
+    if h > 40 {
+        return 0;
+    }
+    if memo[h][worn] >= 0 {
+        return memo[h][worn];
+    }
+    // hat h to no one, or to each person who likes it and has none
+    let mut ways = a1_ways_from(h + 1, worn, likers, full, mut memo);
+    for p in likers[h].iter() {
+        if worn & (1 << p) == 0 {
+            ways = (ways + a1_ways_from(h + 1, worn | (1 << p), likers, full, mut memo)) % 1000000007;
+        }
+    }
+    memo[h][worn] = ways;
+    ways
+}
+
+fn a1_number_ways(hats: Vec[Vec[i32]]) -> i32 {
+    // top down over the hats, from the first, with the set of people
+    // already wearing one
+    let n = hats.len();
+    let mut likers: Vec[Vec[i64]] = Vec.filled(41, Vec.new());
+    for (p, liked) in hats.iter().enumerate() {
+        for h in liked.iter() {
+            likers[h].push(p);
+        }
+    }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(41, Vec.filled(1 << n, -1));
+    a1_ways_from(1, 0, likers, (1 << n) - 1, mut memo) as i32
+}
+
+// ---- number_ways_table.kara ----
+fn a2_number_ways(hats: Vec[Vec[i32]]) -> i32 {
+    // a full table, a row for the first h hats, each row from the one
+    // before: a set of people wearing hats from the first h either got
+    // none of hat h, or one person in it who likes hat h got it
+    let n = hats.len();
+    let full = (1 << n) - 1;
+    let mut likes: Vec[Vec[bool]] = Vec.filled(41, Vec.filled(n, false));
+    for p in 0..n {
+        for h in hats[p].iter() {
+            likes[h][p] = true;
+        }
+    }
+    let mut ways: Vec[Vec[i64]] = Vec.filled(41, Vec.filled(full + 1, 0));
+    ways[0][0] = 1;
+    for h in 1..=40 {
+        for mask in 0..=full {
+            let mut w = ways[h - 1][mask];
+            for p in 0..n {
+                if mask & (1 << p) != 0 and likes[h][p] {
+                    w = (w + ways[h - 1][mask ^ (1 << p)]) % 1000000007;
+                }
+            }
+            ways[h][mask] = w;
+        }
+    }
+    ways[40][full] as i32
+}
+
+// ---- number_ways_sparse.kara ----
+fn a3_number_ways(hats: Vec[Vec[i32]]) -> i32 {
+    // only the sets of people reached so far, each with its ways, in a
+    // `SortedMap`, and each hat in turn makes the next map from this one
+    let n = hats.len();
+    let mut likers: Vec[Vec[i64]] = Vec.filled(41, Vec.new());
+    for (p, liked) in hats.iter().enumerate() {
+        for h in liked.iter() {
+            likers[h].push(p);
+        }
+    }
+    let mut reached: SortedMap[i64, i64] = SortedMap.new();
+    reached.insert(0, 1);
+    for h in 1..=40 {
+        if likers[h].is_empty() {
+            continue;
+        }
+        let mut next = reached.clone();
+        for (mask, ways) in reached.iter() {
+            for p in likers[h].iter() {
+                if mask & (1 << p) == 0 {
+                    let w = next.entry(mask | (1 << p)).or_insert(0);
+                    *w = (*w + ways) % 1000000007;
+                }
+            }
+        }
+        reached = next;
+    }
+    reached.get((1 << n) - 1).unwrap_or(0) as i32
+}
+
+// ---- number_ways_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn a4_number_ways(hats: Vec[Vec[i32]]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = hats.len();
+        let mut people: Vec[Vec[i64]] = Vec.filled(41, Vec.new());
+        for (i, hs) in hats.iter().enumerate() {
+            for h in hs {
+                people[h].push(i);
+            }
+        }
+        let full = (1 << n) - 1;
+        let mut dp = Vec.filled(1 << n, 0);
+        dp[0] = 1;
+        for h in 1..=40 {
+            for mask in (0..=full).rev() {
+                if dp[mask] == 0 {
+                    continue;
+                }
+                for p in ref people[h] {
+                    if mask & (1 << p) == 0 {
+                        dp[mask | (1 << p)] = (dp[mask | (1 << p)] + dp[mask]) % MOD;
+                    }
+                }
+            }
+        }
+        dp[full] as i32
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n people, each liking 1 to `most` different hats of the first `top`
+fn drawn(n: i64, most: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i32]] {
+    let mut hats: Vec[Vec[i32]] = Vec.new();
+    for _ in 0..n {
+        let want = 1 + next_random(mut seed) % most.min(top);
+        let mut liked: Vec[i32] = Vec.new();
+        while liked.len() < want {
+            let h = (1 + next_random(mut seed) % top) as i32;
+            if not liked.contains(h) {
+                liked.push(h);
+            }
+        }
+        hats.push(liked);
+    }
+    hats
+}
+
+// the statement read literally: each person in turn puts on a hat they
+// like that no one before them wears, every such choice tried, and each
+// way everyone ends up in a different hat counted
+fn wear(p: i64, hats: Vec[Vec[i32]], worn: mut ref Vec[bool]) -> i64 {
+    if p == hats.len() {
+        return 1;
+    }
+    let mut ways = 0;
+    for h in hats[p].iter() {
+        if not worn[h] {
+            worn[h] = true;
+            ways += wear(p + 1, hats, mut worn);
+            worn[h] = false;
+        }
+    }
+    ways
+}
+
+fn literal(hats: Vec[Vec[i32]]) -> i64 {
+    let mut worn: Vec[bool] = Vec.filled(41, false);
+    wear(0, hats, mut worn)
+}
+
+fn arm(i: i64, hats: Vec[Vec[i32]]) -> i64 {
+    let hats = hats.clone();
+    match i {
+        0 => a0_number_ways(hats),
+        1 => a1_number_ways(hats),
+        2 => a2_number_ways(hats),
+        3 => a3_number_ways(hats),
+        _ => A4Solution.a4_number_ways(hats),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, hats: Vec[Vec[i32]]) {
+    t.cases += 1;
+    let star = arm(0, hats);
+    t.check = (t.check * 131 + star) % 1000000007;
+    let n = hats.len();
+    // the literal reading while the choices to try are few
+    let mut choices = 1;
+    for liked in hats.iter() {
+        choices = (choices * liked.len()).min(1000000);
+    }
+    let want = if choices <= 20000 { Some(literal(hats)) } else { None };
+    let reversed: Vec[Vec[i32]] = hats.iter().rev().cloned().collect();
+    let flipped: Vec[Vec[i32]] = hats.iter().map(|liked| liked.iter().map(|h| 41 - h).collect()).collect();
+    // a person more, who likes only a hat no one else likes, while there
+    // is room for one and such a hat
+    let mut liked_by_any: Vec[bool] = Vec.filled(41, false);
+    for liked in hats.iter() {
+        for h in liked.iter() {
+            liked_by_any[h] = true;
+        }
+    }
+    let spare = (1..=40).find(|h| not liked_by_any[h]);
+    let joined: Option[Vec[Vec[i32]]] = match spare {
+        Some(h) if n < 10 => {
+            let mut more = hats.clone();
+            more.push([h as i32].to_vec());
+            Some(more)
+        }
+        _ => None,
+    };
+    // every person liking the first person's hats: m hats for n people
+    // go m (m - 1) ... (m - n + 1) ways
+    let m = hats[0].len();
+    let alike: Vec[Vec[i32]] = Vec.filled(n, hats[0].clone());
+    let mut falling = 1;
+    for k in 0..n {
+        falling = falling * (m - k).max(0) % 1000000007;
+    }
+    for i in 0..5 {
+        let what = f"arm {i} on {n} people";
+        let got = arm(i, hats);
+        // P1: the statement read literally, while the choices are few
+        if let Some(w) = want {
+            expect(mut t, 1, got == w, f"P1 {what}");
+        }
+        // P2: the people in the other order give the same answer
+        expect(mut t, 2, arm(i, reversed) == got, f"P2 {what}");
+        // P3: the hats numbered the other way, h to 41 - h, the same answer
+        expect(mut t, 3, arm(i, flipped) == got, f"P3 {what}");
+        // P4: a person more who alone likes a hat no one else likes
+        if let Some(ref more) = joined {
+            expect(mut t, 4, arm(i, more) == got, f"P4 {what}");
+        }
+        // P5: everyone liking the first person's m hats, m (m - 1) ...
+        expect(mut t, 5, arm(i, alike) == falling, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges: one person and one hat, two
+    // people and one hat, the last hats, three people and two hats, one
+    // person liking every hat, and ten people a hat each; and the
+    // constraints' most three ways. Every case is drawn before any arm
+    // answers.
+    let mut cases: Vec[Vec[Vec[i32]]] = [
+        [[3, 4], [4, 5], [5]],
+        [[3, 5, 1], [3, 5]],
+        [[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]],
+        [[1, 2, 3], [2, 3, 5, 6], [1, 3, 7, 9], [1, 8, 9], [2, 5, 7]],
+        [[1]],
+        [[1], [1]],
+        [[40], [39, 40]],
+        [[1, 2], [1, 2], [1, 2]],
+    ];
+    let all: Vec[i32] = (1..=40).collect();
+    let ten: Vec[i32] = (1..=10).collect();
+    cases.push([all.clone()].to_vec());
+    cases.push((1i32..=10).map(|h| [h].to_vec()).collect());
+    cases.push(Vec.filled(10, all));
+    cases.push(Vec.filled(10, ten));
+    let mut seed = 14341;
+    cases.push(drawn(10, 40, 40, mut seed));
+    // 1990 random cases, 1 to 10 people a quarter of the time and 1 to 6
+    // otherwise, each liking up to 1 to 40 of the first 1 to 40 hats
+    for _ in 0..1990 {
+        let n = if next_random(mut seed) % 4 == 0 { 1 + next_random(mut seed) % 10 } else { 1 + next_random(mut seed) % 6 };
+        let most = 1 + next_random(mut seed) % 40;
+        let top = 1 + next_random(mut seed) % 40;
+        cases.push(drawn(n, most, top, mut seed));
+    }
+    for j in 0..cases.len() {
+        let hats = cases[j].clone();
+        check_case(mut t, hats);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

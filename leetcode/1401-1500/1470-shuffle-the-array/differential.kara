@@ -1,0 +1,200 @@
+// LeetCode #1470: Shuffle the Array -- differential test of the
+// five arms against the statement read literally, with five
+// more properties.
+
+// ---- shuffle.kara ----
+fn a0_shuffle(nums: Vec[i32], n: i32) -> Vec[i32] {
+    let mut out = Vec.new();
+    for i in 0..n {
+        out.push(nums[i]);
+        out.push(nums[i + n]);
+    }
+    out
+}
+
+// ---- shuffle_places.kara ----
+fn a1_shuffle(nums: Vec[i32], n: i32) -> Vec[i32] {
+    (0..2 * n).map(|k| if k % 2 == 0 { nums[k / 2] } else { nums[n + k / 2] }).collect()
+}
+
+// ---- shuffle_fill.kara ----
+fn a2_shuffle(nums: Vec[i32], n: i32) -> Vec[i32] {
+    let mut out = Vec.filled(2 * n, 0);
+    for i in 0..n {
+        out[2 * i] = nums[i];
+        out[2 * i + 1] = nums[n + i];
+    }
+    out
+}
+
+// ---- shuffle_packed.kara ----
+fn a3_shuffle(nums: own Vec[i32], n: i32) -> Vec[i32] {
+    let mut nums = nums;
+    for i in 0..n {
+        nums[i] |= nums[i + n] << 10;
+    }
+    for i in (0..n).rev() {
+        let packed = nums[i];
+        nums[2 * i + 1] = packed >> 10;
+        nums[2 * i] = packed & 1023;
+    }
+    nums
+}
+
+// ---- shuffle_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn a4_shuffle(nums: Vec[i32], n: i32) -> Vec[i32] {
+        let n = n as i64;
+        nums[..n]
+            .iter()
+            .zip(nums[n..].iter())
+            .flat_map(|(x, y)| [x, y].into_iter())
+            .collect()
+    }
+}
+
+fn a4_shuffle(nums: Vec[i32], n: i32) -> Vec[i32] {
+    A4Solution.a4_shuffle(nums, n)
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 2n values from 1 to top
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    (0..2 * n).map(|_| (1 + next_random(mut seed) % top) as i32).collect()
+}
+
+// the statement read literally: the xs and the ys as two queues, and the
+// answer x1, y1, x2, y2, .. taken from their fronts in turn
+fn literal(nums: Vec[i32], n: i32) -> Vec[i32] {
+    let mut xs: VecDeque[i32] = VecDeque.new();
+    let mut ys: VecDeque[i32] = VecDeque.new();
+    for (i, v) in nums.iter().enumerate() {
+        if i < n {
+            xs.push_back(v);
+        } else {
+            ys.push_back(v);
+        }
+    }
+    let mut out = Vec.new();
+    while let Some(x) = xs.pop_front() {
+        out.push(x);
+        out.push(ys.pop_front().unwrap());
+    }
+    out
+}
+
+fn arm(i: i64, nums: Vec[i32], n: i32) -> Vec[i32] {
+    match i {
+        0 => a0_shuffle(nums, n),
+        1 => a1_shuffle(nums, n),
+        2 => a2_shuffle(nums, n),
+        3 => a3_shuffle(nums.clone(), n),
+        _ => a4_shuffle(nums, n),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn sorted(v: Vec[i32]) -> Vec[i32] {
+    let mut s = v.clone();
+    s.sort();
+    s
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i32], n: i32) {
+    t.cases += 1;
+    let star = arm(0, nums, n);
+    for x in star.iter() {
+        t.check = (t.check * 31 + x) % 1000000007;
+    }
+    let want = literal(nums, n);
+    let flipped: Vec[i32] = nums.iter().map(|v| 1001 - v).collect();
+    let k = (n + 1) / 2;
+    let mut front: Vec[i32] = nums[0..k].to_vec();
+    front.extend(nums[n..n + k].iter());
+    for i in 0..5 {
+        let what = f"arm {i} on n = {n}";
+        let got = arm(i, nums, n);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the even places are the first half and the odd places the
+        // second, so reading them back undoes the shuffle
+        let evens: Vec[i32] = got.iter().step_by(2).collect();
+        let odds: Vec[i32] = got.iter().skip(1).step_by(2).collect();
+        expect(mut t, 2, evens.len() == n and evens == nums[0..n].to_vec() and odds == nums[n..].to_vec(), f"P2 {what}");
+        // P3: the answer is a rearrangement of `nums`
+        expect(mut t, 3, sorted(got) == sorted(nums), f"P3 {what}");
+        // P4: each value v turned to 1001 - v first turns the answer's the
+        // same way
+        let back: Vec[i32] = arm(i, flipped, n).iter().map(|v| 1001 - v).collect();
+        expect(mut t, 4, back == got, f"P4 {what}");
+        // P5: the first k pairs alone shuffle to the answer's first 2k values
+        expect(mut t, 5, arm(i, front, k) == got[0..2 * k].to_vec(), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges: n = 1, the values all 1000, 1 and
+    // 1000 in turn, n = 500 counting up, and the constraints' most. Every
+    // case is drawn before any arm answers.
+    let mut cases: Vec[(Vec[i32], i32)] = [
+        ([2, 5, 1, 3, 4, 7].to_vec(), 3),
+        ([1, 2, 3, 4, 4, 3, 2, 1].to_vec(), 4),
+        ([1, 1, 2, 2].to_vec(), 2),
+        ([7, 9].to_vec(), 1),
+        ([1000, 1].to_vec(), 1),
+    ].to_vec();
+    cases.push((Vec.filled(1000, 1000), 500));
+    // each bound first, as check asks of a `collect()` in a pushed tuple
+    // (B-2026-11-26-9)
+    let turns: Vec[i32] = (0..1000).map(|i| if i % 2 == 0 { 1 } else { 1000 }).collect();
+    let up: Vec[i32] = (1..=1000).collect();
+    cases.push((turns, 500));
+    cases.push((up, 500));
+    let mut seed = 14701;
+    cases.push((draw(mut seed, 500, 1000), 500));
+    // 1994 random arrays: half of n from 1 to 8 and half from 1 to 500,
+    // values from 1 to top, top from 1 to 1000
+    for c in 0..1994 {
+        let most = if c % 2 == 0 { 8 } else { 500 };
+        let n = 1 + next_random(mut seed) % most;
+        let top = 1 + next_random(mut seed) % 1000;
+        cases.push((draw(mut seed, n, top), n as i32));
+    }
+    for j in 0..cases.len() {
+        let (nums, n) = cases[j].clone();
+        check_case(mut t, nums, n);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

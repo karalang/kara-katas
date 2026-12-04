@@ -1,0 +1,96 @@
+// the ways to give hats `h` and on to the people not in `worn`, every
+// person in `worn` already wearing one, each answer kept in `memo`
+fn ways_from(h: i64, worn: i64, likers: Vec[Vec[i64]], full: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if worn == full {
+        return 1;
+    }
+    if h > 40 {
+        return 0;
+    }
+    if memo[h][worn] >= 0 {
+        return memo[h][worn];
+    }
+    // hat h to no one, or to each person who likes it and has none
+    let mut ways = ways_from(h + 1, worn, likers, full, mut memo);
+    for p in likers[h].iter() {
+        if worn & (1 << p) == 0 {
+            ways = (ways + ways_from(h + 1, worn | (1 << p), likers, full, mut memo)) % 1000000007;
+        }
+    }
+    memo[h][worn] = ways;
+    ways
+}
+
+fn number_ways(hats: Vec[Vec[i32]]) -> i32 {
+    // top down over the hats, from the first, with the set of people
+    // already wearing one
+    let n = hats.len();
+    let mut likers: Vec[Vec[i64]] = Vec.filled(41, Vec.new());
+    for (p, liked) in hats.iter().enumerate() {
+        for h in liked.iter() {
+            likers[h].push(p);
+        }
+    }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(41, Vec.filled(1 << n, -1));
+    ways_from(1, 0, likers, (1 << n) - 1, mut memo) as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n people, each liking 1 to `most` different hats of the first `top`
+fn drawn(n: i64, most: i64, top: i64, seed: mut ref i64) -> Vec[Vec[i32]] {
+    let mut hats: Vec[Vec[i32]] = Vec.new();
+    for _ in 0..n {
+        let want = 1 + next_random(mut seed) % most.min(top);
+        let mut liked: Vec[i32] = Vec.new();
+        while liked.len() < want {
+            let h = (1 + next_random(mut seed) % top) as i32;
+            if not liked.contains(h) {
+                liked.push(h);
+            }
+        }
+        hats.push(liked);
+    }
+    hats
+}
+
+fn main() {
+    // LeetCode's four examples, and four more
+    let cases: Vec[Vec[Vec[i32]]] = [
+        [[3, 4], [4, 5], [5]],
+        [[3, 5, 1], [3, 5]],
+        [[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]],
+        [[1, 2, 3], [2, 3, 5, 6], [1, 3, 7, 9], [1, 8, 9], [2, 5, 7]],
+        [[1]],
+        [[1], [1]],
+        [[40], [39, 40]],
+        [[1, 2], [1, 2], [1, 2]],
+    ];
+    let firsts: Vec[String] = cases.iter().map(|hats| f"{number_ways(hats)}").collect();
+    println(firsts.join(" "));
+    // the constraints' most: 10 people each liking all 40 hats, each liking
+    // the same 10, and each liking drawn hats
+    let mut seed = 1434;
+    let all: Vec[i32] = (1..=40).collect();
+    let ten: Vec[i32] = (1..=10).collect();
+    let drawn_most = drawn(10, 40, 40, mut seed);
+    println(f"10 people: {number_ways(Vec.filled(10, all))} {number_ways(Vec.filled(10, ten))} {number_ways(drawn_most)}");
+    // 2000 random cases of 1 to 10 people, each liking up to 1 to 40 of
+    // the first 1 to 40 hats
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let most = 1 + next_random(mut seed) % 40;
+        let top = 1 + next_random(mut seed) % 40;
+        let got = number_ways(drawn(n, most, top, mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}
