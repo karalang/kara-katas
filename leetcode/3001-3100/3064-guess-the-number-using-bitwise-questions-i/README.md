@@ -114,7 +114,9 @@ E0200 (an implicit `i64` to `i32` narrowing) at the two elements that
 are expressions rather than bare literals, with no machine fix, while
 `let a: i32 = 1 << 29;` and a list of bare literals passed. That was
 filed as kara B-2026-12-03-56 and fixed at `3a6f8afa59`; the harness
-keeps the line as first written.
+keeps the line as first written. The same arithmetic inside a tuple
+element, `[(2 + 3, 1 << 4)]` into a `Vec[(u8, i32)]`, is still refused:
+that remainder is kara B-2026-12-03-57, open.
 
 The four arms of my own check clean: `problem.common_set_bits(..)` on
 the `shared struct` judge taken as a plain parameter, a recursive
