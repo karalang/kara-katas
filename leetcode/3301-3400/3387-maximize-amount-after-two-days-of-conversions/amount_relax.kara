@@ -1,0 +1,113 @@
+// LeetCode #3387 -- the two days as the statement runs them: a purse of
+// how much of each currency can be held, 1 of the start at first; on each
+// day, every pair tried in both directions, again and again, a currency's
+// amount raised whenever a conversion gives more, until a round changes
+// nothing. The second day starts from the first day's purse, and the
+// answer is what the start holds at the end. O(n^2)
+
+fn spend(purse: mut ref Map[String, f64], pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) {
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..pairs.len() {
+            let (a, b, rate) = (pairs[i][0].clone(), pairs[i][1].clone(), rates[i]);
+            for (from, to, by) in [(a.clone(), b.clone(), rate), (b, a, 1.0 / rate)].into_iter() {
+                if let Some(held) = purse.get(from) {
+                    let got = held * by;
+                    if purse.get(to).map_or(true, |now| got > now * (1.0 + 1e-12)) {
+                        purse[to] = got;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn max_amount(initial_currency: own String, pairs1: own Vec[Vec[String]], rates1: own Vec[f64], pairs2: own Vec[Vec[String]], rates2: own Vec[f64]) -> f64 {
+    let mut purse: Map[String, f64] = Map.new();
+    purse[initial_currency.clone()] = 1.0;
+    spend(mut purse, pairs1, rates1);
+    spend(mut purse, pairs2, rates2);
+    purse[initial_currency]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn day(pairs: ref Vec[(String, String)]) -> Vec[Vec[String]] {
+    pairs.iter().map(|(a, b)| [a.clone(), b.clone()].to_vec()).collect()
+}
+
+// a forest of n pairs over the first `pool` currencies, shuffled; each
+// pair joins the next currency to one before it, in either direction, at
+// a rate of 1, 2, 4 or 8, so that every arm's products and quotients are
+// exact and print the same
+fn forest(seed: mut ref i64, pool: i64, n: i64) -> (Vec[Vec[String]], Vec[f64]) {
+    let mut names: Vec[String] = (0..pool).map(|i| ["EUR", "USD", "JPY", "GBP", "CHF", "NGN", "INR", "CAD", "AUD", "SEK", "NOK", "MXN"][i].to_string()).collect();
+    for i in (1..pool).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        names.swap(i, j);
+    }
+    let mut pairs: Vec[Vec[String]] = Vec.new();
+    let mut rates: Vec[f64] = Vec.new();
+    for k in 0..n {
+        let child = names[k + 1].clone();
+        let parent = names[next_random(mut seed) % (k + 1)].clone();
+        if next_random(mut seed) % 2 == 0 {
+            pairs.push([parent, child].to_vec());
+        } else {
+            pairs.push([child, parent].to_vec());
+        }
+        rates.push([1.0, 2.0, 4.0, 8.0][next_random(mut seed) % 4]);
+    }
+    (pairs, rates)
+}
+
+fn ask(seed: mut ref i64, pool: i64, n1: i64, n2: i64) -> f64 {
+    let (pairs1, rates1) = forest(mut seed, pool, n1);
+    let (pairs2, rates2) = forest(mut seed, pool, n2);
+    max_amount("EUR".to_string(), pairs1, rates1, pairs2, rates2)
+}
+
+fn show(amounts: ref Vec[f64]) -> String {
+    let parts: Vec[String] = amounts.iter().map(|a| f"{a:.5}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn main() {
+    // LeetCode's three examples and three more: the currency in no pair,
+    // a currency reached two ways, and the first day's rates undone by
+    // the second's
+    let examples = [
+        max_amount("EUR".to_string(), day([("EUR".to_string(), "USD".to_string()), ("USD".to_string(), "JPY".to_string())].to_vec()), [2.0, 3.0].to_vec(), day([("JPY".to_string(), "USD".to_string()), ("USD".to_string(), "CHF".to_string()), ("CHF".to_string(), "EUR".to_string())].to_vec()), [4.0, 5.0, 6.0].to_vec()),
+        max_amount("NGN".to_string(), day([("NGN".to_string(), "EUR".to_string())].to_vec()), [9.0].to_vec(), day([("NGN".to_string(), "EUR".to_string())].to_vec()), [6.0].to_vec()),
+        max_amount("USD".to_string(), day([("USD".to_string(), "EUR".to_string())].to_vec()), [1.0].to_vec(), day([("EUR".to_string(), "JPY".to_string())].to_vec()), [10.0].to_vec()),
+        max_amount("GBP".to_string(), day([("USD".to_string(), "EUR".to_string())].to_vec()), [2.0].to_vec(), day([("EUR".to_string(), "USD".to_string())].to_vec()), [3.0].to_vec()),
+        max_amount("A".to_string(), day([("A".to_string(), "B".to_string()), ("A".to_string(), "C".to_string())].to_vec()), [2.0, 5.0].to_vec(), day([("B".to_string(), "A".to_string()), ("C".to_string(), "A".to_string())].to_vec()), [3.0, 1.5].to_vec()),
+        max_amount("X".to_string(), day([("X".to_string(), "Y".to_string()), ("Y".to_string(), "Z".to_string())].to_vec()), [4.0, 2.5].to_vec(), day([("X".to_string(), "Y".to_string()), ("Y".to_string(), "Z".to_string())].to_vec()), [4.0, 2.5].to_vec()),
+    ].to_vec();
+    println(show(examples));
+    // 10 pairs a day, the constraints' most, over 11 of 12 currencies:
+    // three days drawn at random
+    let mut seed = 3387;
+    let big = [ask(mut seed, 12, 10, 10), ask(mut seed, 12, 10, 10), ask(mut seed, 11, 10, 10)].to_vec();
+    println(show(big));
+    // 2000 random pairs of days over the first 2 to 6 currencies, each
+    // day a forest of 1 to one less than that many pairs
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let pool = 2 + next_random(mut seed) % 5;
+        let n1 = 1 + next_random(mut seed) % (pool - 1);
+        let n2 = 1 + next_random(mut seed) % (pool - 1);
+        let got = (ask(mut seed, pool, n1, n2) * 1000.0 + 0.5).floor() as i64;
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random days: sum {total}, checksum {check}");
+}

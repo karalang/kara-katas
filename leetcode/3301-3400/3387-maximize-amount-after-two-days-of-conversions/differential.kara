@@ -1,0 +1,370 @@
+// LeetCode #3387: Maximize Amount After Two Days of Conversions -- the
+// differential. The five arms against the statement read literally:
+// every run of conversions on the first day, each pair taken either way,
+// of up to as many steps as the day has pairs, from 1 of the start; the
+// most of each currency so held; then every run on the second day from
+// each of those, and the most of the start at the end of any. 2000
+// random pairs of days over the first 2 to 5 currencies, each day a
+// forest of 1 to one less than that many pairs at rates from 1.0 to 10.0
+// in steps of 0.5, all drawn before any arm answers. Answers are compared
+// to within a relative 1e-9.
+//
+// P1  the answer is the literal reading's
+// P2  at least 1
+// P3  each day's pairs listed in reverse, each turned around at the
+//     inverse rate: the same answer
+// P4  every currency renamed, an X added to its name: the same answer
+// P5  the first day's pairs and rates on the second day too: 1
+// P6  each arm agrees with at least three of the other four
+
+fn walks(holding: ref String, amount: f64, steps: i64, pairs: ref Vec[Vec[String]], rates: ref Vec[f64], most: mut ref Map[String, f64]) {
+    if most.get(holding).map_or(true, |m| amount > m) {
+        most[holding.clone()] = amount;
+    }
+    if steps == 0 {
+        return;
+    }
+    for i in 0..pairs.len() {
+        if pairs[i][0] == *holding {
+            walks(pairs[i][1], amount * rates[i], steps - 1, pairs, rates, mut most);
+        }
+        if pairs[i][1] == *holding {
+            walks(pairs[i][0], amount / rates[i], steps - 1, pairs, rates, mut most);
+        }
+    }
+}
+
+fn literal(start: ref String, pairs1: ref Vec[Vec[String]], rates1: ref Vec[f64], pairs2: ref Vec[Vec[String]], rates2: ref Vec[f64]) -> f64 {
+    let mut first: Map[String, f64] = Map.new();
+    walks(start, 1.0, pairs1.len(), pairs1, rates1, mut first);
+    let mut best = 0.0;
+    for (holding, amount) in first.iter() {
+        let mut second: Map[String, f64] = Map.new();
+        walks(holding, amount, pairs2.len(), pairs2, rates2, mut second);
+        if let Some(end) = second.get(start) {
+            best = best.max(end);
+        }
+    }
+    best
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
+}
+
+
+// ---- amount (a_amount.kara) -----------------------------------------
+
+fn amount_reach(start: ref String, pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) -> Map[String, f64] {
+    let mut near: Map[String, Vec[(String, f64)]] = Map.new();
+    for (pair, rate) in pairs.iter().zip(rates.iter()) {
+        near.entry(pair[0].clone()).or_insert(Vec.new()).push((pair[1].clone(), rate));
+        near.entry(pair[1].clone()).or_insert(Vec.new()).push((pair[0].clone(), 1.0 / rate));
+    }
+    let mut amount: Map[String, f64] = Map.new();
+    amount[start.clone()] = 1.0;
+    let mut queue: VecDeque[String] = VecDeque.new();
+    queue.push_back(start.clone());
+    while let Some(at) = queue.pop_front() {
+        let here = amount[at.clone()];
+        if let Some(edges) = near.get(at) {
+            for (to, rate) in edges.iter() {
+                if not amount.contains_key(to) {
+                    amount[to.clone()] = here * rate;
+                    queue.push_back(to.clone());
+                }
+            }
+        }
+    }
+    amount
+}
+
+fn amount_max_amount(initial_currency: own String, pairs1: own Vec[Vec[String]], rates1: own Vec[f64], pairs2: own Vec[Vec[String]], rates2: own Vec[f64]) -> f64 {
+    let first = amount_reach(initial_currency, pairs1, rates1);
+    let second = amount_reach(initial_currency, pairs2, rates2);
+    let mut best = 1.0;
+    for (currency, bought) in first.iter() {
+        if let Some(back) = second.get(currency) {
+            best = best.max(bought / back);
+        }
+    }
+    best
+}
+
+
+// ---- relax (a_amount_relax.kara) ------------------------------------
+
+fn relax_spend(purse: mut ref Map[String, f64], pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) {
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..pairs.len() {
+            let (a, b, rate) = (pairs[i][0].clone(), pairs[i][1].clone(), rates[i]);
+            for (from, to, by) in [(a.clone(), b.clone(), rate), (b, a, 1.0 / rate)].into_iter() {
+                if let Some(held) = purse.get(from) {
+                    let got = held * by;
+                    if purse.get(to).map_or(true, |now| got > now * (1.0 + 1e-12)) {
+                        purse[to] = got;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn relax_max_amount(initial_currency: own String, pairs1: own Vec[Vec[String]], rates1: own Vec[f64], pairs2: own Vec[Vec[String]], rates2: own Vec[f64]) -> f64 {
+    let mut purse: Map[String, f64] = Map.new();
+    purse[initial_currency.clone()] = 1.0;
+    relax_spend(mut purse, pairs1, rates1);
+    relax_spend(mut purse, pairs2, rates2);
+    purse[initial_currency]
+}
+
+
+// ---- closure (a_amount_closure.kara) --------------------------------
+
+fn closure_closed(index: ref SortedMap[String, i64], pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) -> Vec[Vec[f64]] {
+    let n = index.len();
+    let mut rate: Vec[Vec[f64]] = Vec.filled(n, Vec.filled(n, 0.0));
+    for i in 0..n {
+        rate[i][i] = 1.0;
+    }
+    for (pair, r) in pairs.iter().zip(rates.iter()) {
+        let (a, b) = (index[pair[0]], index[pair[1]]);
+        rate[a][b] = r;
+        rate[b][a] = 1.0 / r;
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if rate[i][k] > 0.0 and rate[k][j] > 0.0 {
+                    rate[i][j] = rate[i][j].max(rate[i][k] * rate[k][j]);
+                }
+            }
+        }
+    }
+    rate
+}
+
+fn closure_max_amount(initial_currency: own String, pairs1: own Vec[Vec[String]], rates1: own Vec[f64], pairs2: own Vec[Vec[String]], rates2: own Vec[f64]) -> f64 {
+    let mut index: SortedMap[String, i64] = SortedMap.new();
+    for name in [initial_currency.clone()].iter().chain(pairs1.iter().flat_map(|v| v.iter())).chain(pairs2.iter().flat_map(|v| v.iter())) {
+        if not index.contains_key(name) {
+            index[name.clone()] = index.len();
+        }
+    }
+    let first = closure_closed(index, pairs1, rates1);
+    let second = closure_closed(index, pairs2, rates2);
+    let s = index[initial_currency];
+    (0..index.len()).map(|c| first[s][c] * second[c][s]).fold(1.0, |a, b| a.max(b))
+}
+
+
+// ---- unions (a_amount_unions.kara) ----------------------------------
+
+struct UnionsRates {
+    parent: Map[String, (String, f64)],
+}
+
+impl UnionsRates {
+    // the root of x and how much of x one unit of the root buys
+    fn find(mut ref self, x: ref String) -> (String, f64) {
+        let Some((up, w)) = self.parent.get(x).cloned() else {
+            return (x.clone(), 1.0);
+        };
+        let (root, above) = self.find(up);
+        self.parent[x.clone()] = (root.clone(), above * w);
+        (root, above * w)
+    }
+
+    // one unit of a buys `rate` of b
+    fn join(mut ref self, a: ref String, b: ref String, rate: f64) {
+        let (ra, wa) = self.find(a);
+        let (rb, wb) = self.find(b);
+        if ra != rb {
+            self.parent[rb] = (ra, wa * rate / wb);
+        }
+    }
+}
+
+fn unions_build(pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) -> UnionsRates {
+    let mut day = UnionsRates { parent: Map.new() };
+    for i in 0..pairs.len() {
+        day.join(pairs[i][0], pairs[i][1], rates[i]);
+    }
+    day
+}
+
+fn unions_max_amount(initial_currency: own String, pairs1: own Vec[Vec[String]], rates1: own Vec[f64], pairs2: own Vec[Vec[String]], rates2: own Vec[f64]) -> f64 {
+    let mut first = unions_build(pairs1, rates1);
+    let mut second = unions_build(pairs2, rates2);
+    let (r1, s1) = first.find(initial_currency);
+    let (r2, s2) = second.find(initial_currency);
+    let mut best = 1.0;
+    for name in pairs1.iter().flat_map(|p| p.iter()) {
+        let (c1, w1) = first.find(name);
+        let (c2, w2) = second.find(name);
+        if c1 == r1 and c2 == r2 {
+            best = best.max(w1 / s1 * (s2 / w2));
+        }
+    }
+    best
+}
+
+
+// ---- solution (a_amount_solution.kara) ------------------------------
+
+fn solution_dfs(g: ref Map[String, Vec[(String, f64)]], u: Str, val: f64, seen: mut ref Map[String, f64]) {
+    seen.insert(u.to_string(), val);
+    if let Some(adj) = g.get(u) {
+        for (v, r) in adj {
+            if not seen.contains_key(v) {
+                solution_dfs(g, v, val * r, mut seen);
+            }
+        }
+    }
+}
+
+fn solution_build(pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) -> Map[String, Vec[(String, f64)]] {
+    let mut g: Map[String, Vec[(String, f64)]] = Map.new();
+    for (p, r) in pairs.iter().zip(rates.iter()) {
+        g.entry(p[0].clone()).or_insert(Vec.new()).push((p[1].clone(), r));
+        g.entry(p[1].clone()).or_insert(Vec.new()).push((p[0].clone(), 1.0 / r));
+    }
+    g
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_amount(initial_currency: String, pairs1: Vec[Vec[String]], rates1: Vec[f64], pairs2: Vec[Vec[String]], rates2: Vec[f64]) -> f64 {
+        let g1 = solution_build(pairs1, rates1);
+        let g2 = solution_build(pairs2, rates2);
+        let mut d1 = Map.new();
+        solution_dfs(g1, initial_currency, 1.0, mut d1);
+        let mut d2 = Map.new();
+        solution_dfs(g2, initial_currency, 1.0, mut d2);
+        let mut ans = 1.0;
+        for (c, a) in d1.iter() {
+            if let Some(b) = d2.get(c).cloned() {
+                ans = ans.max(a / b);
+            }
+        }
+        ans
+    }
+}
+
+fn solution_max_amount(initial_currency: String, pairs1: Vec[Vec[String]], rates1: Vec[f64], pairs2: Vec[Vec[String]], rates2: Vec[f64]) -> f64 {
+    Solution.max_amount(initial_currency, pairs1, rates1, pairs2, rates2)
+}
+
+
+fn answer(arm: i64, start: ref String, pairs1: ref Vec[Vec[String]], rates1: ref Vec[f64], pairs2: ref Vec[Vec[String]], rates2: ref Vec[f64]) -> f64 {
+    let (s, p1, r1, p2, r2) = (start.clone(), pairs1.clone(), rates1.clone(), pairs2.clone(), rates2.clone());
+    match arm {
+        0 => amount_max_amount(s, p1, r1, p2, r2),
+        1 => relax_max_amount(s, p1, r1, p2, r2),
+        2 => closure_max_amount(s, p1, r1, p2, r2),
+        3 => unions_max_amount(s, p1, r1, p2, r2),
+        _ => solution_max_amount(s, p1, r1, p2, r2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn forest(seed: mut ref i64, pool: i64, n: i64) -> (Vec[Vec[String]], Vec[f64]) {
+    let mut names: Vec[String] = (0..pool).map(|i| ["EUR", "USD", "JPY", "GBP", "CHF"][i].to_string()).collect();
+    for i in (1..pool).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        names.swap(i, j);
+    }
+    let mut pairs: Vec[Vec[String]] = Vec.new();
+    let mut rates: Vec[f64] = Vec.new();
+    for k in 0..n {
+        let child = names[k + 1].clone();
+        let parent = names[next_random(mut seed) % (k + 1)].clone();
+        if next_random(mut seed) % 2 == 0 {
+            pairs.push([parent, child].to_vec());
+        } else {
+            pairs.push([child, parent].to_vec());
+        }
+        rates.push(1.0 + (next_random(mut seed) % 19) as f64 * 0.5);
+    }
+    (pairs, rates)
+}
+
+fn turned(pairs: ref Vec[Vec[String]], rates: ref Vec[f64]) -> (Vec[Vec[String]], Vec[f64]) {
+    (pairs.iter().rev().map(|p| [p[1].clone(), p[0].clone()].to_vec()).collect(), rates.iter().rev().map(|r| 1.0 / r).collect())
+}
+
+fn renamed(pairs: ref Vec[Vec[String]]) -> Vec[Vec[String]] {
+    pairs.iter().map(|p| p.iter().map(|c| f"{c}X").collect()).collect()
+}
+
+fn main() {
+    let names = ["amount", "relax", "closure", "unions", "solution"];
+    let mut seed = 3387;
+    let mut cases: Vec[(Vec[Vec[String]], Vec[f64], Vec[Vec[String]], Vec[f64])] = Vec.new();
+    for _ in 0..2000 {
+        let pool = 2 + next_random(mut seed) % 4;
+        let n1 = 1 + next_random(mut seed) % (pool - 1);
+        let n2 = 1 + next_random(mut seed) % (pool - 1);
+        let (pairs1, rates1) = forest(mut seed, pool, n1);
+        let (pairs2, rates2) = forest(mut seed, pool, n2);
+        cases.push((pairs1, rates1, pairs2, rates2));
+    }
+    let start = "EUR".to_string();
+    let start_x = "EURX".to_string();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (pairs1, rates1, pairs2, rates2)) in cases.iter().enumerate() {
+        let want = literal(start, pairs1, rates1, pairs2, rates2);
+        let folded = (want * 1000.0 + 0.5).floor() as i64;
+        total += folded;
+        check = (check * 31 + folded) % 1000000007;
+        let (t1, u1) = turned(pairs1, rates1);
+        let (t2, u2) = turned(pairs2, rates2);
+        let (x1, x2) = (renamed(pairs1), renamed(pairs2));
+        let got: Vec[f64] = (0..5).map(|arm| answer(arm, start, pairs1, rates1, pairs2, rates2)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and close(got[o], g)).count();
+            let verdicts = [
+                close(g, want),
+                g >= 1.0,
+                close(answer(arm, start, t1, u1, t2, u2), g),
+                close(answer(arm, start_x, x1, rates1, x2, rates2), g),
+                close(answer(arm, start, pairs1, rates1, pairs1, rates1), 1.0),
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} day 1 {pairs1} {rates1}, day 2 {pairs2} {rates2}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs of days, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
