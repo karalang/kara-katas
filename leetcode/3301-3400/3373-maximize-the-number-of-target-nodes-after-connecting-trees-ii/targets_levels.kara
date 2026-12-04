@@ -1,0 +1,101 @@
+// LeetCode #3373 -- the same split by parity, counted level by level: the
+// frontier of (node, came-from) pairs walked out from node 0, each level's
+// size added to the even or the odd total as the level number says, and
+// each node's level parity written as it is reached. O(n + m)
+
+fn by_levels(edges: ref Vec[Vec[i64]]) -> (Vec[i64], Vec[i64]) {
+    let mut near: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut parity: Vec[i64] = Vec.filled(near.len(), 0);
+    let mut totals: Vec[i64] = [0, 0].to_vec();
+    let mut frontier: Vec[(i64, i64)] = [(0, -1)].to_vec();
+    let mut level = 0;
+    while not frontier.is_empty() {
+        totals[level % 2] += frontier.len();
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        for (u, from) in frontier.iter() {
+            parity[u] = level % 2;
+            next.extend(near[u].iter().filter(|v| v != from).map(|v| (v, u)));
+        }
+        frontier = next;
+        level += 1;
+    }
+    (parity, totals)
+}
+
+fn max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let (parity, totals) = by_levels(edges1);
+    let best = by_levels(edges2).1.into_iter().max().unwrap();
+    parity.iter().map(|p| totals[p] + best).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(seed: mut ref i64, n: i64) -> Vec[Vec[i64]] {
+    // two draws a parent, since a draw is less than 32768
+    (1..n).map(|i| [(next_random(mut seed) * 32768 + next_random(mut seed)) % i, i].to_vec()).collect()
+}
+
+fn fold(answers: ref Vec[i64]) -> (i64, i64) {
+    let mut total = 0;
+    let mut check = 0;
+    for a in answers.iter() {
+        total += a;
+        check = (check * 31 + a) % 1000000007;
+    }
+    (total, check)
+}
+
+fn edges(pairs: ref Vec[(i64, i64)]) -> Vec[Vec[i64]] {
+    pairs.iter().map(|(u, v)| [u, v].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: two single edges, a path
+    // joined to a star, and a star joined to a path
+    let examples: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = [
+        (edges([(0, 1), (0, 2), (2, 3), (2, 4)].to_vec()), edges([(0, 1), (0, 2), (0, 3), (2, 7), (1, 4), (4, 5), (4, 6)].to_vec())),
+        (edges([(0, 1), (0, 2), (0, 3), (0, 4)].to_vec()), edges([(0, 1), (1, 2), (2, 3)].to_vec())),
+        (edges([(0, 1)].to_vec()), edges([(1, 0)].to_vec())),
+        (edges([(0, 1), (1, 2), (2, 3), (3, 4)].to_vec()), edges([(0, 1), (0, 2), (0, 3)].to_vec())),
+        (edges([(3, 0), (0, 1), (2, 0)].to_vec()), edges([(4, 3), (3, 2), (2, 1), (1, 0)].to_vec())),
+    ].to_vec();
+    let answers: Vec[Vec[i64]] = examples.iter().map(|(a, b)| max_target_nodes(a, b)).collect();
+    println(f"{answers}");
+    // 10^5 nodes in each tree, the constraints' most: random trees; a path
+    // and a star; and a path listed from its far end
+    let mut seed = 3373;
+    let n = 100000;
+    let path: Vec[Vec[i64]] = (1..n).map(|i| [i - 1, i].to_vec()).collect();
+    let star: Vec[Vec[i64]] = (1..n).map(|i| [0, i].to_vec()).collect();
+    let back: Vec[Vec[i64]] = (1..n).rev().map(|i| [i, i - 1].to_vec()).collect();
+    let first = random_tree(mut seed, n);
+    let second = random_tree(mut seed, n);
+    let big = [
+        fold(max_target_nodes(first, second)),
+        fold(max_target_nodes(path, star)),
+        fold(max_target_nodes(back, first)),
+    ];
+    println(f"{big}");
+    // 2000 random pairs of trees of 2 to 30 nodes
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let m = 2 + next_random(mut seed) % 29;
+        let edges1 = random_tree(mut seed, n);
+        let edges2 = random_tree(mut seed, m);
+        let (t, c) = fold(max_target_nodes(edges1, edges2));
+        total += t;
+        check = (check * 31 + c) % 1000000007;
+    }
+    println(f"2000 random pairs: sum {total}, checksum {check}");
+}

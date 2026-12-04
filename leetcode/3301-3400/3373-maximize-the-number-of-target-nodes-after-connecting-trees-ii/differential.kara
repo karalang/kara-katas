@@ -1,0 +1,353 @@
+// LeetCode #3373: Maximize the Number of Target Nodes After Connecting
+// Trees II -- the differential. The five arms against the statement read
+// literally: for each node of the first tree, every way to join the two
+// trees by one edge tried, the joined graph built whole, distances from
+// that node found by relaxing until nothing changes, the nodes at an even
+// distance counted, and the most kept. 2000 random pairs of trees of 2 to
+// 7 nodes, all drawn before any arm answers.
+//
+// P1  the answers are the literal reading's
+// P2  each from 1 + ceil(m / 2) to n + m
+// P3  the first tree's node v renamed n - 1 - v: the answers reversed
+// P4  the two ends of every edge of the first tree: the same total for
+//     every edge
+// P5  the edges listed in reverse, each with its ends swapped: the same
+//     answers
+// P6  each arm agrees with at least three of the other four
+
+fn literal(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = edges1.len() + 1;
+    let m = edges2.len() + 1;
+    let mut answers: Vec[i64] = Vec.new();
+    for start in 0..n {
+        let mut most = 0;
+        for a in 0..n {
+            for b in 0..m {
+                let mut joined: Vec[(i64, i64)] = edges1.iter().map(|e| (e[0], e[1])).collect();
+                for e in edges2.iter() {
+                    joined.push((n + e[0], n + e[1]));
+                }
+                joined.push((a, n + b));
+                let mut dist: Vec[Option[i64]] = Vec.filled(n + m, None);
+                dist[start] = Some(0);
+                let mut changed = true;
+                while changed {
+                    changed = false;
+                    for (u, v) in joined.iter() {
+                        for (x, y) in [(u, v), (v, u)] {
+                            if let Some(d) = dist[x] {
+                                if dist[y].map_or(true, |e| d + 1 < e) {
+                                    dist[y] = Some(d + 1);
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                let count = dist.iter().filter(|d| d.map_or(false, |d| d % 2 == 0)).count();
+                most = max(most, count);
+            }
+        }
+        answers.push(most);
+    }
+    answers
+}
+
+
+// ---- queue (a_targets.kara) -----------------------------------------
+
+fn queue_adjacency(edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    near
+}
+
+fn queue_colours(edges: ref Vec[Vec[i64]]) -> (Vec[i64], Array[i64, 2]) {
+    let near = queue_adjacency(edges);
+    let mut colour: Vec[i64] = Vec.filled(near.len(), -1);
+    let mut counts: Array[i64, 2] = [0, 0];
+    colour[0] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(0);
+    while let Some(u) = queue.pop_front() {
+        counts[colour[u]] += 1;
+        for v in near[u].iter() {
+            if colour[v] < 0 {
+                colour[v] = 1 - colour[u];
+                queue.push_back(v);
+            }
+        }
+    }
+    (colour, counts)
+}
+
+fn queue_max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let (colour, counts) = queue_colours(edges1);
+    let (_, other) = queue_colours(edges2);
+    let best = max(other[0], other[1]);
+    colour.iter().map(|c| counts[c] + best).collect()
+}
+
+
+// ---- stack (a_targets_stack.kara) -----------------------------------
+
+fn stack_split(edges: ref Vec[Vec[i64]]) -> (Vec[bool], i64, i64) {
+    let mut near: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut odd: Vec[bool] = Vec.filled(near.len(), false);
+    let mut evens = 0;
+    let mut odds = 0;
+    let mut stack: Vec[(i64, i64, bool)] = [(0, -1, false)].to_vec();
+    while let Some((u, from, here)) = stack.pop() {
+        odd[u] = here;
+        if here {
+            odds += 1;
+        } else {
+            evens += 1;
+        }
+        for v in near[u].iter() {
+            if v != from {
+                stack.push((v, u, not here));
+            }
+        }
+    }
+    (odd, evens, odds)
+}
+
+fn stack_max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let (odd, evens, odds) = stack_split(edges1);
+    let (_, e2, o2) = stack_split(edges2);
+    let best = if e2 > o2 { e2 } else { o2 };
+    odd.iter().map(|o| if o { odds } else { evens } + best).collect()
+}
+
+
+// ---- levels (a_targets_levels.kara) ---------------------------------
+
+fn levels_by_levels(edges: ref Vec[Vec[i64]]) -> (Vec[i64], Vec[i64]) {
+    let mut near: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    let mut parity: Vec[i64] = Vec.filled(near.len(), 0);
+    let mut totals: Vec[i64] = [0, 0].to_vec();
+    let mut frontier: Vec[(i64, i64)] = [(0, -1)].to_vec();
+    let mut level = 0;
+    while not frontier.is_empty() {
+        totals[level % 2] += frontier.len();
+        let mut next: Vec[(i64, i64)] = Vec.new();
+        for (u, from) in frontier.iter() {
+            parity[u] = level % 2;
+            next.extend(near[u].iter().filter(|v| v != from).map(|v| (v, u)));
+        }
+        frontier = next;
+        level += 1;
+    }
+    (parity, totals)
+}
+
+fn levels_max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let (parity, totals) = levels_by_levels(edges1);
+    let best = levels_by_levels(edges2).1.into_iter().max().unwrap();
+    parity.iter().map(|p| totals[p] + best).collect()
+}
+
+
+// ---- unionfind (a_targets_unionfind.kara) ---------------------------
+
+struct UnionfindParity {
+    parent: Vec[i64],
+    flip: Vec[i64],
+}
+
+impl UnionfindParity {
+    fn new(n: i64) -> UnionfindParity {
+        UnionfindParity { parent: (0..n).collect(), flip: Vec.filled(n, 0) }
+    }
+
+    // the root of x and x's parity against it, the path compressed
+    fn find(mut ref self, x: i64) -> (i64, i64) {
+        let mut path: Vec[i64] = Vec.new();
+        let mut root = x;
+        while self.parent[root] != root {
+            path.push(root);
+            root = self.parent[root];
+        }
+        let mut acc = 0;
+        for node in path.iter().rev() {
+            acc ^= self.flip[node];
+            self.flip[node] = acc;
+            self.parent[node] = root;
+        }
+        (root, if path.is_empty() { 0 } else { self.flip[x] })
+    }
+
+    fn join(mut ref self, a: i64, b: i64) {
+        let (ra, pa) = self.find(a);
+        let (rb, pb) = self.find(b);
+        if ra != rb {
+            self.parent[ra] = rb;
+            self.flip[ra] = pa ^ pb ^ 1;
+        }
+    }
+}
+
+fn unionfind_colour_counts(edges: ref Vec[Vec[i64]]) -> (Vec[i64], Array[i64, 2]) {
+    let n = edges.len() + 1;
+    let mut sets = UnionfindParity.new(n);
+    for e in edges.iter() {
+        sets.join(e[0], e[1]);
+    }
+    let colour: Vec[i64] = (0..n).map(|v| sets.find(v).1).collect();
+    let mut counts: Array[i64, 2] = [0, 0];
+    for c in colour.iter() {
+        counts[c] += 1;
+    }
+    (colour, counts)
+}
+
+fn unionfind_max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let (colour, counts) = unionfind_colour_counts(edges1);
+    let (_, other) = unionfind_colour_counts(edges2);
+    let best = other.iter().max().unwrap();
+    colour.iter().map(|c| counts[c] + best).collect()
+}
+
+
+// ---- solution (a_targets_solution.kara) -----------------------------
+
+fn solution_build(edges: ref Vec[Vec[i32]]) -> Vec[Vec[usize]] {
+    let n = edges.len() + 1;
+    let mut g = Vec.filled(n, Vec.new());
+    for e in edges {
+        let (a, b) = (e[0] as usize, e[1] as usize);
+        g[a].push(b);
+        g[b].push(a);
+    }
+    g
+}
+
+fn solution_dfs(g: ref Vec[Vec[usize]], u: usize, p: usize, c: usize, color: mut ref Vec[usize], cnt: mut ref Array[i32, 2]) {
+    color[u] = c;
+    cnt[c] += 1;
+    for v in ref g[u] {
+        if v != p {
+            solution_dfs(g, v, u, c ^ 1, mut color, mut cnt);
+        }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_target_nodes(edges1: Vec[Vec[i32]], edges2: Vec[Vec[i32]]) -> Vec[i32] {
+        let g1 = solution_build(edges1);
+        let g2 = solution_build(edges2);
+        let mut c1 = Vec.filled(g1.len(), 0);
+        let mut c2 = Vec.filled(g2.len(), 0);
+        let mut cnt1 = [0i32; 2];
+        let mut cnt2 = [0i32; 2];
+        solution_dfs(g1, 0, usize.MAX, 0, mut c1, mut cnt1);
+        solution_dfs(g2, 0, usize.MAX, 0, mut c2, mut cnt2);
+        let best = max(cnt2[0], cnt2[1]);
+        c1.iter().map(|c| cnt1[c] + best).collect()
+    }
+}
+
+fn solution_max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let conv = |e: ref Vec[Vec[i64]]| e.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_target_nodes(conv(edges1), conv(edges2)).into_iter().map(|x| x as i64).collect()
+}
+
+
+fn answer(arm: i64, edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    match arm {
+        0 => queue_max_target_nodes(edges1, edges2),
+        1 => stack_max_target_nodes(edges1, edges2),
+        2 => levels_max_target_nodes(edges1, edges2),
+        3 => unionfind_max_target_nodes(edges1, edges2),
+        _ => solution_max_target_nodes(edges1, edges2),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(seed: mut ref i64, n: i64) -> Vec[Vec[i64]] {
+    (1..n).map(|i| [next_random(mut seed) % i, i].to_vec()).collect()
+}
+
+fn main() {
+    let names = ["queue", "stack", "levels", "unionfind", "solution"];
+    let mut seed = 3373;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 6;
+        let m = 2 + next_random(mut seed) % 6;
+        let edges1 = random_tree(mut seed, n);
+        let edges2 = random_tree(mut seed, m);
+        cases.push((edges1, edges2));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (edges1, edges2)) in cases.iter().enumerate() {
+        let want = literal(edges1, edges2);
+        for w in want.iter() {
+            total += w;
+            check = (check * 31 + w) % 1000000007;
+        }
+        let n = edges1.len() + 1;
+        let m = edges2.len() + 1;
+        let renamed: Vec[Vec[i64]] = edges1.iter().map(|e| [n - 1 - e[0], n - 1 - e[1]].to_vec()).collect();
+        let flipped1: Vec[Vec[i64]] = edges1.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let flipped2: Vec[Vec[i64]] = edges2.iter().rev().map(|e| [e[1], e[0]].to_vec()).collect();
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, edges1, edges2)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let reversed: Vec[i64] = answer(arm, renamed, edges2).into_iter().rev().collect();
+            let ends: Vec[i64] = edges1.iter().map(|e| g[e[0]] + g[e[1]]).collect();
+            let verdicts = [
+                g == want,
+                g.len() == n and g.iter().all(|a| a >= 1 + (m + 1) / 2 and a <= n + m),
+                reversed == g,
+                ends.iter().all(|t| t == ends[0]),
+                answer(arm, flipped1, flipped2) == g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} edges1 {edges1} edges2 {edges2}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,114 @@
+// LeetCode #3373 -- a Rust solution as LeetCode's Rust users write it,
+// carried over by `karac fix`: a recursive `dfs` colouring each tree by
+// depth parity into a `Vec<usize>` and counting into a `[i32; 2]`.
+
+fn build(edges: ref Vec[Vec[i32]]) -> Vec[Vec[usize]] {
+    let n = edges.len() + 1;
+    let mut g = Vec.filled(n, Vec.new());
+    for e in edges {
+        let (a, b) = (e[0] as usize, e[1] as usize);
+        g[a].push(b);
+        g[b].push(a);
+    }
+    g
+}
+
+fn dfs(g: ref Vec[Vec[usize]], u: usize, p: usize, c: usize, color: mut ref Vec[usize], cnt: mut ref Array[i32, 2]) {
+    color[u] = c;
+    cnt[c] += 1;
+    for v in ref g[u] {
+        if v != p {
+            dfs(g, v, u, c ^ 1, mut color, mut cnt);
+        }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_target_nodes(edges1: Vec[Vec[i32]], edges2: Vec[Vec[i32]]) -> Vec[i32] {
+        let g1 = build(edges1);
+        let g2 = build(edges2);
+        let mut c1 = Vec.filled(g1.len(), 0);
+        let mut c2 = Vec.filled(g2.len(), 0);
+        let mut cnt1 = [0i32; 2];
+        let mut cnt2 = [0i32; 2];
+        dfs(g1, 0, usize.MAX, 0, mut c1, mut cnt1);
+        dfs(g2, 0, usize.MAX, 0, mut c2, mut cnt2);
+        let best = max(cnt2[0], cnt2[1]);
+        c1.iter().map(|c| cnt1[c] + best).collect()
+    }
+}
+
+fn max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let conv = |e: ref Vec[Vec[i64]]| e.iter().map(|p| p.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_target_nodes(conv(edges1), conv(edges2)).into_iter().map(|x| x as i64).collect()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(seed: mut ref i64, n: i64) -> Vec[Vec[i64]] {
+    // two draws a parent, since a draw is less than 32768
+    (1..n).map(|i| [(next_random(mut seed) * 32768 + next_random(mut seed)) % i, i].to_vec()).collect()
+}
+
+fn fold(answers: ref Vec[i64]) -> (i64, i64) {
+    let mut total = 0;
+    let mut check = 0;
+    for a in answers.iter() {
+        total += a;
+        check = (check * 31 + a) % 1000000007;
+    }
+    (total, check)
+}
+
+fn edges(pairs: ref Vec[(i64, i64)]) -> Vec[Vec[i64]] {
+    pairs.iter().map(|(u, v)| [u, v].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: two single edges, a path
+    // joined to a star, and a star joined to a path
+    let examples: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = [
+        (edges([(0, 1), (0, 2), (2, 3), (2, 4)].to_vec()), edges([(0, 1), (0, 2), (0, 3), (2, 7), (1, 4), (4, 5), (4, 6)].to_vec())),
+        (edges([(0, 1), (0, 2), (0, 3), (0, 4)].to_vec()), edges([(0, 1), (1, 2), (2, 3)].to_vec())),
+        (edges([(0, 1)].to_vec()), edges([(1, 0)].to_vec())),
+        (edges([(0, 1), (1, 2), (2, 3), (3, 4)].to_vec()), edges([(0, 1), (0, 2), (0, 3)].to_vec())),
+        (edges([(3, 0), (0, 1), (2, 0)].to_vec()), edges([(4, 3), (3, 2), (2, 1), (1, 0)].to_vec())),
+    ].to_vec();
+    let answers: Vec[Vec[i64]] = examples.iter().map(|(a, b)| max_target_nodes(a, b)).collect();
+    println(f"{answers}");
+    // 10^5 nodes in each tree, the constraints' most: random trees; a path
+    // and a star; and a path listed from its far end
+    let mut seed = 3373;
+    let n = 100000;
+    let path: Vec[Vec[i64]] = (1..n).map(|i| [i - 1, i].to_vec()).collect();
+    let star: Vec[Vec[i64]] = (1..n).map(|i| [0, i].to_vec()).collect();
+    let back: Vec[Vec[i64]] = (1..n).rev().map(|i| [i, i - 1].to_vec()).collect();
+    let first = random_tree(mut seed, n);
+    let second = random_tree(mut seed, n);
+    let big = [
+        fold(max_target_nodes(first, second)),
+        fold(max_target_nodes(path, star)),
+        fold(max_target_nodes(back, first)),
+    ];
+    println(f"{big}");
+    // 2000 random pairs of trees of 2 to 30 nodes
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let m = 2 + next_random(mut seed) % 29;
+        let edges1 = random_tree(mut seed, n);
+        let edges2 = random_tree(mut seed, m);
+        let (t, c) = fold(max_target_nodes(edges1, edges2));
+        total += t;
+        check = (check * 31 + c) % 1000000007;
+    }
+    println(f"2000 random pairs: sum {total}, checksum {check}");
+}

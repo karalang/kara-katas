@@ -1,0 +1,3 @@
+module maximizethenumberoftargetnodesafterconnectingtreesii
+
+go 1.21
