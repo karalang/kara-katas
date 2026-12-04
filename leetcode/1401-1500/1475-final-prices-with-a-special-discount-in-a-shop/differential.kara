@@ -1,0 +1,212 @@
+// LeetCode #1475: Final Prices With a Special Discount in a Shop -- differential test of
+// the five arms against the statement read literally, with five
+// more properties.
+
+// ---- final_prices.kara ----
+fn a0_final_prices(prices: Vec[i32]) -> Vec[i32] {
+    let mut paid = prices.clone();
+    let mut waiting: Vec[i64] = Vec.new();
+    for (j, p) in prices.iter().enumerate() {
+        while let Some(i) = waiting.last() {
+            if prices[i] < p {
+                break;
+            }
+            paid[i] -= p;
+            waiting.pop();
+        }
+        waiting.push(j);
+    }
+    paid
+}
+
+// ---- final_prices_scan.kara ----
+fn a1_final_prices(prices: Vec[i32]) -> Vec[i32] {
+    let n = prices.len();
+    let mut paid: Vec[i32] = Vec.new();
+    for i in 0..n {
+        let mut price = prices[i];
+        for j in i + 1..n {
+            if prices[j] <= prices[i] {
+                price -= prices[j];
+                break;
+            }
+        }
+        paid.push(price);
+    }
+    paid
+}
+
+// ---- final_prices_find.kara ----
+fn a2_final_prices(prices: Vec[i32]) -> Vec[i32] {
+    prices
+        .iter()
+        .enumerate()
+        .map(|(i, p)| p - prices.iter().skip(i + 1).find(|q| q <= p).unwrap_or(0))
+        .collect()
+}
+
+// ---- final_prices_right.kara ----
+fn a3_final_prices(prices: Vec[i32]) -> Vec[i32] {
+    let n = prices.len();
+    let mut paid = Vec.filled(n, 0);
+    let mut after: Vec[i32] = Vec.new();
+    for i in (0..n).rev() {
+        while after.len() > 0 and after[after.len() - 1] > prices[i] {
+            after.pop();
+        }
+        paid[i] = prices[i] - (after.last() ?? 0);
+        after.push(prices[i]);
+    }
+    paid
+}
+
+// ---- final_prices_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn final_prices(prices: own Vec[i32]) -> Vec[i32] {
+        let mut prices = prices;
+        for i in 0..prices.len() {
+            if let Some(d) = prices[i + 1..].iter().find(|p| p <= prices[i]) {
+                prices[i] -= d;
+            }
+        }
+        prices
+    }
+}
+
+fn a4_final_prices(prices: own Vec[i32]) -> Vec[i32] {
+    A4Solution.final_prices(prices)
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n prices from 1 to top
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    (0..n).map(|_| (1 + next_random(mut seed) % top) as i32).collect()
+}
+
+// the statement read literally: item i's discount is the price at the
+// least j > i with prices[j] <= prices[i], if any
+fn literal(prices: Vec[i32]) -> Vec[i32] {
+    let n = prices.len();
+    let mut paid: Vec[i32] = Vec.new();
+    for i in 0..n {
+        let first = (i + 1..n).filter(|j| prices[j] <= prices[i]).min();
+        paid.push(match first {
+            Some(j) => prices[i] - prices[j],
+            None => prices[i],
+        });
+    }
+    paid
+}
+
+fn arm(i: i64, prices: Vec[i32]) -> Vec[i32] {
+    match i {
+        0 => a0_final_prices(prices),
+        1 => a1_final_prices(prices),
+        2 => a2_final_prices(prices),
+        3 => a3_final_prices(prices),
+        _ => a4_final_prices(prices.clone()),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, prices: Vec[i32]) {
+    t.cases += 1;
+    let n = prices.len();
+    let star = arm(0, prices);
+    for x in star.iter() {
+        t.check = (t.check * 31 + x) % 1000000007;
+    }
+    let want = literal(prices);
+    let raised: Vec[i32] = prices.iter().map(|p| p + 5).collect();
+    let mut cheap = prices.clone();
+    cheap.push(1);
+    for i in 0..5 {
+        let what = f"arm {i} on {n} prices";
+        let got = arm(i, prices);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: each item pays from 0 to its price, and the last its price
+        let within = got.len() == n and (0..n).all(|k| got[k] >= 0 and got[k] <= prices[k]);
+        expect(mut t, 2, within and got[n - 1] == prices[n - 1], f"P2 {what}");
+        // P3: 5 more on every price keeps every discount where it was, so a
+        // discounted item pays the same and the rest 5 more
+        let more = arm(i, raised);
+        expect(mut t, 3, (0..n).all(|k| more[k] == if got[k] == prices[k] { got[k] + 5 } else { got[k] }), f"P3 {what}");
+        // P4: a last item priced 1 is a discount for every item without one,
+        // and pays 1 itself
+        let after = arm(i, cheap);
+        let p4 = after.len() == n + 1 and after[n] == 1
+            and (0..n).all(|k| after[k] == if got[k] == prices[k] { got[k] - 1 } else { got[k] });
+        expect(mut t, 4, p4, f"P4 {what}");
+        // P5: the first half alone gives each of its items either no
+        // discount or the discount it had in the whole shop
+        let half = n / 2;
+        let front = arm(i, prices[0..half].to_vec());
+        expect(mut t, 5, front.len() == half and (0..half).all(|k| front[k] == prices[k] or front[k] == got[k]), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges: one price, every price the same,
+    // rising, falling, and the constraints' most of 500 prices. Every case
+    // is drawn before any arm answers.
+    let mut cases: Vec[Vec[i32]] = [
+        [8, 4, 6, 2, 3].to_vec(),
+        [1, 2, 3, 4, 5].to_vec(),
+        [10, 1, 1, 6].to_vec(),
+        [7].to_vec(),
+        Vec.filled(4, 5),
+        [3, 9, 27, 81].to_vec(),
+        [81, 27, 9, 3].to_vec(),
+    ].to_vec();
+    let mut seed = 14751;
+    cases.push(draw(mut seed, 500, 1000));
+    // 1992 random shops: half of 1 to 10 prices from 1 to 5, half of 1 to
+    // 500 prices from 1 to top, top from 1 to 1000
+    for c in 0..1992 {
+        if c % 2 == 0 {
+            let n = 1 + next_random(mut seed) % 10;
+            cases.push(draw(mut seed, n, 5));
+        } else {
+            let n = 1 + next_random(mut seed) % 500;
+            let top = 1 + next_random(mut seed) % 1000;
+            cases.push(draw(mut seed, n, top));
+        }
+    }
+    for j in 0..cases.len() {
+        check_case(mut t, cases[j].clone());
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

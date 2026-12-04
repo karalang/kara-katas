@@ -1,0 +1,289 @@
+// LeetCode #1383: Maximum Performance of a Team -- differential test of
+// the five arms against the statement read literally, with five more
+// properties.
+
+// ---- max_performance.kara ----
+fn a0_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    let mut order: Vec[i64] = (0..n).map(|x| x as i64).collect();
+    order.sort_by(|a, b| efficiency[b].cmp(efficiency[a]));
+    let mut fastest: PriorityQueue[i64] = PriorityQueue.new();
+    let mut total: i64 = 0;
+    let mut best: i64 = 0;
+    for i in order.iter() {
+        fastest.push(speed[i]);
+        total += speed[i];
+        if fastest.len() > k {
+            total -= fastest.pop().unwrap();
+        }
+        best = best.max(total * efficiency[i]);
+    }
+    (best % 1000000007) as i32
+}
+
+// ---- max_performance_counts.kara ----
+fn a1_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    let mut order: Vec[i64] = (0..n as i64).collect();
+    order.sort_by(|a, b| efficiency[b].cmp(efficiency[a]));
+    let top = speed.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    let mut kept: i64 = 0;
+    let mut slowest = top;
+    let mut total: i64 = 0;
+    let mut best: i64 = 0;
+    for i in order.iter() {
+        let s = speed[i];
+        if kept < k {
+            count[s] += 1;
+            kept += 1;
+            total += s;
+            slowest = slowest.min(s);
+        } else if s > slowest {
+            count[s] += 1;
+            total += s;
+            count[slowest] -= 1;
+            total -= slowest;
+            while count[slowest] == 0 {
+                slowest += 1;
+            }
+        }
+        best = best.max(total * efficiency[i]);
+    }
+    (best % 1000000007) as i32
+}
+
+// ---- max_performance_fenwick.kara ----
+fn a2_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    let n = n as i64;
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by(|a, b| efficiency[b].cmp(efficiency[a]));
+    // ranks: the speeds sorted, each engineer's place among them, from 1
+    let mut by_speed: Vec[i64] = (0..n).collect();
+    by_speed.sort_by_key(|i| speed[i]);
+    let mut rank: Vec[i64] = Vec.filled(n, 0);
+    for (r, i) in by_speed.iter().enumerate() {
+        rank[i] = r + 1;
+    }
+    let mut counts: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut sums: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut height = 1;
+    while height * 2 <= n {
+        height *= 2;
+    }
+    let mut taken: i64 = 0;
+    let mut total: i64 = 0;
+    let mut best: i64 = 0;
+    for i in order.iter() {
+        // the fastest k - 1 taken so far: all of them, less the slowest
+        // `taken - (k - 1)`, found by walking down from the root
+        let drop = taken - (k - 1);
+        let mut fastest = total;
+        if drop > 0 {
+            let mut at = 0;
+            let mut left = drop;
+            let mut step = height;
+            while step > 0 {
+                if at + step <= n and counts[at + step] < left {
+                    at += step;
+                    left -= counts[at];
+                    fastest -= sums[at];
+                }
+                step /= 2;
+            }
+            // the rest of the slowest come from rank at + 1, one engineer
+            fastest -= left * speed[by_speed[at]];
+        }
+        best = best.max((fastest + speed[i]) * efficiency[i]);
+        let mut at = rank[i];
+        while at <= n {
+            counts[at] += 1;
+            sums[at] += speed[i];
+            at += at & -at;
+        }
+        taken += 1;
+        total += speed[i];
+    }
+    (best % 1000000007) as i32
+}
+
+// ---- max_performance_sorted.kara ----
+fn a3_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    let mut engineers: Vec[(i32, i32)] = (0..n as i64).map(|i| (efficiency[i], speed[i])).collect();
+    engineers.sort();
+    engineers.reverse();
+    let mut fastest: SortedMap[i32, i64] = SortedMap.new();
+    let mut kept = 0;
+    let mut total: i64 = 0;
+    let mut best: i64 = 0;
+    for (e, s) in engineers.iter() {
+        *fastest.entry(s).or_insert(0) += 1;
+        kept += 1;
+        total += s;
+        if kept > k {
+            let (slow, many) = fastest.pop_first().unwrap();
+            if many > 1 {
+                fastest.insert(slow, many - 1);
+            }
+            kept -= 1;
+            total -= slow;
+        }
+        best = best.max(total * e);
+    }
+    (best % 1000000007) as i32
+}
+
+// ---- max_performance_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn a4_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+        let mut engineers: Vec[(i32, i32)] = efficiency.clone().into_iter().zip(speed.clone().into_iter()).collect();
+        engineers.sort_by(|a, b| b.0.cmp(a.0));
+        let mut heap = PriorityQueue.new();
+        let mut sum: i64 = 0;
+        let mut ans: i64 = 0;
+        for (e, s) in engineers {
+            heap.push(s);
+            sum += s;
+            if heap.len() > k {
+                if let Some(x) = heap.pop() {
+                    sum -= x;
+                }
+            }
+            ans = ans.max(sum * e);
+        }
+        (ans % 1_000_000_007) as i32
+    }
+}
+
+fn a4_max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    A4Solution.a4_max_performance(n, speed, efficiency, k)
+}
+
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the statement read literally: every team of 1 to k engineers, its
+// speeds summed and multiplied by its least efficiency; the greatest,
+// modulo 10^9 + 7
+fn literal(speed: Vec[i32], efficiency: Vec[i32], k: i64) -> i64 {
+    let n = speed.len();
+    let mut best: i64 = 0;
+    for team in 1..(1 << n) {
+        let mut size = 0;
+        let mut total: i64 = 0;
+        let mut least = i64.MAX;
+        for i in 0..n {
+            if (team >> i) & 1 == 1 {
+                size += 1;
+                total += speed[i];
+                least = least.min(efficiency[i]);
+            }
+        }
+        if size <= k {
+            best = best.max(total * least);
+        }
+    }
+    best % 1000000007
+}
+
+fn arm(i: i64, speed: Vec[i32], efficiency: Vec[i32], k: i64) -> i64 {
+    let n = speed.len() as i32;
+    let k = k as i32;
+    match i {
+        0 => a0_max_performance(n, speed, efficiency, k),
+        1 => a1_max_performance(n, speed, efficiency, k),
+        2 => a2_max_performance(n, speed, efficiency, k),
+        3 => a3_max_performance(n, speed, efficiency, k),
+        _ => a4_max_performance(n, speed, efficiency, k),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, speed: Vec[i32], efficiency: Vec[i32], k: i64, order: Vec[i64]) {
+    t.cases += 1;
+    let n = speed.len();
+    let want = literal(speed, efficiency, k);
+    t.check = (t.check * 131 + want + n * 7 + k) % 1000000007;
+    let star = arm(0, speed, efficiency, k);
+    let shuffled_speed: Vec[i32] = order.iter().map(|i| speed[i]).collect();
+    let shuffled_efficiency: Vec[i32] = order.iter().map(|i| efficiency[i]).collect();
+    let doubled: Vec[i32] = speed.iter().map(|s| 2 * s).collect();
+    let single = (0..n).map(|i| speed[i] as i64 * efficiency[i] as i64).max().unwrap();
+    for i in 0..5 {
+        let got = arm(i, speed, efficiency, k);
+        let what = f"arm {i} on {speed} {efficiency} k {k}";
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}: literal {want}, got {got}");
+        // P2: the engineers in another order: the same
+        let sh = arm(i, shuffled_speed, shuffled_efficiency, k);
+        expect(mut t, 2, sh == got, f"P2 {what}, shuffled: {sh}");
+        // P3: every speed doubled: the performance doubled
+        let db = arm(i, doubled, efficiency, k);
+        expect(mut t, 3, db == 2 * got, f"P3 {what}, doubled: {db}");
+        // P4: one more allowed: at least as much
+        let more = arm(i, speed, efficiency, (k + 1).min(n));
+        expect(mut t, 4, more >= got, f"P4 {what}, k + 1: {more}");
+        // P5: one alone: the greatest speed times its own efficiency
+        let one = arm(i, speed, efficiency, 1);
+        expect(mut t, 5, one == single, f"P5 {what}, k 1: {one}, want {single}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}, ★: {star}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    let mut cases: Vec[(Vec[i32], Vec[i32], i64, Vec[i64])] = Vec.new();
+    // LeetCode's three examples
+    for k in 2..5 {
+        cases.push(([2, 10, 3, 1, 5, 8], [5, 4, 3, 9, 7, 2], k, [5, 4, 3, 2, 1, 0]));
+    }
+    // 2000 teams of 1 to 9 engineers, at most 1 to n of them: speeds up to
+    // 100 and efficiencies up to 1000, or both up to 5 so that many are
+    // equal; each with an order to shuffle it by. Every case is drawn
+    // before any arm answers.
+    let mut seed = 13831;
+    for c in 0..2000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let k = 1 + next_random(mut seed) % n;
+        let (top_speed, top_efficiency) = if c % 2 == 0 { (100, 1000) } else { (5, 5) };
+        let speed: Vec[i32] = (0..n).map(|_| (1 + next_random(mut seed) % top_speed) as i32).collect();
+        let efficiency: Vec[i32] = (0..n).map(|_| (1 + next_random(mut seed) % top_efficiency) as i32).collect();
+        let mut order: Vec[i64] = (0..n).collect();
+        for i in (1..n).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            order.swap(i, j);
+        }
+        cases.push((speed, efficiency, k, order));
+    }
+    for (speed, efficiency, k, order) in cases.iter() {
+        check_case(mut t, speed, efficiency, k, order);
+    }
+    println(f"{t.cases} teams: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

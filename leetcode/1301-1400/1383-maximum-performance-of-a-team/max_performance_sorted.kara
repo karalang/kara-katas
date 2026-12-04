@@ -1,0 +1,78 @@
+// LeetCode #1383: Maximum Performance of a Team -- the engineers taken
+// from the most efficient down, the fastest k so far kept in a
+// `SortedMap` from speed to how many have it, the slowest given up from
+// its first entry when a k + 1-th joins. O(n log n)
+
+fn max_performance(n: i32, speed: Vec[i32], efficiency: Vec[i32], k: i32) -> i32 {
+    let mut engineers: Vec[(i32, i32)] = (0..n as i64).map(|i| (efficiency[i], speed[i])).collect();
+    engineers.sort();
+    engineers.reverse();
+    let mut fastest: SortedMap[i32, i64] = SortedMap.new();
+    let mut kept = 0;
+    let mut total: i64 = 0;
+    let mut best: i64 = 0;
+    for (e, s) in engineers.iter() {
+        *fastest.entry(s).or_insert(0) += 1;
+        kept += 1;
+        total += s;
+        if kept > k {
+            let (slow, many) = fastest.pop_first().unwrap();
+            if many > 1 {
+                fastest.insert(slow, many - 1);
+            }
+            kept -= 1;
+            total -= slow;
+        }
+        best = best.max(total * e);
+    }
+    (best % 1000000007) as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n engineers, speeds from 1 to `top_speed` and efficiencies from 1 to
+// `top_efficiency`
+fn team(seed: mut ref i64, n: i64, top_speed: i64, top_efficiency: i64) -> (Vec[i32], Vec[i32]) {
+    let speed: Vec[i32] = (0..n).map(|_| (1 + next_random(mut seed) % top_speed) as i32).collect();
+    let efficiency: Vec[i32] = (0..n).map(|_| (1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % top_efficiency) as i32).collect();
+    (speed, efficiency)
+}
+
+fn main() {
+    // LeetCode's three examples; one engineer; three with one efficiency,
+    // all taken; and a fast engineer slow to work with beside two
+    // efficient ones
+    let speed = [2, 10, 3, 1, 5, 8];
+    let efficiency = [5, 4, 3, 9, 7, 2];
+    let mut shown: Vec[String] = Vec.new();
+    for k in 2..5 {
+        shown.push(f"{max_performance(6, speed, efficiency, k)}");
+    }
+    shown.push(f"{max_performance(1, [7], [9], 1)}");
+    shown.push(f"{max_performance(3, [4, 5, 6], [3, 3, 3], 3)}");
+    shown.push(f"{max_performance(3, [100, 1, 1], [1, 50, 50], 3)}");
+    println(shown.join(" "));
+    // the constraints' most: 10^5 engineers, speeds up to 10^5 and
+    // efficiencies up to 10^8, teams of at most 1, 1000 and 10^5; the
+    // last answer taken modulo 10^9 + 7
+    let mut seed = 1383;
+    let (speed, efficiency) = team(mut seed, 100000, 100000, 100000000);
+    let big: Vec[String] = [1, 1000, 100000].iter().map(|k| f"{max_performance(100000, speed, efficiency, k)}").collect();
+    println(f"10^5 engineers: {big.join(" ")}");
+    // 2000 random teams of 1 to 60 engineers, at most 1 to n of them,
+    // speeds up to 10^5 and efficiencies up to 10^8, or both up to 10 so
+    // that many are equal
+    let mut check: i64 = 0;
+    for c in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let k = 1 + next_random(mut seed) % n;
+        let (speed, efficiency) = if c % 2 == 0 { team(mut seed, n, 100000, 100000000) } else { team(mut seed, n, 10, 10) };
+        check = (check * 131 + max_performance(n as i32, speed, efficiency, k as i32)) % 1000000007;
+    }
+    println(f"2000 random teams: checksum {check}");
+}
