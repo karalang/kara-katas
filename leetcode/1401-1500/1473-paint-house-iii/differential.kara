@@ -1,0 +1,361 @@
+// LeetCode #1473: Paint House III -- differential test of
+// the five arms against the statement read literally, with five
+// more properties.
+
+// ---- min_cost.kara ----
+fn a0_min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    let never = 1000000000;
+    // best[k][c]: the least cost of the houses so far in k neighborhoods,
+    // the last of them color c
+    let mut best = Vec.filled(target + 1, Vec.filled(n + 1, never));
+    for c in 1..=n {
+        if houses[0] == 0 {
+            best[1][c] = cost[0][c - 1];
+        } else if houses[0] == c {
+            best[1][c] = 0;
+        }
+    }
+    for i in 1..m {
+        let mut next = Vec.filled(target + 1, Vec.filled(n + 1, never));
+        for k in 1..=target {
+            for c in 1..=n {
+                if houses[i] != 0 and houses[i] != c {
+                    continue;
+                }
+                let mut least = best[k][c];
+                for p in 1..=n {
+                    if p != c {
+                        least = least.min(best[k - 1][p]);
+                    }
+                }
+                if least < never {
+                    next[k][c] = least + if houses[i] == 0 { cost[i][c - 1] } else { 0 };
+                }
+            }
+        }
+        best = next;
+    }
+    let mut answer = never;
+    for c in 1..=n {
+        answer = answer.min(best[target][c]);
+    }
+    if answer == never { -1 } else { answer }
+}
+
+// ---- min_cost_memo.kara ----
+const A1_NEVER: i64 = 1000000000;
+
+struct A1Street {
+    houses: Vec[i32],
+    cost: Vec[Vec[i32]],
+    n: i64,
+    target: i64,
+    memo: Map[(i64, i64, i64), i64],
+}
+
+fn a1_least(s: mut ref A1Street, i: i64, made: i64, before: i64) -> i64 {
+    if made > s.target {
+        return A1_NEVER;
+    }
+    if i == s.houses.len() {
+        return if made == s.target { 0 } else { A1_NEVER };
+    }
+    if let Some(known) = s.memo.get((i, made, before)) {
+        return known;
+    }
+    let mut best = A1_NEVER;
+    for c in 1..=s.n {
+        if s.houses[i] != 0 and s.houses[i] != c {
+            continue;
+        }
+        let paint = if s.houses[i] == 0 { s.cost[i][c - 1] } else { 0 };
+        let rest = a1_least(mut s, i + 1, if c == before { made } else { made + 1 }, c);
+        best = best.min(paint + rest);
+    }
+    s.memo.insert((i, made, before), best);
+    best
+}
+
+fn a1_min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    let mut s = A1Street { houses: houses.clone(), cost: cost.clone(), n: n, target: target, memo: Map.new() };
+    let best = a1_least(mut s, 0, 0, 0);
+    if best >= A1_NEVER { -1 } else { best as i32 }
+}
+
+// ---- min_cost_best_two.kara ----
+fn a2_min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    let never = 1000000000;
+    let mut best = Vec.filled(target + 1, Vec.filled(n + 1, never));
+    for c in 1..=n {
+        if houses[0] == 0 or houses[0] == c {
+            best[1][c] = if houses[0] == 0 { cost[0][c - 1] } else { 0 };
+        }
+    }
+    for i in 1..m {
+        let mut next = Vec.filled(target + 1, Vec.filled(n + 1, never));
+        for k in 1..=target {
+            // the least of the row before, its color, and the second least
+            let mut first = never;
+            let mut first_color = 0;
+            let mut second = never;
+            for p in 1..=n {
+                let v = best[k - 1][p];
+                if v < first {
+                    second = first;
+                    first = v;
+                    first_color = p;
+                } else if v < second {
+                    second = v;
+                }
+            }
+            for c in 1..=n {
+                if houses[i] != 0 and houses[i] != c {
+                    continue;
+                }
+                let other = if c == first_color { second } else { first };
+                let least = best[k][c].min(other);
+                if least < never {
+                    next[k][c] = least + if houses[i] == 0 { cost[i][c - 1] } else { 0 };
+                }
+            }
+        }
+        best = next;
+    }
+    let answer = best[target].iter().min().unwrap();
+    if answer == never { -1 } else { answer }
+}
+
+// ---- min_cost_table.kara ----
+fn a3_min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    let never = i64.MAX;
+    let colors: Vec[i64] = (0..n as i64).filter(|c| houses[0] == 0 or houses[0] == c + 1).collect();
+    // table[i][k][c]: houses 0..=i in k + 1 neighborhoods, house i color c + 1
+    let mut table: Vec[Vec[Vec[i64]]] = (0..m).map(|_| (0..target).map(|_| Vec.filled(n, never)).collect()).collect();
+    for c in colors.iter() {
+        table[0][0][c] = if houses[0] == 0 { cost[0][c] } else { 0 };
+    }
+    for i in 0..m - 1 {
+        for k in 0..target {
+            for c in 0..n {
+                let here = table[i][k][c];
+                if here == never {
+                    continue;
+                }
+                for d in 0..n {
+                    if houses[i + 1] != 0 and houses[i + 1] != d + 1 {
+                        continue;
+                    }
+                    let k2 = if d == c { k } else { k + 1 };
+                    if k2 < target {
+                        let paint = if houses[i + 1] == 0 { cost[i + 1][d] as i64 } else { 0 };
+                        table[i + 1][k2][d] = table[i + 1][k2][d].min(here + paint);
+                    }
+                }
+            }
+        }
+    }
+    match table[m - 1][target - 1].iter().min() {
+        Some(least) if least < never => least as i32,
+        _ => -1,
+    }
+}
+
+// ---- min_cost_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+        let (m, n, t) = (m as i64, n as i64, target as i64);
+        const INF: i32 = i32.MAX / 2;
+        let mut dp = Vec.filled(m, Vec.filled(n, Vec.filled(t + 1, INF)));
+        for c in 0..n {
+            if houses[0] == 0 {
+                dp[0][c][1] = cost[0][c];
+            } else if houses[0] == c + 1 {
+                dp[0][c][1] = 0;
+            }
+        }
+        for i in 1..m {
+            for c in 0..n {
+                if houses[i] != 0 and houses[i] != c + 1 {
+                    continue;
+                }
+                let paint = if houses[i] == 0 { cost[i][c] } else { 0 };
+                for k in 1..=t {
+                    let mut best = dp[i - 1][c][k];
+                    for p in 0..n {
+                        if p != c {
+                            best = best.min(dp[i - 1][p][k - 1]);
+                        }
+                    }
+                    if best < INF {
+                        dp[i][c][k] = best + paint;
+                    }
+                }
+            }
+        }
+        let ans = (0..n).map(|c| dp[m - 1][c][t]).min().unwrap();
+        if ans >= INF { -1 } else { ans }
+    }
+}
+
+fn a4_min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    A4Solution.min_cost(houses, cost, m, n, target)
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// m houses, each painted one time in `painted` with a color from 1 to n,
+// and the cost of each color for each from 1 to top
+fn draw(seed: mut ref i64, m: i64, n: i64, painted: i64, top: i64) -> (Vec[i32], Vec[Vec[i32]]) {
+    let mut houses: Vec[i32] = Vec.new();
+    let mut cost: Vec[Vec[i32]] = Vec.new();
+    for _ in 0..m {
+        let color = if next_random(mut seed) % painted == 0 { 1 + next_random(mut seed) % n } else { 0 };
+        houses.push(color as i32);
+        cost.push((0..n).map(|_| (1 + next_random(mut seed) % top) as i32).collect());
+    }
+    (houses, cost)
+}
+
+// the statement read literally: every way to paint the houses not yet
+// painted, each street's neighborhoods counted and its cost summed, the
+// least cost of those with exactly target neighborhoods
+fn literal(houses: Vec[i32], cost: Vec[Vec[i32]], n: i32, target: i32) -> i32 {
+    let mut colors = houses.clone();
+    let mut best: i32 = -1;
+    let open: Vec[i64] = (0..houses.len()).filter(|i| houses[i] == 0).collect();
+    let mut ways = 1;
+    for _ in open.iter() {
+        ways *= n;
+    }
+    for w in 0..ways {
+        let mut rest = w;
+        let mut spent: i32 = 0;
+        for i in open.iter() {
+            colors[i] = (1 + rest % n) as i32;
+            spent += cost[i][colors[i] - 1];
+            rest /= n;
+        }
+        let mut hoods = 0;
+        for i in 0..colors.len() {
+            if i == 0 or colors[i] != colors[i - 1] {
+                hoods += 1;
+            }
+        }
+        if hoods == target and (best == -1 or spent < best) {
+            best = spent;
+        }
+    }
+    best
+}
+
+fn arm(i: i64, houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    match i {
+        0 => a0_min_cost(houses, cost, m, n, target),
+        1 => a1_min_cost(houses, cost, m, n, target),
+        2 => a2_min_cost(houses, cost, m, n, target),
+        3 => a3_min_cost(houses, cost, m, n, target),
+        _ => a4_min_cost(houses, cost, m, n, target),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, houses: Vec[i32], cost: Vec[Vec[i32]], n: i32, target: i32) {
+    t.cases += 1;
+    let m = houses.len() as i32;
+    let star = arm(0, houses, cost, m, n, target);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(houses, cost, n, target);
+    let open = houses.iter().filter(|h| h == 0).count();
+    // every cost raised by 7
+    let raised: Vec[Vec[i32]] = cost.iter().map(|row| row.iter().map(|c| c + 7).collect()).collect();
+    // the colors named the other way round, c as n + 1 - c, each house's
+    // costs with them
+    let renamed: Vec[i32] = houses.iter().map(|h| if h == 0 { 0 } else { n + 1 - h }).collect();
+    let flipped: Vec[Vec[i32]] = cost.iter().map(|row| row.iter().rev().cloned().collect()).collect();
+    // the street walked from its other end
+    let back_houses: Vec[i32] = houses.iter().rev().cloned().collect();
+    let back_cost: Vec[Vec[i32]] = cost.iter().rev().cloned().collect();
+    // the cheapest color of each house not yet painted, summed
+    let floor: i32 = (0..houses.len()).filter(|i| houses[i] == 0).map(|i| cost[i].iter().min().unwrap()).sum();
+    for i in 0..5 {
+        let what = f"arm {i} on m = {m}, n = {n}, target = {target}";
+        let got = arm(i, houses, cost, m, n, target);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: 7 more on every cost is 7 more for each house painted
+        let more = arm(i, houses, raised, m, n, target);
+        expect(mut t, 2, more == if got == -1 { -1 } else { got + 7 * open as i32 }, f"P2 {what}");
+        // P3: the colors renamed leave the answer
+        expect(mut t, 3, arm(i, renamed, flipped, m, n, target) == got, f"P3 {what}");
+        // P4: the street walked from its other end has the same answer
+        expect(mut t, 4, arm(i, back_houses, back_cost, m, n, target) == got, f"P4 {what}");
+        // P5: no way, or at least the cheapest color of each house to paint
+        expect(mut t, 5, got == -1 or got >= floor, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's three examples and the edges: one house, every house
+    // painted already into exactly target neighborhoods and into too many,
+    // more neighborhoods than one color can make. Every case is drawn
+    // before any arm answers.
+    let leet: Vec[Vec[i32]] = [[1, 10].to_vec(), [10, 1].to_vec(), [10, 1].to_vec(), [1, 10].to_vec(), [5, 1].to_vec()].to_vec();
+    let mut cases: Vec[(Vec[i32], Vec[Vec[i32]], i32, i32)] = [
+        ([0, 0, 0, 0, 0].to_vec(), leet.clone(), 2, 3),
+        ([0, 2, 1, 2, 0].to_vec(), leet.clone(), 2, 3),
+        ([3, 1, 2, 3].to_vec(), Vec.filled(4, Vec.filled(3, 1)), 3, 3),
+        ([0].to_vec(), [[7].to_vec()].to_vec(), 1, 1),
+        ([1, 1, 2, 2, 1].to_vec(), Vec.filled(5, Vec.filled(2, 9)), 2, 3),
+        ([1, 2, 1, 2].to_vec(), Vec.filled(4, Vec.filled(2, 9)), 2, 3),
+        ([0, 0, 0].to_vec(), Vec.filled(3, [4].to_vec()), 1, 2),
+    ].to_vec();
+    let mut seed = 14731;
+    // 1993 random streets: half of 1 to 5 houses and 1 to 4 colors, half
+    // of 1 to 8 houses and 1 to 3 colors, a house painted one time in 1 to
+    // 5, costs from 1 to top, top from 1 to 10^4, target from 1 to m
+    for c in 0..1993 {
+        let m = if c % 2 == 0 { 1 + next_random(mut seed) % 5 } else { 1 + next_random(mut seed) % 8 };
+        let n = if c % 2 == 0 { 1 + next_random(mut seed) % 4 } else { 1 + next_random(mut seed) % 3 };
+        let painted = 1 + next_random(mut seed) % 5;
+        let top = 1 + next_random(mut seed) % 10000;
+        let target = 1 + next_random(mut seed) % m;
+        let (houses, cost) = draw(mut seed, m, n, painted, top);
+        cases.push((houses, cost, n as i32, target as i32));
+    }
+    for j in 0..cases.len() {
+        let (houses, cost, n, target) = cases[j].clone();
+        check_case(mut t, houses, cost, n, target);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

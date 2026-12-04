@@ -1,0 +1,71 @@
+// LeetCode #1473: Paint House III -- a table over the houses so far: for
+// each count of neighborhoods and the color of the last house, the least
+// cost, rolled forward one house at a time, each entry the cheaper of
+// the same color as before or a new neighborhood after any other color.
+// O(m * target * n^2)
+
+fn min_cost(houses: Vec[i32], cost: Vec[Vec[i32]], m: i32, n: i32, target: i32) -> i32 {
+    let never = 1000000000;
+    // best[k][c]: the least cost of the houses so far in k neighborhoods,
+    // the last of them color c
+    let mut best = Vec.filled(target + 1, Vec.filled(n + 1, never));
+    for c in 1..=n {
+        if houses[0] == 0 {
+            best[1][c] = cost[0][c - 1];
+        } else if houses[0] == c {
+            best[1][c] = 0;
+        }
+    }
+    for i in 1..m {
+        let mut next = Vec.filled(target + 1, Vec.filled(n + 1, never));
+        for k in 1..=target {
+            for c in 1..=n {
+                if houses[i] != 0 and houses[i] != c {
+                    continue;
+                }
+                let mut least = best[k][c];
+                for p in 1..=n {
+                    if p != c {
+                        least = least.min(best[k - 1][p]);
+                    }
+                }
+                if least < never {
+                    next[k][c] = least + if houses[i] == 0 { cost[i][c - 1] } else { 0 };
+                }
+            }
+        }
+        best = next;
+    }
+    let mut answer = never;
+    for c in 1..=n {
+        answer = answer.min(best[target][c]);
+    }
+    if answer == never { -1 } else { answer }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // one street of 100 houses and 20 colors made once, one house in 10
+    // painted; then 400 passes, each punching one cost, chosen from the
+    // checksum so far, and asking for 10 to 39 neighborhoods
+    let mut seed = 1473;
+    let mut houses: Vec[i32] = Vec.new();
+    let mut cost: Vec[Vec[i32]] = Vec.new();
+    for _ in 0..100 {
+        let color = if next_random(mut seed) % 10 == 0 { 1 + next_random(mut seed) % 20 } else { 0 };
+        houses.push(color as i32);
+        cost.push((0..20).map(|_| (1 + next_random(mut seed) % 10000) as i32).collect());
+    }
+    let mut check = 0;
+    for pass in 0..400 {
+        cost[check % 100][(check / 100) % 20] = (1 + (check / 7) % 10000) as i32;
+        let target = (10 + (check + pass) % 30) as i32;
+        let got = min_cost(houses, cost, 100, 20, target);
+        check = (check * 31 + got + 2) % 1000000007;
+    }
+    println(f"400 passes over 100 houses and 20 colors: checksum {check}");
+}
