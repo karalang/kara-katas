@@ -1,0 +1,297 @@
+// LeetCode #1882: Process Tasks Using Servers --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- assign_tasks.kara ----
+fn a0_assign_tasks(servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    // the free servers by (weight, index), the busy ones by (free at,
+    // weight, index); at second `j` every server free by then goes back,
+    // and with none free the task waits for the first to come back
+    let mut free: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for (i, w) in servers.iter().enumerate() {
+        free.push((w, i));
+    }
+    let mut busy: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    let mut ans: Vec[i64] = Vec.new();
+    for (j, t) in tasks.iter().enumerate() {
+        while not busy.is_empty() and busy.peek().unwrap().0 <= j {
+            let (_, w, i) = busy.pop().unwrap();
+            free.push((w, i));
+        }
+        if free.is_empty() {
+            let (at, w, i) = busy.pop().unwrap();
+            busy.push((at + t, w, i));
+            ans.push(i);
+        } else {
+            let (w, i) = free.pop().unwrap();
+            busy.push((j + t, w, i));
+            ans.push(i);
+        }
+    }
+    ans
+}
+
+// ---- assign_tasks_sorted_sets.kara ----
+fn a1_assign_tasks(servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    // the free and the busy servers in two `SortedSet`s, the smallest of
+    // each taken by `first` and `pop_first`
+    let mut free: SortedSet[(i64, i64)] = SortedSet.new();
+    for i in 0..servers.len() {
+        free.insert((servers[i], i));
+    }
+    let mut busy: SortedSet[(i64, i64, i64)] = SortedSet.new();
+    let mut ans: Vec[i64] = Vec.with_capacity(tasks.len());
+    for j in 0..tasks.len() {
+        loop {
+            match busy.min() {
+                Some((at, w, i)) if at <= j => {
+                    free.insert((w, i));
+                    busy.pop_first();
+                }
+                _ => break,
+            }
+        }
+        let (at, w, i) = if let Some((w, i)) = free.pop_first() {
+            (j, w, i)
+        } else {
+            busy.pop_first().unwrap()
+        };
+        busy.insert((at + tasks[j], w, i));
+        ans.push(i);
+    }
+    ans
+}
+
+// ---- assign_tasks_tree.kara ----
+fn a2_assign_tasks(servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    // the servers laid out by (weight, index) under a tree of the earliest
+    // second each subtree has a server free; a task starts at its own
+    // second or the earliest any server is free, whichever is later, and
+    // takes the leftmost server free by then
+    let n = servers.len();
+    let mut order: Vec[i64] = (0..n).collect();
+    order.sort_by_key(|i| (servers[i], i));
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, i64.MAX);
+    for p in 0..n {
+        tree[size + p] = 0;
+    }
+    for k in (1..size).rev() {
+        tree[k] = tree[2 * k].min(tree[2 * k + 1]);
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for (j, t) in tasks.iter().enumerate() {
+        let start = j.max(tree[1]);
+        let mut k = 1;
+        while k < size {
+            k = if tree[2 * k] <= start { 2 * k } else { 2 * k + 1 };
+        }
+        tree[k] = start + t;
+        ans.push(order[k - size]);
+        k /= 2;
+        while k >= 1 {
+            tree[k] = tree[2 * k].min(tree[2 * k + 1]);
+            k /= 2;
+        }
+    }
+    ans
+}
+
+// ---- assign_tasks_map.kara ----
+fn a3_assign_tasks(servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    // the ★ arm's two queues, the free one collected from the servers, both
+    // captured by the closure that `map` runs on each task
+    let mut free: PriorityQueue[(i64, i64)] = servers.iter().enumerate().map(|(i, w)| (w, i)).collect();
+    let mut busy: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+    tasks.iter().enumerate().map(|(j, t)| {
+        while busy.peek().map_or(false, |b| b.0 <= j) {
+            let (_, w, i) = busy.pop().unwrap();
+            free.push((w, i));
+        }
+        let (at, w, i) = match free.pop() {
+            Some((w, i)) => (j, w, i),
+            None => busy.pop().unwrap(),
+        };
+        busy.push((at + t, w, i));
+        i
+    }).collect()
+}
+
+// ---- assign_tasks_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn assign_tasks(servers: Vec[i32], tasks: Vec[i32]) -> Vec[i32] {
+        let mut free = PriorityQueue.new();
+        let mut busy = PriorityQueue.new();
+        for (i, w) in servers.iter().enumerate() {
+            free.push((w, i));
+        }
+        let mut ans = Vec.filled(tasks.len(), 0);
+        let mut time: i64 = 0;
+        for (j, t) in tasks.iter().enumerate() {
+            time = time.max(j);
+            if free.is_empty() {
+                if let Some((at, _, _)) = busy.peek().cloned() {
+                    time = time.max(at);
+                }
+            }
+            while let Some((at, w, i)) = busy.peek().cloned() {
+                if at > time {
+                    break;
+                }
+                busy.pop();
+                free.push((w, i));
+            }
+            let (w, i) = free.pop().unwrap();
+            busy.push((time + t, w, i));
+            ans[j] = i as i32;
+        }
+        ans
+    }
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// second by second: task `j` joins the back of the queue at second `j`, and
+// while a task waits and a server is free, the front task goes to the free
+// server of least weight, the least index on a tie
+fn literal(servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    let n = servers.len();
+    let m = tasks.len();
+    let mut free_at: Vec[i64] = Vec.filled(n, 0);
+    let mut ans: Vec[i64] = Vec.filled(m, -1);
+    let mut waiting: VecDeque[i64] = VecDeque.new();
+    let mut done = 0;
+    let mut second = 0;
+    while done < m {
+        if second < m {
+            waiting.push_back(second);
+        }
+        while not waiting.is_empty() {
+            let mut pick = -1;
+            for i in 0..n {
+                if free_at[i] <= second and (pick < 0 or servers[i] < servers[pick]) {
+                    pick = i;
+                }
+            }
+            if pick < 0 {
+                break;
+            }
+            let j = waiting.pop_front().unwrap();
+            ans[j] = pick;
+            free_at[pick] = second + tasks[j];
+            done += 1;
+        }
+        second += 1;
+    }
+    ans
+}
+
+fn arm(i: i64, servers: Vec[i64], tasks: Vec[i64]) -> Vec[i64] {
+    match i {
+        0 => a0_assign_tasks(servers, tasks),
+        1 => a1_assign_tasks(servers, tasks),
+        2 => a2_assign_tasks(servers, tasks),
+        3 => a3_assign_tasks(servers, tasks),
+        _ => {
+            let s: Vec[i32] = servers.iter().map(|w| w as i32).collect();
+            let t: Vec[i32] = tasks.iter().map(|x| x as i32).collect();
+            A4Solution.assign_tasks(s, t).iter().map(|x| x as i64).collect()
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, servers: Vec[i64], tasks: Vec[i64], extra: i64) {
+    t.cases += 1;
+    let star = arm(0, servers, tasks);
+    t.check = (t.check * 31 + star.len()) % 1000000007;
+    for i in star.iter() {
+        t.check = (t.check * 31 + i) % 1000000007;
+    }
+    let want = literal(servers, tasks);
+    let n = servers.len();
+    // the lightest server, the least index on a tie
+    let mut lightest = 0;
+    for i in 0..n {
+        if servers[i] < servers[lightest] {
+            lightest = i;
+        }
+    }
+    // the weights moved by a rising map, and made distinct in the
+    // servers' own order, then listed backwards
+    let raised: Vec[i64] = servers.iter().map(|w| 2 * w + 1).collect();
+    let backwards: Vec[i64] = (0..n).rev().map(|i| servers[i] * 16 + i).collect();
+    let ones: Vec[i64] = Vec.filled(tasks.len(), 1);
+    let mut longer = tasks.clone();
+    longer.push(extra);
+    for i in 0..5 {
+        let what = f"arm {i} on {servers} and {tasks}";
+        let got = arm(i, servers, tasks);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: only the weights' order counts
+        expect(mut t, 2, arm(i, raised, tasks) == got, f"P2 {what}");
+        // P3: the servers listed backwards, their weights made distinct in
+        // their own order, take the same tasks under their new indices
+        let back: Vec[i64] = arm(i, backwards, tasks).iter().map(|k| n - 1 - k).collect();
+        expect(mut t, 3, back == got, f"P3 {what}");
+        // P4: one server for each task, the first to the lightest, and
+        // every task to the lightest when each takes one second
+        let fits = got.len() == tasks.len() and got.iter().all(|k| k >= 0 and k < n) and got[0] == lightest;
+        let quick = arm(i, servers, ones).iter().all(|k| k == lightest);
+        expect(mut t, 4, fits and quick, f"P4 {what}");
+        // P5: a task added at the end leaves the earlier tasks' servers
+        let more = arm(i, servers, longer);
+        expect(mut t, 5, more.len() == got.len() + 1 and more[..got.len()] == got[..], f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases of 1 to 6 servers of weight 1 to 4 and 1 to 10
+    // tasks of 1 to 5 seconds, and one more task drawn the same way
+    let mut seed = 1882;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let m = 1 + next_random(mut seed) % 10;
+        let servers: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 4).collect();
+        let tasks: Vec[i64] = (0..m).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let extra = 1 + next_random(mut seed) % 5;
+        check_case(mut t, servers, tasks, extra);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
