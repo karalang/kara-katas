@@ -107,22 +107,22 @@ __mir-run` (the v2 MIR interpreter), `karac __mir-llvm-run`, and `karac
 __mir-llvm-asan` (AddressSanitizer and LeakSanitizer) with no error.
 `karac run` prints the same output for them, the differential and the
 bench, and so does a `karac build` binary for the four arms of my own
-and the bench. `karac check` reports nothing on any of them, and `karac
-fix` has nothing left to change. Checked at kara `3ea6d677fa`.
+and the bench (for the solution arm and the differential, see below).
+`karac check` reports nothing on any of them, and `karac fix` has
+nothing left to change. Checked at kara `3ea6d677fa`.
 
-**Open: a `karac build` miscompile.** The `karac build` binaries of
-`added_solution.kara` and of `differential.kara`, which holds a copy of
-that arm, die with a segmentation fault before printing anything, at
-the default `-O2` and at `-O3`, with or without `KARAC_AUTO_PAR=0`; at
-`-O0` and `-O1` they print the right output. Under valgrind the `-O2`
-binary branches on an uninitialised value and then reads past the end
-of the 200-value pair's buffer: the two-pointer walk's bound is not the
-length it was given. The shape that sets it off is the one `karac fix`
-wrote for Rust's `mut nums1: Vec<i32>` parameter, an `own` parameter
-rebound by `let mut nums1 = nums1;` before the walk; without the
-rebinding the same program runs. This is a run/build divergence, so a
-compiler bug, filed as kara `B-2026-12-02-262`, and is left in the kata
-as written until karac is fixed.
+**Fixed: a `karac build` miscompile.** At kara `3ea6d677fa` the `karac
+build` binaries of `added_solution.kara` and of `differential.kara`,
+which holds a copy of that arm, died with a segmentation fault before
+printing anything, at the default `-O2` and at `-O3`; at `-O0` and `-O1`
+they printed the right output. The shape that set it off is the one
+`karac fix` wrote for Rust's `mut nums1: Vec<i32>` parameter, an `own`
+parameter rebound by `let mut nums1 = nums1;` before a two-pointer walk.
+It was filed as kara `B-2026-12-02-262` and fixed at `a076bce6ce`: the
+cause was LLVM 22.1's IndVarSimplify on that loop, not the rebinding. At
+kara `9445f6eb0` (LLVM 23) both binaries print the same output as
+`__mir-run`, and the solution arm's `-O2` and `-O3` binaries are
+byte-identical to `added.py`. The kata is unchanged.
 
 ## Writing it
 
