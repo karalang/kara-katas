@@ -1,0 +1,3 @@
+module totalcharactersinstringaftertransformationsii
+
+go 1.21

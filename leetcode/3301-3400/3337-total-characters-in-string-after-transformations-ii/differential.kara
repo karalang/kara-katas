@@ -1,0 +1,463 @@
+// LeetCode #3337: Total Characters in String After Transformations II
+// -- the differential. The five arms against the statement read
+// literally: the string rebuilt `t` times, each letter replaced by the
+// `nums` letters after it, round past `z`, and its length counted. 200
+// random words of 1 to 8 letters, `nums` from 1 to a top of 1 to 3, with
+// 1 to 6 transformations; and 40 deep ones, `nums` from 1 to 25 and 30
+// to 60 transformations, far past any string, read instead as the count
+// of each letter moved on one transformation at a time, so that the
+// recurrence arm meets recurrences of every length. All are drawn before
+// any arm answers; the arms' 26 by 26 matrices make each answer slow
+// under the interpreter, so there are fewer cases than in other
+// differentials.
+//
+// P1  the answer is the literal reading's, or for a deep one the counts'
+// P2  no less than the word's length, and no more than it times the
+//     largest of `nums` to the power `t`; for a deep one, from 0 to below
+//     the modulus
+// P3  the word reversed: the same length
+// P4  the word transformed once by hand, then `t` times: the length after
+//     `t + 1`
+// P5  the word written twice over: twice the length, modulo 10^9 + 7
+// P6  each arm agrees with at least three of the other four
+
+fn transform_once(s: ref String, nums: ref Vec[i64]) -> String {
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut out = String.new();
+    for c in s.chars() {
+        let at = c as i64 - 'a' as i64;
+        for j in 1..nums[at] + 1 {
+            let next = (at + j) % 26;
+            out.push_str(alphabet.substring(next, next + 1));
+        }
+    }
+    out
+}
+
+fn literal(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut word = s.clone();
+    for _ in 0..t {
+        word = transform_once(word, nums);
+    }
+    word.len()
+}
+
+fn counted(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    for c in s.chars() {
+        count[c as i64 - 'a' as i64] += 1;
+    }
+    for _ in 0..t {
+        let mut next: Vec[i64] = Vec.filled(26, 0);
+        for c in 0..26 {
+            for j in 1..nums[c] + 1 {
+                next[(c + j) % 26] = (next[(c + j) % 26] + count[c]) % 1000000007;
+            }
+        }
+        count = next;
+    }
+    count.iter().fold(0, |sum, x| (sum + x) % 1000000007)
+}
+
+
+// ---- star (a_length.kara) -------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_multiply(x: ref Vec[Vec[i64]], y: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, 0));
+    for i in 0..26 {
+        for k in 0..26 {
+            if x[i][k] != 0 {
+                for j in 0..26 {
+                    out[i][j] = (out[i][j] + x[i][k] * y[k][j]) % STAR_MOD;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn star_length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut step: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, 0));
+    for c in 0..26 {
+        for j in 1..nums[c] + 1 {
+            step[c][(c + j) % 26] = 1;
+        }
+    }
+    let mut power: Vec[Vec[i64]] = (0..26).map(|i| (0..26).map(|j| if i == j { 1 } else { 0 }).collect()).collect();
+    let mut left = t;
+    while left > 0 {
+        if left % 2 == 1 {
+            power = star_multiply(power, step);
+        }
+        step = star_multiply(step, step);
+        left /= 2;
+    }
+    let grown: Vec[i64] = power.iter().map(|row| row.iter().fold(0, |sum, x| (sum + x) % STAR_MOD)).collect();
+    let mut total = 0;
+    for b in s.bytes() {
+        total = (total + grown[b - b'a']) % STAR_MOD;
+    }
+    total
+}
+
+
+// ---- vector (a_length_vector.kara) ----------------------------------
+
+const VECTOR_MOD: i64 = 1000000007;
+
+fn vector_square(x: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, 0));
+    for i in 0..26 {
+        for k in 0..26 {
+            for j in 0..26 {
+                out[i][j] = (out[i][j] + x[i][k] * x[k][j]) % VECTOR_MOD;
+            }
+        }
+    }
+    out
+}
+
+fn vector_length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut step: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, 0));
+    for c in 0..26 {
+        for j in 1..nums[c] + 1 {
+            step[c][(c + j) % 26] = 1;
+        }
+    }
+    let mut grown: Vec[i64] = Vec.filled(26, 1);
+    let mut bits = t;
+    while bits > 0 {
+        if bits % 2 == 1 {
+            grown = (0..26).map(|c| (0..26).fold(0, |sum, d| (sum + step[c][d] * grown[d]) % VECTOR_MOD)).collect();
+        }
+        bits /= 2;
+        if bits > 0 {
+            step = vector_square(step);
+        }
+    }
+    s.chars().fold(0, |total, c| (total + grown[c as i64 - 'a' as i64]) % VECTOR_MOD)
+}
+
+
+// ---- recurrence (a_length_recurrence.kara) --------------------------
+
+const RECURRENCE_MOD: i64 = 1000000007;
+
+fn recurrence_power(base: i64, e: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % RECURRENCE_MOD;
+    let mut e = e;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % RECURRENCE_MOD;
+        }
+        b = b * b % RECURRENCE_MOD;
+        e /= 2;
+    }
+    result
+}
+
+// the shortest `c` with a(u) = c[0] a(u - 1) + c[1] a(u - 2) + ..,
+// with `fix` the connection polynomial being built, 1 + fix[1] x + ..,
+// and `last` the one before its length last changed
+fn recurrence_berlekamp_massey(a: ref Vec[i64]) -> Vec[i64] {
+    let n = a.len();
+    let mut fix: Vec[i64] = Vec.filled(n, 0);
+    let mut last: Vec[i64] = Vec.filled(n, 0);
+    fix[0] = 1;
+    last[0] = 1;
+    let mut length = 0;
+    let mut gap = 0;
+    let mut last_delta = 1;
+    for i in 0..n {
+        gap += 1;
+        let mut delta = a[i] % RECURRENCE_MOD;
+        for j in 1..length + 1 {
+            delta = (delta + fix[j] * a[i - j]) % RECURRENCE_MOD;
+        }
+        if delta == 0 {
+            continue;
+        }
+        let before = fix.clone();
+        let scale = delta * recurrence_power(last_delta, RECURRENCE_MOD - 2) % RECURRENCE_MOD;
+        for j in gap..n {
+            fix[j] = (fix[j] - scale * last[j - gap] % RECURRENCE_MOD + RECURRENCE_MOD) % RECURRENCE_MOD;
+        }
+        if 2 * length > i {
+            continue;
+        }
+        length = i + 1 - length;
+        last = before;
+        last_delta = delta;
+        gap = 0;
+    }
+    (1..length + 1).map(|j| (RECURRENCE_MOD - fix[j]) % RECURRENCE_MOD).collect()
+}
+
+// p times q, reduced so that x^L becomes c[0] x^(L-1) + .. + c[L-1]
+fn recurrence_times_mod(p: ref Vec[i64], q: ref Vec[i64], c: ref Vec[i64]) -> Vec[i64] {
+    let l = c.len();
+    let mut product: Vec[i64] = Vec.filled(2 * l, 0);
+    for i in 0..l {
+        for j in 0..l {
+            product[i + j] = (product[i + j] + p[i] * q[j]) % RECURRENCE_MOD;
+        }
+    }
+    for k in (l..2 * l).rev() {
+        let top = product[k];
+        if top != 0 {
+            for j in 0..l {
+                product[k - 1 - j] = (product[k - 1 - j] + top * c[j]) % RECURRENCE_MOD;
+            }
+        }
+    }
+    product.truncate(l);
+    product
+}
+
+fn recurrence_length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    for c in s.chars() {
+        count[c as i64 - 'a' as i64] += 1;
+    }
+    let mut totals: Vec[i64] = Vec.new();
+    for _ in 0..60 {
+        totals.push(count.iter().fold(0, |sum, x| (sum + x) % RECURRENCE_MOD));
+        let mut next: Vec[i64] = Vec.filled(26, 0);
+        for c in 0..26 {
+            for j in 1..nums[c] + 1 {
+                let d = (c + j) % 26;
+                next[d] = (next[d] + count[c]) % RECURRENCE_MOD;
+            }
+        }
+        count = next;
+    }
+    let c = recurrence_berlekamp_massey(totals);
+    let l = c.len();
+    if l == 0 {
+        return 0;
+    }
+    // x^t mod the recurrence's polynomial, as coefficients of x^0..x^(L-1)
+    let mut result: Vec[i64] = Vec.filled(l, 0);
+    let mut base: Vec[i64] = Vec.filled(l, 0);
+    if l == 1 {
+        result[0] = 1;
+        base[0] = c[0];
+    } else {
+        result[0] = 1;
+        base[1] = 1;
+    }
+    let mut e = t;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = recurrence_times_mod(result, base, c);
+        }
+        base = recurrence_times_mod(base, base, c);
+        e /= 2;
+    }
+    let mut answer = 0;
+    for i in 0..l {
+        answer = (answer + result[i] * totals[i]) % RECURRENCE_MOD;
+    }
+    answer
+}
+
+
+// ---- halves (a_length_halves.kara) ----------------------------------
+
+const HALVES_MOD: i64 = 1000000007;
+
+fn halves_times(x: Array[Array[i64, 26], 26], y: Array[Array[i64, 26], 26]) -> Array[Array[i64, 26], 26] {
+    let mut out: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+    for i in 0..26 {
+        for k in 0..26 {
+            let a = x[i][k];
+            if a != 0 {
+                for j in 0..26 {
+                    out[i][j] = (out[i][j] + a * y[k][j]) % HALVES_MOD;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn halves_power(m: Array[Array[i64, 26], 26], t: i64) -> Array[Array[i64, 26], 26] {
+    if t == 0 {
+        let mut identity: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+        for i in 0..26 {
+            identity[i][i] = 1;
+        }
+        return identity;
+    }
+    let half = halves_power(m, t / 2);
+    let squared = halves_times(half, half);
+    if t % 2 == 1 { halves_times(squared, m) } else { squared }
+}
+
+fn halves_length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut step: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+    for c in 0..26 {
+        for j in 1..nums[c] + 1 {
+            step[c][(c + j) % 26] = 1;
+        }
+    }
+    let m = halves_power(step, t);
+    let mut letters: Array[i64, 26] = [0; 26];
+    for b in s.bytes() {
+        letters[b - b'a'] += 1;
+    }
+    let mut total = 0;
+    for c in 0..26 {
+        for d in 0..26 {
+            total = (total + letters[c] * m[c][d]) % HALVES_MOD;
+        }
+    }
+    total
+}
+
+
+// ---- solution (a_length_solution.kara) ------------------------------
+
+const SOLUTION_MOD: i64 = 1_000_000_007;
+
+fn solution_mul(a: ref Array[Array[i64, 26], 26], b: ref Array[Array[i64, 26], 26]) -> Array[Array[i64, 26], 26] {
+    let mut c = [[0; 26]; 26];
+    for i in 0..26 {
+        for k in 0..26 {
+            if a[i][k] == 0 {
+                continue;
+            }
+            for j in 0..26 {
+                c[i][j] = (c[i][j] + a[i][k] * b[k][j]) % SOLUTION_MOD;
+            }
+        }
+    }
+    c
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn length_after_transformations(s: String, t: i32, nums: Vec[i32]) -> i32 {
+        let mut m = [[0; 26]; 26];
+        for i in 0..26 {
+            for j in 1..=nums[i] as i64 {
+                m[i][(i + j) % 26] = 1;
+            }
+        }
+        let mut res = [[0; 26]; 26];
+        for i in 0..26 {
+            res[i][i] = 1;
+        }
+        let mut p = t;
+        while p > 0 {
+            if p & 1 == 1 {
+                res = solution_mul(res, m);
+            }
+            m = solution_mul(m, m);
+            p >>= 1;
+        }
+        let mut cnt = [0; 26];
+        for b in s.bytes() {
+            cnt[b - b'a'] += 1;
+        }
+        let mut ans = 0;
+        for i in 0..26 {
+            let row: i64 = res[i].iter().sum() % SOLUTION_MOD;
+            ans = (ans + cnt[i] * row) % SOLUTION_MOD;
+        }
+        ans as i32
+    }
+}
+
+fn solution_length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    Solution.length_after_transformations(s, t as i32, nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_length_after_transformations(s, t, nums),
+        1 => vector_length_after_transformations(s, t, nums),
+        2 => recurrence_length_after_transformations(s, t, nums),
+        3 => halves_length_after_transformations(s, t, nums),
+        _ => solution_length_after_transformations(s, t, nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "vector", "recurrence", "halves", "solution"];
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut seed = 3337;
+    let mut cases: Vec[(String, i64, Vec[i64], bool)] = Vec.new();
+    for round in 0..240 {
+        let deep = round >= 200;
+        let n = 1 + next_random(mut seed) % 8;
+        let mut s = String.new();
+        for _ in 0..n {
+            let at = next_random(mut seed) % 26;
+            s.push_str(letters.substring(at, at + 1));
+        }
+        let top = if deep { 25 } else { 1 + next_random(mut seed) % 3 };
+        let nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % top).collect();
+        let t = if deep { 30 + next_random(mut seed) % 31 } else { 1 + next_random(mut seed) % 6 };
+        cases.push((s, t, nums, deep));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (s, t, nums, deep)) in cases.iter().enumerate() {
+        let want = if deep { counted(s, t, nums) } else { literal(s, t, nums) };
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = s.len();
+        let ceiling = if deep { 0 } else { n * nums.iter().max().unwrap().pow(t as u32) };
+        let reversed: String = s.chars().rev().collect();
+        let once = transform_once(s, nums);
+        let twice = s.to_string() + s;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, t, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                if deep { g >= 0 and g < 1000000007 } else { g >= n and g <= ceiling },
+                answer(arm, reversed, t, nums) == g,
+                answer(arm, once, t, nums) == answer(arm, s, t + 1, nums),
+                answer(arm, twice, t, nums) == 2 * g % 1000000007,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} t {t} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

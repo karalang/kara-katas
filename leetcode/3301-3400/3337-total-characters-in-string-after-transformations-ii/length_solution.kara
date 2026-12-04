@@ -1,0 +1,117 @@
+// LeetCode #3337 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: a `[[i64; 26]; 26]` transition matrix, a nested `fn
+// mul` taking two by reference, binary powering into `res`, and the
+// counts of `s` pushed through it with `iter().sum::<i64>()`.
+
+const MOD: i64 = 1_000_000_007;
+
+fn mul(a: ref Array[Array[i64, 26], 26], b: ref Array[Array[i64, 26], 26]) -> Array[Array[i64, 26], 26] {
+    let mut c = [[0; 26]; 26];
+    for i in 0..26 {
+        for k in 0..26 {
+            if a[i][k] == 0 {
+                continue;
+            }
+            for j in 0..26 {
+                c[i][j] = (c[i][j] + a[i][k] * b[k][j]) % MOD;
+            }
+        }
+    }
+    c
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn length_after_transformations(s: String, t: i32, nums: Vec[i32]) -> i32 {
+        let mut m = [[0; 26]; 26];
+        for i in 0..26 {
+            for j in 1..=nums[i] as i64 {
+                m[i][(i + j) % 26] = 1;
+            }
+        }
+        let mut res = [[0; 26]; 26];
+        for i in 0..26 {
+            res[i][i] = 1;
+        }
+        let mut p = t;
+        while p > 0 {
+            if p & 1 == 1 {
+                res = mul(res, m);
+            }
+            m = mul(m, m);
+            p >>= 1;
+        }
+        let mut cnt = [0; 26];
+        for b in s.bytes() {
+            cnt[b - b'a'] += 1;
+        }
+        let mut ans = 0;
+        for i in 0..26 {
+            let row: i64 = res[i].iter().sum() % MOD;
+            ans = (ans + cnt[i] * row) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    Solution.length_after_transformations(s, t as i32, nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % 26;
+        parts.push(letters.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: an `a` a billion times
+    // when each letter becomes the next, which keeps it one letter; a `z`
+    // once that becomes 25 letters; and `nums` all 25, every letter
+    // becoming all the others, 30 times
+    let mut ones: Vec[i64] = Vec.filled(26, 1);
+    ones[25] = 2;
+    let examples: Vec[(String, i64, Vec[i64])] = [
+        ("abcyy".to_string(), 2, ones),
+        ("azbk".to_string(), 1, Vec.filled(26, 2)),
+        ("a".to_string(), 1000000000, Vec.filled(26, 1)),
+        ("z".to_string(), 1, Vec.filled(26, 25)),
+        ("q".to_string(), 30, Vec.filled(26, 25)),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(s, t, nums)| length_after_transformations(s, t, nums)).collect();
+    println(f"{answers}");
+    // 100000 letters, the constraints' most, a billion transformations,
+    // the most: `nums` all 25, and random from 1 to 25
+    let mut seed = 3337;
+    let s = random_word(mut seed, 100000);
+    let random_nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % 25).collect();
+    let lengths = [length_after_transformations(s, 1000000000, Vec.filled(26, 25)), length_after_transformations(s, 1000000000, random_nums)];
+    println(f"{lengths}");
+    // 100 random words of 1 to 20 letters, `nums` from 1 to a top of 1 to
+    // 25, with 1 to a billion transformations
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..100 {
+        let n = 1 + next_random(mut seed) % 20;
+        let word = random_word(mut seed, n);
+        let top = 1 + next_random(mut seed) % 25;
+        let nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % top).collect();
+        let t = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000;
+        let length = length_after_transformations(word, t, nums);
+        total += length;
+        check = (check * 31 + length) % 1000000007;
+    }
+    println(f"100 random words: sum {total}, checksum {check}");
+}

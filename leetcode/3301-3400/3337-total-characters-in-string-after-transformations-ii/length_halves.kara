@@ -1,0 +1,113 @@
+// LeetCode #3337 -- the matrix power by halves, recursively: the power
+// `t` is the power `t / 2` squared, times the matrix once more when `t`
+// is odd, and the power 0 is the identity. The matrices are fixed
+// `Array[Array[i64, 26], 26]`s passed and returned by value.
+// O(n + 26^3 log t)
+
+const MOD: i64 = 1000000007;
+
+fn times(x: Array[Array[i64, 26], 26], y: Array[Array[i64, 26], 26]) -> Array[Array[i64, 26], 26] {
+    let mut out: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+    for i in 0..26 {
+        for k in 0..26 {
+            let a = x[i][k];
+            if a != 0 {
+                for j in 0..26 {
+                    out[i][j] = (out[i][j] + a * y[k][j]) % MOD;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn power(m: Array[Array[i64, 26], 26], t: i64) -> Array[Array[i64, 26], 26] {
+    if t == 0 {
+        let mut identity: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+        for i in 0..26 {
+            identity[i][i] = 1;
+        }
+        return identity;
+    }
+    let half = power(m, t / 2);
+    let squared = times(half, half);
+    if t % 2 == 1 { times(squared, m) } else { squared }
+}
+
+fn length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut step: Array[Array[i64, 26], 26] = [[0; 26]; 26];
+    for c in 0..26 {
+        for j in 1..nums[c] + 1 {
+            step[c][(c + j) % 26] = 1;
+        }
+    }
+    let m = power(step, t);
+    let mut letters: Array[i64, 26] = [0; 26];
+    for b in s.bytes() {
+        letters[b - b'a'] += 1;
+    }
+    let mut total = 0;
+    for c in 0..26 {
+        for d in 0..26 {
+            total = (total + letters[c] * m[c][d]) % MOD;
+        }
+    }
+    total
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % 26;
+        parts.push(letters.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: an `a` a billion times
+    // when each letter becomes the next, which keeps it one letter; a `z`
+    // once that becomes 25 letters; and `nums` all 25, every letter
+    // becoming all the others, 30 times
+    let mut ones: Vec[i64] = Vec.filled(26, 1);
+    ones[25] = 2;
+    let examples: Vec[(String, i64, Vec[i64])] = [
+        ("abcyy".to_string(), 2, ones),
+        ("azbk".to_string(), 1, Vec.filled(26, 2)),
+        ("a".to_string(), 1000000000, Vec.filled(26, 1)),
+        ("z".to_string(), 1, Vec.filled(26, 25)),
+        ("q".to_string(), 30, Vec.filled(26, 25)),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(s, t, nums)| length_after_transformations(s, t, nums)).collect();
+    println(f"{answers}");
+    // 100000 letters, the constraints' most, a billion transformations,
+    // the most: `nums` all 25, and random from 1 to 25
+    let mut seed = 3337;
+    let s = random_word(mut seed, 100000);
+    let random_nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % 25).collect();
+    let lengths = [length_after_transformations(s, 1000000000, Vec.filled(26, 25)), length_after_transformations(s, 1000000000, random_nums)];
+    println(f"{lengths}");
+    // 100 random words of 1 to 20 letters, `nums` from 1 to a top of 1 to
+    // 25, with 1 to a billion transformations
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..100 {
+        let n = 1 + next_random(mut seed) % 20;
+        let word = random_word(mut seed, n);
+        let top = 1 + next_random(mut seed) % 25;
+        let nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % top).collect();
+        let t = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000;
+        let length = length_after_transformations(word, t, nums);
+        total += length;
+        check = (check * 31 + length) % 1000000007;
+    }
+    println(f"100 random words: sum {total}, checksum {check}");
+}

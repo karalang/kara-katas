@@ -1,0 +1,184 @@
+// LeetCode #3337 -- by a linear recurrence: the total length after `u`
+// transformations, `a(u)`, follows a recurrence of at most 26 terms, the
+// matrix's own. The first 60 values come from moving letter counts on,
+// Berlekamp-Massey finds the shortest recurrence, and `x^t` reduced
+// modulo its polynomial, by squaring, gives `a(t)` as a mix of the
+// first values. O(n + 26^2 log t)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, e: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = e;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+// the shortest `c` with a(u) = c[0] a(u - 1) + c[1] a(u - 2) + ..,
+// with `fix` the connection polynomial being built, 1 + fix[1] x + ..,
+// and `last` the one before its length last changed
+fn berlekamp_massey(a: ref Vec[i64]) -> Vec[i64] {
+    let n = a.len();
+    let mut fix: Vec[i64] = Vec.filled(n, 0);
+    let mut last: Vec[i64] = Vec.filled(n, 0);
+    fix[0] = 1;
+    last[0] = 1;
+    let mut length = 0;
+    let mut gap = 0;
+    let mut last_delta = 1;
+    for i in 0..n {
+        gap += 1;
+        let mut delta = a[i] % MOD;
+        for j in 1..length + 1 {
+            delta = (delta + fix[j] * a[i - j]) % MOD;
+        }
+        if delta == 0 {
+            continue;
+        }
+        let before = fix.clone();
+        let scale = delta * power(last_delta, MOD - 2) % MOD;
+        for j in gap..n {
+            fix[j] = (fix[j] - scale * last[j - gap] % MOD + MOD) % MOD;
+        }
+        if 2 * length > i {
+            continue;
+        }
+        length = i + 1 - length;
+        last = before;
+        last_delta = delta;
+        gap = 0;
+    }
+    (1..length + 1).map(|j| (MOD - fix[j]) % MOD).collect()
+}
+
+// p times q, reduced so that x^L becomes c[0] x^(L-1) + .. + c[L-1]
+fn times_mod(p: ref Vec[i64], q: ref Vec[i64], c: ref Vec[i64]) -> Vec[i64] {
+    let l = c.len();
+    let mut product: Vec[i64] = Vec.filled(2 * l, 0);
+    for i in 0..l {
+        for j in 0..l {
+            product[i + j] = (product[i + j] + p[i] * q[j]) % MOD;
+        }
+    }
+    for k in (l..2 * l).rev() {
+        let top = product[k];
+        if top != 0 {
+            for j in 0..l {
+                product[k - 1 - j] = (product[k - 1 - j] + top * c[j]) % MOD;
+            }
+        }
+    }
+    product.truncate(l);
+    product
+}
+
+fn length_after_transformations(s: ref String, t: i64, nums: ref Vec[i64]) -> i64 {
+    let mut count: Vec[i64] = Vec.filled(26, 0);
+    for c in s.chars() {
+        count[c as i64 - 'a' as i64] += 1;
+    }
+    let mut totals: Vec[i64] = Vec.new();
+    for _ in 0..60 {
+        totals.push(count.iter().fold(0, |sum, x| (sum + x) % MOD));
+        let mut next: Vec[i64] = Vec.filled(26, 0);
+        for c in 0..26 {
+            for j in 1..nums[c] + 1 {
+                let d = (c + j) % 26;
+                next[d] = (next[d] + count[c]) % MOD;
+            }
+        }
+        count = next;
+    }
+    let c = berlekamp_massey(totals);
+    let l = c.len();
+    if l == 0 {
+        return 0;
+    }
+    // x^t mod the recurrence's polynomial, as coefficients of x^0..x^(L-1)
+    let mut result: Vec[i64] = Vec.filled(l, 0);
+    let mut base: Vec[i64] = Vec.filled(l, 0);
+    if l == 1 {
+        result[0] = 1;
+        base[0] = c[0];
+    } else {
+        result[0] = 1;
+        base[1] = 1;
+    }
+    let mut e = t;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = times_mod(result, base, c);
+        }
+        base = times_mod(base, base, c);
+        e /= 2;
+    }
+    let mut answer = 0;
+    for i in 0..l {
+        answer = (answer + result[i] * totals[i]) % MOD;
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, n: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % 26;
+        parts.push(letters.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: an `a` a billion times
+    // when each letter becomes the next, which keeps it one letter; a `z`
+    // once that becomes 25 letters; and `nums` all 25, every letter
+    // becoming all the others, 30 times
+    let mut ones: Vec[i64] = Vec.filled(26, 1);
+    ones[25] = 2;
+    let examples: Vec[(String, i64, Vec[i64])] = [
+        ("abcyy".to_string(), 2, ones),
+        ("azbk".to_string(), 1, Vec.filled(26, 2)),
+        ("a".to_string(), 1000000000, Vec.filled(26, 1)),
+        ("z".to_string(), 1, Vec.filled(26, 25)),
+        ("q".to_string(), 30, Vec.filled(26, 25)),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(s, t, nums)| length_after_transformations(s, t, nums)).collect();
+    println(f"{answers}");
+    // 100000 letters, the constraints' most, a billion transformations,
+    // the most: `nums` all 25, and random from 1 to 25
+    let mut seed = 3337;
+    let s = random_word(mut seed, 100000);
+    let random_nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % 25).collect();
+    let lengths = [length_after_transformations(s, 1000000000, Vec.filled(26, 25)), length_after_transformations(s, 1000000000, random_nums)];
+    println(f"{lengths}");
+    // 100 random words of 1 to 20 letters, `nums` from 1 to a top of 1 to
+    // 25, with 1 to a billion transformations
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..100 {
+        let n = 1 + next_random(mut seed) % 20;
+        let word = random_word(mut seed, n);
+        let top = 1 + next_random(mut seed) % 25;
+        let nums: Vec[i64] = (0..26).map(|_| 1 + next_random(mut seed) % top).collect();
+        let t = 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000;
+        let length = length_after_transformations(word, t, nums);
+        total += length;
+        check = (check * 31 + length) % 1000000007;
+    }
+    println(f"100 random words: sum {total}, checksum {check}");
+}
