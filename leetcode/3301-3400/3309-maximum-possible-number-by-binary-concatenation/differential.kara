@@ -1,0 +1,234 @@
+// LeetCode #3309: Maximum Possible Number by Binary Concatenation -- the
+// differential. The five arms against the statement read literally:
+// each number's binary text with no leading zeros, `f"{x:b}"`, the
+// three joined in each of the six orders, each read back as a number,
+// and the largest. 2000 random triples from 1 to 127, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  as many binary digits as the three have together, the top one 1
+// P3  the numbers in reverse order: the same answer
+// P4  as many 1 bits as the three have together
+// P5  no smaller than the three joined in the order given
+// P6  each arm agrees with at least three of the other four
+
+fn read_binary(text: ref String) -> i64 {
+    let mut value = 0;
+    for c in text.chars() {
+        value = value * 2 + (if c == '1' { 1 } else { 0 });
+    }
+    value
+}
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    for i in 0..3 {
+        for j in 0..3 {
+            for k in 0..3 {
+                if i != j and j != k and i != k {
+                    let text = f"{nums[i]:b}{nums[j]:b}{nums[k]:b}";
+                    best = max(best, read_binary(text));
+                }
+            }
+        }
+    }
+    best
+}
+
+fn width(x: i64) -> i64 {
+    f"{x:b}".len()
+}
+
+
+// ---- star (a_number.kara) -------------------------------------------
+
+fn star_bit_length(x: i64) -> i64 {
+    64 - x.leading_zeros()
+}
+
+fn star_join(a: i64, b: i64) -> i64 {
+    (a << star_bit_length(b)) | b
+}
+
+fn star_max_good_number(nums: ref Vec[i64]) -> i64 {
+    let mut best = 0;
+    for i in 0..3 {
+        for j in 0..3 {
+            for k in 0..3 {
+                if i != j and j != k and i != k {
+                    best = max(best, star_join(star_join(nums[i], nums[j]), nums[k]));
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- sort (a_number_sort.kara) --------------------------------------
+
+fn sort_bits(x: i64) -> i64 {
+    let mut length = 0;
+    let mut rest = x;
+    while rest > 0 {
+        length += 1;
+        rest >>= 1;
+    }
+    length
+}
+
+fn sort_max_good_number(nums: ref Vec[i64]) -> i64 {
+    let mut order = nums.clone();
+    order.sort_by(|a, b| {
+        let ab = (a << sort_bits(b)) | b;
+        let ba = (b << sort_bits(a)) | a;
+        ba.cmp(ab)
+    });
+    order.iter().fold(0, |value, x| (value << sort_bits(x)) | x)
+}
+
+
+// ---- text (a_number_text.kara) --------------------------------------
+
+fn text_binary(x: i64) -> String {
+    let mut digits = String.new();
+    let mut rest = x;
+    while rest > 0 {
+        digits = (if rest % 2 == 1 { "1" } else { "0" }).to_string() + digits;
+        rest /= 2;
+    }
+    digits
+}
+
+fn text_max_good_number(nums: ref Vec[i64]) -> i64 {
+    let texts: Vec[String] = nums.iter().map(|x| text_binary(x)).collect();
+    let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let mut best = String.new();
+    for order in orders.iter() {
+        let joined = texts[order[0]] + texts[order[1]] + texts[order[2]];
+        if joined > best {
+            best = joined;
+        }
+    }
+    best.chars().fold(0, |value, c| value * 2 + if c == '1' { 1 } else { 0 })
+}
+
+
+// ---- pick (a_number_pick.kara) --------------------------------------
+
+fn pick_best_from(rest: ref Vec[i64]) -> (i64, i64) {
+    if rest.is_empty() {
+        return (0, 0);
+    }
+    let mut best = (0, 0);
+    for i in 0..rest.len() {
+        let mut others = rest.clone();
+        let x = others.remove(i);
+        let (tail, tail_bits) = pick_best_from(others);
+        let width = 64 - x.leading_zeros();
+        let value = (x << tail_bits) | tail;
+        if value > best.0 {
+            best = (value, width + tail_bits);
+        }
+    }
+    best
+}
+
+fn pick_max_good_number(nums: ref Vec[i64]) -> i64 {
+    pick_best_from(nums).0
+}
+
+
+// ---- solution (a_number_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_good_number(nums: own Vec[i32]) -> i32 {
+        let mut nums = nums;
+        nums.sort_by(|a, b| {
+            let ab = f"{a:b}{b:b}";
+            let ba = f"{b:b}{a:b}";
+            ba.cmp(ab)
+        });
+        let s: String = Vec[String].from_iter(nums.iter().map(|x| f"{x:b}")).join("");
+        i32.from_str_radix(s, 2).unwrap()
+    }
+}
+
+fn solution_max_good_number(nums: ref Vec[i64]) -> i64 {
+    Solution.max_good_number(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_good_number(nums),
+        1 => sort_max_good_number(nums),
+        2 => text_max_good_number(nums),
+        3 => pick_max_good_number(nums),
+        _ => solution_max_good_number(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sort", "text", "pick", "solution"];
+    let mut seed = 3309;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        cases.push((0..3).map(|_| 1 + next_random(mut seed) % 127).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        let digits = width(nums[0]) + width(nums[1]) + width(nums[2]);
+        let ones = nums[0].count_ones() + nums[1].count_ones() + nums[2].count_ones();
+        let given = read_binary(f"{nums[0]:b}{nums[1]:b}{nums[2]:b}");
+        let back: Vec[i64] = nums.iter().rev().collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >> (digits - 1) == 1,
+                answer(arm, back) == g,
+                g.count_ones() == ones,
+                g >= given,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} triples, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

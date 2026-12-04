@@ -1,0 +1,3 @@
+module maximumpossiblenumberbybinaryconcatenation
+
+go 1.21
