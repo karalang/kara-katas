@@ -1,0 +1,200 @@
+// LeetCode #3064: Guess the Number Using Bitwise Questions I -- the
+// differential. The five arms against the hidden number itself, through
+// a judge that answers as the statement says (the number of bits set in
+// both n and num) and also counts the questions and checks that each is
+// in [0, 2^30 - 1]. 2000 numbers from 1 to 2^30 - 1: 1, 2^30 - 1, every
+// single bit, and random ones of every density, all drawn before any arm
+// answers.
+//
+// P1  the answer is the hidden number
+// P2  at most 61 questions
+// P3  every question in [0, 2^30 - 1]
+// P4  a fresh judge for the same number: the same answer, the same count
+// P5  the number's complement below 2^30: the answer's complement
+// P6  each arm agrees with at least three of the other four
+
+pub shared struct Problem {
+    n: i32,
+    mut calls: i64,
+    mut out_of_range: bool,
+}
+
+impl Problem {
+    pub fn common_set_bits(self, num: i32) -> i32 {
+        self.calls += 1;
+        if num < 0 or num > (1 << 30) - 1 {
+            self.out_of_range = true;
+        }
+        (self.n & num).count_ones() as i32
+    }
+}
+
+fn judge(n: i32) -> Problem {
+    Problem { n: n, calls: 0, out_of_range: false }
+}
+
+
+// ---- star (a_number.kara) -------------------------------------------
+
+fn star_find_number(problem: Problem) -> i32 {
+    let mut n = 0;
+    for i in 0..30 {
+        if problem.common_set_bits(1 << i) == 1 {
+            n = n | (1 << i);
+        }
+    }
+    n
+}
+
+
+// ---- complement (a_number_complement.kara) --------------------------
+
+fn complement_find_number(problem: Problem) -> i32 {
+    let all = (1 << 30) - 1;
+    let total = problem.common_set_bits(all);
+    let mut n = 0;
+    for i in 0..30 {
+        if problem.common_set_bits(all ^ (1 << i)) < total {
+            n = n | (1 << i);
+        }
+    }
+    n
+}
+
+
+// ---- fold (a_number_fold.kara) --------------------------------------
+
+fn fold_find_number(problem: Problem) -> i32 {
+    (0..30).map(|i| problem.common_set_bits(1 << i) << i).sum()
+}
+
+
+// ---- halves (a_number_halves.kara) ----------------------------------
+
+fn halves_bits_in(problem: Problem, lo: i32, hi: i32) -> i32 {
+    let mask = (1 << hi) - (1 << lo);
+    let count = problem.common_set_bits(mask);
+    if count == 0 {
+        0
+    } else if count == hi - lo {
+        mask
+    } else {
+        let mid = (lo + hi) / 2;
+        halves_bits_in(problem, lo, mid) | halves_bits_in(problem, mid, hi)
+    }
+}
+
+fn halves_find_number(problem: Problem) -> i32 {
+    halves_bits_in(problem, 0, 30)
+}
+
+
+// ---- solution (a_number_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_number(problem: ref Problem) -> i32 {
+        let mut n = 0;
+        for i in 0..30 {
+            if problem.common_set_bits(1 << i) == 1 {
+                n |= 1 << i;
+            }
+        }
+        n
+    }
+}
+
+fn solution_find_number(problem: Problem) -> i32 {
+    Solution.find_number(problem)
+}
+
+fn answer(arm: i64, problem: Problem) -> i32 {
+    match arm {
+        0 => star_find_number(problem),
+        1 => complement_find_number(problem),
+        2 => fold_find_number(problem),
+        3 => halves_find_number(problem),
+        _ => solution_find_number(problem),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "complement", "fold", "halves", "solution"];
+    let all: i32 = (1 << 30) - 1;
+    let mut seed = 3064;
+    let mut cases: Vec[i32] = [1, all].to_vec();
+    for i in 0..30 {
+        cases.push(1 << i);
+    }
+    while cases.len() < 2000 {
+        let ones = 1 + next_random(mut seed) % 7;
+        let mut n: i32 = 0;
+        for b in 0..30 {
+            if next_random(mut seed) % 8 < ones {
+                n = n | (1 << b);
+            }
+        }
+        if n > 0 {
+            cases.push(n);
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut asked = 0;
+    for (case, n) in cases.iter().enumerate() {
+        check = (check * 31 + n) % 1000000007;
+        let mut got: Vec[i32] = Vec.new();
+        let mut judges: Vec[Problem] = Vec.new();
+        for arm in 0..5 {
+            let problem = judge(n);
+            got.push(answer(arm, problem));
+            judges.push(problem);
+        }
+        for arm in 0..5 {
+            let g = got[arm];
+            let calls = judges[arm].calls;
+            asked += calls;
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let fresh = judge(n);
+            let again = answer(arm, fresh);
+            let flipped = all ^ n;
+            let verdicts = [
+                g == n,
+                calls <= 61,
+                not judges[arm].out_of_range,
+                again == g and fresh.calls == calls,
+                flipped == 0 or answer(arm, judge(flipped)) == all ^ g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n}, arm {names[arm]}: P{p + 1} fails, gave {g} after {calls} questions");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} numbers, {asked} questions: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

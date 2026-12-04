@@ -1,0 +1,96 @@
+// LeetCode #3064 -- a Rust solution as LeetCode's Rust users write it:
+// each bit asked once as `1 << i`, kept when the answer is 1, carried to
+// Kāra by `karac fix`. LeetCode's template calls a global `unsafe fn
+// commonSetBits(num: i32) -> i32`; here the API comes in as
+// `problem: &Problem` instead, which is the only change.
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_number(problem: ref Problem) -> i32 {
+        let mut n = 0;
+        for i in 0..30 {
+            if problem.common_set_bits(1 << i) == 1 {
+                n |= 1 << i;
+            }
+        }
+        n
+    }
+}
+
+fn find_number(problem: Problem) -> i32 {
+    Solution.find_number(problem)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+// The judge's side, with LeetCode's `i32` API: the hidden number, a count
+// of the questions, and whether any asked outside [0, 2^30 - 1].
+// `shared` because the API answers through a plain borrow, as LeetCode's
+// free function does, and counting is the judge's business.
+pub shared struct Problem {
+    n: i32,
+    mut calls: i64,
+    mut out_of_range: bool,
+}
+
+impl Problem {
+    // the number of bits set in both n and num
+    pub fn common_set_bits(self, num: i32) -> i32 {
+        self.calls += 1;
+        if num < 0 or num > (1 << 30) - 1 {
+            self.out_of_range = true;
+        }
+        (self.n & num).count_ones() as i32
+    }
+}
+
+fn solve(n: i32) -> (i64, bool) {
+    let problem = Problem { n: n, calls: 0, out_of_range: false };
+    let found = find_number(problem);
+    (found, problem.out_of_range)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples; 1, 2^29, 2^30 - 1 and an alternating
+    // pattern; then 20000 random numbers whose bits are set one time in
+    // four up to three times in four
+    let fixed: Vec[i32] = [31, 33, 1, 1 << 29, (1 << 30) - 1, 715827882];
+    let mut line: Vec[String] = Vec.new();
+    let mut stray = false;
+    for n in fixed.iter() {
+        let (found, out) = solve(*n);
+        line.push(f"{found}");
+        stray = stray or out;
+    }
+    println(line.join(" "));
+    let mut seed = 3064;
+    let mut total = 0;
+    let mut check = 0;
+    let mut wrong = 0;
+    for _ in 0..20000 {
+        let ones = 1 + next_random(mut seed) % 3;
+        let mut n: i32 = 0;
+        for b in 0..30 {
+            if next_random(mut seed) % 4 < ones {
+                n = n | (1 << b);
+            }
+        }
+        if n == 0 {
+            n = 1;
+        }
+        let (found, out) = solve(n);
+        stray = stray or out;
+        if found != n {
+            wrong += 1;
+        }
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"20000 random numbers: sum {total}, checksum {check}, wrong {wrong}, any question out of range: {stray}");
+}

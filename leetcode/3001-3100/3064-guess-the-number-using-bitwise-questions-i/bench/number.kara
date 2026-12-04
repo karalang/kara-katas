@@ -1,0 +1,57 @@
+// LeetCode #3064: Guess the Number Using Bitwise Questions I -- ★: one
+// question per bit, 2^i for i from 0 to 29: the answer is 1 exactly when
+// n has bit i. 30 questions. O(30)
+
+fn find_number(problem: Problem) -> i32 {
+    let mut n = 0;
+    for i in 0..30 {
+        if problem.common_set_bits(1 << i) == 1 {
+            n = n | (1 << i);
+        }
+    }
+    n
+}
+
+// The judge's side, with LeetCode's `i32` API: the hidden number, a count
+// of the questions, and whether any asked outside [0, 2^30 - 1].
+// `shared` because the API answers through a plain borrow, as LeetCode's
+// free function does, and counting is the judge's business.
+pub shared struct Problem {
+    n: i32,
+    mut calls: i64,
+    mut out_of_range: bool,
+}
+
+impl Problem {
+    // the number of bits set in both n and num
+    pub fn common_set_bits(self, num: i32) -> i32 {
+        self.calls += 1;
+        if num < 0 or num > (1 << 30) - 1 {
+            self.out_of_range = true;
+        }
+        (self.n & num).count_ones() as i32
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 700000 hidden numbers from 1 to 2^30 - 1, all drawn before any is
+    // found, each with a judge of its own
+    let mut seed = 3064;
+    let numbers: Vec[i32] = (0..700000).map(|_| (1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1073741823) as i32).collect();
+    let mut total = 0;
+    let mut check = 0;
+    let mut asked = 0;
+    for n in numbers.iter() {
+        let problem = Problem { n: n, calls: 0, out_of_range: false };
+        let found = find_number(problem);
+        asked += problem.calls;
+        total += found;
+        check = (check * 31 + found) % 1000000007;
+    }
+    println(f"700000 numbers, {asked} questions: sum {total}, checksum {check}");
+}
