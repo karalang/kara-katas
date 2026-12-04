@@ -1,0 +1,90 @@
+// LeetCode #3363 -- each child walked on its own side of the diagonal,
+// with no grid transposed: the one from the top right row by row, the
+// one from the bottom left column by column, each step's best for a room
+// the largest of the three it can come from, read off a slice of the step
+// before. A `struct Side` holds a walk's row of bests. O(n^2)
+
+struct Side {
+    best: Vec[i64],
+}
+
+impl Side {
+    fn start(n: i64, first: i64) -> Side {
+        let mut best: Vec[i64] = Vec.filled(n, -1);
+        best[n - 1] = first;
+        Side { best }
+    }
+
+    fn step(mut ref self, along: i64, room: Vec[i64]) {
+        let n = self.best.len();
+        let mut next: Vec[i64] = Vec.filled(n, -1);
+        for k in along..n {
+            let came = *self.best[max(k - 1, 0)..min(k + 2, n)].iter().max().unwrap();
+            if came >= 0 {
+                next[k] = came + if k == along { 0 } else { room[k] };
+            }
+        }
+        self.best = next;
+    }
+}
+
+fn max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let diagonal: i64 = fruits.iter().enumerate().map(|(i, row)| row[i]).sum();
+    let mut top = Side.start(n, fruits[0][n - 1]);
+    let mut left = Side.start(n, fruits[n - 1][0]);
+    for step in 1..n {
+        top.step(step, fruits[step].clone());
+        left.step(step, fruits.iter().map(|row| row[step]).collect());
+    }
+    diagonal + top.best[n - 1] + left.best[n - 1]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % (top + 1)).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: all 0s, the smallest grid,
+    // and 1 to 9, where only the rooms holding 2 and 4 are missed
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[1, 2, 3, 4].to_vec(), [5, 6, 8, 7].to_vec(), [9, 10, 11, 12].to_vec(), [13, 14, 15, 16].to_vec()].to_vec(),
+        [[1, 1].to_vec(), [1, 1].to_vec()].to_vec(),
+        [[0, 0, 0].to_vec(), [0, 0, 0].to_vec(), [0, 0, 0].to_vec()].to_vec(),
+        [[0, 5].to_vec(), [7, 0].to_vec()].to_vec(),
+        [[1, 2, 3].to_vec(), [4, 5, 6].to_vec(), [7, 8, 9].to_vec()].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|grid| max_collected_fruits(grid)).collect();
+    println(f"{answers}");
+    // 1000 by 1000, the constraints' most: every room 1000; random to
+    // 1000; and random to 1000 with the diagonal empty
+    let mut seed = 3363;
+    let n = 1000;
+    let full: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 1000));
+    let random = random_grid(mut seed, n, 1000);
+    let mut hollow = random.clone();
+    for i in 0..n {
+        hollow[i][i] = 0;
+    }
+    let big = [max_collected_fruits(full), max_collected_fruits(random), max_collected_fruits(hollow)];
+    println(f"{big}");
+    // 2000 random grids of 2 to 12 rooms a side, values from 0 to a top
+    // of 0 to 9
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let top = next_random(mut seed) % 10;
+        let got = max_collected_fruits(random_grid(mut seed, n, top));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random grids: sum {total}, checksum {check}");
+}

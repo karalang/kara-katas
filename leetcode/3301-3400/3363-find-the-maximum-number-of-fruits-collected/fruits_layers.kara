@@ -1,0 +1,89 @@
+// LeetCode #3363 -- each child walked as the statement gives its moves,
+// step by step, the rooms it may stand in after each step kept in a
+// `SortedMap` from the room to the most it can have gathered there; a
+// room from which the corner is more steps away than are left is dropped.
+// The first child is walked like the others and keeps the diagonal; the
+// other two, which can never cross it, leave its rooms to the first.
+// O(n^2 log n)
+
+fn max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let first = walk(fruits, (0, 0), [(1, 1), (1, 0), (0, 1)], true);
+    let second = walk(fruits, (0, n - 1), [(1, -1), (1, 0), (1, 1)], false);
+    let third = walk(fruits, (n - 1, 0), [(-1, 1), (0, 1), (1, 1)], false);
+    first + second + third
+}
+
+fn walk(fruits: ref Vec[Vec[i64]], start: (i64, i64), moves: Array[(i64, i64), 3], diagonal: bool) -> i64 {
+    let n = fruits.len();
+    let room = |i: i64, j: i64| if i == j and not diagonal { 0 } else { fruits[i][j] };
+    let mut layer: SortedMap[(i64, i64), i64] = SortedMap.new();
+    layer.insert(start, room(start.0, start.1));
+    for step in 1..n {
+        let left = n - 1 - step;
+        let mut next: SortedMap[(i64, i64), i64] = SortedMap.new();
+        for ((i, j), gathered) in layer.iter() {
+            for (di, dj) in moves.iter() {
+                let (a, b) = (i + di, j + dj);
+                if a < 0 or b < 0 or a >= n or b >= n or n - 1 - a > left or n - 1 - b > left {
+                    continue;
+                }
+                let total = gathered + room(a, b);
+                if next.get((a, b)).map_or(true, |seen| total > seen) {
+                    next.insert((a, b), total);
+                }
+            }
+        }
+        layer = next;
+    }
+    layer[(n - 1, n - 1)]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64, n: i64, top: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % (top + 1)).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's two examples and three more: all 0s, the smallest grid,
+    // and 1 to 9, where only the rooms holding 2 and 4 are missed
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[1, 2, 3, 4].to_vec(), [5, 6, 8, 7].to_vec(), [9, 10, 11, 12].to_vec(), [13, 14, 15, 16].to_vec()].to_vec(),
+        [[1, 1].to_vec(), [1, 1].to_vec()].to_vec(),
+        [[0, 0, 0].to_vec(), [0, 0, 0].to_vec(), [0, 0, 0].to_vec()].to_vec(),
+        [[0, 5].to_vec(), [7, 0].to_vec()].to_vec(),
+        [[1, 2, 3].to_vec(), [4, 5, 6].to_vec(), [7, 8, 9].to_vec()].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|grid| max_collected_fruits(grid)).collect();
+    println(f"{answers}");
+    // 1000 by 1000, the constraints' most: every room 1000; random to
+    // 1000; and random to 1000 with the diagonal empty
+    let mut seed = 3363;
+    let n = 1000;
+    let full: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, 1000));
+    let random = random_grid(mut seed, n, 1000);
+    let mut hollow = random.clone();
+    for i in 0..n {
+        hollow[i][i] = 0;
+    }
+    let big = [max_collected_fruits(full), max_collected_fruits(random), max_collected_fruits(hollow)];
+    println(f"{big}");
+    // 2000 random grids of 2 to 12 rooms a side, values from 0 to a top
+    // of 0 to 9
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let top = next_random(mut seed) % 10;
+        let got = max_collected_fruits(random_grid(mut seed, n, top));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random grids: sum {total}, checksum {check}");
+}

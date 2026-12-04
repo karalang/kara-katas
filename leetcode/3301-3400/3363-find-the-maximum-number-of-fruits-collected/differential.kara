@@ -1,0 +1,346 @@
+// LeetCode #3363: Find the Maximum Number of Fruits Collected -- the
+// differential. The five arms against the statement read literally: every
+// way each child can make its n - 1 moves, as the statement gives them,
+// kept when it ends in the bottom right room; every choice of one kept
+// walk per child; the fruit of the rooms any of the three enters, each
+// room counted once; and the most over all choices. 2000 random grids of
+// 2 to 6 rooms a side, values from 0 to a top of 0 to 9, each with one
+// room drawn to raise, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  no less than the diagonal's fruit, no more than the whole grid's
+// P3  the grid transposed: the same answer
+// P4  every value doubled: twice the answer
+// P5  one room raised by 5: an answer from 0 to 5 more, exactly 5 more
+//     when the room is on the diagonal
+// P6  each arm agrees with at least three of the other four
+
+fn walks(n: i64, start: (i64, i64), moves: ref Vec[(i64, i64)]) -> Vec[SortedSet[(i64, i64)]] {
+    let mut kept: Vec[SortedSet[(i64, i64)]] = Vec.new();
+    let mut count = 1;
+    for _ in 1..n {
+        count *= 3;
+    }
+    for code in 0..count {
+        let mut (i, j) = start;
+        let mut rooms: SortedSet[(i64, i64)] = SortedSet.new();
+        rooms.insert((i, j));
+        let mut digits = code;
+        let mut inside = true;
+        for _ in 1..n {
+            let (di, dj) = moves[digits % 3];
+            digits /= 3;
+            i += di;
+            j += dj;
+            if i < 0 or j < 0 or i >= n or j >= n {
+                inside = false;
+                break;
+            }
+            rooms.insert((i, j));
+        }
+        if inside and i == n - 1 and j == n - 1 {
+            kept.push(rooms);
+        }
+    }
+    kept
+}
+
+fn literal(grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    let first = walks(n, (0, 0), [(1, 1), (1, 0), (0, 1)].to_vec());
+    let second = walks(n, (0, n - 1), [(1, -1), (1, 0), (1, 1)].to_vec());
+    let third = walks(n, (n - 1, 0), [(-1, 1), (0, 1), (1, 1)].to_vec());
+    let mut best = -1;
+    for a in first.iter() {
+        for b in second.iter() {
+            for c in third.iter() {
+                let mut entered = a.clone();
+                for room in b.iter() {
+                    entered.insert(room);
+                }
+                for room in c.iter() {
+                    entered.insert(room);
+                }
+                let gathered: i64 = entered.iter().map(|(i, j)| grid[i][j]).sum();
+                best = max(best, gathered);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_fruits.kara) -------------------------------------------
+
+fn star_max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let diagonal: i64 = (0..n).map(|i| fruits[i][i]).sum();
+    let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..n).map(|i| fruits[i][j]).collect()).collect();
+    diagonal + star_from_top_right(fruits) + star_from_top_right(transposed)
+}
+
+fn star_from_top_right(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let mut best: Vec[i64] = Vec.filled(n, -1);
+    best[n - 1] = fruits[0][n - 1];
+    for i in 1..n {
+        let mut next: Vec[i64] = Vec.filled(n, -1);
+        for j in max(i, n - 1 - i)..n {
+            let mut came = -1;
+            for k in max(j - 1, 0)..min(j + 2, n) {
+                came = max(came, best[k]);
+            }
+            if came >= 0 {
+                next[j] = came + if j == i { 0 } else { fruits[i][j] };
+            }
+        }
+        best = next;
+    }
+    best[n - 1]
+}
+
+
+// ---- memo (a_fruits_memo.kara) --------------------------------------
+
+fn memo_max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let mut diagonal = 0;
+    for i in 0..n {
+        diagonal += fruits[i][i];
+    }
+    let mut down: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, -1));
+    let mut across: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(n, -1));
+    diagonal + memo_gather(fruits, mut down, false, 0, n - 1) + memo_gather(fruits, mut across, true, 0, n - 1)
+}
+
+fn memo_gather(fruits: ref Vec[Vec[i64]], memo: mut ref Vec[Vec[i64]], transposed: bool, i: i64, j: i64) -> i64 {
+    let n = fruits.len();
+    if j < i or j >= n {
+        return -1;
+    }
+    if i == n - 1 {
+        return 0;
+    }
+    if memo[i][j] >= 0 {
+        return memo[i][j];
+    }
+    let here = if i == j {
+        0
+    } else if transposed {
+        fruits[j][i]
+    } else {
+        fruits[i][j]
+    };
+    let mut rest = -1;
+    for k in j - 1..j + 2 {
+        rest = max(rest, memo_gather(fruits, mut memo, transposed, i + 1, k));
+    }
+    memo[i][j] = here + rest;
+    memo[i][j]
+}
+
+
+// ---- layers (a_fruits_layers.kara) ----------------------------------
+
+fn layers_max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let first = layers_walk(fruits, (0, 0), [(1, 1), (1, 0), (0, 1)], true);
+    let second = layers_walk(fruits, (0, n - 1), [(1, -1), (1, 0), (1, 1)], false);
+    let third = layers_walk(fruits, (n - 1, 0), [(-1, 1), (0, 1), (1, 1)], false);
+    first + second + third
+}
+
+fn layers_walk(fruits: ref Vec[Vec[i64]], start: (i64, i64), moves: Array[(i64, i64), 3], diagonal: bool) -> i64 {
+    let n = fruits.len();
+    let room = |i: i64, j: i64| if i == j and not diagonal { 0 } else { fruits[i][j] };
+    let mut layer: SortedMap[(i64, i64), i64] = SortedMap.new();
+    layer.insert(start, room(start.0, start.1));
+    for step in 1..n {
+        let left = n - 1 - step;
+        let mut next: SortedMap[(i64, i64), i64] = SortedMap.new();
+        for ((i, j), gathered) in layer.iter() {
+            for (di, dj) in moves.iter() {
+                let (a, b) = (i + di, j + dj);
+                if a < 0 or b < 0 or a >= n or b >= n or n - 1 - a > left or n - 1 - b > left {
+                    continue;
+                }
+                let total = gathered + room(a, b);
+                if next.get((a, b)).map_or(true, |seen| total > seen) {
+                    next.insert((a, b), total);
+                }
+            }
+        }
+        layer = next;
+    }
+    layer[(n - 1, n - 1)]
+}
+
+
+// ---- sides (a_fruits_sides.kara) ------------------------------------
+
+struct SidesSide {
+    best: Vec[i64],
+}
+
+impl SidesSide {
+    fn start(n: i64, first: i64) -> SidesSide {
+        let mut best: Vec[i64] = Vec.filled(n, -1);
+        best[n - 1] = first;
+        SidesSide { best }
+    }
+
+    fn step(mut ref self, along: i64, room: Vec[i64]) {
+        let n = self.best.len();
+        let mut next: Vec[i64] = Vec.filled(n, -1);
+        for k in along..n {
+            let came = *self.best[max(k - 1, 0)..min(k + 2, n)].iter().max().unwrap();
+            if came >= 0 {
+                next[k] = came + if k == along { 0 } else { room[k] };
+            }
+        }
+        self.best = next;
+    }
+}
+
+fn sides_max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    let n = fruits.len();
+    let diagonal: i64 = fruits.iter().enumerate().map(|(i, row)| row[i]).sum();
+    let mut top = SidesSide.start(n, fruits[0][n - 1]);
+    let mut left = SidesSide.start(n, fruits[n - 1][0]);
+    for step in 1..n {
+        top.step(step, fruits[step].clone());
+        left.step(step, fruits.iter().map(|row| row[step]).collect());
+    }
+    diagonal + top.best[n - 1] + left.best[n - 1]
+}
+
+
+// ---- solution (a_fruits_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_collected_fruits(fruits: own Vec[Vec[i32]]) -> i32 {
+        let mut fruits = fruits;
+        let n = fruits.len();
+        let mut ans: i32 = 0;
+        for i in 0..n {
+            ans += fruits[i][i];
+        }
+        let dp = |f: ref Vec[Vec[i32]]| {
+            let mut prev = Vec.filled(n, i32.MIN);
+            prev[n - 1] = f[0][n - 1];
+            for i in 1..n - 1 {
+                let mut cur = Vec.filled(n, i32.MIN);
+                for j in (n - 1 - i).max(i + 1)..n {
+                    let mut best = prev[j];
+                    if j > 0 {
+                        best = best.max(prev[j - 1]);
+                    }
+                    if j + 1 < n {
+                        best = best.max(prev[j + 1]);
+                    }
+                    cur[j] = best + f[i][j];
+                }
+                prev = cur;
+            }
+            prev[n - 1]
+        };
+        ans += dp(fruits);
+        for i in 0..n {
+            for j in 0..i {
+                let t = fruits[i][j];
+                fruits[i][j] = fruits[j][i];
+                fruits[j][i] = t;
+            }
+        }
+        ans += dp(fruits);
+        ans
+    }
+}
+
+fn solution_max_collected_fruits(fruits: ref Vec[Vec[i64]]) -> i64 {
+    Solution.max_collected_fruits(fruits.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect())
+}
+
+
+fn answer(arm: i64, grid: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_collected_fruits(grid),
+        1 => memo_max_collected_fruits(grid),
+        2 => layers_max_collected_fruits(grid),
+        3 => sides_max_collected_fruits(grid),
+        _ => solution_max_collected_fruits(grid),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "layers", "sides", "solution"];
+    let mut seed = 3363;
+    let mut cases: Vec[(Vec[Vec[i64]], i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 5;
+        let top = next_random(mut seed) % 10;
+        let grid: Vec[Vec[i64]] = (0..n).map(|_| (0..n).map(|_| next_random(mut seed) % (top + 1)).collect()).collect();
+        let r = next_random(mut seed) % n;
+        let c = next_random(mut seed) % n;
+        cases.push((grid, r, c));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (grid, r, c)) in cases.iter().enumerate() {
+        let want = literal(grid);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = grid.len();
+        let diagonal: i64 = (0..n).map(|i| grid[i][i]).sum();
+        let whole: i64 = grid.iter().map(|row| row.iter().sum()).sum();
+        let transposed: Vec[Vec[i64]] = (0..n).map(|j| (0..n).map(|i| grid[i][j]).collect()).collect();
+        let doubled: Vec[Vec[i64]] = grid.iter().map(|row| row.iter().map(|v| 2 * v).collect()).collect();
+        let mut raised = grid.clone();
+        raised[r][c] += 5;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, grid)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let rise = answer(arm, raised) - g;
+            let verdicts = [
+                g == want,
+                g >= diagonal and g <= whole,
+                answer(arm, transposed) == g,
+                answer(arm, doubled) == 2 * g,
+                if r == c { rise == 5 } else { rise >= 0 and rise <= 5 },
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} grid {grid}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} grids, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
