@@ -50,7 +50,8 @@ then `let x = xs[xs.len() - 1] + dx; xs.push(x)` into a `Vec[i32]`. The
 tuples' literals keep the default `i64` (design.md §8 Literals), so
 check refused both pushes, but said only to write an explicit `as i32`,
 with no fix, where `let (dx, dy) = (0, 1)` is told that `dx`'s literal
-took the default and is offered `0i32` (ROW1496). With the fix, check
+took the default and is offered `0i32` (B-2026-12-04-51, fixed at kara c3ae575822;
+its `if let` form needed B-2026-12-04-54, c2c35a5c4d). With the fix, check
 names `dx` and `dy`, and `karac fix` writes the first arm `'N' => (0i32,
 1i32)`, which the other arms are checked against. The Rust solution
 takes one round of 10 fixes by `karac fix`'s count, and its diff is: the

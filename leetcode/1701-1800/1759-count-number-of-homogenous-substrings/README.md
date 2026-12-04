@@ -48,7 +48,7 @@ The windows arm was first written with Rust's
 `?T0`" at the closure's `|(count, run), pair|`, ahead of the advice: a
 tuple pattern in a closure parameter that nothing had typed yet was
 refused, so `let add = |(a, b)| a + b; add((1, 2))` failed too, though
-design.md § Closures allows it (ROW1759, fixed in FIX1759). The Rust
+design.md § Closures allows it (B-2026-12-04-52, fixed at kara 5edffa5648). The Rust
 solution takes one round of 4 fixes by `karac fix`'s count, and its diff
 is: `struct Solution;` to `struct Solution {}`, `s.as_bytes()` to
 `s.bytes()`, `&&` to `and`, and `Solution::` to `Solution.`. The
