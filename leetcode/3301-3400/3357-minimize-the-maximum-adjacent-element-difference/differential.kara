@@ -1,0 +1,453 @@
+// LeetCode #3357: Minimize the Maximum Adjacent Element Difference --
+// the differential. The five arms against the statement read literally:
+// every pair x <= y from 1 to the largest known value, every way of
+// putting x or y in each missing place, and the least largest difference
+// between neighbours over all of them. 2000 random arrays of 2 to 6
+// values from 1 to a top of 1 to 8, about two in five missing, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  no less than the largest difference between two known neighbours,
+//     no more than the largest known value less the least
+// P3  the array reversed: the same answer
+// P4  every known value raised by 10: the same answer
+// P5  every known value doubled: twice the answer, or one less
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let top = nums.iter().max().unwrap();
+    let holes: Vec[i64] = (0..n).filter(|i| nums[i] == -1).collect();
+    let mut best = i64.MAX;
+    for x in 1..max(top, 1) + 1 {
+        for y in x..max(top, 1) + 1 {
+            for mask in 0..(1 << holes.len()) {
+                let mut filled = nums.clone();
+                for (bit, at) in holes.iter().enumerate() {
+                    filled[at] = if (mask >> bit) & 1 == 1 { y } else { x };
+                }
+                let largest = (0..n - 1).map(|i| (filled[i] - filled[i + 1]).abs()).max().unwrap_or(0);
+                best = min(best, largest);
+            }
+        }
+    }
+    best
+}
+
+
+// ---- star (a_gap.kara) ----------------------------------------------
+
+fn star_fits(nums: ref Vec[i64], d: i64) -> bool {
+    let n = nums.len();
+    let mut lo = i64.MAX;
+    let mut hi = i64.MIN;
+    for i in 0..n {
+        if nums[i] == -1 {
+            continue;
+        }
+        if i > 0 and nums[i - 1] != -1 and (nums[i] - nums[i - 1]).abs() > d {
+            return false;
+        }
+        if (i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1) {
+            lo = min(lo, nums[i]);
+            hi = max(hi, nums[i]);
+        }
+    }
+    if lo > hi {
+        return true;
+    }
+    let x = lo + d;
+    let y = max(hi - d, x);
+    let mut i = 0;
+    while i < n {
+        if nums[i] != -1 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < n and nums[i] == -1 {
+            i += 1;
+        }
+        let mut ends: Vec[i64] = Vec.new();
+        if start > 0 {
+            ends.push(nums[start - 1]);
+        }
+        if i < n {
+            ends.push(nums[i]);
+        }
+        let one = [x, y].iter().any(|c| ends.iter().all(|e| (e - c).abs() <= d));
+        if one {
+            continue;
+        }
+        if ends.len() == 2 and i - start >= 2 and y - x <= d {
+            let (a, b) = (ends[0], ends[1]);
+            if ((a - x).abs() <= d and (b - y).abs() <= d) or ((a - y).abs() <= d and (b - x).abs() <= d) {
+                continue;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn star_min_difference(nums: ref Vec[i64]) -> i64 {
+    let mut lo = 0;
+    let mut hi = 1000000000;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if star_fits(nums, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+
+// ---- dp (a_gap_dp.kara) ---------------------------------------------
+
+fn dp_fits(nums: ref Vec[i64], d: i64) -> bool {
+    let n = nums.len();
+    let mut lo = i64.MAX;
+    let mut hi = i64.MIN;
+    for i in 0..n {
+        let near_gap = (i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1);
+        if nums[i] != -1 and near_gap {
+            lo = min(lo, nums[i]);
+            hi = max(hi, nums[i]);
+        }
+    }
+    let x = if lo > hi { 1 } else { lo + d };
+    let y = if lo > hi { 1 } else { max(hi - d, x) };
+    let close = |a: i64, b: i64| (a - b).abs() <= d;
+    // the value at i - 1 when it is known, and whether it can be x or y
+    // when it is missing
+    let mut prev_known: Option[i64] = None;
+    let mut can_x = true;
+    let mut can_y = true;
+    for i in 0..n {
+        let v = nums[i];
+        if v != -1 {
+            let ok = match prev_known {
+                Some(p) => close(p, v),
+                None => i == 0 or (can_x and close(x, v)) or (can_y and close(y, v)),
+            };
+            if not ok {
+                return false;
+            }
+            prev_known = Some(v);
+        } else {
+            let (to_x, to_y) = match prev_known {
+                Some(p) => (close(p, x), close(p, y)),
+                None if i == 0 => (true, true),
+                None => ((can_x and close(x, x)) or (can_y and close(y, x)), (can_x and close(x, y)) or (can_y and close(y, y))),
+            };
+            if not to_x and not to_y {
+                return false;
+            }
+            can_x = to_x;
+            can_y = to_y;
+            prev_known = None;
+        }
+    }
+    true
+}
+
+fn dp_min_difference(nums: ref Vec[i64]) -> i64 {
+    let mut lo = 0;
+    let mut hi = 1000000000;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if dp_fits(nums, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+
+// ---- runs (a_gap_runs.kara) -----------------------------------------
+
+struct RunsRun {
+    left: Option[i64],
+    right: Option[i64],
+    length: i64,
+}
+
+fn runs_runs_of(nums: ref Vec[i64]) -> Vec[RunsRun] {
+    let mut runs: Vec[RunsRun] = Vec.new();
+    let mut i = 0;
+    while i < nums.len() {
+        if nums[i] != -1 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < nums.len() and nums[i] == -1 {
+            i += 1;
+        }
+        let left = if start > 0 { Some(nums[start - 1]) } else { None };
+        let right = if i < nums.len() { Some(nums[i]) } else { None };
+        runs.push(RunsRun { left: left, right: right, length: i - start });
+    }
+    runs
+}
+
+fn runs_near(end: Option[i64], c: i64, d: i64) -> bool {
+    match end {
+        Some(e) => (e - c).abs() <= d,
+        None => true,
+    }
+}
+
+fn runs_run_fits(run: ref RunsRun, x: i64, y: i64, d: i64) -> bool {
+    if runs_near(run.left, x, d) and runs_near(run.right, x, d) {
+        return true;
+    }
+    if runs_near(run.left, y, d) and runs_near(run.right, y, d) {
+        return true;
+    }
+    run.length >= 2 and y - x <= d and ((runs_near(run.left, x, d) and runs_near(run.right, y, d)) or (runs_near(run.left, y, d) and runs_near(run.right, x, d)))
+}
+
+fn runs_search(lo: i64, hi: i64, base: i64, runs: ref Vec[RunsRun], low: i64, high: i64) -> i64 {
+    if lo >= hi {
+        return lo;
+    }
+    let d = (lo + hi) / 2;
+    let x = low + d;
+    let y = max(high - d, x);
+    if d >= base and runs.iter().all(|run| runs_run_fits(run, x, y, d)) {
+        runs_search(lo, d, base, runs, low, high)
+    } else {
+        runs_search(d + 1, hi, base, runs, low, high)
+    }
+}
+
+fn runs_min_difference(nums: ref Vec[i64]) -> i64 {
+    let runs = runs_runs_of(nums);
+    let base = nums.windows(2).into_iter()
+        .filter(|w| w[0] != -1 and w[1] != -1)
+        .map(|w| (w[0] - w[1]).abs())
+        .max()
+        .unwrap_or(0);
+    let ends: Vec[i64] = runs.iter().flat_map(|run| [run.left, run.right].to_vec().into_iter()).filter_map(|e| e).collect();
+    if ends.is_empty() {
+        return base;
+    }
+    let low = ends.iter().min().unwrap();
+    let high = ends.iter().max().unwrap();
+    runs_search(0, 1000000000, base, runs, low, high)
+}
+
+
+// ---- states (a_gap_states.kara) -------------------------------------
+
+fn states_fits(nums: ref Vec[i64], d: i64, lo: i64, hi: i64) -> bool {
+    let x = lo + d;
+    let y = max(hi - d, x);
+    let mut held: SortedSet[i64] = SortedSet.new();
+    let mut first = true;
+    for v in nums.iter() {
+        let options = if v == -1 { [x, y].to_vec() } else { [v].to_vec() };
+        let mut next: SortedSet[i64] = SortedSet.new();
+        for c in options.iter() {
+            if first or held.iter().any(|h| (h - c).abs() <= d) {
+                next.insert(c);
+            }
+        }
+        if next.is_empty() {
+            return false;
+        }
+        held = next;
+        first = false;
+    }
+    true
+}
+
+fn states_min_difference(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let beside: Vec[i64] = (0..n)
+        .filter(|i| nums[i] != -1 and ((i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1)))
+        .map(|i| nums[i])
+        .collect();
+    let lo = beside.iter().min().unwrap_or(1);
+    let hi = beside.iter().max().unwrap_or(1);
+    let mut low = 0;
+    let mut high = 1000000000;
+    while low < high {
+        let mid = (low + high) / 2;
+        if states_fits(nums, mid, lo, hi) {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+
+// ---- solution (a_gap_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_difference(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut mn = i32.MAX;
+        let mut mx: i32 = 0;
+        let mut base: i32 = 0;
+        for i in 0..n {
+            if nums[i] != -1 {
+                if (i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1) {
+                    mn = mn.min(nums[i]);
+                    mx = mx.max(nums[i]);
+                }
+                if i > 0 and nums[i - 1] != -1 {
+                    base = base.max((nums[i] - nums[i - 1]).abs());
+                }
+            }
+        }
+        if mn == i32.MAX {
+            return base;
+        }
+        let check = |d: i32| {
+            let x = mn + d;
+            let y = (mx - d).max(x);
+            let mut i = 0;
+            while i < n {
+                if nums[i] != -1 {
+                    i += 1;
+                    continue;
+                }
+                let j0 = i;
+                while i < n and nums[i] == -1 {
+                    i += 1;
+                }
+                let l = if j0 > 0 { Some(nums[j0 - 1]) } else { None };
+                let r = if i < n { Some(nums[i]) } else { None };
+                let ok = |c: i32| l.map_or(true, |v| (v - c).abs() <= d) and r.map_or(true, |v| (v - c).abs() <= d);
+                if ok(x) or ok(y) {
+                    continue;
+                }
+                if i - j0 >= 2 and y - x <= d {
+                    if let (Some(a), Some(b)) = (l, r) {
+                        if ((a - x).abs() <= d and (b - y).abs() <= d) or ((a - y).abs() <= d and (b - x).abs() <= d) {
+                            continue;
+                        }
+                    }
+                }
+                return false;
+            }
+            true
+        };
+        let mut (lo, hi) = (base, base.max(mx - mn));
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if check(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    }
+}
+
+fn solution_min_difference(nums: ref Vec[i64]) -> i64 {
+    Solution.min_difference(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_min_difference(nums),
+        1 => dp_min_difference(nums),
+        2 => runs_min_difference(nums),
+        3 => states_min_difference(nums),
+        _ => solution_min_difference(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "dp", "runs", "states", "solution"];
+    let mut seed = 3357;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 5;
+        let top = 1 + next_random(mut seed) % 8;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            if next_random(mut seed) % 5 < 2 {
+                nums.push(-1);
+            } else {
+                nums.push(1 + next_random(mut seed) % top);
+            }
+        }
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let known: Vec[i64] = nums.iter().filter(|v| v != -1).collect();
+        let spread = if known.is_empty() { 0 } else { known.iter().max().unwrap() - known.iter().min().unwrap() };
+        let floor = (0..n - 1)
+            .filter(|i| nums[i] != -1 and nums[i + 1] != -1)
+            .map(|i| (nums[i] - nums[i + 1]).abs())
+            .max()
+            .unwrap_or(0);
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let raised: Vec[i64] = nums.iter().map(|v| if v == -1 { -1 } else { v + 10 }).collect();
+        let doubled: Vec[i64] = nums.iter().map(|v| if v == -1 { -1 } else { v * 2 }).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let twice = answer(arm, doubled);
+            let verdicts = [
+                g == want,
+                g >= floor and g <= spread,
+                answer(arm, reversed) == g,
+                answer(arm, raised) == g,
+                twice == 2 * g or twice == 2 * g - 1,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

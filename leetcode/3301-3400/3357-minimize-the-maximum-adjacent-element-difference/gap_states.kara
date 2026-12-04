@@ -1,0 +1,108 @@
+// LeetCode #3357 -- the binary search with each guess d checked by
+// carrying a `SortedSet` of the values the place before may hold: a
+// known value keeps itself if any of them is within d of it, a missing
+// one keeps x = lo + d and y = hi - d where any of them is within d;
+// the guess fits when the set never runs empty. O(n log M)
+
+fn fits(nums: ref Vec[i64], d: i64, lo: i64, hi: i64) -> bool {
+    let x = lo + d;
+    let y = max(hi - d, x);
+    let mut held: SortedSet[i64] = SortedSet.new();
+    let mut first = true;
+    for v in nums.iter() {
+        let options = if v == -1 { [x, y].to_vec() } else { [v].to_vec() };
+        let mut next: SortedSet[i64] = SortedSet.new();
+        for c in options.iter() {
+            if first or held.iter().any(|h| (h - c).abs() <= d) {
+                next.insert(c);
+            }
+        }
+        if next.is_empty() {
+            return false;
+        }
+        held = next;
+        first = false;
+    }
+    true
+}
+
+fn min_difference(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let beside: Vec[i64] = (0..n)
+        .filter(|i| nums[i] != -1 and ((i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1)))
+        .map(|i| nums[i])
+        .collect();
+    let lo = beside.iter().min().unwrap_or(1);
+    let hi = beside.iter().max().unwrap_or(1);
+    let mut low = 0;
+    let mut high = 1000000000;
+    while low < high {
+        let mid = (low + high) / 2;
+        if fits(nums, mid, lo, hi) {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    low
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one missing value between
+    // 1 and 100, two missing between equal ends, and two missing between
+    // 1 and 10
+    let examples: Vec[Vec[i64]] = [
+        [1, 2, -1, 10, 8].to_vec(),
+        [-1, -1, -1].to_vec(),
+        [-1, 10, -1, 8].to_vec(),
+        [1, -1, 100].to_vec(),
+        [5, -1, -1, 5].to_vec(),
+        [1, -1, -1, 10].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| min_difference(nums)).collect();
+    println(f"{answers}");
+    // 10^5 values, the constraints' most: all missing; known values to
+    // 10^9 at random with every other one missing; and values to 10^9
+    // with about one in three missing
+    let mut seed = 3357;
+    let n = 100000;
+    let missing: Vec[i64] = Vec.filled(n, -1);
+    let every_other: Vec[i64] = (0..n).map(|i| if i % 2 == 1 { -1 } else { 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000 }).collect();
+    let mut scattered: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        if next_random(mut seed) % 3 == 0 {
+            scattered.push(-1);
+        } else {
+            scattered.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000);
+        }
+    }
+    let big = [min_difference(missing), min_difference(every_other), min_difference(scattered)];
+    println(f"{big}");
+    // 2000 random arrays of 2 to 30 values from 1 to a top of 1 to 50,
+    // about one in three missing
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let top = 1 + next_random(mut seed) % 50;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            if next_random(mut seed) % 3 == 0 {
+                nums.push(-1);
+            } else {
+                nums.push(1 + next_random(mut seed) % top);
+            }
+        }
+        let got = min_difference(nums);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

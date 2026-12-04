@@ -1,0 +1,127 @@
+// LeetCode #3357 -- the same binary search and the same two values for
+// a guess d, x = lo + d and y = hi - d, but each guess checked by a walk
+// along the array keeping whether it can be filled up to here ending in
+// x, and ending in y: a known value must be within d of the value
+// before it, and a missing one can be x or y if either way before it
+// allows. O(n log M)
+
+fn fits(nums: ref Vec[i64], d: i64) -> bool {
+    let n = nums.len();
+    let mut lo = i64.MAX;
+    let mut hi = i64.MIN;
+    for i in 0..n {
+        let near_gap = (i > 0 and nums[i - 1] == -1) or (i + 1 < n and nums[i + 1] == -1);
+        if nums[i] != -1 and near_gap {
+            lo = min(lo, nums[i]);
+            hi = max(hi, nums[i]);
+        }
+    }
+    let x = if lo > hi { 1 } else { lo + d };
+    let y = if lo > hi { 1 } else { max(hi - d, x) };
+    let close = |a: i64, b: i64| (a - b).abs() <= d;
+    // the value at i - 1 when it is known, and whether it can be x or y
+    // when it is missing
+    let mut prev_known: Option[i64] = None;
+    let mut can_x = true;
+    let mut can_y = true;
+    for i in 0..n {
+        let v = nums[i];
+        if v != -1 {
+            let ok = match prev_known {
+                Some(p) => close(p, v),
+                None => i == 0 or (can_x and close(x, v)) or (can_y and close(y, v)),
+            };
+            if not ok {
+                return false;
+            }
+            prev_known = Some(v);
+        } else {
+            let (to_x, to_y) = match prev_known {
+                Some(p) => (close(p, x), close(p, y)),
+                None if i == 0 => (true, true),
+                None => ((can_x and close(x, x)) or (can_y and close(y, x)), (can_x and close(x, y)) or (can_y and close(y, y))),
+            };
+            if not to_x and not to_y {
+                return false;
+            }
+            can_x = to_x;
+            can_y = to_y;
+            prev_known = None;
+        }
+    }
+    true
+}
+
+fn min_difference(nums: ref Vec[i64]) -> i64 {
+    let mut lo = 0;
+    let mut hi = 1000000000;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if fits(nums, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one missing value between
+    // 1 and 100, two missing between equal ends, and two missing between
+    // 1 and 10
+    let examples: Vec[Vec[i64]] = [
+        [1, 2, -1, 10, 8].to_vec(),
+        [-1, -1, -1].to_vec(),
+        [-1, 10, -1, 8].to_vec(),
+        [1, -1, 100].to_vec(),
+        [5, -1, -1, 5].to_vec(),
+        [1, -1, -1, 10].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| min_difference(nums)).collect();
+    println(f"{answers}");
+    // 10^5 values, the constraints' most: all missing; known values to
+    // 10^9 at random with every other one missing; and values to 10^9
+    // with about one in three missing
+    let mut seed = 3357;
+    let n = 100000;
+    let missing: Vec[i64] = Vec.filled(n, -1);
+    let every_other: Vec[i64] = (0..n).map(|i| if i % 2 == 1 { -1 } else { 1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000 }).collect();
+    let mut scattered: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        if next_random(mut seed) % 3 == 0 {
+            scattered.push(-1);
+        } else {
+            scattered.push(1 + (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000000);
+        }
+    }
+    let big = [min_difference(missing), min_difference(every_other), min_difference(scattered)];
+    println(f"{big}");
+    // 2000 random arrays of 2 to 30 values from 1 to a top of 1 to 50,
+    // about one in three missing
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 29;
+        let top = 1 + next_random(mut seed) % 50;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            if next_random(mut seed) % 3 == 0 {
+                nums.push(-1);
+            } else {
+                nums.push(1 + next_random(mut seed) % top);
+            }
+        }
+        let got = min_difference(nums);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

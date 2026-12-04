@@ -1,0 +1,3 @@
+module minimizethemaximumadjacentelementdifference
+
+go 1.21
