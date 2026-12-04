@@ -1,0 +1,3 @@
+module countofsubstringscontainingeveryvowelandkconsonantsii
+
+go 1.21

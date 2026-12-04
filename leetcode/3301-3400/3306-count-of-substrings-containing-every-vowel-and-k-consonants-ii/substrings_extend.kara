@@ -1,0 +1,103 @@
+// LeetCode #3306 -- one window, counted by its extensions. The window
+// keeps at most k consonants; once it holds every vowel and exactly k
+// consonants, each start from its left edge that keeps all five vowels
+// pairs with every end from the right edge up to the letter before the
+// next consonant, so each such start adds that run's length, and the
+// edge moves on. `next_consonant[i]` is the first consonant at or after
+// i. O(n)
+
+fn is_vowel(c: u8) -> bool {
+    c == b'a' or c == b'e' or c == b'i' or c == b'o' or c == b'u'
+}
+
+fn count_of_substrings(word: ref String, k: i64) -> i64 {
+    let letters = word.bytes();
+    let n = letters.len();
+    let mut next_consonant: Vec[i64] = Vec.filled(n + 1, n);
+    for i in (0..n).rev() {
+        next_consonant[i] = if is_vowel(letters[i]) { next_consonant[i + 1] } else { i };
+    }
+    let mut seen: Map[u8, i64] = Map.new();
+    let mut consonants = 0;
+    let mut left = 0;
+    let mut count = 0;
+    for right in 0..n {
+        let c = letters[right];
+        if is_vowel(c) {
+            seen[c] = seen.get(c).unwrap_or(0) + 1;
+        } else {
+            consonants += 1;
+        }
+        while consonants > k {
+            let d = letters[left];
+            if is_vowel(d) {
+                seen[d] -= 1;
+                if seen[d] == 0 {
+                    seen.remove(d);
+                }
+            } else {
+                consonants -= 1;
+            }
+            left += 1;
+        }
+        while seen.len() == 5 and consonants == k {
+            count += next_consonant[right + 1] - right;
+            let d = letters[left];
+            if is_vowel(d) {
+                seen[d] -= 1;
+                if seen[d] == 0 {
+                    seen.remove(d);
+                }
+            } else {
+                consonants -= 1;
+            }
+            left += 1;
+        }
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `length` letters, each a vowel or one of `consonants` consonants
+fn word_of(length: i64, consonants: i64, seed: mut ref i64) -> String {
+    let letters = "aeioubcdfghjklmnpqrstvwxyz".substring(0, 5 + consonants);
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(letters.chars().nth(next_random(mut seed) % (5 + consonants)).unwrap());
+    }
+    word
+}
+
+fn main() {
+    // LeetCode's three examples and two more: the vowels with three
+    // consonants among them, and a word with no 'u'
+    let examples = [("aeioqq", 1), ("aeiou", 0), ("ieaouqqieaouqq", 1), ("abeciodu", 3), ("aeiobcdaeio", 0)];
+    let answers: Vec[i64] = examples.iter().map(|(word, k)| count_of_substrings(word.to_string(), k)).collect();
+    println(f"{answers}");
+    // words of 200000 letters, the constraints' most: over the vowels
+    // and two consonants with k = 0, 5 and 1000, and over the vowels
+    // alone with k = 0, where almost every substring counts
+    let mut seed = 3306;
+    let mixed = word_of(200000, 2, mut seed);
+    let vowels = word_of(200000, 0, mut seed);
+    println(f"{[count_of_substrings(mixed, 0), count_of_substrings(mixed, 5), count_of_substrings(mixed, 1000), count_of_substrings(vowels, 0)]}");
+    // 2000 random words of 5 to 30 letters over the vowels and three
+    // consonants, k from 0 to n - 5, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 5 + next_random(mut seed) % 26;
+        let word = word_of(n, 3, mut seed);
+        let k = next_random(mut seed) % (n - 4);
+        let count = count_of_substrings(word, k);
+        total += count;
+        check = (check * 31 + count + 1) % 1000000007;
+    }
+    println(f"2000 random words: count sum {total}, checksum {check}");
+}
