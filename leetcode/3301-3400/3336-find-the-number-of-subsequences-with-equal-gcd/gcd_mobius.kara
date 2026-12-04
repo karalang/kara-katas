@@ -1,0 +1,117 @@
+// LeetCode #3336 -- by counting multiples: the pairs whose first gcd is
+// a multiple of `d1` and whose second is a multiple of `d2` are every way
+// to give each number to neither side or to a side it is a multiple of,
+// less the ways with a side empty: 3^both 2^(only d1) 2^(only d2), less
+// 2^(multiples of d2) and 2^(multiples of d1), plus 1. Möbius inversion
+// over both multiples then leaves the pairs whose gcds are exactly `g`
+// and `g`. The counts of multiples are worked out once, and the
+// numbers both divide are the multiples of the lcm. O(m^2 log m + n m)
+
+const MOD: i64 = 1000000007;
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn power(base: i64, e: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = e;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn subsequence_pair_count(nums: ref Vec[i64]) -> i64 {
+    let m = nums.iter().max().unwrap();
+    // mobius[k] by a sieve: 0 with a square factor, else -1 to the
+    // number of primes
+    let mut mobius: Vec[i64] = Vec.filled(m + 1, 1);
+    let mut is_composite: Vec[bool] = Vec.filled(m + 1, false);
+    for p in 2..m + 1 {
+        if not is_composite[p] {
+            let mut q = p;
+            while q <= m {
+                if q > p {
+                    is_composite[q] = true;
+                }
+                mobius[q] = -mobius[q];
+                if (q / p) % p == 0 {
+                    mobius[q] = 0;
+                }
+                q += p;
+            }
+        }
+    }
+    // multiples[d]: how many of the numbers `d` divides
+    let mut multiples: Vec[i64] = Vec.filled(m + 1, 0);
+    for d in 1..m + 1 {
+        multiples[d] = nums.iter().filter(|x| x % d == 0).count();
+    }
+    let mut count = 0;
+    for g in 1..m + 1 {
+        let mut d1 = g;
+        while d1 <= m {
+            let mu1 = mobius[d1 / g];
+            if mu1 != 0 {
+                let mut d2 = g;
+                while d2 <= m {
+                    let mu2 = mobius[d2 / g];
+                    if mu2 != 0 {
+                        let a = multiples[d1];
+                        let b = multiples[d2];
+                        let both = d1 / gcd(d1, d2) * d2;
+                        let c = if both <= m { multiples[both] } else { 0 };
+                        let ways = (power(3, c) * power(2, a - c + b - c) % MOD - power(2, a) - power(2, b) + 1 + 2 * MOD) % MOD;
+                        count = (count + mu1 * mu2 * ways % MOD + MOD) % MOD;
+                    }
+                    d2 += g;
+                }
+            }
+            d1 += g;
+        }
+    }
+    count
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one number, two whose
+    // gcds differ, and two the same
+    let examples: Vec[Vec[i64]] = [[1, 2, 3, 4].to_vec(), [10, 20, 30].to_vec(), [1, 1, 1, 1].to_vec(), [5].to_vec(), [2, 4].to_vec(), [6, 6].to_vec()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{answers}");
+    // 200 numbers, the constraints' most: every one 200, the largest;
+    // every one 6, 10 or 15 in turn; and random from 1 to 60
+    let mut seed = 3336;
+    let turns: Vec[i64] = (0..200).map(|i| [6, 10, 15][i % 3]).collect();
+    let random: Vec[i64] = (0..200).map(|_| 1 + next_random(mut seed) % 60).collect();
+    let big = [Vec.filled(200, 200), turns, random];
+    let counts: Vec[i64] = big.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{counts}");
+    // 2000 random arrays of 1 to 10 numbers, each a base of 1 to 4 times
+    // 1 to a top of 1 to 12
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let base = 1 + next_random(mut seed) % 4;
+        let top = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let count = subsequence_pair_count(nums);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

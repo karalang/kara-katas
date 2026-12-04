@@ -1,0 +1,81 @@
+// LeetCode #3336 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: a `vec![vec![0i64; 201]; 201]` by the two gcds, a
+// clone per number updated from the old one, and a nested `fn gcd` on
+// `usize`; the diagonal summed past 0.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn subsequence_pair_count(nums: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut dp = Vec.filled(201, Vec.filled(201, 0));
+        dp[0][0] = 1;
+        for x in ref nums {
+            let x = x as i64;
+            let mut ndp = dp.clone();
+            for a in 0..=200 {
+                for b in 0..=200 {
+                    if dp[a][b] == 0 {
+                        continue;
+                    }
+                    let v = dp[a][b];
+                    let na = gcd(a, x);
+                    ndp[na][b] = (ndp[na][b] + v) % MOD;
+                    let nb = gcd(b, x);
+                    ndp[a][nb] = (ndp[a][nb] + v) % MOD;
+                }
+            }
+            dp = ndp;
+        }
+        let mut ans = 0;
+        for g in 1..=200 {
+            ans = (ans + dp[g][g]) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn subsequence_pair_count(nums: ref Vec[i64]) -> i64 {
+    Solution.subsequence_pair_count(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one number, two whose
+    // gcds differ, and two the same
+    let examples: Vec[Vec[i64]] = [[1, 2, 3, 4].to_vec(), [10, 20, 30].to_vec(), [1, 1, 1, 1].to_vec(), [5].to_vec(), [2, 4].to_vec(), [6, 6].to_vec()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{answers}");
+    // 200 numbers, the constraints' most: every one 200, the largest;
+    // every one 6, 10 or 15 in turn; and random from 1 to 60
+    let mut seed = 3336;
+    let turns: Vec[i64] = (0..200).map(|i| [6, 10, 15][i % 3]).collect();
+    let random: Vec[i64] = (0..200).map(|_| 1 + next_random(mut seed) % 60).collect();
+    let big = [Vec.filled(200, 200), turns, random];
+    let counts: Vec[i64] = big.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{counts}");
+    // 2000 random arrays of 1 to 10 numbers, each a base of 1 to 4 times
+    // 1 to a top of 1 to 12
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let base = 1 + next_random(mut seed) % 4;
+        let top = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let count = subsequence_pair_count(nums);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

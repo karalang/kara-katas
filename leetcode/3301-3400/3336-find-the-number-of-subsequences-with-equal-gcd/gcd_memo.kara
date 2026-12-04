@@ -1,0 +1,72 @@
+// LeetCode #3336 -- by recursion with a memo: the pairs still to make
+// from the number at `i` on, with the two gcds so far, are those that
+// leave it out, those that put it in the first and those that put it in
+// the second; at the end, one pair if the gcds are the same and not 0.
+// The memo a flat `Vec` by `i` and both gcds, -1 until worked out.
+// O(n m^2)
+
+const MOD: i64 = 1000000007;
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn pairs_from(i: i64, g1: i64, g2: i64, nums: ref Vec[i64], side: i64, memo: mut ref Vec[i64]) -> i64 {
+    if i == nums.len() {
+        return if g1 == g2 and g1 != 0 { 1 } else { 0 };
+    }
+    let key = (i * side + g1) * side + g2;
+    if memo[key] >= 0 {
+        return memo[key];
+    }
+    let x = nums[i];
+    let left_out = pairs_from(i + 1, g1, g2, nums, side, mut memo);
+    let first = pairs_from(i + 1, gcd(g1, x), g2, nums, side, mut memo);
+    let second = pairs_from(i + 1, g1, gcd(g2, x), nums, side, mut memo);
+    let count = (left_out + first + second) % MOD;
+    memo[key] = count;
+    count
+}
+
+fn subsequence_pair_count(nums: ref Vec[i64]) -> i64 {
+    let side = nums.iter().max().unwrap() + 1;
+    let mut memo: Vec[i64] = Vec.filled(nums.len() * side * side, -1);
+    pairs_from(0, 0, 0, nums, side, mut memo)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one number, two whose
+    // gcds differ, and two the same
+    let examples: Vec[Vec[i64]] = [[1, 2, 3, 4].to_vec(), [10, 20, 30].to_vec(), [1, 1, 1, 1].to_vec(), [5].to_vec(), [2, 4].to_vec(), [6, 6].to_vec()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{answers}");
+    // 200 numbers, the constraints' most: every one 200, the largest;
+    // every one 6, 10 or 15 in turn; and random from 1 to 60
+    let mut seed = 3336;
+    let turns: Vec[i64] = (0..200).map(|i| [6, 10, 15][i % 3]).collect();
+    let random: Vec[i64] = (0..200).map(|_| 1 + next_random(mut seed) % 60).collect();
+    let big = [Vec.filled(200, 200), turns, random];
+    let counts: Vec[i64] = big.iter().map(|nums| subsequence_pair_count(nums)).collect();
+    println(f"{counts}");
+    // 2000 random arrays of 1 to 10 numbers, each a base of 1 to 4 times
+    // 1 to a top of 1 to 12
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let base = 1 + next_random(mut seed) % 4;
+        let top = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let count = subsequence_pair_count(nums);
+        total += count;
+        check = (check * 31 + count) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
