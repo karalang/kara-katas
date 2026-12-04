@@ -1,0 +1,213 @@
+// LeetCode #1936: Add Minimum Number of Rungs --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- add_rungs.kara ----
+fn a0_add_rungs(rungs: Vec[i64], dist: i64) -> i64 {
+    // each gap of `g` from the rung below (the floor first) needs
+    // `(g - 1) / dist` rungs added to climb it in steps of at most `dist`
+    let mut below = 0;
+    let mut added = 0;
+    for r in rungs.iter() {
+        added += (r - below - 1) / dist;
+        below = r;
+    }
+    added
+}
+
+// ---- add_rungs_ceil.kara ----
+fn a1_add_rungs(rungs: Vec[i64], dist: i64) -> i64 {
+    // a gap of `g` takes `ceil(g / dist)` steps, one fewer rungs added, the
+    // steps folded over the rungs with the one below carried along
+    let (_, added) = rungs.iter().fold((0, 0), |(below, added), r| {
+        let steps = (r - below + dist - 1) / dist;
+        (r, added + steps - 1)
+    });
+    added
+}
+
+// ---- add_rungs_windows.kara ----
+fn a2_add_rungs(rungs: Vec[i64], dist: i64) -> i64 {
+    // the floor put under the rungs, and each pair of neighbours' gap
+    // turned into the rungs it needs by `windows(2)`
+    let mut heights: Vec[i64] = [0].to_vec();
+    heights.extend_from_slice(rungs);
+    heights.windows(2).into_iter().map(|w| (w[1] - w[0] - 1) / dist).sum()
+}
+
+// ---- add_rungs_search.kara ----
+fn a3_add_rungs(rungs: Vec[i64], dist: i64) -> i64 {
+    // for each gap, the fewest rungs `m` that make `m + 1` steps of `dist`
+    // reach across it, found by a binary search
+    let mut below = 0;
+    let mut added = 0;
+    for r in rungs.iter() {
+        let gap = r - below;
+        let mut lo = 0;
+        let mut hi = gap;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if (mid + 1) * dist >= gap {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        added += lo;
+        below = r;
+    }
+    added
+}
+
+// ---- add_rungs_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn add_rungs(rungs: Vec[i32], dist: i32) -> i32 {
+        let mut prev: i32 = 0;
+        let mut ans: i32 = 0;
+        for r in rungs.iter() {
+            ans += (r - prev - 1) / dist;
+            prev = r;
+        }
+        ans
+    }
+}
+
+fn a4_add_rungs(rungs: Vec[i64], dist: i64) -> i64 {
+    A4Solution.add_rungs(rungs.iter().map(|r| r as i32).collect(), dist as i32)
+}
+
+// ---- the statement read literally ----------------------------------------
+
+// a search over the heights that can be stood on, fewest added rungs
+// first: from each height every height up to `dist` above is a step, an
+// existing rung costs nothing and any other height one added rung, and no
+// step may pass over an existing rung
+fn literal(rungs: Vec[i64], dist: i64) -> i64 {
+    let top = rungs[rungs.len() - 1];
+    let mut is_rung: Vec[bool] = Vec.filled(top + 1, false);
+    for r in rungs.iter() {
+        is_rung[r] = true;
+    }
+    let mut best: Vec[i64] = Vec.filled(top + 1, i64.MAX);
+    best[0] = 0;
+    for h in 0..top {
+        if best[h] == i64.MAX {
+            continue;
+        }
+        let mut g = h + 1;
+        while g <= top and g <= h + dist {
+            let cost = best[h] + if is_rung[g] { 0 } else { 1 };
+            if cost < best[g] {
+                best[g] = cost;
+            }
+            if is_rung[g] {
+                break;
+            }
+            g += 1;
+        }
+    }
+    best[top]
+}
+
+fn arm(i: i64, rungs: Vec[i64], dist: i64) -> i64 {
+    match i {
+        0 => a0_add_rungs(rungs, dist),
+        1 => a1_add_rungs(rungs, dist),
+        2 => a2_add_rungs(rungs, dist),
+        3 => a3_add_rungs(rungs, dist),
+        _ => a4_add_rungs(rungs, dist),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: String) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, rungs: Vec[i64], dist: i64) {
+    t.cases += 1;
+    let star = arm(0, rungs, dist);
+    t.check = (t.check * 31 + star + 1) % 1000000007;
+    let want = literal(rungs, dist);
+    let top = rungs[rungs.len() - 1];
+    // every height scaled by 3, and the step with it
+    let scaled: Vec[i64] = rungs.iter().map(|r| 3 * r).collect();
+    // the added rungs put in, which leaves nothing to add
+    let mut filled: Vec[i64] = Vec.new();
+    let mut below = 0;
+    for r in rungs.iter() {
+        let mut at = below + dist;
+        while at < r {
+            filled.push(at);
+            at += dist;
+        }
+        filled.push(r);
+        below = r;
+    }
+    // the ladder cut at its first rung: the climb to it, then the rest
+    let first = rungs[0];
+    let rest: Vec[i64] = rungs[1..].iter().map(|r| r - first).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {rungs} by {dist}";
+        let got = arm(i, rungs, dist);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: heights and step scaled together
+        expect(mut t, 2, arm(i, scaled, 3 * dist) == got, f"P2 {what}");
+        // P3: with the added rungs put in, none more are needed, and they
+        // are exactly `got` new rungs
+        expect(mut t, 3, arm(i, filled, dist) == 0 and filled.len() == rungs.len() + got, f"P3 {what}");
+        // P4: the climb to the first rung plus the rest from it
+        let split = arm(i, [first].to_vec(), dist) + if rest.is_empty() { 0 } else { arm(i, rest, dist) };
+        expect(mut t, 4, split == got, f"P4 {what}");
+        // P5: no more than with a step one shorter, none with a step that
+        // reaches the top, and with steps of one every missing height
+        let shorter = dist == 1 or arm(i, rungs, dist - 1) >= got;
+        expect(mut t, 5, shorter and arm(i, rungs, top) == 0 and arm(i, rungs, 1) == top - rungs.len(), f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // 2000 random cases: 1 to 8 rungs with gaps of 1 to 20, steps of 1 to 6
+    let mut seed = 1936;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut rungs: Vec[i64] = Vec.new();
+        let mut at = 0;
+        for _ in 0..n {
+            at += 1 + next_random(mut seed) % 20;
+            rungs.push(at);
+        }
+        let dist = 1 + next_random(mut seed) % 6;
+        check_case(mut t, rungs, dist);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
