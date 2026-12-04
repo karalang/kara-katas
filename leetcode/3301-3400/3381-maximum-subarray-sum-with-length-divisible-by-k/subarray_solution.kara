@@ -1,0 +1,77 @@
+// LeetCode #3381 -- a Rust solution as LeetCode's Rust users write it,
+// carried over by `karac fix`: `vec![i64::MAX / 2; k]` of least prefix
+// sums, the first `k - 1` slots filled as the walk reaches them, and the
+// sums widened with `as i64`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_subarray_sum(nums: Vec[i32], k: i32) -> i64 {
+        let k = k as i64;
+        let mut min_pre = Vec.filled(k, i64.MAX / 2);
+        min_pre[k - 1] = 0;
+        let mut pre: i64 = 0;
+        let mut ans = i64.MIN;
+        for (i, x) in nums.iter().enumerate() {
+            pre += x;
+            let r = i % k;
+            ans = ans.max(pre - min_pre[r]);
+            min_pre[r] = min_pre[r].min(pre);
+        }
+        ans
+    }
+}
+
+fn max_subarray_sum(nums: ref Vec[i64], k: i64) -> i64 {
+    Solution.max_subarray_sum(nums.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value from -top to top, three draws since a draw is less than 32768
+fn value(seed: mut ref i64, top: i64) -> i64 {
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    let c = next_random(mut seed);
+    ((a * 32768 + b) * 32768 + c) % (2 * top + 1) - top
+}
+
+fn main() {
+    // LeetCode's three examples and three more: k of 1, every value
+    // negative, and k the whole length
+    let examples: Vec[(Vec[i64], i64)] = [
+        ([1, 2].to_vec(), 1),
+        ([-1, -2, -3, -4, -5].to_vec(), 4),
+        ([-5, 1, 2, -3, 4].to_vec(), 2),
+        ([3, -1, 4].to_vec(), 1),
+        ([-7, -3, -9].to_vec(), 1),
+        ([5, -2, 8, -1].to_vec(), 4),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, k)| max_subarray_sum(nums, k)).collect();
+    println(f"{answers}");
+    // 2 * 10^5 values from -10^9 to 10^9, the constraints' most: k of 1,
+    // k of 7, and k of 10^5
+    let mut seed = 3381;
+    let nums: Vec[i64] = (0..200000).map(|_| value(mut seed, 1000000000)).collect();
+    let big = [max_subarray_sum(nums, 1), max_subarray_sum(nums, 7), max_subarray_sum(nums, 100000)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 30 values from -top to top, a top of 1 to
+    // 50, k from 1 to the length
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 50;
+        let nums: Vec[i64] = (0..n).map(|_| value(mut seed, top)).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let got = max_subarray_sum(nums, k);
+        total += got;
+        check = (check * 31 + got % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

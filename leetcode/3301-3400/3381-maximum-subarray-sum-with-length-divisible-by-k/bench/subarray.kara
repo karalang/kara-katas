@@ -1,0 +1,54 @@
+// LeetCode #3381 -- a subarray from i to j - 1 is the difference of two
+// prefix sums, and its length divides by k exactly when i and j leave the
+// same remainder by k; so walking the prefix sums, each takes away the
+// least prefix sum seen before at its remainder, kept one per remainder.
+// O(n)
+
+fn max_subarray_sum(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut least: Vec[Option[i64]] = Vec.filled(k, None);
+    least[0] = Some(0);
+    let mut prefix = 0;
+    let mut best = i64.MIN;
+    for (i, x) in nums.iter().enumerate() {
+        prefix += x;
+        let r = (i + 1) % k;
+        if let Some(low) = least[r] {
+            best = max(best, prefix - low);
+        }
+        least[r] = Some(least[r].map_or(prefix, |low| min(low, prefix)));
+    }
+    best
+}
+
+// ---- the bench ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value from -top to top, three draws since a draw is less than 32768
+fn value(seed: mut ref i64, top: i64) -> i64 {
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    let c = next_random(mut seed);
+    ((a * 32768 + b) * 32768 + c) % (2 * top + 1) - top
+}
+
+fn main() {
+    // 2 * 10^5 values from -10^9 to 10^9, the constraints' most, drawn
+    // once; then 130 rounds, the r-th setting one value anew and answering
+    // with k = 1 + 7919 r % 1000
+    let mut seed = 3381;
+    let n = 200000;
+    let mut nums: Vec[i64] = (0..n).map(|_| value(mut seed, 1000000000)).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..130 {
+        nums[r * 104729 % n] = value(mut seed, 1000000000);
+        let got = max_subarray_sum(nums, 1 + 7919 * r % 1000);
+        total += got;
+        check = (check * 31 + got % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"130 rounds over 200000 values: sum {total}, checksum {check}");
+}

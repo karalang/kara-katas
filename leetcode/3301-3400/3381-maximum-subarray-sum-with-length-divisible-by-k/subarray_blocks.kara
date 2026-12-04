@@ -1,0 +1,73 @@
+// LeetCode #3381 -- Kadane's walk on blocks of k: the best subarray of a
+// length divisible by k that ends at i is the block of the last k values,
+// with the best one ending k places earlier before it when that is worth
+// having; the block sums come from a sliding window. O(n)
+
+fn max_subarray_sum(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ending: Vec[i64] = Vec.filled(n, 0);
+    let mut window = 0;
+    let mut best = i64.MIN;
+    for i in 0..n {
+        window += nums[i];
+        if i >= k {
+            window -= nums[i - k];
+        }
+        if i + 1 >= k {
+            let before = if i >= k { max(ending[i - k], 0) } else { 0 };
+            ending[i] = window + before;
+            best = max(best, ending[i]);
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value from -top to top, three draws since a draw is less than 32768
+fn value(seed: mut ref i64, top: i64) -> i64 {
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    let c = next_random(mut seed);
+    ((a * 32768 + b) * 32768 + c) % (2 * top + 1) - top
+}
+
+fn main() {
+    // LeetCode's three examples and three more: k of 1, every value
+    // negative, and k the whole length
+    let examples: Vec[(Vec[i64], i64)] = [
+        ([1, 2].to_vec(), 1),
+        ([-1, -2, -3, -4, -5].to_vec(), 4),
+        ([-5, 1, 2, -3, 4].to_vec(), 2),
+        ([3, -1, 4].to_vec(), 1),
+        ([-7, -3, -9].to_vec(), 1),
+        ([5, -2, 8, -1].to_vec(), 4),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, k)| max_subarray_sum(nums, k)).collect();
+    println(f"{answers}");
+    // 2 * 10^5 values from -10^9 to 10^9, the constraints' most: k of 1,
+    // k of 7, and k of 10^5
+    let mut seed = 3381;
+    let nums: Vec[i64] = (0..200000).map(|_| value(mut seed, 1000000000)).collect();
+    let big = [max_subarray_sum(nums, 1), max_subarray_sum(nums, 7), max_subarray_sum(nums, 100000)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 30 values from -top to top, a top of 1 to
+    // 50, k from 1 to the length
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 50;
+        let nums: Vec[i64] = (0..n).map(|_| value(mut seed, top)).collect();
+        let k = 1 + next_random(mut seed) % n;
+        let got = max_subarray_sum(nums, k);
+        total += got;
+        check = (check * 31 + got % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
