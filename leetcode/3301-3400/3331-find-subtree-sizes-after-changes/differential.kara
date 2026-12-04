@@ -1,0 +1,368 @@
+// LeetCode #3331: Find Subtree Sizes After Changes -- the differential.
+// The five arms against the statement read literally: for each node but
+// the root, its ancestors climbed one by one for the closest with the
+// same letter, all the new parents decided before any is changed; then
+// each node's size is the number of nodes whose climb up the new
+// parents reaches it. 2000 random trees of 1 to 30 nodes, each node's
+// parent drawn from the nodes before it, from the first 1 to 4 letters,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  one size per node, the root's n, and each at least 1
+// P3  every letter made an `a`: the sizes of the tree as given
+// P4  the letters renamed, a to c, b to d, c to a, d to b: the same sizes
+// P5  a new root with a `z` put above node 0, every other number one
+//     higher: n + 1 for it, then the same sizes
+// P6  each arm agrees with at least three of the other four
+
+fn literal(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    let n = parent.len();
+    let letters: Vec[char] = s.chars().collect();
+    let mut moved: Vec[i64] = parent.clone();
+    for x in 1..n {
+        let mut y = parent[x];
+        while y != -1 {
+            if letters[y] == letters[x] {
+                moved[x] = y;
+                break;
+            }
+            y = parent[y];
+        }
+    }
+    let mut sizes: Vec[i64] = Vec.filled(n, 0);
+    for x in 0..n {
+        let mut y = x;
+        while y != -1 {
+            sizes[y] += 1;
+            y = moved[y];
+        }
+    }
+    sizes
+}
+
+
+// ---- star (a_subtree.kara) ------------------------------------------
+
+struct StarChange {
+    stacks: Vec[Vec[i64]],
+    new_parent: Vec[i64],
+}
+
+fn star_reparent(x: i64, children: ref Vec[Vec[i64]], letters: Slice[u8], parent: ref Vec[i64], c: mut ref StarChange) {
+    let letter = letters[x] - b'a';
+    if x > 0 {
+        let stack = ref c.stacks[letter];
+        c.new_parent[x] = if stack.is_empty() { parent[x] } else { stack[stack.len() - 1] };
+    }
+    c.stacks[letter].push(x);
+    for y in children[x].iter() {
+        star_reparent(y, children, letters, parent, mut c);
+    }
+    c.stacks[letter].pop();
+}
+
+fn star_size_of(x: i64, children: ref Vec[Vec[i64]], sizes: mut ref Vec[i64]) -> i64 {
+    let mut total = 1;
+    for y in children[x].iter() {
+        total += star_size_of(y, children, mut sizes);
+    }
+    sizes[x] = total;
+    total
+}
+
+fn star_find_subtree_sizes(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    let n = parent.len();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut c = StarChange { stacks: Vec.filled(26, Vec.new()), new_parent: Vec.filled(n, -1) };
+    star_reparent(0, children, s.bytes(), parent, mut c);
+    let mut changed: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        changed[c.new_parent[i]].push(i);
+    }
+    let mut sizes: Vec[i64] = Vec.filled(n, 0);
+    star_size_of(0, changed, mut sizes);
+    sizes
+}
+
+
+// ---- climb (a_subtree_climb.kara) -----------------------------------
+
+fn climb_find_subtree_sizes(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    let n = parent.len();
+    let letters: Vec[char] = s.chars().collect();
+    let mut new_parent: Vec[i64] = parent.clone();
+    for x in 1..n {
+        let mut y = parent[x];
+        while y >= 0 and letters[y] != letters[x] {
+            y = parent[y];
+        }
+        if y >= 0 {
+            new_parent[x] = y;
+        }
+    }
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut order: Vec[i64] = [0].to_vec();
+    let mut head = 0;
+    while head < order.len() {
+        let x = order[head];
+        head += 1;
+        for y in children[x].iter() {
+            order.push(y);
+        }
+    }
+    let mut sizes: Vec[i64] = Vec.filled(n, 1);
+    for x in order.iter().rev() {
+        if x > 0 {
+            sizes[new_parent[x]] += sizes[x];
+        }
+    }
+    sizes
+}
+
+
+// ---- table (a_subtree_table.kara) -----------------------------------
+
+fn table_find_subtree_sizes(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    let n = parent.len();
+    let letters = s.bytes();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut nearest: Vec[Array[i64, 26]] = Vec.filled(n, [-1; 26]);
+    let mut new_parent: Vec[i64] = Vec.filled(n, -1);
+    let mut queue: Vec[i64] = [0].to_vec();
+    nearest[0][letters[0] - b'a'] = 0;
+    let mut head = 0;
+    while head < queue.len() {
+        let x = queue[head];
+        head += 1;
+        for y in children[x].iter() {
+            let letter = letters[y] - b'a';
+            let above = nearest[x][letter];
+            new_parent[y] = if above >= 0 { above } else { x };
+            nearest[y] = nearest[x];
+            nearest[y][letter] = y;
+            queue.push(y);
+        }
+    }
+    let mut changed: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        changed[new_parent[i]].push(i);
+    }
+    let mut sizes: Vec[i64] = Vec.filled(n, 1);
+    let mut stack: Vec[(i64, bool)] = [(0, false)].to_vec();
+    while let Some((x, done)) = stack.pop() {
+        if done {
+            for y in changed[x].iter() {
+                sizes[x] += sizes[y];
+            }
+        } else {
+            stack.push((x, true));
+            for y in changed[x].iter() {
+                stack.push((y, false));
+            }
+        }
+    }
+    sizes
+}
+
+
+// ---- last (a_subtree_last.kara) -------------------------------------
+
+enum Step {
+    Enter(i64),
+    Leave(i64, i64),
+}
+
+fn last_find_subtree_sizes(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    let n = parent.len();
+    let letters: Vec[i64] = s.bytes().iter().map(|c| c as i64 - 'a' as i64).collect();
+    let mut children: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[parent[i]].push(i);
+    }
+    let mut last: Vec[i64] = Vec.filled(26, -1);
+    let mut new_parent: Vec[i64] = Vec.filled(n, -1);
+    let mut left: Vec[i64] = Vec.new();
+    let mut steps: Vec[Step] = [Step.Enter(0)];
+    while let Some(step) = steps.pop() {
+        match step {
+            Step.Enter(x) => {
+                if x > 0 {
+                    new_parent[x] = if last[letters[x]] >= 0 { last[letters[x]] } else { parent[x] };
+                }
+                steps.push(Step.Leave(x, last[letters[x]]));
+                last[letters[x]] = x;
+                for y in children[x].iter().rev() {
+                    steps.push(Step.Enter(y));
+                }
+            }
+            Step.Leave(x, saved) => {
+                last[letters[x]] = saved;
+                left.push(x);
+            }
+        }
+    }
+    let mut sizes: Vec[i64] = Vec.filled(n, 1);
+    for x in left.iter() {
+        if x > 0 {
+            sizes[new_parent[x]] += sizes[x];
+        }
+    }
+    sizes
+}
+
+
+// ---- solution (a_subtree_solution.kara) -----------------------------
+
+fn solution_dfs(u: i64, g: ref Vec[Vec[i64]], s: Slice[u8], last: mut ref Array[i32, 26], np: mut ref Vec[i32]) {
+    let c = (s[u] - b'a') as i64;
+    let old = last[c];
+    if u != 0 and old != -1 {
+        np[u] = old;
+    }
+    last[c] = u as i32;
+    for v in ref g[u] {
+        solution_dfs(v, g, s, mut last, mut np);
+    }
+    last[c] = old;
+}
+
+fn solution_sz(u: i64, g: ref Vec[Vec[i64]], ans: mut ref Vec[i32]) -> i32 {
+    for v in ref g[u] {
+        ans[u] += solution_sz(v, g, mut ans);
+    }
+    ans[u]
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_subtree_sizes(parent: Vec[i32], s: String) -> Vec[i32] {
+        let n = parent.len();
+        let s = s.bytes();
+        let mut g = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            g[parent[i]].push(i);
+        }
+        let mut last = [-1i32; 26];
+        let mut np = parent.clone();
+        solution_dfs(0, g, s, mut last, mut np);
+        let mut ng = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            ng[np[i]].push(i);
+        }
+        let mut ans = Vec.filled(n, 1);
+        solution_sz(0, ng, mut ans);
+        ans
+    }
+}
+
+fn solution_find_subtree_sizes(parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    Solution.find_subtree_sizes(parent.iter().map(|p| p as i32).collect(), s)
+        .into_iter()
+        .map(|x| x as i64)
+        .collect()
+}
+
+
+fn answer(arm: i64, parent: ref Vec[i64], s: ref String) -> Vec[i64] {
+    match arm {
+        0 => star_find_subtree_sizes(parent, s),
+        1 => climb_find_subtree_sizes(parent, s),
+        2 => table_find_subtree_sizes(parent, s),
+        3 => last_find_subtree_sizes(parent, s),
+        _ => solution_find_subtree_sizes(parent, s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "climb", "table", "last", "solution"];
+    let letters = "abcd";
+    let mut seed = 3331;
+    let mut cases: Vec[(Vec[i64], String)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 4;
+        let parent: Vec[i64] = (0..n).map(|i| if i == 0 { -1 } else { next_random(mut seed) % i }).collect();
+        let mut s = String.new();
+        for _ in 0..n {
+            let at = next_random(mut seed) % top;
+            s.push_str(letters.substring(at, at + 1));
+        }
+        cases.push((parent, s));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (parent, s)) in cases.iter().enumerate() {
+        let want = literal(parent, s);
+        for z in want.iter() {
+            total += z;
+            check = (check * 31 + z) % 1000000007;
+        }
+        let n = parent.len();
+        let all_a = "a".repeat(n);
+        let given = literal(parent, all_a);
+        let renamed: String = s.chars().map(|c| match c {
+            'a' => 'c',
+            'b' => 'd',
+            'c' => 'a',
+            _ => 'b',
+        }).collect();
+        let mut raised: Vec[i64] = [-1].to_vec();
+        for p in parent.iter() {
+            raised.push(p + 1);
+        }
+        let raised_letters = "z".to_string() + s;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, parent, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm].clone();
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let lifted = answer(arm, raised, raised_letters);
+            let verdicts = [
+                g == want,
+                g.len() == n and g[0] == n and g.iter().all(|z| z >= 1),
+                answer(arm, parent, all_a) == given,
+                answer(arm, parent, renamed) == g,
+                lifted.len() == n + 1 and lifted[0] == n + 1 and lifted[1..].to_vec() == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} parent {parent} s {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
