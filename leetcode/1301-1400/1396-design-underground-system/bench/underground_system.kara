@@ -1,0 +1,75 @@
+// LeetCode #1396 bench: the ★ arm (each passenger's check-in kept in a
+// `Map` by id, each route's total and count in a `Map` keyed by the
+// pair of station names) on 3 * 10^6 operations among 1000 passengers
+// and 8 stations, an average asked only of a route travelled.
+
+struct UndergroundSystem {
+    inside: Map[i32, (String, i32)],
+    routes: Map[(String, String), (i64, i64)],
+}
+
+impl UndergroundSystem {
+    fn new() -> UndergroundSystem {
+        UndergroundSystem { inside: Map.new(), routes: Map.new() }
+    }
+
+    fn check_in(mut ref self, id: i32, station_name: own String, t: i32) {
+        self.inside.insert(id, (station_name, t));
+    }
+
+    fn check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        let route = (start, station_name.clone());
+        let (total, count) = self.routes.get(route).cloned().unwrap_or((0, 0));
+        self.routes.insert(route, (total + (t - t0), count + 1));
+    }
+
+    fn get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let (total, count) = self.routes[(start_station.clone(), end_station.clone())];
+        total as f64 / count as f64
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let stations = ["Leyton", "Paradise", "Cambridge", "Waterloo", "Bank", "Angel", "Oval", "Temple"];
+    let mut seed = 1396;
+    let mut system = UndergroundSystem.new();
+    // where each passenger checked in, or -1 when outside; the routes
+    // travelled so far, each as 8 start + end
+    let mut inside: Vec[i64] = Vec.filled(1000, -1);
+    let mut seen: Vec[bool] = Vec.filled(64, false);
+    let mut routes: Vec[i64] = Vec.new();
+    let mut t = 0;
+    let mut asked = 0;
+    let mut check: i64 = 0;
+    for _ in 0..3000000 {
+        t += 1 + next_random(mut seed) % 20;
+        if next_random(mut seed) % 3 == 2 and not routes.is_empty() {
+            let r = routes[next_random(mut seed) % routes.len()];
+            let average = system.get_average_time(stations[r / 8], stations[r % 8]);
+            check = (check * 131 + (average * 100000.0) as i64) % 1000000007;
+            asked += 1;
+            continue;
+        }
+        let rider = next_random(mut seed) % 1000;
+        let s = next_random(mut seed) % 8;
+        if inside[rider] >= 0 {
+            system.check_out(rider as i32, stations[s], t as i32);
+            let r = inside[rider] * 8 + s;
+            if not seen[r] {
+                seen[r] = true;
+                routes.push(r);
+            }
+            inside[rider] = -1;
+        } else {
+            system.check_in(rider as i32, stations[s].to_string(), t as i32);
+            inside[rider] = s;
+        }
+    }
+    println(f"3 * 10^6 operations: {asked} averages, checksum {check}");
+}

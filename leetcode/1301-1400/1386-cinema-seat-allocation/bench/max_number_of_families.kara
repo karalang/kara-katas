@@ -1,0 +1,60 @@
+// LeetCode #1386: Cinema Seat Allocation -- the ★ arm: the taken seats of
+// each row that has any kept as a bit mask in a `Map`; such a row holds
+// two groups when seats 2 to 9 are free, else one when the left (2 to
+// 5), middle (4 to 7) or right (6 to 9) block is; every other row holds
+// two. O(k) for k seats. Bench workload.
+
+fn max_number_of_families(n: i32, reserved_seats: Vec[Vec[i32]]) -> i32 {
+    let mut taken: Map[i32, i32] = Map.new();
+    for seat in reserved_seats.iter() {
+        let mask = taken.get(seat[0]).unwrap_or(0);
+        taken.insert(seat[0], mask | (1 << seat[1]));
+    }
+    let left = 0b0000111100;
+    let middle = 0b0011110000;
+    let right = 0b1111000000;
+    let mut groups = 2 * (n - taken.len() as i32);
+    for (_, mask) in taken.iter() {
+        if mask & (left | right) == 0 {
+            groups += 2;
+        } else if mask & left == 0 or mask & middle == 0 or mask & right == 0 {
+            groups += 1;
+        }
+    }
+    groups
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// 10^4 seats taken, the constraints' most, in the first 4000 rows of
+// 10^9, drawn once; then 1000 rounds, each moving one taken seat to a
+// free one and asking for the groups, all drawn from the checksum so far
+fn main() {
+    let rows = 4000;
+    let mut seed = 1386;
+    let mut taken: Vec[bool] = Vec.filled(10 * rows, false);
+    let mut reserved: Vec[Vec[i32]] = Vec.new();
+    while reserved.len() < 10000 {
+        let at = next_random(mut seed) % (10 * rows);
+        if not taken[at] {
+            taken[at] = true;
+            reserved.push([(at / 10 + 1) as i32, (at % 10 + 1) as i32]);
+        }
+    }
+    let mut check: i64 = 0;
+    for _ in 0..1000 {
+        seed = (seed + check) % 2147483648;
+        let i = next_random(mut seed) % 10000;
+        let at = next_random(mut seed) % (10 * rows);
+        if not taken[at] {
+            taken[(reserved[i][0] - 1) * 10 + reserved[i][1] - 1] = false;
+            taken[at] = true;
+            reserved[i] = [(at / 10 + 1) as i32, (at % 10 + 1) as i32];
+        }
+        check = (check * 131 + max_number_of_families(1000000000, reserved)) % 1000000007;
+    }
+    println(f"1000 rounds over 10^4 seats in 10^9 rows: checksum {check}");
+}

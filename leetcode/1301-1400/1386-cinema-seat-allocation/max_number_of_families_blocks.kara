@@ -1,0 +1,83 @@
+// LeetCode #1386: Cinema Seat Allocation -- for each row that has a seat
+// taken, a `SortedMap` from the row to the blocks still free in it: the
+// left (2 to 5), middle (4 to 7) and right (6 to 9), as three flags in
+// a tuple, each seat clearing the blocks it lies in. O(k log k) for k
+// seats
+
+fn max_number_of_families(n: i32, reserved_seats: Vec[Vec[i32]]) -> i32 {
+    let mut free: SortedMap[i32, (bool, bool, bool)] = SortedMap.new();
+    for seat in reserved_seats.iter() {
+        let (left, middle, right) = free.get(seat[0]).unwrap_or((true, true, true));
+        let s = seat[1];
+        free.insert(seat[0], (
+            left and not (2 <= s and s <= 5),
+            middle and not (4 <= s and s <= 7),
+            right and not (6 <= s and s <= 9),
+        ));
+    }
+    let mut groups = 2 * (n - free.len() as i32);
+    for (_, blocks) in free.iter() {
+        groups += match blocks {
+            (true, _, true) => 2,
+            (false, false, false) => 0,
+            _ => 1,
+        };
+    }
+    groups
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` distinct seats in rows 1 to `rows`, in the order drawn
+fn seats(seed: mut ref i64, rows: i64, count: i64) -> Vec[Vec[i32]] {
+    let mut taken: Set[i64] = Set.new();
+    let mut out: Vec[Vec[i32]] = Vec.new();
+    while out.len() < count {
+        let at = next_random(mut seed) % (10 * rows);
+        if not taken.contains(at) {
+            taken.insert(at);
+            out.push([(at / 10 + 1) as i32, (at % 10 + 1) as i32]);
+        }
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's three examples; one seat taken among 10^9 rows; a row
+    // with only the middle block free; a row with no block free; and a
+    // row taken only at its ends
+    let mut shown: Vec[String] = Vec.new();
+    shown.push(f"{max_number_of_families(3, [[1, 2], [1, 3], [1, 8], [2, 6], [3, 1], [3, 10]])}");
+    shown.push(f"{max_number_of_families(2, [[2, 1], [1, 8], [2, 6]])}");
+    shown.push(f"{max_number_of_families(4, [[4, 3], [1, 4], [4, 6], [1, 7]])}");
+    shown.push(f"{max_number_of_families(1000000000, [[1, 1]])}");
+    shown.push(f"{max_number_of_families(1, [[1, 2], [1, 9]])}");
+    shown.push(f"{max_number_of_families(1, [[1, 4], [1, 7]])}");
+    shown.push(f"{max_number_of_families(1, [[1, 1], [1, 10]])}");
+    println(shown.join(" "));
+    // the constraints' most, 10^4 seats, in the first 2000 rows, so that
+    // most rows hold several; then among 10^9 rows
+    let mut seed = 1386;
+    let taken = seats(mut seed, 2000, 10000);
+    let few = max_number_of_families(2000, taken);
+    let many = max_number_of_families(1000000000, taken);
+    println(f"10^4 seats in 2000 rows: {few} groups, and {many} among 10^9 rows");
+    // 2000 random cinemas of 1 to 30 rows, with 1 to 60 seats taken, at
+    // most every seat
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 30;
+        let count = 1 + next_random(mut seed) % (10 * rows).min(60);
+        let taken = seats(mut seed, rows, count);
+        let got = max_number_of_families(rows as i32, taken);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cinemas: {total} groups in all, checksum {check}");
+}

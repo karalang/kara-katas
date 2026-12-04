@@ -1,0 +1,122 @@
+// LeetCode #1396: Design Underground System -- every trip's time kept, in
+// a `Vec` for each route of a `Map` keyed by the pair of station names,
+// and an average found by summing the route's trips when it is asked
+// for. O(1) for a check-in or out, O(trips on the route) for an average
+
+struct UndergroundSystem {
+    inside: Map[i32, (String, i32)],
+    trips: Map[(String, String), Vec[i32]],
+}
+
+impl UndergroundSystem {
+    fn new() -> UndergroundSystem {
+        UndergroundSystem { inside: Map.new(), trips: Map.new() }
+    }
+
+    fn check_in(mut ref self, id: i32, station_name: String, t: i32) {
+        self.inside.insert(id, (station_name.to_string(), t));
+    }
+
+    fn check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        self.trips.entry((start, station_name.to_string())).or_insert(Vec.new()).push(t - t0);
+    }
+
+    fn get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let times = ref self.trips[(start_station.to_string(), end_station.to_string())];
+        let total: i64 = times.iter().map(|x| x as i64).sum();
+        total as f64 / times.len() as f64
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a run of `steps` operations among `riders` passengers and the first
+// `stops` stations, every one valid: a passenger outside checks in, one
+// inside checks out, and an average is asked only of a route travelled;
+// returns the averages asked for
+fn ride(system: mut ref UndergroundSystem, steps: i64, riders: i64, stops: i64, seed: mut ref i64) -> Vec[f64] {
+    let stations = ["Leyton", "Paradise", "Cambridge", "Waterloo", "Bank", "Angel", "Oval", "Temple"];
+    let mut inside: Map[i64, String] = Map.new();
+    let mut travelled: Vec[(String, String)] = Vec.new();
+    let mut t = 0;
+    let mut asked: Vec[f64] = Vec.new();
+    for _ in 0..steps {
+        t += 1 + next_random(mut seed) % 20;
+        let kind = next_random(mut seed) % 3;
+        if kind == 2 and not travelled.is_empty() {
+            let (start, end) = travelled[next_random(mut seed) % travelled.len()].clone();
+            asked.push(system.get_average_time(start, end));
+            continue;
+        }
+        let rider = next_random(mut seed) % riders;
+        let station = stations[next_random(mut seed) % stops].to_string();
+        if let Some(start) = inside.remove(rider) {
+            system.check_out(rider as i32, station, t as i32);
+            let route = (start, station);
+            if not travelled.contains(route) {
+                travelled.push(route);
+            }
+        } else {
+            system.check_in(rider as i32, station, t as i32);
+            inside.insert(rider, station);
+        }
+    }
+    asked
+}
+
+fn main() {
+    // LeetCode's two examples
+    let mut a = UndergroundSystem.new();
+    a.check_in(45, "Leyton", 3);
+    a.check_in(32, "Paradise", 8);
+    a.check_in(27, "Leyton", 10);
+    a.check_out(45, "Waterloo", 15);
+    a.check_out(27, "Waterloo", 20);
+    a.check_out(32, "Cambridge", 22);
+    let mut first: Vec[f64] = [a.get_average_time("Paradise", "Cambridge"), a.get_average_time("Leyton", "Waterloo")];
+    a.check_in(10, "Leyton", 24);
+    first.push(a.get_average_time("Leyton", "Waterloo"));
+    a.check_out(10, "Waterloo", 38);
+    first.push(a.get_average_time("Leyton", "Waterloo"));
+    let mut b = UndergroundSystem.new();
+    let mut second: Vec[f64] = Vec.new();
+    for (rider, start, end) in [(10i32, 3i32, 8i32), (5, 10, 16), (2, 21, 30)] {
+        b.check_in(rider, "Leyton", start);
+        b.check_out(rider, "Paradise", end);
+        second.push(b.get_average_time("Leyton", "Paradise"));
+    }
+    let shown1: Vec[String] = first.iter().map(|x| f"{x:.5}").collect();
+    let shown2: Vec[String] = second.iter().map(|x| f"{x:.5}").collect();
+    println(f"{shown1.join(" ")} / {shown2.join(" ")}");
+    // the constraints' most: 2 * 10^4 operations among 1000 passengers
+    // and 8 stations
+    let mut seed = 1396;
+    let mut big = UndergroundSystem.new();
+    let asked = ride(mut big, 20000, 1000, 8, mut seed);
+    let mut check: i64 = 0;
+    for x in asked.iter() {
+        check = (check * 131 + (x * 100000.0) as i64) % 1000000007;
+    }
+    println(f"20000 steps: {asked.len()} averages, checksum {check}, last {asked[asked.len() - 1]:.5}");
+    // 2000 random runs of 1 to 60 operations among 1 to 6 passengers and
+    // 1 to 4 stations
+    check = 0;
+    let mut count = 0;
+    for _ in 0..2000 {
+        let steps = 1 + next_random(mut seed) % 60;
+        let riders = 1 + next_random(mut seed) % 6;
+        let stops = 1 + next_random(mut seed) % 4;
+        let mut system = UndergroundSystem.new();
+        for x in ride(mut system, steps, riders, stops, mut seed).iter() {
+            count += 1;
+            check = (check * 131 + (x * 100000.0) as i64) % 1000000007;
+        }
+    }
+    println(f"2000 random runs: {count} averages, checksum {check}");
+}

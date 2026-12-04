@@ -1,0 +1,419 @@
+// LeetCode #1396: Design Underground System -- differential test of
+// the five arms against the statement read literally, with five more
+// properties.
+
+// ---- underground_system.kara ----
+struct A0UndergroundSystem {
+    inside: Map[i32, (String, i32)],
+    routes: Map[(String, String), (i64, i64)],
+}
+
+impl A0UndergroundSystem {
+    fn new() -> A0UndergroundSystem {
+        A0UndergroundSystem { inside: Map.new(), routes: Map.new() }
+    }
+
+    fn a0_check_in(mut ref self, id: i32, station_name: own String, t: i32) {
+        self.inside.insert(id, (station_name, t));
+    }
+
+    fn a0_check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        let route = (start, station_name.clone());
+        let (total, count) = self.routes.get(route).cloned().unwrap_or((0, 0));
+        self.routes.insert(route, (total + (t - t0), count + 1));
+    }
+
+    fn a0_get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let (total, count) = self.routes[(start_station.clone(), end_station.clone())];
+        total as f64 / count as f64
+    }
+}
+
+// ---- underground_system_joined.kara ----
+struct A1UndergroundSystem {
+    inside: Map[i32, (String, i32)],
+    routes: Map[String, (i64, i64)],
+}
+
+impl A1UndergroundSystem {
+    fn new() -> A1UndergroundSystem {
+        A1UndergroundSystem { inside: Map.new(), routes: Map.new() }
+    }
+
+    fn a1_check_in(mut ref self, id: i32, station_name: String, t: i32) {
+        self.inside.insert(id, (station_name.to_string(), t));
+    }
+
+    fn a1_check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        let key = f"{start}->{station_name}";
+        let entry = self.routes.entry(key).or_insert((0, 0));
+        entry.0 += t - t0;
+        entry.1 += 1;
+    }
+
+    fn a1_get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let (total, count) = self.routes[f"{start_station}->{end_station}"];
+        total as f64 / count as f64
+    }
+}
+
+// ---- underground_system_ids.kara ----
+struct A2UndergroundSystem {
+    numbers: Map[String, i64],
+    inside: Map[i32, (i64, i32)],
+    routes: Map[(i64, i64), (i64, i64)],
+}
+
+impl A2UndergroundSystem {
+    fn new() -> A2UndergroundSystem {
+        A2UndergroundSystem { numbers: Map.new(), inside: Map.new(), routes: Map.new() }
+    }
+
+    // the station's number, given now if it has none yet
+    fn a2_number(mut ref self, name: String) -> i64 {
+        let next = self.numbers.len();
+        *self.numbers.entry(name.to_string()).or_insert(next)
+    }
+
+    fn a2_check_in(mut ref self, id: i32, station_name: String, t: i32) {
+        let s = self.a2_number(station_name);
+        self.inside.insert(id, (s, t));
+    }
+
+    fn a2_check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        let end = self.a2_number(station_name);
+        let (total, count) = self.routes.get((start, end)).cloned().unwrap_or((0, 0));
+        self.routes.insert((start, end), (total + (t - t0), count + 1));
+    }
+
+    fn a2_get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let start = self.numbers[start_station];
+        let end = self.numbers[end_station];
+        let (total, count) = self.routes[(start, end)];
+        total as f64 / count as f64
+    }
+}
+
+// ---- underground_system_trips.kara ----
+struct A3UndergroundSystem {
+    inside: Map[i32, (String, i32)],
+    trips: Map[(String, String), Vec[i32]],
+}
+
+impl A3UndergroundSystem {
+    fn new() -> A3UndergroundSystem {
+        A3UndergroundSystem { inside: Map.new(), trips: Map.new() }
+    }
+
+    fn a3_check_in(mut ref self, id: i32, station_name: String, t: i32) {
+        self.inside.insert(id, (station_name.to_string(), t));
+    }
+
+    fn a3_check_out(mut ref self, id: i32, station_name: String, t: i32) {
+        let (start, t0) = self.inside.remove(id).unwrap();
+        self.trips.entry((start, station_name.to_string())).or_insert(Vec.new()).push(t - t0);
+    }
+
+    fn a3_get_average_time(ref self, start_station: String, end_station: String) -> f64 {
+        let times = ref self.trips[(start_station.to_string(), end_station.to_string())];
+        let total: i64 = times.iter().map(|x| x as i64).sum();
+        total as f64 / times.len() as f64
+    }
+}
+
+// ---- underground_system_solution.kara ----
+struct A4UndergroundSystem {
+    check_ins: Map[i32, (String, i32)],
+    travel: Map[(String, String), (f64, i32)],
+}
+
+impl A4UndergroundSystem {
+    fn new() -> Self {
+        A4UndergroundSystem {
+            check_ins: Map.new(),
+            travel: Map.new(),
+        }
+    }
+
+    fn a4_check_in(mut ref self, id: i32, station_name: own String, t: i32) {
+        self.check_ins.insert(id, (station_name, t));
+    }
+
+    fn a4_check_out(mut ref self, id: i32, station_name: own String, t: i32) {
+        let (start, start_time) = self.check_ins.remove(id).unwrap();
+        let entry = self.travel.entry((start, station_name)).or_insert((0.0, 0));
+        entry.0 += (t - start_time) as f64;
+        entry.1 += 1;
+    }
+
+    fn a4_get_average_time(self, start_station: String, end_station: String) -> f64 {
+        let (sum, cnt) = self.travel.get((start_station.clone(), end_station.clone())).unwrap();
+        sum / *cnt as f64
+    }
+}
+
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+enum Op {
+    In(i32, String, i32),
+    Out(i32, String, i32),
+    Ask(String, String),
+}
+
+// `steps` operations among `riders` passengers and the first `stops`
+// stations, every one valid, as the arms' harness draws them
+fn drawn(steps: i64, riders: i64, stops: i64, seed: mut ref i64) -> Vec[Op] {
+    let stations = ["Leyton", "Paradise", "Cambridge", "Waterloo", "Bank", "Angel", "Oval", "Temple"];
+    let mut inside: Map[i64, String] = Map.new();
+    let mut travelled: Vec[(String, String)] = Vec.new();
+    let mut t = 0;
+    let mut ops: Vec[Op] = Vec.new();
+    for _ in 0..steps {
+        t += 1 + next_random(mut seed) % 20;
+        let kind = next_random(mut seed) % 3;
+        if kind == 2 and not travelled.is_empty() {
+            let (start, end) = travelled[next_random(mut seed) % travelled.len()].clone();
+            ops.push(Op.Ask(start, end));
+            continue;
+        }
+        let rider = next_random(mut seed) % riders;
+        let station = stations[next_random(mut seed) % stops].to_string();
+        if let Some(start) = inside.remove(rider) {
+            ops.push(Op.Out(rider as i32, station.clone(), t as i32));
+            let route = (start, station);
+            if not travelled.contains(route) {
+                travelled.push(route);
+            }
+        } else {
+            ops.push(Op.In(rider as i32, station.clone(), t as i32));
+            inside.insert(rider, station);
+        }
+    }
+    ops
+}
+
+// the statement read literally: every finished trip written down, and an
+// average the sum of the trips between the two stations over their number
+fn literal(ops: Vec[Op]) -> Vec[f64] {
+    let mut started: Vec[(i32, String, i32)] = Vec.new();
+    let mut trips: Vec[(String, String, i64)] = Vec.new();
+    let mut asked: Vec[f64] = Vec.new();
+    for op in ops.iter() {
+        match op {
+            Op.In(id, station, t) => started.push((id, station.clone(), t)),
+            Op.Out(id, station, t) => {
+                let k = started.iter().position(|(who, _, _)| who == id).unwrap();
+                let (_, start, t0) = started.remove(k);
+                trips.push((start, station.clone(), (t - t0) as i64));
+            }
+            Op.Ask(start, end) => {
+                let mut total = 0;
+                let mut count = 0;
+                for (a, b, d) in trips.iter() {
+                    if a == start and b == end {
+                        total += d;
+                        count += 1;
+                    }
+                }
+                asked.push(total as f64 / count as f64);
+            }
+        }
+    }
+    asked
+}
+
+fn arm(i: i64, ops: Vec[Op]) -> Vec[f64] {
+    let mut asked: Vec[f64] = Vec.new();
+    match i {
+        0 => {
+            let mut s = A0UndergroundSystem.new();
+            for op in ops.iter() {
+                match op {
+                    Op.In(id, station, t) => s.a0_check_in(id, station.clone(), t),
+                    Op.Out(id, station, t) => s.a0_check_out(id, station, t),
+                    Op.Ask(start, end) => asked.push(s.a0_get_average_time(start, end)),
+                }
+            }
+        }
+        1 => {
+            let mut s = A1UndergroundSystem.new();
+            for op in ops.iter() {
+                match op {
+                    Op.In(id, station, t) => s.a1_check_in(id, station, t),
+                    Op.Out(id, station, t) => s.a1_check_out(id, station, t),
+                    Op.Ask(start, end) => asked.push(s.a1_get_average_time(start, end)),
+                }
+            }
+        }
+        2 => {
+            let mut s = A2UndergroundSystem.new();
+            for op in ops.iter() {
+                match op {
+                    Op.In(id, station, t) => s.a2_check_in(id, station, t),
+                    Op.Out(id, station, t) => s.a2_check_out(id, station, t),
+                    Op.Ask(start, end) => asked.push(s.a2_get_average_time(start, end)),
+                }
+            }
+        }
+        3 => {
+            let mut s = A3UndergroundSystem.new();
+            for op in ops.iter() {
+                match op {
+                    Op.In(id, station, t) => s.a3_check_in(id, station, t),
+                    Op.Out(id, station, t) => s.a3_check_out(id, station, t),
+                    Op.Ask(start, end) => asked.push(s.a3_get_average_time(start, end)),
+                }
+            }
+        }
+        _ => {
+            let mut s = A4UndergroundSystem.new();
+            for op in ops.iter() {
+                match op {
+                    Op.In(id, station, t) => s.a4_check_in(id, station.clone(), t),
+                    Op.Out(id, station, t) => s.a4_check_out(id, station.clone(), t),
+                    Op.Ask(start, end) => asked.push(s.a4_get_average_time(start, end)),
+                }
+            }
+        }
+    }
+    asked
+}
+
+// every station's name with "X" put after it
+fn renamed(ops: Vec[Op]) -> Vec[Op] {
+    ops.iter().map(|op| match op {
+        Op.In(id, s, t) => Op.In(id, f"{s}X", t),
+        Op.Out(id, s, t) => Op.Out(id, f"{s}X", t),
+        Op.Ask(a, b) => Op.Ask(f"{a}X", f"{b}X"),
+    }).collect()
+}
+
+// every time 1000 later, and every passenger's id made 7 id + 3
+fn moved(ops: Vec[Op]) -> Vec[Op] {
+    ops.iter().map(|op| match op {
+        Op.In(id, s, t) => Op.In(7 * id + 3, s.clone(), t + 1000),
+        Op.Out(id, s, t) => Op.Out(7 * id + 3, s.clone(), t + 1000),
+        Op.Ask(a, b) => Op.Ask(a.clone(), b.clone()),
+    }).collect()
+}
+
+// every question asked twice in a row
+fn twice(ops: Vec[Op]) -> Vec[Op] {
+    let mut out: Vec[Op] = Vec.new();
+    for op in ops.iter() {
+        match op {
+            Op.In(id, s, t) => out.push(Op.In(id, s.clone(), t)),
+            Op.Out(id, s, t) => out.push(Op.Out(id, s.clone(), t)),
+            Op.Ask(a, b) => {
+                out.push(Op.Ask(a.clone(), b.clone()));
+                out.push(Op.Ask(a.clone(), b.clone()));
+            }
+        }
+    }
+    out
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, c: i64, ops: Vec[Op]) {
+    t.cases += 1;
+    let want = literal(ops);
+    for x in want.iter() {
+        t.check = (t.check * 131 + (x * 100000.0) as i64) % 1000000007;
+    }
+    t.check = (t.check * 131 + ops.len()) % 1000000007;
+    let star = arm(0, ops);
+    let other_names = renamed(ops);
+    let other_times = moved(ops);
+    let doubled = twice(ops);
+    for i in 0..5 {
+        let got = arm(i, ops);
+        let what = f"arm {i} on case {c}";
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}: literal {want}, got {got}");
+        // P2: every station renamed: the same averages
+        let rn = arm(i, other_names);
+        expect(mut t, 2, rn == got, f"P2 {what}, renamed: {rn}");
+        // P3: every time later by 1000 and every id changed: the same
+        let mv = arm(i, other_times);
+        expect(mut t, 3, mv == got, f"P3 {what}, moved: {mv}");
+        // P4: every average between the shortest and the longest trip
+        // finished so far, so no more than the longest time between two
+        // operations' times (1 to 20 apart) can give: at most 20 times
+        // the number of operations, and at least 1
+        let most = 20.0 * ops.len() as f64;
+        let inside = got.iter().all(|x| x >= 1.0 and x <= most);
+        expect(mut t, 4, inside, f"P4 {what}: an average outside 1 to {most}: {got}");
+        // P5: every question asked twice in a row: each answer twice
+        let tw = arm(i, doubled);
+        let mut paired: Vec[f64] = Vec.new();
+        for x in got.iter() {
+            paired.push(x);
+            paired.push(x);
+        }
+        expect(mut t, 5, tw == paired, f"P5 {what}, asked twice: {tw}");
+        // P6: the ★ arm's answers
+        expect(mut t, 6, got == star, f"P6 {what}, ★: {star}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    let mut cases: Vec[Vec[Op]] = Vec.new();
+    // LeetCode's two examples
+    cases.push([
+        Op.In(45, "Leyton", 3), Op.In(32, "Paradise", 8), Op.In(27, "Leyton", 10),
+        Op.Out(45, "Waterloo", 15), Op.Out(27, "Waterloo", 20), Op.Out(32, "Cambridge", 22),
+        Op.Ask("Paradise", "Cambridge"), Op.Ask("Leyton", "Waterloo"), Op.In(10, "Leyton", 24),
+        Op.Ask("Leyton", "Waterloo"), Op.Out(10, "Waterloo", 38), Op.Ask("Leyton", "Waterloo"),
+    ]);
+    cases.push([
+        Op.In(10, "Leyton", 3), Op.Out(10, "Paradise", 8), Op.Ask("Leyton", "Paradise"),
+        Op.In(5, "Leyton", 10), Op.Out(5, "Paradise", 16), Op.Ask("Leyton", "Paradise"),
+        Op.In(2, "Leyton", 21), Op.Out(2, "Paradise", 30), Op.Ask("Leyton", "Paradise"),
+    ]);
+    // 2001 runs of 1 to 60 operations among 1 to 6 passengers and 1 to 4
+    // stations. Every case is drawn before any arm answers.
+    let mut seed = 13961;
+    for _ in 0..2001 {
+        let steps = 1 + next_random(mut seed) % 60;
+        let riders = 1 + next_random(mut seed) % 6;
+        let stops = 1 + next_random(mut seed) % 4;
+        cases.push(drawn(steps, riders, stops, mut seed));
+    }
+    let mut c = 0;
+    for ops in cases.iter() {
+        check_case(mut t, c, ops);
+        c += 1;
+    }
+    println(f"{t.cases} runs: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
