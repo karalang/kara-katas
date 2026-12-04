@@ -1,0 +1,82 @@
+// LeetCode #3342 -- by relaxing until nothing changes: a `VecDeque` of
+// rooms, numbered `r * m + c`, whose best time just fell, each passing
+// `max(t, moveTime) + cost` on to its neighbours, the cost 1 out of a
+// room whose row and column add up to an even number and 2 out of an odd
+// one, and queueing any neighbour it improves. With no negative steps
+// this settles to Dijkstra's times, if with rooms visited more than
+// once. O(nm (n + m)) or so
+
+fn min_time_to_reach(move_time: ref Vec[Vec[i64]]) -> i64 {
+    let n = move_time.len();
+    let m = move_time[0].len();
+    let mut best: Vec[i64] = Vec.filled(n * m, i64.MAX);
+    best[0] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(0);
+    while let Some(at) = queue.pop_front() {
+        let (r, c) = (at / m, at % m);
+        let cost = (r + c) % 2 + 1;
+        for (nr, nc) in [(r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)] {
+            if nr < 0 or nr >= n or nc < 0 or nc >= m {
+                continue;
+            }
+            let arrive = max(best[at], move_time[nr][nc]) + cost;
+            let next = nr * m + nc;
+            if arrive < best[next] {
+                best[next] = arrive;
+                queue.push_back(next);
+            }
+        }
+    }
+    best[n * m - 1]
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64, n: i64, m: i64, top: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..m).map(|_| next_random(mut seed) % (top + 1)).collect()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and two more: a row of rooms across the
+    // way that opens late, and a room that opens late beside a way round
+    // it
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[0, 4].to_vec(), [4, 4].to_vec()].to_vec(),
+        [[0, 0, 0, 0].to_vec(), [0, 0, 0, 0].to_vec()].to_vec(),
+        [[0, 1].to_vec(), [1, 2].to_vec()].to_vec(),
+        [[0, 0].to_vec(), [5, 5].to_vec(), [0, 0].to_vec()].to_vec(),
+        [[0, 100, 0].to_vec(), [0, 0, 0].to_vec()].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|grid| min_time_to_reach(grid)).collect();
+    println(f"{answers}");
+    // 750 by 750, the constraints' most, all open at once; 200 by 200 with
+    // the last room opening at 10^9, the most; and 200 by 200 with random
+    // times up to 10^4
+    let mut seed = 3342;
+    let mut late: Vec[Vec[i64]] = Vec.filled(200, Vec.filled(200, 0));
+    late[199][199] = 1000000000;
+    let big = [Vec.filled(750, Vec.filled(750, 0)), late, random_grid(mut seed, 200, 200, 10000)];
+    let times: Vec[i64] = big.iter().map(|grid| min_time_to_reach(grid)).collect();
+    println(f"{times}");
+    // 2000 random grids of 2 to 10 by 2 to 10 rooms with times from 0 to
+    // a top of 0 to 99
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let m = 2 + next_random(mut seed) % 9;
+        let top = next_random(mut seed) % 100;
+        let mut grid = random_grid(mut seed, n, m, top);
+        grid[0][0] = 0;
+        let time = min_time_to_reach(grid);
+        total += time;
+        check = (check * 31 + time) % 1000000007;
+    }
+    println(f"2000 random grids: sum {total}, checksum {check}");
+}
