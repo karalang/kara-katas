@@ -1,0 +1,69 @@
+// LeetCode #3372 -- a breadth-first walk from every node of each tree
+// counts the nodes within reach; a node of the first tree, joined by one
+// new edge to the best node of the second, gains that node's count within
+// k - 1, the same for every node of the first tree. O(n^2 + m^2)
+
+fn adjacency(edges: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut near: Vec[Vec[i64]] = Vec.filled(edges.len() + 1, Vec.new());
+    for e in edges.iter() {
+        near[e[0]].push(e[1]);
+        near[e[1]].push(e[0]);
+    }
+    near
+}
+
+fn within(near: ref Vec[Vec[i64]], start: i64, reach: i64) -> i64 {
+    if reach < 0 {
+        return 0;
+    }
+    let mut dist: Vec[i64] = Vec.filled(near.len(), -1);
+    dist[start] = 0;
+    let mut queue: Vec[i64] = [start].to_vec();
+    let mut head = 0;
+    while head < queue.len() {
+        let u = queue[head];
+        head += 1;
+        if dist[u] == reach {
+            continue;
+        }
+        for v in near[u].iter() {
+            if dist[v] < 0 {
+                dist[v] = dist[u] + 1;
+                queue.push(v);
+            }
+        }
+    }
+    queue.len()
+}
+
+fn max_target_nodes(edges1: ref Vec[Vec[i64]], edges2: ref Vec[Vec[i64]], k: i64) -> Vec[i64] {
+    let first = adjacency(edges1);
+    let second = adjacency(edges2);
+    let best = (0..second.len()).map(|v| within(second, v, k - 1)).max().unwrap();
+    (0..first.len()).map(|u| within(first, u, k) + best).collect()
+}
+
+// ---- the bench ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // two random trees of 1000 nodes, the constraints' most, drawn once;
+    // then 20 rounds, the r-th answering with k = 2 + r
+    let mut seed = 3372;
+    let n = 1000;
+    let edges1: Vec[Vec[i64]] = (1..n).map(|i| [next_random(mut seed) % i, i].to_vec()).collect();
+    let edges2: Vec[Vec[i64]] = (1..n).map(|i| [next_random(mut seed) % i, i].to_vec()).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..20 {
+        for a in max_target_nodes(edges1, edges2, 2 + r).iter() {
+            total += a;
+            check = (check * 31 + a) % 1000000007;
+        }
+    }
+    println(f"20 rounds over 1000 and 1000 nodes: sum {total}, checksum {check}");
+}
