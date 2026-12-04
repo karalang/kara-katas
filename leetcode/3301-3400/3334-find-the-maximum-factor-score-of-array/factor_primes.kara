@@ -1,0 +1,106 @@
+// LeetCode #3334 -- by prime powers: below 31 there are ten primes, and
+// for each the gcd takes the least power of it in the numbers and the
+// lcm the most. Taking a number out changes the least only when that
+// number alone holds it, and then to the second least, and the same for
+// the most; so each prime keeps its two least and two most powers and
+// where they came from. O(10 n)
+
+const PRIMES: Array[i64, 10] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+struct Extremes {
+    low: i64,
+    low_at: i64,
+    second_low: i64,
+    high: i64,
+    high_at: i64,
+    second_high: i64,
+}
+
+fn power_in(x: i64, p: i64) -> i64 {
+    let mut x = x;
+    let mut e = 0;
+    while x % p == 0 {
+        x /= p;
+        e += 1;
+    }
+    e
+}
+
+fn max_score(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 1 {
+        return nums[0] * nums[0];
+    }
+    let mut extremes: Vec[Extremes] = Vec.new();
+    for p in PRIMES.iter() {
+        let mut e = Extremes { low: 99, low_at: -1, second_low: 99, high: -1, high_at: -1, second_high: -1 };
+        for i in 0..n {
+            let k = power_in(nums[i], p);
+            if k < e.low {
+                e.second_low = e.low;
+                e.low = k;
+                e.low_at = i;
+            } else if k < e.second_low {
+                e.second_low = k;
+            }
+            if k > e.high {
+                e.second_high = e.high;
+                e.high = k;
+                e.high_at = i;
+            } else if k > e.second_high {
+                e.second_high = k;
+            }
+        }
+        extremes.push(e);
+    }
+    let mut best = 0;
+    for skip in -1..n {
+        let mut score = 1;
+        for j in 0..10 {
+            let e = ref extremes[j];
+            let low = if skip == e.low_at { e.second_low } else { e.low };
+            let high = if skip == e.high_at { e.second_high } else { e.high };
+            score *= PRIMES[j].pow((low + high) as u32);
+        }
+        best = max(best, score);
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: a 1, two numbers where
+    // keeping the larger alone wins, and every number from 1 to 30
+    let examples: Vec[Vec[i64]] = [[2, 4, 8, 16].to_vec(), [1, 2, 3, 4, 5].to_vec(), [3].to_vec(), [1].to_vec(), [7, 14].to_vec(), (1..31).collect()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| max_score(nums)).collect();
+    println(f"{answers}");
+    // 100 numbers, the constraints' most: every one 30, every one 30 but
+    // a 29, and random from 1 to 30
+    let mut seed = 3334;
+    let mut lone: Vec[i64] = Vec.filled(100, 30);
+    lone[57] = 29;
+    let random: Vec[i64] = (0..100).map(|_| 1 + next_random(mut seed) % 30).collect();
+    let big = [Vec.filled(100, 30), lone, random];
+    let scores: Vec[i64] = big.iter().map(|nums| max_score(nums)).collect();
+    println(f"{scores}");
+    // 2000 random arrays of 1 to 12 numbers, each a base of 1 to 6 times
+    // 1 to a top that keeps it at most 30
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let base = 1 + next_random(mut seed) % 6;
+        let top = 1 + next_random(mut seed) % (30 / base);
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let score = max_score(nums);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

@@ -1,0 +1,82 @@
+// LeetCode #3334 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: `gcd` and `lcm` as associated functions, prefix and
+// suffix tables built with `vec![..; n + 1]`, and the best of the whole
+// array and each number left out.
+
+struct Solution {}
+
+impl Solution {
+    fn gcd(a: i64, b: i64) -> i64 {
+        if b == 0 { a } else { Solution.gcd(b, a % b) }
+    }
+
+    fn lcm(a: i64, b: i64) -> i64 {
+        a / Solution.gcd(a, b) * b
+    }
+
+    pub fn max_score(nums: own Vec[i32]) -> i64 {
+        let n = nums.len();
+        let nums: Vec[i64] = nums.into_iter().map(|x| x as i64).collect();
+        let mut pg = Vec.filled(n + 1, 0);
+        let mut pl = Vec.filled(n + 1, 1);
+        let mut sg = Vec.filled(n + 1, 0);
+        let mut sl = Vec.filled(n + 1, 1);
+        for i in 0..n {
+            pg[i + 1] = Solution.gcd(pg[i], nums[i]);
+            pl[i + 1] = Solution.lcm(pl[i], nums[i]);
+        }
+        for i in (0..n).rev() {
+            sg[i] = Solution.gcd(sg[i + 1], nums[i]);
+            sl[i] = Solution.lcm(sl[i + 1], nums[i]);
+        }
+        let mut ans = pg[n] * pl[n];
+        for i in 0..n {
+            let g = Solution.gcd(pg[i], sg[i + 1]);
+            let l = Solution.lcm(pl[i], sl[i + 1]);
+            ans = ans.max(g * l);
+        }
+        ans
+    }
+}
+
+fn max_score(nums: ref Vec[i64]) -> i64 {
+    Solution.max_score(nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: a 1, two numbers where
+    // keeping the larger alone wins, and every number from 1 to 30
+    let examples: Vec[Vec[i64]] = [[2, 4, 8, 16].to_vec(), [1, 2, 3, 4, 5].to_vec(), [3].to_vec(), [1].to_vec(), [7, 14].to_vec(), (1..31).collect()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| max_score(nums)).collect();
+    println(f"{answers}");
+    // 100 numbers, the constraints' most: every one 30, every one 30 but
+    // a 29, and random from 1 to 30
+    let mut seed = 3334;
+    let mut lone: Vec[i64] = Vec.filled(100, 30);
+    lone[57] = 29;
+    let random: Vec[i64] = (0..100).map(|_| 1 + next_random(mut seed) % 30).collect();
+    let big = [Vec.filled(100, 30), lone, random];
+    let scores: Vec[i64] = big.iter().map(|nums| max_score(nums)).collect();
+    println(f"{scores}");
+    // 2000 random arrays of 1 to 12 numbers, each a base of 1 to 6 times
+    // 1 to a top that keeps it at most 30
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let base = 1 + next_random(mut seed) % 6;
+        let top = 1 + next_random(mut seed) % (30 / base);
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let score = max_score(nums);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

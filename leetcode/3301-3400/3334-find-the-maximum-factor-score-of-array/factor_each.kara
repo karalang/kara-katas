@@ -1,0 +1,75 @@
+// LeetCode #3334 -- each choice tried in full: the array as it is, and
+// the array with each number taken out in turn, the gcd and the lcm of
+// what is left worked out afresh by a loop with Euclid's algorithm. An
+// empty array scores 0. O(n^2 log m)
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn score_without(nums: ref Vec[i64], skip: i64) -> i64 {
+    let mut g = 0;
+    let mut l = 1;
+    let mut any = false;
+    for i in 0..nums.len() {
+        if i != skip {
+            g = gcd(g, nums[i]);
+            l = l / gcd(l, nums[i]) * nums[i];
+            any = true;
+        }
+    }
+    if any { g * l } else { 0 }
+}
+
+fn max_score(nums: ref Vec[i64]) -> i64 {
+    let mut best = score_without(nums, -1);
+    for skip in 0..nums.len() {
+        best = max(best, score_without(nums, skip));
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: a 1, two numbers where
+    // keeping the larger alone wins, and every number from 1 to 30
+    let examples: Vec[Vec[i64]] = [[2, 4, 8, 16].to_vec(), [1, 2, 3, 4, 5].to_vec(), [3].to_vec(), [1].to_vec(), [7, 14].to_vec(), (1..31).collect()].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| max_score(nums)).collect();
+    println(f"{answers}");
+    // 100 numbers, the constraints' most: every one 30, every one 30 but
+    // a 29, and random from 1 to 30
+    let mut seed = 3334;
+    let mut lone: Vec[i64] = Vec.filled(100, 30);
+    lone[57] = 29;
+    let random: Vec[i64] = (0..100).map(|_| 1 + next_random(mut seed) % 30).collect();
+    let big = [Vec.filled(100, 30), lone, random];
+    let scores: Vec[i64] = big.iter().map(|nums| max_score(nums)).collect();
+    println(f"{scores}");
+    // 2000 random arrays of 1 to 12 numbers, each a base of 1 to 6 times
+    // 1 to a top that keeps it at most 30
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let base = 1 + next_random(mut seed) % 6;
+        let top = 1 + next_random(mut seed) % (30 / base);
+        let nums: Vec[i64] = (0..n).map(|_| base * (1 + next_random(mut seed) % top)).collect();
+        let score = max_score(nums);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
