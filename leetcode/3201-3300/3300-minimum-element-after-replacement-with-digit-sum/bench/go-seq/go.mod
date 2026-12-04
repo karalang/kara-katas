@@ -1,0 +1,3 @@
+module minimumelementafterreplacementwithdigitsum
+
+go 1.21
