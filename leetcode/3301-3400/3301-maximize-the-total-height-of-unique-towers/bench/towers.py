@@ -1,0 +1,46 @@
+# LeetCode #3301 -- the bench, in Python, the same as towers.kara: the
+# limits sorted from the top, each tower taking its own limit or one less
+# than the tower before it, whichever is lower, and -1 once a tower has
+# no height left.
+
+INT_MAX = 9223372036854775807
+
+
+def maximum_total_sum(maximum_height):
+    heights = sorted(maximum_height)
+    heights.reverse()
+    total = 0
+    cap = INT_MAX
+    for h in heights:
+        cap = min(cap - 1, h)
+        if cap <= 0:
+            return -1
+        total += cap
+    return total
+
+
+seed = 0
+
+
+def next_random():
+    global seed
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed // 65536
+
+
+def main():
+    # 60 arrays of 100000 limits, the constraints' most, from 1 to
+    # 10^9, all drawn before any is answered
+    global seed
+    seed = 3301
+    cases = [[1 + (next_random() * 32768 + next_random()) % 1000000000 for _ in range(100000)] for _ in range(60)]
+    total = 0
+    check = 0
+    for heights in cases:
+        best = maximum_total_sum(heights)
+        total += best
+        check = (check * 31 + best + 1) % 1000000007
+    print(f"60 arrays of 100000 towers: best sum {total}, checksum {check}")
+
+
+main()
