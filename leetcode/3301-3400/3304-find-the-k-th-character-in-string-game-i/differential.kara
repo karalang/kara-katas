@@ -1,0 +1,154 @@
+// LeetCode #3304: Find the K-th Character in String Game I -- the
+// differential. The five arms against the statement read literally:
+// the word "a", and while it is shorter than k, the word with every
+// letter moved on by one appended to it, then its k-th letter. Every k
+// from 1 to 500, the constraints' range.
+//
+// P1  the answer is the literal reading's
+// P2  a letter from 'a' to 'i': k - 1 below 512 has at most nine 1 bits
+// P3  k + 256 for k up to 256: the letter after the answer for k
+// P4  2k - 1: the same letter as for k
+// P5  2k: the letter after the answer for k
+// P6  each arm agrees with at least three of the other four
+
+fn next_letter(c: char) -> char {
+    if c == 'z' { 'a' } else { (c as u32 + 1) as u8 as char }
+}
+
+fn literal(k: i64) -> char {
+    let mut word = "a".to_string();
+    while word.len() < k {
+        let moved: String = word.chars().map(|c| next_letter(c)).collect();
+        word = word + moved;
+    }
+    word.chars().nth(k - 1).unwrap()
+}
+
+
+// ---- star (a_character.kara) ----------------------------------------
+
+fn star_kth_character(k: i64) -> char {
+    let shifts = (k - 1).count_ones() % 26;
+    (b'a' + shifts as u8) as char
+}
+
+
+// ---- build (a_character_build.kara) ---------------------------------
+
+fn build_kth_character(k: i64) -> char {
+    let mut word: Vec[u8] = [b'a'].to_vec();
+    while word.len() < k {
+        let shifted: Vec[u8] = word.iter().map(|c| if c == b'z' { b'a' } else { c + 1 }).collect();
+        word.extend(shifted.iter());
+    }
+    word[k - 1] as char
+}
+
+
+// ---- halves (a_character_halves.kara) -------------------------------
+
+fn halves_kth_character(k: i64) -> char {
+    if k == 1 {
+        return 'a';
+    }
+    let mut half = 1;
+    while half * 2 < k {
+        half *= 2;
+    }
+    let before = halves_kth_character(k - half);
+    if before == 'z' { 'a' } else { (before as u32 as u8 + 1) as char }
+}
+
+
+// ---- bits (a_character_bits.kara) -----------------------------------
+
+const BITS_ALPHABET: Str = "abcdefghijklmnopqrstuvwxyz";
+
+fn bits_kth_character(k: i64) -> char {
+    let mut x = k - 1;
+    let mut shifts = 0;
+    while x != 0 {
+        x = x & (x - 1);
+        shifts += 1;
+    }
+    BITS_ALPHABET.chars().nth(shifts % 26).unwrap()
+}
+
+
+// ---- solution (a_character_solution.kara) ---------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn kth_character(k: i32) -> char {
+        let mut word = [0u8];
+        while (word.len() as i32) < k {
+            let n = word.len();
+            for i in 0..n {
+                word.push((word[i] + 1) % 26);
+            }
+        }
+        (b'a' + word[k - 1]) as char
+    }
+}
+
+fn solution_kth_character(k: i64) -> char {
+    Solution.kth_character(k as i32)
+}
+
+
+fn answer(arm: i64, k: i64) -> char {
+    match arm {
+        0 => star_kth_character(k),
+        1 => build_kth_character(k),
+        2 => halves_kth_character(k),
+        3 => bits_kth_character(k),
+        _ => solution_kth_character(k),
+    }
+}
+
+fn main() {
+    let names = ["star", "build", "halves", "bits", "solution"];
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for k in 1..501 {
+        let want = literal(k);
+        check = (check * 31 + want as i64) % 1000000007;
+        let got: Vec[char] = (0..5).map(|arm| answer(arm, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 'a' and g <= 'i',
+                k > 256 or answer(arm, k + 256) == next_letter(g),
+                answer(arm, 2 * k - 1) == g,
+                answer(arm, 2 * k) == next_letter(g),
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"k from 1 to 500: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
