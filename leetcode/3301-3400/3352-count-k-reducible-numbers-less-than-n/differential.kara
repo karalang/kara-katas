@@ -1,0 +1,352 @@
+// LeetCode #3352: Count K-Reducible Numbers Less Than N -- the
+// differential. The five arms against the statement read literally:
+// every x from 1 to n - 1, its 1 bits counted again and again, at most
+// k times, and x counted when it comes to 1. 2000 random strings of 1 to
+// 12 digits with k from 1 to 5, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to n - 1, and n - 1 itself with k at 5
+// P3  k one higher: no fewer
+// P4  n + 1: one more when n itself reduces, else the same
+// P5  n replaced by the power of two with as many digits, a 1 and then m
+//     zeros: the sum of C(m, c) over the counts c that reach 1 in fewer
+//     than k operations
+// P6  each arm agrees with at least three of the other four
+
+fn reduces_within(x: i64, k: i64) -> bool {
+    let mut y = x;
+    let mut taken = 0;
+    while y != 1 and taken < k {
+        y = y.count_ones();
+        taken += 1;
+    }
+    y == 1
+}
+
+fn literal(s: ref String, k: i64) -> i64 {
+    let n = i64.from_str_radix(s, 2).unwrap();
+    (1..n).filter(|x| reduces_within(x, k)).count()
+}
+
+
+// ---- star (a_reducible.kara) ----------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    let bits: Vec[u8] = s.bytes().iter().collect();
+    let n = bits.len();
+    let mut steps: Vec[i64] = Vec.filled(n + 1, 0);
+    for c in 2..n + 1 {
+        steps[c] = steps[c.count_ones()] + 1;
+    }
+    let mut choose: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for r in 0..n + 1 {
+        choose[r][0] = 1;
+        for j in 1..r + 1 {
+            choose[r][j] = (choose[r - 1][j - 1] + choose[r - 1][j]) % STAR_MOD;
+        }
+    }
+    let mut answer = 0;
+    let mut ones = 0;
+    for i in 0..n {
+        if bits[i] == b'1' {
+            let rest = n - 1 - i;
+            for c in max(ones, 1)..n + 1 {
+                if steps[c] < k and c - ones <= rest {
+                    answer = (answer + choose[rest][c - ones]) % STAR_MOD;
+                }
+            }
+            ones += 1;
+        }
+    }
+    answer
+}
+
+
+// ---- table (a_reducible_table.kara) ---------------------------------
+
+const TABLE_MOD: i64 = 1000000007;
+
+fn table_operations(c: i64) -> i64 {
+    let mut x = c;
+    let mut taken = 0;
+    while x > 1 {
+        x = x.count_ones();
+        taken += 1;
+    }
+    taken
+}
+
+fn table_count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    let n = s.len();
+    let mut below: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut prefix_ones = 0;
+    for digit in s.chars() {
+        let mut next: Vec[i64] = Vec.filled(n + 1, 0);
+        for j in 0..n + 1 {
+            if below[j] == 0 {
+                continue;
+            }
+            next[j] = (next[j] + below[j]) % TABLE_MOD;
+            next[j + 1] = (next[j + 1] + below[j]) % TABLE_MOD;
+        }
+        if digit == '1' {
+            next[prefix_ones] = (next[prefix_ones] + 1) % TABLE_MOD;
+            prefix_ones += 1;
+        }
+        below = next;
+    }
+    let mut answer = 0;
+    for c in 1..n + 1 {
+        if table_operations(c) < k {
+            answer = (answer + below[c]) % TABLE_MOD;
+        }
+    }
+    answer
+}
+
+
+// ---- memo (a_reducible_memo.kara) -----------------------------------
+
+const MEMO_MOD: i64 = 1000000007;
+
+struct MemoCount {
+    digits: Vec[bool],
+    memo: Vec[i64],
+}
+
+fn memo_ways(count: mut ref MemoCount, at: i64, need: i64, tight: bool) -> i64 {
+    let n = count.digits.len();
+    if need < 0 or need > n - at {
+        return 0;
+    }
+    if at == n {
+        return if need == 0 and not tight { 1 } else { 0 };
+    }
+    let key = (at * (n + 1) + need) * 2 + if tight { 1 } else { 0 };
+    if count.memo[key] >= 0 {
+        return count.memo[key];
+    }
+    let top = if tight { count.digits[at] } else { true };
+    let mut total = memo_ways(mut count, at + 1, need, tight and not count.digits[at]);
+    if top {
+        total = (total + memo_ways(mut count, at + 1, need - 1, tight)) % MEMO_MOD;
+    }
+    count.memo[key] = total;
+    total
+}
+
+fn memo_reduces(c: i64, k: i64) -> bool {
+    if c == 1 {
+        return true;
+    }
+    k > 1 and memo_reduces(c.count_ones(), k - 1)
+}
+
+fn memo_count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    let digits: Vec[bool] = s.chars().map(|d| d == '1').collect();
+    let n = digits.len();
+    let mut count = MemoCount { digits: digits, memo: Vec.filled((n + 1) * (n + 1) * 2, -1) };
+    let mut answer = 0;
+    for c in 1..n + 1 {
+        if memo_reduces(c, k) {
+            answer = (answer + memo_ways(mut count, 0, c, true)) % MEMO_MOD;
+        }
+    }
+    answer
+}
+
+
+// ---- factorial (a_reducible_factorial.kara) -------------------------
+
+const FACTORIAL_MOD: i64 = 1000000007;
+
+fn factorial_power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % FACTORIAL_MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result * b % FACTORIAL_MOD;
+        }
+        b = b * b % FACTORIAL_MOD;
+        e >>= 1;
+    }
+    result
+}
+
+fn factorial_count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    let n = s.len();
+    let mut fact: Vec[i64] = [1].to_vec();
+    for i in 1..n + 1 {
+        fact.push(fact[i - 1] * i % FACTORIAL_MOD);
+    }
+    let inverse: Vec[i64] = fact.iter().map(|f| factorial_power(f, FACTORIAL_MOD - 2)).collect();
+    let choose = |r: i64, j: i64| fact[r] * inverse[j] % FACTORIAL_MOD * inverse[r - j] % FACTORIAL_MOD;
+    let mut steps: Vec[i64] = [0, 0].to_vec();
+    for c in 2..n + 1 {
+        steps.push(steps[c.count_ones()] + 1);
+    }
+    let mut answer = 0;
+    let mut ones = 0;
+    for (i, digit) in s.chars().enumerate() {
+        if digit != '1' {
+            continue;
+        }
+        let rest = n - 1 - i;
+        for free in 0..rest + 1 {
+            let c = ones + free;
+            if c >= 1 and steps[c] < k {
+                answer = (answer + choose(rest, free)) % FACTORIAL_MOD;
+            }
+        }
+        ones += 1;
+    }
+    answer
+}
+
+
+// ---- solution (a_reducible_solution.kara) ---------------------------
+
+fn solution_dfs(i: i64, left: i64, tight: bool, s: Slice[u8], memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if i == s.len() {
+        return if not tight and left == 0 { 1 } else { 0 };
+    }
+    if not tight and memo[i][left] != -1 {
+        return memo[i][left];
+    }
+    let up = if tight { s[i] - b'0' } else { 1 };
+    let mut res = 0;
+    for d in 0..=up {
+        if d == 1 and left == 0 {
+            continue;
+        }
+        let nl = if d == 1 { left - 1 } else { left };
+        res = (res + solution_dfs(i + 1, nl, tight and d == up, s, mut memo)) % 1_000_000_007;
+    }
+    if not tight {
+        memo[i][left] = res;
+    }
+    res
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_k_reducible_numbers(s: String, k: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let s: Vec[u8] = s.bytes().iter().collect();
+        let n = s.len();
+        let mut cnt = Vec.filled(n + 1, 0);
+        for i in 2..=n {
+            cnt[i] = cnt[(i as u32).count_ones()] + 1;
+        }
+        let mut memo = Vec.filled(n, Vec.filled(n + 1, -1));
+        let mut ans = 0;
+        for ones in 1..=n {
+            if cnt[ones] < k as i64 {
+                ans = (ans + solution_dfs(0, ones, true, s, mut memo)) % MOD;
+            }
+        }
+        ans as i32
+    }
+}
+
+fn solution_count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    Solution.count_k_reducible_numbers(s, k as i32)
+}
+
+
+fn answer(arm: i64, s: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_count_k_reducible_numbers(s, k),
+        1 => table_count_k_reducible_numbers(s, k),
+        2 => memo_count_k_reducible_numbers(s, k),
+        3 => factorial_count_k_reducible_numbers(s, k),
+        _ => solution_count_k_reducible_numbers(s, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "table", "memo", "factorial", "solution"];
+    let mut seed = 3352;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let length = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % 5;
+        let mut s = String.from("1");
+        for _ in 1..length {
+            s.push(if next_random(mut seed) % 2 == 1 { '1' } else { '0' });
+        }
+        cases.push((s, k));
+    }
+    let mut pascal: Vec[Vec[i64]] = Vec.filled(13, Vec.filled(13, 0));
+    for r in 0..13 {
+        pascal[r][0] = 1;
+        for j in 1..r + 1 {
+            pascal[r][j] = pascal[r - 1][j - 1] + pascal[r - 1][j];
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (s, k)) in cases.iter().enumerate() {
+        let want = literal(s, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = i64.from_str_radix(s, 2).unwrap();
+        let next = f"{n + 1:b}";
+        let m = s.len() - 1;
+        let power = "1" + "0".repeat(m);
+        let mut by_formula = 0;
+        for c in 1..m + 1 {
+            if reduces_within(c, k - 1) {
+                by_formula += pascal[m][c];
+            }
+        }
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let higher = if k < 5 { answer(arm, s, k + 1) } else { g };
+            let step = if reduces_within(n, k) { 1 } else { 0 };
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= n - 1 and answer(arm, s, 5) == n - 1,
+                higher >= g,
+                answer(arm, next, k) == g + step,
+                answer(arm, power, k) == by_formula,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

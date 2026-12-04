@@ -1,0 +1,95 @@
+// LeetCode #3352 -- the operations each count of 1 bits needs to reach
+// 1, a table of binomials by Pascal's rule, and a walk along the bits of
+// s: at each 1, a 0 put there instead leaves the bits after it free, and
+// `C(rest, c - ones)` numbers below n have c ones that way. A count c is
+// good when it reaches 1 in fewer than k operations, the first one
+// having taken the number to c. O(n^2)
+
+const MOD: i64 = 1000000007;
+
+fn count_k_reducible_numbers(s: ref String, k: i64) -> i64 {
+    let bits: Vec[u8] = s.bytes().iter().collect();
+    let n = bits.len();
+    let mut steps: Vec[i64] = Vec.filled(n + 1, 0);
+    for c in 2..n + 1 {
+        steps[c] = steps[c.count_ones()] + 1;
+    }
+    let mut choose: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for r in 0..n + 1 {
+        choose[r][0] = 1;
+        for j in 1..r + 1 {
+            choose[r][j] = (choose[r - 1][j - 1] + choose[r - 1][j]) % MOD;
+        }
+    }
+    let mut answer = 0;
+    let mut ones = 0;
+    for i in 0..n {
+        if bits[i] == b'1' {
+            let rest = n - 1 - i;
+            for c in max(ones, 1)..n + 1 {
+                if steps[c] < k and c - ones <= rest {
+                    answer = (answer + choose[rest][c - ones]) % MOD;
+                }
+            }
+            ones += 1;
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_bits(seed: mut ref i64, length: i64) -> String {
+    // a 1 first, as s has no leading zeros, then random digits
+    let mut digits = String.from("1");
+    for _ in 1..length {
+        digits.push(if next_random(mut seed) % 2 == 1 { '1' } else { '0' });
+    }
+    digits
+}
+
+fn main() {
+    // LeetCode's three examples and three more: 2 with k 1, 5 with k 1,
+    // and 127 with k 2
+    let examples: Vec[(String, i64)] = [
+        (String.from("111"), 1),
+        (String.from("1000"), 2),
+        (String.from("1"), 3),
+        (String.from("10"), 1),
+        (String.from("101"), 1),
+        (String.from("1111111"), 2),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(s, k)| count_k_reducible_numbers(s, k)).collect();
+    println(f"{answers}");
+    // 800 digits, the constraints' most: all 1s with k from 1 to 5, a 1
+    // and 799 zeros with k from 1 to 3, and four at random with k 1 to 4
+    let mut seed = 3352;
+    let ones = "1".repeat(800);
+    let power = "1" + "0".repeat(799);
+    let mut big: Vec[i64] = (1..6).map(|k| count_k_reducible_numbers(ones, k)).collect();
+    for k in 1..4 {
+        big.push(count_k_reducible_numbers(power, k));
+    }
+    for k in 1..5 {
+        let s = random_bits(mut seed, 800);
+        big.push(count_k_reducible_numbers(s, k));
+    }
+    println(f"{big}");
+    // 2000 random strings of 1 to 60 digits, k from 1 to 5
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let length = 1 + next_random(mut seed) % 60;
+        let k = 1 + next_random(mut seed) % 5;
+        let s = random_bits(mut seed, length);
+        let got = count_k_reducible_numbers(s, k);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random strings: sum {total}, checksum {check}");
+}
