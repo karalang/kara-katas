@@ -1,0 +1,276 @@
+// LeetCode #3376: Minimum Time to Break Locks I -- the differential. The
+// five arms against the statement read literally: every order of the
+// locks, made by recursion, and for each the sword simulated minute by
+// minute, its energy growing by the factor each minute, the next lock
+// broken when the energy reaches its strength, the energy then set to 0
+// and the factor raised by k; the fewest minutes kept. 2000 random arrays
+// of 1 to 6 strengths up to a top of 1 to 30, k from 1 to 5, all drawn
+// before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from the largest strength divided by 1 + (n - 1) k, rounded up, to
+//     the sum of the strengths
+// P3  the strengths reversed: the same answer
+// P4  one strength raised by 1: an answer no less, and at most 1 more
+// P5  k one more: an answer no greater
+// P6  each arm agrees with at least three of the other four
+
+fn orders(n: i64, prefix: mut ref Vec[i64], all: mut ref Vec[Vec[i64]]) {
+    if prefix.len() == n {
+        all.push(prefix.clone());
+        return;
+    }
+    for i in 0..n {
+        if not prefix.contains(i) {
+            prefix.push(i);
+            orders(n, mut prefix, mut all);
+            prefix.pop();
+        }
+    }
+}
+
+fn literal(strength: ref Vec[i64], k: i64) -> i64 {
+    let mut all: Vec[Vec[i64]] = Vec.new();
+    let mut prefix: Vec[i64] = Vec.new();
+    orders(strength.len(), mut prefix, mut all);
+    let mut best = i64.MAX;
+    for order in all.iter() {
+        let mut minutes = 0;
+        let mut energy = 0;
+        let mut factor = 1;
+        let mut next = 0;
+        while next < order.len() {
+            minutes += 1;
+            energy += factor;
+            if energy >= strength[order[next]] {
+                energy = 0;
+                factor += k;
+                next += 1;
+            }
+        }
+        best = min(best, minutes);
+    }
+    best
+}
+
+
+// ---- subsets (a_locks.kara) -----------------------------------------
+
+fn subsets_find_minimum_time(strength: ref Vec[i64], k: i64) -> i64 {
+    let n = strength.len();
+    let full = 1 << n;
+    let mut best: Vec[i64] = Vec.filled(full, i64.MAX);
+    best[0] = 0;
+    for mask in 0..full {
+        if best[mask] == i64.MAX {
+            continue;
+        }
+        let x = 1 + mask.count_ones() * k;
+        for i in 0..n {
+            if mask & (1 << i) == 0 {
+                let next = mask | (1 << i);
+                let time = best[mask] + (strength[i] + x - 1) / x;
+                if time < best[next] {
+                    best[next] = time;
+                }
+            }
+        }
+    }
+    best[full - 1]
+}
+
+
+// ---- backtrack (a_locks_backtrack.kara) -----------------------------
+
+fn backtrack_least(strength: ref Vec[i64], k: i64, used: mut ref Vec[bool], broken: i64) -> i64 {
+    if broken == strength.len() {
+        return 0;
+    }
+    let x = 1 + broken * k;
+    let mut most_cheap = i64.MAX;
+    for i in 0..strength.len() {
+        if used[i] {
+            continue;
+        }
+        used[i] = true;
+        let time = strength[i].div_ceil(x) + backtrack_least(strength, k, mut used, broken + 1);
+        used[i] = false;
+        most_cheap = min(most_cheap, time);
+    }
+    most_cheap
+}
+
+fn backtrack_find_minimum_time(strength: ref Vec[i64], k: i64) -> i64 {
+    let mut used: Vec[bool] = Vec.filled(strength.len(), false);
+    backtrack_least(strength, k, mut used, 0)
+}
+
+
+// ---- perms (a_locks_perms.kara) -------------------------------------
+
+fn perms_next_order(order: mut ref Vec[i64]) -> bool {
+    let n = order.len();
+    let mut i = n - 1;
+    while i > 0 and order[i - 1] >= order[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while order[j] <= order[i - 1] {
+        j -= 1;
+    }
+    order.swap(i - 1, j);
+    order[i..].reverse();
+    true
+}
+
+fn perms_find_minimum_time(strength: ref Vec[i64], k: i64) -> i64 {
+    let mut order: Vec[i64] = (0..strength.len()).collect();
+    let mut best = i64.MAX;
+    loop {
+        let total: i64 = order.iter().enumerate().map(|(j, i)| (strength[i] + j * k) / (1 + j * k)).sum();
+        best = min(best, total);
+        if not perms_next_order(mut order) {
+            return best;
+        }
+    }
+}
+
+
+// ---- memo (a_locks_memo.kara) ---------------------------------------
+
+fn memo_standing(strength: ref Vec[i64], k: i64, left: i64, memo: mut ref Map[i64, i64]) -> i64 {
+    if left == 0 {
+        return 0;
+    }
+    if let Some(known) = memo.get(left) {
+        return known;
+    }
+    let broken = strength.len() - left.count_ones();
+    let x = 1 + broken * k;
+    let answer = (0..strength.len())
+        .filter(|i| left >> i & 1 == 1)
+        .map(|i| (strength[i] - 1) / x + 1 + memo_standing(strength, k, left ^ (1 << i), mut memo))
+        .min()
+        .unwrap();
+    memo.insert(left, answer);
+    answer
+}
+
+fn memo_find_minimum_time(strength: ref Vec[i64], k: i64) -> i64 {
+    let mut memo: Map[i64, i64] = Map.new();
+    memo_standing(strength, k, (1 << strength.len()) - 1, mut memo)
+}
+
+
+// ---- solution (a_locks_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn find_minimum_time(strength: Vec[i32], k: i32) -> i32 {
+        let n = strength.len();
+        let mut dp = Vec.filled(1 << n, i32.MAX);
+        dp[0] = 0;
+        for mask in 0..(1usize << n) {
+            if dp[mask] == i32.MAX {
+                continue;
+            }
+            let x = 1 + mask.count_ones() as i32 * k;
+            for i in 0..n {
+                if mask & (1 << i) == 0 {
+                    let nm = mask | (1 << i);
+                    dp[nm] = dp[nm].min(dp[mask] + (strength[i] + x - 1) / x);
+                }
+            }
+        }
+        dp[(1 << n) - 1]
+    }
+}
+
+fn solution_find_minimum_time(strength: ref Vec[i64], k: i64) -> i64 {
+    Solution.find_minimum_time(strength.iter().map(|x| x as i32).collect(), k as i32)
+}
+
+
+fn answer(arm: i64, strength: ref Vec[i64], k: i64) -> i64 {
+    match arm {
+        0 => subsets_find_minimum_time(strength, k),
+        1 => backtrack_find_minimum_time(strength, k),
+        2 => perms_find_minimum_time(strength, k),
+        3 => memo_find_minimum_time(strength, k),
+        _ => solution_find_minimum_time(strength, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["subsets", "backtrack", "perms", "memo", "solution"];
+    let mut seed = 3376;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let top = 1 + next_random(mut seed) % 30;
+        let strength: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % top).collect();
+        let k = 1 + next_random(mut seed) % 5;
+        cases.push((strength, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (strength, k)) in cases.iter().enumerate() {
+        let want = literal(strength, k);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = strength.len();
+        let largest = strength.iter().fold(0, |a, s| max(a, s));
+        let low = (largest + (n - 1) * k) / (1 + (n - 1) * k);
+        let high: i64 = strength.iter().sum();
+        let reversed: Vec[i64] = strength.iter().rev().collect();
+        let mut raised = strength.clone();
+        raised[case % n] += 1;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, strength, k)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let up = answer(arm, raised, k);
+            let verdicts = [
+                g == want,
+                g >= low and g <= high,
+                answer(arm, reversed, k) == g,
+                up >= g and up <= g + 1,
+                answer(arm, strength, k + 1) <= g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} strength {strength} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
