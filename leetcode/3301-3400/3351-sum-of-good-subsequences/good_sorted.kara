@@ -1,0 +1,78 @@
+// LeetCode #3351 -- a struct per value in a `SortedMap`: `Ends` holds how
+// many good subsequences end in that value and the sum of their
+// elements, each new value read from its neighbours' entries and its own
+// updated through `entry(..).or_insert(..)`. O(n log n)
+
+const MOD: i64 = 1000000007;
+
+#[derive(Clone, Copy)]
+struct Ends {
+    count: i64,
+    total: i64,
+}
+
+fn sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    let mut table: SortedMap[i64, Ends] = SortedMap.new();
+    let none = Ends { count: 0, total: 0 };
+    for x in nums.iter() {
+        let below = table.get(x - 1).cloned().unwrap_or(none);
+        let above = table.get(x + 1).cloned().unwrap_or(none);
+        let c = (below.count + above.count + 1) % MOD;
+        let s = (below.total + above.total + x * c) % MOD;
+        let mine = table.entry(x).or_insert(none);
+        mine.count = (mine.count + c) % MOD;
+        mine.total = (mine.total + s) % MOD;
+    }
+    let mut answer = 0;
+    for (_, ends) in table.iter() {
+        answer = (answer + ends.total) % MOD;
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's two examples and four more: one value, a 0 beside a 1,
+    // two equal values, and a run up and down
+    let examples: Vec[Vec[i64]] = [
+        [1, 2, 1].to_vec(),
+        [3, 4, 5].to_vec(),
+        [7].to_vec(),
+        [0, 1].to_vec(),
+        [5, 5].to_vec(),
+        [1, 2, 3, 2, 1].to_vec(),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|nums| sum_of_good_subsequences(nums)).collect();
+    println(f"{answers}");
+    // 10^5 values, the constraints' most: 1 and 2 by turns, a walk up and
+    // down by 1, values up to 10^5 at random, and 10^5 itself throughout
+    let mut seed = 3351;
+    let turns: Vec[i64] = (0..100000).map(|i| 1 + i % 2).collect();
+    let mut walk: Vec[i64] = [50000].to_vec();
+    for i in 1..100000 {
+        let step = if next_random(mut seed) % 2 == 0 { 1 } else { -1 };
+        walk.push(max(0, min(100000, walk[i - 1] + step)));
+    }
+    let scattered: Vec[i64] = (0..100000).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 100001).collect();
+    let flat: Vec[i64] = Vec.filled(100000, 100000);
+    let big = [sum_of_good_subsequences(turns), sum_of_good_subsequences(walk), sum_of_good_subsequences(scattered), sum_of_good_subsequences(flat)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 60 values from 0 to a top of 0 to 20
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let top = next_random(mut seed) % 21;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let sum = sum_of_good_subsequences(nums);
+        total += sum;
+        check = (check * 31 + sum) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}

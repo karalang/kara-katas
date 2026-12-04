@@ -1,0 +1,234 @@
+// LeetCode #3351: Sum of Good Subsequences -- the differential. The five
+// arms against the statement read literally: every non-empty
+// subsequence, chosen by the bits of a mask, kept when each two
+// neighbours in it differ by exactly 1, and the elements of all those
+// kept added up. 2000 random arrays of 1 to 10 values from 0 to a top of
+// 0 to 15, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  at least the sum of the values, each one alone being good
+// P3  the array reversed: the same answer
+// P4  every value raised by 1 and by 2: the three answers step evenly,
+//     each step the total length of the good subsequences
+// P5  a 1000 put at the end, far from every value: 1000 more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut answer = 0;
+    for mask in 1..(1 << n) {
+        let chosen: Vec[i64] = (0..n).filter(|i| (mask >> i) & 1 == 1).map(|i| nums[i]).collect();
+        let good = chosen.windows(2).into_iter().all(|pair| pair[0] - pair[1] == 1 or pair[1] - pair[0] == 1);
+        if good {
+            answer += chosen.iter().sum();
+        }
+    }
+    answer
+}
+
+
+// ---- star (a_good.kara) ---------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    let top = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 3, 0);
+    let mut total: Vec[i64] = Vec.filled(top + 3, 0);
+    for x in nums.iter() {
+        let at = x + 1;
+        let c = (count[at - 1] + count[at + 1] + 1) % STAR_MOD;
+        let s = (total[at - 1] + total[at + 1] + x * c) % STAR_MOD;
+        count[at] = (count[at] + c) % STAR_MOD;
+        total[at] = (total[at] + s) % STAR_MOD;
+    }
+    total.iter().fold(0, |sum, t| (sum + t) % STAR_MOD)
+}
+
+
+// ---- map (a_good_map.kara) ------------------------------------------
+
+const MAP_MOD: i64 = 1000000007;
+
+fn map_sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    let mut ends: Map[i64, (i64, i64)] = Map.new();
+    for x in nums.iter() {
+        let (c_below, s_below) = ends.get(x - 1).cloned().unwrap_or((0, 0));
+        let (c_above, s_above) = ends.get(x + 1).cloned().unwrap_or((0, 0));
+        let c = (c_below + c_above + 1) % MAP_MOD;
+        let s = (s_below + s_above + x * c) % MAP_MOD;
+        let entry = ends.entry(x).or_insert((0, 0));
+        *entry = ((entry.0 + c) % MAP_MOD, (entry.1 + s) % MAP_MOD);
+    }
+    ends.values().fold(0, |sum, (_, s)| (sum + s) % MAP_MOD)
+}
+
+
+// ---- through (a_good_through.kara) ----------------------------------
+
+const THROUGH_MOD: i64 = 1000000007;
+
+fn through_ending_at(values: ref Vec[i64], top: i64) -> Vec[i64] {
+    let mut by_value: Vec[i64] = Vec.filled(top + 3, 0);
+    let mut out: Vec[i64] = Vec.new();
+    for v in values.iter() {
+        let here = (1 + by_value[v] + by_value[v + 2]) % THROUGH_MOD;
+        by_value[v + 1] = (by_value[v + 1] + here) % THROUGH_MOD;
+        out.push(here);
+    }
+    out
+}
+
+fn through_sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    let top = nums.iter().max().unwrap();
+    let left = through_ending_at(nums, top);
+    let reversed: Vec[i64] = nums.iter().rev().collect();
+    let mut right = through_ending_at(reversed, top);
+    right.reverse();
+    let mut answer = 0;
+    for i in 0..nums.len() {
+        answer = (answer + nums[i] * left[i] % THROUGH_MOD * right[i]) % THROUGH_MOD;
+    }
+    answer
+}
+
+
+// ---- sorted (a_good_sorted.kara) ------------------------------------
+
+const SORTED_MOD: i64 = 1000000007;
+
+#[derive(Clone, Copy)]
+struct SortedEnds {
+    count: i64,
+    total: i64,
+}
+
+fn sorted_sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    let mut table: SortedMap[i64, SortedEnds] = SortedMap.new();
+    let none = SortedEnds { count: 0, total: 0 };
+    for x in nums.iter() {
+        let below = table.get(x - 1).cloned().unwrap_or(none);
+        let above = table.get(x + 1).cloned().unwrap_or(none);
+        let c = (below.count + above.count + 1) % SORTED_MOD;
+        let s = (below.total + above.total + x * c) % SORTED_MOD;
+        let mine = table.entry(x).or_insert(none);
+        mine.count = (mine.count + c) % SORTED_MOD;
+        mine.total = (mine.total + s) % SORTED_MOD;
+    }
+    let mut answer = 0;
+    for (_, ends) in table.iter() {
+        answer = (answer + ends.total) % SORTED_MOD;
+    }
+    answer
+}
+
+
+// ---- solution (a_good_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn sum_of_good_subsequences(nums: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mx = *nums.iter().max().unwrap() as i64;
+        let mut cnt = Vec.filled(mx + 2, 0);
+        let mut sum = Vec.filled(mx + 2, 0);
+        for x in ref nums {
+            let x = x as i64;
+            let mut c = 1;
+            let mut s = x;
+            if x > 0 {
+                c += cnt[x - 1];
+                s += sum[x - 1] + cnt[x - 1] * x % MOD;
+            }
+            c += cnt[x + 1];
+            s += sum[x + 1] + cnt[x + 1] * x % MOD;
+            cnt[x] = (cnt[x] + c) % MOD;
+            sum[x] = (sum[x] + s) % MOD;
+        }
+        (sum.iter().sum() % MOD) as i32
+    }
+}
+
+fn solution_sum_of_good_subsequences(nums: ref Vec[i64]) -> i64 {
+    Solution.sum_of_good_subsequences(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_sum_of_good_subsequences(nums),
+        1 => map_sum_of_good_subsequences(nums),
+        2 => through_sum_of_good_subsequences(nums),
+        3 => sorted_sum_of_good_subsequences(nums),
+        _ => solution_sum_of_good_subsequences(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "map", "through", "sorted", "solution"];
+    let mut seed = 3351;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let top = next_random(mut seed) % 16;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let plain: i64 = nums.iter().sum();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let up_one: Vec[i64] = nums.iter().map(|v| v + 1).collect();
+        let up_two: Vec[i64] = nums.iter().map(|v| v + 2).collect();
+        let mut far = nums.clone();
+        far.push(1000);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let (one, two) = (answer(arm, up_one), answer(arm, up_two));
+            let verdicts = [
+                g == want,
+                g >= plain,
+                answer(arm, reversed) == g,
+                one - g == two - one and one > g,
+                answer(arm, far) == g + 1000,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
