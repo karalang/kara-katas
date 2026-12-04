@@ -1,0 +1,113 @@
+// LeetCode #3362 -- the same sweep with the waiting queries counted in a
+// `SortedMap` from where they end to how many end there; the furthest
+// is its last key, and a count that falls to 0 is taken out. O((n + q)
+// log n)
+
+fn max_removal(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut starting: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for q in queries.iter() {
+        starting[q[0]].push(q[1]);
+    }
+    let mut waiting: SortedMap[i64, i64] = SortedMap.new();
+    let mut ends: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut reach = 0;
+    let mut used = 0;
+    for i in 0..n {
+        reach -= ends[i];
+        for end in starting[i].iter() {
+            *waiting.entry(end).or_insert(0) += 1;
+        }
+        while reach < nums[i] {
+            let far = match waiting.last() {
+                Some((end, _)) => *end,
+                None => return -1,
+            };
+            if far < i {
+                return -1;
+            }
+            let left = waiting[far] - 1;
+            if left == 0 {
+                waiting.remove(far);
+            } else {
+                waiting.insert(far, left);
+            }
+            reach += 1;
+            ends[far + 1] += 1;
+            used += 1;
+        }
+    }
+    queries.len() - used
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_queries(seed: mut ref i64, n: i64, count: i64) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..count {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        queries.push([min(a, b), max(a, b)].to_vec());
+    }
+    queries
+}
+
+fn main() {
+    // LeetCode's three examples and three more: nothing to clear, one
+    // query just enough, and two short queries that one long one replaces
+    let examples: Vec[(Vec[i64], Vec[Vec[i64]])] = [
+        ([2, 0, 2].to_vec(), [[0, 2].to_vec(), [0, 2].to_vec(), [1, 1].to_vec()].to_vec()),
+        ([1, 1, 1, 1].to_vec(), [[1, 3].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [1, 2].to_vec()].to_vec()),
+        ([1, 2, 3, 4].to_vec(), [[0, 3].to_vec()].to_vec()),
+        ([0, 0].to_vec(), [[0, 1].to_vec(), [1, 1].to_vec()].to_vec()),
+        ([1].to_vec(), [[0, 0].to_vec()].to_vec()),
+        ([1, 1].to_vec(), [[0, 0].to_vec(), [1, 1].to_vec(), [0, 1].to_vec()].to_vec()),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, queries)| max_removal(nums, queries)).collect();
+    println(f"{answers}");
+    // 10^5 values and 10^5 queries, the constraints' most: all 1s under
+    // queries over everything; random ranges with values to 3, none above
+    // its place's reach; and the same with one place raised past it
+    let mut seed = 3362;
+    let n = 100000;
+    let ones: Vec[i64] = Vec.filled(n, 1);
+    let wholes: Vec[Vec[i64]] = Vec.filled(n, [0, n - 1].to_vec());
+    let ranges = random_queries(mut seed, n, n);
+    let mut delta: Vec[i64] = Vec.filled(n + 1, 0);
+    for q in ranges.iter() {
+        delta[q[0]] += 1;
+        delta[q[1] + 1] -= 1;
+    }
+    let mut full: Vec[i64] = Vec.new();
+    let mut reach = 0;
+    for i in 0..n {
+        reach += delta[i];
+        full.push(reach);
+    }
+    let small: Vec[i64] = (0..n).map(|i| next_random(mut seed) % (min(3, full[i]) + 1)).collect();
+    let mut over = small.clone();
+    let at = next_random(mut seed) % n;
+    over[at] = full[at] + 1;
+    let big = [max_removal(ones, wholes), max_removal(small, ranges), max_removal(over, ranges)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 30 values from 0 to a top of 0 to 4,
+    // each with 1 to 20 random ranges
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = next_random(mut seed) % 5;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let count = 1 + next_random(mut seed) % 20;
+        let queries = random_queries(mut seed, n, count);
+        let got = max_removal(nums, queries);
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
