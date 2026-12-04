@@ -1,0 +1,147 @@
+// LeetCode #1489: Find Critical and Pseudo-Critical Edges in Minimum
+// Spanning Tree -- a Rust solution as LeetCode's Rust users write it,
+// carried to Kāra by `karac fix`
+
+struct Solution {}
+
+fn find(p: mut ref Vec[i64], x: i64) -> i64 {
+    if p[x] != x {
+        let px = p[x];
+        p[x] = find(mut p, px);
+    }
+    p[x]
+}
+
+impl Solution {
+    pub fn find_critical_and_pseudo_critical_edges(n: i32, edges: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+        let n = n as i64;
+        let mut idx: Vec[i64] = (0..edges.len()).collect();
+        idx.sort_by_key(|i| edges[i][2]);
+        let mst = |skip: Option[i64], pick: Option[i64]| {
+            let mut parent: Vec[i64] = (0..n).collect();
+            let mut weight: i32 = 0;
+            let mut count = 0;
+            if let Some(k) = pick {
+                let (a, b) = (edges[k][0] as i64, edges[k][1] as i64);
+                let (ra, rb) = (find(mut parent, a), find(mut parent, b));
+                parent[ra] = rb;
+                weight += edges[k][2];
+                count += 1;
+            }
+            for i in ref idx {
+                if Some(i) == skip {
+                    continue;
+                }
+                let (a, b) = (edges[i][0] as i64, edges[i][1] as i64);
+                let (ra, rb) = (find(mut parent, a), find(mut parent, b));
+                if ra != rb {
+                    parent[ra] = rb;
+                    weight += edges[i][2];
+                    count += 1;
+                }
+            }
+            if count == n - 1 { weight } else { i32.MAX }
+        };
+        let base = mst(None, None);
+        let mut critical = Vec.new();
+        let mut pseudo = Vec.new();
+        for i in 0..edges.len() {
+            if mst(Some(i), None) > base {
+                critical.push(i as i32);
+            } else if mst(None, Some(i)) == base {
+                pseudo.push(i as i32);
+            }
+        }
+        [critical, pseudo]
+    }
+}
+
+fn find_critical_and_pseudo_critical_edges(n: i32, edges: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+    Solution.find_critical_and_pseudo_critical_edges(n, edges)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the answer with each list sorted, since any order is right
+fn answer(n: i32, edges: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+    let mut ans = find_critical_and_pseudo_critical_edges(n, edges);
+    for i in 0..ans.len() {
+        ans[i].sort();
+    }
+    ans
+}
+
+// a connected graph of `n` nodes: a random tree, then `extra` tries at an
+// edge between a pair not yet joined, up to 200 edges, weights from 1 to
+// `top`
+fn graph(seed: mut ref i64, n: i64, extra: i64, top: i64) -> Vec[Vec[i32]] {
+    let mut edges: Vec[Vec[i32]] = Vec.new();
+    let mut joined: Set[(i64, i64)] = Set.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        joined.insert((u, v));
+        edges.push([u as i32, v as i32, (1 + next_random(mut seed) % top) as i32].to_vec());
+    }
+    for _ in 0..extra {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        let pair = if a < b { (a, b) } else { (b, a) };
+        if a != b and edges.len() < 200 and not joined.contains(pair) {
+            joined.insert(pair);
+            edges.push([pair.0 as i32, pair.1 as i32, (1 + next_random(mut seed) % top) as i32].to_vec());
+        }
+    }
+    edges
+}
+
+fn fold(check: i64, ans: Vec[Vec[i32]]) -> i64 {
+    let mut c = check;
+    for list in ans.iter() {
+        c = (c * 31 + list.len() + 1) % 1000000007;
+        for e in list.iter() {
+            c = (c * 31 + e + 1) % 1000000007;
+        }
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{answer(5, [[0, 1, 1], [1, 2, 1], [2, 3, 2], [0, 3, 2], [0, 4, 3], [3, 4, 3], [1, 4, 6]])}");
+    println(f"{answer(4, [[0, 1, 1], [1, 2, 1], [2, 3, 1], [0, 3, 1]])}");
+    // the edges: one edge; a tree, every edge in it; a triangle of equal
+    // weights; a heavy edge closing a cycle; a light one closing it; two
+    // parallel routes of equal weight
+    println(f"{answer(2, [[0, 1, 5]])}");
+    println(f"{answer(4, [[0, 1, 3], [1, 2, 1], [1, 3, 2]])}");
+    println(f"{answer(3, [[0, 1, 1], [1, 2, 1], [0, 2, 1]])}");
+    println(f"{answer(3, [[0, 1, 1], [1, 2, 1], [0, 2, 9]])}");
+    println(f"{answer(3, [[0, 1, 4], [1, 2, 4], [0, 2, 1]])}");
+    println(f"{answer(4, [[0, 1, 1], [1, 3, 1], [0, 2, 1], [2, 3, 1], [0, 3, 3]])}");
+    // the constraints' most: 100 nodes and 200 edges, weights from 1 to 1000,
+    // and again from 1 to 3, so the weights tie
+    let mut seed = 1489;
+    for top in [1000, 3] {
+        let edges = graph(mut seed, 100, 400, top);
+        let ans = answer(100, edges);
+        println(f"{edges.len()} edges to {top}: {ans[0].len()} critical, {ans[1].len()} pseudo-critical, checksum {fold(0, ans)}");
+    }
+    // 2000 random graphs of 2 to 8 nodes, weights from 1 to 4
+    let mut check = 0;
+    let mut counts = [0, 0];
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let extra = next_random(mut seed) % (2 * n);
+        let edges = graph(mut seed, n, extra, 4);
+        let ans = answer(n as i32, edges);
+        counts[0] += ans[0].len();
+        counts[1] += ans[1].len();
+        check = fold(check, ans);
+    }
+    println(f"2000 random graphs: {counts[0]} critical, {counts[1]} pseudo-critical, checksum {check}");
+}

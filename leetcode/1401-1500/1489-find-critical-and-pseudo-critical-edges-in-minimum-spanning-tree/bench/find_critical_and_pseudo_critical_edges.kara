@@ -1,0 +1,112 @@
+// LeetCode #1489: Find Critical and Pseudo-Critical Edges in Minimum
+// Spanning Tree -- the bench, mirroring the ★ arm: Kruskal's weight once,
+// then once for each edge left out and once for each edge taken first.
+// One graph of 100 nodes and 200 edges, weights from 1 to 50; 2000 passes,
+// each giving one edge a new weight.
+struct Dsu {
+    parent: Vec[i64],
+    parts: i64,
+}
+
+impl Dsu {
+    fn new(n: i64) -> Dsu {
+        Dsu { parent: (0..n).collect(), parts: n }
+    }
+
+    fn find(mut ref self, x: i64) -> i64 {
+        let mut root = x;
+        while self.parent[root] != root {
+            root = self.parent[root];
+        }
+        let mut y = x;
+        while self.parent[y] != root {
+            let up = self.parent[y];
+            self.parent[y] = root;
+            y = up;
+        }
+        root
+    }
+
+    fn union(mut ref self, a: i64, b: i64) -> bool {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra == rb {
+            return false;
+        }
+        self.parent[ra] = rb;
+        self.parts -= 1;
+        true
+    }
+}
+
+// the weight of the lightest spanning tree that leaves out edge `skip` and
+// holds edge `force`, -1 for none; `None` when no tree spans the graph
+fn tree_weight(n: i64, edges: Vec[Vec[i32]], order: Vec[i64], skip: i64, force: i64) -> Option[i64] {
+    let mut dsu = Dsu.new(n);
+    let mut total = 0;
+    if force >= 0 {
+        dsu.union(edges[force][0], edges[force][1]);
+        total += edges[force][2];
+    }
+    for i in order {
+        if i != skip and dsu.union(edges[i][0], edges[i][1]) {
+            total += edges[i][2];
+        }
+    }
+    if dsu.parts == 1 { Some(total) } else { None }
+}
+
+fn find_critical_and_pseudo_critical_edges(n: i32, edges: Vec[Vec[i32]]) -> Vec[Vec[i32]] {
+    let mut order: Vec[i64] = (0..edges.len()).collect();
+    order.sort_by_key(|i| edges[i][2]);
+    let best = tree_weight(n, edges, order, -1, -1);
+    let mut critical: Vec[i32] = Vec.new();
+    let mut pseudo: Vec[i32] = Vec.new();
+    for i in 0..edges.len() {
+        if tree_weight(n, edges, order, i, -1) != best {
+            critical.push(i as i32);
+        } else if tree_weight(n, edges, order, -1, i) == best {
+            pseudo.push(i as i32);
+        }
+    }
+    [critical, pseudo].to_vec()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1489;
+    let n = 100;
+    // a random tree, then edges between pairs not yet joined, up to 200
+    let mut edges: Vec[Vec[i32]] = Vec.new();
+    let mut joined: Set[(i64, i64)] = Set.new();
+    for v in 1..n {
+        let u = next_random(mut seed) % v;
+        joined.insert((u, v));
+        edges.push([u as i32, v as i32, (1 + next_random(mut seed) % 50) as i32].to_vec());
+    }
+    while edges.len() < 200 {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        let pair = if a < b { (a, b) } else { (b, a) };
+        if a != b and not joined.contains(pair) {
+            joined.insert(pair);
+            edges.push([pair.0 as i32, pair.1 as i32, (1 + next_random(mut seed) % 50) as i32].to_vec());
+        }
+    }
+    let mut check = 0;
+    for pass in 0..2000 {
+        edges[(check + pass * 37) % 200][2] = (1 + (check + pass) % 50) as i32;
+        let ans = find_critical_and_pseudo_critical_edges(n as i32, edges);
+        for list in ans.iter() {
+            check = (check * 31 + list.len() + 1) % 1000000007;
+            for e in list.iter() {
+                check = (check * 31 + e + 1) % 1000000007;
+            }
+        }
+    }
+    println(f"2000 passes over 200 edges: checksum {check}");
+}
