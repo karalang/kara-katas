@@ -1,0 +1,73 @@
+// LeetCode #1840: Maximum Building Height -- a Rust solution as LeetCode's
+// Rust users write it, carried to Kāra by `karac fix`
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_building(n: i32, restrictions: Vec[Vec[i32]]) -> i32 {
+        let mut r: Vec[(i64, i64)] = restrictions.iter().map(|v| (v[0] as i64, v[1] as i64)).collect();
+        r.push((1, 0));
+        r.sort();
+        let m = r.len();
+        for i in 1..m {
+            r[i].1 = r[i].1.min(r[i - 1].1 + r[i].0 - r[i - 1].0);
+        }
+        for i in (0..m - 1).rev() {
+            r[i].1 = r[i].1.min(r[i + 1].1 + r[i + 1].0 - r[i].0);
+        }
+        let mut ans = 0;
+        for i in 1..m {
+            let (x1, h1) = r[i - 1];
+            let (x2, h2) = r[i];
+            ans = ans.max((h1 + h2 + x2 - x1) / 2);
+        }
+        ans = ans.max(r[m - 1].1 + n - r[m - 1].0);
+        ans as i32
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn rows(pairs: Slice[(i64, i64)]) -> Vec[Vec[i32]] {
+    pairs.iter().map(|(id, height)| [id as i32, height as i32].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{Solution.max_building(5, rows([(2, 1), (4, 1)][..]))} {Solution.max_building(6, rows([][..]))} {Solution.max_building(10, rows([(5, 3), (2, 5), (7, 4), (10, 3)][..]))}");
+    // the edges: two buildings; a 0 at building 2, then a free climb; a
+    // limit too loose to matter; a 0 at the end, which caps the middle; a
+    // tight limit late that caps an early loose one; 10^9 buildings
+    println(f"{Solution.max_building(2, rows([][..]))} {Solution.max_building(10, rows([(2, 0)][..]))} {Solution.max_building(5, rows([(3, 100)][..]))} {Solution.max_building(10, rows([(10, 0)][..]))} {Solution.max_building(10, rows([(8, 1), (3, 5)][..]))} {Solution.max_building(1000000000, rows([][..]))}");
+    // the constraints' most: 10^9 buildings and 10^5 restrictions, given
+    // out of order, with limits up to 10^9 and with limits up to 10
+    let mut seed = 1840;
+    let mut loose: Vec[(i64, i64)] = Vec.new();
+    let mut tight: Vec[(i64, i64)] = Vec.new();
+    for k in 0..100000 {
+        let slot = k * 7919 % 100000;
+        let id = 2 + slot * 9999 + next_random(mut seed) % 9999;
+        loose.push((id, (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001));
+        tight.push((id, next_random(mut seed) % 11));
+    }
+    println(f"the most: {Solution.max_building(1000000000, rows(loose[..]))} {Solution.max_building(1000000000, rows(tight[..]))}");
+    // 3000 random cases of 2 to 20 buildings, a third of them restricted to
+    // 0 to 11, given from the last building back
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 19;
+        let mut picked: Vec[(i64, i64)] = Vec.new();
+        for id in (2..n + 1).rev() {
+            if next_random(mut seed) % 3 == 0 {
+                picked.push((id, next_random(mut seed) % 12));
+            }
+        }
+        check = (check * 31 + Solution.max_building(n as i32, rows(picked[..]))) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}

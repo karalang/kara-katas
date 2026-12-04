@@ -1,0 +1,87 @@
+// LeetCode #1840: Maximum Building Height -- the limits tightened from the
+// lowest up, as a shortest path along the street: the restrictions sorted
+// by building, building 1's 0 among them, and a `PriorityQueue` popping the
+// lowest limit not yet final, which caps the limits beside it at it plus
+// the gap. A limit is final when it pops, as nothing lower is left to cap
+// it. The peaks between the limits are found as the ★ arm finds them.
+// O(m log m)
+
+fn max_building(n: i64, restrictions: Vec[Vec[i64]]) -> i64 {
+    let mut limits: Vec[(i64, i64)] = restrictions.iter().map(|r| (r[0], r[1])).collect();
+    limits.push((1, 0));
+    limits.sort();
+    let m = limits.len();
+    let mut cap: Vec[i64] = limits.iter().map(|l| l.1).collect();
+    let mut done: Vec[bool] = Vec.filled(m, false);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for i in 0..m {
+        queue.push((cap[i], i));
+    }
+    while let Some((height, i)) = queue.pop() {
+        if done[i] or height > cap[i] {
+            continue;
+        }
+        done[i] = true;
+        if i > 0 and height + limits[i].0 - limits[i - 1].0 < cap[i - 1] {
+            cap[i - 1] = height + limits[i].0 - limits[i - 1].0;
+            queue.push((cap[i - 1], i - 1));
+        }
+        if i + 1 < m and height + limits[i + 1].0 - limits[i].0 < cap[i + 1] {
+            cap[i + 1] = height + limits[i + 1].0 - limits[i].0;
+            queue.push((cap[i + 1], i + 1));
+        }
+    }
+    let mut best = 0;
+    for i in 1..m {
+        let gap = limits[i].0 - limits[i - 1].0;
+        let peak = cap[i - 1].max(cap[i]) + (gap - (cap[i - 1] - cap[i]).abs()) / 2;
+        best = best.max(peak);
+    }
+    best.max(cap[m - 1] + n - limits[m - 1].0)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn rows(pairs: Slice[(i64, i64)]) -> Vec[Vec[i64]] {
+    pairs.iter().map(|(id, height)| [id, height].to_vec()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{max_building(5, rows([(2, 1), (4, 1)][..]))} {max_building(6, rows([][..]))} {max_building(10, rows([(5, 3), (2, 5), (7, 4), (10, 3)][..]))}");
+    // the edges: two buildings; a 0 at building 2, then a free climb; a
+    // limit too loose to matter; a 0 at the end, which caps the middle; a
+    // tight limit late that caps an early loose one; 10^9 buildings
+    println(f"{max_building(2, rows([][..]))} {max_building(10, rows([(2, 0)][..]))} {max_building(5, rows([(3, 100)][..]))} {max_building(10, rows([(10, 0)][..]))} {max_building(10, rows([(8, 1), (3, 5)][..]))} {max_building(1000000000, rows([][..]))}");
+    // the constraints' most: 10^9 buildings and 10^5 restrictions, given
+    // out of order, with limits up to 10^9 and with limits up to 10
+    let mut seed = 1840;
+    let mut loose: Vec[(i64, i64)] = Vec.new();
+    let mut tight: Vec[(i64, i64)] = Vec.new();
+    for k in 0..100000 {
+        let slot = k * 7919 % 100000;
+        let id = 2 + slot * 9999 + next_random(mut seed) % 9999;
+        loose.push((id, (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001));
+        tight.push((id, next_random(mut seed) % 11));
+    }
+    println(f"the most: {max_building(1000000000, rows(loose[..]))} {max_building(1000000000, rows(tight[..]))}");
+    // 3000 random cases of 2 to 20 buildings, a third of them restricted to
+    // 0 to 11, given from the last building back
+    let mut check = 0;
+    for _ in 0..3000 {
+        let n = 2 + next_random(mut seed) % 19;
+        let mut picked: Vec[(i64, i64)] = Vec.new();
+        for id in (2..n + 1).rev() {
+            if next_random(mut seed) % 3 == 0 {
+                picked.push((id, next_random(mut seed) % 12));
+            }
+        }
+        check = (check * 31 + max_building(n, rows(picked[..]))) % 1000000007;
+    }
+    println(f"3000 random cases: checksum {check}");
+}
