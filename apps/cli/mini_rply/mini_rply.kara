@@ -62,7 +62,7 @@ struct ReParser {
 }
 
 fn rp_peek(p: ref ReParser) -> Option[char] {
-    if p.pos < p.cs.len() as i64 { Some(p.cs[p.pos as usize]) } else { None }
+    if p.pos < p.cs.len() as i64 { Some(p.cs[p.pos]) } else { None }
 }
 
 fn rp_at(p: ref ReParser, c: char) -> bool {
@@ -169,13 +169,13 @@ fn escape_char(c: char) -> char {
 }
 
 fn re_atom(p: mut ref ReParser) -> Re {
-    let c = p.cs[p.pos as usize];
+    let c = p.cs[p.pos];
     p.pos += 1;
     if c == '.' {
         return Re.Any;
     }
     if c == '(' {
-        if rp_at(p, '?') and p.pos + 1 < p.cs.len() as i64 and p.cs[(p.pos + 1) as usize] == ':' {
+        if rp_at(p, '?') and p.pos + 1 < p.cs.len() as i64 and p.cs[p.pos + 1] == ':' {
             p.pos += 2;
         }
         let inner = re_alt(mut p);
@@ -188,7 +188,7 @@ fn re_atom(p: mut ref ReParser) -> Re {
         return Re.Class(re_class(mut p));
     }
     if c == '\\' {
-        let e = p.cs[p.pos as usize];
+        let e = p.cs[p.pos];
         p.pos += 1;
         if e == 'd' or e == 'w' or e == 's' or e == 'D' or e == 'W' or e == 'S' {
             return Re.Class(CharClass { negated: false, ranges: Vec.new(), named: vec![e] });
@@ -212,7 +212,7 @@ fn re_class(p: mut ref ReParser) -> CharClass {
     }
     let mut first = true;
     loop {
-        let c = p.cs[p.pos as usize];
+        let c = p.cs[p.pos];
         p.pos += 1;
         if c == ']' and not first {
             break;
@@ -220,7 +220,7 @@ fn re_class(p: mut ref ReParser) -> CharClass {
         first = false;
         let mut lo = c;
         if c == '\\' {
-            let e = p.cs[p.pos as usize];
+            let e = p.cs[p.pos];
             p.pos += 1;
             if e == 'd' or e == 'w' or e == 's' or e == 'D' or e == 'W' or e == 'S' {
                 cls.named.push(e);
@@ -228,12 +228,12 @@ fn re_class(p: mut ref ReParser) -> CharClass {
             }
             lo = escape_char(e);
         }
-        if rp_at(p, '-') and p.pos + 1 < p.cs.len() as i64 and p.cs[(p.pos + 1) as usize] != ']' {
+        if rp_at(p, '-') and p.pos + 1 < p.cs.len() as i64 and p.cs[p.pos + 1] != ']' {
             p.pos += 1;
-            let mut hi = p.cs[p.pos as usize];
+            let mut hi = p.cs[p.pos];
             p.pos += 1;
             if hi == '\\' {
-                hi = escape_char(p.cs[p.pos as usize]);
+                hi = escape_char(p.cs[p.pos]);
                 p.pos += 1;
             }
             cls.ranges.push((lo, hi));
@@ -320,18 +320,18 @@ fn compile_re(re: ref Re, prog: mut ref Vec[Inst], classes: mut ref Vec[CharClas
             while k < n {
                 if k < n - 1 {
                     let split = emit(mut prog, OP_SPLIT, ' ', 0, 0);
-                    prog[split as usize].x = prog.len() as i64;
-                    compile_re(alts[k as usize], mut prog, mut classes);
+                    prog[split].x = prog.len() as i64;
+                    compile_re(alts[k], mut prog, mut classes);
                     jumps.push(emit(mut prog, OP_JMP, ' ', 0, 0));
-                    prog[split as usize].y = prog.len() as i64;
+                    prog[split].y = prog.len() as i64;
                 } else {
-                    compile_re(alts[k as usize], mut prog, mut classes);
+                    compile_re(alts[k], mut prog, mut classes);
                 }
                 k += 1;
             }
             let end = prog.len() as i64;
             for j in jumps.iter() {
-                prog[*j as usize].x = end;
+                prog[*j].x = end;
             }
         }
         Re.Repeat(inner, lo, hi, greedy) => {
@@ -364,11 +364,11 @@ fn compile_re(re: ref Re, prog: mut ref Vec[Inst], classes: mut ref Vec[CharClas
 
 fn set_split(prog: mut ref Vec[Inst], at: i64, take: i64, skip: i64, greedy: bool) {
     if greedy {
-        prog[at as usize].x = take;
-        prog[at as usize].y = skip;
+        prog[at].x = take;
+        prog[at].y = skip;
     } else {
-        prog[at as usize].x = skip;
-        prog[at as usize].y = take;
+        prog[at].x = skip;
+        prog[at].y = take;
     }
 }
 
@@ -383,7 +383,7 @@ fn compile_pattern(src: ref String) -> Pattern {
 }
 
 fn word_at(s: ref Vec[char], k: i64) -> bool {
-    k >= 0 and k < s.len() as i64 and is_word(s[k as usize])
+    k >= 0 and k < s.len() as i64 and is_word(s[k])
 }
 
 // re.match(s, pos): the end of the first match the backtracking order
@@ -394,13 +394,13 @@ fn match_at(pat: ref Pattern, s: ref Vec[char], start: i64) -> i64 {
     while stack.len() > 0 {
         let mut (pc, pos) = stack.pop().unwrap();
         loop {
-            let inst = pat.prog[pc as usize].clone();
+            let inst = pat.prog[pc].clone();
             let op = inst.op;
             if op == OP_MATCH {
                 return pos;
             }
             if op == OP_CHAR {
-                if pos < n and s[pos as usize] == inst.c {
+                if pos < n and s[pos] == inst.c {
                     pc += 1;
                     pos += 1;
                     continue;
@@ -408,7 +408,7 @@ fn match_at(pat: ref Pattern, s: ref Vec[char], start: i64) -> i64 {
                 break;
             }
             if op == OP_ANY {
-                if pos < n and s[pos as usize] != '\n' {
+                if pos < n and s[pos] != '\n' {
                     pc += 1;
                     pos += 1;
                     continue;
@@ -416,7 +416,7 @@ fn match_at(pat: ref Pattern, s: ref Vec[char], start: i64) -> i64 {
                 break;
             }
             if op == OP_CLASS {
-                if pos < n and class_matches(pat.classes[inst.x as usize], s[pos as usize]) {
+                if pos < n and class_matches(pat.classes[inst.x], s[pos]) {
                     pc += 1;
                     pos += 1;
                     continue;
@@ -486,7 +486,7 @@ fn update_pos(st: mut ref LexStream, start: i64, end: i64) -> i64 {
     st.idx = end;
     let mut k = start;
     while k < end {
-        if st.s[k as usize] == '\n' {
+        if st.s[k] == '\n' {
             st.lineno += 1;
         }
         k += 1;
@@ -494,7 +494,7 @@ fn update_pos(st: mut ref LexStream, start: i64, end: i64) -> i64 {
     let mut last_nl: i64 = -1;
     k = 0;
     while k < start {
-        if st.s[k as usize] == '\n' {
+        if st.s[k] == '\n' {
             last_nl = k;
         }
         k += 1;
@@ -506,7 +506,7 @@ fn chars_str(cs: ref Vec[char], a: i64, b: i64) -> String {
     let mut out = String.new();
     let mut k = a;
     while k < b {
-        out.push(cs[k as usize]);
+        out.push(cs[k]);
         k += 1;
     }
     out
@@ -689,8 +689,8 @@ fn add_production(g: mut ref Grammar, name: ref String, syms: ref Vec[String], p
             let mut precname = String.new();
             let mut k = syms.len() as i64 - 1;
             while k >= 0 {
-                if is_terminal(g, syms[k as usize]) {
-                    precname = syms[k as usize].clone();
+                if is_terminal(g, syms[k]) {
+                    precname = syms[k].clone();
                     break;
                 }
                 k -= 1;
@@ -711,11 +711,11 @@ fn add_production(g: mut ref Grammar, name: ref String, syms: ref Vec[String], p
     for t in syms.iter() {
         let k = find_key(g.terminals, t);
         if k >= 0 {
-            g.terminals[k as usize].1.push(pnumber);
+            g.terminals[k].1.push(pnumber);
         } else {
             let j = find_key(g.nonterminals, t);
             if j >= 0 {
-                g.nonterminals[j as usize].1.push(pnumber);
+                g.nonterminals[j].1.push(pnumber);
             } else {
                 g.nonterminals.push((t.clone(), vec![pnumber]));
             }
@@ -730,7 +730,7 @@ fn add_production(g: mut ref Grammar, name: ref String, syms: ref Vec[String], p
     g.productions.push(Production { number: pnumber, name: name.clone(), prod: syms.clone(), assoc, level, unique_syms: unique, first_item: -1 });
     let k = find_key(g.prod_names, name);
     if k >= 0 {
-        g.prod_names[k as usize].1.push(pnumber);
+        g.prod_names[k].1.push(pnumber);
     } else {
         g.prod_names.push((name.clone(), vec![pnumber]));
     }
@@ -752,7 +752,7 @@ fn set_start(g: mut ref Grammar) {
     let start = g.productions[1].name.clone();
     g.productions[0] = Production { number: 0, name: "S'".to_string(), prod: vec![start.clone()], assoc: "right".to_string(), level: 0, unique_syms: vec![start.clone()], first_item: -1 };
     let k = find_key(g.nonterminals, start);
-    g.nonterminals[k as usize].1.push(0);
+    g.nonterminals[k].1.push(0);
     g.start = start;
 }
 
@@ -778,15 +778,15 @@ fn unused_productions(g: ref Grammar) -> Vec[String] {
 
 fn prods_of(g: ref Grammar, sym: ref String) -> Vec[i64] {
     let k = find_key(g.prod_names, sym);
-    if k >= 0 { g.prod_names[k as usize].1.clone() } else { Vec.new() }
+    if k >= 0 { g.prod_names[k].1.clone() } else { Vec.new() }
 }
 
 fn build_lritems(g: mut ref Grammar) {
     let mut n: i64 = 0;
     while n < g.productions.len() as i64 {
-        let p = g.productions[n as usize].clone();
+        let p = g.productions[n].clone();
         let len = p.prod.len() as i64;
-        g.productions[n as usize].first_item = g.items.len() as i64;
+        g.productions[n].first_item = g.items.len() as i64;
         let mut i: i64 = 0;
         while i <= len {
             let mut prod: Vec[String] = Vec.new();
@@ -795,15 +795,15 @@ fn build_lritems(g: mut ref Grammar) {
                 if k == i {
                     prod.push(".".to_string());
                 }
-                prod.push(p.prod[k as usize].clone());
+                prod.push(p.prod[k].clone());
                 k += 1;
             }
             if i == len {
                 prod.push(".".to_string());
             }
             // p.prod[i - 1], where i == 0 reads the last symbol
-            let before = if len == 0 { None } else if i == 0 { Some(p.prod[(len - 1) as usize].clone()) } else { Some(p.prod[(i - 1) as usize].clone()) };
-            let after = if i < len { prods_of(g, p.prod[i as usize]) } else { Vec.new() };
+            let before = if len == 0 { None } else if i == 0 { Some(p.prod[len - 1].clone()) } else { Some(p.prod[i - 1].clone()) };
+            let after = if i < len { prods_of(g, p.prod[i]) } else { Vec.new() };
             let id = g.items.len() as i64;
             let next = if i < len { id + 1 } else { -1 };
             g.items.push(Item { name: p.name.clone(), prod, number: n, lr_index: i, lr_after: after, lr_before: before, next, unique_syms: p.unique_syms.clone() });
@@ -826,7 +826,7 @@ fn first_of_seq(g: ref Grammar, beta: ref Vec[String]) -> Result[Vec[String], St
             return Err(f"KeyError: {py_repr(x)}");
         }
         let mut x_empty = false;
-        for f in g.first[k as usize].1.iter() {
+        for f in g.first[k].1.iter() {
             if *f == "<empty>" {
                 x_empty = true;
             } else if not result.contains(f) {
@@ -866,14 +866,14 @@ fn compute_first(g: mut ref Grammar) -> Result[(), String] {
             if k < 0 {
                 return Err(f"KeyError: {py_repr(n)}");
             }
-            let ps = g.prod_names[k as usize].1.clone();
+            let ps = g.prod_names[k].1.clone();
             for pn in ps.iter() {
-                let body = g.productions[*pn as usize].prod.clone();
+                let body = g.productions[*pn].prod.clone();
                 let fs = first_of_seq(g, body)?;
                 let fi = find_skey(g.first, n);
                 for f in fs.iter() {
-                    if not g.first[fi as usize].1.contains(f) {
-                        g.first[fi as usize].1.push(f.clone());
+                    if not g.first[fi].1.contains(f) {
+                        g.first[fi].1.push(f.clone());
                         changed = true;
                     }
                 }
@@ -888,30 +888,30 @@ fn compute_follow(g: mut ref Grammar) -> Result[(), String] {
         g.follow.push((n.0.clone(), Vec.new()));
     }
     let si = find_skey(g.follow, g.start);
-    g.follow[si as usize].1 = vec!["$end".to_string()];
+    g.follow[si].1 = vec!["$end".to_string()];
     let mut added = true;
     while added {
         added = false;
         let mut pi: i64 = 1;
         while pi < g.productions.len() as i64 {
-            let p = g.productions[pi as usize].clone();
+            let p = g.productions[pi].clone();
             let len = p.prod.len() as i64;
             let mut i: i64 = 0;
             while i < len {
-                let b = p.prod[i as usize].clone();
+                let b = p.prod[i].clone();
                 if is_nonterminal(g, b) {
                     let mut rest: Vec[String] = Vec.new();
                     let mut k = i + 1;
                     while k < len {
-                        rest.push(p.prod[k as usize].clone());
+                        rest.push(p.prod[k].clone());
                         k += 1;
                     }
                     let fst = first_of_seq(g, rest)?;
                     let bi = find_skey(g.follow, b);
                     let mut has_empty = false;
                     for f in fst.iter() {
-                        if *f != "<empty>" and not g.follow[bi as usize].1.contains(f) {
-                            g.follow[bi as usize].1.push(f.clone());
+                        if *f != "<empty>" and not g.follow[bi].1.contains(f) {
+                            g.follow[bi].1.push(f.clone());
                             added = true;
                         }
                         if *f == "<empty>" {
@@ -920,10 +920,10 @@ fn compute_follow(g: mut ref Grammar) -> Result[(), String] {
                     }
                     if has_empty or i == len - 1 {
                         let ni = find_skey(g.follow, p.name);
-                        let from = g.follow[ni as usize].1.clone();
+                        let from = g.follow[ni].1.clone();
                         for f in from.iter() {
-                            if not g.follow[bi as usize].1.contains(f) {
-                                g.follow[bi as usize].1.push(f.clone());
+                            if not g.follow[bi].1.contains(f) {
+                                g.follow[bi].1.push(f.clone());
                                 added = true;
                             }
                         }
@@ -963,13 +963,13 @@ fn lr0_closure(g: mut ref Grammar, t: mut ref Tables, kernel: ref Vec[i64]) -> V
         added = false;
         let mut k: i64 = 0;
         while k < j.len() as i64 {
-            let after = g.items[j[k as usize] as usize].lr_after.clone();
+            let after = g.items[j[k]].lr_after.clone();
             for x in after.iter() {
-                if g.lr0_added[*x as usize] == t.add_count {
+                if g.lr0_added[*x] == t.add_count {
                     continue;
                 }
-                j.push(g.productions[*x as usize].first_item);
-                g.lr0_added[*x as usize] = t.add_count;
+                j.push(g.productions[*x].first_item);
+                g.lr0_added[*x] = t.add_count;
                 added = true;
             }
             k += 1;
@@ -981,10 +981,10 @@ fn lr0_closure(g: mut ref Grammar, t: mut ref Tables, kernel: ref Vec[i64]) -> V
 fn lr0_goto(g: mut ref Grammar, t: mut ref Tables, list: i64, x: ref String) -> i64 {
     let mut gs: Vec[i64] = Vec.new();
     let mut key = f"{x}|";
-    for p in t.lists[list as usize].clone().iter() {
-        let n = g.items[*p as usize].next;
+    for p in t.lists[list].clone().iter() {
+        let n = g.items[*p].next;
         if n >= 0 {
-            if let Some(b) = g.items[n as usize].lr_before.clone() {
+            if let Some(b) = g.items[n].lr_before.clone() {
                 if b == *x {
                     gs.push(n);
                     key.push_str(f"{n},");
@@ -993,7 +993,7 @@ fn lr0_goto(g: mut ref Grammar, t: mut ref Tables, list: i64, x: ref String) -> 
         }
     }
     if let Some(id) = t.goto_cache.get(key.clone()) {
-        if t.lists[id as usize].len() > 0 {
+        if t.lists[id].len() > 0 {
             return id;
         }
     }
@@ -1008,22 +1008,22 @@ fn lr0_goto(g: mut ref Grammar, t: mut ref Tables, list: i64, x: ref String) -> 
 }
 
 fn state_index(t: ref Tables, list: i64) -> i64 {
-    t.state_of_list[list as usize]
+    t.state_of_list[list]
 }
 
 fn lr0_items(g: mut ref Grammar, t: mut ref Tables) {
     let first = g.productions[0].first_item;
     let c0 = lr0_closure(mut g, mut t, vec![first]);
     let l0 = new_list(mut t, c0);
-    t.state_of_list[l0 as usize] = 0;
+    t.state_of_list[l0] = 0;
     t.states.push(l0);
     let mut i: i64 = 0;
     while i < t.states.len() as i64 {
-        let list = t.states[i as usize];
+        let list = t.states[i];
         i += 1;
         let mut asyms: Vec[String] = Vec.new();
-        for it in t.lists[list as usize].clone().iter() {
-            for s in g.items[*it as usize].unique_syms.iter() {
+        for it in t.lists[list].clone().iter() {
+            for s in g.items[*it].unique_syms.iter() {
                 if not asyms.contains(s) {
                     asyms.push(s.clone());
                 }
@@ -1031,13 +1031,13 @@ fn lr0_items(g: mut ref Grammar, t: mut ref Tables) {
         }
         for x in asyms.iter() {
             let gl = lr0_goto(mut g, mut t, list, x);
-            if t.lists[gl as usize].len() == 0 {
+            if t.lists[gl].len() == 0 {
                 continue;
             }
-            if t.state_of_list[gl as usize] >= 0 {
+            if t.state_of_list[gl] >= 0 {
                 continue;
             }
-            t.state_of_list[gl as usize] = t.states.len() as i64;
+            t.state_of_list[gl] = t.states.len() as i64;
             t.states.push(gl);
         }
     }
@@ -1046,7 +1046,7 @@ fn lr0_items(g: mut ref Grammar, t: mut ref Tables) {
 // ------------------------------------------------------------ LALR lookaheads
 
 fn after_dot(it: ref Item) -> Option[String] {
-    if it.lr_index < it.prod.len() as i64 - 1 { Some(it.prod[(it.lr_index + 1) as usize].clone()) } else { None }
+    if it.lr_index < it.prod.len() as i64 - 1 { Some(it.prod[it.lr_index + 1].clone()) } else { None }
 }
 
 fn compute_nullable(g: ref Grammar) -> Vec[String] {
@@ -1055,7 +1055,7 @@ fn compute_nullable(g: ref Grammar) -> Vec[String] {
     loop {
         let mut pi: i64 = 1;
         while pi < g.productions.len() as i64 {
-            let p = g.productions[pi as usize].clone();
+            let p = g.productions[pi].clone();
             if p.prod.len() == 0 {
                 if not nullable.contains(p.name) {
                     nullable.push(p.name.clone());
@@ -1098,8 +1098,8 @@ fn nonterminal_transitions(g: ref Grammar, t: ref Tables) -> Vec[(i64, String)] 
     let mut trans: Vec[(i64, String)] = Vec.new();
     let mut idx: i64 = 0;
     for list in t.states.iter() {
-        for it in t.lists[*list as usize].iter() {
-            if let Some(s) = after_dot(g.items[*it as usize]) {
+        for it in t.lists[*list].iter() {
+            if let Some(s) = after_dot(g.items[*it]) {
                 if is_nonterminal(g, s) and find_trans(trans, idx, s) < 0 {
                     trans.push((idx, s));
                 }
@@ -1124,41 +1124,41 @@ const LARGE_VALUE: i64 = 9223372036854775807;
 fn traverse(x: i64, d: mut ref Digraph, sets: mut ref Vec[Vec[String]], rel: ref Vec[Vec[i64]], fp: ref Vec[i64], fresh: bool) {
     d.stack.push(x);
     let depth = d.stack.len() as i64;
-    d.n[x as usize] = depth;
+    d.n[x] = depth;
     if fresh {
-        let copy = sets[fp[x as usize] as usize].clone();
+        let copy = sets[fp[x]].clone();
         sets.push(copy);
-        d.f[x as usize] = sets.len() as i64 - 1;
+        d.f[x] = sets.len() as i64 - 1;
     } else {
-        d.f[x as usize] = fp[x as usize];
+        d.f[x] = fp[x];
     }
-    for y in rel[x as usize].iter() {
-        if d.n[*y as usize] == 0 {
+    for y in rel[x].iter() {
+        if d.n[*y] == 0 {
             traverse(*y, mut d, mut sets, rel, fp, fresh);
         }
-        if d.n[*y as usize] < d.n[x as usize] {
-            d.n[x as usize] = d.n[*y as usize];
+        if d.n[*y] < d.n[x] {
+            d.n[x] = d.n[*y];
         }
-        let fy = d.f[*y as usize];
-        let fx = d.f[x as usize];
+        let fy = d.f[*y];
+        let fx = d.f[x];
         if fy >= 0 {
-            let from = sets[fy as usize].clone();
+            let from = sets[fy].clone();
             for a in from.iter() {
-                if not sets[fx as usize].contains(a) {
-                    sets[fx as usize].push(a.clone());
+                if not sets[fx].contains(a) {
+                    sets[fx].push(a.clone());
                 }
             }
         }
     }
-    if d.n[x as usize] == depth {
+    if d.n[x] == depth {
         let top = d.stack[d.stack.len() - 1];
-        d.n[top as usize] = LARGE_VALUE;
-        d.f[top as usize] = d.f[x as usize];
+        d.n[top] = LARGE_VALUE;
+        d.f[top] = d.f[x];
         let mut element = d.stack.pop().unwrap();
         while element != x {
             let top2 = d.stack[d.stack.len() - 1];
-            d.n[top2 as usize] = LARGE_VALUE;
-            d.f[top2 as usize] = d.f[x as usize];
+            d.n[top2] = LARGE_VALUE;
+            d.f[top2] = d.f[x];
             element = d.stack.pop().unwrap();
         }
     }
@@ -1177,7 +1177,7 @@ fn digraph(count: i64, sets: mut ref Vec[Vec[String]], rel: ref Vec[Vec[i64]], f
     }
     k = 0;
     while k < count {
-        if d.n[k as usize] == 0 {
+        if d.n[k] == 0 {
             traverse(k, mut d, mut sets, rel, fp, fresh);
         }
         k += 1;
@@ -1200,12 +1200,12 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
     let mut reads: Vec[Vec[i64]] = Vec.new();
     for tr in trans.iter() {
         let state = tr.0;
-        let gl = lr0_goto(mut g, mut t, t.states[state as usize], tr.1);
+        let gl = lr0_goto(mut g, mut t, t.states[state], tr.1);
         let j = state_index(t, gl);
         let mut terms: Vec[String] = Vec.new();
         let mut rel: Vec[i64] = Vec.new();
-        for it in t.lists[gl as usize].clone().iter() {
-            if let Some(a) = after_dot(g.items[*it as usize]) {
+        for it in t.lists[gl].clone().iter() {
+            if let Some(a) = after_dot(g.items[*it]) {
                 if is_terminal(g, a) and not terms.contains(a) {
                     terms.push(a.clone());
                 }
@@ -1236,8 +1236,8 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
         let nsym = tr.1.clone();
         let mut lookb: Vec[(i64, i64)] = Vec.new();
         let mut includes: Vec[i64] = Vec.new();
-        for pid in t.lists[t.states[state as usize] as usize].clone().iter() {
-            let p = g.items[*pid as usize].clone();
+        for pid in t.lists[t.states[state]].clone().iter() {
+            let p = g.items[*pid].clone();
             if p.name != nsym {
                 continue;
             }
@@ -1246,13 +1246,13 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
             let mut j = state;
             while lr_index < plen - 1 {
                 lr_index += 1;
-                let sym = p.prod[lr_index as usize].clone();
+                let sym = p.prod[lr_index].clone();
                 let tj = find_trans(trans, j, sym);
                 if tj >= 0 {
                     let mut li = lr_index + 1;
                     let mut all = true;
                     while li < plen {
-                        let s = p.prod[li as usize].clone();
+                        let s = p.prod[li].clone();
                         if is_terminal(g, s) or not nullable.contains(s) {
                             all = false;
                             break;
@@ -1263,18 +1263,18 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
                         includes.push(tj);
                     }
                 }
-                let gl = lr0_goto(mut g, mut t, t.states[j as usize], sym);
+                let gl = lr0_goto(mut g, mut t, t.states[j], sym);
                 j = state_index(t, gl);
             }
-            for rid in t.lists[t.states[j as usize] as usize].clone().iter() {
-                let r = g.items[*rid as usize].clone();
+            for rid in t.lists[t.states[j]].clone().iter() {
+                let r = g.items[*rid].clone();
                 if r.name != p.name or r.prod.len() != p.prod.len() {
                     continue;
                 }
                 let mut i: i64 = 0;
                 let mut same = true;
                 while i < r.lr_index {
-                    if r.prod[i as usize] != p.prod[(i + 1) as usize] {
+                    if r.prod[i] != p.prod[i + 1] {
                         same = false;
                         break;
                     }
@@ -1286,7 +1286,7 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
             }
         }
         for inc in includes.iter() {
-            includes_of[*inc as usize].push(ti);
+            includes_of[*inc].push(ti);
         }
         lookb_all.push(lookb);
         ti += 1;
@@ -1299,25 +1299,25 @@ fn add_lalr_lookaheads(g: mut ref Grammar, t: mut ref Tables) -> Lalr {
     }
     k = 0;
     while k < count {
-        let f = sets[followsets[k as usize] as usize].clone();
-        for lb in lookb_all[k as usize].iter() {
+        let f = sets[followsets[k]].clone();
+        for lb in lookb_all[k].iter() {
             let state = lb.0;
             let item = lb.1;
             let mut slot: i64 = -1;
             let mut s: i64 = 0;
-            for e in la[item as usize].iter() {
+            for e in la[item].iter() {
                 if e.0 == state {
                     slot = s;
                 }
                 s += 1;
             }
             if slot < 0 {
-                la[item as usize].push((state, Vec.new()));
-                slot = la[item as usize].len() as i64 - 1;
+                la[item].push((state, Vec.new()));
+                slot = la[item].len() as i64 - 1;
             }
             for a in f.iter() {
-                if not la[item as usize][slot as usize].1.contains(a) {
-                    la[item as usize][slot as usize].1.push(a.clone());
+                if not la[item][slot].1.contains(a) {
+                    la[item][slot].1.push(a.clone());
                 }
             }
         }
@@ -1349,8 +1349,8 @@ fn set_action(acts: mut ref Vec[(String, i64)], actp: mut ref Vec[(String, i64)]
     let mut k: i64 = 0;
     let mut found = false;
     while k < acts.len() as i64 {
-        if acts[k as usize].0 == *a {
-            acts[k as usize].1 = v;
+        if acts[k].0 == *a {
+            acts[k].1 = v;
             found = true;
         }
         k += 1;
@@ -1361,8 +1361,8 @@ fn set_action(acts: mut ref Vec[(String, i64)], actp: mut ref Vec[(String, i64)]
     found = false;
     k = 0;
     while k < actp.len() as i64 {
-        if actp[k as usize].0 == *a {
-            actp[k as usize].1 = item;
+        if actp[k].0 == *a {
+            actp[k].1 = item;
             found = true;
         }
         k += 1;
@@ -1400,19 +1400,19 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
     let nstates = t.states.len() as i64;
     let mut st: i64 = 0;
     while st < nstates {
-        let list = t.states[st as usize];
+        let list = t.states[st];
         let mut acts: Vec[(String, i64)] = Vec.new();
         let mut actp: Vec[(String, i64)] = Vec.new();
         let mut gotos: Vec[(String, i64)] = Vec.new();
-        for pid in t.lists[list as usize].clone().iter() {
-            let p = g.items[*pid as usize].clone();
+        for pid in t.lists[list].clone().iter() {
+            let p = g.items[*pid].clone();
             if p.prod.len() as i64 == p.lr_index + 1 {
                 if p.name == "S'" {
                     set_action(mut acts, mut actp, "$end".to_string(), 0, *pid);
                     continue;
                 }
                 let mut laheads: Vec[String] = Vec.new();
-                for e in lalr.lookaheads[*pid as usize].iter() {
+                for e in lalr.lookaheads[*pid].iter() {
                     if e.0 == st {
                         laheads = e.1.clone();
                     }
@@ -1421,7 +1421,7 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
                     match action_of(acts, a) {
                         Some(r) => {
                             if r > 0 {
-                                let sp = g.productions[g.items[action_item(actp, a) as usize].number as usize].clone();
+                                let sp = g.productions[g.items[action_item(actp, a)].number].clone();
                                 let slevel = sp.level;
                                 let (rprec, rlevel) = get_prec(g, a);
                                 if slevel < rlevel or (slevel == rlevel and rprec == "left") {
@@ -1435,8 +1435,8 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
                                     }
                                 }
                             } else if r < 0 {
-                                let oldp = g.productions[(-r) as usize].clone();
-                                let pp = g.productions[p.number as usize].clone();
+                                let oldp = g.productions[-r].clone();
+                                let pp = g.productions[p.number].clone();
                                 if oldp.number > pp.number {
                                     set_action(mut acts, mut actp, a, -p.number, *pid);
                                     rr.push((prod_repr(pp), prod_repr(oldp)));
@@ -1451,7 +1451,7 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
                     }
                 }
             } else {
-                let a = p.prod[(p.lr_index + 1) as usize].clone();
+                let a = p.prod[p.lr_index + 1].clone();
                 if is_terminal(g, a) {
                     let gl = lr0_goto(mut g, mut t, list, a);
                     let j = state_index(t, gl);
@@ -1463,7 +1463,7 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
                                         return Err(f"ParserGeneratorError: Shift/shift conflict in state {st}");
                                     }
                                 } else if r < 0 {
-                                    let rp = g.productions[g.items[action_item(actp, a) as usize].number as usize].clone();
+                                    let rp = g.productions[g.items[action_item(actp, a)].number].clone();
                                     let rprec = rp.assoc.clone();
                                     let rlevel = rp.level;
                                     let (_sprec, slevel) = get_prec(g, a);
@@ -1488,8 +1488,8 @@ fn from_grammar(g: mut ref Grammar) -> Result[LrTable, String] {
             }
         }
         let mut nkeys: Vec[String] = Vec.new();
-        for pid in t.lists[list as usize].clone().iter() {
-            for s in g.items[*pid as usize].unique_syms.iter() {
+        for pid in t.lists[list].clone().iter() {
+            for s in g.items[*pid].unique_syms.iter() {
                 if is_nonterminal(g, s) and not nkeys.contains(s) {
                     nkeys.push(s.clone());
                 }
@@ -1570,7 +1570,7 @@ fn goto_of(gotos: ref Vec[(String, i64)], name: ref String) -> i64 {
 }
 
 fn reduce(p: ref LrParser, t: i64, symstack: mut ref Vec[Sym], statestack: mut ref Vec[i64]) -> i64 {
-    let k = (-t) as usize;
+    let k = -t;
     let plen = p.lengths[k];
     let mut rev: Vec[Sym] = Vec.new();
     let mut j: i64 = 0;
@@ -1587,7 +1587,7 @@ fn reduce(p: ref LrParser, t: i64, symstack: mut ref Vec[Sym], statestack: mut r
     }
     symstack.push(Sym.Tree(Node { name: p.names[k].clone(), children }));
     let top = statestack[statestack.len() - 1];
-    let next = goto_of(p.table.goto[top as usize], p.names[k]);
+    let next = goto_of(p.table.goto[top], p.names[k]);
     statestack.push(next);
     next
 }
@@ -1600,7 +1600,7 @@ fn parse(p: ref LrParser, lx: ref Lexer, text: ref String) -> Result[Sym, String
     let mut symstack: Vec[Sym] = vec![Sym.Tok(Token { name: "$end".to_string(), value: "$end".to_string(), pos: None })];
     let mut current: i64 = 0;
     loop {
-        let d = p.table.default_reductions[current as usize];
+        let d = p.table.default_reductions[current];
         if d != 0 {
             current = reduce(p, d, mut symstack, mut statestack);
             continue;
@@ -1616,7 +1616,7 @@ fn parse(p: ref LrParser, lx: ref Lexer, text: ref String) -> Result[Sym, String
             Some(t) => t,
             None => return Err("no lookahead".to_string()),
         };
-        match action_of(p.table.action[current as usize], la.name) {
+        match action_of(p.table.action[current], la.name) {
             Some(t) => {
                 if t > 0 {
                     statestack.push(t);
@@ -1672,7 +1672,7 @@ fn nkids(x: ref Sym) -> i64 {
 fn kid(x: ref Sym, k: i64) -> Sym {
     match x {
         Sym.Tok(t) => Sym.Tok(t.clone()),
-        Sym.Tree(n) => n.children[k as usize].clone(),
+        Sym.Tree(n) => n.children[k].clone(),
     }
 }
 
@@ -1756,7 +1756,7 @@ fn find_sub(s: ref Vec[char], pat: ref Vec[char]) -> i64 {
     let mut i: i64 = 0;
     while i + m <= n {
         let mut j: i64 = 0;
-        while j < m and s[(i + j) as usize] == pat[j as usize] {
+        while j < m and s[i + j] == pat[j] {
             j += 1;
         }
         if j == m {
@@ -1804,7 +1804,7 @@ fn load(rel: ref String) -> Spec {
             let mut terms: Vec[String] = Vec.new();
             let mut k: i64 = 1;
             while k < parts.len() as i64 {
-                terms.push(parts[k as usize].clone());
+                terms.push(parts[k].clone());
                 k += 1;
             }
             g.prec.push((parts[0].clone(), terms));
@@ -1857,7 +1857,7 @@ fn build_parser(g: ref Spec, warnings: mut ref Vec[String]) -> Result[(LrParser,
         let mut rest: Vec[String] = Vec.new();
         let mut k: i64 = 2;
         while k < parts.len() as i64 {
-            rest.push(parts[k as usize].clone());
+            rest.push(parts[k].clone());
             k += 1;
         }
         let body = join_words(rest, " ");
@@ -1924,10 +1924,10 @@ fn sort_pairs(xs: ref Vec[(String, String)]) -> Vec[(String, String)] {
     for x in xs.iter() {
         let mut k = out.len() as i64;
         out.push(x.clone());
-        while k > 0 and pair_less(out[k as usize], out[(k - 1) as usize]) {
-            let tmp = out[k as usize].clone();
-            out[k as usize] = out[(k - 1) as usize].clone();
-            out[(k - 1) as usize] = tmp;
+        while k > 0 and pair_less(out[k], out[k - 1]) {
+            let tmp = out[k].clone();
+            out[k] = out[k - 1].clone();
+            out[k - 1] = tmp;
             k -= 1;
         }
     }
@@ -2326,7 +2326,7 @@ fn load_table(name: ref String) -> Result[Table, String] {
     let mut body: Vec[Vec[String]] = Vec.new();
     let mut k: i64 = 1;
     while k < rows.len() as i64 {
-        body.push(rows[k as usize].clone());
+        body.push(rows[k].clone());
         k += 1;
     }
     Ok(Table { header, rows: body })
@@ -2348,7 +2348,7 @@ fn is_int(s: ref String) -> bool {
 fn col_index(header: ref Vec[String], name: ref String) -> i64 {
     let mut k: i64 = 0;
     while k < header.len() as i64 {
-        if header[k as usize] == *name {
+        if header[k] == *name {
             return k;
         }
         k += 1;
@@ -2365,7 +2365,7 @@ fn operand(o: ref Sym, header: ref Vec[String], row: ref Vec[String]) -> Result[
         if k < 0 {
             return Err(f"no column {v}");
         }
-        return Ok(row[k as usize].clone());
+        return Ok(row[k].clone());
     }
     if name == "STRING" {
         let cs = chars_of(v);
@@ -2461,7 +2461,7 @@ fn str_width(s: ref String) -> i64 {
 fn rstrip(s: ref String) -> String {
     let cs = chars_of(s);
     let mut e = cs.len() as i64;
-    while e > 0 and is_space(cs[(e - 1) as usize]) {
+    while e > 0 and is_space(cs[e - 1]) {
         e -= 1;
     }
     chars_str(cs, 0, e)
@@ -2513,15 +2513,15 @@ fn run_query(tree: ref Sym) -> Result[Vec[String], String] {
             let mut j = sorted.len() as i64;
             sorted.push(r.clone());
             while j > 0 {
-                let cur = sorted[j as usize][k as usize].clone();
-                let prev = sorted[(j - 1) as usize][k as usize].clone();
+                let cur = sorted[j][k].clone();
+                let prev = sorted[j - 1][k].clone();
                 let before = if desc { key_less(prev, cur) } else { key_less(cur, prev) };
                 if not before {
                     break;
                 }
-                let tmp = sorted[j as usize].clone();
-                sorted[j as usize] = sorted[(j - 1) as usize].clone();
-                sorted[(j - 1) as usize] = tmp;
+                let tmp = sorted[j].clone();
+                sorted[j] = sorted[j - 1].clone();
+                sorted[j - 1] = tmp;
                 j -= 1;
             }
         }
@@ -2537,7 +2537,7 @@ fn run_query(tree: ref Sym) -> Result[Vec[String], String] {
         let mut cut: Vec[Vec[String]] = Vec.new();
         let mut j: i64 = 0;
         while j < stop and j < len {
-            cut.push(rows[j as usize].clone());
+            cut.push(rows[j].clone());
             j += 1;
         }
         rows = cut;
@@ -2550,7 +2550,7 @@ fn run_query(tree: ref Sym) -> Result[Vec[String], String] {
     for r in rows.iter() {
         let mut line: Vec[String] = Vec.new();
         for i in idx.iter() {
-            line.push(r[*i as usize].clone());
+            line.push(r[*i].clone());
         }
         out.push(line);
     }
@@ -2559,7 +2559,7 @@ fn run_query(tree: ref Sym) -> Result[Vec[String], String] {
     while c < names.len() as i64 {
         let mut w: i64 = 0;
         for r in out.iter() {
-            let x = str_width(r[c as usize]);
+            let x = str_width(r[c]);
             if x > w {
                 w = x;
             }
@@ -2573,8 +2573,8 @@ fn run_query(tree: ref Sym) -> Result[Vec[String], String] {
         let mut cells: Vec[String] = Vec.new();
         let mut c2: i64 = 0;
         while c2 < r.len() as i64 {
-            let mut cell = r[c2 as usize].clone();
-            let mut pad = widths[c2 as usize] - str_width(cell);
+            let mut cell = r[c2].clone();
+            let mut pad = widths[c2] - str_width(cell);
             while pad > 0 {
                 cell.push(' ');
                 pad -= 1;
@@ -2667,7 +2667,7 @@ fn dirname_of(path: ref String) -> String {
     let mut cut: i64 = -1;
     let mut k: i64 = 0;
     while k < cs.len() as i64 {
-        if cs[k as usize] == '/' {
+        if cs[k] == '/' {
             cut = k;
         }
         k += 1;
