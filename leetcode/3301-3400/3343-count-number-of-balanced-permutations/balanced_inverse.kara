@@ -1,0 +1,108 @@
+// LeetCode #3343 -- by factorials: a permutation is balanced by which
+// copies of each digit sit at even positions, `k_d` of the `c_d`, and
+// such a split is met by `E! / prod k_d!` orders of the even positions
+// times `O! / prod (c_d - k_d)!` of the odd ones. A table over the
+// digits sums `prod 1 / (k_d! (c_d - k_d)!)` by how many even positions
+// are filled and their sum, the inverses by Fermat's little theorem
+// with a square-and-multiply power. O(10 n^2 S)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn count_balanced_permutations(num: ref String) -> i64 {
+    let n = num.len();
+    let mut count: Vec[i64] = Vec.filled(10, 0);
+    for ch in num.chars() {
+        count[ch.to_digit(10).unwrap()] += 1;
+    }
+    let total: i64 = (0..10).map(|d| d * count[d]).sum();
+    if total % 2 != 0 {
+        return 0;
+    }
+    let half = total / 2;
+    let (evens, odds) = ((n + 1) / 2, n / 2);
+    let mut factorial: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        factorial[i] = factorial[i - 1] * i % MOD;
+    }
+    let inverse: Vec[i64] = factorial.iter().map(|f| power(f, MOD - 2)).collect();
+    let mut table: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+    table[0][0] = 1;
+    for d in 0..10 {
+        let c = count[d];
+        let mut next: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+        for e in 0..evens + 1 {
+            for s in 0..half + 1 {
+                let here = table[e][s];
+                if here == 0 {
+                    continue;
+                }
+                let mut k = 0;
+                while k <= c and e + k <= evens and s + d * k <= half {
+                    let weight = inverse[k] * inverse[c - k] % MOD;
+                    next[e + k][s + d * k] = (next[e + k][s + d * k] + here * weight) % MOD;
+                    k += 1;
+                }
+            }
+        }
+        table = next;
+    }
+    table[evens][half] * factorial[evens] % MOD * factorial[odds] % MOD
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_digits(seed: mut ref i64, length: i64, kinds: i64) -> String {
+    (0..length).map(|_| char.from_digit((next_random(mut seed) % kinds) as u32, 10).unwrap()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and three more: two equal digits, one
+    // odd digit sum, and four digits of which two pairs balance
+    let examples = ["123", "112", "12345", "00", "11112", "1199"];
+    let answers: Vec[i64] = examples.iter().map(|num| count_balanced_permutations(num.to_string())).collect();
+    println(f"{answers}");
+    // 80 digits, the constraints' most: all nines, 0 to 9 eight times
+    // over, and three random strings of all ten digits, each a 79 drawn
+    // and then a last digit that makes the sum even
+    let mut seed = 3343;
+    let mut long: Vec[String] = ["9".repeat(80), "0123456789".repeat(8)].to_vec();
+    for _ in 0..3 {
+        let mut num = random_digits(mut seed, 79, 10);
+        let sum: i64 = num.bytes().iter().map(|b| (b - b'0') as i64).sum();
+        let last = 2 * (next_random(mut seed) % 5) + sum % 2;
+        num.push(char.from_digit(last as u32, 10).unwrap());
+        long.push(num);
+    }
+    let counts: Vec[i64] = long.iter().map(|num| count_balanced_permutations(num)).collect();
+    println(f"{counts}");
+    // 2000 random strings of 2 to 30 digits from the first 1 to 10
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let length = 2 + next_random(mut seed) % 29;
+        let kinds = 1 + next_random(mut seed) % 10;
+        let ways = count_balanced_permutations(random_digits(mut seed, length, kinds));
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"2000 random strings: sum {total}, checksum {check}");
+}

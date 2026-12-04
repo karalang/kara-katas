@@ -1,0 +1,447 @@
+// LeetCode #3343: Count Number of Balanced Permutations -- the
+// differential. The five arms against the statement read literally:
+// every distinct permutation of the digits, listed once each by
+// stepping the next permutation in order from the sorted digits, and
+// those whose digits at even indices add up to the digits at odd
+// indices counted. 2000 random strings of 2 to 8 digits from the first
+// 1 to 6, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  0 when the digits' sum is odd, and never more than the distinct
+//     permutations, `n! / prod c_d!`
+// P3  the digits sorted: the same answer
+// P4  of an even length, every digit `d` made `9 - d`: the same answer
+// P5  every digit made the first: 1 when the length is even or that
+//     digit is 0, else 0
+// P6  each arm agrees with at least three of the other four
+
+fn next_permutation(digits: mut ref Vec[i64]) -> bool {
+    let n = digits.len();
+    let mut i = n - 2;
+    while i >= 0 and digits[i] >= digits[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while digits[j] <= digits[i] {
+        j -= 1;
+    }
+    digits.swap(i, j);
+    let mut (lo, hi) = (i + 1, n - 1);
+    while lo < hi {
+        digits.swap(lo, hi);
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn literal(num: ref String) -> i64 {
+    let mut digits: Vec[i64] = num.bytes().iter().map(|b| (b - b'0') as i64).collect();
+    digits.sort();
+    let mut balanced = 0;
+    loop {
+        let mut even = 0;
+        let mut odd = 0;
+        for (i, d) in digits.iter().enumerate() {
+            if i % 2 == 0 {
+                even += d;
+            } else {
+                odd += d;
+            }
+        }
+        if even == odd {
+            balanced += 1;
+        }
+        if not next_permutation(mut digits) {
+            break;
+        }
+    }
+    balanced
+}
+
+
+// ---- star (a_balanced.kara) -----------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_count_balanced_permutations(num: ref String) -> i64 {
+    let n = num.len();
+    let mut count: Vec[i64] = Vec.filled(10, 0);
+    let mut total = 0;
+    for b in num.bytes() {
+        let d = (b - b'0') as i64;
+        count[d] += 1;
+        total += d;
+    }
+    if total % 2 == 1 {
+        return 0;
+    }
+    let half = total / 2;
+    let evens = (n + 1) / 2;
+    let odds = n / 2;
+    let mut choose: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+    for i in 0..n + 1 {
+        choose[i][0] = 1;
+        for j in 1..i + 1 {
+            choose[i][j] = (choose[i - 1][j - 1] + choose[i - 1][j]) % STAR_MOD;
+        }
+    }
+    let mut ways: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+    ways[0][0] = 1;
+    let mut placed = 0;
+    for d in 0..10 {
+        let c = count[d];
+        let mut next: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+        for e in 0..evens + 1 {
+            let o = placed - e;
+            if o < 0 or o > odds {
+                continue;
+            }
+            for s in 0..half + 1 {
+                if ways[e][s] == 0 {
+                    continue;
+                }
+                for k in 0..c + 1 {
+                    let (ne, no, ns) = (e + k, o + c - k, s + d * k);
+                    if ne > evens or no > odds or ns > half {
+                        continue;
+                    }
+                    let spread = choose[evens - e][k] * choose[odds - o][c - k] % STAR_MOD;
+                    next[ne][ns] = (next[ne][ns] + ways[e][s] * spread) % STAR_MOD;
+                }
+            }
+        }
+        ways = next;
+        placed += c;
+    }
+    ways[evens][half]
+}
+
+
+// ---- inverse (a_balanced_inverse.kara) ------------------------------
+
+const INVERSE_MOD: i64 = 1000000007;
+
+fn inverse_power(base: i64, exponent: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % INVERSE_MOD;
+    let mut e = exponent;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % INVERSE_MOD;
+        }
+        b = b * b % INVERSE_MOD;
+        e /= 2;
+    }
+    result
+}
+
+fn inverse_count_balanced_permutations(num: ref String) -> i64 {
+    let n = num.len();
+    let mut count: Vec[i64] = Vec.filled(10, 0);
+    for ch in num.chars() {
+        count[ch.to_digit(10).unwrap()] += 1;
+    }
+    let total: i64 = (0..10).map(|d| d * count[d]).sum();
+    if total % 2 != 0 {
+        return 0;
+    }
+    let half = total / 2;
+    let (evens, odds) = ((n + 1) / 2, n / 2);
+    let mut factorial: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        factorial[i] = factorial[i - 1] * i % INVERSE_MOD;
+    }
+    let inverse: Vec[i64] = factorial.iter().map(|f| inverse_power(f, INVERSE_MOD - 2)).collect();
+    let mut table: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+    table[0][0] = 1;
+    for d in 0..10 {
+        let c = count[d];
+        let mut next: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+        for e in 0..evens + 1 {
+            for s in 0..half + 1 {
+                let here = table[e][s];
+                if here == 0 {
+                    continue;
+                }
+                let mut k = 0;
+                while k <= c and e + k <= evens and s + d * k <= half {
+                    let weight = inverse[k] * inverse[c - k] % INVERSE_MOD;
+                    next[e + k][s + d * k] = (next[e + k][s + d * k] + here * weight) % INVERSE_MOD;
+                    k += 1;
+                }
+            }
+        }
+        table = next;
+    }
+    table[evens][half] * factorial[evens] % INVERSE_MOD * factorial[odds] % INVERSE_MOD
+}
+
+
+// ---- memo (a_balanced_memo.kara) ------------------------------------
+
+const MEMO_MOD: i64 = 1000000007;
+
+struct MemoCounter {
+    count: Vec[i64],
+    left_from: Vec[i64],
+    choose: Vec[Vec[i64]],
+    half: i64,
+    evens: i64,
+    memo: Vec[i64],
+}
+
+fn memo_ways(counter: mut ref MemoCounter, d: i64, e: i64, s: i64) -> i64 {
+    if d == 10 {
+        return if e == 0 and s == 0 { 1 } else { 0 };
+    }
+    let key = (d * (counter.evens + 1) + e) * (counter.half + 1) + s;
+    if counter.memo[key] >= 0 {
+        return counter.memo[key];
+    }
+    let c = counter.count[d];
+    let o = counter.left_from[d] - e;
+    let mut result = 0;
+    if o >= 0 {
+        for k in 0..c + 1 {
+            if k > e or c - k > o or d * k > s {
+                continue;
+            }
+            let place = counter.choose[e][k] * counter.choose[o][c - k] % MEMO_MOD;
+            let rest = memo_ways(mut counter, d + 1, e - k, s - d * k);
+            result = (result + place * rest) % MEMO_MOD;
+        }
+    }
+    counter.memo[key] = result;
+    result
+}
+
+fn memo_count_balanced_permutations(num: ref String) -> i64 {
+    let n = num.len();
+    let mut count: Vec[i64] = Vec.filled(10, 0);
+    for b in num.bytes() {
+        count[b - b'0'] += 1;
+    }
+    let total: i64 = count.iter().enumerate().map(|(d, c)| d * c).sum();
+    if total % 2 == 1 {
+        return 0;
+    }
+    let mut left_from: Vec[i64] = Vec.filled(11, 0);
+    for d in (0..10).rev() {
+        left_from[d] = left_from[d + 1] + count[d];
+    }
+    let mut choose: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n + 1 {
+        let mut row: Vec[i64] = Vec.filled(i + 1, 1);
+        for j in 1..i {
+            row[j] = (choose[i - 1][j - 1] + choose[i - 1][j]) % MEMO_MOD;
+        }
+        choose.push(row);
+    }
+    let evens = (n + 1) / 2;
+    let half = total / 2;
+    let mut counter = MemoCounter { count, left_from, choose, half, evens, memo: Vec.filled(10 * (evens + 1) * (half + 1), -1) };
+    memo_ways(mut counter, 0, evens, half)
+}
+
+
+// ---- copies (a_balanced_copies.kara) --------------------------------
+
+const COPIES_MOD: i64 = 1000000007;
+
+fn copies_power(base: i64, exponent: i64) -> i64 {
+    if exponent == 0 {
+        return 1;
+    }
+    let root = copies_power(base, exponent / 2);
+    let square = root * root % COPIES_MOD;
+    if exponent % 2 == 1 { square * base % COPIES_MOD } else { square }
+}
+
+fn copies_count_balanced_permutations(num: ref String) -> i64 {
+    let digits: Vec[i64] = num.chars().map(|ch| ch.to_digit(10).unwrap() as i64).collect();
+    let n = digits.len();
+    let total: i64 = digits.iter().sum();
+    if total % 2 == 1 {
+        return 0;
+    }
+    let half = total / 2;
+    let evens = (n + 1) / 2;
+    let mut sets: Vec[Vec[i64]] = Vec.filled(evens + 1, Vec.filled(half + 1, 0));
+    sets[0][0] = 1;
+    for (taken, d) in digits.iter().enumerate() {
+        for size in (1..min(taken + 1, evens) + 1).rev() {
+            for s in (d..half + 1).rev() {
+                sets[size][s] = (sets[size][s] + sets[size - 1][s - d]) % COPIES_MOD;
+            }
+        }
+    }
+    let mut factorial: Vec[i64] = [1].to_vec();
+    for i in 1..n + 1 {
+        factorial.push(factorial[i - 1] * i % COPIES_MOD);
+    }
+    let mut count: Vec[i64] = Vec.filled(10, 0);
+    for d in digits.iter() {
+        count[d] += 1;
+    }
+    let mut answer = sets[evens][half] * factorial[evens] % COPIES_MOD * factorial[n - evens] % COPIES_MOD;
+    for c in count.iter() {
+        answer = answer * copies_power(factorial[c], COPIES_MOD - 2) % COPIES_MOD;
+    }
+    answer
+}
+
+
+// ---- solution (a_balanced_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_balanced_permutations(num: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = num.len();
+        let mut cnt = [0; 10];
+        let mut total = 0;
+        for c in num.chars() {
+            let d = c.to_digit(10).unwrap() as i64;
+            cnt[d] += 1;
+            total += d;
+        }
+        if total % 2 != 0 {
+            return 0;
+        }
+        let target = total / 2;
+        let max_odd = (n + 1) / 2;
+        let mut comb = Vec.filled(max_odd + 1, Vec.filled(max_odd + 1, 0));
+        for i in 0..=max_odd {
+            comb[i][0] = 1;
+            comb[i][i] = 1;
+            for j in 1..i {
+                comb[i][j] = (comb[i - 1][j] + comb[i - 1][j - 1]) % MOD;
+            }
+        }
+        let mut f = Vec.filled(target + 1, Vec.filled(max_odd + 1, 0));
+        f[0][0] = 1;
+        let mut ps_sum = 0;
+        let mut tot_sum = 0;
+        for i in 0..=9 {
+            ps_sum += cnt[i];
+            tot_sum += i * cnt[i];
+            for odd_cnt in (ps_sum.saturating_sub(n - max_odd).max(0)..=ps_sum.min(max_odd)).rev() {
+                let even_cnt = ps_sum - odd_cnt;
+                for curr in (0..=tot_sum.min(target)).rev() {
+                    let mut res = 0;
+                    let lo = if cnt[i] > even_cnt { cnt[i] - even_cnt } else { 0 };
+                    for j in lo..=cnt[i].min(odd_cnt) {
+                        if i * j > curr {
+                            break;
+                        }
+                        let ways = comb[odd_cnt][j] * comb[even_cnt][cnt[i] - j] % MOD;
+                        res = (res + ways * f[curr - i * j][odd_cnt - j] % MOD) % MOD;
+                    }
+                    f[curr][odd_cnt] = res % MOD;
+                }
+            }
+        }
+        f[target][max_odd] as i32
+    }
+}
+
+fn solution_count_balanced_permutations(num: ref String) -> i64 {
+    Solution.count_balanced_permutations(num)
+}
+
+
+fn answer(arm: i64, num: ref String) -> i64 {
+    match arm {
+        0 => star_count_balanced_permutations(num),
+        1 => inverse_count_balanced_permutations(num),
+        2 => memo_count_balanced_permutations(num),
+        3 => copies_count_balanced_permutations(num),
+        _ => solution_count_balanced_permutations(num),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "inverse", "memo", "copies", "solution"];
+    let mut seed = 3343;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let length = 2 + next_random(mut seed) % 7;
+        let kinds = 1 + next_random(mut seed) % 6;
+        let num: String = (0..length).map(|_| char.from_digit((next_random(mut seed) % kinds) as u32, 10).unwrap()).collect();
+        cases.push(num);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, num) in cases.iter().enumerate() {
+        let want = literal(num);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = num.len();
+        let digits: Vec[i64] = num.bytes().iter().map(|b| (b - b'0') as i64).collect();
+        let sum: i64 = digits.iter().sum();
+        let mut distinct = 1;
+        for i in 1..n + 1 {
+            distinct *= i;
+        }
+        for d in 0..10 {
+            let c = digits.iter().filter(|x| x == d).count();
+            for i in 1..c + 1 {
+                distinct /= i;
+            }
+        }
+        let mut sorted_digits = digits.clone();
+        sorted_digits.sort();
+        let sorted: String = sorted_digits.iter().map(|d| char.from_digit(d as u32, 10).unwrap()).collect();
+        let flipped: String = digits.iter().map(|d| char.from_digit((9 - d) as u32, 10).unwrap()).collect();
+        let first = digits[0];
+        let same: String = (0..n).map(|_| char.from_digit(first as u32, 10).unwrap()).collect();
+        let same_want = if n % 2 == 0 or first == 0 { 1 } else { 0 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, num)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= distinct and (sum % 2 == 0 or g == 0),
+                answer(arm, sorted) == g,
+                n % 2 == 1 or answer(arm, flipped) == g,
+                answer(arm, same) == same_want,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} num {num}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} strings, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

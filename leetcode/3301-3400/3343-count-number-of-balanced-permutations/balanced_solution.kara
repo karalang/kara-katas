@@ -1,0 +1,107 @@
+// LeetCode #3343 -- a Rust solution as LeetCode's Rust users write it,
+// carried over by `karac fix`: a `const MOD` inside the method, `[0usize;
+// 10]` counts from `to_digit`, Pascal's table over the odd positions,
+// and the table `f[sum][odd]` updated in place from the top down, the
+// odd count's range from `saturating_sub` to `min` written with `..=`
+// and walked with `.rev()`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_balanced_permutations(num: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = num.len();
+        let mut cnt = [0; 10];
+        let mut total = 0;
+        for c in num.chars() {
+            let d = c.to_digit(10).unwrap() as i64;
+            cnt[d] += 1;
+            total += d;
+        }
+        if total % 2 != 0 {
+            return 0;
+        }
+        let target = total / 2;
+        let max_odd = (n + 1) / 2;
+        let mut comb = Vec.filled(max_odd + 1, Vec.filled(max_odd + 1, 0));
+        for i in 0..=max_odd {
+            comb[i][0] = 1;
+            comb[i][i] = 1;
+            for j in 1..i {
+                comb[i][j] = (comb[i - 1][j] + comb[i - 1][j - 1]) % MOD;
+            }
+        }
+        let mut f = Vec.filled(target + 1, Vec.filled(max_odd + 1, 0));
+        f[0][0] = 1;
+        let mut ps_sum = 0;
+        let mut tot_sum = 0;
+        for i in 0..=9 {
+            ps_sum += cnt[i];
+            tot_sum += i * cnt[i];
+            for odd_cnt in (ps_sum.saturating_sub(n - max_odd).max(0)..=ps_sum.min(max_odd)).rev() {
+                let even_cnt = ps_sum - odd_cnt;
+                for curr in (0..=tot_sum.min(target)).rev() {
+                    let mut res = 0;
+                    let lo = if cnt[i] > even_cnt { cnt[i] - even_cnt } else { 0 };
+                    for j in lo..=cnt[i].min(odd_cnt) {
+                        if i * j > curr {
+                            break;
+                        }
+                        let ways = comb[odd_cnt][j] * comb[even_cnt][cnt[i] - j] % MOD;
+                        res = (res + ways * f[curr - i * j][odd_cnt - j] % MOD) % MOD;
+                    }
+                    f[curr][odd_cnt] = res % MOD;
+                }
+            }
+        }
+        f[target][max_odd] as i32
+    }
+}
+
+fn count_balanced_permutations(num: ref String) -> i64 {
+    Solution.count_balanced_permutations(num)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_digits(seed: mut ref i64, length: i64, kinds: i64) -> String {
+    (0..length).map(|_| char.from_digit((next_random(mut seed) % kinds) as u32, 10).unwrap()).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and three more: two equal digits, one
+    // odd digit sum, and four digits of which two pairs balance
+    let examples = ["123", "112", "12345", "00", "11112", "1199"];
+    let answers: Vec[i64] = examples.iter().map(|num| count_balanced_permutations(num.to_string())).collect();
+    println(f"{answers}");
+    // 80 digits, the constraints' most: all nines, 0 to 9 eight times
+    // over, and three random strings of all ten digits, each a 79 drawn
+    // and then a last digit that makes the sum even
+    let mut seed = 3343;
+    let mut long: Vec[String] = ["9".repeat(80), "0123456789".repeat(8)].to_vec();
+    for _ in 0..3 {
+        let mut num = random_digits(mut seed, 79, 10);
+        let sum: i64 = num.bytes().iter().map(|b| (b - b'0') as i64).sum();
+        let last = 2 * (next_random(mut seed) % 5) + sum % 2;
+        num.push(char.from_digit(last as u32, 10).unwrap());
+        long.push(num);
+    }
+    let counts: Vec[i64] = long.iter().map(|num| count_balanced_permutations(num)).collect();
+    println(f"{counts}");
+    // 2000 random strings of 2 to 30 digits from the first 1 to 10
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let length = 2 + next_random(mut seed) % 29;
+        let kinds = 1 + next_random(mut seed) % 10;
+        let ways = count_balanced_permutations(random_digits(mut seed, length, kinds));
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"2000 random strings: sum {total}, checksum {check}");
+}
