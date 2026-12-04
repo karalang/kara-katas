@@ -1,0 +1,115 @@
+// LeetCode #3355 -- a Fenwick tree over the difference array, in a
+// `struct` with `add` and `prefix` methods: each query adds 1 at its
+// start and takes 1 off past its end, and the reach of a place is the
+// prefix sum up to it. O((n + q) log n)
+
+struct Fenwick {
+    tree: Vec[i64],
+}
+
+impl Fenwick {
+    fn add(mut ref self, at: i64, amount: i64) {
+        let mut i = at + 1;
+        while i < self.tree.len() {
+            self.tree[i] += amount;
+            i += i & -i;
+        }
+    }
+
+    fn prefix(self, at: i64) -> i64 {
+        let mut sum = 0;
+        let mut i = at + 1;
+        while i > 0 {
+            sum += self.tree[i];
+            i -= i & -i;
+        }
+        sum
+    }
+}
+
+fn is_zero_array(nums: ref Vec[i64], queries: ref Vec[Vec[i64]]) -> bool {
+    let n = nums.len();
+    let mut fenwick = Fenwick { tree: Vec.filled(n + 2, 0) };
+    for q in queries.iter() {
+        fenwick.add(q[0], 1);
+        fenwick.add(q[1] + 1, -1);
+    }
+    (0..n).all(|i| fenwick.prefix(i) >= nums[i])
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_queries(seed: mut ref i64, n: i64, count: i64) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..count {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        queries.push([min(a, b), max(a, b)].to_vec());
+    }
+    queries
+}
+
+fn main() {
+    // LeetCode's two examples and five more: a lone 0, a 2 met by two
+    // queries, 1 2 1 met exactly, a 2 above its place's reach, and a place
+    // no query reaches
+    let examples: Vec[(Vec[i64], Vec[Vec[i64]])] = [
+        ([1, 0, 1].to_vec(), [[0, 2].to_vec()].to_vec()),
+        ([4, 3, 2, 1].to_vec(), [[1, 3].to_vec(), [0, 2].to_vec()].to_vec()),
+        ([0].to_vec(), [[0, 0].to_vec()].to_vec()),
+        ([2].to_vec(), [[0, 0].to_vec(), [0, 0].to_vec()].to_vec()),
+        ([1, 2, 1].to_vec(), [[0, 1].to_vec(), [1, 2].to_vec()].to_vec()),
+        ([2, 2, 1].to_vec(), [[0, 1].to_vec(), [1, 2].to_vec()].to_vec()),
+        ([1, 2, 1].to_vec(), [[0, 1].to_vec(), [0, 1].to_vec()].to_vec()),
+    ].to_vec();
+    let answers: Vec[bool] = examples.iter().map(|(nums, queries)| is_zero_array(nums, queries)).collect();
+    println(f"{answers}");
+    // 10^5 values and 10^5 queries, the constraints' most: all 1s under
+    // one query over everything and 99999 over one place each; random
+    // ranges with each value its place's reach, then one place raised by
+    // 1; and values to 5 under random ranges
+    let mut seed = 3355;
+    let n = 100000;
+    let ones: Vec[i64] = Vec.filled(n, 1);
+    let mut whole: Vec[Vec[i64]] = [[0, n - 1].to_vec()].to_vec();
+    for i in 1..n {
+        whole.push([i, i].to_vec());
+    }
+    let ranges = random_queries(mut seed, n, n);
+    let mut delta: Vec[i64] = Vec.filled(n + 1, 0);
+    for q in ranges.iter() {
+        delta[q[0]] += 1;
+        delta[q[1] + 1] -= 1;
+    }
+    let mut exact: Vec[i64] = Vec.new();
+    let mut reach = 0;
+    for i in 0..n {
+        reach += delta[i];
+        exact.push(reach);
+    }
+    let mut over = exact.clone();
+    over[next_random(mut seed) % n] += 1;
+    let small: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 6).collect();
+    let big = [is_zero_array(ones, whole), is_zero_array(exact, ranges), is_zero_array(over, ranges), is_zero_array(small, ranges)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 30 values from 0 to a top of 0 to 4,
+    // each with 1 to 20 random ranges
+    let mut trues = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = next_random(mut seed) % 5;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let count = 1 + next_random(mut seed) % 20;
+        let queries = random_queries(mut seed, n, count);
+        let got = if is_zero_array(nums, queries) { 1 } else { 0 };
+        trues += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random arrays: {trues} true, checksum {check}");
+}
