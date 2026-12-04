@@ -1,0 +1,66 @@
+// LeetCode #3317 -- top down with a memo. `rest(i, j)` is the scored
+// ways to seat performers `i` to `n - 1` when `j` stages are already in
+// use: the next one joins one of the `j` or opens one of the `x - j`,
+// and when all are seated the `j` bands are scored in `y^j` ways.
+// O(n x) states
+
+const MOD: i64 = 1000000007;
+
+struct Event {
+    n: i64,
+    x: i64,
+    scores: Vec[i64],
+    memo: Vec[Vec[i64]],
+}
+
+fn rest(event: mut ref Event, i: i64, j: i64) -> i64 {
+    if i == event.n {
+        return event.scores[j];
+    }
+    if event.memo[i][j] >= 0 {
+        return event.memo[i][j];
+    }
+    let mut ways = j * rest(mut event, i + 1, j) % MOD;
+    if j < event.x {
+        ways = (ways + (event.x - j) * rest(mut event, i + 1, j + 1)) % MOD;
+    }
+    event.memo[i][j] = ways;
+    ways
+}
+
+fn number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let top = min(n, x);
+    let mut scores: Vec[i64] = Vec.filled(top + 1, 1);
+    for j in 1..top + 1 {
+        scores[j] = scores[j - 1] * y % MOD;
+    }
+    let mut event = Event { n: n, x: x, scores: scores, memo: Vec.filled(n, Vec.filled(top + 1, -1)) };
+    rest(mut event, 0, 0)
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and two more: one stage, and one score
+    let examples = [(1, 2, 3), (5, 2, 1), (3, 3, 4), (4, 1, 5), (4, 3, 1)];
+    let answers: Vec[i64] = examples.iter().map(|(n, x, y)| number_of_ways(n, x, y)).collect();
+    println(f"{answers}");
+    // 1000 for each, the constraints' most, and with one of them 1
+    let big = [(1000, 1000, 1000), (1000, 1, 1000), (1, 1000, 1000), (1000, 1000, 1), (1000, 37, 999)];
+    let ways: Vec[i64] = big.iter().map(|(n, x, y)| number_of_ways(n, x, y)).collect();
+    println(f"{ways}");
+    // 2000 random events, each of n, x and y from 1 to 40
+    let mut seed = 3317;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let x = 1 + next_random(mut seed) % 40;
+        let y = 1 + next_random(mut seed) % 40;
+        check = (check * 31 + number_of_ways(n, x, y)) % 1000000007;
+    }
+    println(f"2000 random events: checksum {check}");
+}

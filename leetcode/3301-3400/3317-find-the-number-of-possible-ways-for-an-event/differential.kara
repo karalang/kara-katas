@@ -1,0 +1,267 @@
+// LeetCode #3317: Find the Number of Possible Ways for an Event -- the
+// differential. The five arms against the statement read literally:
+// every way to send each of the `n` performers to one of the `x`
+// stages, counted one by one, each worth `y` to the power of the stages
+// it uses, for the scores of its bands. 2000 random events of 1 to 6
+// performers, 1 to 5 stages and scores from 1 to 30, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's, modulo 10^9 + 7
+// P2  one stage: y, every performer on it
+// P3  one score: x^n, every way to send the performers
+// P4  one performer: x y
+// P5  two performers: x y, both on one stage, and x (x - 1) y^2, on two
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, x: i64, y: i64) -> i64 {
+    let mut total = 0;
+    let mut assignments = 1;
+    for _ in 0..n {
+        assignments *= x;
+    }
+    for code in 0..assignments {
+        let mut used: Vec[bool] = Vec.filled(x, false);
+        let mut rest = code;
+        for _ in 0..n {
+            used[rest % x] = true;
+            rest /= x;
+        }
+        let bands = used.iter().filter(|u| *u).count();
+        let mut worth = 1;
+        for _ in 0..bands {
+            worth *= y;
+        }
+        total += worth;
+    }
+    total
+}
+
+
+// ---- star (a_ways.kara) ---------------------------------------------
+
+const STAR_MOD: i64 = 1000000007;
+
+fn star_number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let mut used: Vec[i64] = Vec.filled(x + 1, 0);
+    used[0] = 1;
+    for _ in 0..n {
+        for j in (1..x + 1).rev() {
+            used[j] = (used[j] * j + used[j - 1] * (x - j + 1)) % STAR_MOD;
+        }
+        used[0] = 0;
+    }
+    let mut total = 0;
+    let mut power = 1;
+    for j in 1..x + 1 {
+        power = power * y % STAR_MOD;
+        total = (total + used[j] * power) % STAR_MOD;
+    }
+    total
+}
+
+
+// ---- stirling (a_ways_stirling.kara) --------------------------------
+
+const STIRLING_MOD: i64 = 1000000007;
+
+fn stirling_number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let top = min(n, x);
+    let mut stirling: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(top + 1, 0));
+    stirling[0][0] = 1;
+    for i in 1..n + 1 {
+        for k in 1..min(i, top) + 1 {
+            stirling[i][k] = (k * stirling[i - 1][k] + stirling[i - 1][k - 1]) % STIRLING_MOD;
+        }
+    }
+    let mut total = 0;
+    let mut falling = 1;
+    let mut power = 1;
+    for k in 1..top + 1 {
+        falling = falling * (x - k + 1) % STIRLING_MOD;
+        power = power * y % STIRLING_MOD;
+        total = (total + stirling[n][k] * falling % STIRLING_MOD * power) % STIRLING_MOD;
+    }
+    total
+}
+
+
+// ---- onto (a_ways_onto.kara) ----------------------------------------
+
+const ONTO_MOD: i64 = 1000000007;
+
+fn onto_power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % ONTO_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result * b % ONTO_MOD;
+        }
+        b = b * b % ONTO_MOD;
+        e >>= 1;
+    }
+    result
+}
+
+fn onto_number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let mut fact: Vec[i64] = Vec.filled(x + 1, 1);
+    for i in 1..x + 1 {
+        fact[i] = fact[i - 1] * i % ONTO_MOD;
+    }
+    let inverse: Vec[i64] = fact.iter().map(|f| onto_power(f, ONTO_MOD - 2)).collect();
+    let choose = |a: i64, b: i64| fact[a] * inverse[b] % ONTO_MOD * inverse[a - b] % ONTO_MOD;
+    let mut total = 0;
+    for k in 1..min(n, x) + 1 {
+        let mut onto = 0;
+        for i in 0..k + 1 {
+            let term = choose(k, i) * onto_power(k - i, n) % ONTO_MOD;
+            onto = if i % 2 == 0 { (onto + term) % ONTO_MOD } else { (onto - term + ONTO_MOD) % ONTO_MOD };
+        }
+        total = (total + choose(x, k) * onto % ONTO_MOD * onto_power(y, k)) % ONTO_MOD;
+    }
+    total
+}
+
+
+// ---- memo (a_ways_memo.kara) ----------------------------------------
+
+const MEMO_MOD: i64 = 1000000007;
+
+struct MemoEvent {
+    n: i64,
+    x: i64,
+    scores: Vec[i64],
+    memo: Vec[Vec[i64]],
+}
+
+fn memo_rest(event: mut ref MemoEvent, i: i64, j: i64) -> i64 {
+    if i == event.n {
+        return event.scores[j];
+    }
+    if event.memo[i][j] >= 0 {
+        return event.memo[i][j];
+    }
+    let mut ways = j * memo_rest(mut event, i + 1, j) % MEMO_MOD;
+    if j < event.x {
+        ways = (ways + (event.x - j) * memo_rest(mut event, i + 1, j + 1)) % MEMO_MOD;
+    }
+    event.memo[i][j] = ways;
+    ways
+}
+
+fn memo_number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let top = min(n, x);
+    let mut scores: Vec[i64] = Vec.filled(top + 1, 1);
+    for j in 1..top + 1 {
+        scores[j] = scores[j - 1] * y % MEMO_MOD;
+    }
+    let mut event = MemoEvent { n: n, x: x, scores: scores, memo: Vec.filled(n, Vec.filled(top + 1, -1)) };
+    memo_rest(mut event, 0, 0)
+}
+
+
+// ---- solution (a_ways_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn number_of_ways(n: i32, x: i32, y: i32) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let (n, x, y) = (n as i64, x as i64, y as i64);
+        let mut s = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+        s[0][0] = 1;
+        for i in 1..=n {
+            for j in 1..=i {
+                s[i][j] = (s[i - 1][j - 1] + j * s[i - 1][j]) % MOD;
+            }
+        }
+        let mut ans = 0;
+        let mut perm = 1;
+        let mut pow_y = 1;
+        for i in 1..=n.min(x) {
+            perm = perm * (x - i + 1) % MOD;
+            pow_y = pow_y * y % MOD;
+            ans = (ans + perm * s[n][i] % MOD * pow_y) % MOD;
+        }
+        ans as i32
+    }
+}
+
+fn solution_number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    Solution.number_of_ways(n as i32, x as i32, y as i32)
+}
+
+
+fn answer(arm: i64, n: i64, x: i64, y: i64) -> i64 {
+    match arm {
+        0 => star_number_of_ways(n, x, y),
+        1 => stirling_number_of_ways(n, x, y),
+        2 => onto_number_of_ways(n, x, y),
+        3 => memo_number_of_ways(n, x, y),
+        _ => solution_number_of_ways(n, x, y),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "stirling", "onto", "memo", "solution"];
+    let modulus = 1000000007;
+    let mut seed = 3317;
+    let mut cases: Vec[(i64, i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let x = 1 + next_random(mut seed) % 5;
+        let y = 1 + next_random(mut seed) % 30;
+        cases.push((n, x, y));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    for (case, (n, x, y)) in cases.iter().enumerate() {
+        let want = literal(n, x, y) % modulus;
+        check = (check * 31 + want) % modulus;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, x, y)).collect();
+        let mut x_to_n = 1;
+        for _ in 0..n {
+            x_to_n *= x;
+        }
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                answer(arm, n, 1, y) == y,
+                answer(arm, n, x, 1) == x_to_n,
+                answer(arm, 1, x, y) == x * y,
+                answer(arm, 2, x, y) == x * y + x * (x - 1) * y * y,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} x {x} y {y}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} events: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

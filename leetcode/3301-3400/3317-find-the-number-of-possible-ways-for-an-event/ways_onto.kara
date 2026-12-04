@@ -1,0 +1,68 @@
+// LeetCode #3317 -- by inclusion and exclusion. The maps of `n`
+// performers onto exactly `k` chosen stages number
+// `sum over i of (-1)^i C(k, i) (k - i)^n`; the `k` stages are chosen
+// in `C(x, k)` ways and scored in `y^k`. Binomials from factorials and
+// their inverses, the inverses by Fermat's little theorem.
+// O(x^2 log n)
+
+const MOD: i64 = 1000000007;
+
+fn power(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e >>= 1;
+    }
+    result
+}
+
+fn number_of_ways(n: i64, x: i64, y: i64) -> i64 {
+    let mut fact: Vec[i64] = Vec.filled(x + 1, 1);
+    for i in 1..x + 1 {
+        fact[i] = fact[i - 1] * i % MOD;
+    }
+    let inverse: Vec[i64] = fact.iter().map(|f| power(f, MOD - 2)).collect();
+    let choose = |a: i64, b: i64| fact[a] * inverse[b] % MOD * inverse[a - b] % MOD;
+    let mut total = 0;
+    for k in 1..min(n, x) + 1 {
+        let mut onto = 0;
+        for i in 0..k + 1 {
+            let term = choose(k, i) * power(k - i, n) % MOD;
+            onto = if i % 2 == 0 { (onto + term) % MOD } else { (onto - term + MOD) % MOD };
+        }
+        total = (total + choose(x, k) * onto % MOD * power(y, k)) % MOD;
+    }
+    total
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and two more: one stage, and one score
+    let examples = [(1, 2, 3), (5, 2, 1), (3, 3, 4), (4, 1, 5), (4, 3, 1)];
+    let answers: Vec[i64] = examples.iter().map(|(n, x, y)| number_of_ways(n, x, y)).collect();
+    println(f"{answers}");
+    // 1000 for each, the constraints' most, and with one of them 1
+    let big = [(1000, 1000, 1000), (1000, 1, 1000), (1, 1000, 1000), (1000, 1000, 1), (1000, 37, 999)];
+    let ways: Vec[i64] = big.iter().map(|(n, x, y)| number_of_ways(n, x, y)).collect();
+    println(f"{ways}");
+    // 2000 random events, each of n, x and y from 1 to 40
+    let mut seed = 3317;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let x = 1 + next_random(mut seed) % 40;
+        let y = 1 + next_random(mut seed) % 40;
+        check = (check * 31 + number_of_ways(n, x, y)) % 1000000007;
+    }
+    println(f"2000 random events: checksum {check}");
+}
