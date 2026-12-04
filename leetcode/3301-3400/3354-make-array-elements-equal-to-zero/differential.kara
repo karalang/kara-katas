@@ -1,0 +1,264 @@
+// LeetCode #3354: Make Array Elements Equal to Zero -- the differential.
+// The five arms against the statement read literally: from each 0, left
+// and then right, one step at a time on a copy: at a 0 the walk moves on
+// the way it faces, and at a value above 0 it takes one off, turns round
+// and moves; a start counts when every value is 0 once the walk leaves
+// the array. 2000 random arrays of 1 to 10 values from 0 to a top of 0
+// to 6, one place made 0, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to twice the number of 0s
+// P3  the array reversed: the same answer
+// P4  a 0 put at the end: 2 more when every value is 0, 1 more when the
+//     values add to 1, else the same
+// P5  every value doubled, and every value tripled: the same answer,
+//     even, and no more than the array's own
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for start in 0..n {
+        if nums[start] != 0 {
+            continue;
+        }
+        for direction in [-1, 1] {
+            let mut values = nums.clone();
+            let mut curr = start;
+            let mut way = direction;
+            while curr >= 0 and curr < n {
+                if values[curr] == 0 {
+                    curr += way;
+                } else {
+                    values[curr] -= 1;
+                    way = -way;
+                    curr += way;
+                }
+            }
+            if values.iter().all(|v| v == 0) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_zero.kara) ---------------------------------------------
+
+fn star_count_valid_selections(nums: ref Vec[i64]) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut left = 0;
+    let mut count = 0;
+    for x in nums.iter() {
+        if x == 0 {
+            count += match left - (total - left) {
+                0 => 2,
+                1 | -1 => 1,
+                _ => 0,
+            };
+        }
+        left += x;
+    }
+    count
+}
+
+
+// ---- sides (a_zero_sides.kara) --------------------------------------
+
+fn sides_count_valid_selections(nums: ref Vec[i64]) -> i64 {
+    let before: Vec[i64] = nums.iter().scan(0, |sum, x| { let here = sum; let sum = sum + x; Some((sum, here)) }).collect();
+    let mut after: Vec[i64] = nums.iter().rev().scan(0, |sum, x| { let here = sum; let sum = sum + x; Some((sum, here)) }).collect();
+    after.reverse();
+    nums.iter().zip(before.iter().zip(after.iter()))
+        .filter(|(x, _)| x == 0)
+        .map(|(_, (l, r))| if l == r { 2 } else if (l - r).abs() == 1 { 1 } else { 0 })
+        .sum()
+}
+
+
+// ---- walk (a_zero_walk.kara) ----------------------------------------
+
+fn walk_clears(nums: ref Vec[i64], start: i64, facing: i64) -> bool {
+    let mut left = nums.clone();
+    let n = left.len();
+    let mut at = start;
+    let mut step = facing;
+    loop {
+        while at >= 0 and at < n and left[at] == 0 {
+            at += step;
+        }
+        if at < 0 or at >= n {
+            break;
+        }
+        left[at] -= 1;
+        step = -step;
+        at += step;
+    }
+    left.iter().all(|v| v == 0)
+}
+
+fn walk_count_valid_selections(nums: ref Vec[i64]) -> i64 {
+    let mut count = 0;
+    for start in 0..nums.len() {
+        if nums[start] != 0 {
+            continue;
+        }
+        for facing in [-1, 1] {
+            if walk_clears(nums, start, facing) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- balance (a_zero_balance.kara) ----------------------------------
+
+struct BalanceSides {
+    left: i64,
+    right: i64,
+}
+
+impl BalanceSides {
+    fn selections(self) -> i64 {
+        let gap = (self.left - self.right).abs();
+        if gap == 0 {
+            2
+        } else if gap == 1 {
+            1
+        } else {
+            0
+        }
+    }
+
+    fn pass(mut ref self, x: i64) {
+        self.right -= x;
+        self.left += x;
+    }
+}
+
+fn balance_count_valid_selections(nums: ref Vec[i64]) -> i64 {
+    let mut sides = BalanceSides { left: 0, right: nums.iter().sum() };
+    let mut count = 0;
+    for x in nums.iter() {
+        if x == 0 {
+            count += sides.selections();
+        }
+        sides.pass(x);
+    }
+    count
+}
+
+
+// ---- solution (a_zero_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_valid_selections(nums: Vec[i32]) -> i32 {
+        let total: i32 = nums.iter().sum();
+        let mut left = 0;
+        let mut ans = 0;
+        for x in ref nums {
+            if x == 0 {
+                let right = total - left;
+                if left == right {
+                    ans += 2;
+                } else if (left - right).abs() == 1 {
+                    ans += 1;
+                }
+            } else {
+                left += x;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_valid_selections(nums: ref Vec[i64]) -> i64 {
+    Solution.count_valid_selections(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_count_valid_selections(nums),
+        1 => sides_count_valid_selections(nums),
+        2 => walk_count_valid_selections(nums),
+        3 => balance_count_valid_selections(nums),
+        _ => solution_count_valid_selections(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "sides", "walk", "balance", "solution"];
+    let mut seed = 3354;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let top = next_random(mut seed) % 7;
+        let mut nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (top + 1)).collect();
+        nums[next_random(mut seed) % n] = 0;
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let zeros = nums.iter().filter(|v| v == 0).count();
+        let sum: i64 = nums.iter().sum();
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let mut padded = nums.clone();
+        padded.push(0);
+        let extra = if sum == 0 { 2 } else if sum == 1 { 1 } else { 0 };
+        let doubled: Vec[i64] = nums.iter().map(|v| v * 2).collect();
+        let tripled: Vec[i64] = nums.iter().map(|v| v * 3).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let two = answer(arm, doubled);
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= 2 * zeros,
+                answer(arm, reversed) == g,
+                answer(arm, padded) == g + extra,
+                answer(arm, tripled) == two and two % 2 == 0 and two <= g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
