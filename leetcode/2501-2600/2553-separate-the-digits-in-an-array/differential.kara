@@ -1,0 +1,225 @@
+// LeetCode #2553: Separate the Digits in an Array -- the differential.
+// The six arms against the statement read literally: each number's
+// decimal text, read one character at a time. 400 random arrays of 1 to
+// 6 numbers to 10^5, one in four of them a power of ten (or one less),
+// every one drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the array cut in two: the two answers, one after the other
+// P3  every number times 10: the same digits, a 0 after each number's
+// P4  each arm agrees with at least three of the other five
+
+// ---- the statement read literally
+
+fn literal(nums: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for n in nums.iter() {
+        for c in n.to_string().chars() {
+            out.push(c as i64 - '0' as i64);
+        }
+    }
+    out
+}
+
+// one digit count per number, from its text
+fn widths(nums: Slice[i64]) -> Vec[i64] {
+    nums.iter().map(|n| n.to_string().len()).collect()
+}
+
+
+// ---- star (digits.kara) --------------------------------------------------
+
+fn star_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut part: Vec[i64] = Vec.new();
+    for n in nums.iter() {
+        part.clear();
+        let mut m = n;
+        while m > 0 {
+            part.push(m % 10);
+            m /= 10;
+        }
+        for i in (0..part.len()).rev() {
+            out.push(part[i]);
+        }
+    }
+    out
+}
+
+// ---- text (digits_text.kara) ---------------------------------------------
+
+fn text_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for n in nums.iter() {
+        for c in n.to_string().chars() {
+            out.push(c.to_digit(10).unwrap());
+        }
+    }
+    out
+}
+
+// ---- naive (digits_naive.kara) -------------------------------------------
+
+fn naive_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for n in nums.iter() {
+        let mut power = 1;
+        while power * 10 <= n {
+            power *= 10;
+        }
+        while power > 0 {
+            out.push(n / power % 10);
+            power /= 10;
+        }
+    }
+    out
+}
+
+// ---- rec (digits_rec.kara) -----------------------------------------------
+
+fn rec_push_digits(n: i64, out: mut ref Vec[i64]) {
+    if n >= 10 {
+        rec_push_digits(n / 10, mut out);
+    }
+    out.push(n % 10);
+}
+
+fn rec_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for n in nums.iter() {
+        rec_push_digits(n, mut out);
+    }
+    out
+}
+
+// ---- iter (digits_iter.kara) ---------------------------------------------
+
+fn iter_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    nums.iter().flat_map(|n| Vec[i64].from_iter(n.to_string().bytes().iter().map(|b| (b - b'0') as i64)).into_iter()).collect()
+}
+
+// ---- solution (digits_solution.kara) -------------------------------------
+
+struct SolutionSolution {}
+
+impl SolutionSolution {
+    pub fn separate_digits(nums: Vec[i32]) -> Vec[i32] {
+        nums.iter().flat_map(|n| {
+            Vec[i32].from_iter(n.to_string().chars().map(|c| c.to_digit(10).unwrap() as i32)).into_iter()
+        }).collect()
+    }
+}
+
+fn solution_separate_digits(nums: Slice[i64]) -> Vec[i64] {
+    SolutionSolution.separate_digits(nums.iter().map(|x| x as i32).collect()).iter().map(|d| d as i64).collect()
+}
+
+// ---- the harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_separate_digits(nums),
+        1 => text_separate_digits(nums),
+        2 => naive_separate_digits(nums),
+        3 => rec_separate_digits(nums),
+        4 => iter_separate_digits(nums),
+        _ => solution_separate_digits(nums),
+    }
+}
+
+// the answer with a 0 after each number's digits
+fn tens(a: Slice[i64], widths: Slice[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut at = 0;
+    for w in widths.iter() {
+        for i in at..at + w {
+            out.push(if i < a.len() { a[i] } else { -1 });
+        }
+        out.push(0);
+        at += w;
+    }
+    out
+}
+
+fn main() {
+    let names = ["star", "text", "naive", "rec", "iter", "solution"];
+    let mut seed = 2553;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 6 + 1;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            // one in four a power of ten or one less, where a digit count
+            // turns over
+            let pick = next_random(mut seed) % 4;
+            let power = [1, 10, 100, 1000, 10000, 100000][next_random(mut seed) % 6];
+            nums.push(match pick {
+                0 => power,
+                1 => if power > 1 { power - 1 } else { 1 },
+                _ => wide_random(mut seed) % 100000 + 1,
+            });
+        }
+        problems.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0];
+    let mut checks = 0;
+    let mut digits = 0;
+    let mut check = 0;
+    let mut cut_seed = 25530;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        digits += truth.len();
+        for d in truth.iter() {
+            check = (check * 11 + d) % 1000000007;
+        }
+        let cut = next_random(mut cut_seed) % (nums.len() + 1);
+        let left = nums[0..cut].to_vec();
+        let right = nums[cut..nums.len()].to_vec();
+        let times: Vec[i64] = nums.iter().map(|n| n * 10).collect();
+        let w = widths(nums);
+        let got: Vec[Vec[i64]] = (0..6).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..6 {
+            let a = got[arm].clone();
+            let same = (0..6).filter(|o| o != arm and got[o] == a).count();
+            let mut joined = answer(arm, left);
+            joined.extend(answer(arm, right));
+            let verdicts = [
+                a == truth,
+                joined == a,
+                answer(arm, times) == tens(a, w),
+                same >= 3,
+            ];
+            for q in 0..4 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, {digits} digits: checksum {check}, {checks} checks over 6 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..4 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
