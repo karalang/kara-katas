@@ -1,0 +1,111 @@
+// LeetCode #3310 -- level by level with sets: a `Set` of the methods
+// reached, a frontier of the ones reached last, and each round the
+// callees of the frontier not yet in the set. The project keeps every
+// method if any invocation from outside the set lands inside it.
+// O((n + m) log n) at worst
+
+fn remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut calls: Map[i64, Vec[i64]] = Map.new();
+    for edge in invocations.iter() {
+        if not calls.contains_key(edge[0]) {
+            calls.insert(edge[0], Vec.new());
+        }
+        calls[edge[0]].push(edge[1]);
+    }
+    let mut reached: Set[i64] = Set.new();
+    reached.insert(k);
+    let mut frontier: Vec[i64] = [k].to_vec();
+    while not frontier.is_empty() {
+        let mut next_round: Vec[i64] = Vec.new();
+        for m in frontier.iter() {
+            if let Some(callees) = calls.get(m) {
+                for c in callees.iter() {
+                    if reached.insert(c) {
+                        next_round.push(c);
+                    }
+                }
+            }
+        }
+        frontier = next_round;
+    }
+    for edge in invocations.iter() {
+        if reached.contains(edge[1]) and not reached.contains(edge[0]) {
+            return (0..n).collect();
+        }
+    }
+    (0..n).filter(|m| not reached.contains(m)).collect()
+}
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the remaining methods, sorted, so any order of the answer prints alike
+fn sorted(methods: own Vec[i64]) -> Vec[i64] {
+    let mut methods = methods;
+    methods.sort();
+    methods
+}
+
+// a random project: n methods, `edges` distinct invocations with no
+// self-calls, as the constraints ask
+fn project(n: i64, edges: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut invocations: Vec[Vec[i64]] = Vec.new();
+    let mut seen: Set[i64] = Set.new();
+    while invocations.len() < edges {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        if a != b and not seen.contains(a * n + b) {
+            seen.insert(a * n + b);
+            invocations.push([a, b].to_vec());
+        }
+    }
+    invocations
+}
+
+fn main() {
+    // LeetCode's three examples and one more: a lone method with no calls
+    let examples: Vec[(i64, i64, Vec[Vec[i64]])] = [
+        (4, 1, [[1, 2].to_vec(), [0, 1].to_vec(), [3, 2].to_vec()].to_vec()),
+        (5, 0, [[1, 2].to_vec(), [0, 2].to_vec(), [0, 1].to_vec(), [3, 4].to_vec()].to_vec()),
+        (3, 2, [[1, 2].to_vec(), [0, 1].to_vec(), [2, 0].to_vec()].to_vec()),
+        (1, 0, Vec.new()),
+    ].to_vec();
+    for (n, k, invocations) in examples.iter() {
+        println(f"{sorted(remaining_methods(n, k, invocations))}");
+    }
+    // 100000 methods, the constraints' most: a chain from k = 0, which
+    // goes whole; the same chain cut before 70000 with k = 70000, whose
+    // tail goes; and 100000 random invocations, where something calls in
+    let n = 100000;
+    let chain: Vec[Vec[i64]] = (0..n - 1).map(|i| [i, i + 1].to_vec()).collect();
+    let cut: Vec[Vec[i64]] = (0..n - 1).filter(|i| i != 69999).map(|i| [i, i + 1].to_vec()).collect();
+    let mut seed = 3310;
+    let sparse = project(n, 100000, mut seed);
+    let mut lines: Vec[String] = Vec.new();
+    for (k, invocations) in [(0, chain), (70000, cut), (1, sparse)].iter() {
+        let left = remaining_methods(n, k, invocations);
+        let total: i64 = left.iter().sum();
+        lines.push(f"{left.len()} left, sum {total}");
+    }
+    println(lines.join("; "));
+    // 2000 random projects of 1 to 12 methods and up to 15 invocations,
+    // folded into a count and a checksum of what is left
+    let mut count = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let edges = next_random(mut seed) % min(16, n * (n - 1) + 1);
+        let invocations = project(n, edges, mut seed);
+        let k = next_random(mut seed) % n;
+        let left = sorted(remaining_methods(n, k, invocations));
+        count += left.len();
+        for m in left.iter() {
+            check = (check * 31 + m + 1) % 1000000007;
+        }
+        check = (check * 31 + left.len()) % 1000000007;
+    }
+    println(f"2000 random projects: {count} methods left, checksum {check}");
+}

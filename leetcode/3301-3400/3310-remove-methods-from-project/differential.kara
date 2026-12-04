@@ -1,0 +1,316 @@
+// LeetCode #3310: Remove Methods From Project -- the differential. The
+// five arms against the statement read literally: method k is
+// suspicious, and so is any method a suspicious one invokes, found by
+// passing over the invocations until a pass marks nothing new; the
+// group goes only if no invocation from outside it lands inside it.
+// 2000 random projects of 1 to 12 methods with up to 15 distinct
+// invocations, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  each method from 0 to n - 1 at most once, k only when all n remain
+// P3  the invocations in reverse order: the same methods
+// P4  no invocations at all: every method but k
+// P5  methods removed and some left: an invocation from the first one
+//     left into k keeps all n
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut suspicious: Vec[bool] = Vec.filled(n, false);
+    suspicious[k] = true;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for edge in invocations.iter() {
+            if suspicious[edge[0]] and not suspicious[edge[1]] {
+                suspicious[edge[1]] = true;
+                changed = true;
+            }
+        }
+    }
+    let invaded = invocations.iter().any(|edge| not suspicious[edge[0]] and suspicious[edge[1]]);
+    (0..n).filter(|m| invaded or not suspicious[m]).collect()
+}
+
+
+// ---- star (a_methods.kara) ------------------------------------------
+
+fn star_remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut calls: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for edge in invocations.iter() {
+        calls[edge[0]].push(edge[1]);
+    }
+    let mut suspicious: Vec[bool] = Vec.filled(n, false);
+    suspicious[k] = true;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(k);
+    while let Some(m) = queue.pop_front() {
+        for next in calls[m].iter() {
+            if not suspicious[next] {
+                suspicious[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+    for edge in invocations.iter() {
+        if not suspicious[edge[0]] and suspicious[edge[1]] {
+            return (0..n).collect();
+        }
+    }
+    (0..n).filter(|m| not suspicious[m]).collect()
+}
+
+
+// ---- stack (a_methods_stack.kara) -----------------------------------
+
+fn stack_remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut calls: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for edge in invocations.iter() {
+        calls[edge[0]].push(edge[1]);
+    }
+    let mut marked: Vec[bool] = Vec.filled(n, false);
+    let mut stack: Vec[i64] = [k].to_vec();
+    while let Some(m) = stack.pop() {
+        if marked[m] {
+            continue;
+        }
+        marked[m] = true;
+        for next in calls[m].iter() {
+            if not marked[next] {
+                stack.push(next);
+            }
+        }
+    }
+    let crossed = invocations.iter().any(|edge| not marked[edge[0]] and marked[edge[1]]);
+    if crossed {
+        return (0..n).collect();
+    }
+    (0..n).filter(|m| not marked[m]).collect()
+}
+
+
+// ---- flat (a_methods_flat.kara) -------------------------------------
+
+fn flat_remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let m = invocations.len();
+    let mut start: Vec[i64] = Vec.filled(n + 1, 0);
+    for edge in invocations.iter() {
+        start[edge[0] + 1] += 1;
+    }
+    for i in 0..n {
+        start[i + 1] += start[i];
+    }
+    let mut cursor = start.clone();
+    let mut callee: Vec[i64] = Vec.filled(m, 0);
+    for edge in invocations.iter() {
+        callee[cursor[edge[0]]] = edge[1];
+        cursor[edge[0]] += 1;
+    }
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut queue: Vec[i64] = Vec.filled(n, 0);
+    let mut head = 0;
+    let mut tail = 1;
+    queue[0] = k;
+    seen[k] = true;
+    while head < tail {
+        let at = queue[head];
+        head += 1;
+        for j in start[at]..start[at + 1] {
+            let next = callee[j];
+            if not seen[next] {
+                seen[next] = true;
+                queue[tail] = next;
+                tail += 1;
+            }
+        }
+    }
+    for edge in invocations.iter() {
+        if seen[edge[1]] and not seen[edge[0]] {
+            return (0..n).collect();
+        }
+    }
+    let mut left: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if not seen[i] {
+            left.push(i);
+        }
+    }
+    left
+}
+
+
+// ---- levels (a_methods_levels.kara) ---------------------------------
+
+fn levels_remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut calls: Map[i64, Vec[i64]] = Map.new();
+    for edge in invocations.iter() {
+        if not calls.contains_key(edge[0]) {
+            calls.insert(edge[0], Vec.new());
+        }
+        calls[edge[0]].push(edge[1]);
+    }
+    let mut reached: Set[i64] = Set.new();
+    reached.insert(k);
+    let mut frontier: Vec[i64] = [k].to_vec();
+    while not frontier.is_empty() {
+        let mut next_round: Vec[i64] = Vec.new();
+        for m in frontier.iter() {
+            if let Some(callees) = calls.get(m) {
+                for c in callees.iter() {
+                    if reached.insert(c) {
+                        next_round.push(c);
+                    }
+                }
+            }
+        }
+        frontier = next_round;
+    }
+    for edge in invocations.iter() {
+        if reached.contains(edge[1]) and not reached.contains(edge[0]) {
+            return (0..n).collect();
+        }
+    }
+    (0..n).filter(|m| not reached.contains(m)).collect()
+}
+
+
+// ---- solution (a_methods_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn remaining_methods(n: i32, k: i32, invocations: Vec[Vec[i32]]) -> Vec[i32] {
+        let n = n as i64;
+        let mut g = Vec.filled(n, Vec.new());
+        for e in ref invocations {
+            g[e[0]].push(e[1] as usize);
+        }
+        let mut sus = Vec.filled(n, false);
+        let mut q = VecDeque.new();
+        sus[k] = true;
+        q.push_back(k as usize);
+        while let Some(u) = q.pop_front() {
+            for v in ref g[u] {
+                if not sus[v] {
+                    sus[v] = true;
+                    q.push_back(v);
+                }
+            }
+        }
+        for e in ref invocations {
+            if not sus[e[0]] and sus[e[1]] {
+                return (0..n as i32).collect();
+            }
+        }
+        (0..n as i32).filter(|i| not sus[i]).collect()
+    }
+}
+
+fn solution_remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let inv: Vec[Vec[i32]] = invocations.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    Solution.remaining_methods(n as i32, k as i32, inv).iter().map(|x| x as i64).collect()
+}
+
+
+fn answer(arm: i64, n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut left = match arm {
+        0 => star_remaining_methods(n, k, invocations),
+        1 => stack_remaining_methods(n, k, invocations),
+        2 => flat_remaining_methods(n, k, invocations),
+        3 => levels_remaining_methods(n, k, invocations),
+        _ => solution_remaining_methods(n, k, invocations),
+    };
+    left.sort();
+    left
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn project(n: i64, edges: i64, seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut invocations: Vec[Vec[i64]] = Vec.new();
+    let mut seen: Set[i64] = Set.new();
+    while invocations.len() < edges {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        if a != b and not seen.contains(a * n + b) {
+            seen.insert(a * n + b);
+            invocations.push([a, b].to_vec());
+        }
+    }
+    invocations
+}
+
+fn main() {
+    let names = ["star", "stack", "flat", "levels", "solution"];
+    let mut seed = 3310;
+    let mut cases: Vec[(i64, i64, Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let edges = next_random(mut seed) % min(16, n * (n - 1) + 1);
+        let invocations = project(n, edges, mut seed);
+        let k = next_random(mut seed) % n;
+        cases.push((n, k, invocations));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut count = 0;
+    for (case, (n, k, invocations)) in cases.iter().enumerate() {
+        let want = literal(n, k, invocations);
+        count += want.len();
+        for m in want.iter() {
+            check = (check * 31 + m + 1) % 1000000007;
+        }
+        check = (check * 31 + want.len()) % 1000000007;
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, n, k, invocations)).collect();
+        let back: Vec[Vec[i64]] = invocations.iter().rev().cloned().collect();
+        let none: Vec[Vec[i64]] = Vec.new();
+        let alone: Vec[i64] = (0..n).filter(|m| m != k).collect();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == *g).count();
+            let distinct = (1..g.len()).all(|i| g[i - 1] < g[i]);
+            let in_range = g.iter().all(|m| m >= 0 and m < n);
+            let k_rule = g.len() == n or not g.contains(k);
+            let invaded = if g.len() < n and g.len() > 0 {
+                let mut more = invocations.clone();
+                more.push([g[0], k].to_vec());
+                answer(arm, n, k, more).len() == n
+            } else {
+                true
+            };
+            let verdicts = [
+                *g == want,
+                distinct and in_range and k_rule,
+                answer(arm, n, k, back) == *g,
+                answer(arm, n, k, none) == alone,
+                invaded,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} k {k} invocations {invocations}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} projects, {count} methods left: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

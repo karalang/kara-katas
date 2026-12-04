@@ -1,0 +1,69 @@
+// LeetCode #3310 -- breadth-first from k over the invocations marks the
+// suspicious methods. If any method outside them invokes one inside,
+// nothing can be removed; otherwise the rest remain. O(n + m)
+
+fn remaining_methods(n: i64, k: i64, invocations: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut calls: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for edge in invocations.iter() {
+        calls[edge[0]].push(edge[1]);
+    }
+    let mut suspicious: Vec[bool] = Vec.filled(n, false);
+    suspicious[k] = true;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(k);
+    while let Some(m) = queue.pop_front() {
+        for next in calls[m].iter() {
+            if not suspicious[next] {
+                suspicious[next] = true;
+                queue.push_back(next);
+            }
+        }
+    }
+    for edge in invocations.iter() {
+        if not suspicious[edge[0]] and suspicious[edge[1]] {
+            return (0..n).collect();
+        }
+    }
+    (0..n).filter(|m| not suspicious[m]).collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 6 projects of 100000 methods, the constraints' most, in groups of 8
+    // that call only forward within the group, with 100000 distinct
+    // invocations, each asked about 8 methods k; all drawn before any is
+    // answered
+    let n = 100000;
+    let mut seed = 3310;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[i64])] = Vec.new();
+    for _ in 0..6 {
+        let mut invocations: Vec[Vec[i64]] = Vec.new();
+        let mut seen: Set[i64] = Set.new();
+        while invocations.len() < n {
+            let group = next_random(mut seed) % (n / 8);
+            let a = group * 8 + next_random(mut seed) % 8;
+            let b = group * 8 + next_random(mut seed) % 8;
+            if a < b and not seen.contains(a * n + b) {
+                seen.insert(a * n + b);
+                invocations.push([a, b].to_vec());
+            }
+        }
+        let ks: Vec[i64] = (0..8).map(|_| next_random(mut seed) % n).collect();
+        cases.push((invocations, ks));
+    }
+    let mut count = 0;
+    let mut check = 0;
+    for (invocations, ks) in cases.iter() {
+        for k in ks.iter() {
+            let left = remaining_methods(n, k, invocations);
+            let total: i64 = left.iter().sum();
+            count += left.len();
+            check = (check * 31 + left.len() + total % 1000000007) % 1000000007;
+        }
+    }
+    println(f"{cases.len()} projects of {n} methods, 8 questions each: {count} methods left, checksum {check}");
+}
