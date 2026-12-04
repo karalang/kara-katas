@@ -1,0 +1,296 @@
+// LeetCode #3361: Shift Distance Between Two Strings -- the
+// differential. The five arms against the statement read literally: for
+// each place, the least that any sequence of the two operations costs
+// to turn s's letter into t's, a shift to the next letter costing the
+// letter's nextCost and a shift to the one before its previousCost, z
+// going to a and a to z, found by relaxing every letter's best cost
+// through both operations until nothing changes. 2000 random pairs of 1
+// to 8 letters from the first 1 to 26, costs from 0 to a top of 0 to 10,
+// all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  s to itself: 0; s to t: no less than 0
+// P3  t to s, nextCost taken as previousCost moved one letter on and
+//     previousCost as nextCost moved one letter back: the same answer
+// P4  both strings reversed, every cost doubled: twice the answer
+// P5  every letter of both strings moved one on, the costs moved one on
+//     with them: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut total = 0;
+    for (a, b) in s.chars().zip(t.chars()) {
+        let mut best: Vec[Option[i64]] = Vec.filled(26, None);
+        let start = letters.iter().position(|c| c == a).unwrap();
+        best[start] = Some(0);
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for j in 0..26 {
+                if let Some(here) = best[j] {
+                    let moves = [((j + 1) % 26, here + next_cost[j]), ((j + 25) % 26, here + previous_cost[j])];
+                    for (to, cost) in moves.iter() {
+                        if best[to].is_none() or cost < best[to].unwrap() {
+                            best[to] = Some(cost);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        let goal = letters.iter().position(|c| c == b).unwrap();
+        total += best[goal].unwrap();
+    }
+    total
+}
+
+
+// ---- star (a_shift.kara) --------------------------------------------
+
+fn star_shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let mut forward: Vec[i64] = Vec.filled(53, 0);
+    let mut backward: Vec[i64] = Vec.filled(53, 0);
+    for i in 0..52 {
+        forward[i + 1] = forward[i] + next_cost[i % 26];
+        backward[i + 1] = backward[i] + previous_cost[i % 26];
+    }
+    let mut total = 0;
+    for (a, b) in s.bytes().iter().zip(t.bytes().iter()) {
+        let x = (a - b'a') as i64;
+        let y = (b - b'a') as i64;
+        let up = forward[if y < x { y + 26 } else { y }] - forward[x];
+        let down = backward[if x < y { x + 27 } else { x + 1 }] - backward[y + 1];
+        total += min(up, down);
+    }
+    total
+}
+
+
+// ---- table (a_shift_table.kara) -------------------------------------
+
+fn table_shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let mut cost: Vec[Array[i64, 26]] = Vec.filled(26, [0; 26]);
+    for from in 0..26 {
+        let mut up = 0;
+        let mut down = 0;
+        let mut ups: Array[i64, 26] = [0; 26];
+        let mut downs: Array[i64, 26] = [0; 26];
+        for step in 1..26 {
+            up += next_cost[(from + step - 1) % 26];
+            ups[(from + step) % 26] = up;
+            down += previous_cost[(from - step + 27) % 26];
+            downs[(from - step + 26) % 26] = down;
+        }
+        for to in 0..26 {
+            cost[from][to] = min(ups[to], downs[to]);
+        }
+    }
+    s.chars().zip(t.chars()).map(|(a, b)| cost[(a as i64) - 97][(b as i64) - 97]).sum()
+}
+
+
+// ---- walk (a_shift_walk.kara) ---------------------------------------
+
+fn walk_walk(from: i64, to: i64, costs: ref Vec[i64], step: i64) -> i64 {
+    let mut at = from;
+    let mut paid = 0;
+    while at != to {
+        paid += costs[at];
+        at = (at + step + 26) % 26;
+    }
+    paid
+}
+
+fn walk_shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let a: Vec[u8] = s.bytes().iter().collect();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let mut total = 0;
+    for i in 0..a.len() {
+        let from = (a[i] - b'a') as i64;
+        let to = (b[i] - b'a') as i64;
+        total += min(walk_walk(from, to, next_cost, 1), walk_walk(from, to, previous_cost, -1));
+    }
+    total
+}
+
+
+// ---- floyd (a_shift_floyd.kara) -------------------------------------
+
+struct FloydShifts {
+    table: Vec[Vec[i64]],
+}
+
+impl FloydShifts {
+    fn build(next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> FloydShifts {
+        let far = i64.MAX / 4;
+        let mut table: Vec[Vec[i64]] = Vec.filled(26, Vec.filled(26, far));
+        for a in 0..26 {
+            table[a][a] = 0;
+            table[a][(a + 1) % 26] = min(table[a][(a + 1) % 26], next_cost[a]);
+            table[a][(a + 25) % 26] = min(table[a][(a + 25) % 26], previous_cost[a]);
+        }
+        for k in 0..26 {
+            for i in 0..26 {
+                for j in 0..26 {
+                    let through = table[i][k] + table[k][j];
+                    if through < table[i][j] {
+                        table[i][j] = through;
+                    }
+                }
+            }
+        }
+        FloydShifts { table: table }
+    }
+
+    fn dist(self, a: char, b: char) -> i64 {
+        self.table[(a as i64) - 97][(b as i64) - 97]
+    }
+}
+
+fn floyd_shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let shifts = FloydShifts.build(next_cost, previous_cost);
+    let mut total = 0;
+    for (a, b) in s.chars().zip(t.chars()) {
+        total += shifts.dist(a, b);
+    }
+    total
+}
+
+
+// ---- solution (a_shift_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn shift_distance(s: String, t: String, next_cost: Vec[i32], previous_cost: Vec[i32]) -> i64 {
+        let (s, t) = (s.bytes(), t.bytes());
+        let mut ans: i64 = 0;
+        for i in 0..s.len() {
+            let a = (s[i] - b'a') as i64;
+            let b = (t[i] - b'a') as i64;
+            let mut fwd: i64 = 0;
+            let mut j = a;
+            while j != b {
+                fwd += next_cost[j];
+                j = (j + 1) % 26;
+            }
+            let mut bwd: i64 = 0;
+            let mut j = a;
+            while j != b {
+                bwd += previous_cost[j];
+                j = (j + 25) % 26;
+            }
+            ans += fwd.min(bwd);
+        }
+        ans
+    }
+}
+
+fn solution_shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    Solution.shift_distance(
+        s,
+        t,
+        next_cost.iter().map(|x| x as i32).collect(),
+        previous_cost.iter().map(|x| x as i32).collect(),
+    )
+}
+
+
+fn answer(arm: i64, s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_shift_distance(s, t, next_cost, previous_cost),
+        1 => table_shift_distance(s, t, next_cost, previous_cost),
+        2 => walk_shift_distance(s, t, next_cost, previous_cost),
+        3 => floyd_shift_distance(s, t, next_cost, previous_cost),
+        _ => solution_shift_distance(s, t, next_cost, previous_cost),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, length: i64, letters: i64) -> String {
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+    }
+    word
+}
+
+fn moved_on(word: ref String) -> String {
+    word.chars().map(|c| char.try_from((((c as i64) - 97 + 1) % 26 + 97) as u32).ok().unwrap()).collect()
+}
+
+fn main() {
+    let names = ["star", "table", "walk", "floyd", "solution"];
+    let mut seed = 3361;
+    let mut cases: Vec[(String, String, Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let length = 1 + next_random(mut seed) % 8;
+        let letters = 1 + next_random(mut seed) % 26;
+        let top = next_random(mut seed) % 11;
+        let next_cost: Vec[i64] = (0..26).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let previous_cost: Vec[i64] = (0..26).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let s = random_word(mut seed, length, letters);
+        let t = random_word(mut seed, length, letters);
+        cases.push((s, t, next_cost, previous_cost));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (s, t, next_cost, previous_cost)) in cases.iter().enumerate() {
+        let want = literal(s, t, next_cost, previous_cost);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        // t to s: going back from b to a pays previousCost of b, b - 1,
+        // ..., a + 1, which is nextCost of a, ..., b - 1 moved one on
+        let swapped_next: Vec[i64] = (0..26).map(|j| previous_cost[(j + 1) % 26]).collect();
+        let swapped_previous: Vec[i64] = (0..26).map(|j| next_cost[(j + 25) % 26]).collect();
+        let s_back: String = s.chars().rev().collect();
+        let t_back: String = t.chars().rev().collect();
+        let next_twice: Vec[i64] = next_cost.iter().map(|c| c * 2).collect();
+        let previous_twice: Vec[i64] = previous_cost.iter().map(|c| c * 2).collect();
+        let next_on: Vec[i64] = (0..26).map(|j| next_cost[(j + 25) % 26]).collect();
+        let previous_on: Vec[i64] = (0..26).map(|j| previous_cost[(j + 25) % 26]).collect();
+        let (s_on, t_on) = (moved_on(s), moved_on(t));
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s, t, next_cost, previous_cost)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and answer(arm, s, s, next_cost, previous_cost) == 0,
+                answer(arm, t, s, swapped_next, swapped_previous) == g,
+                answer(arm, s_back, t_back, next_twice, previous_twice) == 2 * g,
+                answer(arm, s_on, t_on, next_on, previous_on) == g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s} t {t}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

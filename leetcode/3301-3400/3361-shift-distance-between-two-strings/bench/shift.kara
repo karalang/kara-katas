@@ -1,0 +1,56 @@
+// LeetCode #3361 -- the bench in Kāra, the ★ arm: prefix sums of the
+// costs over the alphabet laid out twice, each letter taking the cheaper
+// way round.
+
+fn shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let mut forward: Vec[i64] = Vec.filled(53, 0);
+    let mut backward: Vec[i64] = Vec.filled(53, 0);
+    for i in 0..52 {
+        forward[i + 1] = forward[i] + next_cost[i % 26];
+        backward[i + 1] = backward[i] + previous_cost[i % 26];
+    }
+    let mut total = 0;
+    for (a, b) in s.bytes().iter().zip(t.bytes().iter()) {
+        let x = (a - b'a') as i64;
+        let y = (b - b'a') as i64;
+        let up = forward[if y < x { y + 26 } else { y }] - forward[x];
+        let down = backward[if x < y { x + 27 } else { x + 1 }] - backward[y + 1];
+        total += min(up, down);
+    }
+    total
+}
+
+// ---- the bench ----------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // two strings of 10^5 random letters, the constraints' most, and two
+    // rows of costs to 10^9, drawn once; then 240 rounds, the r-th with
+    // the costs moved r letters on
+    let mut seed = 3361;
+    let n = 100000;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(char.try_from((97 + next_random(mut seed) % 26) as u32).ok().unwrap());
+    }
+    let mut t = String.new();
+    for _ in 0..n {
+        t.push(char.try_from((97 + next_random(mut seed) % 26) as u32).ok().unwrap());
+    }
+    let next_cost: Vec[i64] = (0..26).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001).collect();
+    let previous_cost: Vec[i64] = (0..26).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..240 {
+        let nexts: Vec[i64] = (0..26).map(|j| next_cost[(j + r) % 26]).collect();
+        let previous: Vec[i64] = (0..26).map(|j| previous_cost[(j + r) % 26]).collect();
+        let got = shift_distance(s, t, nexts, previous);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"240 rounds over 100000 letters: sum {total}, checksum {check}");
+}

@@ -1,0 +1,90 @@
+// LeetCode #3361 -- a 26 by 26 table of what turning each letter into
+// each other costs, every entry walked out both ways round the alphabet
+// once, then each pair of letters looked up. O(n + 26^2)
+
+fn shift_distance(s: ref String, t: ref String, next_cost: ref Vec[i64], previous_cost: ref Vec[i64]) -> i64 {
+    let mut cost: Vec[Array[i64, 26]] = Vec.filled(26, [0; 26]);
+    for from in 0..26 {
+        let mut up = 0;
+        let mut down = 0;
+        let mut ups: Array[i64, 26] = [0; 26];
+        let mut downs: Array[i64, 26] = [0; 26];
+        for step in 1..26 {
+            up += next_cost[(from + step - 1) % 26];
+            ups[(from + step) % 26] = up;
+            down += previous_cost[(from - step + 27) % 26];
+            downs[(from - step + 26) % 26] = down;
+        }
+        for to in 0..26 {
+            cost[from][to] = min(ups[to], downs[to]);
+        }
+    }
+    s.chars().zip(t.chars()).map(|(a, b)| cost[(a as i64) - 97][(b as i64) - 97]).sum()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, length: i64, letters: i64) -> String {
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(char.try_from((97 + next_random(mut seed) % letters) as u32).ok().unwrap());
+    }
+    word
+}
+
+fn main() {
+    // LeetCode's two examples and three more: a string to itself, z to a
+    // the short way, and a to z with the short way dear
+    let ones: Vec[i64] = Vec.filled(26, 1);
+    let mut zero_but_a: Vec[i64] = Vec.filled(26, 0);
+    zero_but_a[0] = 100;
+    let mut prev_example: Vec[i64] = Vec.filled(26, 0);
+    prev_example[0] = 1;
+    prev_example[1] = 100;
+    let mut dear: Vec[i64] = Vec.filled(26, 1);
+    dear[0] = 5000;
+    let answers = [
+        shift_distance("abab", "baba", zero_but_a, prev_example),
+        shift_distance("leet", "code", ones, ones),
+        shift_distance("kara", "kara", ones, ones),
+        shift_distance("z", "a", ones, ones),
+        shift_distance("a", "z", ones, dear),
+    ];
+    println(f"{answers}");
+    // 10^5 letters, the constraints' most, with costs to 10^9: a's to
+    // z's, random letters, and random letters to the same letters
+    let mut seed = 3361;
+    let n = 100000;
+    let high_next: Vec[i64] = (0..26).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001).collect();
+    let high_prev: Vec[i64] = (0..26).map(|_| (next_random(mut seed) * 32768 + next_random(mut seed)) % 1000000001).collect();
+    let s = random_word(mut seed, n, 26);
+    let t = random_word(mut seed, n, 26);
+    let big = [
+        shift_distance("a".repeat(n), "z".repeat(n), high_next, high_prev),
+        shift_distance(s, t, high_next, high_prev),
+        shift_distance(s, s, high_next, high_prev),
+    ];
+    println(f"{big}");
+    // 2000 random pairs of 1 to 30 letters from the first 1 to 26, costs
+    // from 0 to a top of 0 to 20
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let length = 1 + next_random(mut seed) % 30;
+        let letters = 1 + next_random(mut seed) % 26;
+        let top = next_random(mut seed) % 21;
+        let next_cost: Vec[i64] = (0..26).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let previous_cost: Vec[i64] = (0..26).map(|_| next_random(mut seed) % (top + 1)).collect();
+        let s = random_word(mut seed, length, letters);
+        let t = random_word(mut seed, length, letters);
+        let got = shift_distance(s, t, next_cost, previous_cost);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random pairs: sum {total}, checksum {check}");
+}
