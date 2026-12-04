@@ -1,0 +1,160 @@
+// LeetCode #3392: Count Subarrays of Length Three With a Condition -- the
+// differential. The five arms against the statement read literally:
+// every subarray of length three, kept when the sum of its first and
+// third values equals exactly half the second, the half taken as an
+// `f64`. 2000 random arrays of 3 to 8 values from -top to top, a top of
+// 0 to 4, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to n - 2
+// P3  the array reversed: the same answer
+// P4  every value negated: the same answer
+// P5  1, 4 and 1 added at the end: an answer at least one more
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let mut count = 0;
+    for start in 0..nums.len() - 2 {
+        let sub = nums[start..start + 3].to_vec();
+        if (sub[0] + sub[2]) as f64 == sub[1] as f64 / 2.0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => three_count_subarrays(nums),
+        1 => index_count_subarrays(nums),
+        2 => zip_count_subarrays(nums),
+        3 => fold_count_subarrays(nums),
+        _ => solution_count_subarrays(nums),
+    }
+}
+
+
+// ---- three (a_three.kara) -------------------------------------------
+
+fn three_count_subarrays(nums: ref Vec[i64]) -> i64 {
+    nums.windows(3).into_iter().filter(|w| 2 * (w[0] + w[2]) == w[1]).count()
+}
+
+
+// ---- index (a_three_index.kara) -------------------------------------
+
+fn index_count_subarrays(nums: ref Vec[i64]) -> i64 {
+    let mut count = 0;
+    for i in 1..nums.len() - 1 {
+        if 2 * (nums[i - 1] + nums[i + 1]) == nums[i] {
+            count += 1;
+        }
+    }
+    count
+}
+
+
+// ---- zip (a_three_zip.kara) -----------------------------------------
+
+fn zip_count_subarrays(nums: ref Vec[i64]) -> i64 {
+    nums.iter()
+        .zip(nums.iter().skip(1))
+        .zip(nums.iter().skip(2))
+        .filter(|((a, b), c)| 2 * (a + c) == b)
+        .count()
+}
+
+
+// ---- fold (a_three_fold.kara) ---------------------------------------
+
+fn fold_count_subarrays(nums: ref Vec[i64]) -> i64 {
+    let (_, _, count) = nums.iter().fold((None, None, 0), |(first, middle, count), x| {
+        match (first, middle) {
+            (Some(a), Some(b)) if 2 * (a + x) == b => (middle, Some(x), count + 1),
+            _ => (middle, Some(x), count),
+        }
+    });
+    count
+}
+
+
+// ---- solution (a_three_solution.kara) -------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_subarrays(nums: Vec[i32]) -> i32 {
+        nums.windows(3).into_iter()
+            .filter(|w| 2 * (w[0] + w[2]) == w[1])
+            .count() as i32
+    }
+}
+
+fn solution_count_subarrays(nums: ref Vec[i64]) -> i64 {
+    Solution.count_subarrays(nums.iter().map(|x| x as i32).collect())
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["three", "index", "zip", "fold", "solution"];
+    let mut seed = 3392;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 6;
+        let top = next_random(mut seed) % 5;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (2 * top + 1) - top).collect();
+        cases.push(nums);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let negated: Vec[i64] = nums.iter().map(|x| -x).collect();
+        let mut longer = nums.clone();
+        longer.extend([1, 4, 1]);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= nums.len() - 2,
+                answer(arm, reversed) == g,
+                answer(arm, negated) == g,
+                answer(arm, longer) >= g + 1,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
