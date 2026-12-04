@@ -1,0 +1,101 @@
+// LeetCode #3302 -- greedy from the left, with what the right can still
+// do: `reach[i]` is how much of word2's tail, from its end, word1[i..]
+// holds as a subsequence. Walking word1, a matching letter is taken; a
+// different one is taken as the one change when the change is unused and
+// the rest of word2 fits in what follows. Taking the earliest index each
+// time gives the smallest sequence. O(n + m)
+
+fn valid_sequence(word1: ref String, word2: ref String) -> Vec[i64] {
+    let a = word1.bytes();
+    let b = word2.bytes();
+    let n = a.len();
+    let m = b.len();
+    // reach[i]: the first index of word2 whose tail word1[i..] holds
+    let mut reach: Vec[i64] = Vec.filled(n + 1, m);
+    let mut j = m;
+    for i in (0..n).rev() {
+        if j > 0 and a[i] == b[j - 1] {
+            j -= 1;
+        }
+        reach[i] = j;
+    }
+    let mut picked: Vec[i64] = Vec.new();
+    let mut changed = false;
+    let mut j = 0;
+    for i in 0..n {
+        if j == m {
+            break;
+        }
+        if a[i] == b[j] {
+            picked.push(i);
+            j += 1;
+        } else if not changed and reach[i + 1] <= j + 1 {
+            picked.push(i);
+            changed = true;
+            j += 1;
+        }
+    }
+    if j == m { picked } else { Vec.new() }
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `length` letters drawn from the first `letters` of the alphabet
+fn text_of(length: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut text = String.new();
+    for _ in 0..length {
+        text.push((97 + next_random(mut seed) % letters) as u8 as char);
+    }
+    text
+}
+
+// a sequence folded to its length and a checksum of its indices
+fn fold(indices: ref Vec[i64]) -> (i64, i64) {
+    let mut check = 0;
+    for i in indices.iter() {
+        check = (check * 31 + i + 1) % 1000000007;
+    }
+    (indices.len(), check)
+}
+
+fn main() {
+    // LeetCode's four examples and one more: a single letter, changed
+    let examples = [("vbcca", "abc"), ("bacdc", "abc"), ("aaaaaa", "aaabc"), ("abc", "ab"), ("ab", "c")];
+    for (w1, w2) in examples.iter() {
+        println(f"{valid_sequence(w1.to_string(), w2.to_string())}");
+    }
+    // word1 of 300000 letters, the constraints' most, over three letters,
+    // against a word2 of 100000 drawn the same way, one of 299999 that
+    // needs a change, and one of 299999 that cannot be matched at all
+    let mut seed = 3302;
+    let text = text_of(300000, 3, mut seed);
+    let short = text_of(100000, 3, mut seed);
+    let mut near: Vec[char] = text.chars().collect();
+    near.remove(150000);
+    near[200000] = if near[200000] == 'a' { 'b' } else { 'a' };
+    let near: String = near.into_iter().collect();
+    let far = text_of(299999, 3, mut seed);
+    for word2 in [short, near, far].iter() {
+        let (length, check) = fold(valid_sequence(text, word2));
+        println(f"length {length}, checksum {check}");
+    }
+    // 2000 random cases, word1 of 2 to 10 letters and a shorter word2,
+    // over three letters, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let word1 = text_of(n, 3, mut seed);
+        let m = 1 + next_random(mut seed) % (n - 1);
+        let word2 = text_of(m, 3, mut seed);
+        let (length, c) = fold(valid_sequence(word1, word2));
+        total += length;
+        check = (check * 31 + c) % 1000000007;
+    }
+    println(f"2000 random cases: length sum {total}, checksum {check}");
+}

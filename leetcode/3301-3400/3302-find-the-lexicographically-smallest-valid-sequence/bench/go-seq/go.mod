@@ -1,0 +1,3 @@
+module findthelexicographicallysmallestvalidsequence
+
+go 1.21
