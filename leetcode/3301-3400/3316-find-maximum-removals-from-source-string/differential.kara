@@ -1,0 +1,289 @@
+// LeetCode #3316: Find Maximum Removals From Source String -- the
+// differential. The five arms against the statement read literally:
+// every subset of the target places removed in turn, kept when the
+// pattern is still a subsequence of what is left, and the largest such
+// subset. 2000 random cases of 1 to 14 letters from the first 3, a
+// pattern of 1 to all of them, and each place a target with chance 1 in
+// 2, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to the number of targets, and no more than n - m
+// P3  no targets at all: 0
+// P4  source and pattern reversed, each target i moved to n - 1 - i: the same answer
+// P5  the last target dropped: the same answer or one less
+// P6  each arm agrees with at least three of the other four
+
+fn holds(source: ref Vec[char], removed: ref Vec[bool], pattern: ref Vec[char]) -> bool {
+    let mut j = 0;
+    for i in 0..source.len() {
+        if not removed[i] and j < pattern.len() and source[i] == pattern[j] {
+            j += 1;
+        }
+    }
+    j == pattern.len()
+}
+
+fn literal(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let s: Vec[char] = source.chars().collect();
+    let p: Vec[char] = pattern.chars().collect();
+    let t = targets.len();
+    let mut best = 0;
+    for mask in 0..(1 << t) {
+        let mut removed: Vec[bool] = Vec.filled(s.len(), false);
+        for b in 0..t {
+            if mask >> b & 1 == 1 {
+                removed[targets[b]] = true;
+            }
+        }
+        if holds(s, removed, p) {
+            best = max(best, mask.count_ones());
+        }
+    }
+    best
+}
+
+
+// ---- star (a_removals.kara) -----------------------------------------
+
+fn star_max_removals(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let s = source.bytes();
+    let p = pattern.bytes();
+    let n = s.len();
+    let m = p.len();
+    let mut target: Vec[bool] = Vec.filled(n, false);
+    for i in targets.iter() {
+        target[i] = true;
+    }
+    let none = -1;
+    let mut best: Vec[i64] = Vec.filled(m + 1, none);
+    best[0] = 0;
+    for i in 0..n {
+        let gain = if target[i] { 1 } else { 0 };
+        for j in (0..m + 1).rev() {
+            let mut value = none;
+            if best[j] != none {
+                value = best[j] + gain;
+            }
+            if j > 0 and s[i] == p[j - 1] and best[j - 1] != none {
+                value = max(value, best[j - 1]);
+            }
+            best[j] = value;
+        }
+    }
+    best[m]
+}
+
+
+// ---- table (a_removals_table.kara) ----------------------------------
+
+fn table_max_removals(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let s: Vec[char] = source.chars().collect();
+    let p: Vec[char] = pattern.chars().collect();
+    let n = s.len();
+    let m = p.len();
+    let mut is_target: Vec[i64] = Vec.filled(n, 0);
+    for i in targets.iter() {
+        is_target[i] = 1;
+    }
+    let mut most: Vec[Vec[i64]] = Vec.filled(n + 1, Vec.filled(m + 1, -1));
+    most[0][0] = 0;
+    for i in 1..n + 1 {
+        for j in 0..m + 1 {
+            let skip = if most[i - 1][j] >= 0 { most[i - 1][j] + is_target[i - 1] } else { -1 };
+            let take = if j > 0 and s[i - 1] == p[j - 1] { most[i - 1][j - 1] } else { -1 };
+            most[i][j] = max(skip, take);
+        }
+    }
+    most[n][m]
+}
+
+
+// ---- cost (a_removals_cost.kara) ------------------------------------
+
+fn cost_max_removals(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let s = source.bytes();
+    let p = pattern.bytes();
+    let m = p.len();
+    let target: Set[i64] = targets.iter().collect();
+    let unreachable = s.len() + 1;
+    let mut need: Vec[i64] = Vec.filled(m + 1, unreachable);
+    need[0] = 0;
+    for (i, c) in s.iter().enumerate() {
+        let cost = if target.contains(i) { 1 } else { 0 };
+        let mut j = m;
+        while j > 0 {
+            if c == p[j - 1] and need[j - 1] + cost < need[j] {
+                need[j] = need[j - 1] + cost;
+            }
+            j -= 1;
+        }
+    }
+    targets.len() - need[m]
+}
+
+
+// ---- rows (a_removals_rows.kara) ------------------------------------
+
+fn rows_max_removals(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let s = source.bytes();
+    let p = pattern.bytes();
+    let m = p.len();
+    let mut next_target = 0;
+    let mut before: Vec[Option[i64]] = Vec.filled(m + 1, None);
+    before[0] = Some(0);
+    for i in 0..s.len() {
+        let removable = next_target < targets.len() and targets[next_target] == i;
+        if removable {
+            next_target += 1;
+        }
+        let mut after: Vec[Option[i64]] = Vec.filled(m + 1, None);
+        for j in 0..m + 1 {
+            let skip = before[j].map(|v| if removable { v + 1 } else { v });
+            let take = if j > 0 and s[i] == p[j - 1] { before[j - 1] } else { None };
+            after[j] = match (skip, take) {
+                (Some(a), Some(b)) => Some(max(a, b)),
+                (Some(a), None) => Some(a),
+                (None, b) => b,
+            };
+        }
+        before = after;
+    }
+    before[m].unwrap()
+}
+
+
+// ---- solution (a_removals_solution.kara) ----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_removals(source: String, pattern: String, target_indices: Vec[i32]) -> i32 {
+        let s = source.bytes();
+        let p = pattern.bytes();
+        let m = p.len();
+        let mut is_target = Vec.filled(s.len(), 0);
+        for i in ref target_indices {
+            is_target[i] = 1;
+        }
+        let mut f = Vec.filled(m + 1, i32.MIN);
+        f[0] = 0;
+        for i in 0..s.len() {
+            for j in (0..=m.min(i + 1)).rev() {
+                f[j] += is_target[i];
+                if j > 0 and s[i] == p[j - 1] {
+                    f[j] = f[j].max(f[j - 1]);
+                }
+            }
+        }
+        f[m]
+    }
+}
+
+fn solution_max_removals(source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    let t: Vec[i32] = targets.iter().map(|x| x as i32).collect();
+    Solution.max_removals(source, pattern, t)
+}
+
+
+fn answer(arm: i64, source: ref String, pattern: ref String, targets: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_max_removals(source, pattern, targets),
+        1 => table_max_removals(source, pattern, targets),
+        2 => cost_max_removals(source, pattern, targets),
+        3 => rows_max_removals(source, pattern, targets),
+        _ => solution_max_removals(source, pattern, targets),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn case_of(n: i64, m: i64, letters: i64, percent: i64, seed: mut ref i64) -> (String, String, Vec[i64]) {
+    let mut source = String.new();
+    for _ in 0..n {
+        source.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    let text: Vec[char] = source.chars().collect();
+    let mut kept: Vec[bool] = Vec.filled(n, false);
+    let mut chosen = 0;
+    while chosen < m {
+        let i = next_random(mut seed) % n;
+        if not kept[i] {
+            kept[i] = true;
+            chosen += 1;
+        }
+    }
+    let mut pattern = String.new();
+    for i in 0..n {
+        if kept[i] {
+            pattern.push(text[i]);
+        }
+    }
+    let targets: Vec[i64] = (0..n).filter(|_| next_random(mut seed) % 100 < percent).collect();
+    (source, pattern, targets)
+}
+
+fn main() {
+    let names = ["star", "table", "cost", "rows", "solution"];
+    let mut seed = 3316;
+    let mut cases: Vec[(String, String, Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let m = 1 + next_random(mut seed) % n;
+        cases.push(case_of(n, m, 3, 50, mut seed));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (source, pattern, targets)) in cases.iter().enumerate() {
+        let want = literal(source, pattern, targets);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, source, pattern, targets)).collect();
+        let n = source.len();
+        let back_source: String = source.chars().rev().collect();
+        let back_pattern: String = pattern.chars().rev().collect();
+        let back_targets: Vec[i64] = targets.iter().rev().map(|i| n - 1 - i).collect();
+        let none: Vec[i64] = Vec.new();
+        let mut fewer = targets.clone();
+        fewer.pop();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let dropped = answer(arm, source, pattern, fewer);
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= targets.len() and g <= n - pattern.len(),
+                answer(arm, source, pattern, none) == 0,
+                answer(arm, back_source, back_pattern, back_targets) == g,
+                dropped == g or dropped == g - 1,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} source {source} pattern {pattern} targets {targets}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} cases, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
