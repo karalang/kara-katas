@@ -1,0 +1,146 @@
+// LeetCode #3370: Smallest Number With All Set Bits -- the differential.
+// The five arms against the statement read literally: every number from
+// n up, written out in binary by dividing by 2, until one whose digits
+// are all 1. 2000 random n from 1 to 1000, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  no less than n, less than 2n
+// P3  the answer plus 1: a power of two
+// P4  the answer asked for again: itself
+// P5  n + 1: an answer no less
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64) -> i64 {
+    let mut x = n;
+    loop {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut rest = x;
+        while rest > 0 {
+            digits.push(rest % 2);
+            rest /= 2;
+        }
+        if digits.iter().all(|d| d == 1) {
+            return x;
+        }
+        x += 1;
+    }
+}
+
+
+// ---- star (a_bits.kara) ---------------------------------------------
+
+fn star_smallest_number(n: i64) -> i64 {
+    let mut x = 1;
+    while x < n {
+        x = 2 * x + 1;
+    }
+    x
+}
+
+
+// ---- width (a_bits_width.kara) --------------------------------------
+
+fn width_smallest_number(n: i64) -> i64 {
+    let width = 64 - n.leading_zeros();
+    (1 << width) - 1
+}
+
+
+// ---- smear (a_bits_smear.kara) --------------------------------------
+
+fn smear_smallest_number(n: i64) -> i64 {
+    let mut x = n;
+    for shift in [1, 2, 4, 8, 16] {
+        x |= x >> shift;
+    }
+    x
+}
+
+
+// ---- search (a_bits_search.kara) ------------------------------------
+
+fn search_smallest_number(n: i64) -> i64 {
+    (n..).find(|x| x & (x + 1) == 0).unwrap()
+}
+
+
+// ---- solution (a_bits_solution.kara) --------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn smallest_number(n: i32) -> i32 {
+        (1 << (32 - n.leading_zeros())) - 1
+    }
+}
+
+fn solution_smallest_number(n: i64) -> i64 {
+    Solution.smallest_number(n as i32)
+}
+
+
+fn answer(arm: i64, n: i64) -> i64 {
+    match arm {
+        0 => star_smallest_number(n),
+        1 => width_smallest_number(n),
+        2 => smear_smallest_number(n),
+        3 => search_smallest_number(n),
+        _ => solution_smallest_number(n),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "width", "smear", "search", "solution"];
+    let mut seed = 3370;
+    let cases: Vec[i64] = (0..2000).map(|_| 1 + next_random(mut seed) % 1000).collect();
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, n) in cases.iter().enumerate() {
+        let want = literal(n);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= n and g < 2 * n,
+                (g + 1).count_ones() == 1,
+                answer(arm, g) == g,
+                answer(arm, n + 1) >= g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} n, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
