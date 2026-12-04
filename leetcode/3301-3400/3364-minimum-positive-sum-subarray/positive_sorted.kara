@@ -1,0 +1,84 @@
+// LeetCode #3364 -- prefix sums swept from the left, the prefixes that
+// may start a subarray ending here, l to r back, kept as counts in a
+// `SortedMap`; the least sum above 0 ending here comes from the largest
+// such prefix below the one here. O(n log r)
+
+fn minimum_sum_subarray(nums: ref Vec[i64], l: i64, r: i64) -> i64 {
+    let n = nums.len();
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + nums[i];
+    }
+    let mut starts: SortedMap[i64, i64] = SortedMap.new();
+    let mut best = -1;
+    for end in l..n + 1 {
+        *starts.entry(prefix[end - l]).or_insert(0) += 1;
+        if end - r - 1 >= 0 {
+            let gone = prefix[end - r - 1];
+            starts[gone] -= 1;
+            if starts[gone] == 0 {
+                starts.remove(gone);
+            }
+        }
+        if let Some((start, _)) = starts.range(i64.MIN, prefix[end]).next_back() {
+            let sum = prefix[end] - start;
+            if best == -1 or sum < best {
+                best = sum;
+            }
+        }
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_values(seed: mut ref i64, n: i64, top: i64) -> Vec[i64] {
+    (0..n).map(|_| next_random(mut seed) % (2 * top + 1) - top).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one value, all below 0,
+    // and a 1 found only as two values together
+    let examples: Vec[(Vec[i64], i64, i64)] = [
+        ([3, -2, 1, 4].to_vec(), 2, 3),
+        ([-2, 2, -3, 1].to_vec(), 2, 3),
+        ([1, 2, 3, 4].to_vec(), 2, 4),
+        ([5].to_vec(), 1, 1),
+        ([-1, -2, -3].to_vec(), 1, 3),
+        ([2, -1, 3, -2].to_vec(), 2, 2),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(nums, l, r)| minimum_sum_subarray(nums, l, r)).collect();
+    println(f"{answers}");
+    // 100 values, the constraints' most: every value 1000 with l = r =
+    // 100; random values from -1000 to 1000 with l = 1, r = 100; and
+    // random values with l = 40, r = 60
+    let mut seed = 3364;
+    let n = 100;
+    let random = random_values(mut seed, n, 1000);
+    let big = [
+        minimum_sum_subarray(Vec.filled(n, 1000), n, n),
+        minimum_sum_subarray(random, 1, n),
+        minimum_sum_subarray(random_values(mut seed, n, 1000), 40, 60),
+    ];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 30 values from -top to top, a top of 0
+    // to 20, with l and r drawn from 1 to the length
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = next_random(mut seed) % 21;
+        let nums = random_values(mut seed, n, top);
+        let a = 1 + next_random(mut seed) % n;
+        let b = 1 + next_random(mut seed) % n;
+        let got = minimum_sum_subarray(nums, min(a, b), max(a, b));
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
