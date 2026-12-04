@@ -1,0 +1,3 @@
+module minimumoperationstomakecharacterfrequenciesequal
+
+go 1.21

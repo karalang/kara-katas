@@ -1,0 +1,84 @@
+// LeetCode #3389 -- a Rust solution as LeetCode's Rust users write it,
+// carried over by `karac fix`: the counts in a `[0i32; 26]` indexed by
+// `(c - b'a') as usize`, `*cnt.iter().max().unwrap()`, and for each t
+// from `1..=mx` a `[0i32; 27]` table filled letter by letter, the pair
+// with the letter before tried with `e.max(t - c)`.
+
+struct Solution {}
+
+impl Solution {
+    pub fn make_string_good(s: String) -> i32 {
+        let mut cnt = [0i32; 26];
+        for c in s.bytes() {
+            cnt[c - b'a'] += 1;
+        }
+        let mx = *cnt.iter().max().unwrap();
+        let mut ans = i32.MAX;
+        for t in 1..=mx {
+            let mut dp = [0i32; 27];
+            for i in 0..26 {
+                let c = cnt[i];
+                dp[i + 1] = dp[i] + if c >= t { c - t } else { c.min(t - c) };
+                if i > 0 and c < t {
+                    let p = cnt[i - 1];
+                    let e = if p >= t { p - t } else { p };
+                    dp[i + 1] = dp[i + 1].min(dp[i - 1] + e.max(t - c));
+                }
+            }
+            ans = ans.min(dp[26]);
+        }
+        ans
+    }
+}
+
+fn make_string_good(s: String) -> i64 {
+    Solution.make_string_good(s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters, each one of the first `letters` of the alphabet
+fn letters_of(seed: mut ref i64, n: i64, letters: i64) -> String {
+    (0..n).map(|_| ('a' as i64 + next_random(mut seed) % letters) as u8 as char).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and four more: one letter three times, a
+    // z with no letter after it to change to, an a better changed to b,
+    // and one letter far too common
+    let examples = ["acab", "wddw", "aaabc", "qqq", "zzzy", "abbccc", "aaaaaaab"];
+    let answers: Vec[i64] = examples.iter().map(|s| make_string_good(s.to_string())).collect();
+    println(f"{answers}");
+    // 2 * 10^4 letters, the constraints' most: random letters, every
+    // letter a, and each letter as common as its place in the alphabet
+    let mut seed = 3389;
+    let random = letters_of(mut seed, 20000, 26);
+    let same: String = "a".repeat(20000);
+    let mut skewed = String.new();
+    while skewed.len() < 20000 {
+        let k = next_random(mut seed) % 351;
+        let mut letter = 0;
+        while (letter + 1) * (letter + 2) / 2 <= k {
+            letter += 1;
+        }
+        skewed.push(('a' as i64 + letter) as u8 as char);
+    }
+    let big = [make_string_good(random), make_string_good(same), make_string_good(skewed)];
+    println(f"{big}");
+    // 2000 random strings of 3 to 20 letters from the first 1 to 6
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 18;
+        let letters = 1 + next_random(mut seed) % 6;
+        let got = make_string_good(letters_of(mut seed, n, letters));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random strings: sum {total}, checksum {check}");
+}

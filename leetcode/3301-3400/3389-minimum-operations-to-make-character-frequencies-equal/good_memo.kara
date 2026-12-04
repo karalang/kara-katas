@@ -1,0 +1,93 @@
+// LeetCode #3389 -- for each common count t, a recursion over the
+// letters from a: each letter either settles alone, or hands its excess
+// on to the next letter, which then pays for it, as a change to its own
+// letter where it falls short of t and as deletions where it does not.
+// The state is the letter and whether the one before handed it its
+// excess, memoized in a flat `Vec`. O(26 max count + n)
+
+fn excess(x: i64, t: i64) -> i64 {
+    if x >= t { x - t } else { x }
+}
+
+fn settle(i: i64, handed: bool, t: i64, counts: ref Vec[i64], memo: mut ref Vec[i64]) -> i64 {
+    let slot = 2 * i + if handed { 1 } else { 0 };
+    if memo[slot] >= 0 {
+        return memo[slot];
+    }
+    let given = if handed { excess(counts[i - 1], t) } else { 0 };
+    let cost = if i == 26 {
+        given
+    } else {
+        let x = counts[i];
+        if handed and x < t {
+            max(given, t - x) + settle(i + 1, false, t, counts, mut memo)
+        } else {
+            let alone = if x >= t { x - t } else { min(x, t - x) };
+            given + min(alone + settle(i + 1, false, t, counts, mut memo), settle(i + 1, true, t, counts, mut memo))
+        }
+    };
+    memo[slot] = cost;
+    cost
+}
+
+fn make_string_good(s: own String) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(26, 0);
+    for c in s.chars() {
+        counts[c as i64 - 'a' as i64] += 1;
+    }
+    let top = counts.iter().max().unwrap();
+    let mut best = i64.MAX;
+    for t in 1..top + 1 {
+        let mut memo: Vec[i64] = Vec.filled(54, -1);
+        best = min(best, settle(0, false, t, counts, mut memo));
+    }
+    best
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n letters, each one of the first `letters` of the alphabet
+fn letters_of(seed: mut ref i64, n: i64, letters: i64) -> String {
+    (0..n).map(|_| ('a' as i64 + next_random(mut seed) % letters) as u8 as char).collect()
+}
+
+fn main() {
+    // LeetCode's three examples and four more: one letter three times, a
+    // z with no letter after it to change to, an a better changed to b,
+    // and one letter far too common
+    let examples = ["acab", "wddw", "aaabc", "qqq", "zzzy", "abbccc", "aaaaaaab"];
+    let answers: Vec[i64] = examples.iter().map(|s| make_string_good(s.to_string())).collect();
+    println(f"{answers}");
+    // 2 * 10^4 letters, the constraints' most: random letters, every
+    // letter a, and each letter as common as its place in the alphabet
+    let mut seed = 3389;
+    let random = letters_of(mut seed, 20000, 26);
+    let same: String = "a".repeat(20000);
+    let mut skewed = String.new();
+    while skewed.len() < 20000 {
+        let k = next_random(mut seed) % 351;
+        let mut letter = 0;
+        while (letter + 1) * (letter + 2) / 2 <= k {
+            letter += 1;
+        }
+        skewed.push(('a' as i64 + letter) as u8 as char);
+    }
+    let big = [make_string_good(random), make_string_good(same), make_string_good(skewed)];
+    println(f"{big}");
+    // 2000 random strings of 3 to 20 letters from the first 1 to 6
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 18;
+        let letters = 1 + next_random(mut seed) % 6;
+        let got = make_string_good(letters_of(mut seed, n, letters));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random strings: sum {total}, checksum {check}");
+}
