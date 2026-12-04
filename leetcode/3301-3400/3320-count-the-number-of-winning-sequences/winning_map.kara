@@ -1,0 +1,88 @@
+// LeetCode #3320 -- only the states that can still win: a `Map` from
+// Bob's last creature and his lead, as it stands, to the number of ways
+// to reach it. Each round makes a new map; a lead the rounds left
+// cannot lift above 0 is dropped. At the end every lead is above 0, and
+// the counts are summed. O(9 n^2)
+
+fn creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+fn count_winning_sequences(s: ref String) -> i64 {
+    let modulus = 1000000007;
+    let n = s.len();
+    let mut states: Map[(i64, i64), i64] = Map.new();
+    states[(3, 0)] = 1;
+    for (i, c) in s.bytes().iter().enumerate() {
+        let alice = creature(c);
+        let left = n - i - 1;
+        let mut next: Map[(i64, i64), i64] = Map.new();
+        for ((last, lead), ways) in states.iter() {
+            for b in 0..3 {
+                if b == last {
+                    continue;
+                }
+                let moved = if b == (alice + 1) % 3 {
+                    lead + 1
+                } else if alice == (b + 1) % 3 {
+                    lead - 1
+                } else {
+                    lead
+                };
+                if moved + left > 0 {
+                    let had = next.get((b, moved)).unwrap_or(0);
+                    next[(b, moved)] = (had + ways) % modulus;
+                }
+            }
+        }
+        states = next;
+    }
+    states.values().fold(0, |acc, w| (acc + w) % modulus)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_rounds(seed: mut ref i64, n: i64) -> String {
+    let letters = ["F", "W", "E"];
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        parts.push(letters[next_random(mut seed) % 3].to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one round, which Bob wins
+    // only one way; two rounds; and every creature in turn
+    let examples = ["FFF", "FWEFW", "F", "WE", "FWEFWEFWE"];
+    let answers: Vec[i64] = examples.iter().map(|s| count_winning_sequences(s.to_string())).collect();
+    println(f"{answers}");
+    // 1000 rounds, the constraints' most: all F, the three in turn, and
+    // drawn at random
+    let mut seed = 3320;
+    let all_f = "F".repeat(1000);
+    let turns = "FWE".repeat(333) + "F";
+    let drawn = random_rounds(mut seed, 1000);
+    let big: Vec[i64] = [all_f, turns, drawn].iter().map(|s| count_winning_sequences(s)).collect();
+    println(f"{big}");
+    // 2000 random games of 1 to 60 rounds
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let s = random_rounds(mut seed, n);
+        let ways = count_winning_sequences(s);
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"2000 random games: sum {total}, checksum {check}");
+}

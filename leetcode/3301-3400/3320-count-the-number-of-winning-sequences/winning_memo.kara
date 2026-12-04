@@ -1,0 +1,101 @@
+// LeetCode #3320 -- by recursion from the first round, memoized: the
+// ways Bob can finish from round `i`, having last played `last`, with
+// lead `lead`. A lead that the rounds left cannot lift above 0 has no
+// way at once. The memo is one flat `Vec` with -1 for not yet known.
+// O(9 n^2)
+
+struct Game {
+    alice: Vec[i64],
+    memo: Vec[i64],
+}
+
+fn creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+// Bob's point: 1 when his creature is the one after Alice's, round the
+// circle F, W, E
+fn point(bob: i64, alice: i64) -> i64 {
+    match (bob - alice + 3) % 3 {
+        0 => 0,
+        1 => 1,
+        _ => -1,
+    }
+}
+
+fn finish(game: mut ref Game, i: i64, last: i64, lead: i64) -> i64 {
+    let n = game.alice.len();
+    if lead + (n - i) <= 0 {
+        return 0;
+    }
+    if i == n {
+        return 1;
+    }
+    let key = (i * 4 + last) * (2 * n + 1) + lead + n;
+    if game.memo[key] >= 0 {
+        return game.memo[key];
+    }
+    let mut total = 0;
+    for b in 0..3 {
+        if b != last {
+            let p = point(b, game.alice[i]);
+            total = (total + finish(mut game, i + 1, b, lead + p)) % 1000000007;
+        }
+    }
+    game.memo[key] = total;
+    total
+}
+
+fn count_winning_sequences(s: ref String) -> i64 {
+    let alice: Vec[i64] = s.bytes().iter().map(|c| creature(c)).collect();
+    let n = alice.len();
+    let mut game = Game { alice: alice, memo: Vec.filled(n * 4 * (2 * n + 1), -1) };
+    finish(mut game, 0, 3, 0)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_rounds(seed: mut ref i64, n: i64) -> String {
+    let letters = ["F", "W", "E"];
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        parts.push(letters[next_random(mut seed) % 3].to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one round, which Bob wins
+    // only one way; two rounds; and every creature in turn
+    let examples = ["FFF", "FWEFW", "F", "WE", "FWEFWEFWE"];
+    let answers: Vec[i64] = examples.iter().map(|s| count_winning_sequences(s.to_string())).collect();
+    println(f"{answers}");
+    // 1000 rounds, the constraints' most: all F, the three in turn, and
+    // drawn at random
+    let mut seed = 3320;
+    let all_f = "F".repeat(1000);
+    let turns = "FWE".repeat(333) + "F";
+    let drawn = random_rounds(mut seed, 1000);
+    let big: Vec[i64] = [all_f, turns, drawn].iter().map(|s| count_winning_sequences(s)).collect();
+    println(f"{big}");
+    // 2000 random games of 1 to 60 rounds
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let s = random_rounds(mut seed, n);
+        let ways = count_winning_sequences(s);
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"2000 random games: sum {total}, checksum {check}");
+}

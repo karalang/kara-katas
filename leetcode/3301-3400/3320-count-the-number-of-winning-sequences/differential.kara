@@ -1,0 +1,415 @@
+// LeetCode #3320: Count The Number of Winning Sequences -- the
+// differential. The five arms against the statement read literally:
+// every one of the 3^n sequences Bob could play, kept when no creature
+// comes twice in a row and his points beat Alice's, counted one by one.
+// 2000 random games of 1 to 8 rounds, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to 3 * 2^(n - 1), the sequences Bob may play at all
+// P3  every one of Alice's creatures moved on round the circle, F to W,
+//     W to E, E to F: the same answer
+// P4  Alice's rounds reversed: the same answer
+// P5  W and E swapped in Alice's rounds, which counts the sequences she
+//     wins: the two answers together no more than 3 * 2^(n - 1)
+// P6  each arm agrees with at least three of the other four
+
+fn literal(s: ref String) -> i64 {
+    let alice: Vec[i64] = s.bytes().iter().map(|c| if c == b'F' { 0 } else if c == b'W' { 1 } else { 2 }).collect();
+    let n = alice.len();
+    let mut all = 1;
+    for _ in 0..n {
+        all *= 3;
+    }
+    let mut count = 0;
+    for code in 0..all {
+        let mut bob: Vec[i64] = Vec.new();
+        let mut rest = code;
+        for _ in 0..n {
+            bob.push(rest % 3);
+            rest /= 3;
+        }
+        let repeats = (1..n).any(|i| bob[i] == bob[i - 1]);
+        let mut score = 0;
+        for i in 0..n {
+            if bob[i] == (alice[i] + 1) % 3 {
+                score += 1;
+            } else if alice[i] == (bob[i] + 1) % 3 {
+                score -= 1;
+            }
+        }
+        if not repeats and score > 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn relabel(s: ref String, from: Str, to: Str) -> String {
+    let mut out: Vec[String] = Vec.new();
+    for c in s.chars() {
+        match from.find(c.to_string()) {
+            Some(at) => out.push(to.substring(at, at + 1)),
+            None => out.push(c.to_string()),
+        }
+    }
+    out.join("")
+}
+
+
+// ---- star (a_winning.kara) ------------------------------------------
+
+// F, W and E as 0, 1 and 2: each beats the one before it, round the circle
+fn star_creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+// Bob's point in one round: 1 when he wins it, -1 when Alice does
+fn star_point(bob: i64, alice: i64) -> i64 {
+    if bob == alice {
+        0
+    } else if bob == (alice + 1) % 3 {
+        1
+    } else {
+        -1
+    }
+}
+
+fn star_count_winning_sequences(s: ref String) -> i64 {
+    let modulus = 1000000007;
+    let alice: Vec[i64] = s.bytes().iter().map(|c| star_creature(c)).collect();
+    let n = alice.len();
+    let width = 2 * n + 1;
+    let mut ways: Vec[Vec[i64]] = Vec.filled(3, Vec.filled(width, 0));
+    for b in 0..3 {
+        ways[b][n + star_point(b, alice[0])] = 1;
+    }
+    for i in 1..n {
+        let mut next: Vec[Vec[i64]] = Vec.filled(3, Vec.filled(width, 0));
+        for last in 0..3 {
+            for lead in 0..width {
+                let w = ways[last][lead];
+                if w == 0 {
+                    continue;
+                }
+                for b in 0..3 {
+                    if b != last {
+                        let to = lead + star_point(b, alice[i]);
+                        next[b][to] = (next[b][to] + w) % modulus;
+                    }
+                }
+            }
+        }
+        ways = next;
+    }
+    let mut total = 0;
+    for b in 0..3 {
+        for lead in n + 1..width {
+            total = (total + ways[b][lead]) % modulus;
+        }
+    }
+    total
+}
+
+
+// ---- memo (a_winning_memo.kara) -------------------------------------
+
+struct MemoGame {
+    alice: Vec[i64],
+    memo: Vec[i64],
+}
+
+fn memo_creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+// Bob's point: 1 when his creature is the one after Alice's, round the
+// circle F, W, E
+fn memo_point(bob: i64, alice: i64) -> i64 {
+    match (bob - alice + 3) % 3 {
+        0 => 0,
+        1 => 1,
+        _ => -1,
+    }
+}
+
+fn memo_finish(game: mut ref MemoGame, i: i64, last: i64, lead: i64) -> i64 {
+    let n = game.alice.len();
+    if lead + (n - i) <= 0 {
+        return 0;
+    }
+    if i == n {
+        return 1;
+    }
+    let key = (i * 4 + last) * (2 * n + 1) + lead + n;
+    if game.memo[key] >= 0 {
+        return game.memo[key];
+    }
+    let mut total = 0;
+    for b in 0..3 {
+        if b != last {
+            let p = memo_point(b, game.alice[i]);
+            total = (total + memo_finish(mut game, i + 1, b, lead + p)) % 1000000007;
+        }
+    }
+    game.memo[key] = total;
+    total
+}
+
+fn memo_count_winning_sequences(s: ref String) -> i64 {
+    let alice: Vec[i64] = s.bytes().iter().map(|c| memo_creature(c)).collect();
+    let n = alice.len();
+    let mut game = MemoGame { alice: alice, memo: Vec.filled(n * 4 * (2 * n + 1), -1) };
+    memo_finish(mut game, 0, 3, 0)
+}
+
+
+// ---- map (a_winning_map.kara) ---------------------------------------
+
+fn map_creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+fn map_count_winning_sequences(s: ref String) -> i64 {
+    let modulus = 1000000007;
+    let n = s.len();
+    let mut states: Map[(i64, i64), i64] = Map.new();
+    states[(3, 0)] = 1;
+    for (i, c) in s.bytes().iter().enumerate() {
+        let alice = map_creature(c);
+        let left = n - i - 1;
+        let mut next: Map[(i64, i64), i64] = Map.new();
+        for ((last, lead), ways) in states.iter() {
+            for b in 0..3 {
+                if b == last {
+                    continue;
+                }
+                let moved = if b == (alice + 1) % 3 {
+                    lead + 1
+                } else if alice == (b + 1) % 3 {
+                    lead - 1
+                } else {
+                    lead
+                };
+                if moved + left > 0 {
+                    let had = next.get((b, moved)).unwrap_or(0);
+                    next[(b, moved)] = (had + ways) % modulus;
+                }
+            }
+        }
+        states = next;
+    }
+    states.values().fold(0, |acc, w| (acc + w) % modulus)
+}
+
+
+// ---- back (a_winning_back.kara) -------------------------------------
+
+fn back_creature(c: u8) -> i64 {
+    match c {
+        b'F' => 0,
+        b'W' => 1,
+        _ => 2,
+    }
+}
+
+fn back_point(bob: i64, alice: i64) -> i64 {
+    if bob == alice {
+        0
+    } else if bob == (alice + 1) % 3 {
+        1
+    } else {
+        -1
+    }
+}
+
+fn back_count_winning_sequences(s: ref String) -> i64 {
+    let modulus = 1000000007;
+    let alice: Vec[i64] = s.bytes().iter().map(|c| back_creature(c)).collect();
+    let n = alice.len();
+    let width = 2 * n + 1;
+    // past the last round: one way, worth nothing, whatever came before
+    let mut after: Vec[Vec[i64]] = Vec.filled(3, Vec.filled(width, 0));
+    for b in 0..3 {
+        after[b][n + back_point(b, alice[n - 1])] = 1;
+    }
+    for i in (0..n - 1).rev() {
+        let mut here: Vec[Vec[i64]] = Vec.filled(3, Vec.filled(width, 0));
+        for b in 0..3 {
+            let p = back_point(b, alice[i]);
+            for follow in (0..3).filter(|f| f != b) {
+                for (t, ways) in after[follow].iter().enumerate() {
+                    if ways > 0 {
+                        here[b][t + p] = (here[b][t + p] + ways) % modulus;
+                    }
+                }
+            }
+        }
+        after = here;
+    }
+    let mut total = 0;
+    for b in 0..3 {
+        for t in n + 1..width {
+            total = (total + after[b][t]) % modulus;
+        }
+    }
+    total
+}
+
+
+// ---- solution (a_winning_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_winning_sequences(s: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = s.len();
+        let a: Vec[i64] = s
+            .bytes().iter()
+            .map(|c| match c {
+                b'F' => 0,
+                b'W' => 1,
+                _ => 2,
+            })
+            .collect();
+        let off = n;
+        let mut dp = Vec.filled(3, Vec.filled(2 * n + 1, 0));
+        for b in 0..3 {
+            let d = Solution.score(b, a[0]);
+            dp[b][off as i32 + d] = 1;
+        }
+        for i in 1..n {
+            let mut ndp = Vec.filled(3, Vec.filled(2 * n + 1, 0));
+            for p in 0..3 {
+                for j in 0..=2 * n {
+                    if dp[p][j] == 0 {
+                        continue;
+                    }
+                    for b in 0..3 {
+                        if b == p {
+                            continue;
+                        }
+                        let nj = (j as i32 + Solution.score(b, a[i])) as i64;
+                        ndp[b][nj] = (ndp[b][nj] + dp[p][j]) % MOD;
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        let mut ans = 0;
+        for b in 0..3 {
+            for j in off + 1..=2 * n {
+                ans = (ans + dp[b][j]) % MOD;
+            }
+        }
+        ans as i32
+    }
+
+    fn score(b: i64, a: i64) -> i32 {
+        if b == a {
+            0
+        } else if b == (a + 1) % 3 {
+            1
+        } else {
+            -1
+        }
+    }
+}
+
+fn solution_count_winning_sequences(s: ref String) -> i64 {
+    Solution.count_winning_sequences(s)
+}
+
+
+fn answer(arm: i64, s: ref String) -> i64 {
+    match arm {
+        0 => star_count_winning_sequences(s),
+        1 => memo_count_winning_sequences(s),
+        2 => map_count_winning_sequences(s),
+        3 => back_count_winning_sequences(s),
+        _ => solution_count_winning_sequences(s),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "map", "back", "solution"];
+    let letters = ["F", "W", "E"];
+    let mut seed = 3320;
+    let mut cases: Vec[String] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut parts: Vec[String] = Vec.new();
+        for _ in 0..n {
+            parts.push(letters[next_random(mut seed) % 3].to_string());
+        }
+        cases.push(parts.join(""));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, s) in cases.iter().enumerate() {
+        let want = literal(s);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let mut open = 3;
+        for _ in 1..s.len() {
+            open *= 2;
+        }
+        let moved = relabel(s, "FWE", "WEF");
+        let reversed: String = s.chars().rev().collect();
+        let mirrored = relabel(s, "WE", "EW");
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, s)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= open,
+                answer(arm, moved) == g,
+                answer(arm, reversed) == g,
+                g + answer(arm, mirrored) <= open,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} s {s}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} games, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

@@ -1,0 +1,109 @@
+// LeetCode #3320 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: a table by Bob's last creature and his score less
+// Alice's, offset by `n`, rebuilt each round with `vec!`; the states
+// with a positive score summed at the end.
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_winning_sequences(s: String) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let n = s.len();
+        let a: Vec[i64] = s
+            .bytes().iter()
+            .map(|c| match c {
+                b'F' => 0,
+                b'W' => 1,
+                _ => 2,
+            })
+            .collect();
+        let off = n;
+        let mut dp = Vec.filled(3, Vec.filled(2 * n + 1, 0));
+        for b in 0..3 {
+            let d = Solution.score(b, a[0]);
+            dp[b][off as i32 + d] = 1;
+        }
+        for i in 1..n {
+            let mut ndp = Vec.filled(3, Vec.filled(2 * n + 1, 0));
+            for p in 0..3 {
+                for j in 0..=2 * n {
+                    if dp[p][j] == 0 {
+                        continue;
+                    }
+                    for b in 0..3 {
+                        if b == p {
+                            continue;
+                        }
+                        let nj = (j as i32 + Solution.score(b, a[i])) as i64;
+                        ndp[b][nj] = (ndp[b][nj] + dp[p][j]) % MOD;
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        let mut ans = 0;
+        for b in 0..3 {
+            for j in off + 1..=2 * n {
+                ans = (ans + dp[b][j]) % MOD;
+            }
+        }
+        ans as i32
+    }
+
+    fn score(b: i64, a: i64) -> i32 {
+        if b == a {
+            0
+        } else if b == (a + 1) % 3 {
+            1
+        } else {
+            -1
+        }
+    }
+}
+
+fn count_winning_sequences(s: ref String) -> i64 {
+    Solution.count_winning_sequences(s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_rounds(seed: mut ref i64, n: i64) -> String {
+    let letters = ["F", "W", "E"];
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        parts.push(letters[next_random(mut seed) % 3].to_string());
+    }
+    parts.join("")
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one round, which Bob wins
+    // only one way; two rounds; and every creature in turn
+    let examples = ["FFF", "FWEFW", "F", "WE", "FWEFWEFWE"];
+    let answers: Vec[i64] = examples.iter().map(|s| count_winning_sequences(s.to_string())).collect();
+    println(f"{answers}");
+    // 1000 rounds, the constraints' most: all F, the three in turn, and
+    // drawn at random
+    let mut seed = 3320;
+    let all_f = "F".repeat(1000);
+    let turns = "FWE".repeat(333) + "F";
+    let drawn = random_rounds(mut seed, 1000);
+    let big: Vec[i64] = [all_f, turns, drawn].iter().map(|s| count_winning_sequences(s)).collect();
+    println(f"{big}");
+    // 2000 random games of 1 to 60 rounds
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let s = random_rounds(mut seed, n);
+        let ways = count_winning_sequences(s);
+        total += ways;
+        check = (check * 31 + ways) % 1000000007;
+    }
+    println(f"2000 random games: sum {total}, checksum {check}");
+}
