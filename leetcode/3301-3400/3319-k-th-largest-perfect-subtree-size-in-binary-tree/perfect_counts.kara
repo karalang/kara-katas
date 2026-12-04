@@ -1,0 +1,146 @@
+// LeetCode #3319 -- counted by height, with no sort. A tree of 2000
+// nodes has no perfect subtree taller than 10, so a count for each
+// height is enough: walking from the tallest down, the `k`-th size is
+// the height where the running count first reaches `k`. O(n)
+
+fn tally(node: ref Option[TreeNode], counts: mut ref Vec[i64]) -> Option[i64] {
+    let Some(n) = node else {
+        return Some(0);
+    };
+    let left = tally(n.left, mut counts);
+    let right = tally(n.right, mut counts);
+    match (left, right) {
+        (Some(a), Some(b)) if a == b => {
+            counts[a + 1] += 1;
+            Some(a + 1)
+        }
+        _ => None,
+    }
+}
+
+fn kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(12, 0);
+    let _ = tally(root, mut counts);
+    let mut seen = 0;
+    for h in (1..12).rev() {
+        seen += counts[h];
+        if seen >= k {
+            return (1 << h) - 1;
+        }
+    }
+    -1
+}
+// ---- the harness: the same in every arm --------------------------------
+
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i32) -> TreeNode {
+    TreeNode { val: v, left: None, right: None }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// LeetCode's level-order form, "[1,2,null,4]": each node's two children
+// come next, in the order the nodes were met, "null" for none
+fn parse(text: Str) -> Option[TreeNode] {
+    let inner = text.strip_prefix("[").unwrap().strip_suffix("]").unwrap();
+    if inner.is_empty() {
+        return None;
+    }
+    let items: Vec[Option[i32]] = inner.split(",").map(|s| if s == "null" { None } else { Some(i32.parse(s).unwrap()) }).collect();
+    let root = leaf(items[0].unwrap());
+    let mut queue: Vec[TreeNode] = [root];
+    let mut head = 0;
+    let mut i = 1;
+    while i < items.len() {
+        let node = queue[head];
+        head += 1;
+        if let Some(v) = items[i] {
+            let child = leaf(v);
+            node.left = Some(child);
+            queue.push(child);
+        }
+        i += 1;
+        if i < items.len() {
+            if let Some(v) = items[i] {
+                let child = leaf(v);
+                node.right = Some(child);
+                queue.push(child);
+            }
+            i += 1;
+        }
+    }
+    Some(root)
+}
+
+// a random tree of at most `count` nodes grown level by level: each node
+// met gets each child with chance `percent` in 100, so a high chance
+// leaves many perfect subtrees
+fn random_tree(seed: mut ref i64, count: i64, percent: i64) -> TreeNode {
+    let root = leaf(1 + (next_random(mut seed) % 2000) as i32);
+    let mut queue: Vec[TreeNode] = [root];
+    let mut head = 0;
+    while head < queue.len() and queue.len() < count {
+        let node = queue[head];
+        head += 1;
+        if next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.left = Some(child);
+            queue.push(child);
+        }
+        if queue.len() < count and next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.right = Some(child);
+            queue.push(child);
+        }
+    }
+    root
+}
+
+fn main() {
+    // LeetCode's three examples and three more: one node, a perfect tree
+    // of 15 asked for its fifth largest, and a chain with no perfect
+    // subtree but its leaf
+    let cases = [
+        ("[5,3,6,5,2,5,7,1,8,null,null,6,8]", 2),
+        ("[1,2,3,4,5,6,7]", 1),
+        ("[1,2,3,null,4]", 3),
+        ("[7]", 1),
+        ("[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]", 5),
+        ("[1,2,null,3,null,4]", 2),
+    ];
+    let answers: Vec[i64] = cases.iter().map(|(text, k)| kth_largest_perfect_subtree(parse(text), k)).collect();
+    println(f"{answers}");
+    // 2000 nodes, the constraints' most: every child present, so a perfect
+    // tree of 1023 with 977 below it; and every child with chance 9 in 10;
+    // each asked for k = 1, 2, 100 and 1024, the most k can be
+    let mut seed = 3319;
+    let mut lines: Vec[String] = Vec.new();
+    for percent in [100, 90].iter() {
+        let tree = random_tree(mut seed, 2000, percent);
+        let found: Vec[i64] = [1, 2, 100, 1024].iter().map(|k| kth_largest_perfect_subtree(Some(tree), k)).collect();
+        lines.push(f"{found}");
+    }
+    println(lines.join("; "));
+    // 2000 random trees of 1 to 200 nodes, each child with chance 70 to
+    // 99 in 100, and k from 1 to 40
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 200;
+        let percent = 70 + next_random(mut seed) % 30;
+        let tree = random_tree(mut seed, count, percent);
+        let k = 1 + next_random(mut seed) % 40;
+        let size = kth_largest_perfect_subtree(Some(tree), k);
+        total += size;
+        check = (check * 31 + size + 1) % 1000000007;
+    }
+    println(f"2000 random trees: sum {total}, checksum {check}");
+}

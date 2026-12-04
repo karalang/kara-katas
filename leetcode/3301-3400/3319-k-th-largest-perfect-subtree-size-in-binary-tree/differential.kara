@@ -1,0 +1,342 @@
+// LeetCode #3319: K-th Largest Perfect Subtree Size in Binary Tree --
+// the differential. The five arms against the statement read literally:
+// for every node, its whole subtree walked to see that each node in it
+// has no child or two and that every leaf lies at the same depth; the
+// sizes of the subtrees that pass, sorted falling, and the `k`-th. 2000
+// random trees of 1 to 60 nodes, each child present with chance 70 to 99
+// in 100, and `k` from 1 to 20, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1, or 2^h - 1 for some h >= 1 and no more than the nodes there are
+// P3  k one larger: no larger an answer, and -1 after a -1
+// P4  the tree mirrored, every node's children swapped: the same answer
+// P5  the tree hung as the only child of a new root: the same answer
+// P6  each arm agrees with at least three of the other four
+
+// walks the subtree at `node`: `false` as soon as a node has one child,
+// and each leaf's depth into `depths`
+fn shape(node: ref TreeNode, depth: i64, depths: mut ref Vec[i64], count: mut ref i64) -> bool {
+    *count += 1;
+    match (node.left, node.right) {
+        (None, None) => {
+            depths.push(depth);
+            true
+        }
+        (Some(l), Some(r)) => shape(l, depth + 1, mut depths, mut count) and shape(r, depth + 1, mut depths, mut count),
+        _ => false,
+    }
+}
+
+fn every_node(node: ref Option[TreeNode], all: mut ref Vec[TreeNode]) {
+    if let Some(n) = node {
+        all.push(n);
+        every_node(n.left, mut all);
+        every_node(n.right, mut all);
+    }
+}
+
+fn literal(root: ref Option[TreeNode], k: i64) -> i64 {
+    let mut all: Vec[TreeNode] = Vec.new();
+    every_node(root, mut all);
+    let mut sizes: Vec[i64] = Vec.new();
+    for n in all.iter() {
+        let mut depths: Vec[i64] = Vec.new();
+        let mut count = 0;
+        if shape(n, 0, mut depths, mut count) and depths.iter().all(|d| d == depths[0]) {
+            sizes.push(count);
+        }
+    }
+    sizes.sort();
+    sizes.reverse();
+    if k <= sizes.len() { sizes[k - 1] } else { -1 }
+}
+
+fn mirror(node: ref Option[TreeNode]) -> Option[TreeNode] {
+    match node {
+        None => None,
+        Some(n) => Some(TreeNode { val: n.val, left: mirror(n.right), right: mirror(n.left) }),
+    }
+}
+
+fn node_count(node: ref Option[TreeNode]) -> i64 {
+    match node {
+        None => 0,
+        Some(n) => 1 + node_count(n.left) + node_count(n.right),
+    }
+}
+
+
+// ---- star (a_perfect.kara) ------------------------------------------
+
+// the height of the perfect subtree at `node`, or -1 if it is not one;
+// every perfect size is pushed onto `sizes`
+fn star_perfect_height(node: ref Option[TreeNode], sizes: mut ref Vec[i64]) -> i64 {
+    match node {
+        None => 0,
+        Some(n) => {
+            let left = star_perfect_height(n.left, mut sizes);
+            let right = star_perfect_height(n.right, mut sizes);
+            if left < 0 or left != right {
+                return -1;
+            }
+            sizes.push((1 << (left + 1)) - 1);
+            left + 1
+        }
+    }
+}
+
+fn star_kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sizes: Vec[i64] = Vec.new();
+    star_perfect_height(root, mut sizes);
+    sizes.sort();
+    sizes.reverse();
+    if k <= sizes.len() { sizes[k - 1] } else { -1 }
+}
+
+
+// ---- order (a_perfect_order.kara) -----------------------------------
+
+fn order_kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut nodes: Vec[TreeNode] = Vec.new();
+    let mut left_at: Vec[i64] = Vec.new();
+    let mut right_at: Vec[i64] = Vec.new();
+    if let Some(r) = root {
+        nodes.push(r);
+    }
+    let mut head = 0;
+    while head < nodes.len() {
+        let node = nodes[head];
+        head += 1;
+        left_at.push(-1);
+        right_at.push(-1);
+        if let Some(l) = node.left {
+            left_at[head - 1] = nodes.len();
+            nodes.push(l);
+        }
+        if let Some(r) = node.right {
+            right_at[head - 1] = nodes.len();
+            nodes.push(r);
+        }
+    }
+    let mut height: Vec[i64] = Vec.filled(nodes.len(), -1);
+    let mut sizes: Vec[i64] = Vec.new();
+    for i in (0..nodes.len()).rev() {
+        let left = if left_at[i] < 0 { 0 } else { height[left_at[i]] };
+        let right = if right_at[i] < 0 { 0 } else { height[right_at[i]] };
+        if left >= 0 and left == right {
+            height[i] = left + 1;
+            sizes.push((1 << height[i]) - 1);
+        }
+    }
+    sizes.sort_by(|a, b| b.cmp(a));
+    sizes.get(k - 1).cloned().unwrap_or(-1)
+}
+
+
+// ---- counts (a_perfect_counts.kara) ---------------------------------
+
+fn counts_tally(node: ref Option[TreeNode], counts: mut ref Vec[i64]) -> Option[i64] {
+    let Some(n) = node else {
+        return Some(0);
+    };
+    let left = counts_tally(n.left, mut counts);
+    let right = counts_tally(n.right, mut counts);
+    match (left, right) {
+        (Some(a), Some(b)) if a == b => {
+            counts[a + 1] += 1;
+            Some(a + 1)
+        }
+        _ => None,
+    }
+}
+
+fn counts_kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(12, 0);
+    let _ = counts_tally(root, mut counts);
+    let mut seen = 0;
+    for h in (1..12).rev() {
+        seen += counts[h];
+        if seen >= k {
+            return (1 << h) - 1;
+        }
+    }
+    -1
+}
+
+
+// ---- heap (a_perfect_heap.kara) -------------------------------------
+
+fn heap_measure(node: ref Option[TreeNode], heap: mut ref PriorityQueue[i64]) -> (i64, i64) {
+    match node {
+        None => (0, 0),
+        Some(n) => {
+            let (left_nodes, left_height) = heap_measure(n.left, mut heap);
+            let (right_nodes, right_height) = heap_measure(n.right, mut heap);
+            let nodes = left_nodes + right_nodes + 1;
+            let height = max(left_height, right_height) + 1;
+            if nodes == (1 << height) - 1 {
+                heap.push(nodes);
+            }
+            (nodes, height)
+        }
+    }
+}
+
+fn heap_kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.max_first();
+    heap_measure(root, mut heap);
+    for _ in 1..k {
+        if heap.pop().is_none() {
+            return -1;
+        }
+    }
+    heap.pop().unwrap_or(-1)
+}
+
+
+// ---- solution (a_perfect_solution.kara) -----------------------------
+
+fn solution_dfs(node: Option[TreeNode], hs: mut ref Vec[i32]) -> i32 {
+    if let Some(node) = node {
+        let left_h = solution_dfs(node.left, mut hs);
+        let right_h = solution_dfs(node.right, mut hs);
+        if left_h < 0 or left_h != right_h {
+            return -1;
+        }
+        hs.push(left_h + 1);
+        left_h + 1
+    } else {
+        0
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn kth_largest_perfect_subtree(root: Option[TreeNode], k: i32) -> i32 {
+        let mut hs = Vec.new();
+        solution_dfs(root, mut hs);
+        let k = k as i64;
+        if k > hs.len() {
+            return -1;
+        }
+        hs.sort_by(|a, b| b.cmp(a));
+        (1 << hs[k - 1]) - 1
+    }
+}
+
+fn solution_kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    Solution.kth_largest_perfect_subtree(root, k as i32)
+}
+
+
+fn answer(arm: i64, root: Option[TreeNode], k: i64) -> i64 {
+    match arm {
+        0 => star_kth_largest_perfect_subtree(root, k),
+        1 => order_kth_largest_perfect_subtree(root, k),
+        2 => counts_kth_largest_perfect_subtree(root, k),
+        3 => heap_kth_largest_perfect_subtree(root, k),
+        _ => solution_kth_largest_perfect_subtree(root, k),
+    }
+}
+
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i32) -> TreeNode {
+    TreeNode { val: v, left: None, right: None }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree of at most `count` nodes grown level by level: each node
+// met gets each child with chance `percent` in 100, so a high chance
+// leaves many perfect subtrees
+fn random_tree(seed: mut ref i64, count: i64, percent: i64) -> TreeNode {
+    let root = leaf(1 + (next_random(mut seed) % 2000) as i32);
+    let mut queue: Vec[TreeNode] = [root];
+    let mut head = 0;
+    while head < queue.len() and queue.len() < count {
+        let node = queue[head];
+        head += 1;
+        if next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.left = Some(child);
+            queue.push(child);
+        }
+        if queue.len() < count and next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.right = Some(child);
+            queue.push(child);
+        }
+    }
+    root
+}
+
+fn main() {
+    let names = ["star", "order", "counts", "heap", "solution"];
+    let mut seed = 3319;
+    let mut cases: Vec[(TreeNode, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let count = 1 + next_random(mut seed) % 60;
+        let percent = 70 + next_random(mut seed) % 30;
+        let tree = random_tree(mut seed, count, percent);
+        let k = 1 + next_random(mut seed) % 20;
+        cases.push((tree, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (tree, k)) in cases.iter().enumerate() {
+        let root = Some(tree.clone());
+        let want = literal(root, k);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, root, k)).collect();
+        let nodes = node_count(root);
+        let flipped = mirror(root);
+        let hung = Some(TreeNode { val: 1, left: root, right: None });
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let next = answer(arm, root, k + 1);
+            let verdicts = [
+                g == want,
+                g == -1 or (g >= 1 and g <= nodes and (g + 1) & g == 0),
+                next <= g and (g != -1 or next == -1),
+                answer(arm, flipped, k) == g,
+                answer(arm, hung, k) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} of {nodes} nodes, k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} trees, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

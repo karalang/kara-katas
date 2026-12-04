@@ -1,0 +1,86 @@
+// LeetCode #3319 -- after the children, a node knows whether it heads
+// a perfect subtree: both children do, with the same height. Each
+// perfect subtree of height `h` has `2^h - 1` nodes; the sizes are
+// gathered, sorted falling, and the `k`-th read off, or -1. O(n log n)
+
+shared struct TreeNode {
+    mut val: i32,
+    mut left: Option[TreeNode],
+    mut right: Option[TreeNode],
+}
+
+fn leaf(v: i32) -> TreeNode {
+    TreeNode { val: v, left: None, right: None }
+}
+
+// the height of the perfect subtree at `node`, or -1 if it is not one;
+// every perfect size is pushed onto `sizes`
+fn perfect_height(node: ref Option[TreeNode], sizes: mut ref Vec[i64]) -> i64 {
+    match node {
+        None => 0,
+        Some(n) => {
+            let left = perfect_height(n.left, mut sizes);
+            let right = perfect_height(n.right, mut sizes);
+            if left < 0 or left != right {
+                return -1;
+            }
+            sizes.push((1 << (left + 1)) - 1);
+            left + 1
+        }
+    }
+}
+
+fn kth_largest_perfect_subtree(root: Option[TreeNode], k: i64) -> i64 {
+    let mut sizes: Vec[i64] = Vec.new();
+    perfect_height(root, mut sizes);
+    sizes.sort();
+    sizes.reverse();
+    if k <= sizes.len() { sizes[k - 1] } else { -1 }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_tree(seed: mut ref i64, count: i64, percent: i64) -> TreeNode {
+    let root = leaf(1 + (next_random(mut seed) % 2000) as i32);
+    let mut queue: Vec[TreeNode] = [root];
+    let mut head = 0;
+    while head < queue.len() and queue.len() < count {
+        let node = queue[head];
+        head += 1;
+        if next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.left = Some(child);
+            queue.push(child);
+        }
+        if queue.len() < count and next_random(mut seed) % 100 < percent {
+            let child = leaf(1 + (next_random(mut seed) % 2000) as i32);
+            node.right = Some(child);
+            queue.push(child);
+        }
+    }
+    root
+}
+
+fn main() {
+    // 1500 trees of 2000 nodes, the constraints' most, each child present
+    // with chance 90 to 99 in 100, each asked for k from 1 to 1024, all
+    // drawn before any is answered
+    let mut seed = 3319;
+    let mut cases: Vec[(TreeNode, i64)] = Vec.new();
+    for _ in 0..1500 {
+        let percent = 90 + next_random(mut seed) % 10;
+        let tree = random_tree(mut seed, 2000, percent);
+        cases.push((tree, 1 + next_random(mut seed) % 1024));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for (tree, k) in cases.iter() {
+        let size = kth_largest_perfect_subtree(Some(tree.clone()), k);
+        total += size;
+        check = (check * 31 + size + 1) % 1000000007;
+    }
+    println(f"{cases.len()} trees of 2000 nodes: sum {total}, checksum {check}");
+}
