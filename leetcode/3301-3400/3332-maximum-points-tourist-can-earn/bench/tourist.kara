@@ -1,0 +1,53 @@
+// LeetCode #3332 -- the bench, the ★ arm: a table by city of the most
+// points with the tourist there at the start of a day, rolled forward
+// one day at a time: from each city, staying earns that day's stay
+// score, and moving earns the travel score to where it goes.
+
+fn max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut best: Vec[i64] = Vec.filled(n, 0);
+    for day in 0..k {
+        let mut next: Vec[i64] = Vec.filled(n, 0);
+        for from in 0..n {
+            for to in 0..n {
+                let earned = if to == from { stay_score[day][from] } else { travel_score[from][to] };
+                next[to] = max(next[to], best[from] + earned);
+            }
+        }
+        best = next;
+    }
+    best.iter().max().unwrap_or(0)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a stay table of `k` days and a travel table with 0 down its diagonal,
+// scores from 1 to `top`
+fn random_scores(seed: mut ref i64, n: i64, k: i64, top: i64) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let stay: Vec[Vec[i64]] = (0..k).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect();
+    let travel: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if i == j { 0 } else { 1 + next_random(mut seed) % top }).collect()).collect();
+    (stay, travel)
+}
+
+fn main() {
+    // 10 tours of 200 cities and 200 days, the constraints' most, scores
+    // from 1 to a top of 1 to 100, all drawn before any is answered
+    let mut seed = 3332;
+    let mut cases: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..10 {
+        let top = 1 + next_random(mut seed) % 100;
+        cases.push(random_scores(mut seed, 200, 200, top));
+    }
+    let mut total = 0;
+    let mut check = 0;
+    for (stay, travel) in cases.iter() {
+        let score = max_score(200, 200, stay, travel);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"{cases.len()} tours of 200 cities and 200 days: sum {total}, checksum {check}");
+}

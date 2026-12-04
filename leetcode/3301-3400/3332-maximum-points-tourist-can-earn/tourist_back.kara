@@ -1,0 +1,78 @@
+// LeetCode #3332 -- the table rolled backward from the last day: for
+// each city, the most points still to earn starting a day there, the
+// stay score plus the same city's, or the best move plus where it goes.
+// The answer is the best starting city on the first day. O(k n^2)
+
+fn max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut ahead: Vec[i64] = Vec.filled(n, 0);
+    for day in (0..k).rev() {
+        let mut here: Vec[i64] = Vec.filled(n, 0);
+        for city in 0..n {
+            let mut best = stay_score[day][city] + ahead[city];
+            for to in 0..n {
+                if to != city and travel_score[city][to] + ahead[to] > best {
+                    best = travel_score[city][to] + ahead[to];
+                }
+            }
+            here[city] = best;
+        }
+        ahead = here;
+    }
+    let mut answer = 0;
+    for score in ahead.iter() {
+        if score > answer {
+            answer = score;
+        }
+    }
+    answer
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a stay table of `k` days and a travel table with 0 down its diagonal,
+// scores from 1 to `top`
+fn random_scores(seed: mut ref i64, n: i64, k: i64, top: i64) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let stay: Vec[Vec[i64]] = (0..k).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect();
+    let travel: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if i == j { 0 } else { 1 + next_random(mut seed) % top }).collect()).collect();
+    (stay, travel)
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one city, staying every
+    // day; travel worth more than any stay; and one day
+    let examples: Vec[(i64, i64, Vec[Vec[i64]], Vec[Vec[i64]])] = [
+        (2, 1, [[2, 3].to_vec()].to_vec(), [[0, 2].to_vec(), [1, 0].to_vec()].to_vec()),
+        (3, 2, [[3, 4, 2].to_vec(), [2, 1, 2].to_vec()].to_vec(), [[0, 2, 1].to_vec(), [2, 0, 4].to_vec(), [3, 2, 0].to_vec()].to_vec()),
+        (1, 3, [[5].to_vec(), [6].to_vec(), [7].to_vec()].to_vec(), [[0].to_vec()].to_vec()),
+        (2, 3, [[1, 1].to_vec(), [1, 1].to_vec(), [1, 1].to_vec()].to_vec(), [[0, 9].to_vec(), [8, 0].to_vec()].to_vec()),
+        (3, 1, [[4, 9, 2].to_vec()].to_vec(), [[0, 10, 1].to_vec(), [3, 0, 3].to_vec(), [2, 2, 0].to_vec()].to_vec()),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(n, k, stay, travel)| max_score(n, k, stay, travel)).collect();
+    println(f"{answers}");
+    // 200 cities and 200 days, the constraints' most, scores up to 100;
+    // and with every stay worth 100 and every move 1
+    let mut seed = 3332;
+    let (stay, travel) = random_scores(mut seed, 200, 200, 100);
+    let flat_stay: Vec[Vec[i64]] = Vec.filled(200, Vec.filled(200, 100));
+    let flat_travel: Vec[Vec[i64]] = (0..200).map(|i| (0..200).map(|j| if i == j { 0 } else { 1 }).collect()).collect();
+    println(f"{[max_score(200, 200, stay, travel), max_score(200, 200, flat_stay, flat_travel)]}");
+    // 2000 random tours of 1 to 12 cities and 1 to 12 days, scores from 1
+    // to a top of 1 to 100
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % 12;
+        let top = 1 + next_random(mut seed) % 100;
+        let (stay, travel) = random_scores(mut seed, n, k, top);
+        let score = max_score(n, k, stay, travel);
+        total += score;
+        check = (check * 31 + score) % 1000000007;
+    }
+    println(f"2000 random tours: sum {total}, checksum {check}");
+}

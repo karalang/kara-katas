@@ -1,0 +1,237 @@
+// LeetCode #3332: Maximum Points Tourist Can Earn -- the differential.
+// The five arms against the statement read literally: every itinerary,
+// a first city and then where the tourist is at the end of each day,
+// counted through like an odometer; each day earns the stay score when
+// the city is the same and the travel score when it changes; the
+// largest total. 2000 random tours of 1 to 4 cities and 1 to 4 days,
+// scores from 1 to a top of 1 to 100, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  no less than staying in any one city every day, and no more than
+//     the sum over the days of the most that day could earn
+// P3  the cities numbered backward: the same answer
+// P4  every score doubled: the answer doubled
+// P5  the days in reverse order and every travel score turned around,
+//     from b to a for a to b: the same answer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut cities: Vec[i64] = Vec.filled(k + 1, 0);
+    let mut best = 0;
+    loop {
+        let mut total = 0;
+        for day in 0..k {
+            let (here, there) = (cities[day], cities[day + 1]);
+            total += if here == there { stay_score[day][here] } else { travel_score[here][there] };
+        }
+        best = max(best, total);
+        let mut at = 0;
+        while at <= k and cities[at] == n - 1 {
+            cities[at] = 0;
+            at += 1;
+        }
+        if at > k {
+            break;
+        }
+        cities[at] += 1;
+    }
+    best
+}
+
+
+// ---- star (a_tourist.kara) ------------------------------------------
+
+fn star_max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut best: Vec[i64] = Vec.filled(n, 0);
+    for day in 0..k {
+        let mut next: Vec[i64] = Vec.filled(n, 0);
+        for from in 0..n {
+            for to in 0..n {
+                let earned = if to == from { stay_score[day][from] } else { travel_score[from][to] };
+                next[to] = max(next[to], best[from] + earned);
+            }
+        }
+        best = next;
+    }
+    best.iter().max().unwrap_or(0)
+}
+
+
+// ---- memo (a_tourist_memo.kara) -------------------------------------
+
+fn memo_from_day(day: i64, city: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]], memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if day == k {
+        return 0;
+    }
+    if memo[day][city] >= 0 {
+        return memo[day][city];
+    }
+    let mut best = stay_score[day][city] + memo_from_day(day + 1, city, k, stay_score, travel_score, mut memo);
+    for to in 0..travel_score.len() {
+        if to != city {
+            let moved = travel_score[city][to] + memo_from_day(day + 1, to, k, stay_score, travel_score, mut memo);
+            if moved > best {
+                best = moved;
+            }
+        }
+    }
+    memo[day][city] = best;
+    best
+}
+
+fn memo_max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut memo: Vec[Vec[i64]] = Vec.filled(k, Vec.filled(n, -1));
+    let mut best = 0;
+    for city in 0..n {
+        best = max(best, memo_from_day(0, city, k, stay_score, travel_score, mut memo));
+    }
+    best
+}
+
+
+// ---- back (a_tourist_back.kara) -------------------------------------
+
+fn back_max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let mut ahead: Vec[i64] = Vec.filled(n, 0);
+    for day in (0..k).rev() {
+        let mut here: Vec[i64] = Vec.filled(n, 0);
+        for city in 0..n {
+            let mut best = stay_score[day][city] + ahead[city];
+            for to in 0..n {
+                if to != city and travel_score[city][to] + ahead[to] > best {
+                    best = travel_score[city][to] + ahead[to];
+                }
+            }
+            here[city] = best;
+        }
+        ahead = here;
+    }
+    let mut answer = 0;
+    for score in ahead.iter() {
+        if score > answer {
+            answer = score;
+        }
+    }
+    answer
+}
+
+
+// ---- rows (a_tourist_rows.kara) -------------------------------------
+
+fn rows_max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let last: Vec[i64] = (0..k).fold(Vec.filled(n, 0), |best, day| {
+        (0..n).map(|to| (0..n).map(|from| best[from] + if from == to { stay_score[day][to] } else { travel_score[from][to] }).max().unwrap()).collect()
+    });
+    last.into_iter().max().unwrap()
+}
+
+
+// ---- solution (a_tourist_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn max_score(n: i32, k: i32, stay_score: Vec[Vec[i32]], travel_score: Vec[Vec[i32]]) -> i32 {
+        let n = n as i64;
+        let mut dp = Vec.filled(n, 0i32);
+        for i in 0..k as usize {
+            let mut ndp = Vec.filled(n, 0i32);
+            for cur in 0..n {
+                for dest in 0..n {
+                    let v = if cur == dest { dp[cur] + stay_score[i][cur] } else { dp[cur] + travel_score[cur][dest] };
+                    ndp[dest] = ndp[dest].max(v);
+                }
+            }
+            dp = ndp;
+        }
+        *dp.iter().max().unwrap()
+    }
+}
+
+fn solution_max_score(n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    let stay: Vec[Vec[i32]] = stay_score.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    let travel: Vec[Vec[i32]] = travel_score.iter().map(|row| row.iter().map(|x| x as i32).collect()).collect();
+    Solution.max_score(n as i32, k as i32, stay, travel)
+}
+
+
+fn answer(arm: i64, n: i64, k: i64, stay_score: ref Vec[Vec[i64]], travel_score: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => star_max_score(n, k, stay_score, travel_score),
+        1 => memo_max_score(n, k, stay_score, travel_score),
+        2 => back_max_score(n, k, stay_score, travel_score),
+        3 => rows_max_score(n, k, stay_score, travel_score),
+        _ => solution_max_score(n, k, stay_score, travel_score),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "memo", "back", "rows", "solution"];
+    let mut seed = 3332;
+    let mut cases: Vec[(i64, i64, Vec[Vec[i64]], Vec[Vec[i64]])] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let k = 1 + next_random(mut seed) % 4;
+        let top = 1 + next_random(mut seed) % 100;
+        let stay: Vec[Vec[i64]] = (0..k).map(|_| (0..n).map(|_| 1 + next_random(mut seed) % top).collect()).collect();
+        let travel: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| if i == j { 0 } else { 1 + next_random(mut seed) % top }).collect()).collect();
+        cases.push((n, k, stay, travel));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (n, k, stay, travel)) in cases.iter().enumerate() {
+        let want = literal(n, k, stay, travel);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let floor = (0..n).map(|c| (0..k).map(|d| stay[d][c]).sum()).max().unwrap();
+        let ceiling: i64 = (0..k).map(|d| max(stay[d].iter().max().unwrap(), travel.iter().map(|row| row.iter().max().unwrap()).max().unwrap())).sum();
+        let backward_stay: Vec[Vec[i64]] = stay.iter().map(|row| row.iter().rev().collect()).collect();
+        let backward_travel: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| travel[n - 1 - i][n - 1 - j]).collect()).collect();
+        let doubled_stay: Vec[Vec[i64]] = stay.iter().map(|row| row.iter().map(|x| 2 * x).collect()).collect();
+        let doubled_travel: Vec[Vec[i64]] = travel.iter().map(|row| row.iter().map(|x| 2 * x).collect()).collect();
+        let reversed_stay: Vec[Vec[i64]] = stay.iter().rev().cloned().collect();
+        let turned_travel: Vec[Vec[i64]] = (0..n).map(|i| (0..n).map(|j| travel[j][i]).collect()).collect();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, k, stay, travel)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= floor and g <= ceiling,
+                answer(arm, n, k, backward_stay, backward_travel) == g,
+                answer(arm, n, k, doubled_stay, doubled_travel) == 2 * g,
+                answer(arm, n, k, reversed_stay, turned_travel) == g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} k {k} stay {stay} travel {travel}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} tours, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
