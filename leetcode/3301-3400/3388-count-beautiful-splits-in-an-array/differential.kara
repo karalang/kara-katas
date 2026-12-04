@@ -1,0 +1,303 @@
+// LeetCode #3388: Count Beautiful Splits in an Array -- the differential.
+// The five arms against the statement read literally: every split into
+// three non-empty parts, the parts copied out, kept when the first is a
+// prefix of the second or the second a prefix of the third, a prefix
+// compared element by element. 2000 random arrays of 1 to 12 values from
+// 0 to a top of 0 to 2, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to (n - 1)(n - 2) / 2, the number of splits
+// P3  every value v renamed 3v + 1: the same answer
+// P4  a value seen nowhere else put last: an answer no less
+// P5  a value seen nowhere else put first: at least as many as the splits
+//     of the old array whose second part is a prefix of the third
+// P6  each arm agrees with at least three of the other four
+
+fn is_prefix(a: ref Vec[i64], b: ref Vec[i64]) -> bool {
+    if a.len() > b.len() {
+        return false;
+    }
+    for k in 0..a.len() {
+        if a[k] != b[k] {
+            return false;
+        }
+    }
+    true
+}
+
+// (splits meeting either condition, splits meeting the second)
+fn literal(nums: ref Vec[i64]) -> (i64, i64) {
+    let n = nums.len();
+    let mut (either, second) = (0, 0);
+    for i in 1..n {
+        for j in i + 1..n {
+            let one = nums[..i].to_vec();
+            let two = nums[i..j].to_vec();
+            let three = nums[j..].to_vec();
+            if is_prefix(two, three) {
+                second += 1;
+            }
+            if is_prefix(one, two) or is_prefix(two, three) {
+                either += 1;
+            }
+        }
+    }
+    (either, second)
+}
+
+
+// ---- splits (a_splits.kara) -----------------------------------------
+
+// z[k]: how far s[k..] agrees with s, z[0] = s.len()
+fn splits_z_array(s: ref Slice[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut z: Vec[i64] = Vec.filled(n, 0);
+    if n == 0 {
+        return z;
+    }
+    z[0] = n;
+    let mut (left, right) = (0, 0);
+    for k in 1..n {
+        if k < right {
+            z[k] = min(right - k, z[k - left]);
+        }
+        while k + z[k] < n and s[z[k]] == s[k + z[k]] {
+            z[k] += 1;
+        }
+        if k + z[k] > right {
+            left = k;
+            right = k + z[k];
+        }
+    }
+    z
+}
+
+fn splits_beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let whole = splits_z_array(nums[..]);
+    let mut count = 0;
+    for i in 1..n {
+        let rest = splits_z_array(nums[i..]);
+        for j in i + 1..n {
+            let len = j - i;
+            if (len >= i and whole[i] >= i) or (n - j >= len and rest[len] >= len) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- rows (a_splits_rows.kara) --------------------------------------
+
+fn rows_beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    // head[i]: how far nums[i..] agrees with nums
+    let head: Vec[i64] = (0..n).map(|i| (0..n - i).take_while(|k| nums[k] == nums[i + k]).count()).collect();
+    let mut below: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut count = 0;
+    for i in (1..n).rev() {
+        let mut row: Vec[i64] = Vec.filled(n + 1, 0);
+        for j in (i + 1..n).rev() {
+            if nums[i] == nums[j] {
+                row[j] = below[j + 1] + 1;
+            }
+            let len = j - i;
+            if (len >= i and head[i] >= i) or (n - j >= len and row[j] >= len) {
+                count += 1;
+            }
+        }
+        below = row;
+    }
+    count
+}
+
+
+// ---- hashes (a_splits_hashes.kara) ----------------------------------
+
+struct HashesHashes {
+    modulus: i64,
+    prefix: Vec[i64],
+    power: Vec[i64],
+}
+
+impl HashesHashes {
+    fn new(nums: ref Vec[i64], base: i64, modulus: i64) -> HashesHashes {
+        let mut prefix: Vec[i64] = [0].to_vec();
+        let mut power: Vec[i64] = [1].to_vec();
+        for x in nums.iter() {
+            prefix.push((prefix[prefix.len() - 1] * base + x + 1) % modulus);
+            power.push(power[power.len() - 1] * base % modulus);
+        }
+        HashesHashes { modulus, prefix, power }
+    }
+
+    fn of(self, a: i64, b: i64) -> i64 {
+        (self.prefix[b] - self.prefix[a] * self.power[b - a] % self.modulus + self.modulus) % self.modulus
+    }
+}
+
+fn hashes_beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let hashes = [HashesHashes.new(nums, 131, 1000000007), HashesHashes.new(nums, 137, 998244353)];
+    let same = |a: i64, b: i64, len: i64| hashes.iter().all(|h| h.of(a, a + len) == h.of(b, b + len));
+    let mut count = 0;
+    for i in 1..n {
+        for j in i + 1..n {
+            let len = j - i;
+            if (len >= i and same(0, i, i)) or (n - j >= len and same(i, j, len)) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- borders (a_splits_borders.kara) --------------------------------
+
+fn borders_prefix_function(s: ref Slice[i64]) -> Vec[i64] {
+    let mut pi: Vec[i64] = Vec.filled(s.len(), 0);
+    for k in 1..s.len() {
+        let mut b = pi[k - 1];
+        while b > 0 and s[k] != s[b] {
+            b = pi[b - 1];
+        }
+        if s[k] == s[b] {
+            b += 1;
+        }
+        pi[k] = b;
+    }
+    pi
+}
+
+// whether the first 2 * len values of the sequence pi was built from
+// repeat with period len
+fn borders_doubled(pi: ref Vec[i64], len: i64) -> bool {
+    2 * len <= pi.len() and len % (2 * len - pi[2 * len - 1]) == 0
+}
+
+fn borders_beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let whole = borders_prefix_function(nums[..]);
+    let mut count = 0;
+    for i in 1..n {
+        let rest = borders_prefix_function(nums[i..]);
+        for j in i + 1..n {
+            if (j - i >= i and borders_doubled(whole, i)) or (n - j >= j - i and borders_doubled(rest, j - i)) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_splits_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn beautiful_splits(nums: Vec[i32]) -> i32 {
+        let n = nums.len();
+        let mut lcp = Vec.filled(n + 1, Vec.filled(n + 1, 0));
+        for i in (0..n).rev() {
+            for j in (i..n).rev() {
+                if nums[i] == nums[j] {
+                    lcp[i][j] = lcp[i + 1][j + 1] + 1;
+                }
+            }
+        }
+        let mut ans = 0;
+        for i in 1..n {
+            for j in i + 1..n {
+                if (i <= j - i and lcp[0][i] >= i) or (j - i <= n - j and lcp[i][j] >= j - i) {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    Solution.beautiful_splits(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => splits_beautiful_splits(nums),
+        1 => rows_beautiful_splits(nums),
+        2 => hashes_beautiful_splits(nums),
+        3 => borders_beautiful_splits(nums),
+        _ => solution_beautiful_splits(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["splits", "rows", "hashes", "borders", "solution"];
+    let mut seed = 3388;
+    let mut cases: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let top = next_random(mut seed) % 3;
+        cases.push((0..n).map(|_| next_random(mut seed) % (top + 1)).collect());
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, nums) in cases.iter().enumerate() {
+        let (want, second) = literal(nums);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let n = nums.len();
+        let renamed: Vec[i64] = nums.iter().map(|v| 3 * v + 1).collect();
+        let mut longer = nums.clone();
+        longer.push(50);
+        let mut fresh_first: Vec[i64] = [50].to_vec();
+        fresh_first.extend(nums.iter().cloned());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= max(0, (n - 1) * (n - 2) / 2),
+                answer(arm, renamed) == g,
+                answer(arm, longer) >= g,
+                answer(arm, fresh_first) >= second,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

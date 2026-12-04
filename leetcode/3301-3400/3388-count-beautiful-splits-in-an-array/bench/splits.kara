@@ -1,0 +1,72 @@
+// LeetCode #3388 bench -- the split nums[..i], nums[i..j], nums[j..] is
+// beautiful when the first part is a prefix of the second, which takes
+// j - i >= i and nums[i..] agreeing with the whole array for i places, or
+// the second a prefix of the third, which takes n - j >= j - i and
+// nums[j..] agreeing with nums[i..] for j - i places. Both are read from
+// Z-arrays, the length each suffix of a sequence agrees with the whole
+// sequence for: one for the whole array, and one for each suffix
+// nums[i..] in turn. O(n^2) time, O(n) space
+
+// z[k]: how far s[k..] agrees with s, z[0] = s.len()
+fn z_array(s: ref Slice[i64]) -> Vec[i64] {
+    let n = s.len();
+    let mut z: Vec[i64] = Vec.filled(n, 0);
+    if n == 0 {
+        return z;
+    }
+    z[0] = n;
+    let mut (left, right) = (0, 0);
+    for k in 1..n {
+        if k < right {
+            z[k] = min(right - k, z[k - left]);
+        }
+        while k + z[k] < n and s[z[k]] == s[k + z[k]] {
+            z[k] += 1;
+        }
+        if k + z[k] > right {
+            left = k;
+            right = k + z[k];
+        }
+    }
+    z
+}
+
+fn beautiful_splits(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let whole = z_array(nums[..]);
+    let mut count = 0;
+    for i in 1..n {
+        let rest = z_array(nums[i..]);
+        for j in i + 1..n {
+            let len = j - i;
+            if (len >= i and whole[i] >= i) or (n - j >= len and rest[len] >= len) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+// ---- the bench --------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // 5000 values, the constraints' most, from 0 to 2, drawn once; then
+    // 2 rounds, the r-th setting one value anew and counting again
+    let mut seed = 3388;
+    let n = 5000;
+    let mut nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 3).collect();
+    let mut total = 0;
+    let mut check = 0;
+    for r in 0..2 {
+        nums[r * 7919 % n] = next_random(mut seed) % 3;
+        let got = beautiful_splits(nums);
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2 rounds over 5000 values: sum {total}, checksum {check}");
+}
