@@ -1,0 +1,266 @@
+// LeetCode #3371: Identify the Largest Outlier in an Array -- the
+// differential. The five arms against the statement read literally: every
+// pair of places, one taken as the outlier and the other as the sum,
+// kept when the values at all the other places add up to the sum; the
+// largest outlier kept. 2000 random arrays of 3 to 8 values from -top to
+// top, a top of 0 to 10, each with an outlier planted, all drawn before
+// any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  one of the values, and no less than the planted outlier
+// P3  the array reversed: the same answer
+// P4  every value doubled: twice the answer
+// P5  7 and -7 added to the array: an answer no less
+// P6  each arm agrees with at least three of the other four
+
+fn literal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best: Option[i64] = None;
+    for i in 0..n {
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            let mut rest = 0;
+            for t in 0..n {
+                if t != i and t != j {
+                    rest += nums[t];
+                }
+            }
+            if rest == nums[j] and best.map_or(true, |b| nums[i] > b) {
+                best = Some(nums[i]);
+            }
+        }
+    }
+    best.unwrap()
+}
+
+
+// ---- star (a_outlier.kara) ------------------------------------------
+
+fn star_get_largest_outlier(nums: ref Vec[i64]) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut counts: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    let mut best: Option[i64] = None;
+    for x in nums.iter() {
+        let rest = total - x;
+        if rest % 2 != 0 {
+            continue;
+        }
+        let half = rest / 2;
+        let need = if half == x { 2 } else { 1 };
+        if counts.get(half).unwrap_or(0) >= need and best.map_or(true, |b| x > b) {
+            best = Some(x);
+        }
+    }
+    best.unwrap()
+}
+
+
+// ---- sorted (a_outlier_sorted.kara) ---------------------------------
+
+fn sorted_get_largest_outlier(nums: ref Vec[i64]) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut sorted = nums.clone();
+    sorted.sort();
+    for i in (0..sorted.len()).rev() {
+        let x = sorted[i];
+        let rest = total - x;
+        if rest % 2 != 0 {
+            continue;
+        }
+        let half = rest / 2;
+        {
+            let at = sorted.partition_point(|y| y <= half);
+            if at > 0 and sorted[at - 1] == half {
+                let at = at - 1;
+                let twice = at > 0 and sorted[at - 1] == half or at + 1 < sorted.len() and sorted[at + 1] == half;
+                if half != x or twice {
+                    return x;
+                }
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- tally (a_outlier_tally.kara) -----------------------------------
+
+fn tally_get_largest_outlier(nums: ref Vec[i64]) -> i64 {
+    let mut tally: Array[i64, 2001] = [0; 2001];
+    let mut total = 0;
+    for x in nums.iter() {
+        tally[x + 1000] += 1;
+        total += x;
+    }
+    for x in (-1000..1001).rev() {
+        if tally[x + 1000] == 0 {
+            continue;
+        }
+        let rest = total - x;
+        if rest % 2 != 0 or rest / 2 < -1000 or rest / 2 > 1000 {
+            continue;
+        }
+        let half = rest / 2;
+        if tally[half + 1000] > if half == x { 1 } else { 0 } {
+            return x;
+        }
+    }
+    -1
+}
+
+
+// ---- sums (a_outlier_sums.kara) -------------------------------------
+
+fn sums_get_largest_outlier(nums: ref Vec[i64]) -> i64 {
+    let total: i64 = nums.iter().sum();
+    let mut counts: SortedMap[i64, i64] = SortedMap.new();
+    for x in nums.iter() {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    counts
+        .iter()
+        .filter_map(|(y, c)| {
+            let outlier = total - 2 * y;
+            match counts.get(outlier) {
+                Some(k) if outlier != y or k >= 2 => Some(outlier),
+                _ => None,
+            }
+        })
+        .max()
+        .unwrap()
+}
+
+
+// ---- solution (a_outlier_solution.kara) -----------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn get_largest_outlier(nums: Vec[i32]) -> i32 {
+        let total: i32 = nums.iter().sum();
+        let mut cnt: Map[i32, i32] = Map.new();
+        for x in ref nums {
+            *cnt.entry(x).or_insert(0) += 1;
+        }
+        let mut ans = i32.MIN;
+        for x in ref nums {
+            let rest = total - x;
+            if rest % 2 != 0 {
+                continue;
+            }
+            let half = rest / 2;
+            if let Some(c) = cnt.get(half).cloned() {
+                if half != x or c > 1 {
+                    ans = ans.max(x);
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_get_largest_outlier(nums: ref Vec[i64]) -> i64 {
+    Solution.get_largest_outlier(nums.iter().map(|x| x as i32).collect())
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64]) -> i64 {
+    match arm {
+        0 => star_get_largest_outlier(nums),
+        1 => sorted_get_largest_outlier(nums),
+        2 => tally_get_largest_outlier(nums),
+        3 => sums_get_largest_outlier(nums),
+        _ => solution_get_largest_outlier(nums),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn planted(seed: mut ref i64, n: i64, top: i64) -> (Vec[i64], i64) {
+    let mut values: Vec[i64] = Vec.new();
+    for _ in 0..(n - 2) / 2 {
+        let v = next_random(mut seed) % (2 * top + 1) - top;
+        values.push(v);
+        values.push(-v);
+    }
+    if (n - 2) % 2 == 1 {
+        values.push(next_random(mut seed) % (2 * top + 1) - top);
+    }
+    let sum: i64 = values.iter().sum();
+    values.push(sum);
+    let outlier = next_random(mut seed) % (2 * top + 1) - top;
+    values.push(outlier);
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        values.swap(i, j);
+    }
+    (values, outlier)
+}
+
+fn main() {
+    let names = ["star", "sorted", "tally", "sums", "solution"];
+    let mut seed = 3371;
+    let mut cases: Vec[(Vec[i64], i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 3 + next_random(mut seed) % 6;
+        let top = next_random(mut seed) % 11;
+        cases.push(planted(mut seed, n, top));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (nums, outlier)) in cases.iter().enumerate() {
+        let want = literal(nums);
+        total += want;
+        check = (check * 31 + want + 1000) % 1000000007;
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        let doubled: Vec[i64] = nums.iter().map(|v| 2 * v).collect();
+        let mut widened = nums.clone();
+        widened.push(7);
+        widened.push(-7);
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                nums.contains(g) and g >= outlier,
+                answer(arm, reversed) == g,
+                answer(arm, doubled) == 2 * g,
+                answer(arm, widened) >= g,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
