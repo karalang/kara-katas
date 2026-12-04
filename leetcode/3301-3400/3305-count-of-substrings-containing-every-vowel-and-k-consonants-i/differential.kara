@@ -1,0 +1,297 @@
+// LeetCode #3305: Count of Substrings Containing Every Vowel and K
+// Consonants I -- the differential. The five arms against the statement
+// read literally: every substring, cut out with `substring`, kept when
+// each of the five vowels occurs in it and exactly k of its letters
+// are not vowels. 2000 random words of 5 to 30 letters over the vowels
+// and three consonants, k from 0 to n - 5, all drawn before any arm
+// answers.
+//
+// P1  the answer is the literal reading's
+// P2  from 0 to n(n + 1)/2, the number of substrings
+// P3  the word reversed: the same count
+// P4  every 'a' made an 'e': none
+// P5  one more consonant appended: no fewer
+// P6  each arm agrees with at least three of the other four
+
+fn literal(word: ref String, k: i64) -> i64 {
+    let n = word.len();
+    let mut count = 0;
+    for i in 0..n {
+        for j in i + 1..n + 1 {
+            let piece = word.substring(i, j);
+            let every = "aeiou".chars().all(|v| piece.contains(v.to_string()));
+            let consonants = piece.chars().filter(|c| not "aeiou".contains(c.to_string())).count();
+            if every and consonants == k {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- star (a_substrings.kara) ---------------------------------------
+
+fn star_vowel_index(c: char) -> i64 {
+    match c {
+        'a' => 0,
+        'e' => 1,
+        'i' => 2,
+        'o' => 3,
+        'u' => 4,
+        _ => -1,
+    }
+}
+
+fn star_count_of_substrings(word: ref String, k: i64) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    let n = letters.len();
+    let mut count = 0;
+    for start in 0..n {
+        let mut seen = [0, 0, 0, 0, 0];
+        let mut kinds = 0;
+        let mut consonants = 0;
+        for end in start..n {
+            let v = star_vowel_index(letters[end]);
+            if v < 0 {
+                consonants += 1;
+                if consonants > k {
+                    break;
+                }
+            } else {
+                if seen[v] == 0 {
+                    kinds += 1;
+                }
+                seen[v] += 1;
+            }
+            if kinds == 5 and consonants == k {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- window (a_substrings_window.kara) ------------------------------
+
+fn window_at_least(letters: ref Vec[char], bound: i64) -> i64 {
+    let mut seen: Map[char, i64] = Map.new();
+    let mut consonants = 0;
+    let mut left = 0;
+    let mut count = 0;
+    for c in letters.iter() {
+        if "aeiou".contains(c.to_string()) {
+            seen[c] = seen.get(c).unwrap_or(0) + 1;
+        } else {
+            consonants += 1;
+        }
+        while seen.len() == 5 and consonants >= bound {
+            let d = letters[left];
+            if "aeiou".contains(d.to_string()) {
+                seen[d] -= 1;
+                if seen[d] == 0 {
+                    seen.remove(d);
+                }
+            } else {
+                consonants -= 1;
+            }
+            left += 1;
+        }
+        count += left;
+    }
+    count
+}
+
+fn window_count_of_substrings(word: ref String, k: i64) -> i64 {
+    let letters: Vec[char] = word.chars().collect();
+    window_at_least(letters, k) - window_at_least(letters, k + 1)
+}
+
+
+// ---- prefix (a_substrings_prefix.kara) ------------------------------
+
+fn prefix_count_of_substrings(word: ref String, k: i64) -> i64 {
+    let n = word.len();
+    // prefix[i][j]: vowel j (consonants at j = 5) among the first i
+    let mut prefix: Vec[Array[i64, 6]] = Vec.filled(n + 1, [0; 6]);
+    for (i, c) in word.chars().enumerate() {
+        prefix[i + 1] = prefix[i];
+        let kind = match c {
+            'a' => 0,
+            'e' => 1,
+            'i' => 2,
+            'o' => 3,
+            'u' => 4,
+            _ => 5,
+        };
+        prefix[i + 1][kind] += 1;
+    }
+    let mut count = 0;
+    for start in 0..n {
+        for end in start + 1..n + 1 {
+            let consonants = prefix[end][5] - prefix[start][5];
+            if consonants == k and (0..5).all(|j| prefix[end][j] > prefix[start][j]) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+
+// ---- reach (a_substrings_reach.kara) --------------------------------
+
+fn reach_count_of_substrings(word: ref String, k: i64) -> i64 {
+    let letters = word.bytes();
+    let n = letters.len();
+    let vowels = b"aeiou";
+    let mut cons: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if not vowels.contains(letters[i]) {
+            cons.push(i);
+        }
+    }
+    // next[v]: the first index at or after the current start holding
+    // vowel v, n if none
+    let mut next = [n, n, n, n, n];
+    // first: the index in cons of the first consonant at or after start
+    let mut first = cons.len();
+    let mut count = 0;
+    for start in (0..n).rev() {
+        match vowels.iter().position(|v| v == letters[start]) {
+            Some(v) => next[v] = start,
+            None => first -= 1,
+        }
+        // ends holding exactly k consonants: low..high
+        let low = if k == 0 { start } else if first + k - 1 < cons.len() { cons[first + k - 1] } else { n };
+        let high = if first + k < cons.len() { cons[first + k] } else { n };
+        let need = next.iter().max().unwrap();
+        let from = max(low, need);
+        if from < high {
+            count += high - from;
+        }
+    }
+    count
+}
+
+
+// ---- solution (a_substrings_solution.kara) --------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_of_substrings(word: String, k: i32) -> i32 {
+        let w = word.bytes();
+        let n = w.len();
+        let is_vowel = |c: u8| match c { b'a' | b'e' | b'i' | b'o' | b'u' => true, _ => false };
+        let mut ans = 0;
+        for i in 0..n {
+            let mut cnt: Map[u8, i32] = Map.new();
+            let mut cons = 0;
+            for j in i..n {
+                if is_vowel(w[j]) {
+                    *cnt.entry(w[j]).or_insert(0) += 1;
+                } else {
+                    cons += 1;
+                }
+                if cons > k {
+                    break;
+                }
+                if cons == k and cnt.len() == 5 {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn solution_count_of_substrings(word: ref String, k: i64) -> i64 {
+    Solution.count_of_substrings(word, k as i32)
+}
+
+
+fn answer(arm: i64, word: ref String, k: i64) -> i64 {
+    match arm {
+        0 => star_count_of_substrings(word, k),
+        1 => window_count_of_substrings(word, k),
+        2 => prefix_count_of_substrings(word, k),
+        3 => reach_count_of_substrings(word, k),
+        _ => solution_count_of_substrings(word, k),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn word_of(length: i64, consonants: i64, seed: mut ref i64) -> String {
+    let letters = "aeioubcdfghjklmnpqrstvwxyz".substring(0, 5 + consonants);
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(letters.chars().nth(next_random(mut seed) % (5 + consonants)).unwrap());
+    }
+    word
+}
+
+fn main() {
+    let names = ["star", "window", "prefix", "reach", "solution"];
+    let mut seed = 3305;
+    let mut cases: Vec[(String, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let n = 5 + next_random(mut seed) % 26;
+        let word = word_of(n, 3, mut seed);
+        let k = next_random(mut seed) % (n - 4);
+        cases.push((word, k));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (word, k)) in cases.iter().enumerate() {
+        let want = literal(word, k);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let n = word.len();
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, word, k)).collect();
+        let back: String = word.chars().rev().collect();
+        let no_a: String = word.chars().map(|c| if c == 'a' { 'e' } else { c }).collect();
+        let longer = word + "b";
+        for arm in 0..5 {
+            let g = got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                g >= 0 and g <= n * (n + 1) / 2,
+                answer(arm, back, k) == g,
+                answer(arm, no_a, k) == 0,
+                answer(arm, longer, k) >= g,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} word {word} k {k}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} words, count sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

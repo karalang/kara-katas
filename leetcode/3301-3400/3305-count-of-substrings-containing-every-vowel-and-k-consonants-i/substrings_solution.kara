@@ -1,0 +1,85 @@
+// LeetCode #3305 -- a Rust solution as LeetCode takes it, carried over
+// by `karac fix`: every start, a `HashMap` of the vowels seen and a
+// count of consonants, a substring counted when all five vowels are in
+// and the consonants are exactly k.
+
+struct Solution {}
+
+impl Solution {
+    pub fn count_of_substrings(word: String, k: i32) -> i32 {
+        let w = word.bytes();
+        let n = w.len();
+        let is_vowel = |c: u8| match c { b'a' | b'e' | b'i' | b'o' | b'u' => true, _ => false };
+        let mut ans = 0;
+        for i in 0..n {
+            let mut cnt: Map[u8, i32] = Map.new();
+            let mut cons = 0;
+            for j in i..n {
+                if is_vowel(w[j]) {
+                    *cnt.entry(w[j]).or_insert(0) += 1;
+                } else {
+                    cons += 1;
+                }
+                if cons > k {
+                    break;
+                }
+                if cons == k and cnt.len() == 5 {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn count_of_substrings(word: ref String, k: i64) -> i64 {
+    Solution.count_of_substrings(word, k as i32)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `length` letters, each a vowel or one of `consonants` consonants
+fn word_of(length: i64, consonants: i64, seed: mut ref i64) -> String {
+    let letters = "aeioubcdfghjklmnpqrstvwxyz".substring(0, 5 + consonants);
+    let mut word = String.new();
+    for _ in 0..length {
+        word.push(letters.chars().nth(next_random(mut seed) % (5 + consonants)).unwrap());
+    }
+    word
+}
+
+fn main() {
+    // LeetCode's three examples and two more: the vowels with three
+    // consonants among them, and a word with no 'u'
+    let examples = [("aeioqq", 1), ("aeiou", 0), ("ieaouqqieaouqq", 1), ("abeciodu", 3), ("aeiobcdaeio", 0)];
+    let answers: Vec[i64] = examples.iter().map(|(word, k)| count_of_substrings(word.to_string(), k)).collect();
+    println(f"{answers}");
+    // words of 250 letters, the constraints' most: over the vowels and
+    // two consonants with k = 0, 3 and 40, and the five vowels 62 apart
+    // among 'b's with k = 244 and 245, the most k can be
+    let mut seed = 3305;
+    let mixed = word_of(250, 2, mut seed);
+    let mut sparse = String.new();
+    for i in 0..250 {
+        sparse.push(if i % 62 == 0 { "aeiou".chars().nth(i / 62).unwrap() } else { 'b' });
+    }
+    println(f"{[count_of_substrings(mixed, 0), count_of_substrings(mixed, 3), count_of_substrings(mixed, 40), count_of_substrings(sparse, 244), count_of_substrings(sparse, 245)]}");
+    // 2000 random words of 5 to 30 letters over the vowels and three
+    // consonants, k from 0 to n - 5, folded into a sum and a checksum
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 5 + next_random(mut seed) % 26;
+        let word = word_of(n, 3, mut seed);
+        let k = next_random(mut seed) % (n - 4);
+        let count = count_of_substrings(word, k);
+        total += count;
+        check = (check * 31 + count + 1) % 1000000007;
+    }
+    println(f"2000 random words: count sum {total}, checksum {check}");
+}
