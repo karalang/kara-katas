@@ -1,0 +1,322 @@
+// LeetCode #1425: Constrained Subsequence Sum -- differential
+// test of the five arms against the statement read literally, with five
+// more properties.
+
+// ---- constrained_subset_sum.kara ----
+fn a0_constrained_subset_sum(nums: Vec[i32], k: i32) -> i32 {
+    // best[i], the most a subsequence ending at i sums to: nums[i] plus the
+    // most of the k bests before it when that is positive. A deque keeps
+    // the places of those bests in falling order, so its front is the most
+    let k = k as i64;
+    let mut best: Vec[i32] = Vec.filled(nums.len(), 0);
+    let mut window: VecDeque[i64] = VecDeque.new();
+    let mut answer = i32.MIN;
+    for i in 0..nums.len() {
+        if window.front().cloned() == Some(i - k - 1) {
+            window.pop_front();
+        }
+        let before = match window.front() {
+            Some(j) => best[j].max(0),
+            None => 0,
+        };
+        best[i] = nums[i] + before;
+        answer = answer.max(best[i]);
+        while window.back().is_some_and(|j| best[j] <= best[i]) {
+            window.pop_back();
+        }
+        window.push_back(i);
+    }
+    answer
+}
+
+// ---- constrained_subset_sum_heap.kara ----
+fn a1_constrained_subset_sum(nums: Vec[i32], k: i32) -> i32 {
+    // the bests so far in a max-heap with their places, a top that has
+    // fallen more than k behind dropped only when it is the top
+    let k = k as i64;
+    let mut heap: PriorityQueue[(i32, i64)] = PriorityQueue.max_first();
+    let mut answer = i32.MIN;
+    for i in 0..nums.len() {
+        while heap.peek().is_some_and(|(_, j)| i - j > k) {
+            heap.pop();
+        }
+        let before = match heap.peek() {
+            Some((b, _)) => b.max(0),
+            None => 0,
+        };
+        let best = nums[i] + before;
+        answer = answer.max(best);
+        heap.push((best, i));
+    }
+    answer
+}
+
+// ---- constrained_subset_sum_sorted.kara ----
+fn a2_constrained_subset_sum(nums: Vec[i32], k: i32) -> i32 {
+    // the last k bests counted in a `SortedMap`, the most its last key:
+    // each best goes in as it is found and comes out k places later
+    let k = k as i64;
+    let mut best: Vec[i32] = Vec.new();
+    let mut window: SortedMap[i32, i64] = SortedMap.new();
+    for i in 0..nums.len() {
+        let before = match window.last() {
+            Some((b, _)) => b.max(0),
+            None => 0,
+        };
+        best.push(nums[i] + before);
+        *window.entry(best[i]).or_insert(0) += 1;
+        if i >= k {
+            let old = best[i - k];
+            let left = window[old] - 1;
+            if left == 0 {
+                window.remove(old);
+            } else {
+                window[old] = left;
+            }
+        }
+    }
+    best.iter().max().unwrap()
+}
+
+// ---- constrained_subset_sum_tree.kara ----
+struct A3MaxTree {
+    size: i64,
+    cells: Vec[i32],
+}
+
+impl A3MaxTree {
+    fn new(n: i64) -> A3MaxTree {
+        let mut size = 1;
+        while size < n {
+            size *= 2;
+        }
+        A3MaxTree { size: size, cells: Vec.filled(2 * size, i32.MIN) }
+    }
+
+    fn a3_set(mut ref self, at: i64, value: i32) {
+        let mut p = at + self.size;
+        self.cells[p] = value;
+        while p > 1 {
+            p /= 2;
+            self.cells[p] = self.cells[2 * p].max(self.cells[2 * p + 1]);
+        }
+    }
+
+    // the most over places lo..hi
+    fn a3_most(self, lo: i64, hi: i64) -> i32 {
+        let mut most = i32.MIN;
+        let mut l = lo + self.size;
+        let mut r = hi + self.size;
+        while l < r {
+            if l % 2 == 1 {
+                most = most.max(self.cells[l]);
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                most = most.max(self.cells[r]);
+            }
+            l /= 2;
+            r /= 2;
+        }
+        most
+    }
+}
+
+fn a3_constrained_subset_sum(nums: Vec[i32], k: i32) -> i32 {
+    // each best is nums[i] plus the most of the k bests before it, read
+    // off a segment tree over the places, when that is positive
+    let n = nums.len();
+    let k = k as i64;
+    let mut tree = A3MaxTree.new(n);
+    let mut answer = i32.MIN;
+    for i in 0..n {
+        let best = nums[i] + tree.a3_most((i - k).max(0), i).max(0);
+        tree.a3_set(i, best);
+        answer = answer.max(best);
+    }
+    answer
+}
+
+// ---- constrained_subset_sum_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn a4_constrained_subset_sum(nums: Vec[i32], k: i32) -> i32 {
+        let k = k as i64;
+        let n = nums.len();
+        let mut dp = Vec.filled(n, 0i32);
+        let mut dq: VecDeque[i64] = VecDeque.new();
+        let mut res = i32.MIN;
+        for i in 0..n {
+            while let Some(j) = dq.front().cloned() {
+                if i - j > k {
+                    dq.pop_front();
+                } else {
+                    break;
+                }
+            }
+            dp[i] = nums[i] + if let Some(j) = dq.front().cloned() { dp[j].max(0) } else { 0 };
+            res = res.max(dp[i]);
+            while let Some(j) = dq.back().cloned() {
+                if dp[j] <= dp[i] {
+                    dq.pop_back();
+                } else {
+                    break;
+                }
+            }
+            dq.push_back(i);
+        }
+        res
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n numbers from -`top` to `top`
+fn drawn(n: i64, top: i64, seed: mut ref i64) -> Vec[i32] {
+    (0..n).map(|_| (next_random(mut seed) % (2 * top + 1) - top) as i32).collect()
+}
+
+// the statement read literally: every non-empty subsequence, each chosen
+// set of places in turn, kept when every two places next to each other
+// in it are at most k apart, and the most such a subsequence sums to,
+// while there are at most 16 numbers
+fn literal(nums: Vec[i32], k: i64) -> i64 {
+    let n = nums.len();
+    let mut best: Option[i64] = None;
+    for chosen in 1..1 << n {
+        let mut sum: i64 = 0;
+        let mut last = -1;
+        let mut ok = true;
+        for i in 0..n {
+            if chosen >> i & 1 == 1 {
+                if last >= 0 and i - last > k {
+                    ok = false;
+                }
+                sum += nums[i];
+                last = i;
+            }
+        }
+        if ok {
+            best = Some(match best {
+                Some(b) => b.max(sum),
+                None => sum,
+            });
+        }
+    }
+    best.unwrap()
+}
+
+fn arm(i: i64, nums: Vec[i32], k: i64) -> i64 {
+    let nums = nums.clone();
+    let k = k as i32;
+    let got = match i {
+        0 => a0_constrained_subset_sum(nums, k),
+        1 => a1_constrained_subset_sum(nums, k),
+        2 => a2_constrained_subset_sum(nums, k),
+        3 => a3_constrained_subset_sum(nums, k),
+        _ => A4Solution.a4_constrained_subset_sum(nums, k),
+    };
+    got
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i32], k: i64) {
+    t.cases += 1;
+    let star = arm(0, nums, k);
+    t.check = ((t.check * 131 + star) % 1000000007 + 1000000007) % 1000000007;
+    t.check = (t.check * 131 + nums.len() * 1000 + k) % 1000000007;
+    let n = nums.len();
+    let want = if n <= 16 { Some(literal(nums, k)) } else { None };
+    let largest: i64 = nums.iter().max().unwrap();
+    let positives: i64 = nums.iter().filter(|x| x > 0).map(|x| x as i64).sum();
+    let free = if largest > 0 { positives } else { largest };
+    let reversed: Vec[i32] = nums.iter().rev().cloned().collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {n} numbers, k = {k}";
+        let got = arm(i, nums, k);
+        // P1: the statement read literally, while n is small
+        if let Some(w) = want {
+            expect(mut t, 1, got == w, f"P1 {what}: literal {w}, got {got}");
+        }
+        // P2: at least the largest number, and at most the positives' sum
+        // when there is one, the largest itself when there is none
+        expect(mut t, 2, got >= largest and got <= free, f"P2 {what}: {got}");
+        // P3: with every step allowed, the positives' sum, or the largest
+        expect(mut t, 3, arm(i, nums, n) == free, f"P3 {what}");
+        // P4: one step more allowed never sums to less
+        if k < n {
+            expect(mut t, 4, arm(i, nums, k + 1) >= got, f"P4 {what}");
+        }
+        // P5: the numbers turned round give the same answer
+        expect(mut t, 5, arm(i, reversed, k) == got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}, ★: {star}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges: one number, all negative, all
+    // positive one step apart, positives exactly k apart and one more than
+    // k apart, and the constraints' most. Every case is drawn before any
+    // arm answers.
+    let mut cases: Vec[(Vec[i32], i64)] = [
+        ([10, 2, -10, 5, 20], 2),
+        ([-1, -2, -3], 1),
+        ([10, -2, -10, -5, 20], 2),
+        ([-5], 1),
+        ([-4, -2, -9, -2], 4),
+        ([1, 2, 3, 4], 1),
+        ([3, -1, -1, -1, 3], 4),
+        ([3, -1, -1, -1, 3], 3),
+        ([5, -9, -9, 5, -9, -9, 5], 2),
+    ];
+    let mut seed = 14251;
+    cases.push((Vec.filled(100000, 10000), 1));
+    cases.push((Vec.filled(100000, -10000), 100000));
+    let mixed = drawn(100000, 10000, mut seed);
+    cases.push((mixed.clone(), 1));
+    cases.push((mixed.clone(), 100));
+    cases.push((mixed, 100000));
+    // 1989 random cases: 1 to 16 numbers half the time and up to 2000
+    // otherwise, up to 10, 100 or 10^4 in size, k up to every number
+    for i in 0..1989 {
+        let n = if i % 2 == 0 { 1 + next_random(mut seed) % 16 } else { 1 + next_random(mut seed) % 2000 };
+        let top = [10, 100, 10000][next_random(mut seed) % 3];
+        let k = 1 + next_random(mut seed) % n;
+        cases.push((drawn(n, top, mut seed), k));
+    }
+    for j in 0..cases.len() {
+        let (nums, k) = cases[j].clone();
+        check_case(mut t, nums, k);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
