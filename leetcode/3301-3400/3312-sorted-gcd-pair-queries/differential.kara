@@ -1,0 +1,320 @@
+// LeetCode #3312: Sorted GCD Pair Queries -- the differential. The five
+// arms against the statement read literally: the gcd of every pair
+// `i < j` by Euclid's algorithm, the list sorted, and each query read
+// off it. 2000 random arrays of 2 to 12 numbers from 1 to 60, every pair
+// asked for in a random order, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  each answer from 1 to the largest number, and dividing two of them
+// P3  the numbers in reverse order: the same answers
+// P4  the queries in ascending order: answers that never go down
+// P5  every number doubled: every answer doubled
+// P6  each arm agrees with at least three of the other four
+
+fn euclid(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { euclid(b, a % b) }
+}
+
+fn literal(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let mut all: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            all.push(euclid(nums[i], nums[j]));
+        }
+    }
+    all.sort();
+    queries.iter().map(|q| all[q]).collect()
+}
+
+
+// ---- star (a_gcd.kara) ----------------------------------------------
+
+fn star_gcd_values(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let top = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut exact: Vec[i64] = Vec.filled(top + 1, 0);
+    for g in (1..top + 1).rev() {
+        let m: i64 = (g..top + 1).step_by(g).map(|k| count[k]).sum();
+        let above: i64 = (2 * g..top + 1).step_by(g).map(|k| exact[k]).sum();
+        exact[g] = m * (m - 1) / 2 - above;
+    }
+    let mut upto: Vec[i64] = Vec.filled(top + 1, 0);
+    for g in 1..top + 1 {
+        upto[g] = upto[g - 1] + exact[g];
+    }
+    queries.iter().map(|q| upto.partition_point(|t| t <= q)).collect()
+}
+
+
+// ---- mobius (a_gcd_mobius.kara) -------------------------------------
+
+fn mobius_mobius(top: i64) -> Vec[i64] {
+    let mut mu: Vec[i64] = Vec.filled(top + 1, 1);
+    let mut composite: Vec[bool] = Vec.filled(top + 1, false);
+    let mut primes: Vec[i64] = Vec.new();
+    for i in 2..top + 1 {
+        if not composite[i] {
+            primes.push(i);
+            mu[i] = -1;
+        }
+        for p in primes.iter() {
+            if i * p > top {
+                break;
+            }
+            composite[i * p] = true;
+            if i % p == 0 {
+                mu[i * p] = 0;
+                break;
+            }
+            mu[i * p] = -mu[i];
+        }
+    }
+    mu
+}
+
+fn mobius_gcd_values(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let top = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let mut pairs: Vec[i64] = Vec.filled(top + 1, 0);
+    for d in 1..top + 1 {
+        let mut m = 0;
+        let mut k = d;
+        while k <= top {
+            m += count[k];
+            k += d;
+        }
+        pairs[d] = m * (m - 1) / 2;
+    }
+    let mu = mobius_mobius(top);
+    let mut upto: Vec[i64] = Vec.filled(top + 1, 0);
+    for g in 1..top + 1 {
+        let mut exact = 0;
+        for k in 1..top / g + 1 {
+            exact += mu[k] * pairs[k * g];
+        }
+        upto[g] = upto[g - 1] + exact;
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut lo = 1;
+        let mut hi = top;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if upto[mid] > q {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        answer.push(lo);
+    }
+    answer
+}
+
+
+// ---- sweep (a_gcd_sweep.kara) ---------------------------------------
+
+fn sweep_gcd_values(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let mut count: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        count[x] = count.get(x).unwrap_or(0) + 1;
+    }
+    let top = nums.iter().max().unwrap();
+    let mut multiples: Vec[i64] = Vec.filled(top + 1, 0);
+    for (x, c) in count.iter() {
+        let mut d = 1;
+        while d * d <= x {
+            if x % d == 0 {
+                multiples[d] += c;
+                if d * d != x {
+                    multiples[x / d] += c;
+                }
+            }
+            d += 1;
+        }
+    }
+    let mut exact: Vec[i64] = Vec.filled(top + 1, 0);
+    for g in (1..top + 1).rev() {
+        let m = multiples[g];
+        exact[g] = m * (m - 1) / 2;
+        for k in 2..top / g + 1 {
+            exact[g] -= exact[k * g];
+        }
+    }
+    let mut order: Vec[i64] = (0..queries.len()).collect();
+    order.sort_by_key(|i| queries[i]);
+    let mut answer: Vec[i64] = Vec.filled(queries.len(), 0);
+    let mut g = 1;
+    let mut seen = exact[1];
+    for i in order.iter() {
+        while seen <= queries[i] {
+            g += 1;
+            seen += exact[g];
+        }
+        answer[i] = g;
+    }
+    answer
+}
+
+
+// ---- memo (a_gcd_memo.kara) -----------------------------------------
+
+fn memo_exact(g: i64, multiples: ref Vec[i64], memo: mut ref Vec[i64]) -> i64 {
+    if memo[g] >= 0 {
+        return memo[g];
+    }
+    let m = multiples[g];
+    let mut pairs = m * (m - 1) / 2;
+    let mut k = 2 * g;
+    while k < multiples.len() {
+        pairs -= memo_exact(k, multiples, mut memo);
+        k += g;
+    }
+    memo[g] = pairs;
+    pairs
+}
+
+fn memo_gcd_values(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let top = nums.iter().max().unwrap();
+    let mut count: Vec[i64] = Vec.filled(top + 1, 0);
+    for x in nums.iter() {
+        count[x] += 1;
+    }
+    let multiples: Vec[i64] = (0..top + 1).map(|d| if d == 0 { 0 } else { (d..top + 1).step_by(d).map(|k| count[k]).sum() }).collect();
+    let mut memo: Vec[i64] = Vec.filled(top + 1, -1);
+    let mut ends: SortedMap[i64, i64] = SortedMap.new();
+    let mut total = 0;
+    for g in 1..top + 1 {
+        let pairs = memo_exact(g, multiples, mut memo);
+        if pairs > 0 {
+            total += pairs;
+            ends.insert(total, g);
+        }
+    }
+    queries.iter().map(|q| *ends.higher(q).unwrap().1).collect()
+}
+
+
+// ---- solution (a_gcd_solution.kara) ---------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn gcd_values(nums: Vec[i32], queries: Vec[i64]) -> Vec[i32] {
+        let mx = *nums.iter().max().unwrap() as i64;
+        let mut cnt_x = Vec.filled(mx + 1, 0);
+        for x in ref nums {
+            cnt_x[x] += 1;
+        }
+        let mut cnt_gcd = Vec.filled(mx + 1, 0);
+        for i in (1..=mx).rev() {
+            let mut c = 0;
+            for j in (i..=mx).step_by(i) {
+                c += cnt_x[j];
+                cnt_gcd[i] -= cnt_gcd[j];
+            }
+            cnt_gcd[i] += c * (c - 1) / 2;
+        }
+        for i in 1..=mx {
+            cnt_gcd[i] += cnt_gcd[i - 1];
+        }
+        queries.iter().map(|q| cnt_gcd.partition_point(|c| c <= q) as i32).collect()
+    }
+}
+
+fn solution_gcd_values(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let nums: Vec[i32] = nums.iter().map(|x| x as i32).collect();
+    Solution.gcd_values(nums, queries).iter().map(|x| x as i64).collect()
+}
+
+
+fn answer(arm: i64, nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    match arm {
+        0 => star_gcd_values(nums, queries),
+        1 => mobius_gcd_values(nums, queries),
+        2 => sweep_gcd_values(nums, queries),
+        3 => memo_gcd_values(nums, queries),
+        _ => solution_gcd_values(nums, queries),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["star", "mobius", "sweep", "memo", "solution"];
+    let mut seed = 3312;
+    let mut cases: Vec[(Vec[i64], Vec[i64])] = Vec.new();
+    for _ in 0..2000 {
+        let len = 2 + next_random(mut seed) % 11;
+        let nums: Vec[i64] = (0..len).map(|_| 1 + next_random(mut seed) % 60).collect();
+        let mut queries: Vec[i64] = (0..len * (len - 1) / 2).collect();
+        for i in (1..queries.len()).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            queries.swap(i, j);
+        }
+        cases.push((nums, queries));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut check = 0;
+    let mut total = 0;
+    for (case, (nums, queries)) in cases.iter().enumerate() {
+        let want = literal(nums, queries);
+        for x in want.iter() {
+            total += x;
+            check = (check * 31 + x) % 1000000007;
+        }
+        let got: Vec[Vec[i64]] = (0..5).map(|arm| answer(arm, nums, queries)).collect();
+        let top = nums.iter().max().unwrap();
+        let back: Vec[i64] = nums.iter().rev().collect();
+        let doubled: Vec[i64] = nums.iter().map(|x| 2 * x).collect();
+        let mut ascending = queries.clone();
+        ascending.sort();
+        for arm in 0..5 {
+            let g = ref got[arm];
+            let same = (0..5).filter(|o| o != arm and got[o] == *g).count();
+            let bounded = g.len() == queries.len() and g.iter().all(|d| d >= 1 and d <= top and nums.iter().filter(|x| x % d == 0).count() >= 2);
+            let rising = answer(arm, nums, ascending);
+            let twice: Vec[i64] = g.iter().map(|d| 2 * d).collect();
+            let verdicts = [
+                *g == want,
+                bounded,
+                answer(arm, back, queries) == *g,
+                (1..rising.len()).all(|i| rising[i - 1] <= rising[i]),
+                answer(arm, doubled, queries) == twice,
+                same >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} nums {nums} queries {queries}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}
