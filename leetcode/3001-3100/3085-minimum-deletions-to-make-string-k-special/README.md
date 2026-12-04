@@ -116,28 +116,32 @@ __mir-llvm-asan` (AddressSanitizer and LeakSanitizer) with no error.
 `karac run` and a `karac build` binary print the same output for them,
 the differential and the bench. `karac check` reports nothing on any of
 them, and `karac fix` has nothing left to change. Checked at kara
-`a57395b39`.
+`a57395b39`. After B-2026-12-03-78 was fixed, the levels arm and the
+differential, with `f` restored, were run again at kara `9445f6eb0`:
+`karac run`, a `karac build` binary and `karac __mir-run` print the same
+output as before, the levels arm byte-identical to `special.py`. That
+kara also warns `usize_outside_ffi` on the `as usize` indexes, a lint
+newer than these arms.
 
 ## Writing it
 
-The levels arm first wrote its inner closure `|f| if f < t { f } else
-if f > t + k { f - t - k } else { 0 }` over the counts array's
-`.iter()`. `karac check` refused it with E0212 ("type mismatch in
-branches: expected 'ref i64', found 'i64'") and no machine fix, so the
-first branch reads `*f`, as the diagnostic asks. The refusal is
+The levels arm first wrote its inner closure `|f| if f < t { f } else if
+f > t + k { f - t - k } else { 0 }` over the counts array's `.iter()`.
+`karac check` refused it with E0212 ("type mismatch in branches:
+expected 'ref i64', found 'i64'") and no machine fix, so the first
+branch was changed to `*f`, as the diagnostic asked. The refusal is
 uneven: the same closure over a `Vec[i64]`'s `.iter()` is accepted, as
 the solution arm's is, and over the array it is accepted with the
 branches in another order. That was filed as kara B-2026-12-03-78 and
-fixed there; the arm here still reads `*f`, as first written. The
-prefix arm's `vec![0; n + 1]` drew a deprecation warning, and `karac
-fix` wrote `Vec.filled(n + 1, 0)`. The ★ and map arms checked clean as
-written.
+fixed there at `c8066fd153`; the arm now reads `f` again, as first
+written. The prefix arm's `vec![0; n + 1]` drew a deprecation warning,
+and `karac fix` wrote `Vec.filled(n + 1, 0)`. The ★ and map arms checked
+clean as written.
 
 LeetCode's Rust template took 13 `karac fix` edits in one run, the glue
 included: `struct Solution {}` was added; `Vec<i32>` became `Vec[i32]`;
-the closures' `|&x|` and `|&f|` patterns and the loop's `for &base`
-lost their `&`; `sort_unstable` became `sort`, `i32::MAX` became
-`i32.MAX`, and `sum::<i32>()` lost its turbofish; `&String` became
-`ref String`, `Solution::` became `Solution.`, the glue's
-`word.clone()` was dropped, and so was its `as i64` on the `i32`
-answer.
+the closures' `|&x|` and `|&f|` patterns and the loop's `for &base` lost
+their `&`; `sort_unstable` became `sort`, `i32::MAX` became `i32.MAX`,
+and `sum::<i32>()` lost its turbofish; `&String` became `ref String`,
+`Solution::` became `Solution.`, the glue's `word.clone()` was dropped,
+and so was its `as i64` on the `i32` answer.
