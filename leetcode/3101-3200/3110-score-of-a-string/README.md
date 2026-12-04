@@ -109,14 +109,14 @@ was first written `fn span(bytes: ref [u8], ..)`: `karac check` refuses
 `[T]` with E0001 and names `Slice[T]`, but carries no machine fix, so
 it was written by hand as `bytes: Slice[u8]`.
 
-The fold arm was first written as Rust writes it, `fold((0, None),
+The fold arm is written as Rust writes it, `fold((0, None),
 |(score, before), c| ..)` with `Some(b) => (c as i64 - b as i64).abs()`
-inside. `karac check` refuses the cast with E0210 ("cannot cast a value
-whose type nothing has fixed yet"), with no machine fix, although the
-closure's own result `Some(c)` fixes the type; rustc accepts the same
-text. Per the diagnostic the closure parameter is annotated, `|(score,
-before): (i64, Option[char]), c|`. Both gaps are held for the compiler
-rather than filed: kata rows are over their cap.
+inside. `karac check` first refused the cast with E0210 ("cannot cast a
+value whose type nothing has fixed yet"), with no machine fix, although
+the closure's own result `Some(c)` fixes the type and rustc accepts the
+same text; the arm was annotated `|(score, before): (i64, Option[char]),
+c|` to run. kara B-2026-12-04-63 judges such a cast once the body is
+done, as Rust's deferred cast check does, and the annotation is gone.
 
 The differential's mirrored letter was first written `c as u8`;
 `karac check` refuses a `char` cast to `u8` (E_CHAR_AS_NARROW_INT) and
