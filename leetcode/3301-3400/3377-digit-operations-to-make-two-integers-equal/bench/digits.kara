@@ -1,0 +1,85 @@
+// LeetCode #3377 -- every number of n's width is a node, joined to the
+// numbers one digit step away, a digit raised or lowered by 1; entering a
+// node costs its value, and primes are walls. The cheapest walk from n to
+// m by Dijkstra over a `PriorityQueue` taken smallest first, the primes
+// from a sieve. O(10^d d log 10^d)
+
+fn sieve(limit: i64) -> Vec[bool] {
+    let mut prime: Vec[bool] = Vec.filled(limit, true);
+    prime[0] = false;
+    prime[1] = false;
+    let mut p = 2;
+    while p * p < limit {
+        if prime[p] {
+            let mut q = p * p;
+            while q < limit {
+                prime[q] = false;
+                q += p;
+            }
+        }
+        p += 1;
+    }
+    prime
+}
+
+fn min_operations(n: i64, m: i64) -> i64 {
+    let mut limit = 10;
+    while limit <= n {
+        limit *= 10;
+    }
+    let prime = sieve(limit);
+    if prime[n] or prime[m] {
+        return -1;
+    }
+    let mut cost: Vec[i64] = Vec.filled(limit, i64.MAX);
+    cost[n] = n;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((n, n));
+    while let Some((c, u)) = queue.pop() {
+        if u == m {
+            return c;
+        }
+        if c > cost[u] {
+            continue;
+        }
+        let mut place = 1;
+        while place < limit {
+            let digit = u / place % 10;
+            for step in [-1, 1] {
+                if (step < 0 and digit == 0) or (step > 0 and digit == 9) {
+                    continue;
+                }
+                let v = u + step * place;
+                if not prime[v] and c + v < cost[v] {
+                    cost[v] = c + v;
+                    queue.push((c + v, v));
+                }
+            }
+            place *= 10;
+        }
+    }
+    -1
+}
+
+// ---- the bench ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // four digits, the constraints' most: 600 rounds, the r-th walking
+    // between two numbers from 1000 to 9999 drawn for it
+    let mut seed = 3377;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..600 {
+        let n = 1000 + next_random(mut seed) % 9000;
+        let m = 1000 + next_random(mut seed) % 9000;
+        let got = min_operations(n, m);
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"600 rounds over four digits: sum {total}, checksum {check}");
+}

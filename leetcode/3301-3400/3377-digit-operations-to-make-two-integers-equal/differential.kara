@@ -1,0 +1,411 @@
+// LeetCode #3377: Digit Operations to Make Two Integers Equal -- the
+// differential. The five arms against the statement read literally: every
+// number of n's width written out digit by digit, two joined when their
+// digits differ in one place and by 1 there, a prime counted by its
+// divisors, the costs from n relaxed over the joins until nothing
+// changes; -1 when n or m is prime or m is never reached. 2000 random
+// pairs of 1 or 2 digits, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  -1 when n or m is prime; otherwise -1 or at least n + m, just n
+//     when n is m
+// P3  n and m swapped: the same answer
+// P4  a third number w of the same width: when both legs are found, the
+//     answer is no more than the two legs' costs less w
+// P5  m one digit step from n, neither prime: n + m
+// P6  each arm agrees with at least three of the other four
+
+fn literal(n: i64, m: i64) -> i64 {
+    let width = if n < 10 { 1 } else { 2 };
+    let limit = if width == 1 { 10 } else { 100 };
+    let digits = |x: i64| { if width == 1 { [x].to_vec() } else { [x / 10, x % 10].to_vec() } };
+    let is_prime = |x: i64| (1..x + 1).filter(|d| x % d == 0).count() == 2;
+    if is_prime(n) or is_prime(m) {
+        return -1;
+    }
+    let mut joins: Vec[(i64, i64)] = Vec.new();
+    for u in 0..limit {
+        for v in 0..limit {
+            let (a, b) = (digits(u), digits(v));
+            let differ: Vec[i64] = (0..width).filter(|i| a[i] != b[i]).collect();
+            if differ.len() == 1 and (a[differ[0]] - b[differ[0]]).abs() == 1 and not is_prime(v) {
+                joins.push((u, v));
+            }
+        }
+    }
+    let mut cost: Vec[Option[i64]] = Vec.filled(limit, None);
+    cost[n] = Some(n);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (u, v) in joins.iter() {
+            if let Some(c) = cost[u] {
+                if cost[v].map_or(true, |old| c + v < old) {
+                    cost[v] = Some(c + v);
+                    changed = true;
+                }
+            }
+        }
+    }
+    cost[m].unwrap_or(-1)
+}
+
+
+// ---- heap (a_digits.kara) -------------------------------------------
+
+fn heap_sieve(limit: i64) -> Vec[bool] {
+    let mut prime: Vec[bool] = Vec.filled(limit, true);
+    prime[0] = false;
+    prime[1] = false;
+    let mut p = 2;
+    while p * p < limit {
+        if prime[p] {
+            let mut q = p * p;
+            while q < limit {
+                prime[q] = false;
+                q += p;
+            }
+        }
+        p += 1;
+    }
+    prime
+}
+
+fn heap_min_operations(n: i64, m: i64) -> i64 {
+    let mut limit = 10;
+    while limit <= n {
+        limit *= 10;
+    }
+    let prime = heap_sieve(limit);
+    if prime[n] or prime[m] {
+        return -1;
+    }
+    let mut cost: Vec[i64] = Vec.filled(limit, i64.MAX);
+    cost[n] = n;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((n, n));
+    while let Some((c, u)) = queue.pop() {
+        if u == m {
+            return c;
+        }
+        if c > cost[u] {
+            continue;
+        }
+        let mut place = 1;
+        while place < limit {
+            let digit = u / place % 10;
+            for step in [-1, 1] {
+                if (step < 0 and digit == 0) or (step > 0 and digit == 9) {
+                    continue;
+                }
+                let v = u + step * place;
+                if not prime[v] and c + v < cost[v] {
+                    cost[v] = c + v;
+                    queue.push((c + v, v));
+                }
+            }
+            place *= 10;
+        }
+    }
+    -1
+}
+
+
+// ---- ordered (a_digits_ordered.kara) --------------------------------
+
+fn ordered_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn ordered_min_operations(n: i64, m: i64) -> i64 {
+    let width = n.to_string().len();
+    let limit = 10.pow(width as u32);
+    let prime: Vec[bool] = (0..limit).map(|x| ordered_is_prime(x)).collect();
+    if prime[n] or prime[m] {
+        return -1;
+    }
+    let mut cost: Vec[i64] = Vec.filled(limit, i64.MAX);
+    let mut frontier: SortedSet[(i64, i64)] = SortedSet.new();
+    cost[n] = n;
+    frontier.insert((n, n));
+    while let Some((c, u)) = frontier.pop_first() {
+        if u == m {
+            return c;
+        }
+        let mut place = 1;
+        for _ in 0..width {
+            let digit = u / place % 10;
+            let mut near: Vec[i64] = Vec.new();
+            if digit > 0 {
+                near.push(u - place);
+            }
+            if digit < 9 {
+                near.push(u + place);
+            }
+            for v in near.iter() {
+                if prime[v] or c + v >= cost[v] {
+                    continue;
+                }
+                if cost[v] != i64.MAX {
+                    frontier.remove((cost[v], v));
+                }
+                cost[v] = c + v;
+                frontier.insert((cost[v], v));
+            }
+            place *= 10;
+        }
+    }
+    -1
+}
+
+
+// ---- spfa (a_digits_spfa.kara) --------------------------------------
+
+fn spfa_min_operations(n: i64, m: i64) -> i64 {
+    let mut limit = 1;
+    while limit <= n {
+        limit *= 10;
+    }
+    // a number is open when it is not prime: below 2, or with a divisor
+    // no greater than its square root
+    let open: Vec[bool] = (0..limit)
+        .map(|x| x < 2 or (2..x).take_while(|d| d * d <= x).any(|d| x % d == 0))
+        .collect();
+    if not open[n] or not open[m] {
+        return -1;
+    }
+    let mut cost: Vec[i64] = Vec.filled(limit, -1);
+    let mut waiting: Vec[bool] = Vec.filled(limit, false);
+    let mut line: VecDeque[i64] = VecDeque.new();
+    cost[n] = n;
+    line.push_back(n);
+    waiting[n] = true;
+    while let Some(u) = line.pop_front() {
+        waiting[u] = false;
+        let mut place = 1;
+        while place < limit {
+            for v in [u - place, u + place] {
+                if v < 0 or v / place / 10 != u / place / 10 or not open[v] {
+                    continue;
+                }
+                if cost[v] < 0 or cost[u] + v < cost[v] {
+                    cost[v] = cost[u] + v;
+                    if not waiting[v] {
+                        waiting[v] = true;
+                        line.push_back(v);
+                    }
+                }
+            }
+            place *= 10;
+        }
+    }
+    cost[m]
+}
+
+
+// ---- strings (a_digits_strings.kara) --------------------------------
+
+fn strings_prime(x: i64) -> bool {
+    x >= 2 and (2..x).take_while(|d| d * d <= x).all(|d| x % d != 0)
+}
+
+fn strings_neighbours(u: i64, width: i64) -> Vec[i64] {
+    let text = f"{u}";
+    let padded = "0".repeat(width - text.len()) + text;
+    let digits: Vec[char] = padded.chars().collect();
+    let mut near: Vec[i64] = Vec.new();
+    for i in 0..width {
+        for step in [-1, 1] {
+            let d = digits[i].to_digit(10).unwrap() + step;
+            if d < 0 or d > 9 {
+                continue;
+            }
+            let mut changed = digits.clone();
+            changed[i] = char.from_digit(d as u32, 10).unwrap();
+            let word: String = changed.iter().collect();
+            near.push(i64.parse(word).unwrap());
+        }
+    }
+    near
+}
+
+fn strings_min_operations(n: i64, m: i64) -> i64 {
+    if strings_prime(n) or strings_prime(m) {
+        return -1;
+    }
+    let width = f"{n}".len();
+    let mut cost: Map[i64, i64] = Map.new();
+    cost.insert(n, n);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((n, n));
+    while let Some((c, u)) = queue.pop() {
+        if u == m {
+            return c;
+        }
+        if c > cost[u] {
+            continue;
+        }
+        for v in strings_neighbours(u, width).iter() {
+            if strings_prime(v) {
+                continue;
+            }
+            let through = c + v;
+            if cost.get(v).map_or(true, |old| through < old) {
+                cost.insert(v, through);
+                queue.push((through, v));
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- solution (a_digits_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_operations(n: i32, m: i32) -> i32 {
+        let mut is_prime = Vec.filled(10000, true);
+        is_prime[0] = false;
+        is_prime[1] = false;
+        for i in 2..100 {
+            if is_prime[i] {
+                let mut j = i * i;
+                while j < 10000 {
+                    is_prime[j] = false;
+                    j += i;
+                }
+            }
+        }
+        let (n, m) = (n as i64, m as i64);
+        if is_prime[n] or is_prime[m] {
+            return -1;
+        }
+        let len = n.to_string().len() as u32;
+        let mut dist = Vec.filled(10000, i32.MAX);
+        dist[n] = n as i32;
+        let mut heap = PriorityQueue.new();
+        heap.push((n as i32, n));
+        while let Some((d, u)) = heap.pop() {
+            if u == m {
+                return d;
+            }
+            if d > dist[u] {
+                continue;
+            }
+            for i in 0..len {
+                let p = 10.pow(i);
+                let digit = (u / p) % 10;
+                if digit < 9 {
+                    let v = u + p;
+                    if not is_prime[v] and d + (v as i32) < dist[v] {
+                        dist[v] = d + v as i32;
+                        heap.push((dist[v], v));
+                    }
+                }
+                if digit > 0 {
+                    let v = u - p;
+                    if not is_prime[v] and d + (v as i32) < dist[v] {
+                        dist[v] = d + v as i32;
+                        heap.push((dist[v], v));
+                    }
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn solution_min_operations(n: i64, m: i64) -> i64 {
+    Solution.min_operations(n as i32, m as i32)
+}
+
+
+fn answer(arm: i64, n: i64, m: i64) -> i64 {
+    match arm {
+        0 => heap_min_operations(n, m),
+        1 => ordered_min_operations(n, m),
+        2 => spfa_min_operations(n, m),
+        3 => strings_min_operations(n, m),
+        _ => solution_min_operations(n, m),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn prime(x: i64) -> bool {
+    x >= 2 and (2..x).all(|d| x % d != 0)
+}
+
+fn main() {
+    let names = ["heap", "ordered", "spfa", "strings", "solution"];
+    let mut seed = 3377;
+    let mut cases: Vec[(i64, i64, i64)] = Vec.new();
+    for _ in 0..2000 {
+        let low = if next_random(mut seed) % 3 == 0 { 1 } else { 10 };
+        let n = low + next_random(mut seed) % (9 * low);
+        let m = low + next_random(mut seed) % (9 * low);
+        let w = low + next_random(mut seed) % (9 * low);
+        cases.push((n, m, w));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, (n, m, w)) in cases.iter().enumerate() {
+        let want = literal(n, m);
+        total += want;
+        check = (check * 31 + want + 1) % 1000000007;
+        let step = if n % 10 < 9 { n + 1 } else { n - 1 };
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, n, m)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let (first, second) = (answer(arm, n, w), answer(arm, w, m));
+            let verdicts = [
+                g == want,
+                if prime(n) or prime(m) { g == -1 } else if n == m { g == n } else { g == -1 or g >= n + m },
+                answer(arm, m, n) == g,
+                first < 0 or second < 0 or (g >= 0 and g <= first + second - w),
+                prime(n) or prime(step) or answer(arm, n, step) == n + step,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} n {n} m {m} w {w}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} pairs, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

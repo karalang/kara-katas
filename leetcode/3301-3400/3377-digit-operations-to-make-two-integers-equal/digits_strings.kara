@@ -1,0 +1,92 @@
+// LeetCode #3377 -- the same walk by Dijkstra, but each node's neighbours
+// made from its text: the number written out to n's width with leading
+// zeros, one digit character raised or lowered, and the text parsed back;
+// the costs in a `Map[i64, i64]`, the frontier a `PriorityQueue`.
+// O(10^d d log 10^d)
+
+fn prime(x: i64) -> bool {
+    x >= 2 and (2..x).take_while(|d| d * d <= x).all(|d| x % d != 0)
+}
+
+fn neighbours(u: i64, width: i64) -> Vec[i64] {
+    let text = f"{u}";
+    let padded = "0".repeat(width - text.len()) + text;
+    let digits: Vec[char] = padded.chars().collect();
+    let mut near: Vec[i64] = Vec.new();
+    for i in 0..width {
+        for step in [-1, 1] {
+            let d = digits[i].to_digit(10).unwrap() + step;
+            if d < 0 or d > 9 {
+                continue;
+            }
+            let mut changed = digits.clone();
+            changed[i] = char.from_digit(d as u32, 10).unwrap();
+            let word: String = changed.iter().collect();
+            near.push(i64.parse(word).unwrap());
+        }
+    }
+    near
+}
+
+fn min_operations(n: i64, m: i64) -> i64 {
+    if prime(n) or prime(m) {
+        return -1;
+    }
+    let width = f"{n}".len();
+    let mut cost: Map[i64, i64] = Map.new();
+    cost.insert(n, n);
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((n, n));
+    while let Some((c, u)) = queue.pop() {
+        if u == m {
+            return c;
+        }
+        if c > cost[u] {
+            continue;
+        }
+        for v in neighbours(u, width).iter() {
+            if prime(v) {
+                continue;
+            }
+            let through = c + v;
+            if cost.get(v).map_or(true, |old| through < old) {
+                cost.insert(v, through);
+                queue.push((through, v));
+            }
+        }
+    }
+    -1
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    // LeetCode's three examples and three more: n already m, a single
+    // digit walled in by primes, and a two-digit walk
+    let examples: Vec[(i64, i64)] = [(10, 12), (4, 8), (6, 2), (8, 8), (9, 4), (20, 91)].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|(n, m)| min_operations(n, m)).collect();
+    println(f"{answers}");
+    // four digits, the constraints' most: 1000 to 9999, 9999 to 1000, and
+    // 4444 to 8888
+    let big = [min_operations(1000, 9999), min_operations(9999, 1000), min_operations(4444, 8888)];
+    println(f"{big}");
+    // 2000 random pairs of 1 to 3 digits
+    let mut seed = 3377;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let width = 1 + next_random(mut seed) % 3;
+        let low = if width == 1 { 1 } else if width == 2 { 10 } else { 100 };
+        let n = low + next_random(mut seed) % (9 * low);
+        let m = low + next_random(mut seed) % (9 * low);
+        let got = min_operations(n, m);
+        total += got;
+        check = (check * 31 + got + 1) % 1000000007;
+    }
+    println(f"2000 random pairs: sum {total}, checksum {check}");
+}
