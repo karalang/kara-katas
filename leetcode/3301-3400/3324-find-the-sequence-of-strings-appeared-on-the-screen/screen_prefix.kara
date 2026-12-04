@@ -1,0 +1,78 @@
+// LeetCode #3324 -- each string on the screen is a prefix of the target
+// followed by one letter: after the first `i` letters typed, the last
+// letter runs from `a` to the target's. Each is cut with `substring` and
+// a letter added from a `char` range. O(26 n^2)
+
+fn string_sequence(target: ref String) -> Vec[String] {
+    let mut seen: Vec[String] = Vec.new();
+    for (i, c) in target.chars().enumerate() {
+        let typed = target.substring(0, i);
+        for letter in 'a'..=c {
+            seen.push(f"{typed}{letter}");
+        }
+    }
+    seen
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_target(seed: mut ref i64, n: i64, top: i64) -> String {
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut parts: Vec[String] = Vec.new();
+    for _ in 0..n {
+        let at = next_random(mut seed) % top;
+        parts.push(letters.substring(at, at + 1).to_string());
+    }
+    parts.join("")
+}
+
+// how many strings, their letters in all, and a checksum over them
+fn fold(seen: ref Vec[String]) -> String {
+    let mut letters = 0;
+    let mut check = 0;
+    for s in seen.iter() {
+        for b in s.bytes().iter() {
+            check = (check * 131 + b) % 1000000007;
+        }
+        check = (check * 131 + 1) % 1000000007;
+        letters += s.len();
+    }
+    f"{seen.len()} strings, {letters} letters, checksum {check}"
+}
+
+fn main() {
+    // LeetCode's two examples and two more: one letter, and a `z` that
+    // takes every key 2 press there is
+    for target in ["abc", "he", "a", "bz"].iter() {
+        println(f"{string_sequence(target.to_string())}");
+    }
+    // 400 letters, the constraints' most: all `z`, all `a`, and drawn at
+    // random
+    let mut seed = 3324;
+    let big = ["z".repeat(400), "a".repeat(400), random_target(mut seed, 400, 26)];
+    for target in big.iter() {
+        println(fold(string_sequence(target)));
+    }
+    // 2000 random targets of 1 to 30 letters, from the first 1 to 26
+    // letters of the alphabet
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = 1 + next_random(mut seed) % 26;
+        let seen = string_sequence(random_target(mut seed, n, top));
+        total += seen.len();
+        for s in seen.iter() {
+            for b in s.bytes().iter() {
+                check = (check * 131 + b) % 1000000007;
+            }
+            check = (check * 131 + 1) % 1000000007;
+        }
+    }
+    println(f"2000 random targets: {total} strings, checksum {check}");
+}

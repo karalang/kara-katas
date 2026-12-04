@@ -1,0 +1,3 @@
+module findthesequenceofstringsappearedonthescreen
+
+go 1.21
