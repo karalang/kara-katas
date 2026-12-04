@@ -108,17 +108,18 @@ them, and `karac fix` has nothing left to change. Checked at kara
 
 ## Writing it
 
-The fold arm was first written as Rust writes it, `fold(None, |span,
-(i, x)| { .. match span { None => Some((i, i)), Some((first, _)) =>
-Some((first, i)) } })`. `karac check` refuses it with E0128, reading
-the pattern `None` as a new binding while the accumulator's type is
-not yet fixed, and offers no machine fix; rustc accepts the same text.
-The help's other suggestion, `Option.None =>`, checks clean and then
-stops every lane with E0516, karac's own "a gap in the compiler"
-report. Per the diagnostic the closure parameter is annotated, `|span:
-Option[(i64, i64)], (i, x)|`. This is held for the compiler rather than
-filed: kata rows are over their cap. The other three arms of my own and
-the differential checked clean as written.
+The fold arm is written as Rust writes it, `fold(None, |span, (i, x)|
+{ .. match span { None => Some((i, i)), Some((first, _)) =>
+Some((first, i)) } })`. `karac check` first refused it with E0128,
+reading the pattern `None` as a new binding while the accumulator's
+type was not yet fixed, and offered no machine fix; rustc accepts the
+same text. The help's other suggestion, `Option.None =>`, checked clean
+and then stopped every lane with E0516, karac's own "a gap in the
+compiler" report. The arm was annotated `|span: Option[(i64, i64)],
+(i, x)|` to run. kara B-2026-12-04-76 types such a scrutinee from the
+enum its arms name, as Rust's inference does from a pattern, and the
+annotation is gone; both spellings of the arm now run. The other three
+arms of my own and the differential checked clean as written.
 
 LeetCode's Rust template, with the glue, took one `karac fix` run of
 14 fixes; a second run found nothing left. `struct Solution {}` was
