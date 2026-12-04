@@ -1,0 +1,196 @@
+// LeetCode #3386: Button with Longest Push Time -- the differential. The
+// five arms against the statement read literally: every press's time,
+// the first's its own time and each other's the gap since the press
+// before; the longest of those times; and the smallest index among the
+// presses that took it. 2000 random arrays of 1 to 10 events, buttons
+// up to 1 to 6 and gaps up to 1 to 4, all drawn before any arm answers.
+//
+// P1  the answer is the literal reading's
+// P2  one of the buttons pressed
+// P3  every button renamed 2 * index + 1: the answer renamed the same way
+// P4  every time tripled: the same answer
+// P5  button 1000 pressed after a gap longer than any press: 1000
+// P6  each arm agrees with at least three of the other four
+
+fn literal(events: ref Vec[Vec[i64]]) -> i64 {
+    let mut times: Vec[i64] = Vec.new();
+    for i in 0..events.len() {
+        if i == 0 {
+            times.push(events[0][1]);
+        } else {
+            times.push(events[i][1] - events[i - 1][1]);
+        }
+    }
+    let longest = times.iter().max().unwrap();
+    let mut answer = -1;
+    for i in 0..events.len() {
+        if times[i] == longest and (answer == -1 or events[i][0] < answer) {
+            answer = events[i][0];
+        }
+    }
+    answer
+}
+
+
+// ---- button (a_button.kara) -----------------------------------------
+
+fn button_button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let mut best_index = events[0][0];
+    let mut best_time = events[0][1];
+    for i in 1..events.len() {
+        let (index, took) = (events[i][0], events[i][1] - events[i - 1][1]);
+        if took > best_time or (took == best_time and index < best_index) {
+            best_index = index;
+            best_time = took;
+        }
+    }
+    best_index
+}
+
+
+// ---- windows (a_button_windows.kara) --------------------------------
+
+fn windows_button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let first = (events[0][0], events[0][1]);
+    let rest = events.windows(2).into_iter().map(|w| (w[1][0], w[1][1] - w[0][1]));
+    let (index, _) = [first].iter().cloned().chain(rest).min_by_key(|(index, took)| (-took, index)).unwrap();
+    index
+}
+
+
+// ---- fold (a_button_fold.kara) --------------------------------------
+
+fn fold_button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let (_, _, index) = events.iter().fold((0, -1, 0), |(last, best, index), e| {
+        let took = e[1] - last;
+        match took.cmp(best) {
+            Ordering.Greater => (e[1], took, e[0]),
+            Ordering.Equal => (e[1], best, min(index, e[0])),
+            Ordering.Less => (e[1], best, index),
+        }
+    });
+    index
+}
+
+
+// ---- tally (a_button_tally.kara) ------------------------------------
+
+fn tally_button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let mut longest: SortedMap[i64, i64] = SortedMap.new();
+    let mut last = 0;
+    for e in events.iter() {
+        let took = e[1] - last;
+        last = e[1];
+        let held = longest.entry(e[0]).or_insert(took);
+        *held = max(*held, took);
+    }
+    let top = longest.values().max().unwrap();
+    longest.iter().find(|(_, held)| held == top).map(|(index, _)| index).unwrap()
+}
+
+
+// ---- solution (a_button_solution.kara) ------------------------------
+
+struct Solution {}
+
+impl Solution {
+    pub fn button_with_longest_time(events: Vec[Vec[i32]]) -> i32 {
+        let mut (ans, mx) = (events[0][0], events[0][1]);
+        for i in 1..events.len() {
+            let d = events[i][1] - events[i - 1][1];
+            if d > mx or (d == mx and events[i][0] < ans) {
+                ans = events[i][0];
+                mx = d;
+            }
+        }
+        ans
+    }
+}
+
+fn solution_button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let v: Vec[Vec[i32]] = events.iter().map(|e| e.iter().map(|x| x as i32).collect()).collect();
+    Solution.button_with_longest_time(v)
+}
+
+
+fn answer(arm: i64, events: ref Vec[Vec[i64]]) -> i64 {
+    match arm {
+        0 => button_button_with_longest_time(events),
+        1 => windows_button_with_longest_time(events),
+        2 => fold_button_with_longest_time(events),
+        3 => tally_button_with_longest_time(events),
+        _ => solution_button_with_longest_time(events),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let names = ["button", "windows", "fold", "tally", "solution"];
+    let mut seed = 3386;
+    let mut cases: Vec[Vec[Vec[i64]]] = Vec.new();
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let buttons = 1 + next_random(mut seed) % 6;
+        let gap = 1 + next_random(mut seed) % 4;
+        let mut events: Vec[Vec[i64]] = Vec.new();
+        let mut time = 0;
+        for _ in 0..n {
+            time += 1 + next_random(mut seed) % gap;
+            events.push([1 + next_random(mut seed) % buttons, time].to_vec());
+        }
+        cases.push(events);
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for (case, events) in cases.iter().enumerate() {
+        let want = literal(events);
+        total += want;
+        check = (check * 31 + want) % 1000000007;
+        let renamed: Vec[Vec[i64]] = events.iter().map(|e| [2 * e[0] + 1, e[1]].to_vec()).collect();
+        let tripled: Vec[Vec[i64]] = events.iter().map(|e| [e[0], 3 * e[1]].to_vec()).collect();
+        let last = events[events.len() - 1][1];
+        let mut later = events.clone();
+        later.push([1000, last + last + 1].to_vec());
+        let got: Vec[i64] = (0..5).map(|arm| answer(arm, events)).collect();
+        for arm in 0..5 {
+            let g = got[arm];
+            let agree = (0..5).filter(|o| o != arm and got[o] == g).count();
+            let verdicts = [
+                g == want,
+                events.iter().any(|e| e[0] == g),
+                answer(arm, renamed) == 2 * g + 1,
+                answer(arm, tripled) == g,
+                answer(arm, later) == 1000,
+                agree >= 3,
+            ];
+            for p in 0..6 {
+                checks += 1;
+                if not verdicts[p] {
+                    by_property[p] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"case {case} events {events}, arm {names[arm]}: P{p + 1} fails, gave {g}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{cases.len()} arrays, sum {total}: checksum {check}, {checks} checks over 5 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for p in 0..6 {
+            if by_property[p] > 0 {
+                println(f"P{p + 1} {by_property[p]}");
+            }
+        }
+    }
+}

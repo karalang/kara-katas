@@ -1,0 +1,82 @@
+// LeetCode #3386 -- the longest time a button was held, for each button,
+// in a `SortedMap`, keeping each one's own longest; then the longest of
+// all found, and the first button, in index order, to have held that
+// long. O(n log n)
+
+fn button_with_longest_time(events: ref Vec[Vec[i64]]) -> i64 {
+    let mut longest: SortedMap[i64, i64] = SortedMap.new();
+    let mut last = 0;
+    for e in events.iter() {
+        let took = e[1] - last;
+        last = e[1];
+        let held = longest.entry(e[0]).or_insert(took);
+        *held = max(*held, took);
+    }
+    let top = longest.values().max().unwrap();
+    longest.iter().find(|(_, held)| held == top).map(|(index, _)| index).unwrap()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn events(pairs: ref Vec[(i64, i64)]) -> Vec[Vec[i64]] {
+    pairs.iter().map(|(index, time)| [index, time].to_vec()).collect()
+}
+
+// n events at buttons from 1 to buttons, each a gap of 1 to gap after
+// the last, the first at a time of 1 to gap
+fn presses(seed: mut ref i64, n: i64, buttons: i64, gap: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut time = 0;
+    for _ in 0..n {
+        time += 1 + next_random(mut seed) % gap;
+        out.push([1 + next_random(mut seed) % buttons, time].to_vec());
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's two examples and three more: one event, a tie the
+    // smaller index wins, and one button pressed every time
+    let examples: Vec[Vec[Vec[i64]]] = [
+        events([(1, 2), (2, 5), (3, 9), (1, 15)].to_vec()),
+        events([(10, 5), (1, 7)].to_vec()),
+        events([(7, 4)].to_vec()),
+        events([(5, 3), (2, 6), (9, 9), (4, 10)].to_vec()),
+        events([(3, 1), (3, 4), (3, 6)].to_vec()),
+    ].to_vec();
+    let answers: Vec[i64] = examples.iter().map(|e| button_with_longest_time(e)).collect();
+    println(f"{answers}");
+    // 1000 events, the constraints' most, buttons up to 10^5 and times up
+    // to 10^5: random gaps of 1 to 100; every gap 100, so the smallest
+    // index of all wins; and gaps of 1 + i / 10, so the smallest index
+    // among the last ten wins
+    let mut seed = 3386;
+    let random = presses(mut seed, 1000, 100000, 100);
+    let even: Vec[Vec[i64]] = (0..1000).map(|i| [1 + (i * 7919 + 13) % 100000, 100 * (i + 1)].to_vec()).collect();
+    let mut growing: Vec[Vec[i64]] = Vec.new();
+    let mut time = 0;
+    for i in 0..1000 {
+        time += 1 + i / 10;
+        growing.push([1 + i * 104729 % 100000, time].to_vec());
+    }
+    let big = [button_with_longest_time(random), button_with_longest_time(even), button_with_longest_time(growing)];
+    println(f"{big}");
+    // 2000 random arrays of 1 to 20 events, buttons up to 1 to 10, gaps
+    // up to 1 to 5
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let buttons = 1 + next_random(mut seed) % 10;
+        let gap = 1 + next_random(mut seed) % 5;
+        let got = button_with_longest_time(presses(mut seed, n, buttons, gap));
+        total += got;
+        check = (check * 31 + got) % 1000000007;
+    }
+    println(f"2000 random arrays: sum {total}, checksum {check}");
+}
