@@ -1,0 +1,91 @@
+// LeetCode #1478: Allocate Mailboxes -- the houses sorted; one mailbox
+// serves a run of neighbouring houses best at their median, its cost for
+// houses i to j built from i + 1 to j - 1 by adding the outer pair's
+// distance; then a table over the first j houses and the mailboxes so
+// far, each entry the least over where the last mailbox's run begins.
+// O(k * n^2)
+
+fn min_distance(houses: Vec[i32], k: i32) -> i32 {
+    let mut h = houses.clone();
+    h.sort();
+    let n = h.len();
+    // cost[i][j]: one mailbox for houses i to j
+    let mut cost = Vec.filled(n, Vec.filled(n, 0i32));
+    for len in 2..=n {
+        for i in 0..=n - len {
+            let j = i + len - 1;
+            let inner = if len > 2 { cost[i + 1][j - 1] } else { 0 };
+            cost[i][j] = inner + h[j] - h[i];
+        }
+    }
+    // best[j]: the least for the first j houses with the mailboxes so far
+    let far = i32.MAX;
+    let mut best = Vec.filled(n + 1, far);
+    best[0] = 0;
+    for _ in 0..k {
+        let mut next = Vec.filled(n + 1, far);
+        next[0] = 0;
+        for j in 1..=n {
+            for i in 0..j {
+                if best[i] < far {
+                    next[j] = next[j].min(best[i] + cost[i][j - 1]);
+                }
+            }
+        }
+        best = next;
+    }
+    best[n]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n distinct positions from 1 to top, in the order drawn
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    let mut taken = Vec.filled(top + 1, false);
+    let mut out: Vec[i32] = Vec.new();
+    while out.len() < n {
+        let p = 1 + next_random(mut seed) % top;
+        if not taken[p] {
+            taken[p] = true;
+            out.push(p as i32);
+        }
+    }
+    out
+}
+
+fn main() {
+    // LeetCode's two examples
+    println(f"{min_distance([1, 4, 8, 10, 20].to_vec(), 3)} {min_distance([2, 3, 5, 12, 18].to_vec(), 2)}");
+    // the edges: one house; a mailbox for every house; one mailbox for
+    // two houses and for three; the houses out of order; two far groups
+    let e1 = min_distance([7].to_vec(), 1);
+    let e2 = min_distance([5, 1, 9, 3].to_vec(), 4);
+    let e3 = min_distance([1, 10000].to_vec(), 1);
+    let e4 = min_distance([1, 5, 10000].to_vec(), 1);
+    let e5 = min_distance([20, 1, 8, 10, 4].to_vec(), 3);
+    let e6 = min_distance([1, 2, 3, 9001, 9002, 9003].to_vec(), 2);
+    println(f"{e1} {e2} {e3} {e4} {e5} {e6}");
+    // the constraints' most: 100 houses from 1 to 10^4, for 1, 10, 50 and
+    // 100 mailboxes
+    let mut seed = 1478;
+    let houses = draw(mut seed, 100, 10000);
+    let most: Vec[String] = [1, 10, 50, 100].iter().map(|k| f"{min_distance(houses, k)}").collect();
+    println(f"100 houses: {most.join(" ")}");
+    // 2000 random streets of 1 to 30 houses from 1 to top, top from the
+    // count to 1000, and 1 mailbox to one for every house; each answer
+    // folded into a checksum
+    let mut check = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let top = n + next_random(mut seed) % (1001 - n);
+        let houses = draw(mut seed, n, top);
+        let k = (1 + next_random(mut seed) % n) as i32;
+        check = (check * 31 + min_distance(houses, k)) % 1000000007;
+    }
+    println(f"2000 random streets: checksum {check}");
+}

@@ -1,0 +1,362 @@
+// LeetCode #1478: Allocate Mailboxes -- differential test of the five
+// arms against the statement read literally, with five more properties.
+
+// ---- min_distance.kara ----
+fn a0_min_distance(houses: Vec[i32], k: i32) -> i32 {
+    let mut h = houses.clone();
+    h.sort();
+    let n = h.len();
+    // cost[i][j]: one mailbox for houses i to j
+    let mut cost = Vec.filled(n, Vec.filled(n, 0i32));
+    for len in 2..=n {
+        for i in 0..=n - len {
+            let j = i + len - 1;
+            let inner = if len > 2 { cost[i + 1][j - 1] } else { 0 };
+            cost[i][j] = inner + h[j] - h[i];
+        }
+    }
+    // best[j]: the least for the first j houses with the mailboxes so far
+    let far = i32.MAX;
+    let mut best = Vec.filled(n + 1, far);
+    best[0] = 0;
+    for _ in 0..k {
+        let mut next = Vec.filled(n + 1, far);
+        next[0] = 0;
+        for j in 1..=n {
+            for i in 0..j {
+                if best[i] < far {
+                    next[j] = next[j].min(best[i] + cost[i][j - 1]);
+                }
+            }
+        }
+        best = next;
+    }
+    best[n]
+}
+
+// ---- min_distance_memo.kara ----
+struct A1Street {
+    h: Vec[i32],
+    memo: Map[(i64, i64), i64],
+}
+
+impl A1Street {
+    // one mailbox at the median of houses i to j
+    fn one(self, i: i64, j: i64) -> i64 {
+        let m = self.h[(i + j) / 2];
+        let mut sum = 0;
+        for t in i..=j {
+            sum += (self.h[t] - m).abs();
+        }
+        sum
+    }
+
+    fn least(mut ref self, i: i64, left: i64) -> Option[i64] {
+        let n = self.h.len();
+        if i == n {
+            return Some(0);
+        }
+        // each mailbox needs a house of its own to be worth placing, so more
+        // mailboxes than houses is no way here
+        if left == 0 or n - i < left {
+            return None;
+        }
+        if let Some(v) = self.memo.get((i, left)) {
+            return Some(v);
+        }
+        let mut best: Option[i64] = None;
+        for j in i..n {
+            if let Some(rest) = self.least(j + 1, left - 1) {
+                let v = self.one(i, j) + rest;
+                best = Some(match best {
+                    Some(b) => b.min(v),
+                    None => v,
+                });
+            }
+        }
+        if let Some(b) = best {
+            self.memo.insert((i, left), b);
+        }
+        best
+    }
+}
+
+fn a1_min_distance(houses: Vec[i32], k: i32) -> i32 {
+    let mut h = houses.clone();
+    h.sort();
+    let mut s = A1Street { h, memo: Map.new() };
+    s.least(0, k).unwrap() as i32
+}
+
+// ---- min_distance_prefix.kara ----
+fn a2_min_distance(houses: Vec[i32], k: i32) -> i32 {
+    let mut h: Vec[i64] = houses.iter().map(|x| x as i64).collect();
+    h.sort();
+    let n = h.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + h[i];
+    }
+    // one mailbox for houses i to j, at the median m
+    let one = |i: i64, j: i64| {
+        let m = (i + j) / 2;
+        h[m] * (m - i) - (prefix[m] - prefix[i]) + (prefix[j + 1] - prefix[m + 1]) - h[m] * (j - m)
+    };
+    // table[c][j]: the least for the first j houses with c mailboxes
+    let far = i64.MAX;
+    let mut table = Vec.filled(k + 1, Vec.filled(n + 1, far));
+    table[0][0] = 0;
+    for c in 1..=k {
+        for j in 1..=n {
+            for i in 0..j {
+                if table[c - 1][i] < far {
+                    table[c][j] = table[c][j].min(table[c - 1][i] + one(i, j - 1));
+                }
+            }
+        }
+    }
+    let mut best = far;
+    for c in 1..=k {
+        best = best.min(table[c][n]);
+    }
+    best as i32
+}
+
+// ---- min_distance_divide.kara ----
+struct A3Layer {
+    h: Vec[i64],
+    prefix: Vec[i64],
+    prev: Vec[i64],
+    next: Vec[i64],
+}
+
+impl A3Layer {
+    fn one(self, i: i64, j: i64) -> i64 {
+        let m = (i + j) / 2;
+        self.h[m] * (m - i) - (self.prefix[m] - self.prefix[i]) + (self.prefix[j + 1] - self.prefix[m + 1]) - self.h[m] * (j - m)
+    }
+
+    // next[j] for j from lo to hi, its best start somewhere from from to to
+    fn fill(mut ref self, lo: i64, hi: i64, from: i64, to: i64) {
+        if lo > hi {
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        let mut best = i64.MAX;
+        let mut at = from;
+        for i in from..=to.min(mid - 1) {
+            if self.prev[i] < i64.MAX {
+                let v = self.prev[i] + self.one(i, mid - 1);
+                if v < best {
+                    best = v;
+                    at = i;
+                }
+            }
+        }
+        self.next[mid] = best;
+        self.fill(lo, mid - 1, from, at);
+        self.fill(mid + 1, hi, at, to);
+    }
+}
+
+fn a3_min_distance(houses: Vec[i32], k: i32) -> i32 {
+    let mut h: Vec[i64] = houses.iter().map(|x| x as i64).collect();
+    h.sort();
+    let n = h.len();
+    let mut prefix = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + h[i];
+    }
+    let mut prev = Vec.filled(n + 1, i64.MAX);
+    prev[0] = 0;
+    let mut layer = A3Layer { h, prefix, prev, next: Vec.filled(n + 1, i64.MAX) };
+    let mut best = i64.MAX;
+    for _ in 0..k {
+        layer.next = Vec.filled(n + 1, i64.MAX);
+        layer.fill(1, n, 0, n - 1);
+        layer.prev = layer.next.clone();
+        best = best.min(layer.prev[n]);
+    }
+    best as i32
+}
+
+// ---- min_distance_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn min_distance(houses: own Vec[i32], k: i32) -> i32 {
+        let mut houses = houses;
+        houses.sort();
+        let n = houses.len();
+        let k = k as i64;
+        let mut cost = Vec.filled(n, Vec.filled(n, 0i32));
+        for i in 0..n {
+            for j in i..n {
+                let m = houses[(i + j) / 2];
+                for t in i..=j {
+                    cost[i][j] += (houses[t] - m).abs();
+                }
+            }
+        }
+        let mut dp = Vec.filled(n + 1, Vec.filled(k + 1, i32.MAX / 2));
+        dp[0][0] = 0;
+        for i in 1..=n {
+            for j in 1..=k.min(i) {
+                for p in 0..i {
+                    dp[i][j] = dp[i][j].min(dp[p][j - 1] + cost[p][i - 1]);
+                }
+            }
+        }
+        dp[n][k]
+    }
+}
+
+fn a4_min_distance(houses: own Vec[i32], k: i32) -> i32 {
+    A4Solution.min_distance(houses, k)
+}
+
+// ---- the differential -------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n distinct positions from 1 to top, in the order drawn
+fn draw(seed: mut ref i64, n: i64, top: i64) -> Vec[i32] {
+    let mut taken = Vec.filled(top + 1, false);
+    let mut out: Vec[i32] = Vec.new();
+    while out.len() < n {
+        let p = 1 + next_random(mut seed) % top;
+        if not taken[p] {
+            taken[p] = true;
+            out.push(p as i32);
+        }
+    }
+    out
+}
+
+// the least over every way to put the mailboxes left at positions from
+// `from` to `last`, the ones chosen so far in `at`
+fn place(houses: Vec[i32], at: mut ref Vec[i32], from: i32, last: i32, left: i32) -> i64 {
+    if left == 0 {
+        let mut sum = 0;
+        for h in houses.iter() {
+            sum += at.iter().map(|m| (h - m).abs()).min().unwrap();
+        }
+        return sum;
+    }
+    let mut best = i64.MAX;
+    for p in from..=last {
+        at.push(p);
+        best = best.min(place(houses, mut at, p + 1, last, left - 1));
+        at.pop();
+    }
+    best
+}
+
+// the statement read literally: the mailboxes put at every choice of k
+// positions on the street from the first house to the last, each house
+// paying the distance to its nearest one
+fn literal(houses: Vec[i32], k: i32) -> i32 {
+    let first = houses.iter().min().unwrap();
+    let last = houses.iter().max().unwrap();
+    // more mailboxes than positions cannot all be put apart; the extra
+    // ones would stand where another does
+    let span = last - first + 1;
+    let mut at: Vec[i32] = Vec.new();
+    place(houses, mut at, first, last, k.min(span)) as i32
+}
+
+fn arm(i: i64, houses: Vec[i32], k: i32) -> i32 {
+    match i {
+        0 => a0_min_distance(houses, k),
+        1 => a1_min_distance(houses, k),
+        2 => a2_min_distance(houses, k),
+        3 => a3_min_distance(houses, k),
+        _ => a4_min_distance(houses.clone(), k),
+    }
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, houses: Vec[i32], k: i32) {
+    t.cases += 1;
+    let n = houses.len() as i32;
+    let star = arm(0, houses, k);
+    t.check = (t.check * 31 + star) % 1000000007;
+    let want = literal(houses, k);
+    let top = houses.iter().max().unwrap();
+    let shifted: Vec[i32] = houses.iter().map(|h| h + 100).collect();
+    let mirrored: Vec[i32] = houses.iter().map(|h| top + 1 - h).collect();
+    let doubled: Vec[i32] = houses.iter().map(|h| 2 * h).collect();
+    for i in 0..5 {
+        let what = f"arm {i} on {n} houses, {k} mailboxes";
+        let got = arm(i, houses, k);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the street moved 100 along, and P3: walked from its other
+        // end, have the same answer
+        expect(mut t, 2, arm(i, shifted, k) == got, f"P2 {what}");
+        expect(mut t, 3, arm(i, mirrored, k) == got, f"P3 {what}");
+        // P4: one mailbox more never costs more, and one for every house
+        // costs nothing
+        let more = k == n or arm(i, houses, k + 1) <= got;
+        expect(mut t, 4, more and arm(i, houses, n) == 0, f"P4 {what}");
+        // P5: every distance doubled doubles the answer
+        expect(mut t, 5, arm(i, doubled, k) == 2 * got, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    // LeetCode's examples and the edges. Every case is drawn before any arm
+    // answers.
+    let mut cases: Vec[(Vec[i32], i32)] = [
+        ([1, 4, 8, 10, 20].to_vec(), 3),
+        ([2, 3, 5, 12, 18].to_vec(), 2),
+        ([7].to_vec(), 1),
+        ([5, 1, 9, 3].to_vec(), 4),
+        ([1, 16].to_vec(), 1),
+        ([1, 5, 16].to_vec(), 1),
+        ([20, 1, 8, 10, 4].to_vec(), 3),
+        ([1, 2, 3, 13, 14, 15].to_vec(), 2),
+    ].to_vec();
+    let mut seed = 14781;
+    // 1992 random streets: half of 1 to 6 houses from 1 to 10, and half of
+    // 1 to 8 houses from 1 to 16, each with 1 mailbox to one for every house
+    for c in 0..1992 {
+        let (most, top) = if c % 2 == 0 { (6, 10) } else { (8, 16) };
+        let n = 1 + next_random(mut seed) % most;
+        let houses = draw(mut seed, n, top);
+        cases.push((houses, (1 + next_random(mut seed) % n) as i32));
+    }
+    for j in 0..cases.len() {
+        let (houses, k) = cases[j].clone();
+        check_case(mut t, houses, k);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}
