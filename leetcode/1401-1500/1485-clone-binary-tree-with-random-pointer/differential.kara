@@ -1,0 +1,208 @@
+// LeetCode #1485: differential test of the three arms against the
+// statement read literally (the clone serializes back to the input
+// quadruples), plus properties.
+
+// ---- clone_tree.kara (renamed) ----
+fn a0_clone_tree(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+    let n = val.len();
+    let mut map: Map[i64, i64] = Map.new();
+    let mut cval: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = if n > 0 { [0] } else { Vec.new() };
+    while stack.len() > 0 {
+        let node = stack.pop() ?? -1;
+        let _ = map.insert(node, cval.len());
+        cval.push(val[node]);
+        if right[node] >= 0 { stack.push(right[node]); }
+        if left[node] >= 0 { stack.push(left[node]); }
+    }
+    let mut cleft: Vec[i64] = Vec.filled(n, -1);
+    let mut cright: Vec[i64] = Vec.filled(n, -1);
+    let mut crandom: Vec[i64] = Vec.filled(n, -1);
+    let mut clone_of: Vec[i64] = Vec.filled(n, -1);
+    for i in 0..n {
+        let c = map.get(i) ?? -1;
+        clone_of[i] = c;
+        if left[i] >= 0 { cleft[c] = map.get(left[i]) ?? -1; }
+        if right[i] >= 0 { cright[c] = map.get(right[i]) ?? -1; }
+        if random[i] >= 0 { crandom[c] = map.get(random[i]) ?? -1; }
+    }
+    a0_serialize(cval, cleft, cright, crandom, clone_of)
+}
+
+fn a0_serialize(cval: Vec[i64], cleft: Vec[i64], cright: Vec[i64], crandom: Vec[i64], clone_of: Vec[i64]) -> Vec[i64] {
+    let mut inv: Vec[i64] = Vec.filled(cval.len(), -1);
+    for i in 0..clone_of.len() { inv[clone_of[i]] = i; }
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..clone_of.len() {
+        let c = clone_of[i];
+        out.push(cval[c]);
+        out.push(if cleft[c] >= 0 { inv[cleft[c]] } else { -1 });
+        out.push(if cright[c] >= 0 { inv[cright[c]] } else { -1 });
+        out.push(if crandom[c] >= 0 { inv[crandom[c]] } else { -1 });
+    }
+    out
+}
+
+// ---- clone_tree_solution.kara (renamed) ----
+struct Solution1 {}
+
+impl Solution1 {
+    fn clone_tree(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+        let n = val.len();
+        let mut map: Map[i64, i64] = Map.new();
+        let mut cval: Vec[i64] = Vec.new();
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        if n > 0 { queue.push_back(0); }
+        while queue.len() > 0 {
+            let node = queue.pop_front() ?? -1;
+            let _ = map.insert(node, cval.len());
+            cval.push(val[node]);
+            if left[node] >= 0 { queue.push_back(left[node]); }
+            if right[node] >= 0 { queue.push_back(right[node]); }
+        }
+        let mut cleft: Vec[i64] = Vec.filled(n, -1);
+        let mut cright: Vec[i64] = Vec.filled(n, -1);
+        let mut crandom: Vec[i64] = Vec.filled(n, -1);
+        let mut clone_of: Vec[i64] = Vec.filled(n, -1);
+        for i in 0..n {
+            let c = map.get(i) ?? -1;
+            clone_of[i] = c;
+            if left[i] >= 0 { cleft[c] = map.get(left[i]) ?? -1; }
+            if right[i] >= 0 { cright[c] = map.get(right[i]) ?? -1; }
+            if random[i] >= 0 { crandom[c] = map.get(random[i]) ?? -1; }
+        }
+        a1_serialize(cval, cleft, cright, crandom, clone_of)
+    }
+}
+
+fn a1_serialize(cval: Vec[i64], cleft: Vec[i64], cright: Vec[i64], crandom: Vec[i64], clone_of: Vec[i64]) -> Vec[i64] {
+    let mut inv: Vec[i64] = Vec.filled(cval.len(), -1);
+    for i in 0..clone_of.len() { inv[clone_of[i]] = i; }
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..clone_of.len() {
+        let c = clone_of[i];
+        out.push(cval[c]);
+        out.push(if cleft[c] >= 0 { inv[cleft[c]] } else { -1 });
+        out.push(if cright[c] >= 0 { inv[cright[c]] } else { -1 });
+        out.push(if crandom[c] >= 0 { inv[crandom[c]] } else { -1 });
+    }
+    out
+}
+
+// ---- clone_tree_brute.kara (renamed) ----
+fn a2_find_clone(orig: Vec[i64], node: i64) -> i64 {
+    for i in 0..orig.len() {
+        if orig[i] == node { return i; }
+    }
+    -1
+}
+
+fn a2_create(node: i64, val: Vec[i64], left: Vec[i64], right: Vec[i64],
+          orig: mut ref Vec[i64], cval: mut ref Vec[i64]) {
+    if node < 0 { return; }
+    orig.push(node);
+    cval.push(val[node]);
+    a2_create(left[node], val, left, right, mut orig, mut cval);
+    a2_create(right[node], val, left, right, mut orig, mut cval);
+}
+
+fn a2_clone_tree(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+    let n = val.len();
+    let mut orig: Vec[i64] = Vec.new();
+    let mut cval: Vec[i64] = Vec.new();
+    if n > 0 { a2_create(0, val, left, right, mut orig, mut cval); }
+    let mut cleft: Vec[i64] = Vec.filled(n, -1);
+    let mut cright: Vec[i64] = Vec.filled(n, -1);
+    let mut crandom: Vec[i64] = Vec.filled(n, -1);
+    let mut clone_of: Vec[i64] = Vec.filled(n, -1);
+    for i in 0..n {
+        let c = a2_find_clone(orig, i);
+        clone_of[i] = c;
+        if left[i] >= 0 { cleft[c] = a2_find_clone(orig, left[i]); }
+        if right[i] >= 0 { cright[c] = a2_find_clone(orig, right[i]); }
+        if random[i] >= 0 { crandom[c] = a2_find_clone(orig, random[i]); }
+    }
+    a2_serialize(cval, cleft, cright, crandom, clone_of)
+}
+
+fn a2_serialize(cval: Vec[i64], cleft: Vec[i64], cright: Vec[i64], crandom: Vec[i64], clone_of: Vec[i64]) -> Vec[i64] {
+    let mut inv: Vec[i64] = Vec.filled(cval.len(), -1);
+    for i in 0..clone_of.len() { inv[clone_of[i]] = i; }
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..clone_of.len() {
+        let c = clone_of[i];
+        out.push(cval[c]);
+        out.push(if cleft[c] >= 0 { inv[cleft[c]] } else { -1 });
+        out.push(if cright[c] >= 0 { inv[cright[c]] } else { -1 });
+        out.push(if crandom[c] >= 0 { inv[crandom[c]] } else { -1 });
+    }
+    out
+}
+
+// ---- literal + properties -------------------------------------------------
+
+fn literal(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..val.len() {
+        out.push(val[i]);
+        out.push(left[i]);
+        out.push(right[i]);
+        out.push(random[i]);
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a.len() != b.len() { self.failures += 1; return; }
+        for i in 0..a.len() { if a[i] != b[i] { self.failures += 1; return; } }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1485;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 30;
+        let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 100).collect();
+        let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+        let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+        let random: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (n + 1) - 1).collect();
+        let want = literal(val, left, right, random);
+        let a0 = a0_clone_tree(val, left, right, random);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(Solution1.clone_tree(val, left, right, random), want);
+        t.eq(a2_clone_tree(val, left, right, random), want);
+        t.yes(a0.len() == 4 * n);  // P2 one quadruple per node
+        let mut random_ok = true;
+        for i in 0..n {
+            let r = a0[4 * i + 3];
+            if r < -1 or r >= n { random_ok = false; }
+            if r != random[i] { random_ok = false; }
+        }
+        t.yes(random_ok);  // P3 random targets preserved
+        let mut vals_ok = true;
+        for i in 0..n { if a0[4 * i] != val[i] { vals_ok = false; } }
+        t.yes(vals_ok);  // P4 values preserved in order
+        let no_random: Vec[i64] = Vec.filled(n, -1);
+        t.eq(a0_clone_tree(val, left, right, no_random),
+             literal(val, left, right, no_random));  // P5 no random pointers
+        t.eq(a0, Solution1.clone_tree(val, left, right, random));  // P6 arms agree
+        for x in want { check = (check * 131 + x + 100) % 1000000007; }
+        check = (check * 131 + 7) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
