@@ -1,0 +1,74 @@
+// LeetCode #1453 -- the brute arm: enumerate every candidate center
+// (each dart, both pair-defined centers) into a list, then count
+// against each. O(n^3)
+
+fn num_points(points: Vec[Vec[i32]], r: i32) -> i32 {
+    let rf = r as f64;
+    let mut centers: Vec[(f64, f64)] = Vec.new();
+    for p in points {
+        centers.push((p[0] as f64, p[1] as f64));
+    }
+    for i in 0..points.len() {
+        for j in i + 1..points.len() {
+            let dx = (points[j][0] - points[i][0]) as f64;
+            let dy = (points[j][1] - points[i][1]) as f64;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 2.0 * rf or dist == 0.0 { continue; }
+            let h = (rf * rf - dist * dist / 4.0).sqrt();
+            let mx = (points[i][0] + points[j][0]) as f64 / 2.0;
+            let my = (points[i][1] + points[j][1]) as f64 / 2.0;
+            centers.push((mx - dy / dist * h, my + dx / dist * h));
+            centers.push((mx + dy / dist * h, my - dx / dist * h));
+        }
+    }
+    let mut best: i64 = 0;
+    for c in centers {
+        let mut count: i64 = 0;
+        for p in points {
+            let dx = p[0] as f64 - c.0;
+            let dy = p[1] as f64 - c.1;
+            if dx * dx + dy * dy <= rf * rf + 0.000000001 {
+                count += 1;
+            }
+        }
+        if count > best { best = count; }
+    }
+    best as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_points(n: i64, span: i64, seed: mut ref i64) -> Vec[Vec[i32]] {
+    (0..n).map(|_| [(next_random(mut seed) % span) as i32, (next_random(mut seed) % span) as i32]).collect()
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        num_points([[-2, 0], [2, 0], [0, 2], [0, -2]], 2),
+        num_points([[-3, 0], [3, 0], [2, 6], [5, 4], [0, 9], [7, 8]], 5),
+        num_points([[0, 0]], 1),
+        num_points([[0, 0], [3, 0]], 1),
+        num_points([[0, 0], [0, 0], [1, 0]], 1),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1453;
+    let drawn = drawn_points(300, 101, mut seed);
+    let big: Vec[Vec[i32]] = (0..100).map(|i| drawn[i].clone()).collect();
+    println(f"first 100 of 300 points: {num_points(big, 10)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let points: Vec[Vec[i32]] = (0..n).map(|_| [(next_random(mut seed) % 11 - 5) as i32, (next_random(mut seed) % 11 - 5) as i32]).collect();
+        let r = (1 + next_random(mut seed) % 5) as i32;
+        let got = num_points(points, r);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}
