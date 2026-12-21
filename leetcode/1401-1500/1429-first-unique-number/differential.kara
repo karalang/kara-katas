@@ -1,0 +1,166 @@
+// LeetCode #1429: First Unique Number -- differential test of the
+// three arms against the statement read literally (recount the whole
+// history), checked at every show.
+
+// ---- first_unique.kara ----
+
+struct FirstUnique0 {
+    counts: Map[i64, i64],
+    queue: VecDeque[i64],
+}
+
+impl FirstUnique0 {
+    fn new(nums: Vec[i64]) -> FirstUnique0 {
+        let mut fu = FirstUnique0 { counts: Map.new(), queue: VecDeque.new() };
+        for value in nums { fu.add(value); }
+        fu
+    }
+    fn add(mut ref self, value: i64) {
+        let count = (self.counts.get(value) ?? 0) + 1;
+        let _ = self.counts.insert(value, count);
+        if count == 1 { self.queue.push_back(value); }
+    }
+    fn show_first_unique(mut ref self) -> i64 {
+        while self.queue.len() > 0 {
+            let front = self.queue.pop_front() ?? -1;
+            if (self.counts.get(front) ?? 0) == 1 {
+                self.queue.push_front(front);
+                return front;
+            }
+        }
+        -1
+    }
+}
+// ---- first_unique_solution.kara ----
+
+struct FirstUnique1 {
+    counts: Map[i64, i64],
+    order: Vec[i64],
+}
+
+impl FirstUnique1 {
+    fn new(nums: Vec[i64]) -> FirstUnique1 {
+        let mut fu = FirstUnique1 { counts: Map.new(), order: [] };
+        for value in nums { fu.add(value); }
+        fu
+    }
+    fn add(mut ref self, value: i64) {
+        let count = (self.counts.get(value) ?? 0) + 1;
+        let _ = self.counts.insert(value, count);
+        if count == 1 { self.order.push(value); }
+    }
+    fn show_first_unique(mut ref self) -> i64 {
+        for value in self.order {
+            if (self.counts.get(value) ?? 0) == 1 { return value; }
+        }
+        -1
+    }
+}
+// ---- first_unique_brute.kara ----
+
+struct FirstUnique2 {
+    history: Vec[i64],
+}
+
+impl FirstUnique2 {
+    fn new(nums: own Vec[i64]) -> FirstUnique2 {
+        FirstUnique2 { history: nums }
+    }
+    fn add(mut ref self, value: i64) {
+        self.history.push(value);
+    }
+    fn show_first_unique(mut ref self) -> i64 {
+        for value in self.history {
+            let mut count: i64 = 0;
+            for other in self.history {
+                if other == value { count += 1; }
+            }
+            if count == 1 { return value; }
+        }
+        -1
+    }
+}
+// ---- literal + properties -------------------------------------------------
+
+fn literal(history: Vec[i64]) -> i64 {
+    for i in 0..history.len() {
+        let mut count: i64 = 0;
+        for j in 0..history.len() {
+            if history[j] == history[i] { count += 1; }
+        }
+        if count == 1 { return history[i]; }
+    }
+    -1
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1429;
+    let mut check: i64 = 0;
+    let mut shows: i64 = 0;
+    for _case in 0..1000 {
+        let n = next_random(mut seed) % 11;
+        let init: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 6).collect();
+        let mut history = init.clone();
+        let mut a0 = FirstUnique0.new(init);
+        let mut a1 = FirstUnique1.new(init);
+        let mut a2 = FirstUnique2.new(init.clone());
+        let ops = next_random(mut seed) % 31;
+        for _ in 0..ops {
+            if next_random(mut seed) % 2 == 0 {
+                let value = next_random(mut seed) % 6;
+                history.push(value);
+                a0.add(value);
+                a1.add(value);
+                a2.add(value);
+            } else {
+                shows += 1;
+                let want = literal(history);
+                t.eq(a0.show_first_unique(), want);  // P1 arms = literal
+                t.eq(a1.show_first_unique(), want);
+                t.eq(a2.show_first_unique(), want);
+                // P2 the answer is -1 or occurs exactly once in history
+                let mut occurrences: i64 = 0;
+                for value in history {
+                    if value == want { occurrences += 1; }
+                }
+                t.yes(want == -1 or occurrences == 1);
+                check = (check * 131 + want + 1) % 1000000007;
+            }
+        }
+        // P3 a fresh value added twice never becomes the answer, and
+        // the arms still agree with the literal afterwards
+        history.push(1000);
+        history.push(1000);
+        a0.add(1000);
+        a0.add(1000);
+        a1.add(1000);
+        a1.add(1000);
+        a2.add(1000);
+        a2.add(1000);
+        let want = literal(history);
+        t.eq(a0.show_first_unique(), want);
+        t.eq(a1.show_first_unique(), want);
+        t.eq(a2.show_first_unique(), want);
+        t.yes(want != 1000);
+    }
+    println(f"1000 cases, {shows} shows: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

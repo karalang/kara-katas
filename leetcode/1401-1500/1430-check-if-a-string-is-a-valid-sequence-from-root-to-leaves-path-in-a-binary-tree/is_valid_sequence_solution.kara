@@ -1,0 +1,84 @@
+// LeetCode #1430: Valid Sequence from Root to Leaves -- the Solution
+// arm: BFS with a queue of (node, index into arr), level by level.
+// O(nodes visited)
+
+struct Solution {}
+
+impl Solution {
+    fn is_valid_sequence(val: Vec[i32], left: Vec[i64], right: Vec[i64], arr: Vec[i32]) -> bool {
+        if val.len() == 0 or arr.len() == 0 { return false; }
+        let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+        queue.push_back((0, 0));
+        while queue.len() > 0 {
+            let front = queue.pop_front() ?? (-1, -1);
+            let node = front.0;
+            let index = front.1;
+            if val[node] != arr[index] { continue; }
+            let is_leaf = left[node] == -1 and right[node] == -1;
+            if is_leaf {
+                if index == arr.len() - 1 { return true; }
+                continue;
+            }
+            if index == arr.len() - 1 { continue; }
+            if left[node] != -1 { queue.push_back((left[node], index + 1)); }
+            if right[node] != -1 { queue.push_back((right[node], index + 1)); }
+        }
+        false
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn heap_tree(n: i64, seed: mut ref i64) -> (Vec[i32], Vec[i64], Vec[i64]) {
+    let val: Vec[i32] = (0..n).map(|_| (next_random(mut seed) % 2) as i32).collect();
+    let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+    let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+    (val, left, right)
+}
+
+fn leftmost_path(val: Vec[i32], left: Vec[i64]) -> Vec[i32] {
+    let mut path: Vec[i32] = [];
+    let mut node: i64 = 0;
+    while node != -1 {
+        path.push(val[node]);
+        node = left[node];
+    }
+    path
+}
+
+fn main() {
+    let val = [0, 1, 0, 0, 1, 0, 1, 0, 0];
+    let left = [1, 3, 5, -1, 7, -1, -1, -1, -1];
+    let right = [2, 4, -1, 6, 8, -1, -1, -1, -1];
+    let shown: Vec[String] = [
+        Solution.is_valid_sequence(val, left, right, [0, 1, 0, 1]),
+        Solution.is_valid_sequence(val, left, right, [0, 0, 1]),
+        Solution.is_valid_sequence(val, left, right, [0, 1, 1]),
+        Solution.is_valid_sequence([5], [-1], [-1], [5]),
+        Solution.is_valid_sequence([5], [-1], [-1], [5, 5]),
+    ].iter().map(|b| f"{b}").collect();
+    println(shown.join(" "));
+    let mut seed = 1430;
+    let big = heap_tree(100000, mut seed);
+    let path = leftmost_path(big.0, big.1);
+    let mut flipped = path.clone();
+    flipped[flipped.len() - 1] = 1 - flipped[flipped.len() - 1];
+    println(f"100000 nodes, path of {path.len()}: { Solution.is_valid_sequence(big.0, big.1, big.2, path) } { Solution.is_valid_sequence(big.0, big.1, big.2, flipped) }");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 31;
+        let tree = heap_tree(n, mut seed);
+        let m = 1 + next_random(mut seed) % 6;
+        let arr: Vec[i32] = (0..m).map(|_| (next_random(mut seed) % 2) as i32).collect();
+        let got = Solution.is_valid_sequence(tree.0, tree.1, tree.2, arr);
+        total += if got { 1 } else { 0 };
+        check = (check * 131 + if got { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"2000 random cases: {total} valid, checksum {check}");
+}

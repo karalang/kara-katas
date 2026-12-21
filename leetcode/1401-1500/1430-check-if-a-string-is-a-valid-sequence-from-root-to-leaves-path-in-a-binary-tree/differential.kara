@@ -1,0 +1,151 @@
+// LeetCode #1430: Valid Sequence from Root to Leaves -- differential
+// test of the three arms against the statement read literally
+// (enumerate all root-to-leaf paths), with five more properties.
+
+// ---- is_valid_sequence.kara ----
+
+fn a0_is_valid_sequence(val: Vec[i32], left: Vec[i64], right: Vec[i64], arr: Vec[i32]) -> bool {
+    if val.len() == 0 or arr.len() == 0 { return false; }
+    let mut stack: Vec[(i64, i64)] = [(0, 0)];
+    while stack.len() > 0 {
+        let top = stack.pop() ?? (-1, -1);
+        let node = top.0;
+        let index = top.1;
+        if val[node] != arr[index] { continue; }
+        let is_leaf = left[node] == -1 and right[node] == -1;
+        if is_leaf {
+            if index == arr.len() - 1 { return true; }
+            continue;
+        }
+        if index == arr.len() - 1 { continue; }
+        if left[node] != -1 { stack.push((left[node], index + 1)); }
+        if right[node] != -1 { stack.push((right[node], index + 1)); }
+    }
+    false
+}
+// ---- is_valid_sequence_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn is_valid_sequence(val: Vec[i32], left: Vec[i64], right: Vec[i64], arr: Vec[i32]) -> bool {
+        if val.len() == 0 or arr.len() == 0 { return false; }
+        let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+        queue.push_back((0, 0));
+        while queue.len() > 0 {
+            let front = queue.pop_front() ?? (-1, -1);
+            let node = front.0;
+            let index = front.1;
+            if val[node] != arr[index] { continue; }
+            let is_leaf = left[node] == -1 and right[node] == -1;
+            if is_leaf {
+                if index == arr.len() - 1 { return true; }
+                continue;
+            }
+            if index == arr.len() - 1 { continue; }
+            if left[node] != -1 { queue.push_back((left[node], index + 1)); }
+            if right[node] != -1 { queue.push_back((right[node], index + 1)); }
+        }
+        false
+    }
+}
+// ---- is_valid_sequence_brute.kara ----
+
+fn a2_is_valid_sequence(val: Vec[i32], left: Vec[i64], right: Vec[i64], arr: Vec[i32]) -> bool {
+    if val.len() == 0 or arr.len() == 0 { return false; }
+    let mut stack: Vec[(i64, Vec[i32])] = [(0, [])];
+    while stack.len() > 0 {
+        let top = stack.pop() ?? (-1, Vec.new());
+        let node = top.0;
+        let mut path = top.1;
+        path.push(val[node]);
+        let is_leaf = left[node] == -1 and right[node] == -1;
+        if is_leaf {
+            if path == arr { return true; }
+            continue;
+        }
+        if left[node] != -1 { stack.push((left[node], path.clone())); }
+        if right[node] != -1 { stack.push((right[node], path)); }
+    }
+    false
+}
+// ---- literal + properties -------------------------------------------------
+
+fn literal(val: Vec[i32], left: Vec[i64], right: Vec[i64], arr: Vec[i32]) -> bool {
+    // Every root-to-leaf path, built by walking parents up from each leaf.
+    for leaf in 0..val.len() {
+        if left[leaf] != -1 or right[leaf] != -1 { continue; }
+        let mut reversed_path: Vec[i32] = [];
+        let mut node = leaf;
+        while node != -1 {
+            reversed_path.push(val[node]);
+            let mut parent: i64 = -1;
+            for i in 0..val.len() {
+                if left[i] == node or right[i] == node { parent = i; }
+            }
+            node = parent;
+        }
+        let path: Vec[i32] = (0..reversed_path.len())
+            .map(|i| reversed_path[reversed_path.len() - 1 - i]).collect();
+        if path == arr { return true; }
+    }
+    false
+}
+
+fn height(left: Vec[i64], right: Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    let mut stack: Vec[(i64, i64)] = [(0, 1)];
+    while stack.len() > 0 {
+        let top = stack.pop() ?? (-1, 0);
+        if top.1 > best { best = top.1; }
+        if left[top.0] != -1 { stack.push((left[top.0], top.1 + 1)); }
+        if right[top.0] != -1 { stack.push((right[top.0], top.1 + 1)); }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1430;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 31;
+        let val: Vec[i32] = (0..n).map(|_| (next_random(mut seed) % 2) as i32).collect();
+        let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+        let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+        let m = 1 + next_random(mut seed) % 6;
+        let arr: Vec[i32] = (0..m).map(|_| (next_random(mut seed) % 2) as i32).collect();
+        let want = literal(val, left, right, arr);
+        let a0 = a0_is_valid_sequence(val, left, right, arr);
+        let a1 = Solution1.is_valid_sequence(val, left, right, arr);
+        let a2 = a2_is_valid_sequence(val, left, right, arr);
+        t.yes(a0 == want);  // P1 arms = literal
+        t.yes(a1 == want);
+        t.yes(a2 == want);
+        t.yes(not a0 or m <= height(left, right));  // P2 valid implies within height
+        let mut wrong_root = arr.clone();
+        wrong_root[0] = 1 - val[0];
+        t.yes(not a0_is_valid_sequence(val, left, right, wrong_root));  // P3 root must match
+        t.yes(a0_is_valid_sequence(val, left, right, [val[0]]) == (n == 1));  // P4 single element iff lone root
+        let too_long: Vec[i32] = (0..height(left, right) + 1).map(|_| 0).collect();
+        t.yes(not a0_is_valid_sequence(val, left, right, too_long));  // P5 longer than height never valid
+        t.yes(a0 == a1);  // P6 arms agree
+        t.yes(a0 == a2);
+        check = (check * 131 + if want { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

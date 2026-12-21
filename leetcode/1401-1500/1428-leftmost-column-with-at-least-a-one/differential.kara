@@ -1,0 +1,139 @@
+// LeetCode #1428: Leftmost Column with at Least a One -- differential
+// test of the three arms against the statement read literally, with
+// five more properties.
+
+// ---- leftmost_column.kara ----
+
+fn a0_leftmost_column(matrix: Vec[Vec[i32]]) -> i32 {
+    if matrix.len() == 0 { return -1; }
+    let mut row: i64 = 0;
+    let mut col = matrix[0].len() - 1;
+    let mut answer: i64 = -1;
+    while row < matrix.len() and col >= 0 {
+        if matrix[row][col] == 1 {
+            answer = col;
+            col -= 1;
+        } else {
+            row += 1;
+        }
+    }
+    answer as i32
+}
+// ---- leftmost_column_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn leftmost_column(matrix: Vec[Vec[i32]]) -> i32 {
+        let mut answer: i64 = -1;
+        for row in matrix {
+            let mut lo: i64 = 0;
+            let mut hi = row.len();
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if row[mid] == 1 {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            if lo < row.len() and (answer == -1 or lo < answer) {
+                answer = lo;
+            }
+        }
+        answer as i32
+    }
+}
+// ---- leftmost_column_brute.kara ----
+
+fn a2_leftmost_column(matrix: Vec[Vec[i32]]) -> i32 {
+    if matrix.len() == 0 { return -1; }
+    for col in 0..matrix[0].len() {
+        for row in 0..matrix.len() {
+            if matrix[row][col] == 1 {
+                return col as i32;
+            }
+        }
+    }
+    -1
+}
+// ---- literal + properties -------------------------------------------------
+
+fn literal(matrix: Vec[Vec[i32]]) -> i32 {
+    let mut answer: i64 = -1;
+    for row in matrix {
+        for col in 0..row.len() {
+            if row[col] == 1 and (answer == -1 or col < answer) {
+                answer = col;
+            }
+        }
+    }
+    answer as i32
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1428;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let rows = 1 + next_random(mut seed) % 10;
+        let cols = 1 + next_random(mut seed) % 10;
+        let mut matrix: Vec[Vec[i32]] = [];
+        for _ in 0..rows {
+            let first_one = next_random(mut seed) % (cols + 1);
+            let mut row: Vec[i32] = [];
+            for j in 0..cols {
+                row.push(if j >= first_one { 1 } else { 0 });
+            }
+            matrix.push(row);
+        }
+        let extra_first = next_random(mut seed) % (cols + 1);
+        let want = literal(matrix);
+        let a0 = a0_leftmost_column(matrix);
+        let a1 = Solution1.leftmost_column(matrix);
+        let a2 = a2_leftmost_column(matrix);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(a0 >= -1 and a0 < cols);  // P2 range
+        let mut grown = matrix.clone();
+        let mut extra_row: Vec[i32] = [];
+        for j in 0..cols {
+            extra_row.push(if j >= extra_first { 1 } else { 0 });
+        }
+        grown.push(extra_row);
+        let grown_answer = a0_leftmost_column(grown);
+        t.yes(a0 == -1 or (grown_answer != -1 and grown_answer <= a0));  // P3 extra row never raises a found answer
+        let mut widened: Vec[Vec[i32]] = [];
+        for row in matrix.clone() {
+            let mut new_row: Vec[i32] = [0];
+            for cell in row { new_row.push(cell); }
+            widened.push(new_row);
+        }
+        t.eq(a0_leftmost_column(widened), if a0 == -1 { -1 } else { a0 + 1 });  // P4 zero column shifts
+        let reversed: Vec[Vec[i32]] = (0..rows).map(|i| matrix[rows - 1 - i].clone()).collect();
+        t.eq(a0_leftmost_column(reversed), a0);  // P5 row order invariant
+        t.eq(a0, a1);  // P6 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want + 1) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
