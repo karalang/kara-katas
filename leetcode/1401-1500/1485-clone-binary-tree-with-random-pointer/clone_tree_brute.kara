@@ -1,0 +1,92 @@
+// LeetCode #1485 -- the brute arm: recursive creation over the tree
+// edges, original->clone found by linear search. O(n^2)
+
+fn find_clone(orig: Vec[i64], node: i64) -> i64 {
+    for i in 0..orig.len() {
+        if orig[i] == node { return i; }
+    }
+    -1
+}
+
+fn create(node: i64, val: Vec[i64], left: Vec[i64], right: Vec[i64],
+          orig: mut ref Vec[i64], cval: mut ref Vec[i64]) {
+    if node < 0 { return; }
+    orig.push(node);
+    cval.push(val[node]);
+    create(left[node], val, left, right, mut orig, mut cval);
+    create(right[node], val, left, right, mut orig, mut cval);
+}
+
+fn clone_tree(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+    let n = val.len();
+    let mut orig: Vec[i64] = Vec.new();
+    let mut cval: Vec[i64] = Vec.new();
+    if n > 0 { create(0, val, left, right, mut orig, mut cval); }
+    let mut cleft: Vec[i64] = Vec.filled(n, -1);
+    let mut cright: Vec[i64] = Vec.filled(n, -1);
+    let mut crandom: Vec[i64] = Vec.filled(n, -1);
+    let mut clone_of: Vec[i64] = Vec.filled(n, -1);
+    for i in 0..n {
+        let c = find_clone(orig, i);
+        clone_of[i] = c;
+        if left[i] >= 0 { cleft[c] = find_clone(orig, left[i]); }
+        if right[i] >= 0 { cright[c] = find_clone(orig, right[i]); }
+        if random[i] >= 0 { crandom[c] = find_clone(orig, random[i]); }
+    }
+    serialize(cval, cleft, cright, crandom, clone_of)
+}
+
+fn serialize(cval: Vec[i64], cleft: Vec[i64], cright: Vec[i64], crandom: Vec[i64], clone_of: Vec[i64]) -> Vec[i64] {
+    let mut inv: Vec[i64] = Vec.filled(cval.len(), -1);
+    for i in 0..clone_of.len() { inv[clone_of[i]] = i; }
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..clone_of.len() {
+        let c = clone_of[i];
+        out.push(cval[c]);
+        out.push(if cleft[c] >= 0 { inv[cleft[c]] } else { -1 });
+        out.push(if cright[c] >= 0 { inv[cright[c]] } else { -1 });
+        out.push(if crandom[c] >= 0 { inv[crandom[c]] } else { -1 });
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(xs: Vec[i64]) -> String {
+    let parts: Vec[String] = xs.iter().map(|x| f"{x}").collect();
+    parts.join(",")
+}
+
+fn fold(xs: Vec[i64], check: i64) -> i64 {
+    let mut c = check;
+    for x in xs { c = (c * 131 + x + 100) % 1000000007; }
+    c
+}
+
+fn main() {
+    println(f"{show(clone_tree([1, 4, 7], [-1, 2, -1], [1, -1, -1], [-1, 2, -1]))} | {show(clone_tree([1, 2, 3], [1, -1, -1], [2, -1, -1], [1, 1, 1]))} | {show(clone_tree([1], [-1], [-1], [0]))}");
+    let n = 2000;
+    let mut seed = 42;
+    let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 1000).collect();
+    let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+    let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+    let random: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (n + 1) - 1).collect();
+    println(f"first 2000 of 100000 nodes: checksum {fold(clone_tree(val, left, right, random), 0)}");
+    let mut seed = 1485;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 100).collect();
+        let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+        let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+        let random: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (n + 1) - 1).collect();
+        check = fold(clone_tree(val, left, right, random), check);
+        check = (check * 131 + 7) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}

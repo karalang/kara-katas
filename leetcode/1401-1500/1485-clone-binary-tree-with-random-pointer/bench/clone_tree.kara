@@ -1,0 +1,63 @@
+// LeetCode #1485 bench -- Kāra: the ★ arm (Map clone) on 200 rounds
+// of a 100000-node heap-shaped tree with random pointers.
+
+
+fn clone_tree(val: Vec[i64], left: Vec[i64], right: Vec[i64], random: Vec[i64]) -> Vec[i64] {
+    let n = val.len();
+    let mut map: Map[i64, i64] = Map.new();
+    let mut cval: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = if n > 0 { [0] } else { Vec.new() };
+    while stack.len() > 0 {
+        let node = stack.pop() ?? -1;
+        let _ = map.insert(node, cval.len());
+        cval.push(val[node]);
+        if right[node] >= 0 { stack.push(right[node]); }
+        if left[node] >= 0 { stack.push(left[node]); }
+    }
+    let mut cleft: Vec[i64] = Vec.filled(n, -1);
+    let mut cright: Vec[i64] = Vec.filled(n, -1);
+    let mut crandom: Vec[i64] = Vec.filled(n, -1);
+    let mut clone_of: Vec[i64] = Vec.filled(n, -1);
+    for i in 0..n {
+        let c = map.get(i) ?? -1;
+        clone_of[i] = c;
+        if left[i] >= 0 { cleft[c] = map.get(left[i]) ?? -1; }
+        if right[i] >= 0 { cright[c] = map.get(right[i]) ?? -1; }
+        if random[i] >= 0 { crandom[c] = map.get(random[i]) ?? -1; }
+    }
+    serialize(cval, cleft, cright, crandom, clone_of)
+}
+
+fn serialize(cval: Vec[i64], cleft: Vec[i64], cright: Vec[i64], crandom: Vec[i64], clone_of: Vec[i64]) -> Vec[i64] {
+    let mut inv: Vec[i64] = Vec.filled(cval.len(), -1);
+    for i in 0..clone_of.len() { inv[clone_of[i]] = i; }
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..clone_of.len() {
+        let c = clone_of[i];
+        out.push(cval[c]);
+        out.push(if cleft[c] >= 0 { inv[cleft[c]] } else { -1 });
+        out.push(if cright[c] >= 0 { inv[cright[c]] } else { -1 });
+        out.push(if crandom[c] >= 0 { inv[crandom[c]] } else { -1 });
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let n = 100000;
+    let left: Vec[i64] = (0..n).map(|i| if 2 * i + 1 < n { 2 * i + 1 } else { -1 }).collect();
+    let right: Vec[i64] = (0..n).map(|i| if 2 * i + 2 < n { 2 * i + 2 } else { -1 }).collect();
+    let mut seed = 1485;
+    let mut check: i64 = 0;
+    for _ in 0..200 {
+        let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 1000).collect();
+        let random: Vec[i64] = (0..n).map(|_| next_random(mut seed) % (n + 1) - 1).collect();
+        let got = clone_tree(val, left, right, random);
+        for x in got { check = (check * 131 + x + 100) % 1000000007; }
+    }
+    println(f"200 rounds of 100000 nodes: checksum {check}");
+}
