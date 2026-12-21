@@ -1,0 +1,75 @@
+// LeetCode #1453 -- the Solution arm: fix one dart on the rim and
+// sweep the center angle; each other dart contributes an angular
+// interval (`atan2`/`acos`) of centers covering it. O(n^2 log n)
+
+struct Solution {}
+
+impl Solution {
+    fn num_points(points: Vec[Vec[i32]], r: i32) -> i32 {
+        let rf = r as f64;
+        let mut best: i64 = 0;
+        for i in 0..points.len() {
+            let mut events: Vec[(f64, i64)] = Vec.new();
+            for j in 0..points.len() {
+                if i == j { continue; }
+                let dx = (points[j][0] - points[i][0]) as f64;
+                let dy = (points[j][1] - points[i][1]) as f64;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > 2.0 * rf { continue; }
+                if dist == 0.0 {
+                    events.push((-100.0, 1));
+                    continue;
+                }
+                let base = dy.atan2(dx);
+                let spread = (dist / (2.0 * rf)).acos() + 0.000000001;
+                events.push((base - spread, 1));
+                events.push((base + spread, -1));
+            }
+            events.sort_by(|a, b| if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { b.1.cmp(a.1) });
+            let mut cur: i64 = 1;
+            if cur > best { best = cur; }
+            for e in events {
+                cur += e.1;
+                if cur > best { best = cur; }
+            }
+        }
+        best as i32
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_points(n: i64, span: i64, seed: mut ref i64) -> Vec[Vec[i32]] {
+    (0..n).map(|_| [(next_random(mut seed) % span) as i32, (next_random(mut seed) % span) as i32]).collect()
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.num_points([[-2, 0], [2, 0], [0, 2], [0, -2]], 2),
+        Solution.num_points([[-3, 0], [3, 0], [2, 6], [5, 4], [0, 9], [7, 8]], 5),
+        Solution.num_points([[0, 0]], 1),
+        Solution.num_points([[0, 0], [3, 0]], 1),
+        Solution.num_points([[0, 0], [0, 0], [1, 0]], 1),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1453;
+    let drawn = drawn_points(300, 101, mut seed);
+    let big: Vec[Vec[i32]] = (0..300).map(|i| drawn[i].clone()).collect();
+    println(f"300 points: {Solution.num_points(big, 10)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let points: Vec[Vec[i32]] = (0..n).map(|_| [(next_random(mut seed) % 11 - 5) as i32, (next_random(mut seed) % 11 - 5) as i32]).collect();
+        let r = (1 + next_random(mut seed) % 5) as i32;
+        let got = Solution.num_points(points, r);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

@@ -1,0 +1,164 @@
+// LeetCode #1453: differential test of the three arms against the
+// candidate-center enumeration read literally, with five more
+// properties. Counts only cross the float boundary, so checks are exact.
+
+// ---- num_points.kara ----
+
+fn a0_count_inside(points: Vec[Vec[i32]], cx: f64, cy: f64, r: f64) -> i64 {
+    let mut count: i64 = 0;
+    for p in points {
+        let dx = p[0] as f64 - cx;
+        let dy = p[1] as f64 - cy;
+        if dx * dx + dy * dy <= r * r + 0.000000001 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn a0_num_points(points: Vec[Vec[i32]], r: i32) -> i32 {
+    let rf = r as f64;
+    let mut best: i64 = 0;
+    for i in 0..points.len() {
+        let single = a0_count_inside(points, points[i][0] as f64, points[i][1] as f64, rf);
+        if single > best { best = single; }
+        for j in 0..points.len() {
+            if i == j { continue; }
+            let dx = (points[j][0] - points[i][0]) as f64;
+            let dy = (points[j][1] - points[i][1]) as f64;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 2.0 * rf or dist == 0.0 { continue; }
+            let h = (rf * rf - dist * dist / 4.0).sqrt();
+            let mx = (points[i][0] + points[j][0]) as f64 / 2.0;
+            let my = (points[i][1] + points[j][1]) as f64 / 2.0;
+            let ox = -dy / dist * h;
+            let oy = dx / dist * h;
+            let c1 = a0_count_inside(points, mx + ox, my + oy, rf);
+            if c1 > best { best = c1; }
+            let c2 = a0_count_inside(points, mx - ox, my - oy, rf);
+            if c2 > best { best = c2; }
+        }
+    }
+    best as i32
+}
+// ---- num_points_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn num_points(points: Vec[Vec[i32]], r: i32) -> i32 {
+        let rf = r as f64;
+        let mut best: i64 = 0;
+        for i in 0..points.len() {
+            let mut events: Vec[(f64, i64)] = Vec.new();
+            for j in 0..points.len() {
+                if i == j { continue; }
+                let dx = (points[j][0] - points[i][0]) as f64;
+                let dy = (points[j][1] - points[i][1]) as f64;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > 2.0 * rf { continue; }
+                if dist == 0.0 {
+                    events.push((-100.0, 1));
+                    continue;
+                }
+                let base = dy.atan2(dx);
+                let spread = (dist / (2.0 * rf)).acos() + 0.000000001;
+                events.push((base - spread, 1));
+                events.push((base + spread, -1));
+            }
+            events.sort_by(|a, b| if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { b.1.cmp(a.1) });
+            let mut cur: i64 = 1;
+            if cur > best { best = cur; }
+            for e in events {
+                cur += e.1;
+                if cur > best { best = cur; }
+            }
+        }
+        best as i32
+    }
+}
+// ---- num_points_brute.kara ----
+
+fn a2_num_points(points: Vec[Vec[i32]], r: i32) -> i32 {
+    let rf = r as f64;
+    let mut centers: Vec[(f64, f64)] = Vec.new();
+    for p in points {
+        centers.push((p[0] as f64, p[1] as f64));
+    }
+    for i in 0..points.len() {
+        for j in i + 1..points.len() {
+            let dx = (points[j][0] - points[i][0]) as f64;
+            let dy = (points[j][1] - points[i][1]) as f64;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 2.0 * rf or dist == 0.0 { continue; }
+            let h = (rf * rf - dist * dist / 4.0).sqrt();
+            let mx = (points[i][0] + points[j][0]) as f64 / 2.0;
+            let my = (points[i][1] + points[j][1]) as f64 / 2.0;
+            centers.push((mx - dy / dist * h, my + dx / dist * h));
+            centers.push((mx + dy / dist * h, my - dx / dist * h));
+        }
+    }
+    let mut best: i64 = 0;
+    for c in centers {
+        let mut count: i64 = 0;
+        for p in points {
+            let dx = p[0] as f64 - c.0;
+            let dy = p[1] as f64 - c.1;
+            if dx * dx + dy * dy <= rf * rf + 0.000000001 {
+                count += 1;
+            }
+        }
+        if count > best { best = count; }
+    }
+    best as i32
+}
+// ---- literal + properties -------------------------------------------------
+
+fn literal(points: Vec[Vec[i32]], r: i32) -> i32 {
+    a2_num_points(points, r)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1453;
+    let mut check: i64 = 0;
+    for _case in 0..1200 {
+        let n = 1 + next_random(mut seed) % 10;
+        let points: Vec[Vec[i32]] = (0..n).map(|_| [(next_random(mut seed) % 11 - 5) as i32, (next_random(mut seed) % 11 - 5) as i32]).collect();
+        let r = (1 + next_random(mut seed) % 5) as i32;
+        let want = literal(points, r);
+        let a0 = a0_num_points(points, r);
+        let a1 = Solution1.num_points(points, r);
+        let a2 = a2_num_points(points, r);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(a0 >= 1 and a0 <= n);  // P2 range
+        t.yes(a0_num_points(points, r + 1) >= a0);  // P3 a bigger board never holds fewer
+        let moved: Vec[Vec[i32]] = points.iter().map(|p| [p[0] + 100, p[1] - 50]).collect();
+        t.eq(a0_num_points(moved, r), a0);  // P4 translation invariant
+        let flipped: Vec[Vec[i32]] = points.iter().map(|p| [-p[0], p[1]]).collect();
+        t.eq(a0_num_points(flipped, r), a0);  // P5 reflection invariant
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1200 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
