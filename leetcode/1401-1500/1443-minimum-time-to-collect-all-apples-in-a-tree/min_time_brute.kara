@@ -1,0 +1,76 @@
+// LeetCode #1443 -- the brute arm: parent pointers by edge scans,
+// then climb from every apple marking needed edges. O(n^2)
+
+fn min_time(n: i32, edges: Vec[Vec[i32]], has_apple: Vec[bool]) -> i32 {
+    let mut parent: Vec[i64] = (0..n).map(|_| -1).collect();
+    let mut seen: Vec[bool] = (0..n).map(|_| false).collect();
+    let mut stack: Vec[i64] = [0];
+    seen[0] = true;
+    while stack.len() > 0 {
+        let node = stack.pop() ?? -1;
+        for e in edges {
+            let other = if e[0] == node { e[1] } else if e[1] == node { e[0] } else { -1 };
+            if other >= 0 and not seen[other] {
+                seen[other] = true;
+                parent[other] = node;
+                stack.push(other);
+            }
+        }
+    }
+    let mut needed: Vec[bool] = (0..n).map(|_| false).collect();
+    for node in 0..n {
+        if has_apple[node] {
+            let mut cur: i64 = node;
+            while cur > 0 and not needed[cur] {
+                needed[cur] = true;
+                cur = parent[cur];
+            }
+        }
+    }
+    (needed.iter().filter(|b| b).count() * 2) as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn heap_tree(n: i64, seed: mut ref i64) -> (Vec[Vec[i32]], Vec[bool]) {
+    let mut edges: Vec[Vec[i32]] = Vec.new();
+    for i in 1..n {
+        edges.push([((i - 1) / 2) as i32, i as i32]);
+    }
+    let apples: Vec[bool] = (0..n).map(|i| i % 7 == 0 and i > 0).collect();
+    (edges, apples)
+}
+
+fn main() {
+    let e7: Vec[Vec[i32]] = [[0, 1], [0, 2], [1, 4], [1, 5], [2, 3], [2, 6]];
+    let shown: Vec[String] = [
+        min_time(7, e7, [false, false, true, false, true, true, false]),
+        min_time(7, e7, [false, false, true, false, false, true, false]),
+        min_time(7, e7, [false, false, false, false, false, false, false]),
+        min_time(1, [], [true]),
+        min_time(4, [[0, 1], [1, 2], [2, 3]], [false, false, false, true]),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1443;
+    let (edges, apples) = heap_tree(2000, mut seed);
+    println(f"first 2000 of 100000 nodes: {min_time(2000, edges, apples)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut edges: Vec[Vec[i32]] = Vec.new();
+        for i in 1..n {
+            edges.push([(next_random(mut seed) % i) as i32, i as i32]);
+        }
+        let apples: Vec[bool] = (0..n).map(|_| next_random(mut seed) % 3 == 0).collect();
+        let got = min_time(n as i32, edges, apples);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}
