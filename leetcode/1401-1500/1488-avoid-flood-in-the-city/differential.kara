@@ -1,0 +1,242 @@
+// LeetCode #1488: Avoid Flood in The City -- differential test of
+// the three arms: every answer is validated by simulation (answers
+// need not match exactly in general, though the canonical greedy
+// makes these three agree), impossibility must agree, plus four
+// more properties.
+
+// ---- avoid_flood.kara ----
+
+// LeetCode #1488: Avoid Flood in The City -- the ★ arm: dry days in
+// a SortedSet, each lake's last rain in a Map; on a repeat rain pick
+// the smallest dry day after that lake's last rain (range_inclusive
+// iteration, first element), else flood. Unused dry days dry lake 1.
+// O(n log n)
+
+fn a0_avoid_flood(rains: Vec[i64]) -> Vec[i64] {
+    let n = rains.len();
+    let mut ans: Vec[i64] = Vec.new();
+    let mut dry: SortedSet[i64] = SortedSet.new();
+    for i in 0..n {
+        if rains[i] == 0 {
+            dry.insert(i);
+            ans.push(1);
+        } else {
+            ans.push(-1);
+        }
+    }
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let lake = rains[i];
+        if lake > 0 {
+            let prev = last.get(lake) ?? -1;
+            if prev >= 0 {
+                let mut chosen: i64 = -1;
+                for d in dry.range_inclusive(prev + 1, n) {
+                    chosen = d;
+                    break;
+                }
+                if chosen < 0 or chosen >= i {
+                    return Vec.new();
+                }
+                ans[chosen] = lake;
+                dry.remove(chosen);
+            }
+            let _ = last.insert(lake, i);
+        }
+    }
+    ans
+}
+// ---- avoid_flood_solution.kara ----
+
+// LeetCode #1488: Avoid Flood in The City -- the Solution arm: dry
+// days in a plain Vec, linear scan for the first dry day after the
+// lake's last rain and remove it. O(n^2) worst case.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn avoid_flood(rains: own Vec[i64]) -> Vec[i64] {
+        let n = rains.len();
+        let mut ans: Vec[i64] = Vec.new();
+        let mut dry: Vec[i64] = Vec.new();
+        for i in 0..n {
+            if rains[i] == 0 {
+                dry.push(i);
+                ans.push(1);
+            } else {
+                ans.push(-1);
+            }
+        }
+        let mut last: Map[i64, i64] = Map.new();
+        for i in 0..n {
+            let lake = rains[i];
+            if lake > 0 {
+                let prev = last.get(lake) ?? -1;
+                if prev >= 0 {
+                    let mut at: i64 = -1;
+                    for j in 0..dry.len() {
+                        if dry[j] > prev {
+                            at = j;
+                            break;
+                        }
+                    }
+                    if at < 0 or dry[at] >= i {
+                        return Vec.new();
+                    }
+                    ans[dry[at]] = lake;
+                    let _ = dry.remove(at);
+                }
+                let _ = last.insert(lake, i);
+            }
+        }
+        ans
+    }
+}
+// ---- avoid_flood_brute.kara ----
+
+// LeetCode #1488: Avoid Flood in The City -- the brute arm:
+// backtracking search over repeat-rain events. Each repeat rain
+// (lake, previous rain day) must claim a distinct dry day after the
+// previous rain and before it; dry days are tried in ascending
+// order and a complete assignment is verified by simulation.
+// Exponential worst case; unused dry days dry lake 1.
+
+fn a2_simulate_ok(rains: Vec[i64], ans: Vec[i64]) -> bool {
+    let mut full: Set[i64] = Set.new();
+    for i in 0..rains.len() {
+        if rains[i] > 0 {
+            if ans[i] != -1 or full.contains(rains[i]) {
+                return false;
+            }
+            full.insert(rains[i]);
+        } else {
+            if ans[i] < 1 {
+                return false;
+            }
+            full.remove(ans[i]);
+        }
+    }
+    true
+}
+
+fn a2_search(k: i64, lakes: Vec[i64], prevs: Vec[i64], befores: Vec[i64],
+          dry: Vec[i64], used: mut ref Vec[bool], ans: mut ref Vec[i64],
+          rains: Vec[i64]) -> bool {
+    if k == lakes.len() {
+        return a2_simulate_ok(rains, ans);
+    }
+    for j in 0..dry.len() {
+        let d = dry[j];
+        if not used[j] and d > prevs[k] and d < befores[k] {
+            used[j] = true;
+            ans[d] = lakes[k];
+            if a2_search(k + 1, lakes, prevs, befores, dry, mut used, mut ans, rains) {
+                return true;
+            }
+            used[j] = false;
+            ans[d] = 1;
+        }
+    }
+    false
+}
+
+fn a2_avoid_flood(rains: Vec[i64]) -> Vec[i64] {
+    let n = rains.len();
+    let mut ans: Vec[i64] = Vec.new();
+    let mut dry: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if rains[i] == 0 {
+            dry.push(i);
+            ans.push(1);
+        } else {
+            ans.push(-1);
+        }
+    }
+    let mut lakes: Vec[i64] = Vec.new();
+    let mut prevs: Vec[i64] = Vec.new();
+    let mut befores: Vec[i64] = Vec.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let lake = rains[i];
+        if lake > 0 {
+            let prev = last.get(lake) ?? -1;
+            if prev >= 0 {
+                lakes.push(lake);
+                prevs.push(prev);
+                befores.push(i);
+            }
+            let _ = last.insert(lake, i);
+        }
+    }
+    let mut used: Vec[bool] = Vec.filled(dry.len(), false);
+    if a2_search(0, lakes, prevs, befores, dry, mut used, mut ans, rains) {
+        ans
+    } else {
+        Vec.new()
+    }
+}
+// ---- literal validation + properties --------------------------------------
+
+fn valid(rains: Vec[i64], ans: Vec[i64]) -> bool {
+    if ans.len() == 0 {
+        return true;
+    }
+    if ans.len() != rains.len() {
+        return false;
+    }
+    a2_simulate_ok(rains, ans)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(ans: Vec[i64], check: i64) -> i64 {
+    let mut c = (check * 131 + ans.len() + 2) % 1000000007;
+    for x in ans {
+        c = (c * 131 + x + 2) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1488;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let rains: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 4).collect();
+        let a0 = a0_avoid_flood(rains);
+        let a1 = Solution1.avoid_flood(rains.clone());
+        let a2 = a2_avoid_flood(rains);
+        t.yes(valid(rains, a0));  // P1 every arm's answer simulates
+        t.yes(valid(rains, a1));
+        t.yes(valid(rains, a2));
+        t.eq(a0.len(), a1.len());  // P2 impossibility agreement
+        t.eq(a0.len(), a2.len());
+        t.eq(fold(a0, 0), fold(a2, 0));  // P3 canonical answers agree
+        let mut grown = rains.clone();
+        grown.push(0);
+        t.yes((a0_avoid_flood(grown).len() == 0) == (a0.len() == 0));  // P4 trailing dry day changes nothing
+        let shifted: Vec[i64] = rains.iter().map(|x| if x > 0 { x + 100 } else { 0 }).collect();
+        let s0 = a0_avoid_flood(shifted);
+        t.eq(s0.len(), a0.len());  // P5 renaming lakes preserves solvability
+        t.yes(valid(shifted, s0));
+        check = fold(a0, check);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

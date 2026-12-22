@@ -1,0 +1,118 @@
+// LeetCode #1490: Clone N-ary Tree -- the ★ arm: build a recursive
+// struct Node { val, children: Vec[Node] } from the val/children
+// index arrays, deep-clone it recursively into fresh Nodes, then
+// serialize the clone level-order with -1 as the null separator
+// (LeetCode's format, trailing separators trimmed). O(n)
+
+#[derive(Clone)]
+struct Node {
+    val: i64,
+    children: Vec[Node],
+}
+
+fn build_node(i: i64, val: Vec[i64], children: Vec[Vec[i64]]) -> Node {
+    let mut kids: Vec[Node] = Vec.new();
+    for c in children[i] {
+        kids.push(build_node(c, val, children));
+    }
+    Node { val: val[i], children: kids }
+}
+
+fn clone_node(node: Node) -> Node {
+    let mut kids: Vec[Node] = Vec.new();
+    for c in node.children {
+        kids.push(clone_node(c));
+    }
+    Node { val: node.val, children: kids }
+}
+
+fn serialize_node(root: Node) -> Vec[i64] {
+    let mut out: Vec[i64] = [root.val, -1];
+    let mut level: Vec[ref Node] = [root];
+    while level.len() > 0 {
+        let mut next: Vec[ref Node] = Vec.new();
+        for node in level {
+            for c in node.children {
+                out.push(c.val);
+                next.push(c);
+            }
+            out.push(-1);
+        }
+        level = next;
+    }
+    while out.len() > 0 and out[out.len() - 1] == -1 {
+        let _ = out.pop();
+    }
+    out
+}
+
+fn clone_tree(val: Vec[i64], children: Vec[Vec[i64]]) -> Vec[i64] {
+    if val.len() == 0 {
+        return Vec.new();
+    }
+    serialize_node(clone_node(build_node(0, val, children)))
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(xs: Vec[i64]) -> String {
+    let parts: Vec[String] = xs.iter().map(|x| if x < 0 { "null".to_string() } else { f"{x}" }).collect();
+    f"[{parts.join(",")}]"
+}
+
+fn fold(xs: Vec[i64], check: i64) -> i64 {
+    let mut c = (check * 131 + xs.len() + 2) % 1000000007;
+    for x in xs {
+        c = (c * 131 + x + 2) % 1000000007;
+    }
+    c
+}
+
+fn heap_children(n: i64) -> Vec[Vec[i64]] {
+    let mut children: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let mut kids: Vec[i64] = Vec.new();
+        for k in 1..4 {
+            if 3 * i + k < n {
+                kids.push(3 * i + k);
+            }
+        }
+        children.push(kids);
+    }
+    children
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(clone_tree([1, 3, 2, 4, 5, 6], [[1, 2, 3], [4, 5], [], [], [], []])),
+        show(clone_tree([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+            [[1, 2, 3, 4], [], [5, 6], [7], [8, 9], [], [10], [11], [12], [], [13], [], [], []])),
+        show(clone_tree([], [])),
+        show(clone_tree([7], [[]])),
+    ].into_iter().collect();
+    println(shown.join(" | "));
+    let mut seed = 1490;
+    let n = 100000;
+    let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 1000).collect();
+    println(f"100000 nodes: checksum {fold(clone_tree(val, heap_children(n)), 0)}");
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let m = next_random(mut seed) % 31;
+        let val: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 100).collect();
+        let mut children: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            children.push(Vec.new());
+        }
+        for i in 1..m {
+            let parent = next_random(mut seed) % i;
+            children[parent].push(i);
+        }
+        check = fold(clone_tree(val, children), check);
+    }
+    println(f"2000 random cases: checksum {check}");
+}

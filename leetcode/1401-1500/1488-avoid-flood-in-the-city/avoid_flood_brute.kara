@@ -1,0 +1,131 @@
+// LeetCode #1488: Avoid Flood in The City -- the brute arm:
+// backtracking search over repeat-rain events. Each repeat rain
+// (lake, previous rain day) must claim a distinct dry day after the
+// previous rain and before it; dry days are tried in ascending
+// order and a complete assignment is verified by simulation.
+// Exponential worst case; unused dry days dry lake 1.
+
+fn simulate_ok(rains: Vec[i64], ans: Vec[i64]) -> bool {
+    let mut full: Set[i64] = Set.new();
+    for i in 0..rains.len() {
+        if rains[i] > 0 {
+            if ans[i] != -1 or full.contains(rains[i]) {
+                return false;
+            }
+            full.insert(rains[i]);
+        } else {
+            if ans[i] < 1 {
+                return false;
+            }
+            full.remove(ans[i]);
+        }
+    }
+    true
+}
+
+fn search(k: i64, lakes: Vec[i64], prevs: Vec[i64], befores: Vec[i64],
+          dry: Vec[i64], used: mut ref Vec[bool], ans: mut ref Vec[i64],
+          rains: Vec[i64]) -> bool {
+    if k == lakes.len() {
+        return simulate_ok(rains, ans);
+    }
+    for j in 0..dry.len() {
+        let d = dry[j];
+        if not used[j] and d > prevs[k] and d < befores[k] {
+            used[j] = true;
+            ans[d] = lakes[k];
+            if search(k + 1, lakes, prevs, befores, dry, mut used, mut ans, rains) {
+                return true;
+            }
+            used[j] = false;
+            ans[d] = 1;
+        }
+    }
+    false
+}
+
+fn avoid_flood_brute(rains: Vec[i64]) -> Vec[i64] {
+    let n = rains.len();
+    let mut ans: Vec[i64] = Vec.new();
+    let mut dry: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if rains[i] == 0 {
+            dry.push(i);
+            ans.push(1);
+        } else {
+            ans.push(-1);
+        }
+    }
+    let mut lakes: Vec[i64] = Vec.new();
+    let mut prevs: Vec[i64] = Vec.new();
+    let mut befores: Vec[i64] = Vec.new();
+    let mut last: Map[i64, i64] = Map.new();
+    for i in 0..n {
+        let lake = rains[i];
+        if lake > 0 {
+            let prev = last.get(lake) ?? -1;
+            if prev >= 0 {
+                lakes.push(lake);
+                prevs.push(prev);
+                befores.push(i);
+            }
+            let _ = last.insert(lake, i);
+        }
+    }
+    let mut used: Vec[bool] = Vec.filled(dry.len(), false);
+    if search(0, lakes, prevs, befores, dry, mut used, mut ans, rains) {
+        ans
+    } else {
+        Vec.new()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(ans: Vec[i64]) -> String {
+    if ans.len() == 0 {
+        return "[]";
+    }
+    let parts: Vec[String] = ans.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(",")}]"
+}
+
+fn fold(ans: Vec[i64], check: i64) -> i64 {
+    let mut c = (check * 131 + ans.len() + 2) % 1000000007;
+    for x in ans {
+        c = (c * 131 + x + 2) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(avoid_flood_brute([1, 2, 3, 4])),
+        show(avoid_flood_brute([1, 2, 0, 0, 2, 1])),
+        show(avoid_flood_brute([1, 2, 0, 1, 2])),
+        show(avoid_flood_brute([69, 0, 0, 0, 69])),
+        show(avoid_flood_brute([0, 0])),
+        show(avoid_flood_brute([1, 0, 1])),
+        show(avoid_flood_brute([1, 1])),
+    ].into_iter().collect();
+    println(shown.join(" | "));
+    let mut seed = 1488;
+    let mut rains: Vec[i64] = Vec.new();
+    for _ in 0..50000 {
+        rains.push(1 + next_random(mut seed) % 1000);
+        rains.push(0);
+    }
+    println(f"first 400 of 100000 days: checksum {fold(avoid_flood_brute(rains[0..400].to_vec()), 0)}");
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 16;
+        let case: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 5).collect();
+        check = fold(avoid_flood_brute(case), check);
+    }
+    println(f"2000 random cases: checksum {check}");
+}
