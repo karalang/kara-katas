@@ -1,0 +1,145 @@
+// LeetCode #1772: Sort Features by Popularity -- the Solution arm:
+// each response is split into a Set[String] of its words (repeats
+// collapse), feature words in the set bump a Map[String, i64]
+// count, and indices are sorted by the explicit (-count, index)
+// key, so the tie rule does not rely on sort stability.
+
+struct Solution {}
+
+impl Solution {
+    fn sort_features(features: own Vec[String], responses: own Vec[String]) -> Vec[String] {
+        let mut counts: Map[String, i64] = Map.new();
+        for f in features {
+            let _ = counts.insert(f.clone(), 0);
+        }
+        for r in 0..responses.len() {
+            let seen: Set[String] = responses[r].split(" ").map(|w| w.to_string()).collect();
+            for w in seen {
+                if counts.contains_key(w) {
+                    counts[w] += 1;
+                }
+            }
+        }
+        let mut order: Vec[i64] = (0..features.len()).collect();
+        order.sort_by_key(|i| (-(counts.get(features[i]) ?? 0), i));
+        order.iter().map(|i| features[i].clone()).collect()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn feature_name(i: i64) -> String {
+    let mut s = String.new();
+    s.push('f');
+    s.push(((97 + i / 676) as u8) as char);
+    s.push(((97 + (i / 26) % 26) as u8) as char);
+    s.push(((97 + i % 26) as u8) as char);
+    s
+}
+
+fn noise_word(i: i64) -> String {
+    ["the", "like", "wow", "very", "cool"][i].to_string()
+}
+
+fn show(ans: Vec[String]) -> String {
+    f"[{ans.join(",")}]"
+}
+
+fn fold_indices(ans: Vec[String], features: Vec[String], check: i64) -> i64 {
+    let mut index_of: Map[String, i64] = Map.new();
+    for i in 0..features.len() {
+        let _ = index_of.insert(features[i].clone(), i);
+    }
+    let mut c = (check * 131 + ans.len() + 2) % 1000000007;
+    for name in ans {
+        c = (c * 131 + (index_of.get(name) ?? -1) + 2) % 1000000007;
+    }
+    c
+}
+
+fn gen_case(seed: mut ref i64) -> (Vec[String], Vec[String]) {
+    let pool: Vec[String] = ["a", "aa", "b", "lock", "locker", "touch", "cool",
+        "cooler", "x", "xy", "feat", "feature"].into_iter().collect();
+    let nf = 1 + next_random(mut seed) % 8;
+    let start = next_random(mut seed) % 12;
+    let mut features: Vec[String] = Vec.new();
+    for i in 0..nf {
+        features.push(pool[(start + i) % 12].clone());
+    }
+    let nr = next_random(mut seed) % 10;
+    let mut responses: Vec[String] = Vec.new();
+    for _ in 0..nr {
+        let nw = 1 + next_random(mut seed) % 6;
+        let mut s = String.new();
+        for j in 0..nw {
+            if j > 0 {
+                s.push(' ');
+            }
+            let d = next_random(mut seed);
+            let kind = d % 10;
+            if kind < 7 {
+                s.push_str(features[(d / 10) % nf]);
+            } else if kind < 9 {
+                let f = ref features[(d / 10) % nf];
+                if d % 2 == 0 {
+                    s.push_str(f);
+                    s.push('s');
+                } else {
+                    s.push('s');
+                    s.push_str(f);
+                }
+            } else {
+                s.push_str(noise_word((d / 10) % 5));
+            }
+        }
+        responses.push(s);
+    }
+    (features, responses)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(Solution.sort_features(["cooler", "lock", "touch"].into_iter().collect(),
+            ["i like cooler cooler", "lock touch cool", "locker like touch"].into_iter().collect())),
+        show(Solution.sort_features(["a", "aa", "b", "c"].into_iter().collect(),
+            ["a", "a a a a a", "b a", "b a", "b a", "b a", "c"].into_iter().collect())),
+        show(Solution.sort_features(["lock", "locker"].into_iter().collect(),
+            ["locker lock", "locker"].into_iter().collect())),
+        show(Solution.sort_features(["b", "a"].into_iter().collect(), Vec.new())),
+    ].into_iter().collect();
+    println(shown.join(" | "));
+    let mut seed = 1772;
+    let mut features: Vec[String] = Vec.new();
+    for i in 0..1000 {
+        features.push(feature_name(i));
+    }
+    let mut responses: Vec[String] = Vec.new();
+    for _ in 0..100000 {
+        let mut s = String.new();
+        for j in 0..6 {
+            if j > 0 {
+                s.push(' ');
+            }
+            let d = next_random(mut seed);
+            if d % 10 == 0 {
+                s.push_str(noise_word((d / 10) % 5));
+            } else {
+                let t = (d / 10) % 1000;
+                s.push_str(features[t * t / 1000]);
+            }
+        }
+        responses.push(s);
+    }
+    println(f"1000 features, 100000 responses: checksum {fold_indices(Solution.sort_features(features.clone(), responses), features, 0)}");
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let (case_features, case_responses) = gen_case(mut seed);
+        check = fold_indices(Solution.sort_features(case_features.clone(), case_responses), case_features, check);
+    }
+    println(f"2000 random cases: checksum {check}");
+}

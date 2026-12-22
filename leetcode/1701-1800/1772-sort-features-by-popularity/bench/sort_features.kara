@@ -1,0 +1,79 @@
+// LeetCode #1772 bench -- Kāra: the ★ arm (Map[String, i64] counts
+// and last-seen response, stable sort_by on count descending) on
+// 10 rounds of 50000 responses of 6 words over 1000 features
+// (f + three base-26 letters); words are noise 1 time in 10, else a
+// feature skewed toward low indices (t*t/1000), all from the LCG.
+
+fn sort_features(features: Vec[String], responses: Vec[String]) -> Vec[String] {
+    let mut counts: Map[String, i64] = Map.new();
+    for f in features {
+        let _ = counts.insert(f.clone(), 0);
+    }
+    let mut last_seen: Map[String, i64] = Map.new();
+    for r in 0..responses.len() {
+        for w in responses[r].split(" ") {
+            if counts.contains_key(w) and (last_seen.get(w) ?? -1) != r {
+                let _ = last_seen.insert(w.to_string(), r);
+                counts[w] += 1;
+            }
+        }
+    }
+    let mut out = features.clone();
+    out.sort_by(|a, b| (counts.get(b) ?? 0).cmp(counts.get(a) ?? 0));
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn feature_name(i: i64) -> String {
+    let mut s = String.new();
+    s.push('f');
+    s.push(((97 + i / 676) as u8) as char);
+    s.push(((97 + (i / 26) % 26) as u8) as char);
+    s.push(((97 + i % 26) as u8) as char);
+    s
+}
+
+fn noise_word(i: i64) -> String {
+    ["the", "like", "wow", "very", "cool"][i].to_string()
+}
+
+fn main() {
+    let mut features: Vec[String] = Vec.new();
+    for i in 0..1000 {
+        features.push(feature_name(i));
+    }
+    let mut seed = 1772;
+    let mut check: i64 = 0;
+    for _ in 0..10 {
+        let mut responses: Vec[String] = Vec.new();
+        for _ in 0..50000 {
+            let mut s = String.new();
+            for j in 0..6 {
+                if j > 0 {
+                    s.push(' ');
+                }
+                let d = next_random(mut seed);
+                if d % 10 == 0 {
+                    s.push_str(noise_word((d / 10) % 5));
+                } else {
+                    let t = (d / 10) % 1000;
+                    s.push_str(features[t * t / 1000]);
+                }
+            }
+            responses.push(s);
+        }
+        let ans = sort_features(features, responses);
+        check = (check * 131 + ans.len() + 2) % 1000000007;
+        for name in ans {
+            let b = name.bytes();
+            let idx = ((b[1] as i64 - 97) * 26 + (b[2] as i64 - 97)) * 26
+                + (b[3] as i64 - 97);
+            check = (check * 131 + idx + 2) % 1000000007;
+        }
+    }
+    println(f"10 rounds of 50000 responses, 1000 features: checksum {check}");
+}

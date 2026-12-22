@@ -1,0 +1,287 @@
+// LeetCode #1772: Sort Features by Popularity -- differential test
+// of the three arms against the statement read literally (a feature
+// counts a response when one of its split words equals the feature;
+// stable insertion sort by count descending), plus five properties.
+
+// ---- sort_features.kara ----
+
+// LeetCode #1772: Sort Features by Popularity -- the ★ arm: mention
+// counts in a Map[String, i64], a second Map[String, i64] holding
+// the last response each feature was counted in (so repeats inside
+// one response count once), then a stable sort_by on the count
+// descending -- ties keep the original order because the sort is
+// stable (probed: 5000 items over 5 keys keep input order within
+// each key). O(words + F log F)
+
+fn a0_sort_features(features: Vec[String], responses: Vec[String]) -> Vec[String] {
+    let mut counts: Map[String, i64] = Map.new();
+    for f in features {
+        let _ = counts.insert(f.clone(), 0);
+    }
+    let mut last_seen: Map[String, i64] = Map.new();
+    for r in 0..responses.len() {
+        for w in responses[r].split(" ") {
+            if counts.contains_key(w) and (last_seen.get(w) ?? -1) != r {
+                let _ = last_seen.insert(w.to_string(), r);
+                counts[w] += 1;
+            }
+        }
+    }
+    let mut out = features.clone();
+    out.sort_by(|a, b| (counts.get(b) ?? 0).cmp(counts.get(a) ?? 0));
+    out
+}
+
+// ---- sort_features_solution.kara ----
+
+// LeetCode #1772: Sort Features by Popularity -- the Solution arm:
+// each response is split into a Set[String] of its words (repeats
+// collapse), feature words in the set bump a Map[String, i64]
+// count, and indices are sorted by the explicit (-count, index)
+// key, so the tie rule does not rely on sort stability.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn sort_features(features: own Vec[String], responses: own Vec[String]) -> Vec[String] {
+        let mut counts: Map[String, i64] = Map.new();
+        for f in features {
+            let _ = counts.insert(f.clone(), 0);
+        }
+        for r in 0..responses.len() {
+            let seen: Set[String] = responses[r].split(" ").map(|w| w.to_string()).collect();
+            for w in seen {
+                if counts.contains_key(w) {
+                    counts[w] += 1;
+                }
+            }
+        }
+        let mut order: Vec[i64] = (0..features.len()).collect();
+        order.sort_by_key(|i| (-(counts.get(features[i]) ?? 0), i));
+        order.iter().map(|i| features[i].clone()).collect()
+    }
+}
+
+// ---- sort_features_brute.kara ----
+
+// LeetCode #1772: Sort Features by Popularity -- the brute arm:
+// for every feature and every response, a word-boundary substring
+// scan over the response bytes (a match must start at the string
+// start or after a space, and end at the string end or before a
+// space, so "lock" does not match inside "locker"); the first
+// match in a response counts it once. Indices are then picked by
+// repeated best-remaining selection on (count desc, index asc).
+// O(F * R * L + F^2)
+
+fn a2_mentioned(feature: String, response: String) -> bool {
+    let f = feature.bytes();
+    let s = response.bytes();
+    if f.len() > s.len() {
+        return false;
+    }
+    for i in 0..(s.len() - f.len() + 1) {
+        if i > 0 and s[i - 1] != 32 {
+            continue;
+        }
+        let end = i + f.len();
+        if end < s.len() and s[end] != 32 {
+            continue;
+        }
+        let mut same = true;
+        for j in 0..f.len() {
+            if s[i + j] != f[j] {
+                same = false;
+                break;
+            }
+        }
+        if same {
+            return true;
+        }
+    }
+    false
+}
+
+fn a2_sort_features_brute(features: Vec[String], responses: Vec[String]) -> Vec[String] {
+    let mut counts: Vec[i64] = Vec.filled(features.len(), 0);
+    for i in 0..features.len() {
+        for r in 0..responses.len() {
+            if a2_mentioned(features[i], responses[r]) {
+                counts[i] += 1;
+            }
+        }
+    }
+    let mut used: Vec[bool] = Vec.filled(features.len(), false);
+    let mut out: Vec[String] = Vec.new();
+    for _ in 0..features.len() {
+        let mut best: i64 = -1;
+        for i in 0..features.len() {
+            if not used[i] and (best < 0 or counts[i] > counts[best]) {
+                best = i;
+            }
+        }
+        used[best] = true;
+        out.push(features[best].clone());
+    }
+    out
+}
+
+// ---- literal definition + properties --------------------------------------
+
+fn literal_counts(features: Vec[String], responses: Vec[String]) -> Vec[i64] {
+    let mut counts: Vec[i64] = Vec.filled(features.len(), 0);
+    for i in 0..features.len() {
+        for r in 0..responses.len() {
+            let mut hit = false;
+            for w in responses[r].split(" ") {
+                if w == features[i] {
+                    hit = true;
+                }
+            }
+            if hit {
+                counts[i] += 1;
+            }
+        }
+    }
+    counts
+}
+
+fn literal(features: Vec[String], responses: Vec[String]) -> Vec[String] {
+    let counts = literal_counts(features, responses);
+    let mut order: Vec[i64] = (0..features.len()).collect();
+    for i in 1..order.len() {
+        let key = order[i];
+        let mut j = i;
+        while j > 0 and counts[order[j - 1]] < counts[key] {
+            order[j] = order[j - 1];
+            j -= 1;
+        }
+        order[j] = key;
+    }
+    order.iter().map(|i| features[i].clone()).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn noise_word(i: i64) -> String {
+    ["the", "like", "wow", "very", "cool"][i].to_string()
+}
+
+fn fold_indices(ans: Vec[String], features: Vec[String], check: i64) -> i64 {
+    let mut index_of: Map[String, i64] = Map.new();
+    for i in 0..features.len() {
+        let _ = index_of.insert(features[i].clone(), i);
+    }
+    let mut c = (check * 131 + ans.len() + 2) % 1000000007;
+    for name in ans {
+        c = (c * 131 + (index_of.get(name) ?? -1) + 2) % 1000000007;
+    }
+    c
+}
+
+fn gen_case(seed: mut ref i64) -> (Vec[String], Vec[String]) {
+    let pool: Vec[String] = ["a", "aa", "b", "lock", "locker", "touch", "cool",
+        "cooler", "x", "xy", "feat", "feature"].into_iter().collect();
+    let nf = 1 + next_random(mut seed) % 8;
+    let start = next_random(mut seed) % 12;
+    let mut features: Vec[String] = Vec.new();
+    for i in 0..nf {
+        features.push(pool[(start + i) % 12].clone());
+    }
+    let nr = next_random(mut seed) % 10;
+    let mut responses: Vec[String] = Vec.new();
+    for _ in 0..nr {
+        let nw = 1 + next_random(mut seed) % 6;
+        let mut s = String.new();
+        for j in 0..nw {
+            if j > 0 {
+                s.push(' ');
+            }
+            let d = next_random(mut seed);
+            let kind = d % 10;
+            if kind < 7 {
+                s.push_str(features[(d / 10) % nf]);
+            } else if kind < 9 {
+                let f = ref features[(d / 10) % nf];
+                if d % 2 == 0 {
+                    s.push_str(f);
+                    s.push('s');
+                } else {
+                    s.push('s');
+                    s.push_str(f);
+                }
+            } else {
+                s.push_str(noise_word((d / 10) % 5));
+            }
+        }
+        responses.push(s);
+    }
+    (features, responses)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1772;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (features, responses) = gen_case(mut seed);
+        let want = literal(features, responses);
+        let a0 = a0_sort_features(features, responses);
+        let a1 = Solution1.sort_features(features.clone(), responses.clone());
+        let a2 = a2_sort_features_brute(features, responses);
+        let want_fold = fold_indices(want, features, 0);
+        t.eq(fold_indices(a0, features, 0), want_fold);  // P1 arms = literal
+        t.eq(fold_indices(a1, features, 0), want_fold);
+        t.eq(fold_indices(a2, features, 0), want_fold);
+        let mut sorted_features = features.clone();
+        sorted_features.sort();
+        for ans in [a0.clone(), a1, a2] {  // P2 permutation of features
+            let mut sorted_ans = ans.clone();
+            sorted_ans.sort();
+            t.yes(sorted_ans == sorted_features);
+        }
+        let counts = literal_counts(features, responses);
+        let mut index_of: Map[String, i64] = Map.new();
+        for i in 0..features.len() {
+            let _ = index_of.insert(features[i].clone(), i);
+        }
+        let mut ordered = true;
+        for k in 1..a0.len() {  // P3 count desc, ties original order
+            let prev = index_of.get(a0[k - 1]) ?? -1;
+            let cur = index_of.get(a0[k]) ?? -1;
+            if counts[prev] < counts[cur] or (counts[prev] == counts[cur] and prev > cur) {
+                ordered = false;
+            }
+        }
+        t.yes(ordered);
+        let mut grown = responses.clone();
+        grown.push(features.join(" "));
+        t.yes(a0_sort_features(features, grown) == a0);  // P4 +1 to every count
+        let mut noisy = responses.clone();
+        noisy.push("the wow very like".to_string());
+        t.yes(a0_sort_features(features, noisy) == a0);  // P5 noise response
+        let mut reversed: Vec[String] = Vec.new();
+        for i in 0..responses.len() {
+            reversed.push(responses[responses.len() - 1 - i].clone());
+        }
+        t.yes(a0_sort_features(features, reversed) == a0);  // P6 response order
+        check = fold_indices(a0, features, check);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
