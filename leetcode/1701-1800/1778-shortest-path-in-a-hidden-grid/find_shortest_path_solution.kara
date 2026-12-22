@@ -1,0 +1,151 @@
+// LeetCode #1778: Shortest Path in a Hidden Grid -- the Solution
+// arm: recursive DFS through the GridMaster alone, recording the
+// best known distance per relative coordinate in a Map and
+// pruning revisits that cannot improve it; the target's recorded
+// distance is the answer. Backtracks with the reverse move after
+// each probe. Recursion depth is the longest explored path (the
+// harness snake makes it 20099 deep, which the MIR interpreter
+// handles; the ★ arm is the iterative, stack-safe version).
+
+struct GridMaster {
+    grid: Vec[Vec[i64]],
+    r: i64,
+    c: i64,
+}
+
+impl GridMaster {
+    fn can_move(mut ref self, dir: char) -> bool {
+        let mut nr = self.r;
+        let mut nc = self.c;
+        if dir == 'U' { nr -= 1; }
+        if dir == 'D' { nr += 1; }
+        if dir == 'L' { nc -= 1; }
+        if dir == 'R' { nc += 1; }
+        nr >= 0 and nr < self.grid.len() and nc >= 0 and nc < self.grid[nr].len() and self.grid[nr][nc] != 0
+    }
+    fn move(mut ref self, dir: char) -> bool {
+        if not self.can_move(dir) { return false; }
+        if dir == 'U' { self.r -= 1; }
+        if dir == 'D' { self.r += 1; }
+        if dir == 'L' { self.c -= 1; }
+        if dir == 'R' { self.c += 1; }
+        true
+    }
+    fn is_target(mut ref self) -> bool {
+        self.grid[self.r][self.c] == 2
+    }
+}
+
+fn build_master(grid: own Vec[Vec[i64]]) -> GridMaster {
+    let mut sr: i64 = 0;
+    let mut sc: i64 = 0;
+    for r in 0..grid.len() {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+        }
+    }
+    GridMaster { grid: grid, r: sr, c: sc }
+}
+
+fn dfs_master(master: mut ref GridMaster, r: i64, c: i64, d: i64,
+              dist: mut ref Map[(i64, i64), i64],
+              target: mut ref Vec[i64]) {
+    if d >= (dist.get((r, c)) ?? 1000000000) {
+        return;
+    }
+    let _ = dist.insert((r, c), d);
+    if master.is_target() {
+        target[0] = r;
+        target[1] = c;
+        target[2] = 1;
+    }
+    let dirs: Vec[char] = ['U', 'D', 'L', 'R'];
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let opp: Vec[i64] = [1, 0, 3, 2];
+    for k in 0..4 {
+        if master.can_move(dirs[k]) {
+            let _ = master.move(dirs[k]);
+            dfs_master(mut master, r + dr[k], c + dc[k], d + 1, mut dist, mut target);
+            let _ = master.move(dirs[opp[k]]);
+        }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn find_shortest_path(grid: own Vec[Vec[i64]]) -> i64 {
+        let mut master = build_master(grid);
+        let mut dist: Map[(i64, i64), i64] = Map.new();
+        let mut target: Vec[i64] = [0, 0, 0];
+        dfs_master(mut master, 0, 0, 0, mut dist, mut target);
+        if target[2] == 0 {
+            return -1;
+        }
+        dist.get((target[0], target[1])) ?? -1
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn snake_grid() -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for r in 0..200 {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..200 {
+            let mut cell: i64 = 0;
+            if r % 2 == 0 {
+                cell = 1;
+            } else if (r / 2) % 2 == 0 and c == 199 {
+                cell = 1;
+            } else if (r / 2) % 2 == 1 and c == 0 {
+                cell = 1;
+            }
+            row.push(cell);
+        }
+        grid.push(row);
+    }
+    grid[0][0] = -1;
+    grid[199][0] = 2;
+    grid
+}
+
+fn random_grid(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let rows = 2 + next_random(mut seed) % 6;
+    let cols = 2 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _r in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _c in 0..cols {
+            row.push(if next_random(mut seed) % 100 < 30 { 0 } else { 1 });
+        }
+        grid.push(row);
+    }
+    let n = rows * cols;
+    let s = next_random(mut seed) % n;
+    let t = (s + 1 + next_random(mut seed) % (n - 1)) % n;
+    grid[s / cols][s % cols] = -1;
+    grid[t / cols][t % cols] = 2;
+    grid
+}
+
+fn main() {
+    println(f"{Solution.find_shortest_path([[1, 2], [-1, 0]])} | {Solution.find_shortest_path([[0, 0, -1], [1, 1, 1], [2, 0, 0]])} | {Solution.find_shortest_path([[-1, 0], [0, 2]])} | {Solution.find_shortest_path([[-1, 2]])} | {Solution.find_shortest_path([[1, -1, 1], [1, 0, 1], [2, 1, 1]])}");
+    println(f"200x200 snake: {Solution.find_shortest_path(snake_grid())}");
+    let mut seed = 1778;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let ans = Solution.find_shortest_path(random_grid(mut seed));
+        check = (check * 131 + ans + 2) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}

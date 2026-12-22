@@ -1,0 +1,154 @@
+// LeetCode #1778 bench -- Kara: the star arm (iterative DFS
+// exploration through GridMaster, BFS over the discovered Map)
+// on 20 rounds of a 200x200 random grid (25% blocked, LCG),
+// start (0, 0), target (199, 199).
+
+struct GridMaster {
+    grid: Vec[Vec[i64]],
+    r: i64,
+    c: i64,
+}
+
+impl GridMaster {
+    fn can_move(mut ref self, dir: char) -> bool {
+        let mut nr = self.r;
+        let mut nc = self.c;
+        if dir == 'U' { nr -= 1; }
+        if dir == 'D' { nr += 1; }
+        if dir == 'L' { nc -= 1; }
+        if dir == 'R' { nc += 1; }
+        nr >= 0 and nr < self.grid.len() and nc >= 0 and nc < self.grid[nr].len() and self.grid[nr][nc] != 0
+    }
+    fn move(mut ref self, dir: char) -> bool {
+        if not self.can_move(dir) { return false; }
+        if dir == 'U' { self.r -= 1; }
+        if dir == 'D' { self.r += 1; }
+        if dir == 'L' { self.c -= 1; }
+        if dir == 'R' { self.c += 1; }
+        true
+    }
+    fn is_target(mut ref self) -> bool {
+        self.grid[self.r][self.c] == 2
+    }
+}
+
+fn build_master(grid: own Vec[Vec[i64]]) -> GridMaster {
+    let mut sr: i64 = 0;
+    let mut sc: i64 = 0;
+    for r in 0..grid.len() {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+        }
+    }
+    GridMaster { grid: grid, r: sr, c: sc }
+}
+
+fn explore_master(master: mut ref GridMaster,
+                  discovered: mut ref Map[(i64, i64), i64],
+                  target: mut ref Vec[i64]) {
+    let dirs: Vec[char] = ['U', 'D', 'L', 'R'];
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let _ = discovered.insert((0, 0), 1);
+    let mut stack: Vec[(i64, i64, i64)] = [(0, 0, 0)];
+    let mut cr: i64 = 0;
+    let mut cc: i64 = 0;
+    while stack.len() > 0 {
+        let top = stack[stack.len() - 1];
+        if top.2 < 4 {
+            stack[stack.len() - 1] = (top.0, top.1, top.2 + 1);
+            let nr = top.0 + dr[top.2];
+            let nc = top.1 + dc[top.2];
+            if not discovered.contains_key((nr, nc)) and master.can_move(dirs[top.2]) {
+                let _ = master.move(dirs[top.2]);
+                cr = nr;
+                cc = nc;
+                let cell = if master.is_target() { 2 } else { 1 };
+                let _ = discovered.insert((nr, nc), cell);
+                if cell == 2 {
+                    target[0] = nr;
+                    target[1] = nc;
+                    target[2] = 1;
+                }
+                stack.push((nr, nc, 0));
+            }
+        } else {
+            let _ = stack.pop();
+            if stack.len() > 0 {
+                let parent = stack[stack.len() - 1];
+                for k in 0..4 {
+                    if cr + dr[k] == parent.0 and cc + dc[k] == parent.1 {
+                        let _ = master.move(dirs[k]);
+                    }
+                }
+                cr = parent.0;
+                cc = parent.1;
+            }
+        }
+    }
+}
+
+fn bfs_discovered(discovered: Map[(i64, i64), i64], target: Vec[i64]) -> i64 {
+    if target[2] == 0 {
+        return -1;
+    }
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let mut dist: Map[(i64, i64), i64] = Map.new();
+    let _ = dist.insert((0, 0), 0);
+    let mut queue: Vec[(i64, i64)] = [(0, 0)];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        let d = dist.get(cur) ?? 0;
+        for k in 0..4 {
+            let nxt = (cur.0 + dr[k], cur.1 + dc[k]);
+            if discovered.contains_key(nxt) and not dist.contains_key(nxt) {
+                if nxt.0 == target[0] and nxt.1 == target[1] {
+                    return d + 1;
+                }
+                let _ = dist.insert(nxt, d + 1);
+                queue.push(nxt);
+            }
+        }
+    }
+    -1
+}
+
+fn find_shortest_path(grid: Vec[Vec[i64]]) -> i64 {
+    let mut master = build_master(grid.clone());
+    let mut discovered: Map[(i64, i64), i64] = Map.new();
+    let mut target: Vec[i64] = [0, 0, 0];
+    explore_master(mut master, mut discovered, mut target);
+    bfs_discovered(discovered, target)
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1778;
+    let mut check: i64 = 0;
+    for _ in 0..20 {
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _r in 0..200 {
+            let mut row: Vec[i64] = Vec.new();
+            for _c in 0..200 {
+                row.push(if next_random(mut seed) % 100 < 25 { 0 } else { 1 });
+            }
+            grid.push(row);
+        }
+        grid[0][0] = -1;
+        grid[199][199] = 2;
+        let ans = find_shortest_path(grid);
+        check = (check * 131 + ans + 2) % 1000000007;
+    }
+    println(f"20 rounds of 200x200 random grid: checksum {check}");
+}

@@ -1,0 +1,250 @@
+// LeetCode #1794: Count Pairs of Equal Substrings With Minimum
+// Difference -- differential test of the three arms against a
+// literal enumeration of every quadruple (substring slices compared
+// directly), the letter-difference reduction stated independently,
+// plus four invariance properties.
+
+// ---- count_quadruples.kara ----
+
+// LeetCode #1794: Count Pairs of Equal Substrings With Minimum
+// Difference -- the ★ arm: first-occurrence and last-occurrence
+// tables as `Array[i64, 26]`, then count the letters attaining the
+// minimum of first[c] - last[c]. The optimum quadruple is always a
+// single character (see README), so no substring is ever built.
+// O(n + m + 26)
+
+fn a0_count_quadruples(first: String, second: String) -> i64 {
+    let mut first_at: Array[i64, 26] = [-1; 26];
+    let first_bytes = first.bytes();
+    for i in 0..first_bytes.len() {
+        let slot = (first_bytes[i] - b'a') as i64;
+        if first_at[slot] < 0 {
+            first_at[slot] = i;
+        }
+    }
+    let mut last_at: Array[i64, 26] = [-1; 26];
+    let second_bytes = second.bytes();
+    for i in 0..second_bytes.len() {
+        last_at[second_bytes[i] - b'a'] = i;
+    }
+    let mut best: i64 = 0;
+    let mut count: i64 = 0;
+    for slot in 0..26 {
+        if first_at[slot] >= 0 and last_at[slot] >= 0 {
+            let diff = first_at[slot] - last_at[slot];
+            if count == 0 or diff < best {
+                best = diff;
+                count = 1;
+            } else if diff == best {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+// ---- count_quadruples_solution.kara ----
+
+// LeetCode #1794: Count Pairs of Equal Substrings With Minimum
+// Difference -- the Solution arm: first/last occurrence positions in
+// `Map[char, i64]` tables keyed by the letter itself, then a walk
+// over the first map counting letters attaining the minimum of
+// first[c] - last[c]. The walk order is irrelevant: the fold is a
+// minimum and a count of its attainments. O(n + m)
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_quadruples(first: own String, second: own String) -> i64 {
+        let mut first_at: Map[char, i64] = Map.new();
+        let mut i: i64 = 0;
+        for c in first.chars() {
+            if (first_at.get(c) ?? -1) < 0 {
+                let _ = first_at.insert(c, i);
+            }
+            i += 1;
+        }
+        let mut last_at: Map[char, i64] = Map.new();
+        i = 0;
+        for c in second.chars() {
+            let _ = last_at.insert(c, i);
+            i += 1;
+        }
+        let mut best: i64 = 0;
+        let mut count: i64 = 0;
+        for (c, at) in first_at {
+            let last = last_at.get(c) ?? -1;
+            if last >= 0 {
+                let diff = at - last;
+                if count == 0 or diff < best {
+                    best = diff;
+                    count = 1;
+                } else if diff == best {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+}
+// ---- count_quadruples_brute.kara ----
+
+// LeetCode #1794: Count Pairs of Equal Substrings With Minimum
+// Difference -- the brute arm: literal enumeration of every
+// quadruple (i, j, a, b) with i <= j and a <= b, keeping those
+// whose substrings are equal (compared character by character) and
+// counting how many attain the minimum of j - a. No reduction to
+// single characters is assumed. O(n^2 * m^2 * L)
+
+fn a2_count_quadruples(first: String, second: String) -> i64 {
+    let f = first.bytes();
+    let s = second.bytes();
+    let mut best: i64 = 0;
+    let mut count: i64 = 0;
+    for i in 0..f.len() {
+        for j in i..f.len() {
+            for a in 0..s.len() {
+                for b in a..s.len() {
+                    if j - i == b - a {
+                        let mut equal = true;
+                        for k in 0..(j - i + 1) {
+                            if f[i + k] != s[a + k] {
+                                equal = false;
+                                break;
+                            }
+                        }
+                        if equal {
+                            let diff = j - a;
+                            if count == 0 or diff < best {
+                                best = diff;
+                                count = 1;
+                            } else if diff == best {
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    count
+}
+
+// ---- literal enumeration + properties --------------------------------------
+
+// Every quadruple (i, j, a, b), substrings compared as slices;
+// returns (count attaining the minimum j - a, that minimum).
+fn literal(first: String, second: String) -> (i64, i64) {
+    let mut best: i64 = 0;
+    let mut count: i64 = 0;
+    for i in 0..first.len() {
+        for j in i..first.len() {
+            for a in 0..second.len() {
+                for b in a..second.len() {
+                    if first[i..j + 1] == second[a..b + 1] {
+                        let diff = j - a;
+                        if count == 0 or diff < best {
+                            best = diff;
+                            count = 1;
+                        } else if diff == best {
+                            count += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (count, best)
+}
+
+// The reduction, stated a third way: (number of common letters,
+// minimum of first-occurrence minus last-occurrence over them).
+fn letter_diffs(first: String, second: String) -> (i64, i64) {
+    let mut first_at: Array[i64, 26] = [-1; 26];
+    let fb = first.bytes();
+    for i in 0..fb.len() {
+        if first_at[fb[i] - b'a'] < 0 {
+            first_at[fb[i] - b'a'] = i;
+        }
+    }
+    let mut last_at: Array[i64, 26] = [-1; 26];
+    let sb = second.bytes();
+    for i in 0..sb.len() {
+        last_at[sb[i] - b'a'] = i;
+    }
+    let mut common: i64 = 0;
+    let mut best: i64 = 0;
+    for slot in 0..26 {
+        if first_at[slot] >= 0 and last_at[slot] >= 0 {
+            let diff = first_at[slot] - last_at[slot];
+            if common == 0 or diff < best {
+                best = diff;
+            }
+            common += 1;
+        }
+    }
+    (common, best)
+}
+
+fn rotated(s: String, by: u8) -> String {
+    s.bytes().iter().map(|x| ((x - b'a' + by) % 26 + b'a') as char).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(len: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    for _ in 0..len {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1794;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let first = random_string(1 + next_random(mut seed) % 9, 3, mut seed);
+        let second = random_string(1 + next_random(mut seed) % 9, 3, mut seed);
+        let a0 = a0_count_quadruples(first, second);
+        let a1 = Solution1.count_quadruples(first.clone(), second.clone());
+        let a2 = a2_count_quadruples(first, second);
+        let (want, want_best) = literal(first, second);
+        t.eq(a0, want);  // P1 every arm matches the literal enumeration
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let (common, letter_best) = letter_diffs(first, second);
+        t.yes((want == 0) == (common == 0));  // P2 zero iff no common letter,
+        t.yes(want <= common);                //    count bounded by common letters,
+        t.yes(want == 0 or want_best == letter_best);  //    minima agree
+        t.eq(a0_count_quadruples(rotated(first, 7), rotated(second, 7)), a0);  // P3 relabelling letters
+        let mut grown_first = first.clone();
+        grown_first.push(first.bytes()[0] as char);
+        t.eq(a0_count_quadruples(grown_first, second), a0);  // P4 appending a copy of first[0] moves no first occurrence
+        let mut grown_second = String.new();
+        grown_second.push(second.bytes()[second.len() - 1] as char);
+        for c in second.chars() { grown_second.push(c); }
+        t.eq(a0_count_quadruples(first, grown_second), a0);  // P5 prepending a copy of second's last char shifts every last occurrence by one
+        let mut doubled = first.clone();
+        for c in first.chars() { doubled.push(c); }
+        t.eq(a0_count_quadruples(doubled, second), a0);  // P6 appending first to itself moves no first occurrence
+        check = (check * 131 + a0 + 2) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
