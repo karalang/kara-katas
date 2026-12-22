@@ -1,0 +1,427 @@
+// LeetCode #1778: Shortest Path in a Hidden Grid -- differential
+// test of the three arms against an independent relaxation
+// oracle, plus bounds, parity, and invariance properties.
+
+// ---- find_shortest_path.kara ----
+
+// LeetCode #1778: Shortest Path in a Hidden Grid -- the ★ arm.
+// The grid is hidden behind a GridMaster0 (can_move / move /
+// is_target, char directions 'U' 'D' 'L' 'R'); the harness grid
+// (-1 start, 0 blocked, 1 empty, 2 target) only builds the master,
+// and exploration touches the grid through the master alone.
+// Iterative DFS with an explicit frame stack in relative
+// coordinates (start = (0, 0)): probe each direction with
+// can_move, move in, record the cell in a discovered Map, and
+// backtrack with the reverse move when a frame is exhausted --
+// so a 200x200 snake (20100-cell corridor) needs no call-stack
+// depth. Then BFS over the discovered map. O(cells) probes.
+
+struct GridMaster0 {
+    grid: Vec[Vec[i64]],
+    r: i64,
+    c: i64,
+}
+
+impl GridMaster0 {
+    fn can_move(mut ref self, dir: char) -> bool {
+        let mut nr = self.r;
+        let mut nc = self.c;
+        if dir == 'U' { nr -= 1; }
+        if dir == 'D' { nr += 1; }
+        if dir == 'L' { nc -= 1; }
+        if dir == 'R' { nc += 1; }
+        nr >= 0 and nr < self.grid.len() and nc >= 0 and nc < self.grid[nr].len() and self.grid[nr][nc] != 0
+    }
+    fn move(mut ref self, dir: char) -> bool {
+        if not self.can_move(dir) { return false; }
+        if dir == 'U' { self.r -= 1; }
+        if dir == 'D' { self.r += 1; }
+        if dir == 'L' { self.c -= 1; }
+        if dir == 'R' { self.c += 1; }
+        true
+    }
+    fn is_target(mut ref self) -> bool {
+        self.grid[self.r][self.c] == 2
+    }
+}
+
+fn a0_build_master(grid: own Vec[Vec[i64]]) -> GridMaster0 {
+    let mut sr: i64 = 0;
+    let mut sc: i64 = 0;
+    for r in 0..grid.len() {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+        }
+    }
+    GridMaster0 { grid: grid, r: sr, c: sc }
+}
+
+fn a0_explore_master(master: mut ref GridMaster0,
+                  discovered: mut ref Map[(i64, i64), i64],
+                  target: mut ref Vec[i64]) {
+    let dirs: Vec[char] = ['U', 'D', 'L', 'R'];
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let _ = discovered.insert((0, 0), 1);
+    let mut stack: Vec[(i64, i64, i64)] = [(0, 0, 0)];
+    let mut cr: i64 = 0;
+    let mut cc: i64 = 0;
+    while stack.len() > 0 {
+        let top = stack[stack.len() - 1];
+        if top.2 < 4 {
+            stack[stack.len() - 1] = (top.0, top.1, top.2 + 1);
+            let nr = top.0 + dr[top.2];
+            let nc = top.1 + dc[top.2];
+            if not discovered.contains_key((nr, nc)) and master.can_move(dirs[top.2]) {
+                let _ = master.move(dirs[top.2]);
+                cr = nr;
+                cc = nc;
+                let cell = if master.is_target() { 2 } else { 1 };
+                let _ = discovered.insert((nr, nc), cell);
+                if cell == 2 {
+                    target[0] = nr;
+                    target[1] = nc;
+                    target[2] = 1;
+                }
+                stack.push((nr, nc, 0));
+            }
+        } else {
+            let _ = stack.pop();
+            if stack.len() > 0 {
+                let parent = stack[stack.len() - 1];
+                for k in 0..4 {
+                    if cr + dr[k] == parent.0 and cc + dc[k] == parent.1 {
+                        let _ = master.move(dirs[k]);
+                    }
+                }
+                cr = parent.0;
+                cc = parent.1;
+            }
+        }
+    }
+}
+
+fn a0_bfs_discovered(discovered: Map[(i64, i64), i64], target: Vec[i64]) -> i64 {
+    if target[2] == 0 {
+        return -1;
+    }
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let mut dist: Map[(i64, i64), i64] = Map.new();
+    let _ = dist.insert((0, 0), 0);
+    let mut queue: Vec[(i64, i64)] = [(0, 0)];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        let d = dist.get(cur) ?? 0;
+        for k in 0..4 {
+            let nxt = (cur.0 + dr[k], cur.1 + dc[k]);
+            if discovered.contains_key(nxt) and not dist.contains_key(nxt) {
+                if nxt.0 == target[0] and nxt.1 == target[1] {
+                    return d + 1;
+                }
+                let _ = dist.insert(nxt, d + 1);
+                queue.push(nxt);
+            }
+        }
+    }
+    -1
+}
+
+fn a0_find_shortest_path(grid: Vec[Vec[i64]]) -> i64 {
+    let mut master = a0_build_master(grid.clone());
+    let mut discovered: Map[(i64, i64), i64] = Map.new();
+    let mut target: Vec[i64] = [0, 0, 0];
+    a0_explore_master(mut master, mut discovered, mut target);
+    a0_bfs_discovered(discovered, target)
+}
+
+// ---- find_shortest_path_solution.kara ----
+
+// LeetCode #1778: Shortest Path in a Hidden Grid -- the Solution1
+// arm: recursive DFS through the GridMaster1 alone, recording the
+// best known distance per relative coordinate in a Map and
+// pruning revisits that cannot improve it; the target's recorded
+// distance is the answer. Backtracks with the reverse move after
+// each probe. Recursion depth is the longest explored path (the
+// harness snake makes it 20099 deep, which the MIR interpreter
+// handles; the ★ arm is the iterative, stack-safe version).
+
+struct GridMaster1 {
+    grid: Vec[Vec[i64]],
+    r: i64,
+    c: i64,
+}
+
+impl GridMaster1 {
+    fn can_move(mut ref self, dir: char) -> bool {
+        let mut nr = self.r;
+        let mut nc = self.c;
+        if dir == 'U' { nr -= 1; }
+        if dir == 'D' { nr += 1; }
+        if dir == 'L' { nc -= 1; }
+        if dir == 'R' { nc += 1; }
+        nr >= 0 and nr < self.grid.len() and nc >= 0 and nc < self.grid[nr].len() and self.grid[nr][nc] != 0
+    }
+    fn move(mut ref self, dir: char) -> bool {
+        if not self.can_move(dir) { return false; }
+        if dir == 'U' { self.r -= 1; }
+        if dir == 'D' { self.r += 1; }
+        if dir == 'L' { self.c -= 1; }
+        if dir == 'R' { self.c += 1; }
+        true
+    }
+    fn is_target(mut ref self) -> bool {
+        self.grid[self.r][self.c] == 2
+    }
+}
+
+fn a1_build_master(grid: own Vec[Vec[i64]]) -> GridMaster1 {
+    let mut sr: i64 = 0;
+    let mut sc: i64 = 0;
+    for r in 0..grid.len() {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+        }
+    }
+    GridMaster1 { grid: grid, r: sr, c: sc }
+}
+
+fn a1_dfs_master(master: mut ref GridMaster1, r: i64, c: i64, d: i64,
+              dist: mut ref Map[(i64, i64), i64],
+              target: mut ref Vec[i64]) {
+    if d >= (dist.get((r, c)) ?? 1000000000) {
+        return;
+    }
+    let _ = dist.insert((r, c), d);
+    if master.is_target() {
+        target[0] = r;
+        target[1] = c;
+        target[2] = 1;
+    }
+    let dirs: Vec[char] = ['U', 'D', 'L', 'R'];
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let opp: Vec[i64] = [1, 0, 3, 2];
+    for k in 0..4 {
+        if master.can_move(dirs[k]) {
+            let _ = master.move(dirs[k]);
+            a1_dfs_master(mut master, r + dr[k], c + dc[k], d + 1, mut dist, mut target);
+            let _ = master.move(dirs[opp[k]]);
+        }
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_shortest_path(grid: own Vec[Vec[i64]]) -> i64 {
+        let mut master = a1_build_master(grid);
+        let mut dist: Map[(i64, i64), i64] = Map.new();
+        let mut target: Vec[i64] = [0, 0, 0];
+        a1_dfs_master(mut master, 0, 0, 0, mut dist, mut target);
+        if target[2] == 0 {
+            return -1;
+        }
+        dist.get((target[0], target[1])) ?? -1
+    }
+}
+
+// ---- find_shortest_path_brute.kara ----
+
+// LeetCode #1778: Shortest Path in a Hidden Grid -- the brute
+// arm, a known-grid BFS ORACLE: it reads the harness grid
+// directly (-1 start, 0 blocked, 1 empty, 2 target), which the
+// interactive problem forbids, so it is ground truth for the
+// differential, not a legal solution. Plain queue BFS from the
+// start over non-blocked cells. O(rows * cols)
+
+fn a2_find_shortest_path_brute(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let mut sr: i64 = -1;
+    let mut sc: i64 = -1;
+    let mut tr: i64 = -1;
+    let mut tc: i64 = -1;
+    for r in 0..rows {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+            if grid[r][c] == 2 {
+                tr = r;
+                tc = c;
+            }
+        }
+    }
+    if sr < 0 or tr < 0 {
+        return -1;
+    }
+    let mut dist: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        dist.push(Vec.filled(grid[r].len(), -1));
+    }
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    dist[sr][sc] = 0;
+    let mut queue: Vec[(i64, i64)] = [(sr, sc)];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        for k in 0..4 {
+            let nr = cur.0 + dr[k];
+            let nc = cur.1 + dc[k];
+            if nr >= 0 and nr < rows and nc >= 0 and nc < grid[nr].len()
+                and grid[nr][nc] != 0 and dist[nr][nc] < 0 {
+                dist[nr][nc] = dist[cur.0][cur.1] + 1;
+                queue.push((nr, nc));
+            }
+        }
+    }
+    dist[tr][tc]
+}
+
+// ---- literal oracle + properties ------------------------------------------
+
+// Independent oracle: repeated relaxation (Bellman-Ford style)
+// over the known grid -- no queue, no master.
+fn literal(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let mut sr: i64 = -1;
+    let mut sc: i64 = -1;
+    let mut tr: i64 = -1;
+    let mut tc: i64 = -1;
+    for r in 0..rows {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 { sr = r; sc = c; }
+            if grid[r][c] == 2 { tr = r; tc = c; }
+        }
+    }
+    let big: i64 = 1000000000;
+    let mut dist: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        dist.push(Vec.filled(grid[r].len(), big));
+    }
+    dist[sr][sc] = 0;
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    for _ in 0..(rows * grid[0].len()) {
+        for r in 0..rows {
+            for c in 0..grid[r].len() {
+                if grid[r][c] != 0 and dist[r][c] < big {
+                    for k in 0..4 {
+                        let nr = r + dr[k];
+                        let nc = c + dc[k];
+                        if nr >= 0 and nr < rows and nc >= 0 and nc < grid[nr].len()
+                            and grid[nr][nc] != 0 and dist[nr][nc] > dist[r][c] + 1 {
+                            dist[nr][nc] = dist[r][c] + 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if dist[tr][tc] >= big { -1 } else { dist[tr][tc] }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn abs(x: i64) -> i64 {
+    if x < 0 { 0 - x } else { x }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1778;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let rows = 2 + next_random(mut seed) % 8;
+        let cols = 2 + next_random(mut seed) % 8;
+        let pct = (next_random(mut seed) % 4) * 15;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _r in 0..rows {
+            let mut row: Vec[i64] = Vec.new();
+            for _c in 0..cols {
+                row.push(if next_random(mut seed) % 100 < pct { 0 } else { 1 });
+            }
+            grid.push(row);
+        }
+        let n = rows * cols;
+        let s = next_random(mut seed) % n;
+        let tg = (s + 1 + next_random(mut seed) % (n - 1)) % n;
+        let unblock = next_random(mut seed) % n;
+        grid[s / cols][s % cols] = -1;
+        grid[tg / cols][tg % cols] = 2;
+        // Every case is fully drawn before any arm answers.
+        let want = literal(grid);
+        let a0 = a0_find_shortest_path(grid);
+        let a1 = Solution1.find_shortest_path(grid.clone());
+        let a2 = a2_find_shortest_path_brute(grid);
+        t.eq(a0, want);  // P1 star = oracle
+        t.eq(a1, want);  // P2 solution = oracle
+        t.eq(a2, want);  // P3 brute = oracle
+        let mut open: i64 = 0;
+        for r in 0..rows {
+            for c in 0..cols {
+                if grid[r][c] != 0 { open += 1; }
+            }
+        }
+        t.yes(want == -1 or (want >= 1 and want <= open - 1));  // P4 bounds
+        let manhattan = abs(s / cols - tg / cols) + abs(s % cols - tg % cols);
+        t.yes(want == -1 or want % 2 == manhattan % 2);  // P5 parity
+        let mut padded: Vec[Vec[i64]] = Vec.new();
+        for r in 0..(rows + 2) {
+            let mut row: Vec[i64] = Vec.new();
+            for c in 0..(cols + 2) {
+                if r >= 1 and r <= rows and c >= 1 and c <= cols {
+                    row.push(grid[r - 1][c - 1]);
+                } else {
+                    row.push(0);
+                }
+            }
+            padded.push(row);
+        }
+        t.eq(a0_find_shortest_path(padded), want);  // P6 blocked border changes nothing
+        let mut transposed: Vec[Vec[i64]] = Vec.new();
+        for c in 0..cols {
+            let mut row: Vec[i64] = Vec.new();
+            for r in 0..rows {
+                row.push(grid[r][c]);
+            }
+            transposed.push(row);
+        }
+        t.eq(a0_find_shortest_path(transposed), want);  // P7 transpose invariance
+        let mut opened = grid.clone();
+        if opened[unblock / cols][unblock % cols] == 0 {
+            opened[unblock / cols][unblock % cols] = 1;
+        }
+        let a_open = a0_find_shortest_path(opened);
+        t.yes(want == -1 or (a_open >= 0 and a_open <= want));  // P8 unblocking never hurts
+        check = (check * 131 + want + 2) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

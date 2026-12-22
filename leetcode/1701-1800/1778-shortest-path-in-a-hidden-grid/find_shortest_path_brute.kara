@@ -1,0 +1,112 @@
+// LeetCode #1778: Shortest Path in a Hidden Grid -- the brute
+// arm, a known-grid BFS ORACLE: it reads the harness grid
+// directly (-1 start, 0 blocked, 1 empty, 2 target), which the
+// interactive problem forbids, so it is ground truth for the
+// differential, not a legal solution. Plain queue BFS from the
+// start over non-blocked cells. O(rows * cols)
+
+fn find_shortest_path_brute(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let mut sr: i64 = -1;
+    let mut sc: i64 = -1;
+    let mut tr: i64 = -1;
+    let mut tc: i64 = -1;
+    for r in 0..rows {
+        for c in 0..grid[r].len() {
+            if grid[r][c] == -1 {
+                sr = r;
+                sc = c;
+            }
+            if grid[r][c] == 2 {
+                tr = r;
+                tc = c;
+            }
+        }
+    }
+    if sr < 0 or tr < 0 {
+        return -1;
+    }
+    let mut dist: Vec[Vec[i64]] = Vec.new();
+    for r in 0..rows {
+        dist.push(Vec.filled(grid[r].len(), -1));
+    }
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    dist[sr][sc] = 0;
+    let mut queue: Vec[(i64, i64)] = [(sr, sc)];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        for k in 0..4 {
+            let nr = cur.0 + dr[k];
+            let nc = cur.1 + dc[k];
+            if nr >= 0 and nr < rows and nc >= 0 and nc < grid[nr].len()
+                and grid[nr][nc] != 0 and dist[nr][nc] < 0 {
+                dist[nr][nc] = dist[cur.0][cur.1] + 1;
+                queue.push((nr, nc));
+            }
+        }
+    }
+    dist[tr][tc]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn snake_grid() -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for r in 0..200 {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..200 {
+            let mut cell: i64 = 0;
+            if r % 2 == 0 {
+                cell = 1;
+            } else if (r / 2) % 2 == 0 and c == 199 {
+                cell = 1;
+            } else if (r / 2) % 2 == 1 and c == 0 {
+                cell = 1;
+            }
+            row.push(cell);
+        }
+        grid.push(row);
+    }
+    grid[0][0] = -1;
+    grid[199][0] = 2;
+    grid
+}
+
+fn random_grid(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let rows = 2 + next_random(mut seed) % 6;
+    let cols = 2 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _r in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _c in 0..cols {
+            row.push(if next_random(mut seed) % 100 < 30 { 0 } else { 1 });
+        }
+        grid.push(row);
+    }
+    let n = rows * cols;
+    let s = next_random(mut seed) % n;
+    let t = (s + 1 + next_random(mut seed) % (n - 1)) % n;
+    grid[s / cols][s % cols] = -1;
+    grid[t / cols][t % cols] = 2;
+    grid
+}
+
+fn main() {
+    println(f"{find_shortest_path_brute([[1, 2], [-1, 0]])} | {find_shortest_path_brute([[0, 0, -1], [1, 1, 1], [2, 0, 0]])} | {find_shortest_path_brute([[-1, 0], [0, 2]])} | {find_shortest_path_brute([[-1, 2]])} | {find_shortest_path_brute([[1, -1, 1], [1, 0, 1], [2, 1, 1]])}");
+    println(f"200x200 snake: {find_shortest_path_brute(snake_grid())}");
+    let mut seed = 1778;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let ans = find_shortest_path_brute(random_grid(mut seed));
+        check = (check * 131 + ans + 2) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
