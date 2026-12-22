@@ -1,0 +1,314 @@
+// LeetCode #1766: Tree of Coprimes -- differential test of the
+// three arms against the literal ancestor definition, plus
+// ancestor/coprime/closest properties and the all-ones tree.
+
+// ---- get_coprimes.kara ----
+
+// LeetCode #1766: Tree of Coprimes -- the ★ arm: DFS keeping, for
+// each value 1..50, a stack of the (depth, node) ancestors on the
+// current root path carrying that value. A node's answer is the
+// deepest stack top over the values coprime to its own (a 51x51
+// gcd table decides coprimality), then the node is pushed for its
+// subtree and popped on the way back. O(50 * n)
+
+fn a0_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a0_gcd(b, a % b) }
+}
+
+fn a0_coprime_table() -> Vec[Vec[bool]] {
+    let mut table: Vec[Vec[bool]] = Vec.new();
+    for a in 0..51 {
+        let mut row: Vec[bool] = Vec.new();
+        for b in 0..51 {
+            row.push(a0_gcd(a, b) == 1);
+        }
+        table.push(row);
+    }
+    table
+}
+
+fn a0_dfs(node: i64, parent: i64, depth: i64, nums: Vec[i64],
+       adj: Vec[Vec[i64]], table: Vec[Vec[bool]],
+       stacks: mut ref Vec[Vec[(i64, i64)]], ans: mut ref Vec[i64]) {
+    let v = nums[node];
+    let mut best_depth: i64 = -1;
+    let mut best: i64 = -1;
+    for u in 1..51 {
+        if table[v][u] {
+            match stacks[u].last() {
+                Some(top) => {
+                    if top.0 > best_depth {
+                        best_depth = top.0;
+                        best = top.1;
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+    ans[node] = best;
+    stacks[v].push((depth, node));
+    for nb in adj[node] {
+        if nb != parent {
+            a0_dfs(nb, node, depth + 1, nums, adj, table, mut stacks, mut ans);
+        }
+    }
+    let _ = stacks[v].pop();
+}
+
+fn a0_get_coprimes(nums: Vec[i64], edges: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut ans: Vec[i64] = Vec.filled(n, -1);
+    let mut stacks: Vec[Vec[(i64, i64)]] = Vec.filled(51, Vec.new());
+    if n > 0 {
+        a0_dfs(0, -1, 0, nums, adj, a0_coprime_table(), mut stacks, mut ans);
+    }
+    ans
+}
+
+// ---- get_coprimes_solution.kara ----
+
+// LeetCode #1766: Tree of Coprimes -- the Solution arm: an
+// explicit stack walk builds parent and depth arrays (and a
+// preorder), then each node scans its whole ancestor chain via
+// the parent pointers, keeping the coprime ancestor of greatest
+// depth. O(n * depth)
+
+fn a1_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a1_gcd(b, a % b) }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn get_coprimes(nums: own Vec[i64], edges: own Vec[Vec[i64]]) -> Vec[i64] {
+        let n = nums.len();
+        let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for e in edges {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut parent: Vec[i64] = Vec.filled(n, -1);
+        let mut depth: Vec[i64] = Vec.filled(n, 0);
+        let mut order: Vec[i64] = Vec.new();
+        if n > 0 {
+            let mut stack: Vec[i64] = [0];
+            parent[0] = -2;
+            while stack.len() > 0 {
+                let node = stack.pop() ?? -1;
+                order.push(node);
+                for nb in adj[node] {
+                    if parent[nb] == -1 {
+                        parent[nb] = node;
+                        depth[nb] = depth[node] + 1;
+                        stack.push(nb);
+                    }
+                }
+            }
+            parent[0] = -1;
+        }
+        let mut ans: Vec[i64] = Vec.filled(n, -1);
+        for node in order {
+            let mut best_depth: i64 = -1;
+            let mut anc = parent[node];
+            while anc != -1 {
+                if a1_gcd(nums[node], nums[anc]) == 1 and depth[anc] > best_depth {
+                    best_depth = depth[anc];
+                    ans[node] = anc;
+                }
+                anc = parent[anc];
+            }
+        }
+        ans
+    }
+}
+
+// ---- get_coprimes_brute.kara ----
+
+// LeetCode #1766: Tree of Coprimes -- the brute arm: a recursive
+// DFS records each node's parent, then every node climbs its
+// parent pointers one step at a time, computing the gcd fresh at
+// each ancestor and stopping at the first coprime one.
+// O(n * depth) worst case, early exit on the closest match.
+
+fn a2_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a2_gcd(b, a % b) }
+}
+
+fn a2_parents(node: i64, adj: Vec[Vec[i64]], parent: mut ref Vec[i64]) {
+    for nb in adj[node] {
+        if nb != parent[node] {
+            parent[nb] = node;
+            a2_parents(nb, adj, mut parent);
+        }
+    }
+}
+
+fn a2_get_coprimes(nums: Vec[i64], edges: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    if n > 0 {
+        a2_parents(0, adj, mut parent);
+    }
+    let mut ans: Vec[i64] = Vec.filled(n, -1);
+    for node in 0..n {
+        let mut anc = parent[node];
+        while anc != -1 {
+            if a2_gcd(nums[node], nums[anc]) == 1 {
+                ans[node] = anc;
+                break;
+            }
+            anc = parent[anc];
+        }
+    }
+    ans
+}
+
+// ---- literal + properties -------------------------------------------------
+
+// The literal definition: parent/depth by an explicit stack walk,
+// then for each node the coprime strict ancestor of greatest
+// depth, gcd computed directly. No stacks-by-value, no early exit.
+fn literal_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { literal_gcd(b, a % b) }
+}
+
+fn literal_parent_depth(n: i64, edges: Vec[Vec[i64]]) -> (Vec[i64], Vec[i64]) {
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for e in edges {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut depth: Vec[i64] = Vec.filled(n, 0);
+    if n > 0 {
+        let mut stack: Vec[i64] = [0];
+        parent[0] = -2;
+        while stack.len() > 0 {
+            let node = stack.pop() ?? -1;
+            for nb in adj[node] {
+                if parent[nb] == -1 {
+                    parent[nb] = node;
+                    depth[nb] = depth[node] + 1;
+                    stack.push(nb);
+                }
+            }
+        }
+        parent[0] = -1;
+    }
+    (parent, depth)
+}
+
+fn literal(nums: Vec[i64], edges: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let (parent, depth) = literal_parent_depth(n, edges);
+    let mut ans: Vec[i64] = Vec.filled(n, -1);
+    for node in 0..n {
+        let mut best_depth: i64 = -1;
+        let mut anc = parent[node];
+        while anc != -1 {
+            if literal_gcd(nums[node], nums[anc]) == 1 and depth[anc] > best_depth {
+                best_depth = depth[anc];
+                ans[node] = anc;
+            }
+            anc = parent[anc];
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(xs: Vec[i64], check: i64) -> i64 {
+    let mut c = (check * 131 + xs.len() + 2) % 1000000007;
+    for x in xs {
+        c = (c * 131 + x + 2) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1766;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 25;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 50).collect();
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            edges.push([next_random(mut seed) % i, i]);
+        }
+        // Every case is drawn before any arm answers.
+        let want = literal(nums, edges);
+        let a0 = a0_get_coprimes(nums, edges);
+        let a1 = Solution1.get_coprimes(nums.clone(), edges.clone());
+        let a2 = a2_get_coprimes(nums, edges);
+        let (parent, depth) = literal_parent_depth(n, edges);
+        t.eq(fold(a0, 0), fold(want, 0));  // P1 arms = literal definition
+        t.eq(fold(a1, 0), fold(want, 0));
+        t.eq(fold(a2, 0), fold(want, 0));
+        t.eq(a0.len(), n);  // P2 one answer per node
+        t.eq(a0[0], -1);  // P3 the root has no ancestor
+        let mut ancestor_ok = true;  // P4 answers are strict ancestors
+        let mut coprime_ok = true;  // P5 coprime, and -1 only if none is
+        let mut closest_ok = true;  // P6 no coprime ancestor in between
+        let mut ones_ok = true;  // P8 a value-1 node's answer is its parent
+        for node in 0..n {
+            let a = a0[node];
+            if a != -1 {
+                let mut anc = parent[node];
+                let mut reached = false;
+                while anc != -1 {
+                    if anc == a { reached = true; }
+                    anc = parent[anc];
+                }
+                if not reached or depth[a] >= depth[node] { ancestor_ok = false; }
+                if literal_gcd(nums[node], nums[a]) != 1 { coprime_ok = false; }
+            }
+            let mut anc = parent[node];
+            while anc != -1 {
+                if literal_gcd(nums[node], nums[anc]) == 1 {
+                    if a == -1 { coprime_ok = false; }
+                    if a != -1 and depth[anc] > depth[a] { closest_ok = false; }
+                }
+                anc = parent[anc];
+            }
+            if nums[node] == 1 and node != 0 and a != parent[node] { ones_ok = false; }
+        }
+        t.yes(ancestor_ok);
+        t.yes(coprime_ok);
+        t.yes(closest_ok);
+        // P7 the same tree with every value 1: answer is the parent.
+        let ones: Vec[i64] = Vec.filled(n, 1);
+        t.eq(fold(a0_get_coprimes(ones, edges), 0), fold(parent, 0));
+        t.yes(ones_ok);
+        check = fold(want, check);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
