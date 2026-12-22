@@ -1,0 +1,191 @@
+// LeetCode #1858: Longest Word With All Prefixes -- differential
+// test of the three arms against the statement read literally, with
+// five more properties.
+
+// ---- longest_word.kara ----
+
+fn a0_longest_word(words: Vec[String]) -> String {
+    let seen: Set[String] = words.iter().cloned().collect();
+    let mut best = String.new();
+    for w in words {
+        let mut ok = true;
+        for i in 1..w.len() + 1 {
+            if not seen.contains(w[0..i].to_string()) {
+                ok = false;
+                break;
+            }
+        }
+        if ok and (w.len() > best.len() or (w.len() == best.len() and w < best)) {
+            best = w.clone();
+        }
+    }
+    best
+}
+
+// ---- longest_word_solution.kara ----
+
+struct Node {
+    children: Map[char, i64],
+    end: bool,
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_word(words: own Vec[String]) -> String {
+        let mut nodes: Vec[Node] = [Node { children: Map.new(), end: false }];
+        for w in words {
+            let mut at: i64 = 0;
+            for c in w.chars() {
+                let nxt = nodes[at].children.get(c) ?? -1;
+                if nxt < 0 {
+                    nodes.push(Node { children: Map.new(), end: false });
+                    let id = nodes.len() - 1;
+                    nodes[at].children.insert(c, id);
+                    at = id;
+                } else {
+                    at = nxt;
+                }
+            }
+            nodes[at].end = true;
+        }
+        let mut best = String.new();
+        for w in words {
+            let mut at: i64 = 0;
+            let mut ok = true;
+            for c in w.chars() {
+                let nxt = nodes[at].children.get(c) ?? -1;
+                if nxt < 0 or not nodes[nxt].end {
+                    ok = false;
+                    break;
+                }
+                at = nxt;
+            }
+            if ok and (w.len() > best.len() or (w.len() == best.len() and w < best)) {
+                best = w.clone();
+            }
+        }
+        best
+    }
+}
+
+// ---- longest_word_brute.kara ----
+
+fn a2_longest_word(words: Vec[String]) -> String {
+    let mut best = String.new();
+    for w in words {
+        let mut ok = true;
+        for i in 1..w.len() + 1 {
+            if not words.contains(w[0..i].to_string()) {
+                ok = false;
+                break;
+            }
+        }
+        if ok and (w.len() > best.len() or (w.len() == best.len() and w < best)) {
+            best = w.clone();
+        }
+    }
+    best
+}
+
+// ---- literal + properties -------------------------------------------------
+
+fn literal(words: Vec[String]) -> String {
+    let mut best = String.new();
+    for w in words {
+        let mut ok = true;
+        for i in 1..w.len() + 1 {
+            let mut found = false;
+            for v in words {
+                if v == w[0..i].to_string() { found = true; }
+            }
+            if not found { ok = false; }
+        }
+        if ok and (w.len() > best.len() or (w.len() == best.len() and w < best)) {
+            best = w.clone();
+        }
+    }
+    best
+}
+
+// the answer is empty, or a listed word whose every prefix is listed
+fn valid(words: Vec[String], answer: Str) -> bool {
+    if answer.len() == 0 { return true; }
+    for i in 1..answer.len() + 1 {
+        if not words.contains(answer[0..i].to_string()) { return false; }
+    }
+    true
+}
+
+// rename a..d to e..h, letter by letter
+fn shifted(word: Str) -> String {
+    let from: Vec[char] = "abcd".chars().collect();
+    let to: Vec[char] = "efgh".chars().collect();
+    let mut out = String.new();
+    for c in word.chars() {
+        for i in 0..4 {
+            if from[i] == c { out.push(to[i]); }
+        }
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: Str, b: Str) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_word(seed: mut ref i64) -> String {
+    let letters: Vec[char] = "abcd".chars().collect();
+    let n = 1 + next_random(mut seed) % 8;
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push(letters[next_random(mut seed) % 4]);
+    }
+    w
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1858;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 16;
+        let words: Vec[String] = (0..n).map(|_| drawn_word(mut seed)).collect();
+        let extra = drawn_word(mut seed);
+        let want = literal(words);
+        let a0 = a0_longest_word(words);
+        let a1 = Solution1.longest_word(words.clone());
+        let a2 = a2_longest_word(words);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(valid(words, a0));  // P2 answer qualifies or is empty
+        let reversed: Vec[String] = (0..n).map(|i| words[n - 1 - i].clone()).collect();
+        t.eq(a0_longest_word(reversed), a0);  // P3 reversal invariant
+        let mut grown = words.clone();
+        grown.push(extra);
+        t.yes(a0_longest_word(grown).len() >= a0.len());  // P4 appending never shortens
+        let renamed: Vec[String] = words.iter().map(|w| shifted(w)).collect();
+        t.eq(a0_longest_word(renamed), shifted(a0));  // P5 renaming letters renames the answer
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want.len() + 1) % 1000000007;
+        for b in want.bytes().iter() {
+            check = (check * 131 + b) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

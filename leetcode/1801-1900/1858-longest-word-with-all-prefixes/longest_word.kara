@@ -1,0 +1,93 @@
+// LeetCode #1858: Longest Word With All Prefixes -- the ★ arm: every
+// word in a `Set`, then a word qualifies when each of its prefixes,
+// sliced out and looked up, is in the set; keep the longest, ties to
+// the lexicographically smallest. O(total length^2) for the slices.
+
+fn longest_word(words: Vec[String]) -> String {
+    let seen: Set[String] = words.iter().cloned().collect();
+    let mut best = String.new();
+    for w in words {
+        let mut ok = true;
+        for i in 1..w.len() + 1 {
+            if not seen.contains(w[0..i].to_string()) {
+                ok = false;
+                break;
+            }
+        }
+        if ok and (w.len() > best.len() or (w.len() == best.len() and w < best)) {
+            best = w.clone();
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a word of length 1..8 over the first `alpha` lowercase letters
+fn drawn_word(alpha: i64, seed: mut ref i64) -> String {
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let n = 1 + next_random(mut seed) % 8;
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push(letters[next_random(mut seed) % alpha]);
+    }
+    w
+}
+
+fn drawn_words(n: i64, alpha: i64, seed: mut ref i64) -> Vec[String] {
+    (0..n).map(|_| drawn_word(alpha, mut seed)).collect()
+}
+
+// 100000 words as 10000 chains: a length-10 base over a..d, then all
+// of its prefixes, so every chain's base qualifies
+fn big_words(seed: mut ref i64) -> Vec[String] {
+    let letters: Vec[char] = "abcd".chars().collect();
+    let mut words: Vec[String] = Vec.new();
+    for _ in 0..10000 {
+        let mut base = String.new();
+        for _ in 0..10 {
+            base.push(letters[next_random(mut seed) % 4]);
+        }
+        for i in 1..11 {
+            words.push(base[0..i].to_string());
+        }
+    }
+    words
+}
+
+fn fold_into(check: mut ref i64, answer: Str) {
+    *check = (*check * 131 + answer.len() + 1) % 1000000007;
+    for b in answer.bytes().iter() {
+        *check = (*check * 131 + b) % 1000000007;
+    }
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        longest_word(["k", "ki", "kir", "kirik", "kiri"]),
+        longest_word(["a", "banana", "app", "appl", "ap", "apply", "apple"]),
+        longest_word(["abc", "bc", "ab", "qwe"]),
+        longest_word(["a"]),
+        longest_word(["ab", "a", "aa"]),
+        longest_word(["abcd", "abc", "ab", "a", "abce"]),
+    ].iter().map(|w| f"[{w}]").collect();
+    println(shown.join(" "));
+    let mut seed = 1858;
+    let big = big_words(mut seed);
+    println(f"100000 words: {longest_word(big)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let words = drawn_words(n, 4, mut seed);
+        let got = longest_word(words);
+        total += got.len();
+        fold_into(mut check, got);
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}
