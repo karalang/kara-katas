@@ -1,0 +1,203 @@
+// LeetCode #1826: Faulty Sensor -- differential test of the three
+// arms against the statement read literally, with five more properties.
+
+// ---- bad_sensor.kara ----
+
+fn a0_bad_sensor(sensor1: Vec[i32], sensor2: Vec[i32]) -> i32 {
+    let n = sensor1.len();
+    let mut i: i64 = 0;
+    while i < n and sensor1[i] == sensor2[i] {
+        i += 1;
+    }
+    if i == n {
+        return -1;
+    }
+    let mut hyp1 = true;
+    let mut k = i;
+    while k < n - 1 {
+        if sensor1[k] != sensor2[k + 1] {
+            hyp1 = false;
+            break;
+        }
+        k += 1;
+    }
+    let mut hyp2 = true;
+    k = i;
+    while k < n - 1 {
+        if sensor2[k] != sensor1[k + 1] {
+            hyp2 = false;
+            break;
+        }
+        k += 1;
+    }
+    if hyp1 and not hyp2 {
+        1
+    } else if hyp2 and not hyp1 {
+        2
+    } else {
+        -1
+    }
+}
+// ---- bad_sensor_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn bad_sensor(sensor1: own Vec[i32], sensor2: own Vec[i32]) -> i32 {
+        let n = sensor1.len();
+        let mut first: i64 = -1;
+        for (i, (a, b)) in sensor1.iter().zip(sensor2.iter()).enumerate() {
+            if a != b {
+                first = i;
+                break;
+            }
+        }
+        if first < 0 {
+            return -1;
+        }
+        let hyp1 = sensor1[first..n - 1] == sensor2[first + 1..n];
+        let hyp2 = sensor2[first..n - 1] == sensor1[first + 1..n];
+        if hyp1 and not hyp2 {
+            1
+        } else if hyp2 and not hyp1 {
+            2
+        } else {
+            -1
+        }
+    }
+}
+// ---- bad_sensor_brute.kara ----
+
+fn a2_faulty_possible(faulty: Vec[i32], other: Vec[i32]) -> bool {
+    let n = faulty.len();
+    for drop in 0..n + 1 {
+        let mut ok = true;
+        let mut out: i64 = 0;
+        for j in 0..n {
+            if j != drop {
+                if other[j] != faulty[out] {
+                    ok = false;
+                }
+                out += 1;
+            }
+        }
+        if ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn a2_bad_sensor(sensor1: Vec[i32], sensor2: Vec[i32]) -> i32 {
+    let possible1 = a2_faulty_possible(sensor1, sensor2);
+    let possible2 = a2_faulty_possible(sensor2, sensor1);
+    if possible1 and not possible2 {
+        1
+    } else if possible2 and not possible1 {
+        2
+    } else {
+        -1
+    }
+}
+// ---- literal + properties -------------------------------------------------
+
+// The statement read literally: `faulty` can be the sensor that
+// dropped a value when some drop position in the truth -- `other`
+// plus one unknown last value -- leaves every constrained slot of
+// `faulty` matching. Slots before the drop match `other` in place,
+// slots after it match `other` shifted by one, and the last slot is
+// unconstrained unless the dropped value was the unknown last one.
+fn literal_possible(faulty: Vec[i32], other: Vec[i32]) -> bool {
+    let n = faulty.len();
+    for drop in 0..n + 1 {
+        let mut ok = true;
+        for k in 0..n {
+            if k < drop {
+                if faulty[k] != other[k] { ok = false; }
+            } else if k + 1 < n {
+                if faulty[k] != other[k + 1] { ok = false; }
+            } else if drop == n {
+                if faulty[k] != other[k] { ok = false; }
+            }
+        }
+        if ok {
+            return true;
+        }
+    }
+    false
+}
+
+fn literal(sensor1: Vec[i32], sensor2: Vec[i32]) -> i32 {
+    let possible1 = literal_possible(sensor1, sensor2);
+    let possible2 = literal_possible(sensor2, sensor1);
+    if possible1 and not possible2 {
+        1
+    } else if possible2 and not possible1 {
+        2
+    } else {
+        -1
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn make_case(n: i64, hi: i64, seed: mut ref i64) -> (Vec[i32], Vec[i32]) {
+    let truth: Vec[i32] = (0..n + 1).map(|_| (next_random(mut seed) % (hi + 1)) as i32).collect();
+    let faulty = 1 + next_random(mut seed) % 2;
+    let drop = next_random(mut seed) % (n + 1);
+    let other = truth[0..n].to_vec();
+    let kept: Vec[i32] = (0..n + 1).filter(|j| j != drop).map(|j| truth[j]).collect();
+    let faulty_arr = kept[0..n].to_vec();
+    if faulty == 1 {
+        (faulty_arr, other)
+    } else {
+        (other, faulty_arr)
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1826;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let (s1, s2) = make_case(n, 3, mut seed);
+        let want = literal(s1, s2);
+        let a0 = a0_bad_sensor(s1, s2);
+        let a1 = Solution1.bad_sensor(s1.clone(), s2.clone());
+        let a2 = a2_bad_sensor(s1, s2);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(a0 == -1 or a0 == 1 or a0 == 2);  // P2 answer in range
+        let swapped_want = if a0 == -1 { -1 } else { 3 - a0 };
+        t.eq(a0_bad_sensor(s2, s1), swapped_want);  // P3 swapping swaps 1/2
+        let shifted1: Vec[i32] = s1.iter().map(|x| x + 100).collect();
+        let shifted2: Vec[i32] = s2.iter().map(|x| x + 100).collect();
+        t.eq(a0_bad_sensor(shifted1, shifted2), a0);  // P4 translation invariant
+        let possible1 = literal_possible(s1, s2);
+        let possible2 = literal_possible(s2, s1);
+        t.yes((a0 == 1 and possible1 and not possible2)
+            or (a0 == 2 and possible2 and not possible1)
+            or (a0 == -1 and possible1 and possible2));  // P5 verdict matches possibilities
+        t.yes(a0 == a1 and a1 == a2);  // P6 arms agree
+        check = (check * 131 + want + 2) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

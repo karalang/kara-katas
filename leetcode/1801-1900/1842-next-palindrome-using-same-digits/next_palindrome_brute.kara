@@ -1,0 +1,108 @@
+// LeetCode #1842: Next Palindrome Using Same Digits -- the brute arm:
+// every permutation of all the digits, generated from the digit counts
+// by backtracking; the smallest palindrome among them that is greater
+// than `num` is the answer. Factorial in the length, so only for
+// short inputs.
+
+// generate every permutation of the digits from the counts left, keeping
+// in `best` the smallest palindrome greater than `num` seen so far
+fn search(counts: mut ref Array[i64, 10], digits: Vec[i64], cur: mut ref Vec[u8], num: Vec[u8], best: mut ref Vec[u8]) {
+    if cur.len() == num.len() {
+        let mut palindrome = true;
+        for k in 0..cur.len() / 2 {
+            if cur[k] != cur[cur.len() - 1 - k] {
+                palindrome = false;
+            }
+        }
+        if palindrome and cur > num and (best.len() == 0 or cur < *best) {
+            *best = cur.clone();
+        }
+        return;
+    }
+    for at in 0..digits.len() {
+        let d = digits[at];
+        if counts[d] > 0 {
+            counts[d] -= 1;
+            cur.push(b'0' + d as u8);
+            search(mut counts, digits, mut cur, num, mut best);
+            cur.pop();
+            counts[d] += 1;
+        }
+    }
+}
+
+fn next_palindrome_brute(num: String) -> String {
+    let bytes = num.bytes().to_vec();
+    let mut counts = [0; 10];
+    for b in bytes.iter() {
+        counts[b - b'0'] += 1;
+    }
+    let digits: Vec[i64] = (0..10).filter(|d| counts[d] > 0).collect();
+    let mut cur: Vec[u8] = Vec.new();
+    let mut best: Vec[u8] = Vec.new();
+    search(mut counts, digits, mut cur, bytes, mut best);
+    String.from_utf8(best).unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string folded char by char; the empty string folds to 0
+fn hashed(s: String) -> i64 {
+    let mut h: i64 = 0;
+    for b in s.bytes().iter() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+// a palindrome whose half is 1 to 6 digits, each 1 or 2 (so this arm's
+// scan of every permutation of the digits stays feasible), with a
+// middle digit half of the time
+fn drawn(seed: mut ref i64) -> String {
+    let h = 1 + next_random(mut seed) % 6;
+    let mut half = String.new();
+    for _ in 0..h {
+        half.push((b'1' + (next_random(mut seed) % 2) as u8) as char);
+    }
+    let mut num = half.clone();
+    if next_random(mut seed) % 2 == 1 {
+        num.push((b'1' + (next_random(mut seed) % 2) as u8) as char);
+    }
+    for b in half.bytes().iter().rev() {
+        num.push(b as char);
+    }
+    num
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        next_palindrome_brute("1221"),
+        next_palindrome_brute("32123"),
+        next_palindrome_brute("45544554"),
+        next_palindrome_brute("2"),
+        next_palindrome_brute("12321"),
+        next_palindrome_brute("1001"),
+    ].iter().map(|s| f"\"{s}\"").collect();
+    println(shown.join(" "));
+    // the big line at a size this arm can scan: the same pattern (ones
+    // around a pair of twos) at 12 digits in place of 100000
+    let big = "1".repeat(5) + "22" + "1".repeat(5);
+    let answer = next_palindrome_brute(big);
+    println(f"12 digits in place of 100000: length {answer.len()}, checksum {hashed(answer)}");
+    let mut seed = 1842;
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    for _ in 0..2000 {
+        let got = next_palindrome_brute(drawn(mut seed));
+        if got.len() > 0 {
+            found += 1;
+        }
+        check = (check * 131 + hashed(got)) % 1000000007;
+    }
+    println(f"2000 random cases: {found} with a next palindrome, checksum {check}");
+}

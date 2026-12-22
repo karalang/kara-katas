@@ -1,0 +1,255 @@
+// LeetCode #1842: Next Palindrome Using Same Digits -- differential
+// test of the three arms against the statement read literally, with
+// five more properties.
+
+// ---- next_palindrome.kara ----
+
+fn a0_next_palindrome(num: String) -> String {
+    let bytes = num.bytes();
+    let h = bytes.len() / 2;
+    let mut half = bytes[0..h].to_vec();
+    let mut i = h - 2;
+    while i >= 0 and half[i] >= half[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return "";
+    }
+    let mut j = h - 1;
+    while half[j] <= half[i] {
+        j -= 1;
+    }
+    half.swap(i, j);
+    half[i + 1..].reverse();
+    let mut out = half.clone();
+    if bytes.len() % 2 == 1 {
+        out.push(bytes[h]);
+    }
+    for k in (0..h).rev() {
+        out.push(half[k]);
+    }
+    String.from_utf8(out).unwrap()
+}
+// ---- next_palindrome_solution.kara ----
+
+fn a1_search(counts: mut ref Array[i64, 10], digits: Vec[i64], cur: mut ref Vec[u8], half: Vec[u8], middle: i64, out: mut ref String) -> bool {
+    if cur.len() == half.len() {
+        if cur > half {
+            let mut answer = cur.clone();
+            if middle >= 0 {
+                answer.push(middle as u8);
+            }
+            for k in (0..cur.len()).rev() {
+                answer.push(cur[k]);
+            }
+            *out = String.from_utf8(answer).unwrap();
+            return true;
+        }
+        return false;
+    }
+    for at in 0..digits.len() {
+        let d = digits[at];
+        if counts[d] > 0 {
+            counts[d] -= 1;
+            cur.push(b'0' + d as u8);
+            if a1_search(mut counts, digits, mut cur, half, middle, mut out) {
+                return true;
+            }
+            cur.pop();
+            counts[d] += 1;
+        }
+    }
+    false
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn next_palindrome(num: String) -> String {
+        let bytes = num.bytes();
+        let h = bytes.len() / 2;
+        let half = bytes[0..h].to_vec();
+        let mut counts = [0; 10];
+        for b in half.iter() {
+            counts[b - b'0'] += 1;
+        }
+        let middle = if bytes.len() % 2 == 1 { bytes[h] as i64 } else { -1 };
+        let digits: Vec[i64] = (0..10).filter(|d| counts[d] > 0).collect();
+        let mut cur: Vec[u8] = Vec.new();
+        let mut out = String.new();
+        a1_search(mut counts, digits, mut cur, half, middle, mut out);
+        out
+    }
+}
+// ---- next_palindrome_brute.kara ----
+
+fn a2_search(counts: mut ref Array[i64, 10], digits: Vec[i64], cur: mut ref Vec[u8], num: Vec[u8], best: mut ref Vec[u8]) {
+    if cur.len() == num.len() {
+        let mut palindrome = true;
+        for k in 0..cur.len() / 2 {
+            if cur[k] != cur[cur.len() - 1 - k] {
+                palindrome = false;
+            }
+        }
+        if palindrome and cur > num and (best.len() == 0 or cur < *best) {
+            *best = cur.clone();
+        }
+        return;
+    }
+    for at in 0..digits.len() {
+        let d = digits[at];
+        if counts[d] > 0 {
+            counts[d] -= 1;
+            cur.push(b'0' + d as u8);
+            a2_search(mut counts, digits, mut cur, num, mut best);
+            cur.pop();
+            counts[d] += 1;
+        }
+    }
+}
+
+fn a2_next_palindrome(num: String) -> String {
+    let bytes = num.bytes().to_vec();
+    let mut counts = [0; 10];
+    for b in bytes.iter() {
+        counts[b - b'0'] += 1;
+    }
+    let digits: Vec[i64] = (0..10).filter(|d| counts[d] > 0).collect();
+    let mut cur: Vec[u8] = Vec.new();
+    let mut best: Vec[u8] = Vec.new();
+    a2_search(mut counts, digits, mut cur, bytes, mut best);
+    String.from_utf8(best).unwrap()
+}
+// ---- literal + properties -------------------------------------------------
+
+// the statement read literally: the permutations of the digits in
+// lexicographic order, from the smallest up, and the first palindrome
+// among them that is greater than `num`
+fn literal(num: String) -> String {
+    let target = num.bytes().to_vec();
+    let mut digits = target.clone();
+    digits.sort();
+    loop {
+        let mut palindrome = true;
+        for k in 0..digits.len() / 2 {
+            if digits[k] != digits[digits.len() - 1 - k] {
+                palindrome = false;
+            }
+        }
+        if palindrome and digits > target {
+            return String.from_utf8(digits).unwrap();
+        }
+        let mut i = digits.len() - 2;
+        while i >= 0 and digits[i] >= digits[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            return "";
+        }
+        let mut j = digits.len() - 1;
+        while digits[j] <= digits[i] {
+            j -= 1;
+        }
+        digits.swap(i, j);
+        digits[i + 1..].reverse();
+    }
+}
+
+// an answer is the empty string, or a palindrome of the same length and
+// digits as `num`, greater than it, with no leading zero
+fn valid(num: String, answer: String) -> bool {
+    if answer.len() == 0 {
+        return true;
+    }
+    if answer.len() != num.len() or answer <= num or answer.bytes()[0] == b'0' {
+        return false;
+    }
+    let mut counts = [0; 10];
+    for b in num.bytes().iter() {
+        counts[b - b'0'] += 1;
+    }
+    for b in answer.bytes().iter() {
+        counts[b - b'0'] -= 1;
+    }
+    let bytes = answer.bytes();
+    let mut palindrome = true;
+    for k in 0..bytes.len() / 2 {
+        if bytes[k] != bytes[bytes.len() - 1 - k] {
+            palindrome = false;
+        }
+    }
+    palindrome and counts.iter().all(|c| c == 0)
+}
+
+// every digit moved on by the same amount; the empty string stays empty
+fn shifted(s: String, by: u8) -> String {
+    let out: Vec[u8] = s.bytes().iter().map(|b| b + by).collect();
+    String.from_utf8(out).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string folded char by char; the empty string folds to 0
+fn hashed(s: String) -> i64 {
+    let mut h: i64 = 0;
+    for b in s.bytes().iter() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1842;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        // a palindrome whose half is 1 to 4 digits from 0 to 2, the
+        // first of them nonzero, with a middle digit half of the time;
+        // drawn in full before any arm answers
+        let h = 1 + next_random(mut seed) % 4;
+        let mut half = String.new();
+        half.push((b'1' + (next_random(mut seed) % 2) as u8) as char);
+        for _ in 1..h {
+            half.push((b'0' + (next_random(mut seed) % 3) as u8) as char);
+        }
+        let mut num = half.clone();
+        if next_random(mut seed) % 2 == 1 {
+            num.push((b'0' + (next_random(mut seed) % 3) as u8) as char);
+        }
+        for b in half.bytes().iter().rev() {
+            num.push(b as char);
+        }
+        let want = literal(num);
+        let a0 = a0_next_palindrome(num);
+        let a1 = Solution1.next_palindrome(num);
+        let a2 = a2_next_palindrome(num);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(valid(num, a0));  // P2 empty, or a greater palindrome of the same digits
+        let bytes = num.bytes();
+        let descending = (1..h).all(|k| bytes[k - 1] >= bytes[k]);
+        t.yes((a0.len() == 0) == descending);  // P3 empty exactly when the half does not rise
+        t.eq(a0_next_palindrome(shifted(num, 5)), shifted(a0, 5));  // P4 digits shifted together
+        t.yes(a0.len() == 0 or valid(a0, a0_next_palindrome(a0)));  // P5 the chain goes on validly
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + hashed(want)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

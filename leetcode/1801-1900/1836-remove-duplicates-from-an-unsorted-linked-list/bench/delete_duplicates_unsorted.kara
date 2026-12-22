@@ -1,0 +1,95 @@
+// LeetCode #1836 bench -- Kāra: the ★ arm (shared-node list, `Map`
+// counts, rebuilt filtered list) on 200 rounds of 100000 numbers
+// from 0 to 10000, drawn from the LCG. The sink folds each round's
+// kept length + kept sum.
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn build(vals: Vec[i64]) -> Option[Node] {
+    let mut head: Option[Node] = None;
+    let mut i = vals.len() - 1;
+    while i >= 0 {
+        head = Some(Node { val: vals[i], next: head });
+        i -= 1;
+    }
+    head
+}
+
+fn flatten(head: Option[Node]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut cur = head;
+    while true {
+        match cur {
+            None => break,
+            Some(node) => {
+                out.push(node.val);
+                cur = node.next;
+            }
+        }
+    }
+    out
+}
+
+fn delete_duplicates_unsorted(vals: Vec[i64]) -> Vec[i64] {
+    let head = build(vals);
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut cur = head;
+    while true {
+        match cur {
+            None => break,
+            Some(node) => {
+                match counts.get(node.val) {
+                    Some(c) => { counts.insert(node.val, c + 1); }
+                    None => { counts.insert(node.val, 1); }
+                }
+                cur = node.next;
+            }
+        }
+    }
+    let mut kept_head: Option[Node] = None;
+    let mut tail: Option[Node] = None;
+    cur = head;
+    while true {
+        match cur {
+            None => break,
+            Some(node) => {
+                let keep = match counts.get(node.val) {
+                    Some(c) => c == 1,
+                    None => false,
+                };
+                if keep {
+                    let fresh = Node { val: node.val, next: None };
+                    match tail {
+                        None => kept_head = Some(fresh),
+                        Some(t) => t.next = Some(fresh),
+                    }
+                    tail = Some(fresh);
+                }
+                cur = node.next;
+            }
+        }
+    }
+    flatten(kept_head)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1836;
+    let mut check: i64 = 0;
+    for _ in 0..200 {
+        let arr: Vec[i64] =
+            (0..100000).map(|_| next_random(mut seed) % 10001).collect();
+        let kept = delete_duplicates_unsorted(arr);
+        let mut sum: i64 = 0;
+        for v in kept { sum += v; }
+        check = (check * 131 + kept.len() + sum) % 1000000007;
+    }
+    println(f"200 rounds of 100000 numbers: checksum {check}");
+}
