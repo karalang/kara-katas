@@ -1,0 +1,117 @@
+// LeetCode #1842: Next Palindrome Using Same Digits -- the Solution
+// arm: depth-first backtracking over the first half's digit counts,
+// generating its permutations in lexicographic order; the first one
+// greater than the half, mirrored (middle digit kept), is the answer.
+
+struct Solution {}
+
+// generate the half's permutations in lexicographic order from the digit
+// counts left; the first one past the half is written, mirrored, to `out`
+fn search(counts: mut ref Array[i64, 10], digits: Vec[i64], cur: mut ref Vec[u8], half: Vec[u8], middle: i64, out: mut ref String) -> bool {
+    if cur.len() == half.len() {
+        if cur > half {
+            let mut answer = cur.clone();
+            if middle >= 0 {
+                answer.push(middle as u8);
+            }
+            for k in (0..cur.len()).rev() {
+                answer.push(cur[k]);
+            }
+            *out = String.from_utf8(answer).unwrap();
+            return true;
+        }
+        return false;
+    }
+    for at in 0..digits.len() {
+        let d = digits[at];
+        if counts[d] > 0 {
+            counts[d] -= 1;
+            cur.push(b'0' + d as u8);
+            if search(mut counts, digits, mut cur, half, middle, mut out) {
+                return true;
+            }
+            cur.pop();
+            counts[d] += 1;
+        }
+    }
+    false
+}
+
+impl Solution {
+    fn next_palindrome(num: String) -> String {
+        let bytes = num.bytes();
+        let h = bytes.len() / 2;
+        let half = bytes[0..h].to_vec();
+        let mut counts = [0; 10];
+        for b in half.iter() {
+            counts[b - b'0'] += 1;
+        }
+        let middle = if bytes.len() % 2 == 1 { bytes[h] as i64 } else { -1 };
+        let digits: Vec[i64] = (0..10).filter(|d| counts[d] > 0).collect();
+        let mut cur: Vec[u8] = Vec.new();
+        let mut out = String.new();
+        search(mut counts, digits, mut cur, half, middle, mut out);
+        out
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a string folded char by char; the empty string folds to 0
+fn hashed(s: String) -> i64 {
+    let mut h: i64 = 0;
+    for b in s.bytes().iter() {
+        h = (h * 131 + b) % 1000000007;
+    }
+    h
+}
+
+// a palindrome whose half is 1 to 6 digits, each 1 or 2 (so the brute
+// arm's scan of every permutation of the digits stays feasible), with a
+// middle digit half of the time
+fn drawn(seed: mut ref i64) -> String {
+    let h = 1 + next_random(mut seed) % 6;
+    let mut half = String.new();
+    for _ in 0..h {
+        half.push((b'1' + (next_random(mut seed) % 2) as u8) as char);
+    }
+    let mut num = half.clone();
+    if next_random(mut seed) % 2 == 1 {
+        num.push((b'1' + (next_random(mut seed) % 2) as u8) as char);
+    }
+    for b in half.bytes().iter().rev() {
+        num.push(b as char);
+    }
+    num
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.next_palindrome("1221"),
+        Solution.next_palindrome("32123"),
+        Solution.next_palindrome("45544554"),
+        Solution.next_palindrome("2"),
+        Solution.next_palindrome("12321"),
+        Solution.next_palindrome("1001"),
+    ].iter().map(|s| f"\"{s}\"").collect();
+    println(shown.join(" "));
+    let big = "1".repeat(49999) + "22" + "1".repeat(49999);
+    let answer = Solution.next_palindrome(big);
+    println(f"100000 digits: length {answer.len()}, checksum {hashed(answer)}");
+    let mut seed = 1842;
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    for _ in 0..2000 {
+        let got = Solution.next_palindrome(drawn(mut seed));
+        if got.len() > 0 {
+            found += 1;
+        }
+        check = (check * 131 + hashed(got)) % 1000000007;
+    }
+    println(f"2000 random cases: {found} with a next palindrome, checksum {check}");
+}
