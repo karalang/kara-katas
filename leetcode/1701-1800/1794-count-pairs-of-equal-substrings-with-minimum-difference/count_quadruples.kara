@@ -1,0 +1,75 @@
+// LeetCode #1794: Count Pairs of Equal Substrings With Minimum
+// Difference -- the ★ arm: first-occurrence and last-occurrence
+// tables as `Array[i64, 26]`, then count the letters attaining the
+// minimum of first[c] - last[c]. The optimum quadruple is always a
+// single character (see README), so no substring is ever built.
+// O(n + m + 26)
+
+fn count_quadruples(first: String, second: String) -> i64 {
+    let mut first_at: Array[i64, 26] = [-1; 26];
+    let first_bytes = first.bytes();
+    for i in 0..first_bytes.len() {
+        let slot = (first_bytes[i] - b'a') as i64;
+        if first_at[slot] < 0 {
+            first_at[slot] = i;
+        }
+    }
+    let mut last_at: Array[i64, 26] = [-1; 26];
+    let second_bytes = second.bytes();
+    for i in 0..second_bytes.len() {
+        last_at[second_bytes[i] - b'a'] = i;
+    }
+    let mut best: i64 = 0;
+    let mut count: i64 = 0;
+    for slot in 0..26 {
+        if first_at[slot] >= 0 and last_at[slot] >= 0 {
+            let diff = first_at[slot] - last_at[slot];
+            if count == 0 or diff < best {
+                best = diff;
+                count = 1;
+            } else if diff == best {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(len: i64, letters: i64, seed: mut ref i64) -> String {
+    let mut s = String.new();
+    for _ in 0..len {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        f"{count_quadruples("abcd", "bccda")}",
+        f"{count_quadruples("ab", "cd")}",
+        f"{count_quadruples("a", "a")}",
+        f"{count_quadruples("aa", "aa")}",
+        f"{count_quadruples("ab", "ab")}",
+        f"{count_quadruples("ba", "ab")}",
+        f"{count_quadruples("abc", "cba")}",
+    ].into_iter().collect();
+    println(shown.join(" | "));
+    let mut seed = 1794;
+    let big_first = random_string(200000, 26, mut seed);
+    let big_second = random_string(200000, 26, mut seed);
+    println(f"200000 chars each: answer {count_quadruples(big_first, big_second)}");
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let first = random_string(1 + next_random(mut seed) % 10, 4, mut seed);
+        let second = random_string(1 + next_random(mut seed) % 10, 4, mut seed);
+        check = (check * 131 + count_quadruples(first, second) + 2) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
