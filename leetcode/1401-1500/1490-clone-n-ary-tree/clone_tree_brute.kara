@@ -1,0 +1,121 @@
+// LeetCode #1490: Clone N-ary Tree -- the brute arm: recursive
+// index-array rebuild. Each original node is appended to fresh
+// val/children arrays in preorder (an arena), the clone root found
+// by linear search over the originals recorded; then the clone
+// arrays are serialized level-order with -1 separators. O(n)
+
+fn find_clone(orig: Vec[i64], node: i64) -> i64 {
+    for i in 0..orig.len() {
+        if orig[i] == node {
+            return i;
+        }
+    }
+    -1
+}
+
+fn rebuild(node: i64, val: Vec[i64], children: Vec[Vec[i64]],
+           orig: mut ref Vec[i64], cval: mut ref Vec[i64],
+           cchildren: mut ref Vec[Vec[i64]]) -> i64 {
+    let me = cval.len();
+    orig.push(node);
+    cval.push(val[node]);
+    cchildren.push(Vec.new());
+    for c in children[node] {
+        let kid = rebuild(c, val, children, mut orig, mut cval, mut cchildren);
+        cchildren[me].push(kid);
+    }
+    me
+}
+
+fn clone_tree_brute(val: Vec[i64], children: Vec[Vec[i64]]) -> Vec[i64] {
+    let n = val.len();
+    if n == 0 {
+        return Vec.new();
+    }
+    let mut orig: Vec[i64] = Vec.new();
+    let mut cval: Vec[i64] = Vec.new();
+    let mut cchildren: Vec[Vec[i64]] = Vec.new();
+    let _ = rebuild(0, val, children, mut orig, mut cval, mut cchildren);
+    let root = find_clone(orig, 0);
+    let mut out: Vec[i64] = [cval[root], -1];
+    let mut level: Vec[i64] = [root];
+    while level.len() > 0 {
+        let mut next: Vec[i64] = Vec.new();
+        for node in level {
+            for c in cchildren[node] {
+                out.push(cval[c]);
+                next.push(c);
+            }
+            out.push(-1);
+        }
+        level = next;
+    }
+    while out.len() > 0 and out[out.len() - 1] == -1 {
+        let _ = out.pop();
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(xs: Vec[i64]) -> String {
+    let parts: Vec[String] = xs.iter().map(|x| if x < 0 { "null".to_string() } else { f"{x}" }).collect();
+    f"[{parts.join(",")}]"
+}
+
+fn fold(xs: Vec[i64], check: i64) -> i64 {
+    let mut c = (check * 131 + xs.len() + 2) % 1000000007;
+    for x in xs {
+        c = (c * 131 + x + 2) % 1000000007;
+    }
+    c
+}
+
+fn heap_children(n: i64) -> Vec[Vec[i64]] {
+    let mut children: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let mut kids: Vec[i64] = Vec.new();
+        for k in 1..4 {
+            if 3 * i + k < n {
+                kids.push(3 * i + k);
+            }
+        }
+        children.push(kids);
+    }
+    children
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(clone_tree_brute([1, 3, 2, 4, 5, 6], [[1, 2, 3], [4, 5], [], [], [], []])),
+        show(clone_tree_brute([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+            [[1, 2, 3, 4], [], [5, 6], [7], [8, 9], [], [10], [11], [12], [], [13], [], [], []])),
+        show(clone_tree_brute([], [])),
+        show(clone_tree_brute([7], [[]])),
+    ].into_iter().collect();
+    println(shown.join(" | "));
+    let mut seed = 1490;
+    let n = 100000;
+    let val: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 1000).collect();
+    println(f"100000 nodes: checksum {fold(clone_tree_brute(val, heap_children(n)), 0)}");
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let m = next_random(mut seed) % 31;
+        let val: Vec[i64] = (0..m).map(|_| next_random(mut seed) % 100).collect();
+        let mut children: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            children.push(Vec.new());
+        }
+        for i in 1..m {
+            let parent = next_random(mut seed) % i;
+            children[parent].push(i);
+        }
+        check = fold(clone_tree_brute(val, children), check);
+    }
+    println(f"2000 random cases: checksum {check}");
+}
