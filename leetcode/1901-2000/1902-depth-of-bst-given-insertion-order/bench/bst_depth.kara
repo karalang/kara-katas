@@ -1,0 +1,52 @@
+// LeetCode #1902 bench -- Kara: the star arm (predecessor and
+// successor depths in a `SortedMap`) on 40 rounds of a shuffled
+// permutation of 20000 from the LCG.
+
+fn bst_depth(order: Vec[i64]) -> i64 {
+    let mut depths: SortedMap[i64, i64] = SortedMap.new();
+    let mut best = 0;
+    for v in order {
+        let mut d = 1;
+        match depths.floor(v) {
+            Some((_, pd)) => { if pd + 1 > d { d = pd + 1; } }
+            None => {}
+        }
+        match depths.range_from(v).next() {
+            Some((_, sd)) => { if sd + 1 > d { d = sd + 1; } }
+            None => {}
+        }
+        depths[v] = d;
+        if d > best { best = d; }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a permutation of 1..n, Fisher-Yates shuffled from the LCG (two draws
+// per swap, since one draw tops out at 32767)
+fn shuffled(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = (1..n + 1).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        let tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+        i -= 1;
+    }
+    a
+}
+
+fn main() {
+    let mut seed = 1902;
+    let mut check: i64 = 0;
+    for _ in 0..40 {
+        let got = bst_depth(shuffled(mut seed, 20000));
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"40 rounds of 20000 shuffled: checksum {check}");
+}

@@ -1,0 +1,93 @@
+// LeetCode #1902: Depth of BST Given Insertion Order --
+// the Solution arm: build the tree itself, a recursive `shared
+// struct Node`, inserting each value down from the root, then
+// read the height back off the finished tree. O(n * depth)
+
+shared struct Node {
+    val: i64,
+    mut left: Option[Node],
+    mut right: Option[Node],
+}
+
+fn insert(root: Option[Node], v: i64) -> Node {
+    match root {
+        None => Node { val: v, left: None, right: None },
+        Some(n) => {
+            if v < n.val {
+                n.left = Some(insert(n.left, v));
+            } else {
+                n.right = Some(insert(n.right, v));
+            }
+            n
+        }
+    }
+}
+
+fn height(root: Option[Node]) -> i64 {
+    match root {
+        None => 0,
+        Some(n) => {
+            let l = height(n.left);
+            let r = height(n.right);
+            1 + if l > r { l } else { r }
+        }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn bst_depth(order: own Vec[i64]) -> i64 {
+        let mut root: Option[Node] = None;
+        for v in order {
+            root = Some(insert(root, v));
+        }
+        height(root)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a permutation of 1..n, Fisher-Yates shuffled from the LCG (two draws
+// per swap, since one draw tops out at 32767)
+fn shuffled(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = (1..n + 1).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        let tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+        i -= 1;
+    }
+    a
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.bst_depth([2, 1, 4, 3]),
+        Solution.bst_depth([2, 1, 3]),
+        Solution.bst_depth([1, 2, 3, 4]),
+        Solution.bst_depth([1]),
+        Solution.bst_depth([4, 3, 2, 1]),
+        Solution.bst_depth([4, 2, 6, 1, 3, 5, 7]),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1902;
+    let big = shuffled(mut seed, 100000);
+    println(f"100000 shuffled: {Solution.bst_depth(big)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let got = Solution.bst_depth(shuffled(mut seed, n));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}
