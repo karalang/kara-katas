@@ -1,0 +1,129 @@
+// LeetCode #1956: Minimum Time For K Virus Variants to Spread --
+// the Solution arm: binary search the day, deciding each day by a
+// rotated-coordinate rectangle sweep. In (u, v) = (x + y, x - y) a
+// Manhattan ball of radius `day` is the axis-aligned rectangle
+// |u - ui| <= day, |v - vi| <= day, and a cell is an integer (u, v)
+// of equal parity. Some cell is within `day` of k points iff k of
+// the rectangles share such a point. For a shared point (u*, v*) of
+// a set S, sliding u left to max over S of (ui - day) -- or one past
+// it, when that flips the parity -- keeps v* and the parity, so it
+// is enough to try the 2n candidate u values ui - day and
+// ui - day + 1. At a fixed u the covering points give v-intervals,
+// swept as +1/-1 events; an overlap of k intervals over a v-range
+// holding a v of u's parity decides the day. Binary search over
+// -1 (never feasible) to 198 (a point's own cell, the largest
+// Manhattan distance inside the 1..100 square). O(log 198 * n^2 log n)
+
+fn feasible(points: Vec[Vec[i64]], k: i64, day: i64) -> bool {
+    let n = points.len();
+    for i in 0..n {
+        let ui = points[i][0] + points[i][1];
+        for t in 0..2 {
+            let u = ui - day + t;
+            let mut events: Vec[(i64, i64)] = Vec.new();
+            for j in 0..n {
+                let uj = points[j][0] + points[j][1];
+                let vj = points[j][0] - points[j][1];
+                if (uj - u).abs() <= day {
+                    events.push((vj - day, 1));
+                    events.push((vj + day + 1, -1));
+                }
+            }
+            events.sort_by_key(|e| e.0);
+            let mut count: i64 = 0;
+            let mut e: i64 = 0;
+            while e < events.len() {
+                let coord = events[e].0;
+                while e < events.len() and events[e].0 == coord {
+                    count += events[e].1;
+                    e += 1;
+                }
+                if count >= k {
+                    let next = if e < events.len() { events[e].0 } else { coord + 1 };
+                    if next - 1 - coord >= 1 or (coord - u) % 2 == 0 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_days_k_variants(points: own Vec[Vec[i64]], k: i64) -> i64 {
+        let mut lo: i64 = -1;
+        let mut hi: i64 = 198;
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if feasible(points, k, mid) { hi = mid; } else { lo = mid; }
+        }
+        hi
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the constraints' most: 50 points with coordinates in 1..100, and a
+// k drawn from 1..50
+fn big_case(seed: mut ref i64) -> (Vec[Vec[i64]], i64) {
+    let mut points: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..50 {
+        let x = 1 + next_random(mut seed) % 100;
+        let y = 1 + next_random(mut seed) % 100;
+        points.push([x, y].to_vec());
+    }
+    let k = 1 + next_random(mut seed) % 50;
+    (points, k)
+}
+
+// a random case: 1 to 10 points with coordinates in 1..16, k in 1..n
+fn random_case(seed: mut ref i64) -> (Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 10;
+    let mut points: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let x = 1 + next_random(mut seed) % 16;
+        let y = 1 + next_random(mut seed) % 16;
+        points.push([x, y].to_vec());
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (points, k)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.min_days_k_variants([[1, 1].to_vec(), [6, 1].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[3, 3].to_vec(), [1, 2].to_vec(), [9, 2].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[3, 3].to_vec(), [1, 2].to_vec(), [9, 2].to_vec()].to_vec(), 3),
+        Solution.min_days_k_variants([[5, 5].to_vec(), [5, 5].to_vec(), [9, 9].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[7, 7].to_vec()].to_vec(), 1),
+        Solution.min_days_k_variants([[1, 1].to_vec(), [1, 3].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[1, 1].to_vec(), [2, 2].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[1, 100].to_vec(), [100, 1].to_vec()].to_vec(), 2),
+        Solution.min_days_k_variants([[1, 1].to_vec(), [100, 100].to_vec(), [100, 1].to_vec(), [1, 100].to_vec()].to_vec(), 4),
+        Solution.min_days_k_variants([[1, 1].to_vec(), [3, 1].to_vec(), [5, 1].to_vec()].to_vec(), 3),
+        Solution.min_days_k_variants([[4, 4].to_vec(), [4, 4].to_vec(), [4, 4].to_vec()].to_vec(), 3),
+        Solution.min_days_k_variants([[1, 1].to_vec(), [3, 1].to_vec(), [5, 1].to_vec()].to_vec(), 2),
+    ].to_vec();
+    let line: Vec[String] = shown.iter().map(|d| f"{d}").collect();
+    println(line.join(" "));
+    let mut seed = 1956;
+    let (big, big_k) = big_case(mut seed);
+    println(f"big case: 50 points, k {big_k}, {Solution.min_days_k_variants(big, big_k)} days");
+    let mut check: i64 = 0;
+    let mut zeros: i64 = 0;
+    for _ in 0..2000 {
+        let (points, k) = random_case(mut seed);
+        let got = Solution.min_days_k_variants(points, k);
+        if got == 0 { zeros += 1; }
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {zeros} zero-day, checksum {check}");
+}
