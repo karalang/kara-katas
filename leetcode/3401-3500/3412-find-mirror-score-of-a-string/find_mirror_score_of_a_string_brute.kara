@@ -1,0 +1,100 @@
+// LeetCode #3412: Find Mirror Score of a String --
+// the brute arm: the statement taken literally. A
+// marked flag per index; for each i in order, scan
+// j = i - 1, i - 2, ... for the first unmarked index
+// holding the mirror byte, and if one turns up mark
+// both indices and add i - j. No stacks, no map --
+// "closest" is just where the backward scan stops.
+// O(n^2) time in the worst case (a mirrorless string
+// scans the whole prefix at every index), O(n) space
+// for the flags.
+
+fn find_mirror_score_brute(s: ref String) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut marked: Vec[bool] = Vec.filled(n, false);
+    let mut score: i64 = 0;
+    for i in 0..n {
+        let mirror = b'a' + b'z' - b[i];
+        let mut j = i - 1;
+        while j >= 0 {
+            if not marked[j] and b[j] == mirror {
+                marked[j] = true;
+                marked[i] = true;
+                score += i - j;
+                break;
+            }
+            j -= 1;
+        }
+    }
+    score
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m` of "azbycxdw" --
+// four mirror pairs interleaved, so small `m` still
+// pairs often and odd `m` leaves one letter mirrorless
+// in the pool.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    let letters: Vec[char] = "azbycxdw".chars().collect();
+    let mut s = String.new();
+    for _i in 0..n {
+        s.push(letters[next_random(mut seed) % m]);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        find_mirror_score_brute("aczzx"),
+        find_mirror_score_brute("abcdef"),
+        find_mirror_score_brute(""),
+        find_mirror_score_brute("a"),
+        find_mirror_score_brute("az"),
+        find_mirror_score_brute("za"),
+        find_mirror_score_brute("aa"),
+        find_mirror_score_brute("azza"),
+        find_mirror_score_brute("abyz"),
+        find_mirror_score_brute("aazz"),
+        find_mirror_score_brute("zzaa"),
+        find_mirror_score_brute("abcxyz"),
+        find_mirror_score_brute("azby"),
+        find_mirror_score_brute("mn"),
+        find_mirror_score_brute("azazaz"),
+        find_mirror_score_brute("aaazzz"),
+        find_mirror_score_brute("acx"),
+        find_mirror_score_brute("xca"),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 500 copies of 'a' then 500 of 'z'.
+    // The z's pair with the a's nearest-first, at
+    // distances 1, 3, 5, ..., 999, summing to 500^2.
+    let big = String.from_utf8(
+        (0..1000).map(|i| if i < 500 { b'a' } else { b'z' }).collect(),
+    )
+    .unwrap();
+    println(f"big case: {find_mirror_score_brute(big)}");
+    // 2000 random cases: length 1..14 over the first
+    // 1..8 letters of "azbycxdw", small enough for the
+    // brute arm's backward scans and dense in mirrors.
+    let mut seed = 3412;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let m = 1 + next_random(mut seed) % 8;
+        let s = random_string(mut seed, n, m);
+        check = fold_check(check, find_mirror_score_brute(s));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
