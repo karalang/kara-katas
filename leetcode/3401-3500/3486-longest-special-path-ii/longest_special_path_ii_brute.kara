@@ -1,0 +1,173 @@
+// LeetCode #3486: Longest Special Path II -- the brute
+// arm: every ancestor-descendant pair literally. Root
+// the tree, then for each ordered pair (a, b) climb
+// from b toward the root collecting the values and
+// summing the edge lengths; the pair counts only if
+// the climb reaches a. Its values are then checked by
+// counting, for each position, how many positions
+// carry the same value (a plain nested scan, no Map
+// or Set): any value counted three or more times, or
+// two distinct values counted twice, disqualifies the
+// pair, and a surviving pair is scored directly. No
+// window, no last-occurrence depths, no state carried
+// between pairs. O(n^3) worst-case time (pairs times
+// climb times pairwise count), O(n) space.
+
+fn longest_special_path_ii_brute(edges: Vec[Vec[i64]], nums: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [0, 0];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 0..edges.len() {
+        let e = edges[i].clone();
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut parent_w: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = [0];
+    while stack.len() > 0 {
+        let node = stack.pop().unwrap();
+        for i in 0..adj[node].len() {
+            let (to, w) = adj[node][i];
+            if to != 0 and parent[to] < 0 {
+                parent[to] = node;
+                parent_w[to] = w;
+                stack.push(to);
+            }
+        }
+    }
+    let mut best_len = 0;
+    let mut best_nodes = 1;
+    for a in 0..n {
+        for b in 0..n {
+            let mut vals: Vec[i64] = [];
+            let mut length = 0;
+            let mut x = b;
+            let mut reached = false;
+            while x >= 0 and not reached {
+                vals.push(nums[x]);
+                if x == a {
+                    reached = true;
+                } else {
+                    length += parent_w[x];
+                    x = parent[x];
+                }
+            }
+            if reached {
+                let mut dup_values = 0;
+                let mut ok = true;
+                for i in 0..vals.len() {
+                    let mut count = 0;
+                    let mut earlier = false;
+                    for j in 0..vals.len() {
+                        if vals[j] == vals[i] {
+                            count += 1;
+                            if j < i {
+                                earlier = true;
+                            }
+                        }
+                    }
+                    if count > 2 {
+                        ok = false;
+                    }
+                    if count == 2 and not earlier {
+                        dup_values += 1;
+                    }
+                }
+                if ok and dup_values <= 1 {
+                    if length > best_len
+                        or (length == best_len and vals.len() < best_nodes)
+                    {
+                        best_len = length;
+                        best_nodes = vals.len();
+                    }
+                }
+            }
+        }
+    }
+    [best_len, best_nodes]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[Vec[i64]] = [
+        longest_special_path_ii_brute([[0, 1, 1], [1, 2, 3], [1, 3, 1], [2, 4, 6], [4, 7, 2], [3, 5, 2], [3, 6, 5], [6, 8, 3]], [1, 1, 0, 3, 1, 2, 1, 1, 0]),
+        longest_special_path_ii_brute([[1, 0, 3], [0, 2, 4], [0, 3, 5]], [1, 1, 0, 2]),
+        longest_special_path_ii_brute([], [7]),
+        longest_special_path_ii_brute([], []),
+        longest_special_path_ii_brute([[0, 1, 5]], [2, 2]),
+        longest_special_path_ii_brute([[0, 1, 4], [1, 2, 6]], [1, 1, 1]),
+        longest_special_path_ii_brute([[0, 1, 10], [1, 2, 10], [2, 3, 10], [3, 4, 10]], [1, 2, 1, 3, 2]),
+        longest_special_path_ii_brute([[0, 1, 3], [1, 2, 4], [2, 3, 5]], [1, 2, 3, 1]),
+        longest_special_path_ii_brute([[0, 1, 9], [0, 2, 4], [2, 3, 5]], [1, 2, 3, 4]),
+        longest_special_path_ii_brute([[0, 1, 5], [1, 2, 5], [2, 3, 5]], [1, 2, 1, 2]),
+        longest_special_path_ii_brute([[0, 1, 2], [1, 2, 3], [2, 3, 4]], [7, 7, 7, 7]),
+        longest_special_path_ii_brute([[0, 1, 1], [1, 2, 2], [2, 3, 3], [3, 4, 4]], [1, 2, 3, 4, 5]),
+        longest_special_path_ii_brute([[0, 1, 2], [1, 2, 2], [2, 3, 2], [3, 4, 100]], [1, 2, 3, 1, 2]),
+        longest_special_path_ii_brute([[0, 1, 1000000], [1, 2, 1000000]], [1, 2, 1]),
+        longest_special_path_ii_brute([[0, 1, 3], [0, 2, 7], [0, 3, 7]], [1, 1, 2, 3]),
+        longest_special_path_ii_brute([[0, 1, 10], [0, 2, 10]], [1, 2, 3]),
+        longest_special_path_ii_brute([[2, 1, 6], [1, 0, 4]], [1, 2, 3]),
+        longest_special_path_ii_brute([[0, 1, 1], [1, 2, 1], [2, 3, 50]], [5, 5, 6, 5]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x[0]},{x[1]}").collect();
+    println(parts.join(" "));
+    // the big case: one 240-node tree from the LCG
+    // (seed 1234567), each node i > 0 attached to a
+    // uniform earlier parent with length 1..10, values
+    // in 0..5, sized so the brute arm's all-pairs climb
+    // still finishes while the star and solution arms
+    // are linear at the constraint maximum. Both answer
+    // components fold into the checksum.
+    let mut seed = 1234567;
+    let mut big_edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..240 {
+        let p = next_random(mut seed) % i;
+        big_edges.push([p, i, 1 + next_random(mut seed) % 10]);
+    }
+    let mut big_nums: Vec[i64] = Vec.new();
+    for _i in 0..240 {
+        big_nums.push(next_random(mut seed) % 6);
+    }
+    let big = longest_special_path_ii_brute(big_edges, big_nums);
+    let mut check: i64 = 0;
+    check = fold_check(check, big[0]);
+    check = fold_check(check, big[1]);
+    println(f"big case: checksum {check}");
+    // 2000 random trees from the LCG (seed 3486): n in
+    // 1..12, each node i > 0 attached to a uniform
+    // earlier parent with length 1..10, values in 0..3
+    // so one duplicated value, a triple and two
+    // duplicated values are all common. Both answer
+    // components fold into the checksum.
+    let mut seed = 3486;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            let p = next_random(mut seed) % i;
+            edges.push([p, i, 1 + next_random(mut seed) % 10]);
+        }
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 4);
+        }
+        let got = longest_special_path_ii_brute(edges, nums);
+        check = fold_check(check, got[0]);
+        check = fold_check(check, got[1]);
+    }
+    println(f"2000 random cases: checksum {check}");
+}

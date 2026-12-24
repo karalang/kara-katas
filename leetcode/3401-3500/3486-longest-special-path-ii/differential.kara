@@ -1,0 +1,576 @@
+// LeetCode #3486: Longest Special Path II --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties. Cases
+// are random trees from the LCG (seed 3486: n in
+// 1..12, each node attached to a uniform earlier
+// parent, lengths 1..10, values in 0..3 so one
+// duplicated value, a triple and two duplicated
+// values are all common), plus fixed example, empty,
+// single-node and large-length cases up front.
+
+// ---- longest_special_path_ii.kara ----
+
+struct Frame0 {
+    node: i64,
+    parent: i64,
+    depth: i64,
+    dist: i64,
+    stage: i64,
+    prev_last: i64,
+    old_top1: i64,
+    old_top2: i64,
+}
+
+fn a0_longest_special_path_ii(edges: Vec[Vec[i64]], nums: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [0, 0];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 0..edges.len() {
+        let e = edges[i].clone();
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut last: Map[i64, i64] = Map.new();
+    let mut prefix: Vec[i64] = Vec.new();
+    let mut top1 = -1;
+    let mut top2 = -1;
+    let mut best_len = 0;
+    let mut best_nodes = 1;
+    let mut stack: Vec[Frame0] = [Frame0 {
+        node: 0, parent: -1, depth: 0, dist: 0,
+        stage: 0, prev_last: -1, old_top1: -1, old_top2: -1,
+    }];
+    while stack.len() > 0 {
+        let fr = stack.pop().unwrap();
+        if fr.stage == 1 {
+            if fr.prev_last < 0 {
+                last.remove(nums[fr.node]);
+            } else {
+                last.insert(nums[fr.node], fr.prev_last);
+            }
+            top1 = fr.old_top1;
+            top2 = fr.old_top2;
+            continue;
+        }
+        let v = nums[fr.node];
+        let prev = last.get(v).cloned().unwrap_or(-1);
+        let old_top1 = top1;
+        let old_top2 = top2;
+        if prev > top1 {
+            top2 = top1;
+            top1 = prev;
+        } else if prev > top2 {
+            top2 = prev;
+        }
+        last.insert(v, fr.depth);
+        if prefix.len() == fr.depth {
+            prefix.push(fr.dist);
+        } else {
+            prefix[fr.depth] = fr.dist;
+        }
+        let left = top2 + 1;
+        let cand = fr.dist - prefix[left];
+        let nodes = fr.depth - left + 1;
+        if cand > best_len or (cand == best_len and nodes < best_nodes) {
+            best_len = cand;
+            best_nodes = nodes;
+        }
+        stack.push(Frame0 {
+            node: fr.node, parent: fr.parent, depth: fr.depth,
+            dist: fr.dist, stage: 1, prev_last: prev,
+            old_top1: old_top1, old_top2: old_top2,
+        });
+        for i in 0..adj[fr.node].len() {
+            let (to, w) = adj[fr.node][adj[fr.node].len() - 1 - i];
+            if to != fr.parent {
+                stack.push(Frame0 {
+                    node: to, parent: fr.node, depth: fr.depth + 1,
+                    dist: fr.dist + w, stage: 0, prev_last: -1,
+                    old_top1: -1, old_top2: -1,
+                });
+            }
+        }
+    }
+    [best_len, best_nodes]
+}
+
+// ---- longest_special_path_ii_solution.kara ----
+
+struct SolFrame1 {
+    node: i64,
+    parent: i64,
+    depth: i64,
+    dist: i64,
+    stage: i64,
+    old_left: i64,
+    removed: Vec[i64],
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_special_path_ii(edges: Vec[Vec[i64]], nums: Vec[i64]) -> Vec[i64] {
+        let n = nums.len();
+        if n == 0 {
+            return [0, 0];
+        }
+        let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        for i in 0..edges.len() {
+            let e = edges[i].clone();
+            adj[e[0]].push((e[1], e[2]));
+            adj[e[1]].push((e[0], e[2]));
+        }
+        let mut freq: Map[i64, i64] = Map.new();
+        let mut path: Vec[i64] = Vec.new();
+        let mut prefix: Vec[i64] = Vec.new();
+        let mut left = 0;
+        let mut dup = 0;
+        let mut triples = 0;
+        let mut best_len = 0;
+        let mut best_nodes = 1;
+        let mut stack: Vec[SolFrame1] = [SolFrame1 {
+            node: 0, parent: -1, depth: 0, dist: 0,
+            stage: 0, old_left: 0, removed: [],
+        }];
+        while stack.len() > 0 {
+            let fr = stack.pop().unwrap();
+            if fr.stage == 1 {
+                let v = nums[fr.node];
+                let c = freq.get(v).cloned().unwrap_or(0);
+                freq.insert(v, c - 1);
+                if c == 2 {
+                    dup -= 1;
+                }
+                if c == 3 {
+                    dup += 1;
+                    triples -= 1;
+                }
+                for i in 0..fr.removed.len() {
+                    let evicted = fr.removed[fr.removed.len() - 1 - i];
+                    let ec = freq.get(evicted).cloned().unwrap_or(0) + 1;
+                    freq.insert(evicted, ec);
+                    if ec == 2 {
+                        dup += 1;
+                    }
+                    if ec == 3 {
+                        dup -= 1;
+                        triples += 1;
+                    }
+                }
+                left = fr.old_left;
+                continue;
+            }
+            let v = nums[fr.node];
+            if path.len() == fr.depth {
+                path.push(v);
+                prefix.push(fr.dist);
+            } else {
+                path[fr.depth] = v;
+                prefix[fr.depth] = fr.dist;
+            }
+            let c = freq.get(v).cloned().unwrap_or(0) + 1;
+            freq.insert(v, c);
+            if c == 2 {
+                dup += 1;
+            }
+            if c == 3 {
+                dup -= 1;
+                triples += 1;
+            }
+            let old_left = left;
+            let mut removed: Vec[i64] = [];
+            while dup > 1 or triples > 0 {
+                let evicted = path[left];
+                let ec = freq.get(evicted).cloned().unwrap_or(0);
+                freq.insert(evicted, ec - 1);
+                if ec == 2 {
+                    dup -= 1;
+                }
+                if ec == 3 {
+                    dup += 1;
+                    triples -= 1;
+                }
+                removed.push(evicted);
+                left += 1;
+            }
+            let cand = fr.dist - prefix[left];
+            let nodes = fr.depth - left + 1;
+            if cand > best_len or (cand == best_len and nodes < best_nodes) {
+                best_len = cand;
+                best_nodes = nodes;
+            }
+            stack.push(SolFrame1 {
+                node: fr.node, parent: fr.parent, depth: fr.depth,
+                dist: fr.dist, stage: 1, old_left: old_left,
+                removed: removed,
+            });
+            for i in 0..adj[fr.node].len() {
+                let (to, w) = adj[fr.node][adj[fr.node].len() - 1 - i];
+                if to != fr.parent {
+                    stack.push(SolFrame1 {
+                        node: to, parent: fr.node, depth: fr.depth + 1,
+                        dist: fr.dist + w, stage: 0, old_left: 0,
+                        removed: [],
+                    });
+                }
+            }
+        }
+        [best_len, best_nodes]
+    }
+}
+
+// ---- longest_special_path_ii_brute.kara ----
+
+fn a2_longest_special_path_ii(edges: Vec[Vec[i64]], nums: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [0, 0];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 0..edges.len() {
+        let e = edges[i].clone();
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut parent_w: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = [0];
+    while stack.len() > 0 {
+        let node = stack.pop().unwrap();
+        for i in 0..adj[node].len() {
+            let (to, w) = adj[node][i];
+            if to != 0 and parent[to] < 0 {
+                parent[to] = node;
+                parent_w[to] = w;
+                stack.push(to);
+            }
+        }
+    }
+    let mut best_len = 0;
+    let mut best_nodes = 1;
+    for a in 0..n {
+        for b in 0..n {
+            let mut vals: Vec[i64] = [];
+            let mut length = 0;
+            let mut x = b;
+            let mut reached = false;
+            while x >= 0 and not reached {
+                vals.push(nums[x]);
+                if x == a {
+                    reached = true;
+                } else {
+                    length += parent_w[x];
+                    x = parent[x];
+                }
+            }
+            if reached {
+                let mut dup_values = 0;
+                let mut ok = true;
+                for i in 0..vals.len() {
+                    let mut count = 0;
+                    let mut earlier = false;
+                    for j in 0..vals.len() {
+                        if vals[j] == vals[i] {
+                            count += 1;
+                            if j < i {
+                                earlier = true;
+                            }
+                        }
+                    }
+                    if count > 2 {
+                        ok = false;
+                    }
+                    if count == 2 and not earlier {
+                        dup_values += 1;
+                    }
+                }
+                if ok and dup_values <= 1 {
+                    if length > best_len
+                        or (length == best_len and vals.len() < best_nodes)
+                    {
+                        best_len = length;
+                        best_nodes = vals.len();
+                    }
+                }
+            }
+        }
+    }
+    [best_len, best_nodes]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: root the tree, then for every
+// ordered pair (a, b) climb from b to the root
+// collecting the nodes; the pair counts only when the
+// climb reaches a. Its values are sorted and scanned
+// in runs -- a run of three or more, or (when
+// allow_dup is false) any run of two, or two runs of
+// two, disqualifies it -- and its edge lengths are
+// summed on the climb. No window, no prev depths, no
+// frequency map.
+fn oracle(edges: ref Vec[Vec[i64]], nums: ref Vec[i64], allow_dup: bool) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [0, 0];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 0..edges.len() {
+        let e = edges[i].clone();
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent: Vec[i64] = Vec.filled(n, -1);
+    let mut parent_w: Vec[i64] = Vec.filled(n, 0);
+    let mut stack: Vec[i64] = [0];
+    while stack.len() > 0 {
+        let node = stack.pop().unwrap();
+        for i in 0..adj[node].len() {
+            let (to, w) = adj[node][i];
+            if to != 0 and parent[to] < 0 {
+                parent[to] = node;
+                parent_w[to] = w;
+                stack.push(to);
+            }
+        }
+    }
+    let mut best_len = 0;
+    let mut best_nodes = 1;
+    for a in 0..n {
+        for b in 0..n {
+            let mut vals: Vec[i64] = [];
+            let mut length = 0;
+            let mut x = b;
+            let mut reached = false;
+            while x >= 0 and not reached {
+                vals.push(nums[x]);
+                if x == a {
+                    reached = true;
+                } else {
+                    length += parent_w[x];
+                    x = parent[x];
+                }
+            }
+            if reached {
+                let mut sorted = vals.clone();
+                sorted.sort();
+                let mut dup_runs = 0;
+                let mut ok = true;
+                let mut i = 0;
+                while i < sorted.len() {
+                    let mut j = i;
+                    while j < sorted.len() and sorted[j] == sorted[i] {
+                        j += 1;
+                    }
+                    let run = j - i;
+                    if run > 2 or (run == 2 and not allow_dup) {
+                        ok = false;
+                    }
+                    if run == 2 {
+                        dup_runs += 1;
+                    }
+                    i = j;
+                }
+                if ok and dup_runs <= 1 {
+                    if length > best_len
+                        or (length == best_len and vals.len() < best_nodes)
+                    {
+                        best_len = length;
+                        best_nodes = vals.len();
+                    }
+                }
+            }
+        }
+    }
+    [best_len, best_nodes]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        let mut same = a.len() == b.len();
+        if same {
+            for i in 0..a.len() {
+                if a[i] != b[i] {
+                    same = false;
+                }
+            }
+        }
+        if not same { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn check_fixed(t: mut ref Tally, edges: Vec[Vec[i64]], nums: Vec[i64], want: Vec[i64]) {
+    t.eq_vec(a0_longest_special_path_ii(edges, nums), want);
+    t.eq_vec(Solution1.longest_special_path_ii(edges, nums), want);
+    t.eq_vec(a2_longest_special_path_ii(edges, nums), want);
+    t.eq_vec(oracle(edges, nums, true), want);
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    check_fixed(
+        mut t,
+        [[0, 1, 1], [1, 2, 3], [1, 3, 1], [2, 4, 6], [4, 7, 2], [3, 5, 2], [3, 6, 5], [6, 8, 3]],
+        [1, 1, 0, 3, 1, 2, 1, 1, 0],
+        [9, 3],
+    );
+    check_fixed(mut t, [[1, 0, 3], [0, 2, 4], [0, 3, 5]], [1, 1, 0, 2], [5, 2]);
+    check_fixed(mut t, [], [], [0, 0]);
+    check_fixed(mut t, [], [7], [0, 1]);
+    check_fixed(
+        mut t,
+        [[0, 1, 1000000], [1, 2, 1000000]],
+        [1, 2, 1],
+        [2000000, 3],
+    );
+    let mut seed = 3486;
+    let mut check: i64 = 0;
+    for _case in 0..1200 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for i in 1..n {
+            let p = next_random(mut seed) % i;
+            edges.push([p, i, 1 + next_random(mut seed) % 10]);
+        }
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 4);
+        }
+        let want = oracle(edges, nums, true);
+        let a0 = a0_longest_special_path_ii(edges, nums);
+        let a1 = Solution1.longest_special_path_ii(edges, nums);
+        let a2 = a2_longest_special_path_ii(edges, nums);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 bounds: length within [0, total edge
+        // length], nodes within [1, n] and at most the
+        // distinct-value count plus the one allowed
+        // duplicate; with an edge present some two-node
+        // path is special, so nodes is at least 2.
+        let mut total = 0;
+        let mut max_edge = 0;
+        for i in 0..edges.len() {
+            total += edges[i][2];
+            max_edge = max_edge.max(edges[i][2]);
+        }
+        let mut sorted_nums = nums.clone();
+        sorted_nums.sort();
+        let mut distinct = 0;
+        for i in 0..n {
+            if i == 0 or sorted_nums[i] != sorted_nums[i - 1] {
+                distinct += 1;
+            }
+        }
+        t.yes(
+            want[0] >= 0 and want[0] <= total
+                and want[1] >= 1 and want[1] <= n
+                and want[1] <= distinct + 1
+                and (n < 2 or want[1] >= 2)
+                and (want[0] > 0 or want[1] == 1),
+        );
+        // P3 scaling every edge length by 3 scales the
+        // answer length by 3, same nodes.
+        let mut scaled: Vec[Vec[i64]] = Vec.new();
+        for i in 0..edges.len() {
+            scaled.push([edges[i][0], edges[i][1], edges[i][2] * 3]);
+        }
+        t.eq_vec(
+            a0_longest_special_path_ii(scaled, nums),
+            [want[0] * 3, want[1]],
+        );
+        // P4 translating every value by 1000 changes
+        // nothing.
+        let mut shifted: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted.push(nums[i] + 1000);
+        }
+        t.eq_vec(a0_longest_special_path_ii(edges, shifted), want);
+        // P5 negating every value changes nothing.
+        let mut negated: Vec[i64] = Vec.new();
+        for i in 0..n {
+            negated.push(-nums[i]);
+        }
+        t.eq_vec(a0_longest_special_path_ii(edges, negated), want);
+        // P6 reversing the edge list changes nothing.
+        let mut reversed: Vec[Vec[i64]] = Vec.new();
+        for i in 0..edges.len() {
+            reversed.push(edges[edges.len() - 1 - i].clone());
+        }
+        t.eq_vec(a0_longest_special_path_ii(reversed, nums), want);
+        // P7 swapping every edge's endpoints changes
+        // nothing.
+        let mut swapped: Vec[Vec[i64]] = Vec.new();
+        for i in 0..edges.len() {
+            swapped.push([edges[i][1], edges[i][0], edges[i][2]]);
+        }
+        t.eq_vec(a0_longest_special_path_ii(swapped, nums), want);
+        // P8 all values equal: only a single edge can be
+        // special (three nodes would repeat the value
+        // three times), so the longest edge wins with
+        // 2 nodes, or [0, 1] for a single node.
+        if n >= 2 {
+            t.eq_vec(
+                a0_longest_special_path_ii(edges, Vec.filled(n, 7)),
+                [max_edge, 2],
+            );
+        } else {
+            t.eq_vec(
+                a0_longest_special_path_ii(edges, Vec.filled(n, 7)),
+                [0, 1],
+            );
+        }
+        // P9 a fresh-valued leaf under the root with an
+        // edge longer than the answer wins outright as
+        // [length + 1000, 2]: the only downward path
+        // through it is root -> leaf.
+        let mut leaf_edges = edges.clone();
+        leaf_edges.push([0, n, want[0] + 1000]);
+        let mut leaf_nums = nums.clone();
+        leaf_nums.push(999999);
+        t.eq_vec(
+            a0_longest_special_path_ii(leaf_edges, leaf_nums),
+            [want[0] + 1000, 2],
+        );
+        // P10 relabelling values all-distinct can only
+        // lengthen the best path, and the star still
+        // matches the oracle there.
+        let mut distinct_nums: Vec[i64] = Vec.new();
+        for i in 0..n {
+            distinct_nums.push(i);
+        }
+        let distinct_ans = a0_longest_special_path_ii(edges, distinct_nums);
+        let distinct_oracle = oracle(edges, distinct_nums, true);
+        t.yes(
+            distinct_ans[0] >= want[0]
+                and distinct_ans[0] == distinct_oracle[0]
+                and distinct_ans[1] == distinct_oracle[1],
+        );
+        // P11 two-node trees exactly: equal values still
+        // take the whole edge, the one allowed duplicate.
+        t.eq_vec(a0_longest_special_path_ii([[0, 1, 7]], [4, 4]), [7, 2]);
+        // P12 dropping the duplicate allowance (the
+        // distinct-only oracle) can only shorten the
+        // best path.
+        t.yes(oracle(edges, nums, false)[0] <= want[0]);
+        t.eq_vec(a0, a1);  // P13 arms agree
+        t.eq_vec(a0, a2);
+        check = (check * 131 + want[0]) % 1000000007;
+        check = (check * 131 + want[1]) % 1000000007;
+    }
+    println(f"1200 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
