@@ -1,0 +1,130 @@
+// LeetCode #2431: Maximize Total Tastiness of Purchased Fruits --
+// the star arm: a two-dimensional 0/1 knapsack filled in place.
+// dp[a][c] is the most tastiness buyable spending at most a
+// with at most c coupons, over the fruits considered so far;
+// the table is one flat Vec indexed a * (max_coupons + 1) + c.
+// Each fruit offers three choices -- skip it, pay price[i], or
+// spend a coupon and pay price[i] / 2 rounded down -- so the
+// cell keeps the best of staying, tastiness[i] + dp[a -
+// price[i]][c] and tastiness[i] + dp[a - price[i] / 2][c - 1].
+// Both loops run downwards, which is what makes one table
+// enough: a source cell with a smaller a has not been updated
+// for this fruit yet, and where the coupon price is 0 (price 0
+// or 1) the source is dp[a][c - 1], also untouched because c
+// descends, while the full-price source at price 0 is the cell
+// itself, read into `best` before anything is written. So no
+// fruit is ever bought twice, free ones included.
+// O(n * max_amount * max_coupons) time, O(max_amount *
+// max_coupons) space.
+
+fn max_tastiness(price: Vec[i64], tastiness: Vec[i64], max_amount: i64, max_coupons: i64) -> i64 {
+    let width = max_coupons + 1;
+    let mut dp: Vec[i64] = Vec.filled((max_amount + 1) * width, 0);
+    for i in 0..price.len() {
+        let p = price[i];
+        let half = p / 2;
+        let t = tastiness[i];
+        for a in (half..max_amount + 1).rev() {
+            for c in (0..max_coupons + 1).rev() {
+                let mut best = dp[a * width + c];
+                if a >= p {
+                    best = best.max(t + dp[(a - p) * width + c]);
+                }
+                if c > 0 {
+                    best = best.max(t + dp[(a - half) * width + c - 1]);
+                }
+                dp[a * width + c] = best;
+            }
+        }
+    }
+    dp[max_amount * width + max_coupons]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..7 fruits, prices 0..12 and tastiness
+// 0..15 (free and worthless fruits included), a budget of
+// 0..25 and 0..4 coupons, so the budget and the coupon count
+// both bind often
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64], i64, i64) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut price: Vec[i64] = Vec.new();
+    let mut tastiness: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        price.push(next_random(mut seed) % 13);
+        tastiness.push(next_random(mut seed) % 16);
+    }
+    let max_amount = next_random(mut seed) % 26;
+    let max_coupons = next_random(mut seed) % 5;
+    (price, tastiness, max_amount, max_coupons)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_tastiness([10, 20, 20], [5, 8, 8], 20, 1),
+        max_tastiness([10, 15, 7], [5, 8, 20], 10, 2),
+        max_tastiness([5], [7], 5, 0),
+        max_tastiness([5], [7], 2, 1),
+        max_tastiness([5], [7], 1, 1),
+        max_tastiness([0], [9], 0, 0),
+        max_tastiness([0, 0], [9, 4], 0, 0),
+        max_tastiness([1, 1], [6, 10], 0, 1),
+        max_tastiness([1, 1], [6, 10], 0, 2),
+        max_tastiness([7], [10], 3, 1),
+        max_tastiness([2, 100], [3, 50], 52, 1),
+        max_tastiness([3, 4, 5], [4, 5, 6], 7, 0),
+        max_tastiness([10, 10], [5, 6], 10, 5),
+        max_tastiness([0, 5], [0, 3], 5, 0),
+        max_tastiness(Vec.new(), Vec.new(), 10, 2),
+        max_tastiness([1000], [1000], 500, 1),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every basket of 0..4 fruits over six kinds
+    // (price 0, 1 or 4 -- free, coupon-free and halved -- by
+    // tastiness 2 or 5), at budgets 0, 2, 4 and 7 with 0, 1 and
+    // 3 coupons: 1555 baskets x 12 settings
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..5 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 6; }
+        for code in 0..combos {
+            let mut price: Vec[i64] = Vec.new();
+            let mut tastiness: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let kind = rest % 6;
+                rest = rest / 6;
+                let p = kind % 3;
+                price.push(p * p);
+                tastiness.push(2 + 3 * (kind / 3));
+            }
+            for ai in 0..4 {
+                let max_amount = match ai { 0 => 0, 1 => 2, 2 => 4, _ => 7 };
+                for ci in 0..3 {
+                    let max_coupons = match ci { 0 => 0, 1 => 1, _ => 3 };
+                    let got = max_tastiness(price, tastiness, max_amount, max_coupons);
+                    total += got;
+                    check = (check * 131 + got) % 1000000007;
+                }
+            }
+        }
+    }
+    println(f"big sweep: 18660 combos, {total} tastiness in all, checksum {check}");
+    let mut seed = 2431;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (price, tastiness, max_amount, max_coupons) = random_case(mut seed);
+        let got = max_tastiness(price, tastiness, max_amount, max_coupons);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} tastiness in all, checksum {check}");
+}
