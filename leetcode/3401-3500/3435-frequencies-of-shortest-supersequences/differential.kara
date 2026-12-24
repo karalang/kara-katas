@@ -1,0 +1,898 @@
+// LeetCode #3435: Frequencies of Shortest
+// Supersequences -- differential test of the three
+// arms against a literal string-enumeration oracle,
+// with fifteen more properties. Cases are random
+// word lists from the LCG (an alphabet of 2..6
+// letters, 0..11 words drawn letter by letter, so
+// self words, duplicates, absent letters and the
+// empty list all occur), plus fixed example and
+// edge cases up front. The oracle is the definition
+// with no graph theory: it builds candidate
+// supersequences letter by letter, shortest length
+// first, and records the frequency vector of every
+// completed string that has each word as a
+// subsequence. Two prunings keep it small without
+// changing what it enumerates: a partial string
+// whose already-seen letters force more doubles
+// than the length budget allows is abandoned (a
+// word u -> v still unsatisfied with v already seen
+// forces a second v), and a state (once-mask,
+// twice-mask, satisfied-words mask) reached by two
+// different strings is explored once, since the
+// completions and their frequency vectors depend
+// only on that state. No arm enumerates strings:
+// the star enumerates doubled sets, the solution
+// branches on cycles, and the brute enumerates
+// count vectors and constructs one string per
+// candidate.
+
+// ---- frequencies_of_shortest_supersequences.kara ----
+
+fn a0_parse_words(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64], i64) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let d = letters.len();
+    let mut adj: Vec[i64] = Vec.filled(d, 0);
+    let mut indeg: Vec[i64] = Vec.filled(d, 0);
+    let mut forced = 0;
+    for w in words.iter() {
+        let b = w.bytes();
+        let u = index_of[b[0] - 97];
+        let v = index_of[b[1] - 97];
+        if u == v {
+            forced = forced | (1 << u);
+        } else {
+            adj[u] = adj[u] | (1 << v);
+            indeg[v] = indeg[v] | (1 << u);
+        }
+    }
+    (letters, adj, indeg, forced)
+}
+
+fn a0_freq_vector(letters: Vec[i64], doubled: i64) -> Vec[i64] {
+    let mut vec: Vec[i64] = Vec.filled(26, 0);
+    for i in 0..letters.len() {
+        vec[letters[i]] = 1 + ((doubled >> i) & 1);
+    }
+    vec
+}
+
+fn a0_acyclic_singles(indeg: Vec[i64], d: i64, doubled: i64) -> bool {
+    // Kahn peeling on the subgraph induced by the
+    // non-doubled letters: repeatedly remove a letter
+    // with no incoming edge from a letter still alive.
+    let mut alive = 0;
+    for i in 0..d {
+        if (doubled >> i) & 1 == 0 {
+            alive = alive | (1 << i);
+        }
+    }
+    while alive != 0 {
+        let mut progressed = false;
+        for i in 0..d {
+            if (alive >> i) & 1 == 1 and indeg[i] & alive == 0 {
+                alive = alive - (1 << i);
+                progressed = true;
+            }
+        }
+        if not progressed {
+            return false;
+        }
+    }
+    true
+}
+
+fn a0_frequencies(words: Vec[String]) -> Vec[Vec[i64]] {
+    let parsed = a0_parse_words(words);
+    let letters = parsed.0;
+    let indeg = parsed.2;
+    let forced = parsed.3;
+    let d = letters.len();
+    let mut opt: Vec[i64] = Vec.new();
+    for i in 0..d {
+        if (forced >> i) & 1 == 0 {
+            opt.push(i);
+        }
+    }
+    let m = opt.len();
+    // Doubled sets by increasing size: Gosper's hack
+    // walks the k-bit masks over the optional letters
+    // in turn, so the first size that yields a feasible
+    // set is the minimum and every vector at that size
+    // is collected before returning.
+    for k in 0..m + 1 {
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut mask = (1 << k) - 1;
+        while mask < (1 << m) {
+            let mut doubled = forced;
+            for j in 0..m {
+                if (mask >> j) & 1 == 1 {
+                    doubled = doubled | (1 << opt[j]);
+                }
+            }
+            if a0_acyclic_singles(indeg, d, doubled) {
+                results.push(a0_freq_vector(letters, doubled));
+            }
+            if k == 0 {
+                break;
+            }
+            let c = mask & -mask;
+            let r = mask + c;
+            mask = (((r ^ mask) >> 2) / c) | r;
+        }
+        if results.len() > 0 {
+            results.sort();
+            return results;
+        }
+    }
+    Vec.new()
+}
+
+// ---- frequencies_of_shortest_supersequences_solution.kara ----
+
+fn a1_parse_words(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64], i64) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let d = letters.len();
+    let mut adj: Vec[i64] = Vec.filled(d, 0);
+    let mut indeg: Vec[i64] = Vec.filled(d, 0);
+    let mut forced = 0;
+    for w in words.iter() {
+        let b = w.bytes();
+        let u = index_of[b[0] - 97];
+        let v = index_of[b[1] - 97];
+        if u == v {
+            forced = forced | (1 << u);
+        } else {
+            adj[u] = adj[u] | (1 << v);
+            indeg[v] = indeg[v] | (1 << u);
+        }
+    }
+    (letters, adj, indeg, forced)
+}
+
+fn a1_freq_vector(letters: Vec[i64], doubled: i64) -> Vec[i64] {
+    let mut vec: Vec[i64] = Vec.filled(26, 0);
+    for i in 0..letters.len() {
+        vec[letters[i]] = 1 + ((doubled >> i) & 1);
+    }
+    vec
+}
+
+fn a1_popcount(x: i64) -> i64 {
+    let mut n = 0;
+    let mut v = x;
+    while v != 0 {
+        n += v & 1;
+        v = v >> 1;
+    }
+    n
+}
+
+fn a1_find_cycle(adj: Vec[i64], indeg: Vec[i64], d: i64, doubled: i64) -> Vec[i64] {
+    // Kahn peeling on the non-doubled letters. If some
+    // letters survive, each still has an incoming edge
+    // from a survivor, so walking predecessors from any
+    // survivor must eventually repeat a letter; the
+    // repeated segment is a directed cycle. An empty
+    // return means the singles are acyclic.
+    let mut alive = 0;
+    for i in 0..d {
+        if (doubled >> i) & 1 == 0 {
+            alive = alive | (1 << i);
+        }
+    }
+    let mut progressed = true;
+    while progressed {
+        progressed = false;
+        for i in 0..d {
+            if (alive >> i) & 1 == 1 and indeg[i] & alive == 0 {
+                alive = alive - (1 << i);
+                progressed = true;
+            }
+        }
+    }
+    if alive == 0 {
+        return Vec.new();
+    }
+    let mut cur = 0;
+    for i in 0..d {
+        if (alive >> i) & 1 == 1 {
+            cur = i;
+            break;
+        }
+    }
+    let mut path: Vec[i64] = Vec.new();
+    while not path.contains(cur) {
+        path.push(cur);
+        let mut pred = cur;
+        for p in 0..d {
+            if (alive >> p) & 1 == 1 and (adj[p] >> cur) & 1 == 1 {
+                pred = p;
+                break;
+            }
+        }
+        cur = pred;
+    }
+    let mut cycle: Vec[i64] = Vec.new();
+    let mut taking = false;
+    for x in path.iter() {
+        if x == cur {
+            taking = true;
+        }
+        if taking {
+            cycle.push(x);
+        }
+    }
+    cycle
+}
+
+fn a1_dfs_break(adj: Vec[i64], indeg: Vec[i64], letters: Vec[i64], doubled: i64, best: mut ref i64, results: mut ref Vec[Vec[i64]], visited: mut ref Set[i64]) {
+    // Branch on a cycle: some letter of every directed
+    // cycle among the singles must be doubled, so try
+    // doubling each in turn. A doubled set reached by
+    // two different orders is explored once (visited);
+    // that is safe because best only ever drops, so a
+    // subtree pruned or recorded under an earlier best
+    // cannot hide a vector at the final minimum.
+    if visited.contains(doubled) {
+        return;
+    }
+    visited.insert(doubled);
+    let size = a1_popcount(doubled);
+    if size > *best {
+        return;
+    }
+    let cycle = a1_find_cycle(adj, indeg, letters.len(), doubled);
+    if cycle.len() == 0 {
+        if size < *best {
+            *best = size;
+            results.clear();
+        }
+        if size == *best {
+            let vec = a1_freq_vector(letters, doubled);
+            if not results.contains(vec) {
+                results.push(vec);
+            }
+        }
+        return;
+    }
+    if size >= *best {
+        return;
+    }
+    for v in cycle.iter() {
+        a1_dfs_break(adj, indeg, letters, doubled | (1 << v), mut best, mut results, mut visited);
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn frequencies_of_shortest_supersequences(words: Vec[String]) -> Vec[Vec[i64]] {
+        let parsed = a1_parse_words(words);
+        let letters = parsed.0;
+        let adj = parsed.1;
+        let indeg = parsed.2;
+        let forced = parsed.3;
+        let mut best = letters.len() + 1;
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut visited: Set[i64] = Set.new();
+        a1_dfs_break(adj, indeg, letters, forced, mut best, mut results, mut visited);
+        results.sort();
+        results
+    }
+}
+
+// ---- frequencies_of_shortest_supersequences_brute.kara ----
+
+fn a2_parse_pairs(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let mut us: Vec[i64] = Vec.new();
+    let mut vs: Vec[i64] = Vec.new();
+    for w in words.iter() {
+        let b = w.bytes();
+        us.push(index_of[b[0] - 97]);
+        vs.push(index_of[b[1] - 97]);
+    }
+    (letters, us, vs)
+}
+
+fn a2_constructible(us: Vec[i64], vs: Vec[i64], d: i64, doubled: i64) -> bool {
+    // Split each doubled letter x into a first-copy
+    // node 2x and a last-copy node 2x + 1 (a single
+    // letter is just node 2x). A word u -> v needs the
+    // first u before the last v, and a doubled letter
+    // needs its first copy before its last, so those
+    // are the edges; a topological order of the split
+    // graph is an explicit supersequence with these
+    // counts, which is then checked literally, word by
+    // word, as a subsequence test. A self word aa with
+    // a single is a self-loop here and never orders.
+    let n = 2 * d;
+    let mut indeg: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..d {
+        if (doubled >> i) & 1 == 1 {
+            indeg[2 * i + 1] = indeg[2 * i + 1] | (1 << (2 * i));
+        }
+    }
+    for w in 0..us.len() {
+        let first_u = 2 * us[w];
+        let last_v = 2 * vs[w] + ((doubled >> vs[w]) & 1);
+        indeg[last_v] = indeg[last_v] | (1 << first_u);
+    }
+    let mut alive = 0;
+    for i in 0..d {
+        alive = alive | (1 << (2 * i));
+        if (doubled >> i) & 1 == 1 {
+            alive = alive | (1 << (2 * i + 1));
+        }
+    }
+    let mut seq: Vec[i64] = Vec.new();
+    while alive != 0 {
+        let mut progressed = false;
+        for node in 0..n {
+            if (alive >> node) & 1 == 1 and indeg[node] & alive == 0 {
+                alive = alive - (1 << node);
+                seq.push(node / 2);
+                progressed = true;
+            }
+        }
+        if not progressed {
+            return false;
+        }
+    }
+    for w in 0..us.len() {
+        let mut stage = 0;
+        for x in seq.iter() {
+            if stage == 0 and x == us[w] {
+                stage = 1;
+            } else if stage == 1 and x == vs[w] {
+                stage = 2;
+            }
+        }
+        if stage != 2 {
+            return false;
+        }
+    }
+    true
+}
+
+fn a2_frequencies_brute(words: Vec[String]) -> Vec[Vec[i64]] {
+    let parsed = a2_parse_pairs(words);
+    let letters = parsed.0;
+    let us = parsed.1;
+    let vs = parsed.2;
+    let d = letters.len();
+    // Every count vector (each distinct letter once or
+    // twice), shortest first: Gosper's hack walks the
+    // k-bit doubled masks, and the first k with a
+    // constructible vector is the shortest length.
+    for k in 0..d + 1 {
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut mask = (1 << k) - 1;
+        while mask < (1 << d) {
+            if a2_constructible(us, vs, d, mask) {
+                let mut vec: Vec[i64] = Vec.filled(26, 0);
+                for i in 0..d {
+                    vec[letters[i]] = 1 + ((mask >> i) & 1);
+                }
+                results.push(vec);
+            }
+            if k == 0 {
+                break;
+            }
+            let c = mask & -mask;
+            let r = mask + c;
+            mask = (((r ^ mask) >> 2) / c) | r;
+        }
+        if results.len() > 0 {
+            results.sort();
+            return results;
+        }
+    }
+    Vec.new()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+fn oracle_dfs(us: Vec[i64], vs: Vec[i64], letters: Vec[i64], forced_mask: i64, budget: i64, pos: i64, once: i64, twice: i64, sat: i64, visited: mut ref Set[i64], results: mut ref Vec[Vec[i64]]) {
+    // Build a candidate supersequence of length
+    // d + budget letter by letter. once / twice are
+    // the letters used once / twice so far, sat the
+    // words already present as a subsequence. The
+    // state key packs the three masks (d <= 6 and at
+    // most 11 distinct words in this differential).
+    let d = letters.len();
+    let key = (sat << 12) | (once << 6) | twice;
+    if visited.contains(key) {
+        return;
+    }
+    visited.insert(key);
+    if pos == d + budget {
+        if sat == (1 << us.len()) - 1 and once == (1 << d) - 1 {
+            results.push(a0_freq_vector(letters, twice));
+        }
+        return;
+    }
+    let rem = d + budget - pos;
+    let unseen = d - a1_popcount(once);
+    if unseen > rem {
+        return;
+    }
+    // Letters that must end up doubled given this
+    // prefix: those already twice, the self-word
+    // letters, and the second letter of any word
+    // still unsatisfied whose second letter has
+    // already appeared (it needs another copy after
+    // its first letter). More must-doubles than the
+    // budget (the number of doubles a string of this
+    // length over d distinct letters contains) means
+    // no completion of this prefix can work.
+    let mut must = twice | forced_mask;
+    for w in 0..us.len() {
+        if (sat >> w) & 1 == 0 {
+            if (twice >> vs[w]) & 1 == 1 {
+                return;
+            }
+            if (once >> vs[w]) & 1 == 1 {
+                must = must | (1 << vs[w]);
+            }
+            if (once >> us[w]) & 1 == 0 and rem < 2 {
+                return;
+            }
+        }
+    }
+    if a1_popcount(must) > budget {
+        return;
+    }
+    for c in 0..d {
+        if (twice >> c) & 1 == 1 {
+            continue;
+        }
+        if rem == unseen and (once >> c) & 1 == 1 {
+            continue;
+        }
+        let mut nsat = sat;
+        for w in 0..us.len() {
+            if vs[w] == c and (once >> us[w]) & 1 == 1 {
+                nsat = nsat | (1 << w);
+            }
+        }
+        if (once >> c) & 1 == 1 {
+            oracle_dfs(us, vs, letters, forced_mask, budget, pos + 1, once, twice | (1 << c), nsat, mut visited, mut results);
+        } else {
+            oracle_dfs(us, vs, letters, forced_mask, budget, pos + 1, once | (1 << c), twice, nsat, mut visited, mut results);
+        }
+    }
+}
+
+fn oracle(words: Vec[String]) -> Vec[Vec[i64]] {
+    let parsed = a2_parse_pairs(words);
+    let letters = parsed.0;
+    let mut us: Vec[i64] = Vec.new();
+    let mut vs: Vec[i64] = Vec.new();
+    for w in 0..parsed.1.len() {
+        let mut dup = false;
+        for i in 0..us.len() {
+            if us[i] == parsed.1[w] and vs[i] == parsed.2[w] {
+                dup = true;
+            }
+        }
+        if not dup {
+            us.push(parsed.1[w]);
+            vs.push(parsed.2[w]);
+        }
+    }
+    let mut forced_mask = 0;
+    for w in 0..us.len() {
+        if us[w] == vs[w] {
+            forced_mask = forced_mask | (1 << us[w]);
+        }
+    }
+    // Shortest length first: d + budget letters, where
+    // budget counts the doubled letters and starts at
+    // the number forced by self words.
+    for budget in a1_popcount(forced_mask)..letters.len() + 1 {
+        let mut visited: Set[i64] = Set.new();
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        oracle_dfs(us, vs, letters, forced_mask, budget, 0, 0, 0, 0, mut visited, mut results);
+        if results.len() > 0 {
+            results.sort();
+            return results;
+        }
+    }
+    Vec.new()
+}
+
+fn lex_less(a: Vec[i64], b: Vec[i64]) -> bool {
+    for i in 0..26 {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    false
+}
+
+fn vec_sum(vec: Vec[i64]) -> i64 {
+    let mut s = 0;
+    for i in 0..26 {
+        s += vec[i];
+    }
+    s
+}
+
+fn binom(n: i64, k: i64) -> i64 {
+    let mut r = 1;
+    for i in 0..k {
+        r = r * (n - i) / (i + 1);
+    }
+    r
+}
+
+fn realizable(words: Vec[String], vec: Vec[i64]) -> bool {
+    // The canonical string for a frequency vector:
+    // first copies of the doubled letters, then the
+    // singles in topological order, then the second
+    // copies. It must have exactly these frequencies
+    // and contain every word as a subsequence.
+    let parsed = a0_parse_words(words);
+    let letters = parsed.0;
+    let indeg = parsed.2;
+    let d = letters.len();
+    let mut doubled = 0;
+    for i in 0..d {
+        if vec[letters[i]] == 2 {
+            doubled = doubled | (1 << i);
+        }
+    }
+    let mut alive = 0;
+    for i in 0..d {
+        if (doubled >> i) & 1 == 0 {
+            alive = alive | (1 << i);
+        }
+    }
+    let mut singles: Vec[i64] = Vec.new();
+    while alive != 0 {
+        let mut progressed = false;
+        for i in 0..d {
+            if (alive >> i) & 1 == 1 and indeg[i] & alive == 0 {
+                alive = alive - (1 << i);
+                singles.push(i);
+                progressed = true;
+            }
+        }
+        if not progressed {
+            return false;
+        }
+    }
+    let mut seq: Vec[i64] = Vec.new();
+    for i in 0..d {
+        if (doubled >> i) & 1 == 1 {
+            seq.push(i);
+        }
+    }
+    for x in singles.iter() {
+        seq.push(x);
+    }
+    for i in 0..d {
+        if (doubled >> i) & 1 == 1 {
+            seq.push(i);
+        }
+    }
+    if seq.len() != vec_sum(vec) {
+        return false;
+    }
+    let pairs = a2_parse_pairs(words);
+    for w in 0..pairs.1.len() {
+        let mut stage = 0;
+        for x in seq.iter() {
+            if stage == 0 and x == pairs.1[w] {
+                stage = 1;
+            } else if stage == 1 and x == pairs.2[w] {
+                stage = 2;
+            }
+        }
+        if stage != 2 {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn v4(a: i64, b: i64, c: i64, d: i64) -> Vec[i64] {
+    let mut vec: Vec[i64] = Vec.filled(26, 0);
+    vec[0] = a;
+    vec[1] = b;
+    vec[2] = c;
+    vec[3] = d;
+    vec
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, the
+    // empty list, a directed triangle and two
+    // disjoint 2-cycles, on all three arms and the
+    // oracle.
+    t.eq_vec(a0_frequencies(["ab", "ba"]), [v4(1, 2, 0, 0), v4(2, 1, 0, 0)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences(["ab", "ba"]), [v4(1, 2, 0, 0), v4(2, 1, 0, 0)]);
+    t.eq_vec(a2_frequencies_brute(["ab", "ba"]), [v4(1, 2, 0, 0), v4(2, 1, 0, 0)]);
+    t.eq_vec(oracle(["ab", "ba"]), [v4(1, 2, 0, 0), v4(2, 1, 0, 0)]);
+    t.eq_vec(a0_frequencies(["aa", "ac"]), [v4(2, 0, 1, 0)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences(["aa", "ac"]), [v4(2, 0, 1, 0)]);
+    t.eq_vec(a2_frequencies_brute(["aa", "ac"]), [v4(2, 0, 1, 0)]);
+    t.eq_vec(oracle(["aa", "ac"]), [v4(2, 0, 1, 0)]);
+    t.eq_vec(a0_frequencies(["aa", "bb", "cc"]), [v4(2, 2, 2, 0)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences(["aa", "bb", "cc"]), [v4(2, 2, 2, 0)]);
+    t.eq_vec(a2_frequencies_brute(["aa", "bb", "cc"]), [v4(2, 2, 2, 0)]);
+    t.eq_vec(oracle(["aa", "bb", "cc"]), [v4(2, 2, 2, 0)]);
+    t.eq_vec(a0_frequencies([]), [v4(0, 0, 0, 0)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences([]), [v4(0, 0, 0, 0)]);
+    t.eq_vec(a2_frequencies_brute([]), [v4(0, 0, 0, 0)]);
+    t.eq_vec(oracle([]), [v4(0, 0, 0, 0)]);
+    t.eq_vec(a0_frequencies(["ab", "bc", "ca"]), [v4(1, 1, 2, 0), v4(1, 2, 1, 0), v4(2, 1, 1, 0)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences(["ab", "bc", "ca"]), [v4(1, 1, 2, 0), v4(1, 2, 1, 0), v4(2, 1, 1, 0)]);
+    t.eq_vec(a2_frequencies_brute(["ab", "bc", "ca"]), [v4(1, 1, 2, 0), v4(1, 2, 1, 0), v4(2, 1, 1, 0)]);
+    t.eq_vec(oracle(["ab", "bc", "ca"]), [v4(1, 1, 2, 0), v4(1, 2, 1, 0), v4(2, 1, 1, 0)]);
+    t.eq_vec(a0_frequencies(["ab", "ba", "cd", "dc"]), [v4(1, 2, 1, 2), v4(1, 2, 2, 1), v4(2, 1, 1, 2), v4(2, 1, 2, 1)]);
+    t.eq_vec(Solution1.frequencies_of_shortest_supersequences(["ab", "ba", "cd", "dc"]), [v4(1, 2, 1, 2), v4(1, 2, 2, 1), v4(2, 1, 1, 2), v4(2, 1, 2, 1)]);
+    t.eq_vec(a2_frequencies_brute(["ab", "ba", "cd", "dc"]), [v4(1, 2, 1, 2), v4(1, 2, 2, 1), v4(2, 1, 1, 2), v4(2, 1, 2, 1)]);
+    t.eq_vec(oracle(["ab", "ba", "cd", "dc"]), [v4(1, 2, 1, 2), v4(1, 2, 2, 1), v4(2, 1, 1, 2), v4(2, 1, 2, 1)]);
+    let letters6: Vec[char] = "abcdef".chars().collect();
+    let alphabet: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut seed = 3435;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let a = 2 + next_random(mut seed) % 5;
+        let w = next_random(mut seed) % 12;
+        let mut words: Vec[String] = Vec.new();
+        for _v in 0..w {
+            let mut word = String.new();
+            word.push(letters6[next_random(mut seed) % a]);
+            word.push(letters6[next_random(mut seed) % a]);
+            words.push(word);
+        }
+        let want = oracle(words);
+        let a0 = a0_frequencies(words);
+        let a1 = Solution1.frequencies_of_shortest_supersequences(words);
+        let a2 = a2_frequencies_brute(words);
+        t.eq_vec(a0, want);  // P1 arms = string oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        let mut present: Vec[bool] = Vec.filled(26, false);
+        let mut forced_letter: Vec[bool] = Vec.filled(26, false);
+        for word in words.iter() {
+            let b = word.bytes();
+            present[b[0] - 97] = true;
+            present[b[1] - 97] = true;
+            if b[0] == b[1] {
+                forced_letter[b[0] - 97] = true;
+            }
+        }
+        let mut d = 0;
+        for c in 0..26 {
+            if present[c] {
+                d += 1;
+            }
+        }
+        let sum0 = vec_sum(want[0]);
+        // P2 shape: every vector has length 26, entries
+        // in 0..2, support exactly the distinct letters,
+        // the same sum as the first, and the list is
+        // strictly increasing lexicographically.
+        let mut shape = want.len() > 0;
+        for i in 0..want.len() {
+            if want[i].len() != 26 or vec_sum(want[i]) != sum0 {
+                shape = false;
+            }
+            for c in 0..26 {
+                if want[i][c] < 0 or want[i][c] > 2 {
+                    shape = false;
+                }
+                if (want[i][c] > 0) != present[c] {
+                    shape = false;
+                }
+            }
+            if i > 0 and not lex_less(want[i - 1].clone(), want[i].clone()) {
+                shape = false;
+            }
+        }
+        t.yes(shape);
+        // P3 bounds: the shortest length is between d
+        // and 2d, and self-word letters are doubled in
+        // every vector.
+        let mut bounds = sum0 >= d and sum0 <= 2 * d;
+        for i in 0..want.len() {
+            for c in 0..26 {
+                if forced_letter[c] and want[i][c] != 2 {
+                    bounds = false;
+                }
+            }
+        }
+        t.yes(bounds);
+        // P4 duplicating a word changes nothing.
+        if w > 0 {
+            let mut dup = words.clone();
+            dup.push(words[0].clone());
+            t.eq_vec(a0_frequencies(dup), want);
+        }
+        // P5 reversing the word order changes nothing.
+        let mut reversed: Vec[String] = Vec.new();
+        for i in 0..w {
+            reversed.push(words[w - 1 - i].clone());
+        }
+        t.eq_vec(Solution1.frequencies_of_shortest_supersequences(reversed), want);
+        // P6 adding a self word on a fresh letter z
+        // doubles z in every vector and changes
+        // nothing else.
+        let mut with_zz = words.clone();
+        with_zz.push("zz");
+        let mut expect_zz = want.clone();
+        for i in 0..expect_zz.len() {
+            expect_zz[i][25] = 2;
+        }
+        t.eq_vec(a2_frequencies_brute(with_zz), expect_zz);
+        // P7 adding a word on two fresh letters y, z
+        // singles both in every vector.
+        let mut with_yz = words.clone();
+        with_yz.push("yz");
+        let mut expect_yz = want.clone();
+        for i in 0..expect_yz.len() {
+            expect_yz[i][24] = 1;
+            expect_yz[i][25] = 1;
+        }
+        t.eq_vec(a0_frequencies(with_yz), expect_yz);
+        // P8 removing every self word cannot lengthen
+        // the shortest supersequence, and changes
+        // nothing when there were none.
+        let mut no_self: Vec[String] = Vec.new();
+        let mut had_self = false;
+        for word in words.iter() {
+            let b = word.bytes();
+            if b[0] == b[1] {
+                had_self = true;
+            } else {
+                no_self.push(word.clone());
+            }
+        }
+        let no_self_ans = Solution1.frequencies_of_shortest_supersequences(no_self);
+        t.yes(vec_sum(no_self_ans[0]) <= sum0 and (had_self or no_self_ans == want));
+        // P9 adding the reverse of an existing word
+        // cannot shorten the answer.
+        if w > 0 {
+            let b = words[0].bytes();
+            let mut rev = String.new();
+            rev.push(alphabet[b[1] - 97]);
+            rev.push(alphabet[b[0] - 97]);
+            let mut with_rev = words.clone();
+            with_rev.push(rev);
+            t.yes(vec_sum(a2_frequencies_brute(with_rev)[0]) >= sum0);
+        }
+        // P10 adding any word at all ("ab" here, whose
+        // letters may be fresh) cannot shorten the
+        // answer: deleting fresh letters from a
+        // supersequence of the larger set leaves a
+        // supersequence of the smaller.
+        let mut with_ab = words.clone();
+        with_ab.push("ab");
+        t.yes(vec_sum(a0_frequencies(with_ab)[0]) >= sum0);
+        // P11 shifting every letter by one shifts every
+        // vector by one.
+        let mut shifted: Vec[String] = Vec.new();
+        for word in words.iter() {
+            let b = word.bytes();
+            let mut sw = String.new();
+            sw.push(alphabet[b[0] - 97 + 1]);
+            sw.push(alphabet[b[1] - 97 + 1]);
+            shifted.push(sw);
+        }
+        let mut expect_shift: Vec[Vec[i64]] = Vec.new();
+        for i in 0..want.len() {
+            let mut vec: Vec[i64] = Vec.filled(26, 0);
+            for c in 0..25 {
+                vec[c + 1] = want[i][c];
+            }
+            expect_shift.push(vec);
+        }
+        t.eq_vec(Solution1.frequencies_of_shortest_supersequences(shifted), expect_shift);
+        // P12 every vector is realizable by its
+        // canonical string (doubled first copies,
+        // singles in topological order, second copies).
+        let mut all_real = true;
+        for i in 0..want.len() {
+            if not realizable(words, want[i].clone()) {
+                all_real = false;
+            }
+        }
+        t.yes(all_real);
+        // P13 minimality: un-doubling any non-forced
+        // doubled letter of any answer vector makes
+        // the count vector unconstructible.
+        let pairs = a2_parse_pairs(words);
+        let letters = pairs.0;
+        let mut minimal = true;
+        for i in 0..want.len() {
+            let mut doubled = 0;
+            for j in 0..letters.len() {
+                if want[i][letters[j]] == 2 {
+                    doubled = doubled | (1 << j);
+                }
+            }
+            for j in 0..letters.len() {
+                if (doubled >> j) & 1 == 1 and not forced_letter[letters[j]] {
+                    if a2_constructible(pairs.1, pairs.2, letters.len(), doubled - (1 << j)) {
+                        minimal = false;
+                    }
+                }
+            }
+        }
+        t.yes(minimal);
+        // P14 arms agree.
+        t.eq_vec(a0, a1);
+        t.eq_vec(a0, a2);
+        // P15 there are at most C(d, doubles) vectors.
+        t.yes(want.len() <= binom(d, sum0 - d));
+        check = (check * 131 + want.len()) % 1000000007;
+        for i in 0..want.len() {
+            for c in 0..26 {
+                check = (check * 131 + want[i][c]) % 1000000007;
+            }
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

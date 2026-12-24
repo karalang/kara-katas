@@ -1,0 +1,3 @@
+module frequencies_of_shortest_supersequences_bench
+
+go 1.24
