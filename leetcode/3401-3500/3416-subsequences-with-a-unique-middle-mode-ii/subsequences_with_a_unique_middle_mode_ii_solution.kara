@@ -1,0 +1,170 @@
+// LeetCode #3416: Subsequences with a Unique Middle Mode II --
+// the Solution arm: coordinate compression plus a per-middle
+// loop over the distinct values, the 3395-style counting kept
+// as the middle mechanism. Values are compressed to codes
+// 0..d (sorted copy, deduplicated, binary search), the middle
+// index is swept left to right maintaining the code
+// frequencies on each side, and the count is split by how
+// many times the middle value a occurs in total. With la/ra
+// the copies of a on each side and lo/ro the other values
+// there, total counts 5, 4 and 3 are valid whatever the other
+// values are (no other value can reach them), count 2 is
+// valid exactly when the three other values are pairwise
+// distinct, and count 1 never is. Each case is a product of
+// choose-2 and side counts, plus, for count 2, the
+// distinct-other triples counted value by value from the side
+// frequencies. That scan over all d codes at every middle is
+// O(n d) time -- fine for the harness's small alphabets, and
+// exactly what the star arm's aggregate sums remove at
+// n = 10^5 with many distinct values. O(n + d) space.
+
+const MOD: i64 = 1000000007;
+
+fn choose2(x: i64) -> i64 {
+    x * (x - 1) / 2
+}
+
+// Products of pair counts reach about (5 * 10^9)^2 at the
+// n = 10^5 constraint, past i64, so every such product is
+// reduced modulo MOD before it is multiplied: both factors
+// come back under MOD and their product stays under 10^18.
+fn mul_mod(a: i64, b: i64) -> i64 {
+    (a % MOD) * (b % MOD) % MOD
+}
+
+fn sub_mod(a: i64, b: i64) -> i64 {
+    (a - b + MOD) % MOD
+}
+
+struct Solution {}
+
+impl Solution {
+    fn subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n < 5 {
+            return 0;
+        }
+        let mut vals = nums.clone();
+        vals.sort();
+        vals.dedup();
+        let codes: Vec[i64] = nums.iter().map(|x| vals.binary_search(x).unwrap()).collect();
+        let d = vals.len();
+        // left holds the frequencies of nums[0..i], right
+        // those of nums[i + 1..n]; the sweep starts at i = 2.
+        let mut left: Vec[i64] = Vec.filled(d, 0);
+        let mut right: Vec[i64] = Vec.filled(d, 0);
+        for i in 0..2 {
+            left[codes[i]] += 1;
+        }
+        for i in 3..n {
+            right[codes[i]] += 1;
+        }
+        let mut ans: i64 = 0;
+        for i in 2..n - 2 {
+            let a = codes[i];
+            let la = left[a];
+            let ra = right[a];
+            let lo = i - la;
+            let ro = n - 1 - i - ra;
+            // Distinct-value pair counts among the other
+            // values on each side, and the count-2 triples:
+            // one other value b on the side carrying the
+            // extra a, and a distinct pair on the other side
+            // avoiding b. A side's distinct pairs are
+            // (other^2 - sum of squared frequencies) / 2, and
+            // the pairs involving b number
+            // freq[b] * (other - freq[b]). Both are counted
+            // value by value here, which is the O(d) scan the
+            // star arm's aggregates avoid.
+            let mut left_sq: i64 = 0;
+            let mut right_sq: i64 = 0;
+            for v in 0..d {
+                if v != a {
+                    left_sq += left[v] * left[v];
+                    right_sq += right[v] * right[v];
+                }
+            }
+            let left_pairs = (lo * lo - left_sq) / 2;
+            let right_pairs = (ro * ro - right_sq) / 2;
+            let mut triple_left: i64 = 0;
+            let mut triple_right: i64 = 0;
+            for v in 0..d {
+                if v != a {
+                    triple_left += left[v] * (right_pairs - right[v] * (ro - right[v]));
+                    triple_right += right[v] * (left_pairs - left[v] * (lo - left[v]));
+                }
+            }
+            // a occurs 5, then 4, then 3, then 2 times; each
+            // term is a product of choose-2 and side counts,
+            // reduced through mul_mod so no product of pair
+            // counts (each up to about 5 * 10^9) is ever
+            // formed in i64.
+            let mut cur = mul_mod(choose2(la), choose2(ra));
+            cur = (cur + mul_mod(mul_mod(choose2(la), ra), ro)) % MOD;
+            cur = (cur + mul_mod(mul_mod(la, lo), choose2(ra))) % MOD;
+            cur = (cur + mul_mod(choose2(la), choose2(ro))) % MOD;
+            cur = (cur + mul_mod(choose2(lo), choose2(ra))) % MOD;
+            cur = (cur + mul_mod(mul_mod(la, lo), mul_mod(ra, ro))) % MOD;
+            cur = (cur + mul_mod(la, triple_left)) % MOD;
+            cur = (cur + mul_mod(ra, triple_right)) % MOD;
+            ans = (ans + cur) % MOD;
+            left[a] += 1;
+            right[codes[i + 1]] -= 1;
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from -1..m - 2.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| next_random(mut seed) % m - 1).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.subsequences_with_middle_mode([1, 1, 1, 1, 1, 1].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 2, 2, 3, 3, 4].to_vec()),
+        Solution.subsequences_with_middle_mode([0, 1, 2, 3, 4, 5, 6, 7, 8].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 1, 1, 1, 1].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 2, 3, 4, 5].to_vec()),
+        Solution.subsequences_with_middle_mode([2, 2, 2, 2, 2, 2, 2].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 1, 2, 3, 4].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 2, 1, 3, 4].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 2, 2, 2, 3].to_vec()),
+        Solution.subsequences_with_middle_mode([2, 1, 2, 1, 2].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 1, 2, 2, 3].to_vec()),
+        Solution.subsequences_with_middle_mode([5, 5, 5, 1, 1, 1].to_vec()),
+        Solution.subsequences_with_middle_mode(
+            [1000000000, -1000000000, 1000000000, 0, 1].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 1, 1, 1].to_vec()),
+        Solution.subsequences_with_middle_mode([1, 1].to_vec()),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: [1, 1, 2, 3, 2] repeated 12 times (60 values).
+    let big: Vec[i64] = (0..60).map(|i| [1, 1, 2, 3, 2][i % 5]).collect();
+    println(f"big case: {Solution.subsequences_with_middle_mode(big)}");
+    // 2000 random cases: 5..16 values over 1..4 distinct
+    // values drawn from -1 upward.
+    let mut seed = 3416;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 5 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 4;
+        let nums = random_nums(mut seed, n, m);
+        check = fold_check(check, Solution.subsequences_with_middle_mode(nums));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
