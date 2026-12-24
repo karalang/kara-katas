@@ -1,0 +1,136 @@
+// LeetCode #1874: Minimize Product Sum of Two Arrays -- differential
+// test of the three arms against the statement read literally, with
+// five more properties.
+
+// ---- min_product_sum.kara ----
+
+fn a0_min_product_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut a = nums1.clone();
+    let mut b = nums2.clone();
+    a.sort();
+    b.sort_by(|x, y| y.cmp(x));
+    a.iter().zip(b.iter()).map(|(x, y)| x * y).sum()
+}
+
+// ---- min_product_sum_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_product_sum(nums1: own Vec[i64], nums2: own Vec[i64]) -> i64 {
+        let mut lo: PriorityQueue[i64] = PriorityQueue.from(nums1);
+        let mut hi: PriorityQueue[i64] = PriorityQueue.max_first_from(nums2);
+        let mut total: i64 = 0;
+        while not lo.is_empty() {
+            total += lo.pop().unwrap() * hi.pop().unwrap();
+        }
+        total
+    }
+}
+
+// ---- min_product_sum_brute.kara ----
+
+fn a2_permute(nums1: Vec[i64], nums2: mut ref Vec[i64], start: i64, best: mut ref i64) {
+    if start == nums2.len() {
+        let mut total: i64 = 0;
+        for i in 0..nums1.len() {
+            total += nums1[i] * nums2[i];
+        }
+        if total < *best { *best = total; }
+        return;
+    }
+    for i in start..nums2.len() {
+        let tmp = nums2[start];
+        nums2[start] = nums2[i];
+        nums2[i] = tmp;
+        a2_permute(nums1, mut nums2, start + 1, mut best);
+        let tmp2 = nums2[start];
+        nums2[start] = nums2[i];
+        nums2[i] = tmp2;
+    }
+}
+
+fn a2_min_product_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..nums1.len() {
+        best += nums1[i] * nums2[i];
+    }
+    let mut perm = nums2.clone();
+    a2_permute(nums1, mut perm, 0, mut best);
+    best
+}
+
+// ---- literal + properties -------------------------------------------------
+
+// the statement read literally: the smallest sum over every
+// rearrangement of the second array, enumerated by index order
+fn lit_permute(nums1: Vec[i64], nums2: Vec[i64], used: mut ref Vec[bool], at: i64, acc: i64, best: mut ref i64) {
+    if at == nums1.len() {
+        if acc < *best { *best = acc; }
+        return;
+    }
+    for j in 0..nums2.len() {
+        if not used[j] {
+            used[j] = true;
+            lit_permute(nums1, nums2, mut used, at + 1, acc + nums1[at] * nums2[j], mut best);
+            used[j] = false;
+        }
+    }
+}
+
+fn literal(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..nums1.len() {
+        best += nums1[i] * nums2[i];
+    }
+    let mut used: Vec[bool] = Vec.filled(nums1.len(), false);
+    lit_permute(nums1, nums2, mut used, 0, 0, mut best);
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1874;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 7;
+        let a: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let b: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 9).collect();
+        let c = 2 + next_random(mut seed) % 3;
+        let want = literal(a, b);
+        let a0 = a0_min_product_sum(a, b);
+        let a1 = Solution1.min_product_sum(a.clone(), b.clone());
+        let a2 = a2_min_product_sum(a, b);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let identity: i64 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
+        t.yes(a0 > 0 and a0 <= identity);  // P2 no worse than the given pairing
+        let reversed: Vec[i64] = (0..n).map(|i| a[n - 1 - i]).collect();
+        t.eq(a0_min_product_sum(reversed, b), a0);  // P3 order of the first array is irrelevant
+        let scaled: Vec[i64] = a.iter().map(|x| x * c).collect();
+        t.eq(a0_min_product_sum(scaled, b), a0 * c);  // P4 scaling one array scales the sum
+        t.eq(a0_min_product_sum(b, a), a0);  // P5 swapping the arrays
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
