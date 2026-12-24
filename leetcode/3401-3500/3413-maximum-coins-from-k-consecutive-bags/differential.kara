@@ -1,0 +1,288 @@
+// LeetCode #3413: Maximum Coins From K Consecutive
+// Bags -- differential test of the three arms against
+// an exhaustive-start oracle, with nine more
+// properties. Cases are random small segment sets
+// from the LCG (1..6 segments, length 1..5, c 1..9,
+// gap 0..3, reversed so the input is unsorted, k in
+// 1..12), small enough for the brute arm to expand
+// and for the oracle to score every start.
+
+// ---- maximum_coins_from_k_consecutive_bags.kara ----
+
+fn a0_window_sum(
+    seg: ref Vec[(i64, i64, i64)],
+    pref: ref Vec[i64],
+    starts: ref Vec[i64],
+    ends: ref Vec[i64],
+    s: i64,
+    k: i64,
+) -> i64 {
+    let e = s + k - 1;
+    let i = ends.partition_point(|r| r < s);
+    let j_plus = starts.partition_point(|l| l <= e);
+    if i >= j_plus {
+        return 0;
+    }
+    let mut tot = pref[j_plus] - pref[i];
+    if seg[i].0 < s {
+        tot -= (s - seg[i].0) * seg[i].2;
+    }
+    let j = j_plus - 1;
+    if seg[j].1 > e {
+        tot -= (seg[j].1 - e) * seg[j].2;
+    }
+    tot
+}
+
+fn a0_maximum_coins(coins: Vec[(i64, i64, i64)], k: i64) -> i64 {
+    if coins.len() == 0 or k <= 0 {
+        return 0;
+    }
+    let mut seg = coins.clone();
+    seg.sort();
+    let n = seg.len();
+    let mut pref: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        let (l, r, c) = seg[i];
+        pref[i + 1] = pref[i] + (r - l + 1) * c;
+    }
+    let starts: Vec[i64] = seg.iter().map(|s| s.0).collect();
+    let ends: Vec[i64] = seg.iter().map(|s| s.1).collect();
+    let mut ans = 0;
+    for i in 0..n {
+        ans = ans.max(a0_window_sum(seg, pref, starts, ends, seg[i].0, k));
+        ans = ans.max(a0_window_sum(seg, pref, starts, ends, seg[i].1 - k + 1, k));
+    }
+    ans
+}
+
+// ---- maximum_coins_from_k_consecutive_bags_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_coins(coins: Vec[(i64, i64, i64)], k: i64) -> i64 {
+        if coins.len() == 0 or k <= 0 {
+            return 0;
+        }
+        let mut seg = coins.clone();
+        seg.sort();
+        let n = seg.len();
+        let mut ans = 0;
+        // windows starting at seg[i].0
+        let mut j = 0;
+        let mut cur = 0;
+        for i in 0..n {
+            if j < i {
+                j = i;
+                cur = 0;
+            }
+            let e = seg[i].0 + k - 1;
+            while j < n and seg[j].1 <= e {
+                cur += (seg[j].1 - seg[j].0 + 1) * seg[j].2;
+                j += 1;
+            }
+            let mut cand = cur;
+            if j < n and seg[j].0 <= e {
+                cand += (e - seg[j].0 + 1) * seg[j].2;
+            }
+            ans = ans.max(cand);
+            if j > i {
+                cur -= (seg[i].1 - seg[i].0 + 1) * seg[i].2;
+            }
+        }
+        // windows ending at seg[i].1
+        let mut p = 0;
+        cur = 0;
+        for i in 0..n {
+            cur += (seg[i].1 - seg[i].0 + 1) * seg[i].2;
+            let s = seg[i].1 - k + 1;
+            while p < i and seg[p].1 < s {
+                cur -= (seg[p].1 - seg[p].0 + 1) * seg[p].2;
+                p += 1;
+            }
+            let mut cand = cur;
+            if seg[p].0 < s {
+                cand -= (s - seg[p].0) * seg[p].2;
+            }
+            ans = ans.max(cand);
+        }
+        ans
+    }
+}
+
+// ---- maximum_coins_from_k_consecutive_bags_brute.kara ----
+
+fn a2_maximum_coins(coins: Vec[(i64, i64, i64)], k: i64) -> i64 {
+    if coins.len() == 0 or k <= 0 {
+        return 0;
+    }
+    let mut lo = coins[0].0;
+    let mut hi = coins[0].1;
+    for i in 0..coins.len() {
+        lo = lo.min(coins[i].0);
+        hi = hi.max(coins[i].1);
+    }
+    let span = hi - lo + 1;
+    let mut bags: Vec[i64] = Vec.filled(span + 2 * (k - 1), 0);
+    for i in 0..coins.len() {
+        let (l, r, c) = coins[i];
+        for x in l..=r {
+            bags[k - 1 + x - lo] = c;
+        }
+    }
+    let mut cur = 0;
+    for i in 0..k {
+        cur += bags[i];
+    }
+    let mut ans = cur;
+    for i in k..bags.len() {
+        cur += bags[i] - bags[i - k];
+        ans = ans.max(cur);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: score every possible window start from
+// lo - k + 1 to hi directly, summing each segment's
+// overlap with the window. No arm does this: the star
+// scores only the 2n aligned starts by prefix sums
+// and binary search, the solution arm slides two
+// pointers over the segments, and the brute expands
+// positions and slides a sum over bags.
+fn oracle(coins: Vec[(i64, i64, i64)], k: i64) -> i64 {
+    if coins.len() == 0 or k <= 0 {
+        return 0;
+    }
+    let mut lo = coins[0].0;
+    let mut hi = coins[0].1;
+    for i in 0..coins.len() {
+        lo = lo.min(coins[i].0);
+        hi = hi.max(coins[i].1);
+    }
+    let mut ans = 0;
+    for s in lo - k + 1..=hi {
+        let e = s + k - 1;
+        let mut tot = 0;
+        for i in 0..coins.len() {
+            let (l, r, c) = coins[i];
+            let a = l.max(s);
+            let b = r.min(e);
+            if b >= a {
+                tot += (b - a + 1) * c;
+            }
+        }
+        ans = ans.max(tot);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the i64 case: one segment spanning the whole
+    // coordinate range at the largest c, taken whole.
+    // 10^12 coins overflows i32 many times over; the
+    // brute arm is not asked, it would expand 10^9 bags.
+    t.eq(a0_maximum_coins([(1, 1000000000, 1000)], 1000000000), 1000000000000);
+    t.eq(Solution1.maximum_coins([(1, 1000000000, 1000)], 1000000000), 1000000000000);
+    let mut seed = 3413;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 6;
+        let mut x = 1 + next_random(mut seed) % 3;
+        let mut coins: Vec[(i64, i64, i64)] = Vec.new();
+        for _j in 0..n {
+            let len = 1 + next_random(mut seed) % 5;
+            let c = 1 + next_random(mut seed) % 9;
+            let gap = next_random(mut seed) % 4;
+            coins.push((x, x + len - 1, c));
+            x += len + gap;
+        }
+        let k = 1 + next_random(mut seed) % 12;
+        coins.reverse();
+        let want = oracle(coins, k);
+        let a0 = a0_maximum_coins(coins, k);
+        let a1 = Solution1.maximum_coins(coins, k);
+        let a2 = a2_maximum_coins(coins, k);
+        t.eq(a0, want);  // P1 arms = exhaustive-start oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut max_c = 0;
+        let mut total = 0;
+        let mut best_single = 0;
+        for i in 0..coins.len() {
+            let (l, r, c) = coins[i];
+            max_c = max_c.max(c);
+            total += (r - l + 1) * c;
+            best_single = best_single.max(k.min(r - l + 1) * c);
+        }
+        // P2 bounds: at least the best window inside a
+        // single segment, at most every coin there is
+        // and at most k bags at the largest c.
+        t.yes(want >= best_single and want <= total and want <= k * max_c);
+        // P3 translation invariance: shifting every
+        // segment by 100 changes nothing.
+        let shifted: Vec[(i64, i64, i64)] = coins.iter()
+            .map(|s| (s.0 + 100, s.1 + 100, s.2))
+            .collect();
+        t.eq(a0_maximum_coins(shifted, k), want);
+        // P4 input order does not matter.
+        let mut rev = coins.clone();
+        rev.reverse();
+        t.eq(Solution1.maximum_coins(rev, k), want);
+        // P5 scaling every c by 3 scales the answer by 3.
+        let scaled: Vec[(i64, i64, i64)] = coins.iter()
+            .map(|s| (s.0, s.1, s.2 * 3))
+            .collect();
+        t.eq(a0_maximum_coins(scaled, k), 3 * want);
+        // P6 a one-bag window takes the largest c.
+        t.eq(a0_maximum_coins(coins, 1), max_c);
+        // P7 a window wider than the whole span takes
+        // every coin there is.
+        t.eq(Solution1.maximum_coins(coins, 1000000), total);
+        // P8 widening the window by one bag never hurts
+        // and gains at most one bag at the largest c.
+        let wider = a0_maximum_coins(coins, k + 1);
+        t.yes(wider >= want and wider <= want + max_c);
+        // P9 a far-away segment is its own island: the
+        // answer is the better of the old one and the
+        // best window inside the new segment alone.
+        let mut ext = coins.clone();
+        ext.push((10000, 10002, 50));
+        t.eq(Solution1.maximum_coins(ext, k), want.max(k.min(3) * 50));
+        // P10 splitting every segment into single-bag
+        // segments changes nothing.
+        let mut units: Vec[(i64, i64, i64)] = Vec.new();
+        for i in 0..coins.len() {
+            let (l, r, c) = coins[i];
+            for pos in l..=r {
+                units.push((pos, pos, c));
+            }
+        }
+        t.eq(a2_maximum_coins(units, k), want);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

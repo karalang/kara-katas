@@ -1,0 +1,3 @@
+module maximum_coins_from_k_consecutive_bags_bench
+
+go 1.24
