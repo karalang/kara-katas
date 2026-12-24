@@ -1,0 +1,153 @@
+// LeetCode #2534: Time Taken to Cross the Door --
+// the brute arm: the rules read literally, with no queues at
+// all. `ans` starts at -1 (not yet crossed) and `prev` is
+// the direction that crossed in the previous second, or -1
+// if the door was idle then. Every second, the whole array
+// is rescanned for who may cross: first in the preferred
+// direction -- prev itself, or exit (1) when prev is -1 or
+// 1 -- taking the smallest index among those who have
+// arrived and not yet crossed; failing that, the other
+// direction, again smallest index first; failing that, the
+// second is idle and prev resets to -1. Nothing is
+// remembered between seconds beyond ans and prev, so each
+// of the O(n + max arrival) seconds costs a full scan. An
+// empty input, outside the stated constraints, answers an
+// empty array.
+// O(n * (n + max arrival)) time, O(n) for the answer; the
+// harness keeps n <= 12 in its random cases.
+
+fn time_taken_brute(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+    let n = arrival.len();
+    let mut ans: Vec[i64] = Vec.filled(n, -1);
+    let mut remaining = n;
+    let mut t = 0;
+    let mut prev = -1;
+    while remaining > 0 {
+        let pref = if prev == 0 { 0 } else { 1 };
+        let mut pick = -1;
+        for pass in 0..2 {
+            let dir = if pass == 0 { pref } else { 1 - pref };
+            for i in 0..n {
+                if ans[i] == -1 and arrival[i] <= t and state[i] == dir {
+                    pick = i;
+                    break;
+                }
+            }
+            if pick != -1 { break; }
+        }
+        if pick == -1 {
+            prev = -1;
+        } else {
+            ans[pick] = t;
+            prev = state[pick];
+            remaining -= 1;
+        }
+        t += 1;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..12 persons, arrival non-decreasing with
+// steps of 0..2 seconds between persons (so same-second
+// contention and idle gaps that reset the preference both
+// occur), state a coin flip
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut arrival: Vec[i64] = Vec.new();
+    let mut state: Vec[i64] = Vec.new();
+    let mut t = 0;
+    for i in 0..n {
+        let step = next_random(mut seed) % 3;
+        if i > 0 { t += step; }
+        arrival.push(t);
+        state.push(next_random(mut seed) % 2);
+    }
+    (arrival, state)
+}
+
+fn show(ans: Vec[i64]) -> String {
+    let parts: Vec[String] = ans.iter().map(|v| f"{v}").collect();
+    parts.join(",")
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(time_taken_brute([0, 1, 1, 2, 4], [0, 1, 0, 0, 1])),
+        show(time_taken_brute([0, 0, 0], [1, 0, 1])),
+        show(time_taken_brute([0], [0])),
+        show(time_taken_brute([1], [1])),
+        show(time_taken_brute(Vec.new(), Vec.new())),
+        show(time_taken_brute([0, 0, 0], [0, 0, 0])),
+        show(time_taken_brute([0, 0, 0], [1, 1, 1])),
+        show(time_taken_brute([0, 2, 2], [0, 0, 1])),
+        show(time_taken_brute([0, 0, 1], [0, 1, 0])),
+        show(time_taken_brute([3, 3, 3], [0, 1, 0])),
+        show(time_taken_brute([0, 1, 2, 3], [1, 0, 1, 0])),
+        show(time_taken_brute([0, 0, 0, 0], [0, 1, 0, 0])),
+        show(time_taken_brute([0, 2, 2, 2], [1, 0, 1, 0])),
+        show(time_taken_brute([2, 2], [0, 1])),
+        show(time_taken_brute([0, 0, 3, 3], [0, 0, 0, 1])),
+    ];
+    println(shown.join(" | "));
+    // the big line: every case of 1..7 persons whose arrivals
+    // are non-decreasing over {0, 1, 2} (base-3 codes, the
+    // decreasing ones skipped) at every state pattern --
+    // contention, idle resets and both preferences in every
+    // short arrangement
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    let mut combos: i64 = 0;
+    for n in 1..8 {
+        let mut pow3 = 1;
+        for _ in 0..n { pow3 = pow3 * 3; }
+        let mut pow2 = 1;
+        for _ in 0..n { pow2 = pow2 * 2; }
+        for code in 0..pow3 {
+            let mut arrival: Vec[i64] = Vec.new();
+            let mut rest = code;
+            let mut sorted = true;
+            for i in 0..n {
+                let a = rest % 3;
+                if i > 0 and a < arrival[i - 1] { sorted = false; }
+                arrival.push(a);
+                rest = rest / 3;
+            }
+            if sorted {
+                for mask in 0..pow2 {
+                    let mut state: Vec[i64] = Vec.new();
+                    let mut bits = mask;
+                    for _ in 0..n {
+                        state.push(bits % 2);
+                        bits = bits / 2;
+                    }
+                    let ans = time_taken_brute(arrival, state);
+                    combos += 1;
+                    for v in ans.iter() {
+                        total += v;
+                        check = (check * 131 + v) % 1000000007;
+                    }
+                }
+            }
+        }
+    }
+    println(f"big sweep: {combos} combos, {total} time in all, checksum {check}");
+    let mut seed = 2534;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (arrival, state) = random_case(mut seed);
+        let ans = time_taken_brute(arrival, state);
+        for v in ans.iter() {
+            total += v;
+            check = (check * 131 + v) % 1000000007;
+        }
+    }
+    println(f"2000 random cases: {total} time in all, checksum {check}");
+}
