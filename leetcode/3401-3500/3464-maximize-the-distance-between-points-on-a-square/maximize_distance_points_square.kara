@@ -1,0 +1,199 @@
+// LeetCode #3464: Maximize the Distance Between Points
+// on a Square -- the star arm: map each boundary point to
+// its perimeter coordinate in [0, 4 * side), sort, and
+// binary-search the answer d in [0, side]. The perimeter
+// reduction is only valid in that range: for d <= side,
+// two boundary points have Manhattan distance at least d
+// exactly when their circular perimeter distance is at
+// least d (points on opposite sides are already side
+// apart in Manhattan terms, and on the same or adjacent
+// sides the Manhattan distance is the shorter perimeter
+// arc). Above side the equivalence breaks -- opposite
+// edge midpoints have Manhattan distance side but
+// perimeter distance 2 * side -- and no answer can exceed
+// side anyway when k >= 4, since the k arcs between
+// consecutive chosen points sum to 4 * side. Feasibility
+// of d is a greedy circular check on the doubled sorted
+// array: from a start point, repeatedly jump by binary
+// search to the first point at least d further along;
+// k - 1 jumps plus a wrap arc of at least d back to the
+// start witness a valid selection, and greedy jumping is
+// optimal for a fixed start. Only starts within d of the
+// first point need trying: a feasible selection whose
+// first point sits at least d past coords[0] can be
+// re-anchored at coords[0] without the greedy jumps
+// falling behind it.
+
+fn perimeter_coords(side: i64, points: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut coords: Vec[i64] = [];
+    for pt in points {
+        let x = pt[0];
+        let y = pt[1];
+        if y == 0 {
+            coords.push(x);
+        } else if x == side {
+            coords.push(side + y);
+        } else if y == side {
+            coords.push(3 * side - x);
+        } else {
+            coords.push(4 * side - y);
+        }
+    }
+    coords.sort();
+    coords
+}
+
+// First index in [lo, hi) whose value is at least target,
+// or hi when there is none.
+fn lower_bound(vals: ref Vec[i64], target: i64, lo: i64, hi: i64) -> i64 {
+    let mut lo = lo;
+    let mut hi = hi;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if vals[mid] < target {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+fn feasible(coords: ref Vec[i64], doubled: ref Vec[i64],
+            side: i64, k: i64, d: i64) -> bool {
+    if d <= 0 {
+        return true;
+    }
+    let n = coords.len();
+    let mut start: i64 = 0;
+    while start == 0 or (start < n and coords[start] - coords[0] < d) {
+        let mut cur = start;
+        let mut ok = true;
+        for _jump in 0..k - 1 {
+            cur = lower_bound(doubled, doubled[cur] + d, cur + 1, start + n);
+            if cur >= start + n {
+                ok = false;
+                break;
+            }
+        }
+        if ok and doubled[cur] + d <= doubled[start] + 4 * side {
+            return true;
+        }
+        start += 1;
+    }
+    false
+}
+
+fn max_distance(side: i64, points: Vec[Vec[i64]], k: i64) -> i64 {
+    let coords = perimeter_coords(side, points);
+    let n = coords.len();
+    let doubled: Vec[i64] = (0..2 * n)
+        .map(|i| coords[i % n] + (if i < n { 0 } else { 4 * side }))
+        .collect();
+    // lo is always feasible, hi never: the answer is at
+    // most side and at most 4 * side / k (the k arcs sum
+    // to the whole perimeter), so hi starts one past the
+    // smaller bound and every probed d stays <= side.
+    let mut lo: i64 = 0;
+    let mut hi = 4 * side / k;
+    if hi > side {
+        hi = side;
+    }
+    hi += 1;
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if feasible(coords, doubled, side, k, mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The boundary point at perimeter coordinate p, the
+// inverse of the mapping in the arms.
+fn point_at(side: i64, p: i64) -> Vec[i64] {
+    if p < side {
+        [p, 0]
+    } else if p < 2 * side {
+        [side, p - side]
+    } else if p < 3 * side {
+        [3 * side - p, side]
+    } else {
+        [0, 4 * side - p]
+    }
+}
+
+// A random case: side in 3..6, n in 4..12 unique boundary
+// points drawn as perimeter coordinates with duplicates
+// redrawn, and k in 4..n, as the constraints require.
+fn random_case(seed: mut ref i64) -> (i64, Vec[Vec[i64]], i64) {
+    let side = 3 + next_random(mut seed) % 4;
+    let n = 4 + next_random(mut seed) % 9;
+    let mut positions: Vec[i64] = [];
+    while positions.len() < n {
+        let p = next_random(mut seed) % (4 * side);
+        if not positions.contains(p) {
+            positions.push(p);
+        }
+    }
+    let points: Vec[Vec[i64]] = positions
+        .iter()
+        .map(|p| point_at(side, *p))
+        .collect();
+    let k = 4 + next_random(mut seed) % (n - 3);
+    (side, points, k)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_distance(2, [[0, 2], [2, 0], [2, 2], [0, 0]], 4),
+        max_distance(2, [[0, 0], [1, 2], [2, 0], [2, 2], [2, 1]], 4),
+        max_distance(2, [[0, 0], [0, 1], [0, 2], [1, 2], [2, 0], [2, 2], [2, 1]], 5),
+        max_distance(1, [[0, 0], [0, 1], [1, 0], [1, 1]], 4),
+        max_distance(3, [[0, 0], [3, 0], [3, 3], [0, 3]], 4),
+        max_distance(4, [[0, 0], [4, 0], [4, 4], [0, 4], [2, 0], [4, 2], [2, 4], [0, 2]], 4),
+        max_distance(4, [[0, 0], [4, 0], [4, 4], [0, 4], [2, 0], [4, 2], [2, 4], [0, 2]], 8),
+        max_distance(5, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]], 4),
+        max_distance(10, [[0, 0], [10, 0], [10, 10], [0, 10]], 4),
+        max_distance(10, [[0, 0], [10, 0], [10, 10], [0, 10], [5, 0], [10, 5], [5, 10], [0, 5]], 4),
+        max_distance(3, [[0, 1], [1, 3], [3, 2], [2, 0]], 4),
+        max_distance(1000000000, [[0, 0], [1000000000, 0], [1000000000, 1000000000], [0, 1000000000]], 4),
+        max_distance(2, [[0, 0], [2, 0], [2, 2], [0, 2], [1, 0]], 5),
+        max_distance(6, [[0, 0], [6, 0], [6, 6], [0, 6], [3, 0], [6, 3], [3, 6], [0, 3]], 8),
+        max_distance(4, [[0, 0], [1, 0], [4, 1], [4, 4], [0, 4]], 4),
+        max_distance(7, [[0, 0], [7, 2], [5, 7], [0, 5], [2, 0]], 4),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: side = 1000000 with 80 boundary points
+    // at perimeter coordinates (i * 39991) % 4000000 --
+    // 39991 is coprime to 4000000, so the points are
+    // unique -- and k = 4. The count is sized so the brute
+    // arm can enumerate its C(80, 4) four-subsets.
+    let mut points: Vec[Vec[i64]] = [];
+    for i in 0..80 {
+        points.push(point_at(1000000, (i * 39991) % 4000000));
+    }
+    println(f"big case: {max_distance(1000000, points, 4)}");
+    // 2000 random cases from the LCG, as random_case above.
+    let mut seed = 3464;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let (side, points, k) = random_case(mut seed);
+        check = fold_check(check, max_distance(side, points, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
