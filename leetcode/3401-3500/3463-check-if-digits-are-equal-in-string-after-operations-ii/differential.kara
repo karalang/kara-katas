@@ -1,0 +1,264 @@
+// LeetCode #3463: Check If Digits Are Equal in String
+// After Operations II -- differential test of the three
+// arms against a literal round-by-round oracle, with nine
+// more properties. Cases are random strings from the LCG
+// (3..40 digits drawn from 0..dmod - 1 with dmod in 2..10),
+// small enough for the literal oracle and the brute arm's
+// quadratic simulation; the lengths still cross the powers
+// of 2 and 5 (25, 32) where the two coefficient mechanisms
+// change behaviour.
+
+// ---- check_digits_equal_after_operations_ii.kara ----
+
+fn a0_small_binom(n: i64, k: i64) -> i64 {
+    if k < 0 or k > n {
+        return 0;
+    }
+    let kk = if k > n - k { n - k } else { k };
+    let mut r: i64 = 1;
+    for t in 1..kk + 1 {
+        r = r * (n - kk + t) / t;
+    }
+    r
+}
+
+fn a0_binom_mod10(m: i64, i: i64) -> i64 {
+    let mod2 = if (i & m) == i { 1 } else { 0 };
+    let mut mod5: i64 = 1;
+    let mut mm = m;
+    let mut ii = i;
+    while mm > 0 or ii > 0 {
+        let md = mm % 5;
+        let id = ii % 5;
+        if id > md {
+            mod5 = 0;
+            break;
+        }
+        mod5 = mod5 * a0_small_binom(md, id) % 5;
+        mm = mm / 5;
+        ii = ii / 5;
+    }
+    if mod5 % 2 == mod2 { mod5 } else { mod5 + 5 }
+}
+
+fn a0_has_same_digits(s: String) -> bool {
+    let digits: Vec[i64] =
+        s.bytes().iter().map(|b| (b - b'0') as i64).collect();
+    let m = digits.len() - 2;
+    let coeffs: Vec[i64] =
+        (0..m + 1).map(|i| a0_binom_mod10(m, i)).collect();
+    let left = coeffs.iter().zip(digits.iter())
+        .map(|(c, d)| c * d).sum() % 10;
+    let right = coeffs.iter().zip(digits.iter().skip(1))
+        .map(|(c, d)| c * d).sum() % 10;
+    left == right
+}
+
+// ---- check_digits_equal_after_operations_ii_solution.kara ----
+
+fn a1_prime_exponent(x: i64, p: i64) -> i64 {
+    let mut v = x;
+    let mut e: i64 = 0;
+    while v % p == 0 {
+        v = v / p;
+        e += 1;
+    }
+    e
+}
+
+fn a1_unit_mod5(x: i64) -> i64 {
+    let mut v = x;
+    while v % 5 == 0 {
+        v = v / 5;
+    }
+    v % 5
+}
+
+fn a1_inverse_mod5(x: i64) -> i64 {
+    if x == 1 {
+        1
+    } else if x == 2 {
+        3
+    } else if x == 3 {
+        2
+    } else {
+        4
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn has_same_digits(s: String) -> bool {
+        let digits: Vec[i64] =
+            s.bytes().iter().map(|b| (b - b'0') as i64).collect();
+        let m = digits.len() - 2;
+        let mut exp2: i64 = 0;
+        let mut exp5: i64 = 0;
+        let mut unit5: i64 = 1;
+        let mut left: i64 = 0;
+        let mut right: i64 = 0;
+        for i in 0..m + 1 {
+            let mod2 = if exp2 == 0 { 1 } else { 0 };
+            let mod5 = if exp5 > 0 { 0 } else { unit5 };
+            let coeff = if mod5 % 2 == mod2 { mod5 } else { mod5 + 5 };
+            left = (left + coeff * digits[i]) % 10;
+            right = (right + coeff * digits[i + 1]) % 10;
+            if i < m {
+                let num = m - i;
+                let den = i + 1;
+                exp2 += a1_prime_exponent(num, 2)
+                    - a1_prime_exponent(den, 2);
+                exp5 += a1_prime_exponent(num, 5)
+                    - a1_prime_exponent(den, 5);
+                unit5 = unit5 * a1_unit_mod5(num) % 5
+                    * a1_inverse_mod5(a1_unit_mod5(den)) % 5;
+            }
+        }
+        left == right
+    }
+}
+
+// ---- check_digits_equal_after_operations_ii_brute.kara ----
+
+fn a2_has_same_digits(s: own String) -> bool {
+    let mut cur = s;
+    while cur.len() > 2 {
+        let digits: Vec[i64] = cur.chars()
+            .map(|c| c.to_digit(10).unwrap() as i64).collect();
+        let mut next = "";
+        for i in 0..digits.len() - 1 {
+            let d = (digits[i] + digits[i + 1]) % 10;
+            next.push(char.from_digit(d as u32, 10).unwrap());
+        }
+        cur = next;
+    }
+    let b: Vec[u8] = cur.bytes().iter().collect();
+    b[0] == b[1]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement simulated round by round on a
+// plain digit vector, each next round pushed one adjacent
+// sum at a time. No coefficients, no string rebuilding.
+fn oracle(s: String) -> bool {
+    let mut digits: Vec[i64] =
+        s.bytes().iter().map(|b| (b - b'0') as i64).collect();
+    while digits.len() > 2 {
+        let mut next: Vec[i64] = [];
+        for i in 0..digits.len() - 1 {
+            next.push((digits[i] + digits[i + 1]) % 10);
+        }
+        digits = next;
+    }
+    digits[0] == digits[1]
+}
+
+fn reversed(s: String) -> String {
+    String.from_utf8(s.bytes().iter().rev().collect()).unwrap()
+}
+
+// every digit d replaced by 9 - d.
+fn complemented(s: String) -> String {
+    String.from_utf8(s.bytes().iter()
+        .map(|b| b'0' + (9 - (b - b'0'))).collect()).unwrap()
+}
+
+// every digit d replaced by (d + 1) % 10.
+fn incremented(s: String) -> String {
+    String.from_utf8(s.bytes().iter()
+        .map(|b| b'0' + ((b - b'0' + 1) % 10)).collect()).unwrap()
+}
+
+// every digit d replaced by (3 * d) % 10.
+fn tripled(s: String) -> String {
+    String.from_utf8(s.bytes().iter()
+        .map(|b| b'0' + ((b - b'0') * 3 % 10)).collect()).unwrap()
+}
+
+// one round of the operation, as a string.
+fn reduce_once(s: String) -> String {
+    let digits: Vec[i64] =
+        s.bytes().iter().map(|b| (b - b'0') as i64).collect();
+    String.from_utf8((0..digits.len() - 1)
+        .map(|i| b'0' + ((digits[i] + digits[i + 1]) % 10) as u8)
+        .collect()).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64, dmod: i64) -> String {
+    String.from_utf8(
+        (0..n).map(|_| b'0' + (next_random(mut seed) % dmod) as u8)
+            .collect()).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3463;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 3 + next_random(mut seed) % 38;
+        let dmod = 2 + next_random(mut seed) % 9;
+        let s = random_string(mut seed, n, dmod);
+        let want = oracle(s);
+        let a0 = a0_has_same_digits(s);
+        let a1 = Solution1.has_same_digits(s);
+        let a2 = a2_has_same_digits(s.clone());
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the string mirrors every round, so
+        // the final pair is swapped and equality is kept.
+        t.eq(a0_has_same_digits(reversed(s)), want);
+        // P3 complementing every digit shifts both final
+        // digits by the same 9 * 2^(n - 2) modulo 10.
+        t.eq(Solution1.has_same_digits(complemented(s)), want);
+        // P4 a constant string stays constant every round,
+        // so it always answers true.
+        let b: Vec[u8] = s.bytes().iter().collect();
+        let constant = String.from_utf8(
+            (0..n).map(|_| b[0]).collect()).unwrap();
+        t.eq(a2_has_same_digits(constant), true);
+        // P5 incrementing every digit modulo 10 shifts both
+        // final digits by the same 2^(n - 2) modulo 10.
+        t.eq(a0_has_same_digits(incremented(s)), want);
+        // P6 tripling every digit modulo 10 triples both
+        // final digits, and 3 is invertible modulo 10.
+        t.eq(Solution1.has_same_digits(tripled(s)), want);
+        // P7 three digits a, b, c reduce to a + b and b + c,
+        // equal exactly when a == c; in particular a, b, a
+        // always answers true.
+        let aba_bytes: Vec[u8] = [b[0], b[1], b[0]];
+        let abc_bytes: Vec[u8] = [b[0], b[1], b[2]];
+        t.eq(a0_has_same_digits(
+            String.from_utf8(aba_bytes).unwrap()), true);
+        t.eq(Solution1.has_same_digits(
+            String.from_utf8(abc_bytes).unwrap()), b[0] == b[2]);
+        // P8 a palindrome stays a palindrome every round,
+        // and a two-digit palindrome has equal digits.
+        t.eq(a2_has_same_digits(s + reversed(s)), true);
+        // P9 one round first changes nothing: the answer
+        // for s is the answer for its first reduction
+        // (two digits when n == 3, which the star arm also
+        // answers, with m == 0).
+        t.eq(a0_has_same_digits(reduce_once(s)), want);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + if want { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
