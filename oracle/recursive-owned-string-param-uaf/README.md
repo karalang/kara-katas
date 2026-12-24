@@ -57,4 +57,4 @@ unmigrated on purpose. `karac build` and `karac run` still
 accept them until the v2 middle end replaces the legacy backend, and the
 legacy backend's handling of the double consume is exactly what this probe
 guards. The migrated form of the kata itself is
-[`leetcode/301-400/332-reconstruct-itinerary`](../../leetcode/301-400/332-reconstruct-itinerary/).
+[`leetcode/0301-0400/332-reconstruct-itinerary`](../../leetcode/0301-0400/332-reconstruct-itinerary/).

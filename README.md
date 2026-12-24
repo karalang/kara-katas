@@ -45,7 +45,7 @@ Each kata ships a `bench/bench.sh` that builds every language's mirror, checks t
 
 ```bash
 brew install hyperfine          # also needs karac, rustc, clang, go
-cd leetcode/1-100/1-two-sum/bench && ./bench.sh   # writes bench/results.json
+cd leetcode/0001-0100/1-two-sum/bench && ./bench.sh   # writes bench/results.json
 
 ./scripts/consolidate-bench.sh  # merge all per-kata results → bench-results.json
 python3 scripts/bench-graph.py  # redraw graphs/*.svg from the consolidated feed

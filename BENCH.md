@@ -49,13 +49,13 @@ A kata without an obvious parallel lane (e.g., kata-7 reverse-integer, where eac
 
 A **lane** is a comparator class within which apples-to-apples wall-clock comparisons make sense. The two lanes in this protocol are *seq* (single-threaded codegen quality) and *par* (parallel-runtime quality). **Cross-lane comparisons are explicitly not meaningful** — e.g. "parallel Kāra is N× faster than single-threaded Rust" conflates the language's compiler quality with whether the comparator opted into parallelism, and would silently let a parallel win mask a per-core regression. Each kata's README quotes ratios *within* lanes, never *across* them.
 
-The two-lane discipline locked in after kata #204 (2026-05-21) — see [`leetcode/201-300/204-count-primes/README.md § Comparison framing`](leetcode/201-300/204-count-primes/README.md) for the worked example.
+The two-lane discipline locked in after kata #204 (2026-05-21) — see [`leetcode/0201-0300/204-count-primes/README.md § Comparison framing`](leetcode/0201-0300/204-count-primes/README.md) for the worked example.
 
 ### Implicit auto-par — when karac parallelizes the seq mirror
 
 The par-lane subsection above describes *explicit* opt-in via `#[par_order_free]`. Karac also has **implicit** auto-par paths that fire on a seq-mirror source without any attribute — most prominently the post-`74f81cd` reduction-recognition pass that rewrites `let mut acc = 0; while … { acc += f(…); }` shapes into a parallel dispatch (`karac_par_reduce` on the legacy backend, the M4 task runtime since v2) when the body is non-memory-bound and per-iter cost clears the runtime gate. The seq mirror is silently elevated into a par-flavored binary; the seq-lane comparator set (rustc-O / clang-O3 / `go build`) stays single-threaded, and the resulting wall-time ratio is **cross-lane**.
 
-This protocol locked in 2026-05-23 after kata #91 and kata #4 hit it in opposite ways — see [`leetcode/1-100/91-decode-ways/README.md`](leetcode/1-100/91-decode-ways/) (wasteful activation, karac-fixed) and [`leetcode/1-100/4-median-of-two-sorted-arrays/README.md`](leetcode/1-100/4-median-of-two-sorted-arrays/) (legitimate win, both numbers reported) for the worked examples.
+This protocol locked in 2026-05-23 after kata #91 and kata #4 hit it in opposite ways — see [`leetcode/0001-0100/91-decode-ways/README.md`](leetcode/0001-0100/91-decode-ways/) (wasteful activation, karac-fixed) and [`leetcode/0001-0100/4-median-of-two-sorted-arrays/README.md`](leetcode/0001-0100/4-median-of-two-sorted-arrays/) (legitimate win, both numbers reported) for the worked examples.
 
 **Detection.** Two signals at the bench-output level:
 
@@ -283,6 +283,6 @@ The current kata corpus is algorithmic-shape (~100 LOC each, optimizer-heavy). T
 ## See also
 
 - [`PLAN.md`](PLAN.md) — corpus coverage roadmap; five axes, priority ordering, "done when" criterion.
-- [`leetcode/201-300/204-count-primes/`](leetcode/201-300/204-count-primes/) — worked example of the seq + par mixed-lane protocol locked 2026-05-21. Bench script, multi-language project layout (rayon + Go modules), README's lane-aware table presentation.
+- [`leetcode/0201-0300/204-count-primes/`](leetcode/0201-0300/204-count-primes/) — worked example of the seq + par mixed-lane protocol locked 2026-05-21. Bench script, multi-language project layout (rayon + Go modules), README's lane-aware table presentation.
 - [`karac-rust/bench/README.md`](../karac-rust/bench/README.md) — the karac-rust bench tracks (compile_speed CI gate + hash_quality / hot_swap_cost / indirection_cost microbenches).
 - [`karac-rust/brainstorming/archive/v69_go_parity_gaps.md § Gap 1`](../karac-rust/brainstorming/archive/v69_go_parity_gaps.md) — resolution provenance for the compile-elapsed measurement protocol.

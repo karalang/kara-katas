@@ -67,7 +67,7 @@ These string enums are what the dashboard groups/filters on. Keep them exact.
   "kata": {
     "id": "204",
     "slug": "count-primes",
-    "group": "201-300",
+    "group": "0201-0300",
     "title": "Count Primes",
     "workload": "N=10^7 list primes",
     "sink": "(664579, 3203324994356)"
@@ -157,7 +157,7 @@ Notes on field semantics:
 A kata's `bench.sh` sources the library and wraps its measurements; structure
 is declared once, at the measurement, so labels never have to be parsed back.
 See the worked example in
-[`leetcode/201-300/204-count-primes/bench/bench.sh`](leetcode/201-300/204-count-primes/bench/bench.sh)
+[`leetcode/0201-0300/204-count-primes/bench/bench.sh`](leetcode/0201-0300/204-count-primes/bench/bench.sh)
 and the API header in [`scripts/bench-lib.sh`](scripts/bench-lib.sh).
 
 Set `BENCH_JSON=0` in the environment to run a `bench.sh` with emission
@@ -168,7 +168,7 @@ disabled (every `bench_*` call becomes a no-op) — useful on a box without
 
 ```bash
 # one kata
-( cd leetcode/201-300/204-count-primes/bench && ./bench.sh )   # writes results.json
+( cd leetcode/0201-0300/204-count-primes/bench && ./bench.sh )   # writes results.json
 
 # whole corpus → bench-results.json
 ./scripts/consolidate-bench.sh

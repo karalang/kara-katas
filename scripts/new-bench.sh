@@ -7,9 +7,9 @@
 #
 # Usage:
 #   scripts/new-bench.sh \
-#       --dir leetcode/301-400/347-top-k-frequent-elements \
+#       --dir leetcode/0301-0400/347-top-k-frequent-elements \
 #       --stem top_k_frequent \
-#       --id 347 --slug top-k-frequent-elements --group 301-400 \
+#       --id 347 --slug top-k-frequent-elements --group 0301-0400 \
 #       --title "Top K Frequent Elements" \
 #       --workload "build N once, then M punches; sink=..."
 #

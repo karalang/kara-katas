@@ -9,7 +9,7 @@
 # Then declare the kata and wrap each measurement so its structure
 # (lang, approach, lane, mode) is recorded once, at the measurement:
 #
-#     bench_begin id=204 slug=count-primes group=201-300 \
+#     bench_begin id=204 slug=count-primes group=0201-0300 \
 #         title="Count Primes" workload="N=10^7 list primes" \
 #         sink="(664579, 3203324994356)"
 #
