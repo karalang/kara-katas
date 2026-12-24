@@ -1,0 +1,491 @@
+// LeetCode #3527: Find the Most Common
+// Response -- differential test of the
+// three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random surveys from the LCG
+// (seed 3527), generated exactly as in
+// the arms' harness: 1..=6 days, 1..=8
+// entries per day, words from a six-word
+// pool, so same-day repeats and ties are
+// constant.
+
+// ---- find_common_response.kara ----
+
+// LeetCode #3527: Find the Most Common
+// Response -- the star arm: a Set per
+// day, a Map across days. A response
+// counts once per day it appears on, no
+// matter how often it repeats that day,
+// so each day is first deduplicated into
+// a Set[String] and every distinct word
+// of the day bumps its day-count in a
+// Map[String, i64] through
+// entry/or_insert. The answer is the
+// word with the largest day-count, ties
+// broken by the lexicographically
+// smallest word; the final scan over the
+// map applies both comparisons, so the
+// result does not depend on the map's
+// iteration order. O(total responses)
+// expected time, O(distinct words +
+// distinct words in one day) space. The
+// out-of-constraint empty survey (or one
+// of empty days) answers "".
+
+fn a0_find_common_response(
+        responses: ref Vec[Vec[String]])
+        -> String {
+    let mut counts: Map[String, i64] =
+        Map.new();
+    for day in responses.iter() {
+        let mut seen: Set[String] =
+            Set.new();
+        for word in day.iter() {
+            if not seen.contains(word) {
+                seen.insert(word.clone());
+                *counts.entry(word.clone())
+                    .or_insert(0) += 1;
+            }
+        }
+    }
+    let mut best = String.new();
+    let mut best_count: i64 = 0;
+    for (word, count) in counts.iter() {
+        if *count > best_count
+                or (*count == best_count
+                    and *word < best) {
+            best = word.clone();
+            best_count = *count;
+        }
+    }
+    best
+}
+
+// ---- find_common_response_solution.kara ----
+
+// LeetCode #3527: Find the Most Common
+// Response -- the Solution arm: sort
+// (word, day) pairs and scan the runs.
+// Every response becomes a pair of the
+// word and the index of its day; sorting
+// the pairs by word, then by day, groups
+// each word's occurrences together with
+// its days in order. One scan then counts
+// the distinct days in each word's run --
+// a day index equal to the previous one
+// is a same-day repeat and adds nothing
+// -- and keeps the word with the largest
+// distinct-day count, ties broken by the
+// lexicographically smallest word (runs
+// arrive in lexicographic order, so a
+// strictly larger count is the only way
+// a later word replaces the best). No
+// hash table anywhere. O(total responses
+// log total responses) time for the sort,
+// O(total responses) space for the pairs.
+// The out-of-constraint empty survey (or
+// one of empty days) answers "".
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_common_response(
+            responses: ref Vec[Vec[String]])
+            -> String {
+        let mut pairs: Vec[(String, i64)] = [];
+        for day in 0..responses.len() {
+            for word in responses[day].iter() {
+                pairs.push((word.clone(), day));
+            }
+        }
+        pairs.sort_by(|a, b| {
+            let by_word = a.0.cmp(b.0);
+            if by_word != Ordering.Equal {
+                by_word
+            } else {
+                a.1.cmp(b.1)
+            }
+        });
+        let mut best = String.new();
+        let mut best_count: i64 = 0;
+        let mut i: i64 = 0;
+        while i < pairs.len() {
+            // One word's run: count its
+            // distinct day indices.
+            let word = pairs[i].0.clone();
+            let mut days: i64 = 0;
+            let mut last_day: i64 = -1;
+            while i < pairs.len()
+                    and pairs[i].0 == word {
+                if pairs[i].1 != last_day {
+                    days += 1;
+                    last_day = pairs[i].1;
+                }
+                i += 1;
+            }
+            if days > best_count {
+                best = word;
+                best_count = days;
+            }
+        }
+        best
+    }
+}
+
+// ---- find_common_response_brute.kara ----
+
+// LeetCode #3527: Find the Most Common
+// Response -- the brute arm: the
+// statement literally. Collect every
+// distinct response (a linear contains
+// scan keeps first occurrences only),
+// then for each candidate recount from
+// scratch the days it appears on by
+// scanning every day for it. The answer
+// is the candidate with the largest
+// day-count, ties broken by the
+// lexicographically smallest word. No
+// hash table, no sorting, no incremental
+// counting: each candidate's count is
+// recomputed against the raw input.
+// O(distinct words * total responses)
+// time, O(distinct words) space. The
+// out-of-constraint empty survey (or one
+// of empty days) answers "".
+
+fn a2_find_common_response(
+        responses: ref Vec[Vec[String]])
+        -> String {
+    let mut candidates: Vec[String] = [];
+    for day in responses.iter() {
+        for word in day.iter() {
+            if not candidates.contains(word) {
+                candidates.push(word.clone());
+            }
+        }
+    }
+    let mut best = String.new();
+    let mut best_count: i64 = 0;
+    for candidate in candidates.iter() {
+        let mut days: i64 = 0;
+        for day in responses.iter() {
+            if day.contains(candidate) {
+                days += 1;
+            }
+        }
+        if days > best_count
+                or (days == best_count
+                    and *candidate < best) {
+            best = candidate.clone();
+            best_count = days;
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: an association list, no
+// hash table and no sorting. Distinct
+// words and their day-counts live in two
+// parallel vectors searched linearly;
+// each day's distinct words are found by
+// a linear contains scan, and bumping a
+// word is a linear search for its slot.
+// The best word is then read off the list
+// with the same count-then-lexicographic
+// comparison. The cases are tiny, so the
+// quadratic scans cost nothing.
+fn oracle(responses: ref Vec[Vec[String]])
+        -> String {
+    let mut words: Vec[String] = [];
+    let mut counts: Vec[i64] = [];
+    for day in responses.iter() {
+        let mut distinct: Vec[String] = [];
+        for word in day.iter() {
+            if not distinct.contains(word) {
+                distinct.push(word.clone());
+            }
+        }
+        for word in distinct.iter() {
+            let mut slot: i64 = -1;
+            for i in 0..words.len() {
+                if words[i] == *word {
+                    slot = i;
+                }
+            }
+            if slot < 0 {
+                words.push(word.clone());
+                counts.push(1);
+            } else {
+                counts[slot] += 1;
+            }
+        }
+    }
+    let mut best = String.new();
+    let mut best_count: i64 = 0;
+    for i in 0..words.len() {
+        if counts[i] > best_count
+                or (counts[i] == best_count
+                    and words[i] < best) {
+            best = words[i].clone();
+            best_count = counts[i];
+        }
+    }
+    best
+}
+
+// How many days contain the word,
+// recounted against the raw input.
+fn day_count(responses: ref Vec[Vec[String]],
+        word: ref String) -> i64 {
+    let mut days: i64 = 0;
+    for day in responses.iter() {
+        if day.contains(word) {
+            days += 1;
+        }
+    }
+    days
+}
+
+fn distinct_words(
+        responses: ref Vec[Vec[String]])
+        -> Vec[String] {
+    let mut words: Vec[String] = [];
+    for day in responses.iter() {
+        for word in day.iter() {
+            if not words.contains(word) {
+                words.push(word.clone());
+            }
+        }
+    }
+    words
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqs(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn pool() -> Vec[String] {
+    ["bad", "good", "great", "notsure",
+        "ok", "fine"]
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[String]] {
+    let words = pool();
+    let days = 1 + next_random(mut seed) % 6;
+    let mut responses: Vec[Vec[String]] = [];
+    for _day in 0..days {
+        let entries =
+            1 + next_random(mut seed) % 8;
+        let mut day: Vec[String] = [];
+        for _entry in 0..entries {
+            let pick =
+                next_random(mut seed) % 6;
+            day.push(words[pick].clone());
+        }
+        responses.push(day);
+    }
+    responses
+}
+
+// Fold an answer into a checksum: each
+// character's code, then the length, as
+// check = (check * 131 + x) % 1000000007.
+fn fold_answer(check: i64, answer: String)
+        -> i64 {
+    let mut folded = check;
+    for ch in answer.chars() {
+        folded = (folded * 131 + (ch as i64))
+            % 1000000007;
+    }
+    (folded * 131 + answer.len()) % 1000000007
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3527;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let responses = random_case(mut seed);
+        let want = oracle(responses);
+        let a0 = a0_find_common_response(responses);
+        let a1 = Solution1.find_common_response(responses);
+        let a2 = a2_find_common_response(responses);
+        t.eqs(a0, want);  // P1 arms = oracle
+        t.eqs(a1, want);
+        t.eqs(a2, want);
+        // P2 the answer is one of the
+        // responses that actually occurred.
+        let distinct = distinct_words(responses);
+        t.yes(distinct.contains(want));
+        // P3 no word appears on more days
+        // than the answer; P4 no word tied
+        // with the answer is lexicographically
+        // smaller.
+        let want_count =
+            day_count(responses, want);
+        let mut most = true;
+        let mut smallest_tied = true;
+        for word in distinct.iter() {
+            let count =
+                day_count(responses, word);
+            if count > want_count {
+                most = false;
+            }
+            if count == want_count
+                    and *word < want {
+                smallest_tied = false;
+            }
+        }
+        t.yes(most);
+        t.yes(smallest_tied);
+        // P5 duplicating every entry within
+        // its day changes nothing: same-day
+        // repeats never counted.
+        let mut doubled_entries:
+            Vec[Vec[String]] = [];
+        for day in responses.iter() {
+            let mut doubled_day: Vec[String] = [];
+            for word in day.iter() {
+                doubled_day.push(word.clone());
+                doubled_day.push(word.clone());
+            }
+            doubled_entries.push(doubled_day);
+        }
+        t.eqs(a0_find_common_response(
+            doubled_entries), want);
+        // P6 reversing the order of the days,
+        // or of the entries within each day,
+        // changes nothing.
+        let mut reversed_days:
+            Vec[Vec[String]] = [];
+        for i in 0..responses.len() {
+            reversed_days.push(
+                responses[responses.len() - 1 - i]
+                    .clone());
+        }
+        t.eqs(Solution1.find_common_response(
+            reversed_days), want);
+        let mut reversed_entries:
+            Vec[Vec[String]] = [];
+        for day in responses.iter() {
+            let mut reversed_day: Vec[String] = [];
+            for i in 0..day.len() {
+                reversed_day.push(
+                    day[day.len() - 1 - i].clone());
+            }
+            reversed_entries.push(reversed_day);
+        }
+        t.eqs(a2_find_common_response(
+            reversed_entries), want);
+        // P7 appending a day containing only
+        // the answer keeps it the answer (its
+        // count pulls strictly ahead).
+        let mut appended = responses.clone();
+        appended.push([want.clone()]);
+        t.eqs(a0_find_common_response(appended),
+            want);
+        // P8 appending a day with a brand-new
+        // word that is lexicographically
+        // larger than every pool word changes
+        // nothing: it ties at best, and loses
+        // the tie.
+        let mut appended_new = responses.clone();
+        appended_new.push(["zzzz".to_string()]);
+        t.eqs(Solution1.find_common_response(
+            appended_new), want);
+        // P9 removing duplicate entries within
+        // each day first changes nothing.
+        let mut deduped: Vec[Vec[String]] = [];
+        for day in responses.iter() {
+            let mut kept: Vec[String] = [];
+            for word in day.iter() {
+                if not kept.contains(word) {
+                    kept.push(word.clone());
+                }
+            }
+            deduped.push(kept);
+        }
+        t.eqs(a2_find_common_response(deduped),
+            want);
+        // P10 a survey of one day containing
+        // only the answer answers it; the
+        // first day alone answers its
+        // lexicographically smallest distinct
+        // word (every count is 1).
+        t.eqs(a0_find_common_response(
+            [[want.clone()]]), want);
+        let mut day0_smallest =
+            responses[0][0].clone();
+        for word in responses[0].iter() {
+            if *word < day0_smallest {
+                day0_smallest = word.clone();
+            }
+        }
+        t.eqs(a0_find_common_response(
+            [responses[0].clone()]),
+            day0_smallest);
+        // P11 doubling the whole survey
+        // doubles every count and keeps every
+        // tie, so the answer is unchanged.
+        let mut doubled_survey =
+            responses.clone();
+        for day in responses.iter() {
+            doubled_survey.push(day.clone());
+        }
+        t.eqs(Solution1.find_common_response(
+            doubled_survey), want);
+        // P12 prefixing every word with the
+        // same letter preserves every
+        // comparison, so the answer is the
+        // prefixed answer.
+        let mut prefixed: Vec[Vec[String]] = [];
+        for day in responses.iter() {
+            let mut prefixed_day: Vec[String] = [];
+            for word in day.iter() {
+                prefixed_day.push(f"q{*word}");
+            }
+            prefixed.push(prefixed_day);
+        }
+        t.eqs(a0_find_common_response(prefixed),
+            f"q{want}");
+        // P13 the empty survey and a survey
+        // of one empty day (both out of
+        // constraint) answer "" on every arm.
+        let empty: Vec[Vec[String]] = [];
+        t.eqs(a0_find_common_response(
+            empty), String.new());
+        t.eqs(Solution1.find_common_response(
+            empty), String.new());
+        t.eqs(a2_find_common_response(empty),
+            String.new());
+        let one_empty_day: Vec[Vec[String]] =
+            [[]];
+        t.eqs(a0_find_common_response(
+            one_empty_day), String.new());
+        t.eqs(Solution1.find_common_response(
+            one_empty_day), String.new());
+        t.eqs(a2_find_common_response(
+            one_empty_day), String.new());
+        t.eqs(a0, a1);  // P14 arms agree
+        t.eqs(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
