@@ -1,0 +1,199 @@
+// LeetCode #3512: Minimum Operations to Make
+// Array Sum Divisible by K -- differential test
+// of the three arms against an independent
+// oracle (explicit total, then repeated
+// subtraction of k -- no % operator, no iterator
+// sum), with thirteen more properties. Cases
+// are random arrays from the LCG (seed 3512:
+// length in 1..=20 drawn first, then values in
+// 1..=1000, then k in 1..=100).
+
+// ---- min_operations.kara ----
+
+fn a0_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    nums.iter().sum() % k
+}
+
+// ---- min_operations_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+        let mut rem: i64 = 0;
+        for x in nums.iter() {
+            rem = (rem + *x) % k;
+        }
+        rem
+    }
+}
+
+// ---- min_operations_brute.kara ----
+
+fn a2_min_operations(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut a = nums.clone();
+    let mut ops: i64 = 0;
+    while a.iter().sum() % k != 0 {
+        for i in 0..a.len() {
+            if a[i] > 0 {
+                a[i] -= 1;
+                break;
+            }
+        }
+        ops += 1;
+    }
+    ops
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: total the array with an explicit
+// loop, then subtract k over and over until what
+// is left is below k. No % operator and no
+// iterator sum, so it shares no mechanism with
+// any arm.
+fn oracle(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut total: i64 = 0;
+    for x in nums.iter() {
+        total += *x;
+    }
+    while total >= k {
+        total -= k;
+    }
+    total
+}
+
+// the same repeated subtraction on a bare total,
+// for expectations stated without an array.
+fn reduce(total: i64, k: i64) -> i64 {
+    let mut total = total;
+    while total >= k {
+        total -= k;
+    }
+    total
+}
+
+fn total_of(nums: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for x in nums.iter() {
+        total += *x;
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 1000);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3512;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let nums = random_nums(mut seed, n);
+        let k = 1 + next_random(mut seed) % 100;
+        let want = oracle(nums, k);
+        let a0 = a0_min_operations(nums, k);
+        let a1 = Solution1.min_operations(nums, k);
+        let a2 = a2_min_operations(nums, k);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 range and quotient: the answer lies
+        // in 0..k, never exceeds the total, and
+        // removing it leaves a whole number of
+        // k's (counted by repeated subtraction).
+        let total = total_of(nums);
+        let mut rest = total - want;
+        let mut quotient: i64 = 0;
+        while rest >= k {
+            rest -= k;
+            quotient += 1;
+        }
+        t.yes(want >= 0 and want < k and want <= total
+            and rest == 0 and quotient * k + want == total);
+        // P3 k = 1: every sum is already
+        // divisible, so no operations.
+        t.eqi(a0_min_operations(nums, 1), 0);
+        // P4 appending an element equal to k
+        // changes nothing.
+        let mut appended_k = nums.clone();
+        appended_k.push(k);
+        t.eqi(a0_min_operations(appended_k, k), want);
+        // P5 appending 1 advances the answer by
+        // one, wrapping from k - 1 back to 0.
+        let mut appended_1 = nums.clone();
+        appended_1.push(1);
+        let want_plus_1 = if want + 1 == k { 0 } else { want + 1 };
+        t.eqi(Solution1.min_operations(appended_1, k), want_plus_1);
+        // P6 doubling the array doubles the
+        // answer, reduced below k.
+        let mut doubled = nums.clone();
+        for x in nums.iter() {
+            doubled.push(*x);
+        }
+        t.eqi(a0_min_operations(doubled, k), reduce(2 * want, k));
+        // P7 scaling every element by k makes the
+        // sum a multiple of k: no operations.
+        let scaled: Vec[i64] = nums.iter().map(|x| *x * k).collect();
+        t.eqi(Solution1.min_operations(scaled, k), 0);
+        // P8 reversing the array changes nothing:
+        // only the sum matters.
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        t.eqi(a2_min_operations(reversed, k), want);
+        // P9 adding k to the first element
+        // changes nothing.
+        let mut bumped = nums.clone();
+        bumped[0] += k;
+        t.eqi(a0_min_operations(bumped, k), want);
+        // P10 constant arrays: n copies of k need
+        // no operations; n copies of 1 need the
+        // reduction of n itself.
+        t.eqi(a0_min_operations(Vec.filled(n, k), k), 0);
+        t.eqi(Solution1.min_operations(Vec.filled(n, 1), k),
+            reduce(n, k));
+        // P11 splitting the array: the two halves'
+        // answers add up to the whole answer,
+        // reduced below k.
+        let half = n / 2;
+        let left: Vec[i64] = nums.iter().take(half).collect();
+        let right: Vec[i64] = nums.iter().skip(half).collect();
+        t.eqi(reduce(a0_min_operations(left, k)
+            + Solution1.min_operations(right, k), k), want);
+        // P12 collapsing the array to its total as
+        // a single element changes nothing.
+        t.eqi(a0_min_operations([total], k), want);
+        // P13 the empty array (out of constraint)
+        // and a lone k both need no operations.
+        let empty: Vec[i64] = [];
+        t.eqi(a0_min_operations(empty, k), 0);
+        t.eqi(a2_min_operations([k], k), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
