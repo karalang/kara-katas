@@ -1,0 +1,301 @@
+// LeetCode #2174: Remove All Ones With Row and Column Flips II --
+// differential test of the three arms against the statement read
+// literally, with seven more properties. The oracle works on the
+// grid itself, no bitmask: if no cell holds a 1 the answer is 0,
+// otherwise it tries choosing every cell that currently holds a 1,
+// zeroes that cell's row and column in a fresh copy, and takes one
+// plus the best recursive answer. It runs on 1000 random grids and
+// on every one of the 512 binary 3 by 3 grids, so the brute arm's
+// covering-subset count is checked against literal play
+// exhaustively at that size.
+
+// ---- remove_ones.kara ----
+
+fn a0_remove_ones(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let cells = rows * cols;
+    let mut start: i64 = 0;
+    let mut clear: Vec[i64] = Vec.new();
+    for r in 0..rows {
+        for c in 0..cols {
+            if grid[r][c] == 1 { start |= 1 << (r * cols + c); }
+            let mut mask: i64 = 0;
+            for cc in 0..cols { mask |= 1 << (r * cols + cc); }
+            for rr in 0..rows { mask |= 1 << (rr * cols + c); }
+            clear.push(mask);
+        }
+    }
+    let mut dist = Vec.filled(1 << cells, -1);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    dist[start] = 0;
+    queue.push_back(start);
+    while let Some(state) = queue.pop_front() {
+        if state == 0 { return dist[state]; }
+        for cell in 0..cells {
+            if state & (1 << cell) != 0 {
+                let next = state & ~clear[cell];
+                if dist[next] < 0 {
+                    dist[next] = dist[state] + 1;
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    -1
+}
+
+// ---- remove_ones_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn remove_ones(grid: Vec[Vec[i64]]) -> i64 {
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let cells = rows * cols;
+        let mut start: i64 = 0;
+        let mut clear: Vec[i64] = Vec.new();
+        for r in 0..rows {
+            for c in 0..cols {
+                if grid[r][c] == 1 { start |= 1 << (r * cols + c); }
+                let mut mask: i64 = 0;
+                for cc in 0..cols { mask |= 1 << (r * cols + cc); }
+                for rr in 0..rows { mask |= 1 << (rr * cols + c); }
+                clear.push(mask);
+            }
+        }
+        let mut memo = Vec.filled(1 << cells, -1);
+        a1_solve_mask(start, clear, cols, cells, mut memo)
+    }
+}
+
+fn a1_solve_mask(state: i64, clear: Vec[i64], cols: i64, cells: i64, memo: mut ref Vec[i64]) -> i64 {
+    if state == 0 { return 0; }
+    if memo[state] >= 0 { return memo[state]; }
+    let mut first: i64 = 0;
+    while state & (1 << first) == 0 { first += 1; }
+    let mut best = cells;
+    for cell in 0..cells {
+        if state & (1 << cell) != 0
+            and (cell / cols == first / cols or cell % cols == first % cols) {
+            let rest = a1_solve_mask(state & ~clear[cell], clear, cols, cells, mut memo);
+            if rest + 1 < best { best = rest + 1; }
+        }
+    }
+    memo[state] = best;
+    best
+}
+
+// ---- remove_ones_brute.kara ----
+
+fn a2_remove_ones_brute(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut start: i64 = 0;
+    let mut ones: Vec[i64] = Vec.new();
+    let mut clear: Vec[i64] = Vec.new();
+    for r in 0..rows {
+        for c in 0..cols {
+            if grid[r][c] == 1 {
+                start |= 1 << (r * cols + c);
+                ones.push(r * cols + c);
+            }
+            let mut mask: i64 = 0;
+            for cc in 0..cols { mask |= 1 << (r * cols + cc); }
+            for rr in 0..rows { mask |= 1 << (rr * cols + c); }
+            clear.push(mask);
+        }
+    }
+    let mut best = ones.len();
+    for subset in 0..(1 << ones.len()) {
+        let size = subset.count_ones();
+        if size >= best { continue; }
+        let mut covered: i64 = 0;
+        for j in 0..ones.len() {
+            if subset & (1 << j) != 0 { covered |= clear[ones[j]]; }
+        }
+        if covered & start == start { best = size; }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement literally -- try choosing every cell
+// that currently holds a 1, zero its row and column in a fresh
+// copy of the grid, and take one plus the best recursive answer;
+// a grid with no ones needs no operations.
+fn oracle(grid: Vec[Vec[i64]]) -> i64 {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut best: i64 = -1;
+    for r in 0..rows {
+        for c in 0..cols {
+            if grid[r][c] == 1 {
+                let mut next: Vec[Vec[i64]] = Vec.new();
+                for rr in 0..rows {
+                    let mut row: Vec[i64] = Vec.new();
+                    for cc in 0..cols {
+                        row.push(if rr == r or cc == c { 0 } else { grid[rr][cc] });
+                    }
+                    next.push(row);
+                }
+                let got = 1 + oracle(next);
+                if best < 0 or got < best { best = got; }
+            }
+        }
+    }
+    if best < 0 { 0 } else { best }
+}
+
+fn transposed(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let rows = grid.len();
+    let cols = grid[0].len();
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for c in 0..cols {
+        let mut row: Vec[i64] = Vec.new();
+        for r in 0..rows { row.push(grid[r][c]); }
+        out.push(row);
+    }
+    out
+}
+
+fn mirrored(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let cols = grid[0].len();
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for r in 0..grid.len() {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..cols { row.push(grid[r][cols - 1 - c]); }
+        out.push(row);
+    }
+    out
+}
+
+fn with_zero_row(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    out.push(Vec.filled(grid[0].len(), 0));
+    for r in 0..grid.len() { out.push(grid[r].clone()); }
+    out
+}
+
+// the grid with its first zero (row-major) turned into a one, or
+// the grid itself when it has no zero
+fn first_zero_flipped(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut done = false;
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for r in 0..grid.len() {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..grid[0].len() {
+            if grid[r][c] == 0 and not done {
+                row.push(1);
+                done = true;
+            } else {
+                row.push(grid[r][c]);
+            }
+        }
+        out.push(row);
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random grid within the constraints: 1..4 rows and 1..4 columns,
+// trimmed so rows * cols <= 15, each cell a one with chance one half
+fn random_grid(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let rows = 1 + next_random(mut seed) % 4;
+    let mut cols = 1 + next_random(mut seed) % 4;
+    if rows * cols > 15 { cols = 15 / rows; }
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..cols {
+            row.push(next_random(mut seed) % 2);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2174;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_grid(mut seed);
+        let want = oracle(grid);
+        let a0 = a0_remove_ones(grid);
+        let a1 = Solution1.remove_ones(grid);
+        let a2 = a2_remove_ones_brute(grid);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut ones: i64 = 0;
+        let mut nonempty_rows: i64 = 0;
+        let mut nonempty_cols: i64 = 0;
+        for r in 0..grid.len() {
+            let mut row_has = false;
+            for c in 0..grid[0].len() {
+                if grid[r][c] == 1 { ones += 1; row_has = true; }
+            }
+            if row_has { nonempty_rows += 1; }
+        }
+        for c in 0..grid[0].len() {
+            let mut col_has = false;
+            for r in 0..grid.len() {
+                if grid[r][c] == 1 { col_has = true; }
+            }
+            if col_has { nonempty_cols += 1; }
+        }
+        // P2 zero operations exactly when there are no ones, and
+        // never more operations than ones
+        t.yes((ones == 0 and want == 0) or (ones > 0 and want >= 1 and want <= ones));
+        // P3 one operation per nonempty row (or per nonempty
+        // column) always suffices
+        t.yes(want <= nonempty_rows.min(nonempty_cols));
+        t.eq(a0_remove_ones(transposed(grid)), want);  // P4 transposing changes nothing
+        t.eq(a0_remove_ones(mirrored(grid)), want);  // P5 mirroring left to right changes nothing
+        t.eq(a0_remove_ones(with_zero_row(grid)), want);  // P6 a row of zeros on top changes nothing
+        // P7 turning a zero into a one raises the answer by at
+        // most one (it can also lower it: the new one is a new
+        // cell that may be chosen)
+        t.yes(a0_remove_ones(first_zero_flipped(grid)) <= want + 1);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    // every binary 3 by 3 grid, arms against the literal oracle
+    for mask in 0..512 {
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for r in 0..3 {
+            let mut row: Vec[i64] = Vec.new();
+            for c in 0..3 {
+                row.push((mask >> (r * 3 + c)) & 1);
+            }
+            grid.push(row);
+        }
+        let want = oracle(grid);
+        t.eq(a0_remove_ones(grid), want);
+        t.eq(Solution1.remove_ones(grid), want);
+        t.eq(a2_remove_ones_brute(grid), want);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 random grids + all 512 3x3 grids: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
