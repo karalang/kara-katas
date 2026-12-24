@@ -1,0 +1,394 @@
+// LeetCode #3414: Maximum Score of Non-overlapping
+// Intervals -- differential test of the three arms
+// against a bitmask oracle, with ten more properties.
+// Cases are random small interval sets from the LCG
+// (1..10 intervals, l in 1..10, length 0..5, weight
+// 1..6), small enough for the oracle to walk all
+// 2^n subsets and tight enough that overlaps and
+// score ties -- the lexicographic tie-break -- are
+// common.
+
+// ---- maximum_score_of_non_overlapping_intervals.kara ----
+
+fn a0_insert_sorted(list: Vec[i64], x: i64) -> Vec[i64] {
+    let mut out = list.clone();
+    let pos = out.partition_point(|y| y < x);
+    out.insert(pos, x);
+    out
+}
+
+fn a0_maximum_weight(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+    let n = intervals.len();
+    let mut seg: Vec[(i64, i64, i64, i64)] = intervals.iter().enumerate()
+        .map(|(i, s)| (s.0, s.1, i, s.2)).collect();
+    seg.sort();
+    let starts: Vec[i64] = seg.iter().map(|s| s.0).collect();
+    // flat states: index i * 5 + k
+    let mut score: Vec[i64] = Vec.filled((n + 1) * 5, -1);
+    let mut pick: Vec[Vec[i64]] = Vec.filled((n + 1) * 5, Vec.new());
+    for i in 0..=n {
+        score[i * 5] = 0;
+    }
+    for i in (0..n).rev() {
+        let (_l, r, idx, w) = seg[i];
+        let nxt = starts.partition_point(|s| s <= r);
+        for k in 1..=4 {
+            // skip interval i
+            let mut best = score[(i + 1) * 5 + k];
+            let mut best_pick = pick[(i + 1) * 5 + k].clone();
+            // take interval i, then k - 1 from nxt on
+            let sub = score[nxt * 5 + k - 1];
+            if sub >= 0 {
+                let cand = sub + w;
+                let cand_pick = a0_insert_sorted(pick[nxt * 5 + k - 1], idx);
+                if cand > best or (cand == best and cand_pick < best_pick) {
+                    best = cand;
+                    best_pick = cand_pick;
+                }
+            }
+            score[i * 5 + k] = best;
+            pick[i * 5 + k] = best_pick;
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    let mut ans_score = -1;
+    for k in 0..=4 {
+        let s = score[k];
+        if s > ans_score or (s == ans_score and pick[k] < ans) {
+            ans_score = s;
+            ans = pick[k].clone();
+        }
+    }
+    ans
+}
+
+// ---- maximum_score_of_non_overlapping_intervals_solution.kara ----
+
+fn a1_insert_sorted(list: Vec[i64], x: i64) -> Vec[i64] {
+    let mut out = list.clone();
+    let pos = out.partition_point(|y| y < x);
+    out.insert(pos, x);
+    out
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_weight(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+        let n = intervals.len();
+        let mut seg: Vec[(i64, i64, i64, i64)] = intervals.iter().enumerate()
+            .map(|(i, s)| (s.1, s.0, i, s.2)).collect();
+        seg.sort();
+        let ends: Vec[i64] = seg.iter().map(|s| s.0).collect();
+        // flat states: index i * 5 + k
+        let mut score: Vec[i64] = Vec.filled((n + 1) * 5, -1);
+        let mut pick: Vec[Vec[i64]] = Vec.filled((n + 1) * 5, Vec.new());
+        for i in 0..=n {
+            score[i * 5] = 0;
+        }
+        for i in 1..=n {
+            let (_r, l, idx, w) = seg[i - 1];
+            let p = ends.partition_point(|e| e < l);
+            for k in 1..=4 {
+                // skip interval i - 1
+                let mut best = score[(i - 1) * 5 + k];
+                let mut best_pick = pick[(i - 1) * 5 + k].clone();
+                // take it, on top of k - 1 predecessors
+                let sub = score[p * 5 + k - 1];
+                if sub >= 0 {
+                    let cand = sub + w;
+                    let cand_pick = a1_insert_sorted(pick[p * 5 + k - 1], idx);
+                    if cand > best or (cand == best and cand_pick < best_pick) {
+                        best = cand;
+                        best_pick = cand_pick;
+                    }
+                }
+                score[i * 5 + k] = best;
+                pick[i * 5 + k] = best_pick;
+            }
+        }
+        let mut ans: Vec[i64] = Vec.new();
+        let mut ans_score = -1;
+        for k in 0..=4 {
+            let s = score[n * 5 + k];
+            if s > ans_score or (s == ans_score and pick[n * 5 + k] < ans) {
+                ans_score = s;
+                ans = pick[n * 5 + k].clone();
+            }
+        }
+        ans
+    }
+}
+
+// ---- maximum_score_of_non_overlapping_intervals_brute.kara ----
+
+fn a2_compatible(
+    intervals: ref Vec[(i64, i64, i64)],
+    a: i64,
+    b: i64,
+) -> bool {
+    intervals[a].1 < intervals[b].0 or intervals[b].1 < intervals[a].0
+}
+
+fn a2_consider(
+    cand: own Vec[i64],
+    cand_score: i64,
+    best_score: mut ref i64,
+    best: mut ref Vec[i64],
+) {
+    if cand_score > *best_score
+        or (cand_score == *best_score and cand < *best)
+    {
+        *best_score = cand_score;
+        *best = cand;
+    }
+}
+
+fn a2_maximum_weight(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+    let n = intervals.len();
+    let mut best_score = 0;
+    let mut best: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let wi = intervals[i].2;
+        a2_consider([i], wi, mut best_score, mut best);
+        for j in i + 1..n {
+            if not a2_compatible(intervals, i, j) {
+                continue;
+            }
+            let wij = wi + intervals[j].2;
+            a2_consider([i, j], wij, mut best_score, mut best);
+            for k in j + 1..n {
+                if not a2_compatible(intervals, i, k)
+                    or not a2_compatible(intervals, j, k)
+                {
+                    continue;
+                }
+                let wijk = wij + intervals[k].2;
+                a2_consider([i, j, k], wijk, mut best_score, mut best);
+                for m in k + 1..n {
+                    if not a2_compatible(intervals, i, m)
+                        or not a2_compatible(intervals, j, m)
+                        or not a2_compatible(intervals, k, m)
+                    {
+                        continue;
+                    }
+                    a2_consider(
+                        [i, j, k, m],
+                        wijk + intervals[m].2,
+                        mut best_score,
+                        mut best,
+                    );
+                }
+            }
+        }
+    }
+    best
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: walk every subset by bitmask, keep the
+// ones with at most four intervals, pairwise
+// non-overlapping (one ending strictly before the
+// other starts), and take the best by score, then by
+// the lexicographically smaller index list. No arm
+// enumerates masks: the star jumps over suffixes of
+// the start order, the solution arm over prefixes of
+// the end order, and the brute nests loops over
+// increasing indices.
+fn oracle(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+    let n = intervals.len();
+    let mut best_score = 0;
+    let mut best: Vec[i64] = Vec.new();
+    let mut mask = 0;
+    while mask < (1 << n) {
+        let mut cand: Vec[i64] = Vec.new();
+        let mut cand_score = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                cand.push(i);
+                cand_score += intervals[i].2;
+            }
+        }
+        if cand.len() <= 4 {
+            let mut ok = true;
+            for a in 0..cand.len() {
+                for b in a + 1..cand.len() {
+                    let x = intervals[cand[a]];
+                    let y = intervals[cand[b]];
+                    if not (x.1 < y.0 or y.1 < x.0) {
+                        ok = false;
+                    }
+                }
+            }
+            if ok and (cand_score > best_score
+                or (cand_score == best_score and cand < best))
+            {
+                best_score = cand_score;
+                best = cand;
+            }
+        }
+        mask += 1;
+    }
+    best
+}
+
+fn score_of(intervals: Vec[(i64, i64, i64)], pick: Vec[i64]) -> i64 {
+    let mut tot = 0;
+    for i in pick.iter() {
+        tot += intervals[i].2;
+    }
+    tot
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_list(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the i64 case: five disjoint intervals of weight
+    // 10^9 each, four taken, score 4 * 10^9 past i32,
+    // the lexicographically smallest four indices.
+    let huge: Vec[(i64, i64, i64)] = [
+        (1, 2, 1000000000), (3, 4, 1000000000),
+        (5, 6, 1000000000), (7, 8, 1000000000),
+        (9, 10, 1000000000),
+    ];
+    t.eq_list(a0_maximum_weight(huge), [0, 1, 2, 3]);
+    t.eq_list(Solution1.maximum_weight(huge), [0, 1, 2, 3]);
+    t.eq(score_of(huge, a0_maximum_weight(huge)), 4000000000);
+    let mut seed = 3414;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut intervals: Vec[(i64, i64, i64)] = Vec.new();
+        for _j in 0..n {
+            let l = 1 + next_random(mut seed) % 10;
+            let len = next_random(mut seed) % 6;
+            let w = 1 + next_random(mut seed) % 6;
+            intervals.push((l, l + len, w));
+        }
+        let want = oracle(intervals);
+        let want_score = score_of(intervals, want);
+        let a0 = a0_maximum_weight(intervals);
+        let a1 = Solution1.maximum_weight(intervals);
+        let a2 = a2_maximum_weight(intervals);
+        t.eq_list(a0, want);  // P1 arms = bitmask oracle
+        t.eq_list(a1, want);
+        t.eq_list(a2, want);
+        // P2 the answer is a valid choice: at most four
+        // indices, strictly increasing, in range, and
+        // pairwise non-overlapping.
+        let mut valid = want.len() <= 4;
+        for a in 0..want.len() {
+            if want[a] < 0 or want[a] >= n {
+                valid = false;
+            }
+            if a > 0 and want[a] <= want[a - 1] {
+                valid = false;
+            }
+            for b in a + 1..want.len() {
+                let x = intervals[want[a]];
+                let y = intervals[want[b]];
+                if not (x.1 < y.0 or y.1 < x.0) {
+                    valid = false;
+                }
+            }
+        }
+        t.yes(valid);
+        // P3 bounds: at least the heaviest single
+        // interval, at most the four heaviest weights.
+        let mut weights: Vec[i64] = intervals.iter().map(|s| s.2).collect();
+        weights.sort();
+        weights.reverse();
+        let mut top4 = 0;
+        for i in 0..4.min(n) {
+            top4 += weights[i];
+        }
+        t.yes(want_score >= weights[0] and want_score <= top4);
+        // P4 translation invariance: shifting every
+        // interval by 1000 changes nothing.
+        let shifted: Vec[(i64, i64, i64)] = intervals.iter()
+            .map(|s| (s.0 + 1000, s.1 + 1000, s.2))
+            .collect();
+        t.eq_list(a0_maximum_weight(shifted), want);
+        // P5 scaling every weight by 3 changes nothing.
+        let scaled: Vec[(i64, i64, i64)] = intervals.iter()
+            .map(|s| (s.0, s.1, s.2 * 3))
+            .collect();
+        t.eq_list(Solution1.maximum_weight(scaled), want);
+        // P6 relabelling preserves the score: reversing
+        // the input order (which renames every index,
+        // so the lexicographic winner may change) keeps
+        // the maximum score.
+        let mut rev = intervals.clone();
+        rev.reverse();
+        t.eq(score_of(rev, a0_maximum_weight(rev)), want_score);
+        // P7 a far-away interval heavier than everything
+        // is always taken, and the rest of the answer
+        // is the best choice of up to three from the
+        // original intervals: its score is the new
+        // total minus the heavy weight, and no original
+        // choice of up to three beats it.
+        let mut ext = intervals.clone();
+        ext.push((100000, 100001, 1000000));
+        let ext_ans = a0_maximum_weight(ext);
+        t.yes(ext_ans.contains(n));
+        let rest: Vec[i64] = ext_ans.iter()
+            .filter(|i| i != n).collect();
+        t.eq(score_of(intervals, rest),
+             score_of(ext, ext_ans) - 1000000);
+        t.yes(rest.len() <= 3);
+        // P8 raising interval 0's weight by 100 raises
+        // the maximum score by at most 100, and by
+        // exactly 100 when interval 0 was already in
+        // the answer.
+        let mut raised = intervals.clone();
+        raised[0] = (raised[0].0, raised[0].1, raised[0].2 + 100);
+        let raised_score = score_of(raised, Solution1.maximum_weight(raised));
+        t.yes(raised_score >= want_score
+            and raised_score <= want_score + 100);
+        if want.contains(0) {
+            t.eq(raised_score, want_score + 100);
+        }
+        // P9 dropping the last interval never helps.
+        let mut dropped = intervals.clone();
+        dropped.pop();
+        t.yes(score_of(dropped, a2_maximum_weight(dropped)) <= want_score);
+        // P10 duplicating every interval (each copy
+        // overlaps its original, so no choice takes
+        // both) preserves the maximum score.
+        let mut dup = intervals.clone();
+        for i in 0..n {
+            dup.push(intervals[i]);
+        }
+        t.eq(score_of(dup, a0_maximum_weight(dup)), want_score);
+        t.eq_list(a0, a1);  // P11 arms agree
+        t.eq_list(a0, a2);
+        check = (check * 131 + want.len() + 1) % 1000000007;
+        for x in want.iter() {
+            check = (check * 131 + x + 1) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
