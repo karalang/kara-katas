@@ -1,0 +1,166 @@
+// LeetCode #3492: Maximum Containers on a Ship --
+// differential test of the three arms against a
+// literal oracle, with fourteen more properties.
+// Cases are random small instances from the LCG
+// (seed 3492: n in 1..=12 and w in 1..=20 drawn
+// first, then max_weight composed from two draws
+// and folded into 1..=500, so empty ships,
+// weight-bound and deck-bound answers are all
+// common and the oracle's cell-by-cell loading
+// stays trivial).
+
+// ---- maximum_containers_on_a_ship.kara ----
+
+fn a0_max_containers(n: i64, w: i64, max_weight: i64) -> i64 {
+    (n * n).min(max_weight / w)
+}
+
+// ---- maximum_containers_on_a_ship_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_containers(n: i64, w: i64, max_weight: i64) -> i64 {
+        let deck = n * n;
+        let mut lo = 0;
+        let mut hi = deck;
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if mid <= deck and mid * w <= max_weight {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+// ---- maximum_containers_on_a_ship_brute.kara ----
+
+fn a2_max_containers(n: i64, w: i64, max_weight: i64) -> i64 {
+    let deck = n * n;
+    let mut count: i64 = 0;
+    let mut total: i64 = 0;
+    while count < deck and total + w <= max_weight {
+        count += 1;
+        total += w;
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: walk the deck cell by cell,
+// row-major, and put a container on each cell
+// while the running total plus one more container
+// of weight w stays within max_weight. No deck
+// bound as a number, no division, no search --
+// just the statement, loaded by hand.
+fn oracle(n: i64, w: i64, max_weight: i64) -> i64 {
+    let mut count: i64 = 0;
+    let mut total: i64 = 0;
+    for _row in 0..n {
+        for _col in 0..n {
+            if total + w <= max_weight {
+                total += w;
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3492;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let w = 1 + next_random(mut seed) % 20;
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        let max_weight = (hi * 32768 + lo) % 500 + 1;
+        let deck = n * n;
+        let want = oracle(n, w, max_weight);
+        let a0 = a0_max_containers(n, w, max_weight);
+        let a1 = Solution1.max_containers(n, w, max_weight);
+        let a2 = a2_max_containers(n, w, max_weight);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer lies between an empty ship
+        // and a full deck.
+        t.yes(0 <= want and want <= deck);
+        // P3 the answer is feasible: its total
+        // weight fits the budget.
+        t.yes(want * w <= max_weight);
+        // P4 the answer is maximal: one more
+        // container either has no cell or busts the
+        // budget.
+        t.yes(want == deck or (want + 1) * w > max_weight);
+        // P5 one more container's worth of budget
+        // buys exactly one more container, unless
+        // the deck is already full.
+        t.eq(
+            a0_max_containers(n, w, max_weight + w),
+            (want + 1).min(deck),
+        );
+        // P6 a bigger deck never holds fewer.
+        t.yes(a0_max_containers(n + 1, w, max_weight) >= want);
+        // P7 heavier containers never fit more.
+        t.yes(a0_max_containers(n, w + 1, max_weight) <= want);
+        // P8 scaling container weight and budget by
+        // the same factor changes nothing, even with
+        // a remainder smaller than one container.
+        t.eq(a0_max_containers(n, 2 * w, 2 * max_weight), want);
+        t.eq(a0_max_containers(n, 3 * w, 3 * max_weight + 2), want);
+        // P9 a budget of exactly deck * w fills the
+        // deck; one unit less leaves one cell empty.
+        t.eq(a0_max_containers(n, w, deck * w), deck);
+        t.eq(a0_max_containers(n, w, deck * w - 1), deck - 1);
+        // P10 a container heavier than the whole
+        // budget never loads, and a single cell
+        // holds one exactly when it fits.
+        t.eq(a0_max_containers(n, max_weight + 1, max_weight), 0);
+        let single = if max_weight >= w { 1 } else { 0 };
+        t.eq(a0_max_containers(1, w, max_weight), single);
+        // P11 an exact multiple of the container
+        // weight buys exactly that many (n <= n * n).
+        t.eq(a0_max_containers(n, w, n * w), n);
+        // P12 only whole containers count: trimming
+        // the budget to the answer's exact weight,
+        // or padding it by less than one container,
+        // keeps the answer.
+        t.eq(a0_max_containers(n, w, want * w), want);
+        t.eq(a0_max_containers(n, w, want * w + w - 1), want);
+        // P13 one more unit of budget never loses a
+        // container.
+        t.yes(a0_max_containers(n, w, max_weight + 1) >= want);
+        // P14 doubling the side quadruples the deck,
+        // and a budget for all of it fills it.
+        t.eq(a0_max_containers(2 * n, w, 4 * deck * w), 4 * deck);
+        t.eq(a0, a1);  // P15 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
