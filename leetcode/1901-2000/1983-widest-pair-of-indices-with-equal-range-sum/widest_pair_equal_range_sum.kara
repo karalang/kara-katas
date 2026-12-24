@@ -1,0 +1,81 @@
+// LeetCode #1983: Widest Pair of Indices With Equal Range Sum --
+// the star arm: one scan carrying the prefix difference
+// diff = sum(nums1[0..=i]) - sum(nums2[0..=i]). The sums over
+// [i, j] are equal iff the prefix difference just before i equals
+// the one at j, so a Map from each prefix difference to the first
+// index where it occurred (seeded with 0 at the empty prefix,
+// index -1) gives, at every j, the widest equal-sum interval
+// ending at j; only first occurrences are stored, never
+// overwritten, or later intervals would shrink. The width of
+// [i, j] is j - i + 1, which is j minus that stored index. O(n)
+
+fn widest_pair_equal_range_sum(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let mut first: Map[i64, i64] = Map.new();
+    first[0] = -1;
+    let mut diff: i64 = 0;
+    let mut best: i64 = 0;
+    for i in 0..nums1.len() {
+        diff += nums1[i] - nums2[i];
+        match first.get(diff) {
+            Some(j) => { if i - j > best { best = i - j; } }
+            None => { first[diff] = i; }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random pair of binary arrays of length n, the two arrays drawn
+// interleaved from the LCG
+fn random_pair(seed: mut ref i64, n: i64) -> (Vec[i64], Vec[i64]) {
+    let mut nums1: Vec[i64] = Vec.new();
+    let mut nums2: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums1.push(next_random(mut seed) % 2);
+        nums2.push(next_random(mut seed) % 2);
+    }
+    (nums1, nums2)
+}
+
+// a random case: a pair of binary arrays of 1 to max_n elements
+fn random_case(seed: mut ref i64, max_n: i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % max_n;
+    random_pair(mut seed, n)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        widest_pair_equal_range_sum([1, 0, 1, 0], [0, 1, 0, 1]),
+        widest_pair_equal_range_sum([1, 0, 0], [0, 0, 0]),
+        widest_pair_equal_range_sum([1], [0]),
+        widest_pair_equal_range_sum([0], [0]),
+        widest_pair_equal_range_sum([0], [1]),
+        widest_pair_equal_range_sum([1, 1, 1], [1, 1, 1]),
+        widest_pair_equal_range_sum([1, 1, 1], [0, 0, 0]),
+        widest_pair_equal_range_sum([0, 0, 0], [1, 1, 1]),
+        widest_pair_equal_range_sum([1, 0], [0, 0]),
+        widest_pair_equal_range_sum([0, 1], [0, 0]),
+        widest_pair_equal_range_sum([1, 1, 0], [0, 0, 1]),
+        widest_pair_equal_range_sum([0, 0, 1, 1], [1, 1, 0, 0]),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    let mut seed = 1983;
+    let (big1, big2) = random_pair(mut seed, 100000);
+    let big_len = big1.len();
+    println(f"big arrays: {big_len} elements each, widest pair {widest_pair_equal_range_sum(big1, big2)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let (nums1, nums2) = random_case(mut seed, 12);
+        let got = widest_pair_equal_range_sum(nums1, nums2);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} total width, checksum {check}");
+}
