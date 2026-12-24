@@ -1,0 +1,257 @@
+// LeetCode #3494: Find the Minimum Amount of
+// Time to Brew Potions -- differential test of
+// the three arms against a literal oracle, with
+// twelve more properties. Cases are random small
+// instances from the LCG (seed 3494: n in 1..=8
+// and m in 1..=6 drawn first, then skill and mana
+// values in 1..=5, so equal mana, rising and
+// falling mana, and single-wizard and
+// single-potion cases are all common).
+
+// ---- brew_potions.kara ----
+
+fn a0_minimum_time(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+    let n = skill.len();
+    let pref: Vec[i64] = [0]
+        .iter()
+        .cloned()
+        .chain(
+            skill
+                .iter()
+                .scan(0, |acc, s| Some((acc + s, acc + s))),
+        )
+        .collect();
+    let gaps = (0..mana.len() - 1)
+        .map(|j| {
+            (1..=n)
+                .map(|i| mana[j] * pref[i] - mana[j + 1] * pref[i - 1])
+                .max()
+                .unwrap_or(0)
+        })
+        .sum();
+    gaps + pref[n] * mana[mana.len() - 1]
+}
+
+// ---- brew_potions_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_time(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+        let n = skill.len();
+        let mut free: Vec[i64] = Vec.filled(n, 0);
+        for j in 0..mana.len() {
+            let x = mana[j];
+            let mut now = free[0];
+            for i in 1..n {
+                now = (now + skill[i - 1] * x).max(free[i]);
+            }
+            free[n - 1] = now + skill[n - 1] * x;
+            for i in (0..n - 1).rev() {
+                free[i] = free[i + 1] - skill[i + 1] * x;
+            }
+        }
+        free[n - 1]
+    }
+}
+
+// ---- brew_potions_brute.kara ----
+
+fn a2_minimum_time(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+    let mut prev_start = 0;
+    for j in 1..mana.len() {
+        let mut candidate = prev_start;
+        let mut feasible = false;
+        while not feasible {
+            feasible = true;
+            let mut offset = 0;
+            for i in 0..skill.len() {
+                let arrives = candidate + offset * mana[j];
+                let prev_done =
+                    prev_start + (offset + skill[i]) * mana[j - 1];
+                if arrives < prev_done {
+                    feasible = false;
+                    break;
+                }
+                offset += skill[i];
+            }
+            if not feasible {
+                candidate += 1;
+            }
+        }
+        prev_start = candidate;
+    }
+    prev_start + skill.iter().sum() * mana[mana.len() - 1]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: each potion's start time is
+// the smallest time the definition allows against
+// EVERY earlier potion, not just its predecessor.
+// Potion j reaches wizard i at start + offset *
+// mana[j], where offset (the skill before wizard
+// i) is re-summed from the raw entries each time,
+// and that must not be before wizard i finished
+// any earlier potion p, at starts[p] + (offset +
+// skill[i]) * mana[p]. The start is the maximum
+// of those bounds (and 0); the answer adds the
+// last potion's run through every wizard. No
+// prefix array, no gap formula, no finish-time
+// state, no candidate search.
+fn oracle(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+    let mut starts: Vec[i64] = [];
+    for j in 0..mana.len() {
+        let mut start = 0;
+        for p in 0..j {
+            for i in 0..skill.len() {
+                let mut offset = 0;
+                for t in 0..i {
+                    offset += skill[t];
+                }
+                let bound = starts[p]
+                    + (offset + skill[i]) * mana[p]
+                    - offset * mana[j];
+                if bound > start {
+                    start = bound;
+                }
+            }
+        }
+        starts.push(start);
+    }
+    starts[mana.len() - 1]
+        + skill.iter().sum() * mana[mana.len() - 1]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_vec(
+    seed: mut ref i64,
+    len: i64,
+    val_mod: i64,
+) -> Vec[i64] {
+    let mut v: Vec[i64] = [];
+    for _i in 0..len {
+        v.push(1 + next_random(mut seed) % val_mod);
+    }
+    v
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3494;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 6;
+        let skill = random_vec(mut seed, n, 5);
+        let mana = random_vec(mut seed, m, 5);
+        let want = oracle(skill, mana);
+        let a0 = a0_minimum_time(skill, mana);
+        let a1 = Solution1.minimum_time(skill, mana);
+        let a2 = a2_minimum_time(skill, mana);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let total_skill = skill.iter().sum();
+        let max_skill = skill.iter().max().unwrap_or(0);
+        let sum_mana = mana.iter().sum();
+        // P2 between the last potion's own run and
+        // brewing every potion strictly one at a
+        // time with no overlap at all.
+        t.yes(
+            total_skill * mana[m - 1] <= want
+                and want <= total_skill * sum_mana,
+        );
+        // P3 one wizard never overlaps anything: the
+        // time is that skill times every mana.
+        t.eq(a0_minimum_time([skill[0]], mana), skill[0] * sum_mana);
+        // P4 one potion is just its run through the
+        // whole chain.
+        t.eq(a0_minimum_time(skill, [mana[0]]), total_skill * mana[0]);
+        // P5 scaling every skill by 3 scales every
+        // duration, hence the answer, by 3.
+        let skill3: Vec[i64] =
+            skill.iter().map(|s| s * 3).collect();
+        t.eq(a0_minimum_time(skill3, mana), 3 * want);
+        // P6 scaling every mana by 3 likewise.
+        let mana3: Vec[i64] =
+            mana.iter().map(|x| x * 3).collect();
+        t.eq(a0_minimum_time(skill, mana3), 3 * want);
+        // P7 all mana equal to c: each gap is
+        // c * max skill (the slowest wizard sets the
+        // spacing), then the last run.
+        t.eq(
+            a0_minimum_time(skill, Vec.filled(m, mana[0])),
+            mana[0] * total_skill
+                + (m - 1) * mana[0] * max_skill,
+        );
+        // P8 appending a copy of the last potion adds
+        // exactly one equal-mana gap, mana[m - 1] *
+        // max skill, the final run being unchanged.
+        let mut appended = mana.clone();
+        appended.push(mana[m - 1]);
+        t.eq(
+            a0_minimum_time(skill, appended),
+            want + mana[m - 1] * max_skill,
+        );
+        // P9 a slower first wizard never helps.
+        let mut slower = skill.clone();
+        slower[0] += 1;
+        t.yes(a0_minimum_time(slower, mana) >= want);
+        // P10 every potion needing one more mana
+        // never helps.
+        let mana_plus: Vec[i64] =
+            mana.iter().map(|x| x + 1).collect();
+        t.yes(a0_minimum_time(skill, mana_plus) >= want);
+        // P11 an extra wizard of skill 1 at the end
+        // of the chain: every gap can only grow, and
+        // the last run grows by mana[m - 1].
+        let mut longer = skill.clone();
+        longer.push(1);
+        t.yes(a0_minimum_time(longer, mana) >= want + mana[m - 1]);
+        // P12 dropping the last potion saves at least
+        // the last wizard's work on it,
+        // skill[n - 1] * mana[m - 1].
+        if m == 1 {
+            t.eq(want, total_skill * mana[0]);
+        } else {
+            let mut dropped: Vec[i64] = [];
+            for j in 0..m - 1 {
+                dropped.push(mana[j]);
+            }
+            t.yes(
+                a0_minimum_time(skill, dropped)
+                    <= want - skill[n - 1] * mana[m - 1],
+            );
+        }
+        // P13 the last potion's own run is the whole
+        // answer exactly when it is the only potion;
+        // earlier potions force a positive gap.
+        if m == 1 {
+            t.eq(want, total_skill * mana[m - 1]);
+        } else {
+            t.yes(want > total_skill * mana[m - 1]);
+        }
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

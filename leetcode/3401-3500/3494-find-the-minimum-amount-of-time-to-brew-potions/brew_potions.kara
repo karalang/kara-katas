@@ -1,0 +1,121 @@
+// LeetCode #3494: Find the Minimum Amount of
+// Time to Brew Potions -- the star arm: prefix
+// skills and the gap between consecutive potions.
+// Potion j starts on wizard 0 at some time S[j]
+// and then flows through the wizards with no
+// waiting, so it reaches wizard i at
+// S[j] + pref[i] * mana[j], where pref[i] is the
+// sum of skill[0..i]. Wizard i can take potion
+// j + 1 only once potion j has left, i.e.
+// S[j + 1] + pref[i] * mana[j + 1] must be at
+// least S[j] + pref[i + 1] * mana[j] for every i,
+// so the smallest feasible gap S[j + 1] - S[j] is
+// the maximum over i of
+// mana[j] * pref[i + 1] - mana[j + 1] * pref[i].
+// With S[0] = 0 the answer is the sum of the gaps
+// plus the last potion's own run through the
+// chain, pref[n] * mana[m - 1]. O(n * m) time,
+// O(n) space.
+
+fn minimum_time(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+    let n = skill.len();
+    let pref: Vec[i64] = [0]
+        .iter()
+        .cloned()
+        .chain(
+            skill
+                .iter()
+                .scan(0, |acc, s| Some((acc + s, acc + s))),
+        )
+        .collect();
+    let gaps = (0..mana.len() - 1)
+        .map(|j| {
+            (1..=n)
+                .map(|i| mana[j] * pref[i] - mana[j + 1] * pref[i - 1])
+                .max()
+                .unwrap_or(0)
+        })
+        .sum();
+    gaps + pref[n] * mana[mana.len() - 1]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// one vector of length len from the LCG stream,
+// values in 1..=val_mod.
+fn random_vec(
+    seed: mut ref i64,
+    len: i64,
+    val_mod: i64,
+) -> Vec[i64] {
+    let mut v: Vec[i64] = [];
+    for _i in 0..len {
+        v.push(1 + next_random(mut seed) % val_mod);
+    }
+    v
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        minimum_time([1, 5, 2, 4], [5, 1, 4, 2]),
+        minimum_time([1, 1, 1], [1, 1, 1]),
+        minimum_time([1, 2, 3, 4], [1, 2]),
+        minimum_time([1], [1]),
+        minimum_time([5], [3]),
+        minimum_time([5], [1, 2, 3]),
+        minimum_time([1, 2, 3], [4]),
+        minimum_time([2, 2], [3, 3]),
+        minimum_time([1, 10], [10, 1]),
+        minimum_time([10, 1], [1, 10]),
+        minimum_time([3, 1, 2], [2, 2, 2]),
+        minimum_time([1, 1, 1, 1], [4, 3, 2, 1]),
+        minimum_time([1, 1, 1, 1], [1, 2, 3, 4]),
+        minimum_time([2, 3], [5, 5, 5]),
+        minimum_time([4, 1, 4], [1, 100]),
+        minimum_time([4, 1, 4], [100, 1]),
+        minimum_time([1, 100, 1], [1, 1]),
+        minimum_time([5000], [5000]),
+        minimum_time([5000, 5000], [5000, 5000]),
+        minimum_time([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]),
+        minimum_time([5, 4, 3, 2, 1], [1, 2, 3, 4, 5]),
+        minimum_time([2, 7, 1, 8], [3, 1, 4, 1, 5]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 150 wizards and m = 150
+    // potions, skill then mana drawn from the LCG
+    // (seed 1234567) with values in 1..=5 -- small
+    // values, so the brute arm's one-step-at-a-time
+    // search for each start time stays feasible,
+    // while the pipeline still overlaps heavily.
+    // The checksum folds in the answer.
+    let mut seed = 1234567;
+    let skill = random_vec(mut seed, 150, 5);
+    let mana = random_vec(mut seed, 150, 5);
+    println(f"big case: checksum {fold_check(0, minimum_time(skill, mana))}");
+    // 1000 random cases from the LCG (seed 3494),
+    // within the constraints: n in 1..=8 and m in
+    // 1..=6 drawn first, then skill and mana values
+    // in 1..=5 -- few values, so equal mana, rising
+    // and falling mana, and single-wizard and
+    // single-potion cases are all common.
+    let mut seed = 3494;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 6;
+        let skill = random_vec(mut seed, n, 5);
+        let mana = random_vec(mut seed, m, 5);
+        check = fold_check(check, minimum_time(skill, mana));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
