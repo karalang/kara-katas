@@ -1,0 +1,65 @@
+// LeetCode #1908: Game of Nim --
+// the brute arm: play the game out by recursion -- a position is a
+// win when some move (take a positive number of stones from exactly
+// one pile) leaves the opponent a losing position, and the empty
+// position loses. Positions are memoised in a Map keyed on the
+// sorted pile sizes, so permutations of one position share an entry.
+// Exponential in the total stones without the memo; the harness
+// therefore runs it on small piles only.
+
+fn win(piles: Vec[i64], memo: mut ref Map[Vec[i64], bool]) -> bool {
+    let mut key = piles.clone();
+    key.sort();
+    match memo.get(key) {
+        Some(v) => { return v; }
+        None => {}
+    }
+    for i in 0..piles.len() {
+        for take in 1..piles[i] + 1 {
+            let mut next = piles.clone();
+            next[i] = next[i] - take;
+            if not win(next, mut memo) {
+                memo.insert(key, true);
+                return true;
+            }
+        }
+    }
+    memo.insert(key, false);
+    false
+}
+
+fn game_of_nim_brute(piles: Vec[i64]) -> bool {
+    let mut memo: Map[Vec[i64], bool] = Map.new();
+    win(piles, mut memo)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        game_of_nim_brute([1]),
+        game_of_nim_brute([1, 1]),
+        game_of_nim_brute([1, 2, 3]),
+        game_of_nim_brute([2]),
+        game_of_nim_brute([2, 2]),
+        game_of_nim_brute([1, 2]),
+        game_of_nim_brute([7, 7, 7]),
+    ].iter().map(|b| f"{b}").collect();
+    println(shown.join(" "));
+    let mut seed = 1908;
+    let mut check: i64 = 0;
+    let mut wins: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 4;
+        let piles: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let got = if game_of_nim_brute(piles) { 1 } else { 0 };
+        wins += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 small random cases: {wins} first-player wins, checksum {check}");
+}
