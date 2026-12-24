@@ -1,0 +1,260 @@
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- differential test of the three arms against
+// an interval-DP oracle, with seven more properties. Cases
+// use the harness recipe (1..12 elements, values 1..5),
+// small enough for the cut-enumerating brute arm and
+// collision-heavy, so equal segment sums decide most cases.
+// The oracle assumes no greedy step: g[l][r] is the most
+// segments in a palindromic partition of nums[l..=r]. That
+// is 1 (the whole interval as one segment), or an outer pair
+// of equal-sum segments nums[l..=a] and nums[b..=r] around a
+// palindromic partition of the middle; segment sums come
+// from a prefix table. The answer is n - g[0][n - 1].
+
+// ---- minimum_operations.kara ----
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- the star arm: two pointers carrying the sums
+// of the segments being built at each end. Merging only ever
+// replaces a contiguous block by its sum, so the final array
+// is a partition of nums into segments whose sums read the
+// same both ways, and the operations are n minus the number
+// of segments. The outermost segment sums must be equal;
+// with positive values, if the left sum is smaller it can
+// only grow by absorbing the next element (one operation),
+// and likewise on the right -- there is no choice to make.
+// Equal sums close a matched pair of segments and both
+// pointers step in. Each element is absorbed at most once,
+// so this is O(n) time and O(1) extra space; segment sums
+// need i64 (n = 10^5 values of 10^6 sum to 10^11).
+
+fn a0_minimum_operations(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut i = 0;
+    let mut j = n - 1;
+    let mut left = nums[i];
+    let mut right = nums[j];
+    let mut ops = 0;
+    while i < j {
+        if left == right {
+            i += 1;
+            j -= 1;
+            if i <= j {
+                left = nums[i];
+                right = nums[j];
+            }
+        } else if left < right {
+            i += 1;
+            left += nums[i];
+            ops += 1;
+        } else {
+            j -= 1;
+            right += nums[j];
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- minimum_operations_solution.kara ----
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- the Solution arm: perform the merges for
+// real on a mutable copy of the array. Two indices mark the
+// current outermost elements. Equal ends are already a
+// matched pair, so both indices step in; a smaller left end
+// can only catch up by merging with its neighbour (the sum
+// lands in the neighbour's slot and the left slot is
+// removed, so the merged element becomes the new left end),
+// and symmetrically on the right. Positivity is what makes
+// the smaller end's move forced. Where the star arm carries
+// segment sums in two variables, this arm materialises every
+// intermediate array; each removal shifts the tail, so it is
+// O(n^2) worst case with O(n) space for the copy.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_operations(nums: Vec[i64]) -> i64 {
+        let mut a = nums.clone();
+        if a.len() == 0 { return 0; }
+        let mut l = 0;
+        let mut r = a.len() - 1;
+        let mut ops = 0;
+        while l < r {
+            if a[l] == a[r] {
+                l += 1;
+                r -= 1;
+            } else if a[l] < a[r] {
+                a[l + 1] += a[l];
+                a.remove(l);
+                r -= 1;
+                ops += 1;
+            } else {
+                a[r - 1] += a[r];
+                a.remove(r);
+                r -= 1;
+                ops += 1;
+            }
+        }
+        ops
+    }
+}
+
+// ---- minimum_operations_brute.kara ----
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- the brute arm: enumerate every way to cut
+// the array into contiguous segments (a bitmask over the
+// n - 1 gaps), sum each segment, and keep the cuts whose
+// segment sums form a palindrome. Merging a segment of
+// length L into one element takes L - 1 operations however
+// it is done, and every merge sequence ends in some such
+// partition, so the answer is n minus the largest number of
+// segments in a palindromic partition. No greedy step is
+// assumed -- this is the definition, checked cut by cut.
+// O(2^n * n), so the harness keeps n <= 12.
+
+fn a2_minimum_operations(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut masks = 1;
+    for _ in 1..n { masks = masks * 2; }
+    let mut best = 1;
+    for mask in 0..masks {
+        let mut segs: Vec[i64] = Vec.new();
+        let mut sum = nums[0];
+        let mut rest = mask;
+        for i in 1..n {
+            if rest % 2 == 1 {
+                segs.push(sum);
+                sum = nums[i];
+            } else {
+                sum += nums[i];
+            }
+            rest = rest / 2;
+        }
+        segs.push(sum);
+        let m = segs.len();
+        let mut palindrome = true;
+        for k in 0..m {
+            if segs[k] != segs[m - 1 - k] {
+                palindrome = false;
+                break;
+            }
+        }
+        if palindrome and m > best { best = m; }
+    }
+    n - best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: interval DP over a flat n * n table, filled by
+// increasing interval length; prefix[t] sums nums[0..t]
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + nums[i];
+    }
+    let mut g: Vec[i64] = Vec.filled(n * n, 1);
+    for length in 2..(n + 1) {
+        for l in 0..(n - length + 1) {
+            let r = l + length - 1;
+            let mut best = 1;
+            for a in l..r {
+                for b in (a + 1)..(r + 1) {
+                    let left_sum = prefix[a + 1] - prefix[l];
+                    let right_sum = prefix[r + 1] - prefix[b];
+                    if left_sum == right_sum {
+                        let middle = if a + 1 <= b - 1 {
+                            g[(a + 1) * n + (b - 1)]
+                        } else {
+                            0
+                        };
+                        if 2 + middle > best { best = 2 + middle; }
+                    }
+                }
+            }
+            g[l * n + r] = best;
+        }
+    }
+    n - g[n - 1]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 elements, values 1..5
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2422;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_minimum_operations(nums);
+        let a1 = Solution1.minimum_operations(nums);
+        let a2 = a2_minimum_operations(nums);
+        t.eq(a0, want);  // P1 arms = interval-DP oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: never negative, and merging everything
+        // into one element always works in n - 1
+        t.yes(a0 >= 0 and a0 <= n - 1);
+        // P3 scaling every value by 3 changes nothing --
+        // segment sums scale together, so equalities survive
+        // (an added constant would not: segment lengths differ)
+        let mut scaled: Vec[i64] = Vec.new();
+        for x in nums.iter() { scaled.push(x * 3); }
+        t.eq(a0_minimum_operations(scaled), a0);
+        // P4 reversal changes nothing -- palindromes and
+        // merges are mirror-symmetric
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        t.eq(a0_minimum_operations(reversed), a0);
+        // P5 wrapping in an equal pair at both ends changes
+        // nothing: the outer segments match at once and the
+        // inside is the original problem
+        let mut wrapped: Vec[i64] = [9];
+        for x in nums.iter() { wrapped.push(x); }
+        wrapped.push(9);
+        t.eq(a0_minimum_operations(wrapped), a0);
+        // P6 nums followed by its reverse is already a
+        // palindrome, so it needs no operations
+        let mut mirrored = nums.clone();
+        for k in 0..n { mirrored.push(nums[n - 1 - k]); }
+        t.eq(a0_minimum_operations(mirrored), 0);
+        // P7 an all-equal array is already a palindrome
+        t.eq(a0_minimum_operations(Vec.filled(n, 7)), 0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

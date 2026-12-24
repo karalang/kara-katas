@@ -1,0 +1,112 @@
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- the Solution arm: perform the merges for
+// real on a mutable copy of the array. Two indices mark the
+// current outermost elements. Equal ends are already a
+// matched pair, so both indices step in; a smaller left end
+// can only catch up by merging with its neighbour (the sum
+// lands in the neighbour's slot and the left slot is
+// removed, so the merged element becomes the new left end),
+// and symmetrically on the right. Positivity is what makes
+// the smaller end's move forced. Where the star arm carries
+// segment sums in two variables, this arm materialises every
+// intermediate array; each removal shifts the tail, so it is
+// O(n^2) worst case with O(n) space for the copy.
+
+struct Solution {}
+
+impl Solution {
+    fn minimum_operations(nums: Vec[i64]) -> i64 {
+        let mut a = nums.clone();
+        if a.len() == 0 { return 0; }
+        let mut l = 0;
+        let mut r = a.len() - 1;
+        let mut ops = 0;
+        while l < r {
+            if a[l] == a[r] {
+                l += 1;
+                r -= 1;
+            } else if a[l] < a[r] {
+                a[l + 1] += a[l];
+                a.remove(l);
+                r -= 1;
+                ops += 1;
+            } else {
+                a[r - 1] += a[r];
+                a.remove(r);
+                r -= 1;
+                ops += 1;
+            }
+        }
+        ops
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..12 elements, values 1..5, so segment
+// sums collide often and short palindromic partitions abound
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.minimum_operations([4, 3, 2, 1, 2, 3, 1]),
+        Solution.minimum_operations([1, 2, 3, 4]),
+        Solution.minimum_operations([1, 3, 2, 1, 2, 3, 1]),
+        Solution.minimum_operations([7]),
+        Solution.minimum_operations([2, 2]),
+        Solution.minimum_operations([2, 3]),
+        Solution.minimum_operations([1, 2, 1]),
+        Solution.minimum_operations([1, 2, 3, 1]),
+        Solution.minimum_operations([3, 1, 2]),
+        Solution.minimum_operations([2, 1, 2, 3]),
+        Solution.minimum_operations([1, 1, 1, 1]),
+        Solution.minimum_operations([4, 1, 2]),
+        Solution.minimum_operations(Vec.new()),
+        Solution.minimum_operations([1000000]),
+        Solution.minimum_operations([1, 1000000]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..7 over {1, 2, 3}
+    // (base-3 codes) -- 3280 combos covering every pattern of
+    // equal and unequal ends up to that length
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..8 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            let got = Solution.minimum_operations(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3280 combos, {total} operations in all, checksum {check}");
+    let mut seed = 2422;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.minimum_operations(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} operations in all, checksum {check}");
+}

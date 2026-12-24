@@ -1,0 +1,114 @@
+// LeetCode #2422: Merge Operations to Turn Array Into a
+// Palindrome -- the brute arm: enumerate every way to cut
+// the array into contiguous segments (a bitmask over the
+// n - 1 gaps), sum each segment, and keep the cuts whose
+// segment sums form a palindrome. Merging a segment of
+// length L into one element takes L - 1 operations however
+// it is done, and every merge sequence ends in some such
+// partition, so the answer is n minus the largest number of
+// segments in a palindromic partition. No greedy step is
+// assumed -- this is the definition, checked cut by cut.
+// O(2^n * n), so the harness keeps n <= 12.
+
+fn minimum_operations_brute(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut masks = 1;
+    for _ in 1..n { masks = masks * 2; }
+    let mut best = 1;
+    for mask in 0..masks {
+        let mut segs: Vec[i64] = Vec.new();
+        let mut sum = nums[0];
+        let mut rest = mask;
+        for i in 1..n {
+            if rest % 2 == 1 {
+                segs.push(sum);
+                sum = nums[i];
+            } else {
+                sum += nums[i];
+            }
+            rest = rest / 2;
+        }
+        segs.push(sum);
+        let m = segs.len();
+        let mut palindrome = true;
+        for k in 0..m {
+            if segs[k] != segs[m - 1 - k] {
+                palindrome = false;
+                break;
+            }
+        }
+        if palindrome and m > best { best = m; }
+    }
+    n - best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..12 elements, values 1..5, so segment
+// sums collide often and short palindromic partitions abound
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        minimum_operations_brute([4, 3, 2, 1, 2, 3, 1]),
+        minimum_operations_brute([1, 2, 3, 4]),
+        minimum_operations_brute([1, 3, 2, 1, 2, 3, 1]),
+        minimum_operations_brute([7]),
+        minimum_operations_brute([2, 2]),
+        minimum_operations_brute([2, 3]),
+        minimum_operations_brute([1, 2, 1]),
+        minimum_operations_brute([1, 2, 3, 1]),
+        minimum_operations_brute([3, 1, 2]),
+        minimum_operations_brute([2, 1, 2, 3]),
+        minimum_operations_brute([1, 1, 1, 1]),
+        minimum_operations_brute([4, 1, 2]),
+        minimum_operations_brute(Vec.new()),
+        minimum_operations_brute([1000000]),
+        minimum_operations_brute([1, 1000000]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..7 over {1, 2, 3}
+    // (base-3 codes) -- 3280 combos covering every pattern of
+    // equal and unequal ends up to that length
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..8 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            let got = minimum_operations_brute(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3280 combos, {total} operations in all, checksum {check}");
+    let mut seed = 2422;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = minimum_operations_brute(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} operations in all, checksum {check}");
+}
