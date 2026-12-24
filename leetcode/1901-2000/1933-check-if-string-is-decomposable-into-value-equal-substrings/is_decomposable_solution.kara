@@ -1,0 +1,108 @@
+// LeetCode #1933: Check If String Is Decomposable Into Value-Equal
+// Substrings --
+// the Solution arm: the same run arithmetic as the star arm, but as
+// an iterator state machine -- `chars().scan(...)` carries (previous
+// digit, current run length, runs 2 mod 3 so far, saw a run 1 mod 3)
+// and each step yields the new state; the last state is flushed with
+// the final run. There is no `group_by`/`chunk_by` to hand the runs
+// over directly (both are E0236 on StrChars, and `chunk_by` is E0236
+// on VecIter too), so the run boundaries are tracked by hand in the
+// scan state. O(n)
+
+struct Solution {}
+
+impl Solution {
+    fn is_decomposable(s: own String) -> bool {
+        let last = s.chars().scan((-1, 0, 0, 0), |st, c| {
+            let (prev, run, twos, bad) = st;
+            let d = c as i64 - '0' as i64;
+            if d == prev {
+                Some(((prev, run + 1, twos, bad), (prev, run + 1, twos, bad)))
+            } else {
+                let mut twos2 = twos;
+                let mut bad2 = bad;
+                if run > 0 {
+                    if run % 3 == 1 { bad2 = 1; }
+                    if run % 3 == 2 { twos2 = twos + 1; }
+                }
+                Some(((d, 1, twos2, bad2), (d, 1, twos2, bad2)))
+            }
+        }).last();
+        match last {
+            None => false,
+            Some((_, run, twos, bad)) => {
+                let mut twos2 = twos;
+                let mut bad2 = bad;
+                if run % 3 == 1 { bad2 = 1; }
+                if run % 3 == 2 { twos2 = twos + 1; }
+                bad2 == 0 and twos2 == 1
+            }
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a run-structured string of at least 100000 chars: run lengths drawn
+// from [2, 3, 5, 6, 8, 9], digits cycling 0..9 and incrementing each
+// run so neighbouring runs never merge
+fn big_string(seed: mut ref i64) -> String {
+    let lengths: Vec[i64] = [2, 3, 5, 6, 8, 9];
+    let mut s = String.new();
+    let mut digit: i64 = 0;
+    while s.len() < 100000 {
+        let run = lengths[next_random(mut seed) % 6];
+        for _ in 0..run { s.push((b'0' + digit as u8) as char); }
+        digit = (digit + 1) % 10;
+    }
+    s
+}
+
+// a run-structured random case: 1 to 8 runs of length 1 to 7, each
+// run's digit drawn independently (equal neighbours merge, which is
+// fine -- the answer is whatever the merged runs give)
+fn random_string(seed: mut ref i64) -> String {
+    let runs = 1 + next_random(mut seed) % 8;
+    let mut s = String.new();
+    for _ in 0..runs {
+        let run = 1 + next_random(mut seed) % 7;
+        let digit = next_random(mut seed) % 10;
+        for _ in 0..run { s.push((b'0' + digit as u8) as char); }
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.is_decomposable("000111000"),
+        Solution.is_decomposable("00011111222"),
+        Solution.is_decomposable("011100022233"),
+        Solution.is_decomposable("11"),
+        Solution.is_decomposable("111"),
+        Solution.is_decomposable("11111"),
+        Solution.is_decomposable("1111"),
+        Solution.is_decomposable("1"),
+        Solution.is_decomposable("11111111"),
+        Solution.is_decomposable("11222"),
+        Solution.is_decomposable("1122"),
+    ].iter().map(|b| f"{b}").collect();
+    println(shown.join(" "));
+    let mut seed = 1933;
+    let big = big_string(mut seed);
+    let big_len = big.len();
+    println(f"big string: {big_len} chars, {Solution.is_decomposable(big)}");
+    let mut check: i64 = 0;
+    let mut wins: i64 = 0;
+    for _ in 0..2000 {
+        let s = random_string(mut seed);
+        let got = if Solution.is_decomposable(s) { 1 } else { 0 };
+        wins += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {wins} decomposable, checksum {check}");
+}
