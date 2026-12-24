@@ -1,0 +1,155 @@
+// LeetCode #3474: Lexicographically Smallest Generated
+// String -- the brute arm: depth-first search over the
+// answer's positions, left to right, trying candidate
+// letters in increasing order and backtracking on the
+// first violated window, so the first complete string
+// reached is the lexicographically smallest generated
+// one. The candidates are 'a', 'b' and the letters of
+// str2: forced positions take a str2 letter, and an
+// unforced position of a smallest string can always be
+// taken as 'a', or 'b' where 'a' would complete an
+// F window, so no other letter is ever needed. A letter
+// is rejected at once when a T window covering the
+// position dictates a different byte, or when it
+// completes an F window equal to str2. Exponential in
+// the answer length in the worst case, which the small
+// random harness cases keep in check; the big case is
+// forced or 'a' almost everywhere and stays near-linear
+// at recursion depth n + m - 1.
+
+fn search(
+    s: ref Vec[u8],
+    t: ref Vec[u8],
+    candidates: ref Vec[u8],
+    ans: mut ref Vec[u8],
+    pos: i64,
+) -> bool {
+    let n = s.len();
+    let m = t.len();
+    if pos == ans.len() {
+        return true;
+    }
+    for c in candidates.iter() {
+        let mut ok = true;
+        for i in max(0, pos - m + 1)..min(n, pos + 1) {
+            if s[i] == b'T' and t[pos - i] != c {
+                ok = false;
+                break;
+            }
+            if s[i] == b'F'
+                and pos - i == m - 1
+                and c == t[m - 1]
+                and ans[i..pos] == t[0..m - 1]
+            {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            ans[pos] = c;
+            if search(s, t, candidates, mut ans, pos + 1) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn generate_string_brute(str1: ref String, str2: ref String) -> String {
+    let s: Vec[u8] = str1.bytes().iter().collect();
+    let t: Vec[u8] = str2.bytes().iter().collect();
+    let mut candidates: Vec[u8] = [b'a', b'b'];
+    for c in t.iter() {
+        if not candidates.contains(c) {
+            candidates.push(c);
+        }
+    }
+    candidates.sort();
+    let mut ans: Vec[u8] = Vec.filled(s.len() + t.len() - 1, b'a');
+    if search(s, t, candidates, mut ans, 0) {
+        String.from_utf8(ans).unwrap()
+    } else {
+        ""
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        generate_string_brute("TFTF", "ab"),
+        generate_string_brute("TFTF", "abc"),
+        generate_string_brute("F", "d"),
+        generate_string_brute("T", "a"),
+        generate_string_brute("F", "a"),
+        generate_string_brute("T", "z"),
+        generate_string_brute("FF", "aa"),
+        generate_string_brute("FFF", "aa"),
+        generate_string_brute("TT", "aa"),
+        generate_string_brute("TT", "ab"),
+        generate_string_brute("TTT", "aaa"),
+        generate_string_brute("TFT", "aaa"),
+        generate_string_brute("FT", "aa"),
+        generate_string_brute("TF", "aa"),
+        generate_string_brute("FF", "b"),
+        generate_string_brute("F", "aa"),
+        generate_string_brute("F", "ba"),
+        generate_string_brute("T", "ba"),
+        generate_string_brute("FFFF", "a"),
+        generate_string_brute("TTTT", "abab"),
+        generate_string_brute("TFT", "aba"),
+        generate_string_brute("FTF", "aba"),
+        generate_string_brute("FF", "aaa"),
+        generate_string_brute("F", "aaa"),
+        generate_string_brute("TFTF", "ba"),
+    ];
+    let parts: Vec[String] = shown
+        .iter()
+        .map(|x| if x.len() == 0 { "<empty>".to_string() } else { x.clone() })
+        .collect();
+    println(parts.join(" | "));
+    // the big line: n = 10000 and m = 500 (both constraint
+    // maxima), str1 a 'T' then all 'F', str2 all 'a' -- the
+    // first window is fixed to 'a's and every 500th byte
+    // after it flips to 'b' to break an F window.
+    let big1 = "T" + "F".repeat(9999);
+    let big2 = "a".repeat(500);
+    let big = generate_string_brute(big1, big2);
+    println(f"big case: len {big.len()} checksum {fold_answer(0, big)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 1..8, m in 1..4, str1 over T/F and
+    // str2 over a..c, drawn in that order -- the small
+    // alphabet keeps T conflicts, F repairs and empty
+    // answers all common.
+    let flags: Vec[char] = "TF".chars().collect();
+    let letters: Vec[char] = "abc".chars().collect();
+    let mut seed = 3474;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 4;
+        let mut str1 = String.new();
+        for _i in 0..n {
+            str1.push(flags[next_random(mut seed) % 2]);
+        }
+        let mut str2 = String.new();
+        for _i in 0..m {
+            str2.push(letters[next_random(mut seed) % 3]);
+        }
+        check = fold_answer(check, generate_string_brute(str1, str2));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

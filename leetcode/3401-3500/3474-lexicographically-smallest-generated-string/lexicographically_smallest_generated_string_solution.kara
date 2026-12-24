@@ -1,0 +1,183 @@
+// LeetCode #3474: Lexicographically Smallest Generated
+// String -- the Solution arm: build the answer left to
+// right, always taking the smallest letter that keeps
+// completion possible. The T windows first force the
+// bytes they cover (a disagreement is impossible, and
+// an F window already forced to equal str2 is too).
+// Each F window then carries two counters: how many of
+// its bytes are still undetermined -- neither forced
+// nor written yet -- and how many determined bytes
+// already match str2. A window is doomed exactly when
+// its last undetermined byte would complete the match,
+// so at an unforced position the letters 'a'..'z' are
+// tried in order and the first that dooms no window
+// covering the position is written; writing it updates
+// the counters of the windows covering it. Taking the
+// smallest feasible letter at every position is what
+// makes the result lexicographically smallest.
+// O(n * m) time for the counter updates, O(n + m) space.
+
+struct Solution {}
+
+impl Solution {
+    fn generate_string(str1: ref String, str2: ref String) -> String {
+        let s = str1.bytes();
+        let t = str2.bytes();
+        let n = s.len();
+        let m = t.len();
+        let len = n + m - 1;
+        // forced[p] is the byte a T window dictates at p,
+        // or -1 when no T window covers p.
+        let mut forced: Vec[i64] = Vec.filled(len, -1);
+        for i in 0..n {
+            if s[i] == b'T' {
+                for j in 0..m {
+                    if forced[i + j] != -1 and forced[i + j] != t[j] as i64 {
+                        return "";
+                    }
+                    forced[i + j] = t[j];
+                }
+            }
+        }
+        let mut undetermined: Vec[i64] = Vec.filled(n, 0);
+        let mut matching: Vec[i64] = Vec.filled(n, 0);
+        for i in 0..n {
+            if s[i] == b'F' {
+                for j in 0..m {
+                    if forced[i + j] == -1 {
+                        undetermined[i] += 1;
+                    } else if forced[i + j] == t[j] as i64 {
+                        matching[i] += 1;
+                    }
+                }
+                if undetermined[i] == 0 and matching[i] == m {
+                    return "";
+                }
+            }
+        }
+        let mut ans: Vec[u8] = Vec.filled(len, b'a');
+        for pos in 0..len {
+            let mut chosen = b'a';
+            if forced[pos] != -1 {
+                chosen = forced[pos] as u8;
+            } else {
+                let mut found = false;
+                for k in 0..26 {
+                    let c = b'a' + k as u8;
+                    let mut dooms = false;
+                    for i in max(0, pos - m + 1)..min(n, pos + 1) {
+                        if s[i] == b'F'
+                            and undetermined[i] == 1
+                            and matching[i] == m - 1
+                            and c == t[pos - i]
+                        {
+                            dooms = true;
+                            break;
+                        }
+                    }
+                    if not dooms {
+                        chosen = c;
+                        found = true;
+                        break;
+                    }
+                }
+                if not found {
+                    return "";
+                }
+            }
+            ans[pos] = chosen;
+            if forced[pos] == -1 {
+                for i in max(0, pos - m + 1)..min(n, pos + 1) {
+                    if s[i] == b'F' {
+                        undetermined[i] -= 1;
+                        if chosen == t[pos - i] {
+                            matching[i] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        String.from_utf8(ans).unwrap()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.generate_string("TFTF", "ab"),
+        Solution.generate_string("TFTF", "abc"),
+        Solution.generate_string("F", "d"),
+        Solution.generate_string("T", "a"),
+        Solution.generate_string("F", "a"),
+        Solution.generate_string("T", "z"),
+        Solution.generate_string("FF", "aa"),
+        Solution.generate_string("FFF", "aa"),
+        Solution.generate_string("TT", "aa"),
+        Solution.generate_string("TT", "ab"),
+        Solution.generate_string("TTT", "aaa"),
+        Solution.generate_string("TFT", "aaa"),
+        Solution.generate_string("FT", "aa"),
+        Solution.generate_string("TF", "aa"),
+        Solution.generate_string("FF", "b"),
+        Solution.generate_string("F", "aa"),
+        Solution.generate_string("F", "ba"),
+        Solution.generate_string("T", "ba"),
+        Solution.generate_string("FFFF", "a"),
+        Solution.generate_string("TTTT", "abab"),
+        Solution.generate_string("TFT", "aba"),
+        Solution.generate_string("FTF", "aba"),
+        Solution.generate_string("FF", "aaa"),
+        Solution.generate_string("F", "aaa"),
+        Solution.generate_string("TFTF", "ba"),
+    ];
+    let parts: Vec[String] = shown
+        .iter()
+        .map(|x| if x.len() == 0 { "<empty>".to_string() } else { x.clone() })
+        .collect();
+    println(parts.join(" | "));
+    // the big line: n = 10000 and m = 500 (both constraint
+    // maxima), str1 a 'T' then all 'F', str2 all 'a' -- the
+    // first window is fixed to 'a's and every 500th byte
+    // after it flips to 'b' to break an F window.
+    let big1 = "T" + "F".repeat(9999);
+    let big2 = "a".repeat(500);
+    let big = Solution.generate_string(big1, big2);
+    println(f"big case: len {big.len()} checksum {fold_answer(0, big)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 1..8, m in 1..4, str1 over T/F and
+    // str2 over a..c, drawn in that order -- the small
+    // alphabet keeps T conflicts, F repairs and empty
+    // answers all common.
+    let flags: Vec[char] = "TF".chars().collect();
+    let letters: Vec[char] = "abc".chars().collect();
+    let mut seed = 3474;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 4;
+        let mut str1 = String.new();
+        for _i in 0..n {
+            str1.push(flags[next_random(mut seed) % 2]);
+        }
+        let mut str2 = String.new();
+        for _i in 0..m {
+            str2.push(letters[next_random(mut seed) % 3]);
+        }
+        check = fold_answer(check, Solution.generate_string(str1, str2));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

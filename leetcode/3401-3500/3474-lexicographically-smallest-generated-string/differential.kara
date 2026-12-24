@@ -1,0 +1,494 @@
+// LeetCode #3474: Lexicographically Smallest Generated
+// String -- differential test of the three arms against
+// a literal oracle, with thirteen more properties.
+// Cases are random small inputs from the LCG (n in
+// 1..7, m in 1..4, str1 over T/F, str2 over a..b, so
+// T conflicts, F repairs and empty answers are all
+// common).
+
+// ---- lexicographically_smallest_generated_string.kara ----
+
+fn a0_generate_string(str1: ref String, str2: ref String) -> String {
+    let s = str1.bytes();
+    let t = str2.bytes();
+    let n = s.len();
+    let m = t.len();
+    let mut ans: Vec[u8] = Vec.filled(n + m - 1, b'a');
+    let mut fixed: Vec[bool] = Vec.filled(n + m - 1, false);
+    for i in 0..n {
+        if s[i] == b'T' {
+            for j in 0..m {
+                if fixed[i + j] and ans[i + j] != t[j] {
+                    return "";
+                }
+                ans[i + j] = t[j];
+                fixed[i + j] = true;
+            }
+        }
+    }
+    for i in 0..n {
+        if s[i] == b'F' {
+            let mut same = true;
+            for j in 0..m {
+                if ans[i + j] != t[j] {
+                    same = false;
+                    break;
+                }
+            }
+            if same {
+                let mut flipped = false;
+                let mut j = i + m;
+                while j > i {
+                    j -= 1;
+                    if not fixed[j] {
+                        ans[j] = b'b';
+                        flipped = true;
+                        break;
+                    }
+                }
+                if not flipped {
+                    return "";
+                }
+            }
+        }
+    }
+    String.from_utf8(ans).unwrap()
+}
+
+// ---- lexicographically_smallest_generated_string_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn generate_string(str1: ref String, str2: ref String) -> String {
+        let s = str1.bytes();
+        let t = str2.bytes();
+        let n = s.len();
+        let m = t.len();
+        let len = n + m - 1;
+        // forced[p] is the byte a T window dictates at p,
+        // or -1 when no T window covers p.
+        let mut forced: Vec[i64] = Vec.filled(len, -1);
+        for i in 0..n {
+            if s[i] == b'T' {
+                for j in 0..m {
+                    if forced[i + j] != -1 and forced[i + j] != t[j] as i64 {
+                        return "";
+                    }
+                    forced[i + j] = t[j];
+                }
+            }
+        }
+        let mut undetermined: Vec[i64] = Vec.filled(n, 0);
+        let mut matching: Vec[i64] = Vec.filled(n, 0);
+        for i in 0..n {
+            if s[i] == b'F' {
+                for j in 0..m {
+                    if forced[i + j] == -1 {
+                        undetermined[i] += 1;
+                    } else if forced[i + j] == t[j] as i64 {
+                        matching[i] += 1;
+                    }
+                }
+                if undetermined[i] == 0 and matching[i] == m {
+                    return "";
+                }
+            }
+        }
+        let mut ans: Vec[u8] = Vec.filled(len, b'a');
+        for pos in 0..len {
+            let mut chosen = b'a';
+            if forced[pos] != -1 {
+                chosen = forced[pos] as u8;
+            } else {
+                let mut found = false;
+                for k in 0..26 {
+                    let c = b'a' + k as u8;
+                    let mut dooms = false;
+                    for i in max(0, pos - m + 1)..min(n, pos + 1) {
+                        if s[i] == b'F'
+                            and undetermined[i] == 1
+                            and matching[i] == m - 1
+                            and c == t[pos - i]
+                        {
+                            dooms = true;
+                            break;
+                        }
+                    }
+                    if not dooms {
+                        chosen = c;
+                        found = true;
+                        break;
+                    }
+                }
+                if not found {
+                    return "";
+                }
+            }
+            ans[pos] = chosen;
+            if forced[pos] == -1 {
+                for i in max(0, pos - m + 1)..min(n, pos + 1) {
+                    if s[i] == b'F' {
+                        undetermined[i] -= 1;
+                        if chosen == t[pos - i] {
+                            matching[i] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        String.from_utf8(ans).unwrap()
+    }
+}
+
+// ---- lexicographically_smallest_generated_string_brute.kara ----
+
+fn a2_search(
+    s: ref Vec[u8],
+    t: ref Vec[u8],
+    candidates: ref Vec[u8],
+    ans: mut ref Vec[u8],
+    pos: i64,
+) -> bool {
+    let n = s.len();
+    let m = t.len();
+    if pos == ans.len() {
+        return true;
+    }
+    for c in candidates.iter() {
+        let mut ok = true;
+        for i in max(0, pos - m + 1)..min(n, pos + 1) {
+            if s[i] == b'T' and t[pos - i] != c {
+                ok = false;
+                break;
+            }
+            if s[i] == b'F'
+                and pos - i == m - 1
+                and c == t[m - 1]
+                and ans[i..pos] == t[0..m - 1]
+            {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            ans[pos] = c;
+            if a2_search(s, t, candidates, mut ans, pos + 1) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn a2_generate_string(str1: ref String, str2: ref String) -> String {
+    let s: Vec[u8] = str1.bytes().iter().collect();
+    let t: Vec[u8] = str2.bytes().iter().collect();
+    let mut candidates: Vec[u8] = [b'a', b'b'];
+    for c in t.iter() {
+        if not candidates.contains(c) {
+            candidates.push(c);
+        }
+    }
+    candidates.sort();
+    let mut ans: Vec[u8] = Vec.filled(s.len() + t.len() - 1, b'a');
+    if a2_search(s, t, candidates, mut ans, 0) {
+        String.from_utf8(ans).unwrap()
+    } else {
+        ""
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition searched literally --
+// depth-first over the answer's positions trying the
+// letters 'a', 'b', 'c' in order, rejecting a letter
+// only when a T window covering the position dictates
+// a different byte or it completes an F window equal
+// to str2, so the first complete string reached is the
+// lexicographically smallest generated one. Three
+// letters suffice here because str2 uses only 'a' and
+// 'b': in any generated string, lowering every letter
+// past 'c' to 'c' leaves T windows untouched (their
+// letters come from str2) and keeps every F window
+// unequal, so a smallest string over 'a'..'z' is found
+// over 'a'..'c'. No fixed array, no counters, no
+// candidate restriction to str2's letters.
+fn oracle_search(
+    s: ref Vec[u8],
+    t: ref Vec[u8],
+    ans: mut ref Vec[u8],
+    pos: i64,
+) -> bool {
+    let n = s.len();
+    let m = t.len();
+    if pos == ans.len() {
+        return true;
+    }
+    for c in [b'a', b'b', b'c'].iter() {
+        let mut ok = true;
+        for i in max(0, pos - m + 1)..min(n, pos + 1) {
+            if s[i] == b'T' and t[pos - i] != c {
+                ok = false;
+                break;
+            }
+            if s[i] == b'F'
+                and pos - i == m - 1
+                and c == t[m - 1]
+                and ans[i..pos] == t[0..m - 1]
+            {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            ans[pos] = c;
+            if oracle_search(s, t, mut ans, pos + 1) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn oracle(str1: ref String, str2: ref String) -> String {
+    let s: Vec[u8] = str1.bytes().iter().collect();
+    let t: Vec[u8] = str2.bytes().iter().collect();
+    let mut ans: Vec[u8] = Vec.filled(s.len() + t.len() - 1, b'a');
+    if oracle_search(s, t, mut ans, 0) {
+        String.from_utf8(ans).unwrap()
+    } else {
+        ""
+    }
+}
+
+// whether word is generated by str1 and str2, read
+// straight off the statement window by window.
+fn is_generated(word: ref String, str1: ref String, str2: ref String) -> bool {
+    if word.len() != str1.len() + str2.len() - 1 {
+        return false;
+    }
+    for i in 0..str1.len() {
+        let equal = word[i..i + str2.len()] == str2;
+        if equal != (str1.bytes()[i] == b'T') {
+            return false;
+        }
+    }
+    true
+}
+
+// the bytes the T windows force, -1 where no T window
+// covers the position; empty when two T windows
+// disagree on a position.
+fn forced_bytes(str1: ref String, str2: ref String) -> Vec[i64] {
+    let s = str1.bytes();
+    let t = str2.bytes();
+    let mut forced: Vec[i64] = Vec.filled(s.len() + t.len() - 1, -1);
+    for i in 0..s.len() {
+        if s[i] == b'T' {
+            for j in 0..t.len() {
+                if forced[i + j] != -1 and forced[i + j] != t[j] as i64 {
+                    return [];
+                }
+                forced[i + j] = t[j];
+            }
+        }
+    }
+    forced
+}
+
+// whether some F window is forced on every byte and
+// forced to equal str2, so nothing can break it.
+fn forced_f_equal(str1: ref String, str2: ref String) -> bool {
+    let forced = forced_bytes(str1, str2);
+    if forced.len() == 0 {
+        return false;
+    }
+    let s = str1.bytes();
+    let t = str2.bytes();
+    for i in 0..s.len() {
+        if s[i] == b'F' {
+            let mut all = true;
+            for j in 0..t.len() {
+                if forced[i + j] != t[j] as i64 {
+                    all = false;
+                    break;
+                }
+            }
+            if all {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let flags: Vec[char] = "TF".chars().collect();
+    let letters: Vec[char] = "ab".chars().collect();
+    let mut seed = 3474;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 7;
+        let m = 1 + next_random(mut seed) % 4;
+        let mut str1 = String.new();
+        for _i in 0..n {
+            str1.push(flags[next_random(mut seed) % 2]);
+        }
+        let mut str2 = String.new();
+        for _i in 0..m {
+            str2.push(letters[next_random(mut seed) % 2]);
+        }
+        let want = oracle(str1, str2);
+        let a0 = a0_generate_string(str1, str2);
+        let a1 = Solution1.generate_string(str1, str2);
+        let a2 = a2_generate_string(str1, str2);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is empty or has length n + m - 1.
+        t.yes(want.len() == 0 or want.len() == n + m - 1);
+        // P3 a nonempty answer is generated, window by
+        // window straight off the statement.
+        t.yes(want.len() == 0 or is_generated(want, str1, str2));
+        // P4 every T window of a nonempty answer equals
+        // str2.
+        let mut t_ok = true;
+        for i in 0..n {
+            if str1.bytes()[i] == b'T'
+                and want.len() != 0
+                and want[i..i + m] != str2
+            {
+                t_ok = false;
+            }
+        }
+        t.yes(t_ok);
+        // P5 no F window of a nonempty answer equals
+        // str2.
+        let mut f_ok = true;
+        for i in 0..n {
+            if str1.bytes()[i] == b'F'
+                and want.len() != 0
+                and want[i..i + m] == str2
+            {
+                f_ok = false;
+            }
+        }
+        t.yes(f_ok);
+        // P6 the star arm only ever writes 'a', 'b' or a
+        // letter of str2.
+        let mut letters_ok = true;
+        for byte in a0.bytes().iter() {
+            if byte != b'a' and byte != b'b' and not str2.bytes().contains(byte) {
+                letters_ok = false;
+            }
+        }
+        t.yes(letters_ok);
+        // P7 all-F with str2 not all 'a': the all-'a'
+        // string is generated and smallest.
+        if not str1.contains("T") and str2 != "a".repeat(m) {
+            t.eq(want, "a".repeat(n + m - 1));
+        } else {
+            t.yes(true);
+        }
+        // P8 all-T: the answer is the forced string
+        // itself, or empty when the T windows disagree.
+        if not str1.contains("F") {
+            let forced = forced_bytes(str1, str2);
+            if forced.len() == 0 {
+                t.eq(want, "");
+            } else {
+                let word = String.from_utf8(
+                    forced.iter().map(|x| *x as u8).collect(),
+                ).unwrap();
+                t.eq(want, word);
+            }
+        } else {
+            t.yes(true);
+        }
+        // P9 local minimality: lowering any unforced 'b'
+        // of the answer to 'a' breaks generation.
+        let forced = forced_bytes(str1, str2);
+        let mut minimal = true;
+        if want.len() != 0 {
+            for pos in 0..want.len() {
+                if forced[pos] == -1 and want.bytes()[pos] == b'b' {
+                    let mut lowered: Vec[u8] = want.bytes().iter().collect();
+                    lowered[pos] = b'a';
+                    let candidate = String.from_utf8(lowered).unwrap();
+                    if is_generated(candidate, str1, str2) {
+                        minimal = false;
+                    }
+                }
+            }
+        }
+        t.yes(minimal);
+        // P10 emptiness is exactly a T disagreement or
+        // an F window forced to equal str2.
+        t.yes(
+            (want.len() == 0)
+                == (forced.len() == 0 or forced_f_equal(str1, str2)),
+        );
+        // P11 appending an 'F' to str1: a generated
+        // string for the longer input restricts to one
+        // for the original, so its first n + m - 1 bytes
+        // are no smaller than the original answer.
+        let extended = Solution1.generate_string(str1 + "F", str2);
+        t.yes(
+            extended.len() == 0
+                or want.len() == 0
+                or extended[0..n + m - 1].to_string() >= want,
+        );
+        // P12 at m = 1 with str2 = "a" each position is
+        // dictated alone: 'a' under T, 'b' under F.
+        let mut single = String.new();
+        for flag in str1.chars() {
+            single.push(if flag == 'T' { 'a' } else { 'b' });
+        }
+        t.eq(a0_generate_string(str1, "a"), single);
+        // P13 at n = 1: T gives str2 itself, F gives the
+        // all-'a' string unless that equals str2, when
+        // its last byte flips to 'b'.
+        let f_single = if str2 == "a".repeat(m) {
+            "a".repeat(m - 1) + "b"
+        } else {
+            "a".repeat(m)
+        };
+        t.yes(
+            Solution1.generate_string("T", str2) == str2
+                and Solution1.generate_string("F", str2) == f_single,
+        );
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

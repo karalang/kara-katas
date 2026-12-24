@@ -1,0 +1,85 @@
+// LeetCode #3474 bench -- Kara: the star arm (all 'a',
+// T windows written and marked fixed, an F window that
+// still equals str2 broken at its rightmost unfixed
+// byte) on 12 cases of n = 10000, m = 200, cycling
+// three shapes so every branch does real work: all-F
+// against all-'a' (every F window matches until a flip
+// breaks it), alternating T/F against "ab" repeated
+// (T windows written, F windows mismatching at once),
+// and all-T against all-'a' (every window written).
+// The checksum folds in each answer's length and bytes.
+
+fn generate_string(str1: ref String, str2: ref String) -> String {
+    let s = str1.bytes();
+    let t = str2.bytes();
+    let n = s.len();
+    let m = t.len();
+    let mut ans: Vec[u8] = Vec.filled(n + m - 1, b'a');
+    let mut fixed: Vec[bool] = Vec.filled(n + m - 1, false);
+    for i in 0..n {
+        if s[i] == b'T' {
+            for j in 0..m {
+                if fixed[i + j] and ans[i + j] != t[j] {
+                    return "";
+                }
+                ans[i + j] = t[j];
+                fixed[i + j] = true;
+            }
+        }
+    }
+    for i in 0..n {
+        if s[i] == b'F' {
+            let mut same = true;
+            for j in 0..m {
+                if ans[i + j] != t[j] {
+                    same = false;
+                    break;
+                }
+            }
+            if same {
+                let mut flipped = false;
+                let mut j = i + m;
+                while j > i {
+                    j -= 1;
+                    if not fixed[j] {
+                        ans[j] = b'b';
+                        flipped = true;
+                        break;
+                    }
+                }
+                if not flipped {
+                    return "";
+                }
+            }
+        }
+    }
+    String.from_utf8(ans).unwrap()
+}
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut check: i64 = 0;
+    for c in 0..12 {
+        let str1 = if c % 3 == 0 {
+            "F".repeat(10000)
+        } else if c % 3 == 1 {
+            "TF".repeat(5000)
+        } else {
+            "T".repeat(10000)
+        };
+        let str2 = if c % 3 == 1 {
+            "ab".repeat(100)
+        } else {
+            "a".repeat(200)
+        };
+        check = fold_answer(check, generate_string(str1, str2));
+    }
+    println(f"12 cases: checksum {check}");
+}
