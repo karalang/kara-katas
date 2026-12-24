@@ -1,0 +1,280 @@
+// LeetCode #2548: Maximum Price to Fill a Bag --
+// differential test of the three arms against a dual-LP
+// oracle, with seven more properties. Cases use the
+// harness recipe (1..9 items, price and weight mostly
+// 1..20 with 10000 and 1 mixed in, capacity 1..60).
+// The oracle assumes neither sorting nor extraction: the
+// fractional knapsack is a linear program, and its dual
+// says the answer is the minimum over lambda >= 0 of
+// lambda * capacity + sum of max(0, price - lambda *
+// weight). That expression is piecewise linear and convex
+// in lambda with breakpoints exactly at the unit prices,
+// so evaluating it at 0 and at every item's unit price
+// and taking the smallest value gives the optimum by a
+// route that never fills a bag. Infeasibility (total
+// weight below capacity) is checked directly. Arms and
+// oracle are compared to a tolerance, since each sums the
+// same price in a different order.
+
+// ---- max_price.kara ----
+// LeetCode #2548: Maximum Price to Fill a Bag --
+// the star arm: fractional knapsack by exact sorting.
+// Items are cloned and sorted by unit price descending,
+// comparing price/weight ratios by cross-multiplication
+// (a.price * b.weight against b.price * a.weight) so no
+// floating-point ratio is ever formed for the ordering --
+// at the stated constraints both products stay under
+// 10^8, far inside i64. Ties break by larger price, then
+// smaller weight, so the order is total up to identical
+// items. The bag is then filled greedily: each item in
+// turn contributes min(weight, remaining) units of weight
+// at its unit price, which splits at most the last item
+// taken. If capacity remains after every item, the total
+// weight was too small and the answer is -1, as the
+// statement says. A capacity of 0 answers 0 and a
+// negative capacity -1, outside the stated constraints,
+// so the harnesses can exercise them.
+// O(n log n) time, O(n) extra space for the clone.
+
+fn a0_max_price(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+    if capacity < 0 { return -1.0; }
+    if capacity == 0 { return 0.0; }
+    let mut sorted = items.clone();
+    sorted.sort_by(|a, b| {
+        let left = b[0] * a[1];
+        let right = a[0] * b[1];
+        if left != right {
+            left.cmp(right)
+        } else if a[0] != b[0] {
+            b[0].cmp(a[0])
+        } else {
+            a[1].cmp(b[1])
+        }
+    });
+    let mut remaining = capacity;
+    let mut ans = 0.0;
+    for item in sorted.iter() {
+        if remaining == 0 { break; }
+        let take = item[1].min(remaining);
+        ans += take as f64 * item[0] as f64 / item[1] as f64;
+        remaining -= take;
+    }
+    if remaining > 0 { -1.0 } else { ans }
+}
+
+// ---- max_price_solution.kara ----
+// LeetCode #2548: Maximum Price to Fill a Bag --
+// the Solution1 arm: the same greedy fill, but the items
+// are decorated with their unit price as an f64 and sorted
+// by that float key, the way a first solution is usually
+// written. Each item becomes a (unit price, price, weight)
+// triple, the triples sort by unit price descending
+// through partial_cmp, and a fold over them threads the
+// (remaining capacity, total price) pair, taking
+// min(weight, remaining) of each. Where the star arm
+// compares ratios exactly by cross-multiplication, this
+// arm trusts the float ratio for the ordering; two ratios
+// that differ by less than f64 resolution at these
+// magnitudes (price and weight up to 10^4, so distinct
+// ratios differ by at least 10^-8) cannot occur. A
+// capacity of 0 answers 0 and a negative capacity -1,
+// outside the stated constraints.
+// O(n log n) time, O(n) extra space for the triples.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_price(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+        if capacity < 0 { return -1.0; }
+        if capacity == 0 { return 0.0; }
+        let mut decorated: Vec[(f64, i64, i64)] = items.iter()
+            .map(|item| (item[0] as f64 / item[1] as f64, item[0], item[1]))
+            .collect();
+        decorated.sort_by(|a, b| b.0.partial_cmp(a.0).unwrap());
+        let (remaining, ans) = decorated.iter().fold(
+            (capacity, 0.0),
+            |(remaining, ans), (unit, price, weight)| {
+                let take = weight.min(remaining);
+                (remaining - take, ans + take as f64 * unit)
+            });
+        if remaining > 0 { -1.0 } else { ans }
+    }
+}
+
+// ---- max_price_brute.kara ----
+// LeetCode #2548: Maximum Price to Fill a Bag --
+// the brute arm: no sorting at all. Each round scans every
+// item not yet taken and picks the one with the highest
+// unit price, comparing ratios by cross-multiplication
+// against the best so far (the first such item wins a
+// tie); that item is marked used and taken whole, or
+// split to exactly fill the bag if it is heavier than the
+// remaining capacity. Rounds repeat until the bag is full
+// or every item is used, in which case capacity remains
+// and the answer is -1. This is the greedy choice read
+// literally, one extraction at a time, at quadratic cost.
+// A capacity of 0 answers 0 and a negative capacity -1,
+// outside the stated constraints; the harness keeps
+// n <= 9 in its random cases.
+// O(n^2) time, O(n) extra space for the used flags.
+
+fn a2_max_price(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+    if capacity < 0 { return -1.0; }
+    if capacity == 0 { return 0.0; }
+    let n = items.len();
+    let mut used: Vec[bool] = Vec.new();
+    for _ in 0..n { used.push(false); }
+    let mut remaining = capacity;
+    let mut ans = 0.0;
+    while remaining > 0 {
+        let mut best = -1;
+        for i in 0..n {
+            if not used[i] {
+                if best < 0
+                    or items[i][0] * items[best][1]
+                        > items[best][0] * items[i][1] {
+                    best = i;
+                }
+            }
+        }
+        if best < 0 { break; }
+        used[best] = true;
+        let take = items[best][1].min(remaining);
+        ans += take as f64 * items[best][0] as f64
+            / items[best][1] as f64;
+        remaining -= take;
+    }
+    if remaining > 0 { -1.0 } else { ans }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the dual-LP optimum: min over lambda in {0} plus every
+// unit price of lambda * capacity + sum max(0, p - lambda w)
+fn oracle(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+    if capacity < 0 { return -1.0; }
+    if capacity == 0 { return 0.0; }
+    let mut total_weight = 0;
+    for item in items.iter() { total_weight += item[1]; }
+    if total_weight < capacity { return -1.0; }
+    let mut best = -1.0;
+    for cand in 0..(items.len() + 1) {
+        let lambda = if cand == 0 {
+            0.0
+        } else {
+            items[cand - 1][0] as f64 / items[cand - 1][1] as f64
+        };
+        let mut value = lambda * capacity as f64;
+        for item in items.iter() {
+            let excess = item[0] as f64 - lambda * item[1] as f64;
+            if excess > 0.0 { value += excess; }
+        }
+        if best < 0.0 or value < best { best = value; }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn near(mut ref self, a: f64, b: f64) {
+        self.checks += 1;
+        let tol = 0.000001 + 0.000000001 * b.abs();
+        if (a - b).abs() > tol { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn scaled(ans: f64) -> i64 {
+    if ans < 0.0 { -1 } else { (ans * 100000.0 + 0.5).floor() as i64 }
+}
+
+// same recipe as the arm harnesses
+fn random_case(seed: mut ref i64) -> (Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut items: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let rp = next_random(mut seed);
+        let rw = next_random(mut seed);
+        let price = if rp % 16 == 0 { 10000 } else { 1 + rp % 20 };
+        let weight = if rw % 16 == 8 { 1 } else { 1 + rw % 20 };
+        items.push([price, weight]);
+    }
+    let capacity = 1 + next_random(mut seed) % 60;
+    (items, capacity)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2548;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (items, capacity) = random_case(mut seed);
+        let n = items.len();
+        let mut total_weight = 0;
+        let mut total_price = 0;
+        for item in items.iter() {
+            total_weight += item[1];
+            total_price += item[0];
+        }
+        let want = oracle(items, capacity);
+        let a0 = a0_max_price(items, capacity);
+        let a1 = Solution1.max_price(items, capacity);
+        let a2 = a2_max_price(items, capacity);
+        t.near(a0, want);  // P1 arms = dual-LP oracle
+        t.near(a1, want);
+        t.near(a2, want);
+        // P2 -1 exactly when the total weight cannot fill
+        // the bag
+        t.yes((a0 < 0.0) == (total_weight < capacity));
+        // P3 reversing the items changes nothing -- the bag
+        // holds the same multiset either way
+        let mut reversed: Vec[Vec[i64]] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(items[i].clone());
+        }
+        t.near(a0_max_price(reversed, capacity), a0);
+        // P4 tripling every price triples the answer (and
+        // keeps -1 at -1, checked by the sign alone there)
+        let mut tripled: Vec[Vec[i64]] = Vec.new();
+        for item in items.iter() {
+            tripled.push([item[0] * 3, item[1]]);
+        }
+        if a0 < 0.0 {
+            t.yes(a0_max_price(tripled, capacity) < 0.0);
+        } else {
+            t.near(a0_max_price(tripled, capacity), a0 * 3.0);
+        }
+        // P5 at capacity = total weight everything is taken
+        // whole, so the answer is the sum of the prices
+        t.near(a0_max_price(items, total_weight),
+               total_price as f64);
+        // P6 one more unit of capacity, while still
+        // feasible, never lowers the maximum price
+        if capacity < total_weight and a0 >= 0.0 {
+            t.yes(a0_max_price(items, capacity + 1) >= a0 - 0.000001);
+        } else {
+            t.yes(true);
+        }
+        // P7 appending an item never lowers the answer, and
+        // can only turn -1 into a price
+        let mut appended = items.clone();
+        appended.push([7, 3]);
+        let grown = a0_max_price(appended, capacity);
+        t.yes(grown >= a0 - 0.000001 or a0 < 0.0);
+        t.near(a0, a1);  // P8 arms agree
+        t.near(a0, a2);
+        check = (check * 131 + scaled(want)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

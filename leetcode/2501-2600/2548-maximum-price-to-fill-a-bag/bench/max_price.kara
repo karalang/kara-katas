@@ -1,0 +1,60 @@
+// LeetCode #2548 bench -- Kara: the star arm (exact
+// cross-multiplication sort by unit price, greedy fill)
+// on 20 random cases from the LCG: 1..32768 items each,
+// price and weight 1..10000, capacity half the total
+// weight so about half the items are taken and the sort
+// is the work.
+
+fn max_price(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+    if capacity < 0 { return -1.0; }
+    if capacity == 0 { return 0.0; }
+    let mut sorted = items.clone();
+    sorted.sort_by(|a, b| {
+        let left = b[0] * a[1];
+        let right = a[0] * b[1];
+        if left != right {
+            left.cmp(right)
+        } else if a[0] != b[0] {
+            b[0].cmp(a[0])
+        } else {
+            a[1].cmp(b[1])
+        }
+    });
+    let mut remaining = capacity;
+    let mut ans = 0.0;
+    for item in sorted.iter() {
+        if remaining == 0 { break; }
+        let take = item[1].min(remaining);
+        ans += take as f64 * item[0] as f64 / item[1] as f64;
+        remaining -= take;
+    }
+    if remaining > 0 { -1.0 } else { ans }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn scaled(ans: f64) -> i64 {
+    if ans < 0.0 { -1 } else { (ans * 100000.0 + 0.5).floor() as i64 }
+}
+
+fn main() {
+    let mut seed = 2548;
+    let mut check: i64 = 0;
+    for _ in 0..20 {
+        let n = 1 + next_random(mut seed) % 32768;
+        let mut items: Vec[Vec[i64]] = Vec.new();
+        let mut total_weight = 0;
+        for _ in 0..n {
+            let price = 1 + next_random(mut seed) % 10000;
+            let weight = 1 + next_random(mut seed) % 10000;
+            total_weight += weight;
+            items.push([price, weight]);
+        }
+        let got = scaled(max_price(items, total_weight / 2));
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"20 random cases: checksum {check}");
+}
