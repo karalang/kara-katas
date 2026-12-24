@@ -1,0 +1,534 @@
+// LeetCode #2408: Design SQL -- differential test of the three
+// arms against a replay oracle, with seven more properties.
+// Cases use the harness recipe (1..4 tables, 1..3 columns,
+// 1..40 operations drawn field by field, unknown tables and
+// invalid widths, ids and columns included). The oracle keeps
+// no database at all, only the operations so far: before
+// answering each operation it replays the whole history from
+// scratch into a flat log of inserted rows -- recomputing each
+// id as one more than the largest the table has seen, marking
+// removals dead -- and reads the answer off that log.
+
+
+// ---- sql.kara ----
+
+// LeetCode #2408: Design SQL -- the star arm: a map from each
+// table name to its rows, Map[String, Vec[Vec[String]]], with a
+// second map for the column counts. A row's id is its index plus
+// one, so the next id is the row list's length plus one and no
+// counter is stored: a failed insert pushes nothing and consumes
+// no id, and a removal replaces the row with an empty tombstone
+// (a live row has at least one column, so empty is unambiguous),
+// keeping every later id where it was and the freed id unreused.
+// The price is the follow-up's: a table with many deletions keeps
+// a tombstone per deleted row. ins/rmv/sel are O(1) average, exp
+// walks the table. The class is `Sql0`, not the statement's `SQL`:
+// Kara struct names must be PascalCase and `SQL` is rejected as
+// Const-class (see the README).
+
+struct Sql0 {
+    tables: Map[String, Vec[Vec[String]]],
+    columns: Map[String, i64],
+}
+
+impl Sql0 {
+    fn new(names: Vec[String], columns: Vec[i64]) -> Sql0 {
+        let mut sql = Sql0 { tables: Map.new(), columns: Map.new() };
+        for i in 0..names.len() {
+            sql.tables[names[i].clone()] = Vec.new();
+            sql.columns[names[i].clone()] = columns[i];
+        }
+        sql
+    }
+
+    fn ins(mut ref self, name: String, row: own Vec[String]) -> bool {
+        if not self.columns.contains_key(name) { return false; }
+        if row.len() != self.columns[name] { return false; }
+        self.tables[name].push(row);
+        true
+    }
+
+    fn rmv(mut ref self, name: String, row_id: i64) {
+        if not self.tables.contains_key(name) { return; }
+        if row_id >= 1 and row_id <= self.tables[name].len() {
+            self.tables[name][row_id - 1] = Vec.new();
+        }
+    }
+
+    fn sel(self, name: String, row_id: i64, column_id: i64) -> String {
+        if not self.tables.contains_key(name) { return "<null>"; }
+        if row_id < 1 or row_id > self.tables[name].len() { return "<null>"; }
+        let row = ref self.tables[name][row_id - 1];
+        if column_id < 1 or column_id > row.len() { return "<null>"; }
+        row[column_id - 1].clone()
+    }
+
+    fn exp(self, name: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        if not self.tables.contains_key(name) { return out; }
+        for (i, row) in self.tables[name].iter().enumerate() {
+            if row.len() > 0 {
+                let cells = row.join(",");
+                out.push(f"{i + 1},{cells}");
+            }
+        }
+        out
+    }
+}
+
+
+fn run0(names: Vec[String], columns: Vec[i64],
+       ops: Vec[(i64, String, Vec[String], i64, i64)]) -> Vec[String] {
+    let mut sql = Sql0.new(names, columns);
+    let mut answers: Vec[String] = Vec.new();
+    for (kind, name, row, row_id, column_id) in ops.iter() {
+        if kind == 0 {
+            answers.push(f"{sql.ins(name, row.clone())}");
+        } else if kind == 1 {
+            sql.rmv(name, row_id);
+            answers.push("null");
+        } else if kind == 2 {
+            answers.push(sql.sel(name, row_id, column_id));
+        } else {
+            let rows = sql.exp(name);
+            answers.push(f"[{rows.join(";")}]");
+        }
+    }
+    answers
+}
+
+// ---- sql_solution.kara ----
+
+// LeetCode #2408: Design SQL -- the solution arm: each table is
+// a struct holding its name, column count, the next id to hand
+// out, and its live rows in a Map[i64, Vec[String]] keyed by id,
+// and the database is a Vec of those structs scanned by name.
+// The explicit next_id is what makes ids survive deletions, a
+// failed insert returns before touching it, and rmv drops the
+// id from the map outright -- no tombstones, so a sparse table
+// costs only its live rows (the follow-up's answer), at the
+// price of exp walking ids 1..next_id and probing the map.
+// ins/rmv/sel are O(tables) for the name scan plus O(1) average.
+
+struct Table1 {
+    name: String,
+    columns: i64,
+    next_id: i64,
+    rows: Map[i64, Vec[String]],
+}
+
+struct Sql1 {
+    tables: Vec[Table1],
+}
+
+impl Sql1 {
+    fn new(names: Vec[String], columns: Vec[i64]) -> Sql1 {
+        let mut sql = Sql1 { tables: Vec.new() };
+        for i in 0..names.len() {
+            sql.tables.push(Table1 {
+                name: names[i].clone(),
+                columns: columns[i],
+                next_id: 1,
+                rows: Map.new(),
+            });
+        }
+        sql
+    }
+
+    fn find(self, name: String) -> i64 {
+        for i in 0..self.tables.len() {
+            if self.tables[i].name == name { return i; }
+        }
+        -1
+    }
+
+    fn ins(mut ref self, name: String, row: own Vec[String]) -> bool {
+        let at = self.find(name);
+        if at < 0 { return false; }
+        if row.len() != self.tables[at].columns { return false; }
+        let id = self.tables[at].next_id;
+        self.tables[at].rows[id] = row;
+        self.tables[at].next_id = id + 1;
+        true
+    }
+
+    fn rmv(mut ref self, name: String, row_id: i64) {
+        let at = self.find(name);
+        if at >= 0 {
+            self.tables[at].rows.remove(row_id);
+        }
+    }
+
+    fn sel(self, name: String, row_id: i64, column_id: i64) -> String {
+        let at = self.find(name);
+        if at < 0 { return "<null>"; }
+        if not self.tables[at].rows.contains_key(row_id) { return "<null>"; }
+        let row = ref self.tables[at].rows[row_id];
+        if column_id < 1 or column_id > row.len() { return "<null>"; }
+        row[column_id - 1].clone()
+    }
+
+    fn exp(self, name: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        let at = self.find(name);
+        if at < 0 { return out; }
+        for id in 1..self.tables[at].next_id {
+            if self.tables[at].rows.contains_key(id) {
+                let cells = self.tables[at].rows[id].join(",");
+                out.push(f"{id},{cells}");
+            }
+        }
+        out
+    }
+}
+
+
+fn run1(names: Vec[String], columns: Vec[i64],
+       ops: Vec[(i64, String, Vec[String], i64, i64)]) -> Vec[String] {
+    let mut sql = Sql1.new(names, columns);
+    let mut answers: Vec[String] = Vec.new();
+    for (kind, name, row, row_id, column_id) in ops.iter() {
+        if kind == 0 {
+            answers.push(f"{sql.ins(name, row.clone())}");
+        } else if kind == 1 {
+            sql.rmv(name, row_id);
+            answers.push("null");
+        } else if kind == 2 {
+            answers.push(sql.sel(name, row_id, column_id));
+        } else {
+            let rows = sql.exp(name);
+            answers.push(f"[{rows.join(";")}]");
+        }
+    }
+    answers
+}
+
+// ---- sql_brute.kara ----
+
+// LeetCode #2408: Design SQL -- the brute arm: no index at all.
+// The schema is two parallel lists and every row ever inserted
+// is kept in one flat log of entries (table, id, cells, alive);
+// each operation scans the lists linearly. The next id is not
+// stored anywhere: an insert recomputes it as one more than the
+// largest id the log holds for that table, so a removed row's
+// id stays taken because its entry stays in the log, and a
+// failed insert adds no entry and consumes nothing. sel scans
+// for a live entry with the name and id, exp scans the log in
+// insertion order, which is id order within a table. Every
+// operation is O(log size); this is the statement read as
+// literally as it can be, with no data structure assumed.
+
+struct LoggedRow2 {
+    name: String,
+    id: i64,
+    row: Vec[String],
+    alive: bool,
+}
+
+struct Sql2 {
+    names: Vec[String],
+    columns: Vec[i64],
+    log: Vec[LoggedRow2],
+}
+
+impl Sql2 {
+    fn new(names: Vec[String], columns: Vec[i64]) -> Sql2 {
+        Sql2 { names: names.clone(), columns: columns.clone(), log: Vec.new() }
+    }
+
+    fn width(self, name: String) -> i64 {
+        for i in 0..self.names.len() {
+            if self.names[i] == name { return self.columns[i]; }
+        }
+        -1
+    }
+
+    fn ins(mut ref self, name: String, row: own Vec[String]) -> bool {
+        if row.len() != self.width(name) { return false; }
+        let mut id = 1;
+        for entry in self.log.iter() {
+            if entry.name == name and entry.id >= id {
+                id = entry.id + 1;
+            }
+        }
+        self.log.push(LoggedRow2 { name: name.clone(), id: id, row: row, alive: true });
+        true
+    }
+
+    fn rmv(mut ref self, name: String, row_id: i64) {
+        for i in 0..self.log.len() {
+            if self.log[i].name == name and self.log[i].id == row_id {
+                self.log[i].alive = false;
+            }
+        }
+    }
+
+    fn sel(self, name: String, row_id: i64, column_id: i64) -> String {
+        for entry in self.log.iter() {
+            if entry.alive and entry.name == name and entry.id == row_id {
+                if column_id < 1 or column_id > entry.row.len() {
+                    return "<null>";
+                }
+                return entry.row[column_id - 1].clone();
+            }
+        }
+        "<null>"
+    }
+
+    fn exp(self, name: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        if self.width(name) < 0 { return out; }
+        for entry in self.log.iter() {
+            if entry.alive and entry.name == name {
+                let cells = entry.row.join(",");
+                out.push(f"{entry.id},{cells}");
+            }
+        }
+        out
+    }
+}
+
+
+fn run2(names: Vec[String], columns: Vec[i64],
+       ops: Vec[(i64, String, Vec[String], i64, i64)]) -> Vec[String] {
+    let mut sql = Sql2.new(names, columns);
+    let mut answers: Vec[String] = Vec.new();
+    for (kind, name, row, row_id, column_id) in ops.iter() {
+        if kind == 0 {
+            answers.push(f"{sql.ins(name, row.clone())}");
+        } else if kind == 1 {
+            sql.rmv(name, row_id);
+            answers.push("null");
+        } else if kind == 2 {
+            answers.push(sql.sel(name, row_id, column_id));
+        } else {
+            let rows = sql.exp(name);
+            answers.push(f"[{rows.join(";")}]");
+        }
+    }
+    answers
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+struct OracleRow {
+    name: String,
+    id: i64,
+    row: Vec[String],
+    alive: bool,
+}
+
+fn oracle_width(names: Vec[String], columns: Vec[i64], name: String) -> i64 {
+    for i in 0..names.len() {
+        if names[i] == name { return columns[i]; }
+    }
+    -1
+}
+
+// replay the ins/rmv history into a fresh log, from scratch
+fn oracle_state(names: Vec[String], columns: Vec[i64],
+                history: Vec[(i64, String, Vec[String], i64, i64)])
+    -> Vec[OracleRow] {
+    let mut log: Vec[OracleRow] = Vec.new();
+    for (kind, name, row, row_id, _) in history.iter() {
+        if kind == 0 and row.len() == oracle_width(names, columns, name) {
+            let mut id = 1;
+            for entry in log.iter() {
+                if entry.name == name and entry.id >= id {
+                    id = entry.id + 1;
+                }
+            }
+            log.push(OracleRow {
+                name: name.clone(), id: id, row: row.clone(), alive: true,
+            });
+        } else if kind == 1 {
+            for i in 0..log.len() {
+                if log[i].name == name and log[i].id == row_id {
+                    log[i].alive = false;
+                }
+            }
+        }
+    }
+    log
+}
+
+fn oracle_run(names: Vec[String], columns: Vec[i64],
+              ops: Vec[(i64, String, Vec[String], i64, i64)])
+    -> Vec[String] {
+    let mut history: Vec[(i64, String, Vec[String], i64, i64)] = Vec.new();
+    let mut answers: Vec[String] = Vec.new();
+    for (kind, name, row, row_id, column_id) in ops.iter() {
+        let log = oracle_state(names, columns, history);
+        if kind == 0 {
+            let ok = row.len() == oracle_width(names, columns, name);
+            answers.push(f"{ok}");
+        } else if kind == 1 {
+            answers.push("null");
+        } else if kind == 2 {
+            let mut answer = "<null>";
+            for entry in log.iter() {
+                if entry.alive and entry.name == name and entry.id == row_id
+                    and column_id >= 1 and column_id <= entry.row.len() {
+                    answer = entry.row[column_id - 1].clone();
+                }
+            }
+            answers.push(answer);
+        } else {
+            let mut rows: Vec[String] = Vec.new();
+            if oracle_width(names, columns, name) >= 0 {
+                for entry in log.iter() {
+                    if entry.alive and entry.name == name {
+                        let cells = entry.row.join(",");
+                        rows.push(f"{entry.id},{cells}");
+                    }
+                }
+            }
+            answers.push(f"[{rows.join(";")}]");
+        }
+        history.push((kind, name.clone(), row.clone(), row_id, column_id));
+    }
+    answers
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn tally(answers: Vec[String], check: i64) -> i64 {
+    let mut check = check;
+    for answer in answers.iter() {
+        for c in answer.chars() {
+            check = (check * 131 + c as i64) % 1000000007;
+        }
+        check = (check * 131 + 1) % 1000000007;
+    }
+    check
+}
+
+// same recipe as the arm harnesses
+fn random_case(seed: mut ref i64)
+    -> (Vec[String], Vec[i64], Vec[(i64, String, Vec[String], i64, i64)]) {
+    let pool: Vec[String] = ["a", "bb", "ccc", "dddd"];
+    let ntab = 1 + next_random(mut seed) % 4;
+    let mut names: Vec[String] = Vec.new();
+    let mut columns: Vec[i64] = Vec.new();
+    for i in 0..ntab {
+        names.push(pool[i].clone());
+        columns.push(1 + next_random(mut seed) % 3);
+    }
+    let mut ops: Vec[(i64, String, Vec[String], i64, i64)] = Vec.new();
+    let count = 1 + next_random(mut seed) % 40;
+    for _ in 0..count {
+        let kind = next_random(mut seed) % 4;
+        let table = next_random(mut seed) % (ntab + 1);
+        let name = if table == ntab { "zz" } else { pool[table].clone() };
+        let width = 1 + next_random(mut seed) % 4;
+        let mut row: Vec[String] = Vec.new();
+        for _ in 0..width {
+            let ch = (97 + next_random(mut seed) % 26) as u8 as char;
+            row.push(f"{ch}");
+        }
+        let row_id = next_random(mut seed) % 7;
+        let column_id = next_random(mut seed) % 5;
+        ops.push((kind, name, row, row_id, column_id));
+    }
+    (names, columns, ops)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2408;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (names, columns, ops) = random_case(mut seed);
+        let want = oracle_run(names, columns, ops);
+        let a0 = run0(names, columns, ops);
+        let a1 = run1(names, columns, ops);
+        let a2 = run2(names, columns, ops);
+        t.eq(a0.join(" "), want.join(" "));  // P1 arms = replay oracle
+        t.eq(a1.join(" "), want.join(" "));
+        t.eq(a2.join(" "), want.join(" "));
+        t.yes(a0.len() == ops.len());  // P2 one answer per operation
+        // P3 prefixing every table name with q (the unknown "zz"
+        // included, so it stays unknown) changes no answer
+        let renamed: Vec[String] =
+            names.iter().map(|n| f"q{n}").collect();
+        let mut renamed_ops: Vec[(i64, String, Vec[String], i64, i64)] =
+            Vec.new();
+        for (kind, name, row, row_id, column_id) in ops.iter() {
+            renamed_ops.push(
+                (kind, f"q{name}", row.clone(), row_id, column_id));
+        }
+        t.eq(run0(renamed, columns, renamed_ops).join(" "), a0.join(" "));
+        // P4 asking every sel/exp twice in a row answers it twice
+        let mut doubled_ops: Vec[(i64, String, Vec[String], i64, i64)] =
+            Vec.new();
+        let mut doubled_want: Vec[String] = Vec.new();
+        for i in 0..ops.len() {
+            doubled_ops.push(ops[i].clone());
+            doubled_want.push(a0[i].clone());
+            if ops[i].0 >= 2 {
+                doubled_ops.push(ops[i].clone());
+                doubled_want.push(a0[i].clone());
+            }
+        }
+        t.eq(run0(names, columns, doubled_ops).join(" "),
+             doubled_want.join(" "));
+        // P5 the first half of the script answers as the prefix
+        // of the whole script's answers
+        let half = ops.len() / 2;
+        let mut prefix_ops: Vec[(i64, String, Vec[String], i64, i64)] =
+            Vec.new();
+        let mut prefix_want: Vec[String] = Vec.new();
+        for i in 0..half {
+            prefix_ops.push(ops[i].clone());
+            prefix_want.push(a0[i].clone());
+        }
+        t.eq(run0(names, columns, prefix_ops).join(" "),
+             prefix_want.join(" "));
+        // P6 appending operations on an unknown table answers
+        // "[]", "<null>", "false" and leaves the prefix alone
+        let mut extended_ops = ops.clone();
+        extended_ops.push((3, "zz", [], 0, 0));
+        extended_ops.push((2, "zz", [], 1, 1));
+        extended_ops.push((0, "zz", ["a"], 0, 0));
+        let mut extended_want = a0.clone();
+        extended_want.push("[]");
+        extended_want.push("<null>");
+        extended_want.push("false");
+        t.eq(run0(names, columns, extended_ops).join(" "),
+             extended_want.join(" "));
+        t.eq(a0.join(" "), a1.join(" "));  // P7 arms agree
+        t.eq(a0.join(" "), a2.join(" "));
+        // P8 a no-op removal of an unknown table's row before
+        // every operation inserts a "null" and changes nothing else
+        let mut padded_ops: Vec[(i64, String, Vec[String], i64, i64)] =
+            Vec.new();
+        let mut padded_want: Vec[String] = Vec.new();
+        for i in 0..ops.len() {
+            padded_ops.push((1, "zz", [], 999, 0));
+            padded_want.push("null");
+            padded_ops.push(ops[i].clone());
+            padded_want.push(a0[i].clone());
+        }
+        t.eq(run0(names, columns, padded_ops).join(" "),
+             padded_want.join(" "));
+        check = tally(want, check);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
