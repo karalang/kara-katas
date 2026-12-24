@@ -1,0 +1,412 @@
+// LeetCode #3541: Find Most Frequent
+// Vowel
+// and Consonant -- differential test
+// of the
+// three arms against an independent
+// oracle,
+// with thirteen more properties. Cases
+// are
+// 1000 random strings from the LCG
+// (seed
+// 3541), generated exactly as in the
+// arms'
+// harness: length 1 + draw % 100, then
+// that
+// many letters draw % 26. The oracle
+// sorts
+// the characters and walks the runs of
+// equal letters: each run's length is
+// that
+// letter's frequency, folded into its
+// class
+// maximum. No count array (the star
+// arm),
+// no map (the Solution arm), no per-
+// letter
+// rescans (the brute arm) -- the
+// answer
+// comes from the sorted order alone.
+
+// ---- max_freq_sum.kara ----
+
+// LeetCode #3541: Find Most Frequent
+// Vowel
+// and Consonant -- the star arm: one
+// pass
+// into a 26-slot count array, then one
+// scan
+// of the slots keeping the two class
+// maxima
+// apart. Each character bumps its slot
+// (c as i64 - 97; probed: char
+// subtraction
+// c - 'a' is rejected, E0208, char
+// does not
+// implement Sub), then slots 0, 4, 8,
+// 14, 20
+// (a, e, i, o, u) feed the vowel
+// maximum and
+// the other 21 slots the consonant
+// maximum.
+// A class that never appears keeps its
+// maximum at 0, so "aeiaeia" answers 3
+// + 0
+// and "successes" answers 2 (e) + 4
+// (s) = 6.
+// O(n) time, O(1) space.
+
+fn a0_max_freq_sum(s: String) -> i64 {
+    let mut counts = Vec.filled(26, 0);
+    for c in s.chars() {
+        counts[c as i64 - 97] += 1;
+    }
+    let mut vowel: i64 = 0;
+    let mut consonant: i64 = 0;
+    for i in 0..26 {
+        if i == 0 or i == 4 or i == 8
+                or i == 14 or i == 20 {
+            if counts[i] > vowel {
+                vowel = counts[i];
+            }
+        } else if counts[i] > consonant {
+            consonant = counts[i];
+        }
+    }
+    vowel + consonant
+}
+
+// ---- max_freq_sum_solution.kara ----
+
+// LeetCode #3541: Find Most Frequent
+// Vowel
+// and Consonant -- the Solution arm:
+// count
+// into a Map[char, i64] through
+// entry/or_insert, then fold the
+// entries,
+// routing each letter's count to the
+// vowel
+// or the consonant maximum by a match
+// on
+// the letter. Only letters that occur
+// get
+// an entry, so a missing class keeps
+// its
+// maximum at 0 -- "aeiaeia" answers 3
+// + 0
+// and "successes" answers 2 (e) + 4
+// (s) = 6.
+// Probed: the idiomatic membership
+// test
+// "aeiou".contains(c) is rejected
+// (E0200,
+// contains takes a Str pattern, found
+// char),
+// so the match spells the five vowels
+// out.
+// O(n) time, O(k) space for k distinct
+// letters.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_freq_sum(s: String) -> i64 {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for c in s.chars() {
+            *counts.entry(c).or_insert(0) += 1;
+        }
+        let mut vowel: i64 = 0;
+        let mut consonant: i64 = 0;
+        for (letter, count) in counts.iter() {
+            let is_vowel = match *letter {
+                'a' | 'e' | 'i' | 'o' | 'u' =>
+                    true,
+                _ => false,
+            };
+            if is_vowel {
+                if *count > vowel {
+                    vowel = *count;
+                }
+            } else if *count > consonant {
+                consonant = *count;
+            }
+        }
+        vowel + consonant
+    }
+}
+
+// ---- max_freq_sum_brute.kara ----
+
+// LeetCode #3541: Find Most Frequent
+// Vowel
+// and Consonant -- the brute arm: the
+// statement literally. For each of the
+// 26
+// letters in turn, scan the whole
+// string
+// counting how often that letter
+// occurs,
+// and fold the count into its class
+// maximum (vowels by an explicit
+// comparison
+// chain). No count array and no map --
+// a
+// letter that never appears simply
+// counts
+// 0, so a missing class contributes 0:
+// "aeiaeia" answers 3 + 0 and
+// "successes"
+// answers 2 (e) + 4 (s) = 6. O(26n)
+// time,
+// O(1) space.
+
+fn a2_max_freq_sum_brute(s: String) -> i64 {
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut vowel: i64 = 0;
+    let mut consonant: i64 = 0;
+    for letter in letters.iter() {
+        let mut count: i64 = 0;
+        for c in s.chars() {
+            if c == *letter {
+                count += 1;
+            }
+        }
+        let is_vowel = *letter == 'a'
+            or *letter == 'e'
+            or *letter == 'i'
+            or *letter == 'o'
+            or *letter == 'u';
+        if is_vowel {
+            if count > vowel {
+                vowel = count;
+            }
+        } else if count > consonant {
+            consonant = count;
+        }
+    }
+    vowel + consonant
+}
+
+// ---- oracle and helpers ----
+
+fn is_vowel(c: char) -> bool {
+    match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => true,
+        _ => false,
+    }
+}
+
+// The most frequent vowel (want_vowel) or
+// consonant frequency, from the sorted
+// runs; 0 when the class never appears.
+fn class_max(s: String, want_vowel: bool)
+        -> i64 {
+    let mut sorted: Vec[char] =
+        s.chars().collect();
+    sorted.sort();
+    let mut best: i64 = 0;
+    let mut run: i64 = 0;
+    let mut prev = ' ';
+    for c in sorted.iter() {
+        if *c == prev {
+            run += 1;
+        } else {
+            prev = *c;
+            run = 1;
+        }
+        if is_vowel(*c) == want_vowel
+                and run > best {
+            best = run;
+        }
+    }
+    best
+}
+
+fn oracle(s: String) -> i64 {
+    class_max(s, true) + class_max(s, false)
+}
+
+fn count_of(s: String, letter: char) -> i64 {
+    let mut count: i64 = 0;
+    for c in s.chars() {
+        if c == letter {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn has_class(s: String, want_vowel: bool)
+        -> bool {
+    for c in s.chars() {
+        if is_vowel(c) == want_vowel {
+            return true;
+        }
+    }
+    false
+}
+
+fn only_class(s: String, want_vowel: bool)
+        -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        if is_vowel(c) == want_vowel {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn appended(s: String, letter: char)
+        -> String {
+    let mut out = s.clone();
+    out.push(letter);
+    out
+}
+
+fn rotated(s: String) -> String {
+    let tail: String =
+        s.chars().skip(1).collect();
+    let head: String =
+        s.chars().take(1).collect();
+    tail + head
+}
+
+fn bigger(a: i64, b: i64) -> i64 {
+    if a > b { a } else { b }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64) -> String {
+    let length = 1 + next_random(mut seed) % 100;
+    let mut s = String.new();
+    for _i in 0..length {
+        let pick = next_random(mut seed) % 26;
+        s.push(char.try_from(97 + pick).unwrap());
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3541;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_string(mut seed);
+        let want = oracle(s);
+        let vmax = class_max(s, true);
+        let cmax = class_max(s, false);
+        let a0 = a0_max_freq_sum(s);
+        let a1 = Solution1.max_freq_sum(s);
+        let a2 = a2_max_freq_sum_brute(s);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is a sum of two
+        // frequencies of a nonempty string,
+        // so it lies in 1..=length; and when
+        // both classes appear each maximum
+        // is at least 1, so it is at least 2.
+        let length = s.chars().count();
+        t.yes(want >= 1 and want <= length
+            and (not (has_class(s, true)
+                    and has_class(s, false))
+                or want >= 2));
+        // P3 reversing the string changes
+        // nothing.
+        let reversed: String =
+            s.chars().rev().collect();
+        t.eq(a0_max_freq_sum(reversed), want);
+        // P4 sorting the characters changes
+        // nothing.
+        let mut sorted: Vec[char] =
+            s.chars().collect();
+        sorted.sort();
+        let sorted_s: String =
+            sorted.iter().map(|x| *x).collect();
+        t.eq(Solution1.max_freq_sum(sorted_s),
+            want);
+        // P5 appending an 'a' raises the
+        // vowel maximum to the better of the
+        // old one and the new a-count, and
+        // leaves the consonant maximum.
+        t.eq(a0_max_freq_sum(appended(s, 'a')),
+            bigger(vmax, count_of(s, 'a') + 1)
+                + cmax);
+        // P6 appending a 'b' likewise for
+        // the consonant maximum.
+        t.eq(Solution1.max_freq_sum(
+                appended(s, 'b')),
+            vmax + bigger(cmax,
+                count_of(s, 'b') + 1));
+        // P7 doubling the string doubles
+        // every frequency, so it doubles
+        // the answer.
+        t.eq(a2_max_freq_sum_brute(s + s),
+            2 * want);
+        // P8 deleting every consonant
+        // leaves exactly the vowel maximum.
+        t.eq(a0_max_freq_sum(
+                only_class(s, true)),
+            vmax);
+        // P9 deleting every vowel leaves
+        // exactly the consonant maximum.
+        t.eq(Solution1.max_freq_sum(
+                only_class(s, false)),
+            cmax);
+        // P10 a single character, whichever
+        // class it is in, answers 1.
+        let first: String =
+            s.chars().take(1).collect();
+        t.eq(a2_max_freq_sum_brute(first), 1);
+        // P11 the two examples, on every
+        // arm.
+        t.eq(a0_max_freq_sum("successes"), 6);
+        t.eq(Solution1.max_freq_sum(
+            "successes"), 6);
+        t.eq(a2_max_freq_sum_brute(
+            "successes"), 6);
+        t.eq(a0_max_freq_sum("aeiaeia"), 3);
+        t.eq(Solution1.max_freq_sum(
+            "aeiaeia"), 3);
+        t.eq(a2_max_freq_sum_brute(
+            "aeiaeia"), 3);
+        // P12 appending a 'y' -- a
+        // consonant, and one the random
+        // strings rarely repeat -- follows
+        // the same rule as P6.
+        t.eq(a2_max_freq_sum_brute(
+                appended(s, 'y')),
+            vmax + bigger(cmax,
+                count_of(s, 'y') + 1));
+        // P13 rotating the string (first
+        // character to the end) changes
+        // nothing.
+        t.eq(a0_max_freq_sum(rotated(s)),
+            want);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
