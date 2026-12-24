@@ -1,0 +1,192 @@
+// LeetCode #3524: Find X Value of
+// Array I -- the Solution arm:
+// divide and conquer over segment
+// summaries. Removing a prefix and a
+// suffix leaves exactly a non-empty
+// contiguous subarray, so the answer
+// counts non-empty subarrays by product
+// remainder modulo k. Each segment is
+// summarized by four things: the
+// remainder of its whole product, and
+// the remainder counts of its non-empty
+// prefixes, its non-empty suffixes, and
+// all its non-empty subarrays. Two
+// adjacent summaries merge directly:
+// a prefix of the joined segment is a
+// prefix of the left half, or all of
+// the left half followed by a prefix
+// of the right (remainders multiply);
+// suffixes are symmetric; a subarray
+// lies in the left half, the right
+// half, or crosses the join as a suffix
+// of the left followed by a prefix of
+// the right. No left-to-right DP state
+// is carried anywhere. Merging costs
+// O(k^2) for the crossing term and
+// there are n - 1 merges, so O(n * k^2)
+// time, O(n * k) space for the
+// recursion's live summaries in the
+// worst case (O(k log n) summaries of
+// size O(k) along one root path, plus
+// the sibling summaries awaiting merge).
+
+struct Summary {
+    prod: i64,
+    pref: Vec[i64],
+    suff: Vec[i64],
+    sub: Vec[i64],
+}
+
+fn leaf(v: i64, k: i64) -> Summary {
+    let mut unit = Vec.filled(k, 0);
+    unit[v % k] = 1;
+    Summary {
+        prod: v % k,
+        pref: unit.clone(),
+        suff: unit.clone(),
+        sub: unit,
+    }
+}
+
+fn merge(left: Summary, right: Summary,
+        k: i64) -> Summary {
+    let mut pref = left.pref.clone();
+    let mut suff = right.suff.clone();
+    let mut sub: Vec[i64] = [];
+    for r in 0..k {
+        sub.push(left.sub[r] + right.sub[r]);
+    }
+    for r in 0..k {
+        pref[(left.prod * r) % k] += right.pref[r];
+        suff[(r * right.prod) % k] += left.suff[r];
+    }
+    for a in 0..k {
+        for b in 0..k {
+            sub[(a * b) % k] +=
+                left.suff[a] * right.pref[b];
+        }
+    }
+    Summary {
+        prod: (left.prod * right.prod) % k,
+        pref: pref,
+        suff: suff,
+        sub: sub,
+    }
+}
+
+// The summary of nums[lo..hi], which
+// must be non-empty.
+fn summarize(nums: ref Vec[i64], lo: i64,
+        hi: i64, k: i64) -> Summary {
+    if hi - lo == 1 {
+        return leaf(nums[lo], k);
+    }
+    let mid = (lo + hi) / 2;
+    merge(summarize(nums, lo, mid, k),
+        summarize(nums, mid, hi, k), k)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn find_x_value(nums: ref Vec[i64],
+            k: i64) -> Vec[i64] {
+        if nums.len() == 0 {
+            return Vec.filled(k, 0);
+        }
+        summarize(nums, 0, nums.len(), k).sub
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: length in 1..=12 drawn
+// first, then k in 1..=5, then that many
+// values in 1..=10. The small length
+// keeps the brute arm's enumeration
+// feasible on the identical generation,
+// and the small values force plenty of
+// products divisible by k.
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 5;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 10);
+    }
+    (nums, k)
+}
+
+// The big case: 50 values in 1..=20 from
+// the LCG (seed 1234567), k = 5. Long
+// enough to be interesting, short enough
+// that the brute arm's literal
+// enumeration stays feasible on the
+// identical generation.
+fn big_case() -> Vec[i64] {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..50 {
+        nums.push(1 + next_random(mut seed) % 20);
+    }
+    nums
+}
+
+fn render(ans: ref Vec[i64]) -> String {
+    let parts: Vec[String] =
+        ans.iter().map(|x| f"{*x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+// Fold an answer's entries, in remainder
+// order, into the checksum.
+fn fold_answer(check: i64, ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for x in ans.iter() {
+        c = (c * 131 + *x) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 3, 4, 5], 3),
+        ([1, 2, 4, 8, 16, 32], 4),
+        ([1, 1, 2, 1, 1], 2),
+        ([1], 1),
+        ([5], 5),
+        ([7], 5),
+        ([2, 3], 3),
+        ([1, 1, 1], 5),
+        ([5, 5, 5], 5),
+        ([1000000000], 5),
+        ([2, 2, 2, 2], 4),
+        ([], 3),
+        ([3, 1, 4, 1, 5], 3),
+        ([6, 10, 15], 5),
+    ];
+    let mut shown: Vec[String] = [];
+    for (nums, k) in cases.iter() {
+        shown.push(render(Solution.find_x_value(nums, k)));
+    }
+    println(shown.join("; "));
+    println(f"big case: checksum {fold_answer(0, Solution.find_x_value(big_case(), 5))}");
+    // 1000 random cases from the LCG (seed
+    // 3524), generated as in random_case.
+    // The checksum folds in each answer's
+    // entries as check = (check * 131 +
+    // entry) % 1000000007.
+    let mut seed = 3524;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        check = fold_answer(check,
+            Solution.find_x_value(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
