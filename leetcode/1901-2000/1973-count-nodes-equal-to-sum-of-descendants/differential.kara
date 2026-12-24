@@ -1,0 +1,213 @@
+// LeetCode #1973: Count Nodes Equal to Sum of Descendants --
+// differential test of the three arms against an ancestor-chain
+// oracle, with six more properties. Input is the level-order
+// Vec[i64] of the arms: children of slot i at 2i + 1 and
+// 2i + 2, -1 absent, slots under an absent parent absent too.
+
+// ---- count_nodes_descendant_sum.kara ----
+
+shared struct Node {
+    val: i64,
+    left: Option[Node],
+    right: Option[Node],
+}
+
+fn a0_build(level: Vec[i64], i: i64) -> Option[Node] {
+    if i >= level.len() or level[i] == -1 { return None; }
+    Some(Node {
+        val: level[i],
+        left: a0_build(level, 2 * i + 1),
+        right: a0_build(level, 2 * i + 2),
+    })
+}
+
+fn a0_post(node: Option[Node]) -> (i64, i64) {
+    match node {
+        None => (0, 0),
+        Some(n) => {
+            let (ls, lc) = a0_post(n.left);
+            let (rs, rc) = a0_post(n.right);
+            let hit = if n.val == ls + rs { 1 } else { 0 };
+            (n.val + ls + rs, lc + rc + hit)
+        }
+    }
+}
+
+fn a0_count_nodes_descendant_sum(level: Vec[i64]) -> i64 {
+    a0_post(a0_build(level, 0)).1
+}
+
+// ---- count_nodes_descendant_sum_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_nodes_descendant_sum(level: own Vec[i64]) -> i64 {
+        let n = level.len();
+        let mut sub: Vec[i64] = Vec.filled(n, 0);
+        let mut count: i64 = 0;
+        for i in (0..n).rev() {
+            if level[i] != -1 {
+                let mut desc: i64 = 0;
+                if 2 * i + 1 < n { desc += sub[2 * i + 1]; }
+                if 2 * i + 2 < n { desc += sub[2 * i + 2]; }
+                if level[i] == desc { count += 1; }
+                sub[i] = level[i] + desc;
+            }
+        }
+        count
+    }
+}
+
+// ---- count_nodes_descendant_sum_brute.kara ----
+
+fn a2_subtree_total(level: Vec[i64], i: i64) -> i64 {
+    if i >= level.len() or level[i] == -1 { return 0; }
+    level[i] + a2_subtree_total(level, 2 * i + 1) + a2_subtree_total(level, 2 * i + 2)
+}
+
+fn a2_count_nodes_descendant_sum(level: Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for i in 0..level.len() {
+        if level[i] != -1 {
+            let desc = a2_subtree_total(level, 2 * i + 1)
+                + a2_subtree_total(level, 2 * i + 2);
+            if level[i] == desc { count += 1; }
+        }
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: descendant-hood by walking parent pointers -- j is
+// a descendant of i iff climbing (j - 1) / 2 repeatedly reaches
+// i; a node's descendant sum adds every such j, pair by pair,
+// with no subtree traversal anywhere
+fn oracle(level: Vec[i64]) -> i64 {
+    let n = level.len();
+    let mut count: i64 = 0;
+    for i in 0..n {
+        if level[i] == -1 { continue; }
+        let mut desc: i64 = 0;
+        for j in 0..n {
+            if j == i or level[j] == -1 { continue; }
+            let mut k = j;
+            while k > 0 {
+                k = (k - 1) / 2;
+                if k == i {
+                    desc += level[j];
+                    break;
+                }
+                if k < i { break; }
+            }
+        }
+        if level[i] == desc { count += 1; }
+    }
+    count
+}
+
+fn present_count(level: Vec[i64]) -> i64 {
+    let mut c: i64 = 0;
+    for i in 0..level.len() {
+        if level[i] != -1 { c += 1; }
+    }
+    c
+}
+
+fn all_zero(level: Vec[i64]) -> bool {
+    for i in 0..level.len() {
+        if level[i] > 0 { return false; }
+    }
+    true
+}
+
+// the same shape with every present value replaced: mode 0
+// zeroes it, mode 1 triples it (the -1 sentinel is kept)
+fn remapped(level: Vec[i64], mode: i64) -> Vec[i64] {
+    let mut a = level.clone();
+    for i in 0..a.len() {
+        if a[i] != -1 {
+            a[i] = if mode == 0 { 0 } else { a[i] * 3 };
+        }
+    }
+    a
+}
+
+fn mirror_into(level: Vec[i64], dst: mut ref Vec[i64], i: i64, j: i64) {
+    if i >= level.len() or level[i] == -1 { return; }
+    dst[j] = level[i];
+    mirror_into(level, mut dst, 2 * i + 1, 2 * j + 2);
+    mirror_into(level, mut dst, 2 * i + 2, 2 * j + 1);
+}
+
+// left and right children swapped at every node; the mirrored
+// heap index of a deep node can pass the original slot count
+// when the last level is truncated, so dst gets 2n slots (a
+// mirrored index is always < 2n) and keeps trailing -1s
+fn mirrored(level: Vec[i64]) -> Vec[i64] {
+    let mut dst: Vec[i64] = Vec.filled(2 * level.len(), -1);
+    mirror_into(level, mut dst, 0, 0);
+    dst
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the harness recipe: 1 to max_slots slots, absent under an
+// absent parent, otherwise absent with probability 1/4 or a
+// value in 0..5
+fn random_case(seed: mut ref i64, max_slots: i64) -> Vec[i64] {
+    let slots = 1 + next_random(mut seed) % max_slots;
+    let mut a: Vec[i64] = Vec.filled(slots, -1);
+    for i in 0..slots {
+        if i > 0 and a[(i - 1) / 2] == -1 { continue; }
+        let r = next_random(mut seed);
+        if i > 0 and r % 4 == 0 {
+            a[i] = -1;
+        } else {
+            a[i] = next_random(mut seed) % 6;
+        }
+    }
+    a
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1973;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let level = random_case(mut seed, 31);
+        let want = oracle(level);
+        let a0 = a0_count_nodes_descendant_sum(level);
+        let a1 = Solution1.count_nodes_descendant_sum(level.clone());
+        let a2 = a2_count_nodes_descendant_sum(level);
+        t.eq(a0, want);  // P1 arms = ancestor-chain oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.eq(a0_count_nodes_descendant_sum(remapped(level, 0)), present_count(level));  // P2 all-zero tree: every node matches
+        t.eq(a0_count_nodes_descendant_sum([level[0]]), if level[0] == 0 { 1 } else { 0 });  // P3 root alone matches iff it is 0
+        t.yes(a0 < present_count(level) or all_zero(level));  // P4 every node matching forces all values 0
+        t.eq(a0_count_nodes_descendant_sum(mirrored(level)), a0);  // P5 mirroring preserves the count
+        t.eq(a0_count_nodes_descendant_sum(remapped(level, 1)), a0);  // P6 tripling every value preserves the count
+        t.eq(a0, a1);  // P7 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
