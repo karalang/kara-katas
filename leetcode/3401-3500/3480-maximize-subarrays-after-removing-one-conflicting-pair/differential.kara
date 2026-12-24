@@ -1,0 +1,269 @@
+// LeetCode #3480: Maximize Subarrays After Removing
+// One Conflicting Pair -- differential test of the
+// three arms against a literal oracle, with twelve
+// more properties. Cases are random small instances
+// from the LCG (n in 2..10, m in 1..2n pairs, each
+// pair two distinct values in 1..n, so duplicate
+// pairs, tied smallest ends and shared endpoints are
+// all common).
+
+// ---- maximize_subarrays_after_removing_one_conflicting_pair.kara ----
+
+fn a0_max_subarrays(n: i64, conflicting_pairs: Vec[Vec[i64]]) -> i64 {
+    let m = conflicting_pairs.len();
+    let mut buckets: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n + 2 {
+        buckets.push([]);
+    }
+    for id in 0..m {
+        let x = conflicting_pairs[id][0];
+        let y = conflicting_pairs[id][1];
+        buckets[x.min(y)].push((x.max(y), id));
+    }
+    let mut credit: Vec[i64] = Vec.filled(m, 0);
+    let mut b1 = n + 1;
+    let mut b2 = n + 1;
+    let mut id1 = -1;
+    let mut base = 0;
+    for l in (1..n + 1).rev() {
+        for (b, id) in buckets[l].iter() {
+            if b < b1 {
+                b2 = b1;
+                b1 = b;
+                id1 = id;
+            } else if b < b2 {
+                b2 = b;
+            }
+        }
+        base += b1.min(n + 1) - l;
+        if id1 >= 0 {
+            credit[id1] += b2.min(n + 1) - b1.min(n + 1);
+        }
+    }
+    base + credit.iter().max().unwrap_or(0)
+}
+
+// ---- maximize_subarrays_after_removing_one_conflicting_pair_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_subarrays(n: i64, conflicting_pairs: Vec[Vec[i64]]) -> i64 {
+        let m = conflicting_pairs.len();
+        let mut buckets: Vec[Vec[(i64, i64)]] = [];
+        for _i in 0..n + 2 {
+            buckets.push([]);
+        }
+        for id in 0..m {
+            let x = conflicting_pairs[id][0];
+            let y = conflicting_pairs[id][1];
+            buckets[x.min(y)].push((x.max(y), id));
+        }
+        let mut first: Vec[i64] = Vec.filled(n + 2, n + 1);
+        let mut second: Vec[i64] = Vec.filled(n + 2, n + 1);
+        let mut owner: Vec[i64] = Vec.filled(n + 2, -1);
+        let mut b1 = n + 1;
+        let mut b2 = n + 1;
+        let mut id1 = -1;
+        for l in (1..n + 1).rev() {
+            for (b, id) in buckets[l].iter() {
+                if b < b1 {
+                    b2 = b1;
+                    b1 = b;
+                    id1 = id;
+                } else if b < b2 {
+                    b2 = b;
+                }
+            }
+            first[l] = b1;
+            second[l] = b2;
+            owner[l] = id1;
+        }
+        let mut credit: Vec[i64] = Vec.filled(m, 0);
+        let mut base = 0;
+        for l in 1..n + 1 {
+            base += first[l].min(n + 1) - l;
+            if owner[l] >= 0 {
+                credit[owner[l]] +=
+                    second[l].min(n + 1) - first[l].min(n + 1);
+            }
+        }
+        base + credit.iter().max().unwrap_or(0)
+    }
+}
+
+// ---- maximize_subarrays_after_removing_one_conflicting_pair_brute.kara ----
+
+fn a2_max_subarrays(n: i64, conflicting_pairs: Vec[Vec[i64]]) -> i64 {
+    let m = conflicting_pairs.len();
+    let mut ans = 0;
+    for removed in 0..m {
+        let mut total = 0;
+        for l in 1..n + 1 {
+            let mut limit = n + 1;
+            for j in 0..m {
+                if j != removed {
+                    let x = conflicting_pairs[j][0];
+                    let y = conflicting_pairs[j][1];
+                    if x.min(y) >= l {
+                        limit = limit.min(x.max(y));
+                    }
+                }
+            }
+            total += limit - l;
+        }
+        ans = ans.max(total);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal count with one pair skipped (skip = -1
+// skips none): enumerate every non-empty subarray
+// [l, r] and test every remaining pair for both of
+// its elements lying inside it, exactly as the
+// statement reads. No normalisation, no limits, no
+// credits.
+fn count_skip(n: i64, pairs: Vec[Vec[i64]], skip: i64) -> i64 {
+    let mut total = 0;
+    for l in 1..n + 1 {
+        for r in l..n + 1 {
+            let mut valid = true;
+            for j in 0..pairs.len() {
+                if j != skip {
+                    let x = pairs[j][0];
+                    let y = pairs[j][1];
+                    if l <= x and x <= r and l <= y and y <= r {
+                        valid = false;
+                    }
+                }
+            }
+            if valid {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+// the oracle: the best literal count over every
+// choice of the one removed pair.
+fn oracle(n: i64, pairs: Vec[Vec[i64]]) -> i64 {
+    let mut ans = 0;
+    for removed in 0..pairs.len() {
+        ans = ans.max(count_skip(n, pairs, removed));
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3480;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % (2 * n);
+        let mut pairs: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let a = 1 + next_random(mut seed) % n;
+            let mut b = 1 + next_random(mut seed) % (n - 1);
+            if b >= a {
+                b += 1;
+            }
+            pairs.push([a, b]);
+        }
+        let total = n * (n + 1) / 2;
+        let want = oracle(n, pairs);
+        let a0 = a0_max_subarrays(n, pairs);
+        let a1 = Solution1.max_subarrays(n, pairs);
+        let a2 = a2_max_subarrays(n, pairs);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 no removal can beat counting every
+        // subarray.
+        t.yes(want <= total);
+        // P3 removing a pair never hurts: the answer
+        // is at least the count with nothing removed.
+        t.yes(want >= count_skip(n, pairs, -1));
+        // P4 every singleton is valid whatever remains.
+        t.yes(want >= n);
+        // P5 some single removal achieves the answer,
+        // recomputed removal by removal.
+        let mut best = 0;
+        for removed in 0..m {
+            best = best.max(count_skip(n, pairs, removed));
+        }
+        t.eq(best, want);
+        // P6 mirroring every position x to n + 1 - x
+        // mirrors every subarray, so the answer is
+        // unchanged.
+        let mut mirrored: Vec[Vec[i64]] = [];
+        for p in pairs.iter() {
+            mirrored.push([n + 1 - p[0], n + 1 - p[1]]);
+        }
+        t.eq(a0_max_subarrays(n, mirrored), want);
+        // P7 the order the pairs are listed in cannot
+        // matter.
+        let reversed: Vec[Vec[i64]] =
+            pairs.iter().rev().cloned().collect();
+        t.eq(Solution1.max_subarrays(n, reversed), want);
+        // P8 duplicating the first pair cannot help:
+        // one copy always survives the removal, so the
+        // best achievable count can only drop.
+        let mut duplicated: Vec[Vec[i64]] =
+            pairs.iter().cloned().collect();
+        duplicated.push([pairs[0][0], pairs[0][1]]);
+        t.yes(a2_max_subarrays(n, duplicated) <= want);
+        // P9 with a single pair, removing it leaves
+        // every subarray valid.
+        t.eq(a0_max_subarrays(n, [[pairs[0][0], pairs[0][1]]]), total);
+        // P10 the adjacent chain (1,2), (2,3), ...:
+        // after one removal every valid subarray is a
+        // singleton, plus the one length-2 subarray
+        // across the removed link.
+        let mut chain: Vec[Vec[i64]] = [];
+        for i in 1..n {
+            chain.push([i, i + 1]);
+        }
+        t.eq(a0_max_subarrays(n, chain), n + 1);
+        // P11 the answer beats removing the first or
+        // the last pair specifically.
+        t.yes(
+            want >= count_skip(n, pairs, 0)
+                and want >= count_skip(n, pairs, m - 1),
+        );
+        // P12 one pair removed leaves nothing (the
+        // whole array counts); two or more leave a
+        // pair behind, so the whole array never
+        // counts.
+        if m == 1 {
+            t.eq(want, total);
+        } else {
+            t.yes(want <= total - 1);
+        }
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,3 @@
+module maximize_subarrays_after_removing_one_conflicting_pair_bench
+
+go 1.24
