@@ -1,0 +1,3 @@
+module maximum_amount_of_money_robot_can_earn_bench
+
+go 1.24
