@@ -1,0 +1,88 @@
+// LeetCode #3543 bench -- Kara: the star
+// arm (boolean (node, sum) DP iterated
+// exactly k steps) on 80 DAGs generated
+// in the loop from the LCG (seed 3543).
+// Each case has n = 100: a backbone chain
+// i -> i + 1 whose weights 1..=10 are
+// drawn first (so 20-edge walks certainly
+// exist), then for each pair j >= i + 2
+// one draw, an edge i -> j when the draw
+// is 0 mod 24, weight from the next draw
+// -- about 300 edges, no duplicates, DAG
+// by label order. The arm is asked
+// k = 20, t = 600; generation is inside
+// the timed region. The checksum folds in
+// every answer as check = (check * 131 +
+// got + 1) % 1000000007.
+
+fn max_weight(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, t: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let width = t.min(10 * k + 1);
+    let mut cur = Vec.filled(n * width, false);
+    for node in 0..n {
+        cur[node * width] = true;
+    }
+    for _step in 0..k {
+        let mut next =
+            Vec.filled(n * width, false);
+        for e in edges.iter() {
+            let u = e[0];
+            let v = e[1];
+            let w = e[2];
+            for s in 0..width - w {
+                if cur[u * width + s] {
+                    next[v * width + s + w] = true;
+                }
+            }
+        }
+        cur = next;
+    }
+    let mut s = width - 1;
+    while s >= 0 {
+        for node in 0..n {
+            if cur[node * width + s] {
+                return s;
+            }
+        }
+        s -= 1;
+    }
+    0 - 1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let n = 100;
+    let mut seed = 3543;
+    let mut check: i64 = 0;
+    for _case in 0..80 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..n - 1 {
+            let w =
+                1 + next_random(mut seed) % 10;
+            edges.push([i, i + 1, w]);
+        }
+        for i in 0..n {
+            for j in i + 2..n {
+                if next_random(mut seed) % 24
+                        == 0 {
+                    let w = 1
+                        + next_random(mut seed)
+                            % 10;
+                    edges.push([i, j, w]);
+                }
+            }
+        }
+        let got = max_weight(n, edges, 20, 600);
+        check = (check * 131 + got + 1)
+            % 1000000007;
+    }
+    println(f"80 cases: checksum {check}");
+}
