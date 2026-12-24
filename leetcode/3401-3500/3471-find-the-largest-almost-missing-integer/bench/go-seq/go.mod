@@ -1,0 +1,3 @@
+module find_the_largest_almost_missing_integer_bench
+
+go 1.24
