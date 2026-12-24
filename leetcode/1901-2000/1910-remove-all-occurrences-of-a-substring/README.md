@@ -89,5 +89,10 @@ on this machine, so the Go mirror in particular is untested).
 
 BENCHTAB
 
-Benchmark numbers are pending a hyperfine run of `bench/bench.sh`; no
-measurements are recorded yet.
+Measured by hand under the build lock (1-minute load average about 3.8
+at the start and 3.2 at the end, with sibling katas benching on the same
+VM, so the medians are soft), one warmup run then medians of 5 whole-
+process runs: Kara 120 ms, Rust 196 ms (202 ms with overflow checks on),
+C 100 ms, and Python 3.47 s (median of 3). The sink above was verified
+identical across the Kara, Rust, C and Python mirrors. The Go mirror is
+written but untested -- no Go toolchain on this machine.

@@ -68,5 +68,10 @@ of 20000 ribbons: checksum 731193812`.
 
 BENCHTAB
 
-Benchmark numbers are pending a hyperfine run of `bench/bench.sh`; no
-measurements are recorded yet.
+Measured by hand under the build lock (1-minute load average about 3.1
+at the start and 3.9 at the end, with sibling katas benching on the same
+VM, so the medians are soft), one warmup run then medians of 5 whole-
+process runs: Kara 91 ms, Rust 105 ms (161 ms with overflow checks on),
+C 89 ms, and Python 3.00 s (median of 3). The sink above was verified
+identical across the Kara, Rust, C and Python mirrors. The Go mirror is
+written but untested -- no Go toolchain on this machine.

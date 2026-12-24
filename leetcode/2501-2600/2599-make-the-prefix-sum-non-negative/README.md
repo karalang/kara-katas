@@ -153,5 +153,12 @@ every implementation, rejection redraws included, so
 the numbers are as much about building the workload
 from the LCG as about the heap. BENCHTAB
 
+Measured by hand under the build lock (1-minute load average about 2.1
+at the start and 2.0 at the end, with sibling katas benching on the same
+VM, so the medians are soft), one warmup run then medians of 5 whole-
+process runs: Kara 40 ms, Rust 40 ms (40 ms with overflow checks on), C
+37 ms, and Python 3.69 s (median of 3). The sink above was verified
+identical across the Kara, Rust, C and Python mirrors.
+
 The Go mirror is written but untested -- no Go
 toolchain on this machine.

@@ -72,5 +72,10 @@ pairs: checksum 389895437`, the checksum folding each round's pairs.
 
 BENCHTAB
 
-Benchmark numbers are pending a hyperfine run of `bench/bench.sh`; no
-measurements are recorded yet.
+Measured by hand under the build lock (1-minute load average about 1.7
+at the start and 1.9 at the end, with sibling katas benching on the same
+VM, so the medians are soft), one warmup run then medians of 5 whole-
+process runs: Kara 576 ms, Rust 205 ms (215 ms with overflow checks on),
+C 110 ms, and Python 9.23 s (median of 3). The sink above was verified
+identical across the Kara, Rust, C and Python mirrors. The Go mirror is
+written but untested -- no Go toolchain on this machine.

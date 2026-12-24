@@ -154,6 +154,8 @@ is one counting pass and a short pair scan per string,
 so the numbers mostly price the generator and the
 per-case string allocation.
 
+BENCHTAB
+
 Measured by hand under the build lock (load average
 about 1.4 at the start, with sibling katas benching on
 the same VM, so the medians are soft), one warmup run

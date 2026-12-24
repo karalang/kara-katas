@@ -137,6 +137,8 @@ was verified identical across the Kara, Rust, C and
 Python mirrors. Generation is inside the timed
 region for every implementation.
 
+BENCHTAB
+
 | implementation | median |
 |---|---|
 | Kara | 623 ms |

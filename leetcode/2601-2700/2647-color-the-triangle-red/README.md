@@ -138,7 +138,13 @@ verified identical across the Kara, Rust, C and Python
 mirrors. Generation is inside the timed region for
 every implementation. BENCHTAB
 
-No timings are recorded here -- the sink above is from
-light compile-and-run verification only. The Go mirror
+Measured by hand under the build lock (1-minute load average about 1.8
+at the start and 1.9 at the end, with sibling katas benching on the same
+VM, so the medians are soft), one warmup run then medians of 5 whole-
+process runs: Kara 246 ms, Rust 72 ms (75 ms with overflow checks on), C
+62 ms, and Python 3.17 s (median of 3). The sink above was verified
+identical across the Kara, Rust, C and Python mirrors.
+
+The Go mirror
 is written but untested -- no Go toolchain on this
 machine.
