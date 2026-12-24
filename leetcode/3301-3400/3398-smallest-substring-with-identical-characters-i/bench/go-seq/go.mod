@@ -1,0 +1,3 @@
+module smallest_substring_with_identical_characters_i_bench
+
+go 1.24

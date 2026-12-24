@@ -1,0 +1,124 @@
+// LeetCode #3398: Smallest Substring With Identical
+// Characters I -- the star arm: binary-search the answer.
+// Feasibility is monotone (a longest run of at most k is
+// also at most k + 1), so search k in 1..=n for the
+// smallest whose flip count fits in numOps. For k > 1 a
+// run of length L needs L / (k + 1) flips -- one after
+// every k characters, and the flipped character cannot
+// merge the pieces either side because they are the
+// opposite bit -- summed over the runs. k = 1 is the
+// special case: the result must alternate, so it is one
+// of the two alternating strings and the cost is the
+// smaller mismatch count against them (the run formula
+// would give L / 2 per run, which double-counts flips
+// shared between neighbouring runs).
+
+fn flips_needed(s: ref String, k: i64, cap: i64) -> i64 {
+    if k == 1 {
+        let mut mismatches = 0;
+        for (i, b) in s.bytes().iter().enumerate() {
+            if b - b'0' != i % 2 {
+                mismatches += 1;
+            }
+        }
+        let other = s.len() - mismatches;
+        return if mismatches < other { mismatches } else { other };
+    }
+    let mut total = 0;
+    let mut run = 0;
+    let mut prev: i64 = -1;
+    for b in s.bytes().iter() {
+        let bit: i64 = b - b'0';
+        if bit == prev {
+            run += 1;
+        } else {
+            total += run / (k + 1);
+            if total > cap {
+                return total;
+            }
+            prev = bit;
+            run = 1;
+        }
+    }
+    total + run / (k + 1)
+}
+
+fn min_length(s: ref String, num_ops: i64) -> i64 {
+    let n = s.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut lo = 1;
+    let mut hi = n;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if flips_needed(s, mid, num_ops) <= num_ops {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` bits, three quarters of them '0', so runs are long
+// enough for the answer to spread past 1 and 2.
+fn random_bits(seed: mut ref i64, n: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(if next_random(mut seed) % 4 == 0 { '1' } else { '0' });
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_length("000001", 1),
+        min_length("0000", 2),
+        min_length("0101", 0),
+        min_length("", 0),
+        min_length("0", 0),
+        min_length("0", 1),
+        min_length("00", 0),
+        min_length("00", 1),
+        min_length("000", 0),
+        min_length("000", 1),
+        min_length("0000", 1),
+        min_length("00000", 1),
+        min_length("00000", 2),
+        min_length("00100", 0),
+        min_length("00100", 1),
+        min_length("010", 0),
+        min_length("0011", 1),
+        min_length("000111", 2),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 1000 zeros with 333 flips. One flip in
+    // every third position leaves runs of at most 2
+    // (1000 / 3 = 333 flips exactly), and alternating would
+    // take 500, so the answer is 2.
+    println(f"big case: {min_length("0".repeat(1000), 333)}");
+    // 2000 random cases: 1..80 bits, numOps up to a third of
+    // the length.
+    let mut seed = 3398;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 80;
+        let num_ops = next_random(mut seed) % (n / 3 + 1);
+        let s = random_bits(mut seed, n);
+        check = fold_check(check, min_length(s, num_ops));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
