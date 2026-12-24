@@ -1,0 +1,229 @@
+// LeetCode #3407: Substring Matching Pattern --
+// differential test of the three arms against a naive
+// occurrence-pair oracle, with nine more properties.
+// Cases are random strings from the LCG (s of 1..12
+// letters over a..c, pattern parts of 0..3 letters over
+// a..c), the same generation as each arm's harness.
+
+// ---- substring_matching_pattern.kara ----
+
+fn a0_kmp_end(h: Slice[u8], start: i64, pat: Slice[u8]) -> i64 {
+    let n = h.len();
+    let m = pat.len();
+    if m == 0 {
+        return start;
+    }
+    let mut lps: Vec[i64] = Vec.filled(m, 0);
+    let mut len = 0;
+    let mut i = 1;
+    while i < m {
+        if pat[i] == pat[len] {
+            len += 1;
+            lps[i] = len;
+            i += 1;
+        } else if len > 0 {
+            len = lps[len - 1];
+        } else {
+            i += 1;
+        }
+    }
+    let mut j = 0;
+    let mut i2 = start;
+    while i2 < n {
+        if h[i2] == pat[j] {
+            i2 += 1;
+            j += 1;
+            if j == m {
+                return i2;
+            }
+        } else if j > 0 {
+            j = lps[j - 1];
+        } else {
+            i2 += 1;
+        }
+    }
+    -1
+}
+
+fn a0_has_match(s: ref String, p: ref String) -> bool {
+    let parts = p.split_once("*").unwrap();
+    let h = s.bytes();
+    let end = a0_kmp_end(h, 0, parts.0.bytes());
+    if end == -1 {
+        return false;
+    }
+    a0_kmp_end(h, end, parts.1.bytes()) != -1
+}
+
+// ---- substring_matching_pattern_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn has_match(s: ref String, p: ref String) -> bool {
+        let parts = p.split_once("*").unwrap();
+        match s.find(parts.0) {
+            Some(i) => s[i + parts.0.len()..].contains(parts.1),
+            None => false,
+        }
+    }
+}
+
+// ---- substring_matching_pattern_brute.kara ----
+
+fn a2_has_match(s: ref String, p: ref String) -> bool {
+    let sb = s.bytes();
+    let pb = p.bytes();
+    let n = sb.len();
+    let m = pb.len();
+    for start in 0..n + 1 {
+        let mut dp: Vec[bool] = Vec.filled(m + 1, false);
+        dp[0] = true;
+        for j in 1..m + 1 {
+            if pb[j - 1] == b'*' and dp[j - 1] { dp[j] = true; }
+        }
+        if dp[m] { return true; }
+        for end in start..n {
+            let mut next: Vec[bool] = Vec.filled(m + 1, false);
+            for j in 1..m + 1 {
+                if pb[j - 1] == b'*' {
+                    next[j] = next[j - 1] or dp[j];
+                } else if pb[j - 1] == sb[end] {
+                    next[j] = dp[j - 1];
+                }
+            }
+            dp = next;
+            if dp[m] { return true; }
+        }
+    }
+    false
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every pair of literal occurrences, compared
+// byte by byte at every position -- a prefix occurrence
+// starting at i and a suffix occurrence starting at j with
+// j at or after the prefix's end. No KMP, no library
+// search, no DP; the empty part occurs at every gap.
+fn occurs_at(h: Slice[u8], at: i64, pat: Slice[u8]) -> bool {
+    if at + pat.len() > h.len() {
+        return false;
+    }
+    for j in 0..pat.len() {
+        if h[at + j] != pat[j] {
+            return false;
+        }
+    }
+    true
+}
+
+fn oracle(s: ref String, p: ref String) -> bool {
+    let parts = p.split_once("*").unwrap();
+    let h = s.bytes();
+    let pre = parts.0.bytes();
+    let suf = parts.1.bytes();
+    for i in 0..h.len() + 1 {
+        if occurs_at(h, i, pre) {
+            for j in i + pre.len()..h.len() + 1 {
+                if occurs_at(h, j, suf) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn reversed(t: ref String) -> String {
+    t.chars().rev().collect()
+}
+
+fn swap_ab(t: ref String) -> String {
+    t.chars().map(|c| if c == 'a' { 'b' } else if c == 'b' { 'a' } else { c }).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let letters: Vec[char] = "abc".chars().collect();
+    let mut seed = 3407;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        for _i in 0..n {
+            s.push(letters[next_random(mut seed) % 3]);
+        }
+        let pre_len = next_random(mut seed) % 4;
+        let mut p = String.new();
+        for _i in 0..pre_len {
+            p.push(letters[next_random(mut seed) % 3]);
+        }
+        p.push('*');
+        let suf_len = next_random(mut seed) % 4;
+        for _i in 0..suf_len {
+            p.push(letters[next_random(mut seed) % 3]);
+        }
+        let want = oracle(s, p);
+        let a0 = a0_has_match(s, p);
+        let a1 = Solution1.has_match(s, p);
+        let a2 = a2_has_match(s, p);
+        t.eq(a0, want);  // P1 arms = occurrence-pair oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the star alone, and s anchored on either side
+        // of it, always match.
+        t.yes(a0_has_match(s, "*"));
+        let star_s = "*".to_string() + s.clone();
+        t.yes(a0_has_match(s, star_s));
+        let s_star = s.clone() + "*".to_string();
+        t.yes(a0_has_match(s, s_star));
+        // P3 reversing both strings preserves the answer:
+        // prefix and suffix trade places.
+        t.eq(a0_has_match(reversed(s), reversed(p)), want);
+        // P4 padding s with a letter the pattern never uses
+        // preserves the answer.
+        t.eq(a0_has_match("z" + s + "z", p), want);
+        // P5 swapping a and b in both strings preserves it.
+        t.eq(a0_has_match(swap_ab(s), swap_ab(p)), want);
+        // P6 a match survives growing s on either side.
+        t.yes(not want or a0_has_match(s + "a", p));
+        t.yes(not want or a0_has_match("a" + s, p));
+        // P7 a part with a letter outside s's alphabet
+        // never occurs, on either side of the star.
+        t.yes(not a0_has_match(s, "z*"));
+        t.yes(not a0_has_match(s, "*z"));
+        // P8 the parts concatenated match themselves with
+        // the star empty, and with a letter for it to eat.
+        let parts = p.split_once("*").unwrap();
+        let joined = parts.0.to_string() + parts.1.to_string();
+        t.yes(a0_has_match(joined, p));
+        let padded = parts.0.to_string() + "a".to_string() + parts.1.to_string();
+        t.yes(a0_has_match(padded, p));
+        // P9 a match needs room for both parts: their total
+        // length never exceeds s when the answer is true.
+        t.yes(not want or pre_len + suf_len <= n);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want as i64) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
