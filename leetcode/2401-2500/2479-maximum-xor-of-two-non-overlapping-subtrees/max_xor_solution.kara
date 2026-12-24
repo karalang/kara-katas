@@ -1,0 +1,250 @@
+// LeetCode #2479: Maximum XOR of Two Non-Overlapping
+// Subtrees -- the Solution arm: Euler-tour intervals and a
+// sweep. Rooted at 0, a subtree is a node with all its
+// descendants; a depth-first walk stamps each node with
+// the interval [tin, tout] of entry times inside its
+// subtree, so two subtrees are disjoint exactly when their
+// intervals are, and one interval then lies wholly to the
+// left of the other. Sweeping the nodes in tin order while
+// a binary trie holds every subtree whose interval has
+// already ended (tout before the current tin) therefore
+// prices every disjoint pair at its right-hand root, and
+// no overlapping pair ever: an ancestor's interval contains
+// the current tin, so it has not ended, and a descendant's
+// interval starts later, so it is not in the trie yet. The
+// root's interval ends last and is never inserted, which
+// is right -- it overlaps everything. A chain's intervals
+// all nest, nothing is ever inserted before a query, and
+// the answer stays the required 0; n < 2, outside the
+// stated constraints, also answers 0. The walk is an
+// explicit stack (state 0 stamps tin and descends, state 1
+// stamps tout), so a 5 * 10^4 chain does not recurse.
+// Subtree sums fold up the parent chain in reverse entry
+// order. Sums reach 5 * 10^4 * 10^9 < 2^46, so the trie
+// walks bits 47..0 preferring the opposite bit; it is two
+// flat child arrays, -1 for absent. Nodes are bucketed by
+// tout so the sweep inserts each sum exactly once.
+// O(n * 48) time, O(n * 48) trie space in the worst case.
+
+fn adjacency(n: i64, edges: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut adjacent: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for edge in edges.iter() {
+        adjacent[edge[0]].push(edge[1]);
+        adjacent[edge[1]].push(edge[0]);
+    }
+    adjacent
+}
+
+fn trie_insert(next0: mut ref Vec[i64], next1: mut ref Vec[i64], x: i64) {
+    let mut node = 0;
+    let mut bit = 47;
+    while bit >= 0 {
+        if (x >> bit) & 1 == 0 {
+            if next0[node] < 0 {
+                next0[node] = next0.len();
+                next0.push(-1);
+                next1.push(-1);
+            }
+            node = next0[node];
+        } else {
+            if next1[node] < 0 {
+                next1[node] = next1.len();
+                next0.push(-1);
+                next1.push(-1);
+            }
+            node = next1[node];
+        }
+        bit -= 1;
+    }
+}
+
+// the largest xor of x with any inserted sum; the caller
+// only queries once something has been inserted
+fn trie_query(next0: Vec[i64], next1: Vec[i64], x: i64) -> i64 {
+    let mut node = 0;
+    let mut best = 0;
+    let mut bit = 47;
+    while bit >= 0 {
+        if (x >> bit) & 1 == 0 {
+            if next1[node] >= 0 {
+                best = best | (1 << bit);
+                node = next1[node];
+            } else {
+                node = next0[node];
+            }
+        } else {
+            if next0[node] >= 0 {
+                best = best | (1 << bit);
+                node = next0[node];
+            } else {
+                node = next1[node];
+            }
+        }
+        bit -= 1;
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_xor(n: i64, edges: Vec[Vec[i64]], values: Vec[i64]) -> i64 {
+        if n < 2 { return 0; }
+        let adjacent = adjacency(n, edges);
+        // Euler tour by explicit stack: (node, parent, state)
+        // on three parallel stacks, state 0 = enter, 1 = leave
+        let mut parent: Vec[i64] = Vec.filled(n, -1);
+        let mut tin: Vec[i64] = Vec.filled(n, -1);
+        let mut tout: Vec[i64] = Vec.filled(n, -1);
+        let mut by_tin: Vec[i64] = Vec.filled(n, -1);
+        let mut timer = 0;
+        let mut nodes: Vec[i64] = [0].to_vec();
+        let mut parents: Vec[i64] = [-1].to_vec();
+        let mut states: Vec[i64] = [0].to_vec();
+        while nodes.len() > 0 {
+            let node = nodes.pop().unwrap();
+            let par = parents.pop().unwrap();
+            let state = states.pop().unwrap();
+            if state == 1 {
+                tout[node] = timer - 1;
+            } else {
+                parent[node] = par;
+                tin[node] = timer;
+                by_tin[timer] = node;
+                timer += 1;
+                nodes.push(node);
+                parents.push(par);
+                states.push(1);
+                for child in adjacent[node].iter() {
+                    if child != par {
+                        nodes.push(child);
+                        parents.push(node);
+                        states.push(0);
+                    }
+                }
+            }
+        }
+        // subtree sums: fold each node into its parent,
+        // latest entry first
+        let mut sums = values.clone();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            let node = by_tin[i];
+            if node != 0 { sums[parent[node]] += sums[node]; }
+        }
+        // bucket the nodes by tout, then sweep in tin order,
+        // inserting every interval that has already ended
+        let mut by_tout: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        for node in 0..n {
+            by_tout[tout[node]].push(node);
+        }
+        let mut next0: Vec[i64] = Vec.filled(1, -1);
+        let mut next1: Vec[i64] = Vec.filled(1, -1);
+        let mut inserted = 0;
+        let mut best = 0;
+        let mut ended = 0;
+        for t in 0..n {
+            while ended < t {
+                for node in by_tout[ended].iter() {
+                    trie_insert(mut next0, mut next1, sums[node]);
+                    inserted += 1;
+                }
+                ended += 1;
+            }
+            if inserted > 0 {
+                let got = trie_query(next0, next1, sums[by_tin[t]]);
+                if got > best { best = got; }
+            }
+        }
+        best
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree: 2..10 nodes, each node i > 0 hung on a
+// uniform earlier parent (so chains and stars both occur,
+// chains rarely), values 1..16 so subtree sums stay small
+// and their xors collide and cancel often
+fn random_case(seed: mut ref i64) -> (i64, Vec[Vec[i64]], Vec[i64]) {
+    let n = 2 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        edges.push([next_random(mut seed) % i, i].to_vec());
+    }
+    let mut values: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        values.push(1 + next_random(mut seed) % 16);
+    }
+    (n, edges, values)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_xor(6, [[0, 1].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [1, 4].to_vec(), [2, 5].to_vec()].to_vec(), [2, 8, 3, 6, 2, 5].to_vec()),
+        Solution.max_xor(3, [[0, 1].to_vec(), [1, 2].to_vec()].to_vec(), [4, 6, 1].to_vec()),
+        Solution.max_xor(2, [[0, 1].to_vec()].to_vec(), [5, 9].to_vec()),
+        Solution.max_xor(1, Vec.new(), [7].to_vec()),
+        Solution.max_xor(3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [1, 8, 7].to_vec()),
+        Solution.max_xor(3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [100, 8, 8].to_vec()),
+        Solution.max_xor(4, [[0, 1].to_vec(), [1, 2].to_vec(), [2, 3].to_vec()].to_vec(), [8, 4, 2, 1].to_vec()),
+        Solution.max_xor(7, [[0, 1].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [1, 4].to_vec(), [2, 5].to_vec(), [2, 6].to_vec()].to_vec(), [1, 1, 1, 1, 1, 1, 1].to_vec()),
+        Solution.max_xor(3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [1, 1000000000, 999999999].to_vec()),
+        Solution.max_xor(3, [[0, 1].to_vec(), [0, 2].to_vec()].to_vec(), [1000000000, 16, 15].to_vec()),
+        Solution.max_xor(4, [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec(), [1, 8, 7, 16].to_vec()),
+        Solution.max_xor(4, [[0, 1].to_vec(), [1, 2].to_vec(), [1, 3].to_vec()].to_vec(), [5, 5, 8, 7].to_vec()),
+        Solution.max_xor(3, [[2, 0].to_vec(), [1, 0].to_vec()].to_vec(), [1, 8, 7].to_vec()),
+        Solution.max_xor(5, [[0, 1].to_vec(), [0, 2].to_vec(), [2, 3].to_vec(), [2, 4].to_vec()].to_vec(), [1, 32, 16, 8, 7].to_vec()),
+        Solution.max_xor(4, [[0, 1].to_vec(), [0, 2].to_vec(), [0, 3].to_vec()].to_vec(), [1, 10, 10, 3].to_vec()),
+        Solution.max_xor(2, [[0, 1].to_vec()].to_vec(), [1, 1].to_vec()),
+        Solution.max_xor(7, [[0, 1].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [1, 4].to_vec(), [2, 5].to_vec(), [2, 6].to_vec()].to_vec(), [3, 10, 5, 6, 9, 12, 3].to_vec()),
+        Solution.max_xor(6, [[0, 1].to_vec(), [0, 2].to_vec(), [1, 3].to_vec(), [2, 4].to_vec(), [2, 5].to_vec()].to_vec(), [1, 16, 1, 15, 8, 7].to_vec()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every rooted tree on 2..6 nodes (every
+    // parent sequence, (n - 1)! of them) with every choice
+    // of values in {1, 8} -- 8564 combos covering chains
+    // (no pair), stars, and sums that cancel to 0
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 2..7 {
+        let mut parent_combos = 1;
+        for i in 1..n { parent_combos = parent_combos * i; }
+        let mut value_combos = 1;
+        for _ in 0..n { value_combos = value_combos * 2; }
+        for code in 0..(parent_combos * value_combos) {
+            let mut rest = code;
+            let mut values: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                values.push(if rest % 2 == 1 { 8 } else { 1 });
+                rest = rest / 2;
+            }
+            let mut edges: Vec[Vec[i64]] = Vec.new();
+            for i in 1..n {
+                edges.push([rest % i, i].to_vec());
+                rest = rest / i;
+            }
+            let got = Solution.max_xor(n, edges, values);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 8564 combos, {total} xor in all, checksum {check}");
+    let mut seed = 2479;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (n, edges, values) = random_case(mut seed);
+        let got = Solution.max_xor(n, edges, values);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} xor in all, checksum {check}");
+}
