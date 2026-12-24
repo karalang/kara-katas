@@ -1,0 +1,540 @@
+// LeetCode #3433: Count Mentions Per User --
+// differential test of the three arms against a
+// latest-offline oracle, with fifteen more
+// properties. Cases are random event lists from
+// the LCG (1..6 users, 0..16 events, time steps
+// multiples of 15 up to 60 so return instants and
+// same-timestamp status changes occur often;
+// OFFLINE only for a user online at that time, as
+// guaranteed), plus fixed example and edge cases
+// up front.
+
+// ---- count_mentions_per_user.kara ----
+
+fn a0_count_mentions(number_of_users: i64, events: Vec[Vec[String]]) -> Vec[i64] {
+    let mut ev = events.clone();
+    ev.sort_by(|a, b| {
+        let ta = i64.parse(a[1]).unwrap();
+        let tb = i64.parse(b[1]).unwrap();
+        if ta != tb {
+            ta.cmp(tb)
+        } else if a[0] == b[0] {
+            Ordering.Equal
+        } else if a[0] == "OFFLINE" {
+            Ordering.Less
+        } else {
+            Ordering.Greater
+        }
+    });
+    let mut ans: Vec[i64] = Vec.filled(number_of_users, 0);
+    let mut back: Vec[i64] = Vec.filled(number_of_users, 0);
+    let mut all_lazy = 0;
+    for e in ev.iter() {
+        let t = i64.parse(e[1]).unwrap();
+        if e[0] == "OFFLINE" {
+            back[i64.parse(e[2]).unwrap()] = t + 60;
+        } else {
+            for tok in e[2].split(" ") {
+                if tok == "ALL" {
+                    all_lazy += 1;
+                } else if tok == "HERE" {
+                    for i in 0..number_of_users {
+                        if back[i] <= t {
+                            ans[i] += 1;
+                        }
+                    }
+                } else {
+                    ans[i64.parse(tok.substring(2)).unwrap()] += 1;
+                }
+            }
+        }
+    }
+    for i in 0..number_of_users {
+        ans[i] += all_lazy;
+    }
+    ans
+}
+
+// ---- count_mentions_per_user_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_mentions(number_of_users: i64, events: Vec[Vec[String]]) -> Vec[i64] {
+        let mut ev = events.clone();
+        ev.sort_by(|a, b| {
+            let ta = i64.parse(a[1]).unwrap();
+            let tb = i64.parse(b[1]).unwrap();
+            if ta != tb {
+                ta.cmp(tb)
+            } else if a[0] == b[0] {
+                Ordering.Equal
+            } else if a[0] == "OFFLINE" {
+                Ordering.Less
+            } else {
+                Ordering.Greater
+            }
+        });
+        let mut ans: Vec[i64] = Vec.filled(number_of_users, 0);
+        let mut online: Vec[bool] = Vec.filled(number_of_users, true);
+        let mut expiry_t: Vec[i64] = Vec.new();
+        let mut expiry_u: Vec[i64] = Vec.new();
+        let mut head = 0;
+        for e in ev.iter() {
+            let t = i64.parse(e[1]).unwrap();
+            while head < expiry_t.len() and expiry_t[head] <= t {
+                online[expiry_u[head]] = true;
+                head += 1;
+            }
+            if e[0] == "OFFLINE" {
+                let u = i64.parse(e[2]).unwrap();
+                online[u] = false;
+                expiry_t.push(t + 60);
+                expiry_u.push(u);
+            } else {
+                for tok in e[2].split(" ") {
+                    if tok == "ALL" {
+                        for i in 0..number_of_users {
+                            ans[i] += 1;
+                        }
+                    } else if tok == "HERE" {
+                        for i in 0..number_of_users {
+                            if online[i] {
+                                ans[i] += 1;
+                            }
+                        }
+                    } else {
+                        ans[i64.parse(tok.substring(2)).unwrap()] += 1;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- count_mentions_per_user_brute.kara ----
+
+fn a2_count_mentions(number_of_users: i64, events: Vec[Vec[String]]) -> Vec[i64] {
+    let mut ev = events.clone();
+    ev.sort_by(|a, b| {
+        let ta = i64.parse(a[1]).unwrap();
+        let tb = i64.parse(b[1]).unwrap();
+        if ta != tb {
+            ta.cmp(tb)
+        } else if a[0] == b[0] {
+            Ordering.Equal
+        } else if a[0] == "OFFLINE" {
+            Ordering.Less
+        } else {
+            Ordering.Greater
+        }
+    });
+    let mut ans: Vec[i64] = Vec.filled(number_of_users, 0);
+    for e in ev.iter() {
+        if e[0] == "MESSAGE" {
+            let t = i64.parse(e[1]).unwrap();
+            let mut online: Vec[bool] = Vec.filled(number_of_users, true);
+            for o in ev.iter() {
+                if o[0] == "OFFLINE" {
+                    let ot = i64.parse(o[1]).unwrap();
+                    if ot <= t and t < ot + 60 {
+                        online[i64.parse(o[2]).unwrap()] = false;
+                    }
+                }
+            }
+            for tok in e[2].split(" ") {
+                if tok == "ALL" {
+                    for i in 0..number_of_users {
+                        ans[i] += 1;
+                    }
+                } else if tok == "HERE" {
+                    for i in 0..number_of_users {
+                        if online[i] {
+                            ans[i] += 1;
+                        }
+                    }
+                } else {
+                    ans[i64.parse(tok.substring(2)).unwrap()] += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle decides online-ness per user per
+// message from the *latest* offline event for that
+// user at or before the message time: online when
+// there is none, or when that offline start + 60
+// has been reached. No arm phrases it that way --
+// the star keeps a return-time array swept in
+// order, the solution flips explicit flags from an
+// expiry queue, and the brute marks every covering
+// offline interval afresh per message.
+fn online_at(events: Vec[Vec[String]], user: i64, t: i64) -> bool {
+    let mut found = false;
+    let mut latest = 0;
+    for o in events.iter() {
+        if o[0] == "OFFLINE" and i64.parse(o[2]).unwrap() == user {
+            let ot = i64.parse(o[1]).unwrap();
+            if ot <= t and (not found or ot > latest) {
+                found = true;
+                latest = ot;
+            }
+        }
+    }
+    not found or t >= latest + 60
+}
+
+fn oracle(number_of_users: i64, events: Vec[Vec[String]]) -> Vec[i64] {
+    let mut ev = events.clone();
+    ev.sort_by(|a, b| {
+        let ta = i64.parse(a[1]).unwrap();
+        let tb = i64.parse(b[1]).unwrap();
+        if ta != tb {
+            ta.cmp(tb)
+        } else if a[0] == b[0] {
+            Ordering.Equal
+        } else if a[0] == "OFFLINE" {
+            Ordering.Less
+        } else {
+            Ordering.Greater
+        }
+    });
+    let mut ans: Vec[i64] = Vec.filled(number_of_users, 0);
+    for e in ev.iter() {
+        if e[0] == "MESSAGE" {
+            let t = i64.parse(e[1]).unwrap();
+            for tok in e[2].split(" ") {
+                if tok == "ALL" {
+                    for i in 0..number_of_users {
+                        ans[i] += 1;
+                    }
+                } else if tok == "HERE" {
+                    for i in 0..number_of_users {
+                        if online_at(ev, i, t) {
+                            ans[i] += 1;
+                        }
+                    }
+                } else {
+                    ans[i64.parse(tok.substring(2)).unwrap()] += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// Boundary-rich generation: time steps are
+// multiples of 15 up to 60, so messages land
+// exactly on return instants (offline + 60) and on
+// offline timestamps often. Eight draws per event
+// as in the harness; OFFLINE only for a candidate
+// online at that time.
+fn gen_case(seed: mut ref i64, users: i64, n_events: i64) -> Vec[Vec[String]] {
+    let mut ev: Vec[Vec[String]] = Vec.new();
+    let mut back: Vec[i64] = Vec.filled(users, 0);
+    let mut t = 0;
+    for _i in 0..n_events {
+        t += (next_random(mut seed) % 5) * 15;
+        let kind = next_random(mut seed) % 4;
+        let cand = next_random(mut seed) % users;
+        let mtype = next_random(mut seed) % 3;
+        let k = 1 + next_random(mut seed) % 3;
+        let u0 = next_random(mut seed) % users;
+        let u1 = next_random(mut seed) % users;
+        let u2 = next_random(mut seed) % users;
+        if kind == 0 and back[cand] <= t {
+            ev.push(["OFFLINE", f"{t}", f"{cand}"]);
+            back[cand] = t + 60;
+        } else {
+            let mentions = if mtype == 0 {
+                "ALL"
+            } else if mtype == 1 {
+                "HERE"
+            } else {
+                let toks_all: Vec[i64] = [u0, u1, u2];
+                let mut parts: Vec[String] = Vec.new();
+                for j in 0..k {
+                    parts.push(f"id{toks_all[j]}");
+                }
+                parts.join(" ")
+            };
+            ev.push(["MESSAGE", f"{t}", mentions]);
+        }
+    }
+    ev
+}
+
+fn reversed(events: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    let n = events.len();
+    for i in 0..n {
+        out.push(events[n - 1 - i].clone());
+    }
+    out
+}
+
+fn rotated(events: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    let n = events.len();
+    for i in 0..n {
+        out.push(events[(i + 1) % n].clone());
+    }
+    out
+}
+
+fn without_offline(events: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    for e in events.iter() {
+        if e[0] == "MESSAGE" {
+            out.push(e.clone());
+        }
+    }
+    out
+}
+
+fn without_messages(events: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    for e in events.iter() {
+        if e[0] == "OFFLINE" {
+            out.push(e.clone());
+        }
+    }
+    out
+}
+
+fn here_to_all(events: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    for e in events.iter() {
+        if e[0] == "MESSAGE" {
+            let mut parts: Vec[String] = Vec.new();
+            for tok in e[2].split(" ") {
+                if tok == "HERE" {
+                    parts.push("ALL");
+                } else {
+                    parts.push(f"{tok}");
+                }
+            }
+            out.push(["MESSAGE", e[1].clone(), parts.join(" ")]);
+        } else {
+            out.push(e.clone());
+        }
+    }
+    out
+}
+
+fn shifted(events: Vec[Vec[String]], delta: i64) -> Vec[Vec[String]] {
+    let mut out: Vec[Vec[String]] = Vec.new();
+    for e in events.iter() {
+        let t = i64.parse(e[1]).unwrap() + delta;
+        out.push([e[0].clone(), f"{t}", e[2].clone()]);
+    }
+    out
+}
+
+fn appended(events: Vec[Vec[String]], extra: Vec[Vec[String]]) -> Vec[Vec[String]] {
+    let mut out = events.clone();
+    for e in extra.iter() {
+        out.push(e.clone());
+    }
+    out
+}
+
+fn plus(ans: Vec[i64], first: i64, rest: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..ans.len() {
+        out.push(ans[i] + if i == 0 { first } else { rest });
+    }
+    out
+}
+
+fn scaled(ans: Vec[i64], factor: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for x in ans.iter() {
+        out.push(x * factor);
+    }
+    out
+}
+
+fn componentwise_ge(a: Vec[i64], b: Vec[i64]) -> bool {
+    for i in 0..a.len() {
+        if a[i] < b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, the
+    // empty event list, the exact return instant
+    // and the minute before it, a same-timestamp
+    // status change listed after its message, and
+    // duplicate id tokens, on all three arms and
+    // the oracle.
+    t.eq_vec(a0_count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "71", "HERE"]]), [2, 2]);
+    t.eq_vec(Solution1.count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "71", "HERE"]]), [2, 2]);
+    t.eq_vec(a2_count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "71", "HERE"]]), [2, 2]);
+    t.eq_vec(oracle(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "71", "HERE"]]), [2, 2]);
+    t.eq_vec(a0_count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "12", "ALL"]]), [2, 2]);
+    t.eq_vec(Solution1.count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "12", "ALL"]]), [2, 2]);
+    t.eq_vec(a2_count_mentions(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "12", "ALL"]]), [2, 2]);
+    t.eq_vec(oracle(2, [["MESSAGE", "10", "id1 id0"], ["OFFLINE", "11", "0"], ["MESSAGE", "12", "ALL"]]), [2, 2]);
+    t.eq_vec(a0_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "12", "HERE"]]), [0, 1]);
+    t.eq_vec(Solution1.count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "12", "HERE"]]), [0, 1]);
+    t.eq_vec(a2_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "12", "HERE"]]), [0, 1]);
+    t.eq_vec(oracle(2, [["OFFLINE", "10", "0"], ["MESSAGE", "12", "HERE"]]), [0, 1]);
+    t.eq_vec(a0_count_mentions(1, []), [0]);
+    t.eq_vec(Solution1.count_mentions(1, []), [0]);
+    t.eq_vec(a2_count_mentions(1, []), [0]);
+    t.eq_vec(oracle(1, []), [0]);
+    t.eq_vec(a0_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "70", "HERE"]]), [1, 1]);
+    t.eq_vec(Solution1.count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "70", "HERE"]]), [1, 1]);
+    t.eq_vec(a2_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "70", "HERE"]]), [1, 1]);
+    t.eq_vec(oracle(2, [["OFFLINE", "10", "0"], ["MESSAGE", "70", "HERE"]]), [1, 1]);
+    t.eq_vec(a0_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "69", "HERE"]]), [0, 1]);
+    t.eq_vec(Solution1.count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "69", "HERE"]]), [0, 1]);
+    t.eq_vec(a2_count_mentions(2, [["OFFLINE", "10", "0"], ["MESSAGE", "69", "HERE"]]), [0, 1]);
+    t.eq_vec(oracle(2, [["OFFLINE", "10", "0"], ["MESSAGE", "69", "HERE"]]), [0, 1]);
+    t.eq_vec(a0_count_mentions(2, [["MESSAGE", "10", "HERE"], ["OFFLINE", "10", "0"]]), [0, 1]);
+    t.eq_vec(Solution1.count_mentions(2, [["MESSAGE", "10", "HERE"], ["OFFLINE", "10", "0"]]), [0, 1]);
+    t.eq_vec(a2_count_mentions(2, [["MESSAGE", "10", "HERE"], ["OFFLINE", "10", "0"]]), [0, 1]);
+    t.eq_vec(oracle(2, [["MESSAGE", "10", "HERE"], ["OFFLINE", "10", "0"]]), [0, 1]);
+    t.eq_vec(a0_count_mentions(2, [["MESSAGE", "5", "id0 id0 id1 id0"]]), [3, 1]);
+    t.eq_vec(Solution1.count_mentions(2, [["MESSAGE", "5", "id0 id0 id1 id0"]]), [3, 1]);
+    t.eq_vec(a2_count_mentions(2, [["MESSAGE", "5", "id0 id0 id1 id0"]]), [3, 1]);
+    t.eq_vec(oracle(2, [["MESSAGE", "5", "id0 id0 id1 id0"]]), [3, 1]);
+    let mut seed = 3433;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let users = 1 + next_random(mut seed) % 6;
+        let n_events = next_random(mut seed) % 17;
+        let ev = gen_case(mut seed, users, n_events);
+        let want = oracle(users, ev);
+        let a0 = a0_count_mentions(users, ev);
+        let a1 = Solution1.count_mentions(users, ev);
+        let a2 = a2_count_mentions(users, ev);
+        t.eq_vec(a0, want);  // P1 arms = latest-offline oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 bounds: every count is between 0 and the
+        // total token count, and the sum is at most
+        // users * tokens (only ALL/HERE can mention
+        // more than one user per token).
+        let mut tokens = 0;
+        for e in ev.iter() {
+            if e[0] == "MESSAGE" {
+                for _tok in e[2].split(" ") {
+                    tokens += 1;
+                }
+            }
+        }
+        let mut bounded = true;
+        let mut total = 0;
+        for x in want.iter() {
+            if x < 0 or x > tokens {
+                bounded = false;
+            }
+            total += x;
+        }
+        t.yes(bounded and total <= users * tokens);
+        // P3 reversing the event list changes nothing:
+        // the sort restores time order and puts status
+        // changes before same-time messages, and
+        // same-kind ties only add counts.
+        t.eq_vec(a0_count_mentions(users, reversed(ev)), want);
+        // P4 rotating the event list likewise.
+        t.eq_vec(Solution1.count_mentions(users, rotated(ev)), want);
+        // P5 deleting every OFFLINE event can only add
+        // HERE mentions, never remove any.
+        let no_off = a2_count_mentions(users, without_offline(ev));
+        t.yes(componentwise_ge(no_off, want));
+        // P6 rewriting HERE as ALL gives exactly the
+        // no-offline answer: with nobody ever offline
+        // HERE already reaches everyone.
+        t.eq_vec(a0_count_mentions(users, here_to_all(ev)), no_off);
+        // P7 appending an ALL message long after every
+        // return (generated times stay under 1000)
+        // adds exactly one to every user.
+        let with_all = Solution1.count_mentions(users, appended(ev, [["MESSAGE", "100000", "ALL"]]));
+        t.eq_vec(with_all, plus(want, 1, 1));
+        // P8 appending a HERE at that same late time
+        // does the same, since everyone is back.
+        t.eq_vec(a2_count_mentions(users, appended(ev, [["MESSAGE", "100000", "HERE"]])), with_all);
+        // P9 appending duplicate id0 tokens adds two
+        // to user 0 and nothing to anyone else.
+        t.eq_vec(a0_count_mentions(users, appended(ev, [["MESSAGE", "100000", "id0 id0"]])), plus(want, 2, 0));
+        // P10 shifting every timestamp by the same
+        // amount preserves all intervals and ties.
+        t.eq_vec(Solution1.count_mentions(users, shifted(ev, 500)), want);
+        // P11 deleting every MESSAGE leaves all zeros,
+        // however much offline activity remains.
+        t.eq_vec(a2_count_mentions(users, without_messages(ev)), Vec.filled(users, 0));
+        // P12 the whole timeline repeated 100000 later
+        // (everyone back online long before the copy)
+        // exactly doubles every count.
+        let doubled = a0_count_mentions(users, appended(ev, shifted(ev, 100000)));
+        t.eq_vec(doubled, scaled(want, 2));
+        // P13 sum identity: the total is ALL tokens
+        // times users, plus one per id token, plus the
+        // online headcount at each HERE token.
+        let mut rhs = 0;
+        for e in ev.iter() {
+            if e[0] == "MESSAGE" {
+                let mt = i64.parse(e[1]).unwrap();
+                for tok in e[2].split(" ") {
+                    if tok == "ALL" {
+                        rhs += users;
+                    } else if tok == "HERE" {
+                        for i in 0..users {
+                            if online_at(ev, i, mt) {
+                                rhs += 1;
+                            }
+                        }
+                    } else {
+                        rhs += 1;
+                    }
+                }
+            }
+        }
+        t.yes(total == rhs);
+        // P14 the return boundary, appended late:
+        // user 0 offline at 100000 is missed by HERE
+        // at 100059 but reached at exactly 100060,
+        // while everyone else is reached by both.
+        t.eq_vec(Solution1.count_mentions(users, appended(ev, [["OFFLINE", "100000", "0"], ["MESSAGE", "100059", "HERE"], ["MESSAGE", "100060", "HERE"]])), plus(want, 1, 2));
+        // P15 id and ALL mentions ignore offline
+        // status: user 0, offline from 100000, still
+        // gains both at 100010.
+        t.eq_vec(a2_count_mentions(users, appended(ev, [["OFFLINE", "100000", "0"], ["MESSAGE", "100010", "id0 ALL"]])), plus(want, 2, 1));
+        t.eq_vec(a0, a1);  // P16 arms agree
+        t.eq_vec(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + x + 1) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
