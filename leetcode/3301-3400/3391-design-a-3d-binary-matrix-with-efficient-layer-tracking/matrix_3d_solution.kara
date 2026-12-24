@@ -1,0 +1,181 @@
+// LeetCode #3391: Design a 3D Binary Matrix with
+// Efficient Layer Tracking -- the Solution arm: only
+// the set cells are stored, encoded as (x * n + y) * n
+// + z in a Set[i64], beside a per-layer count of ones.
+// set_cell inserts the code and counts it only when
+// the insert actually added it (Set.insert reports
+// whether it did), and unset_cell counts down only
+// when the code was present, so repeated calls are
+// no-ops. largest_matrix scans the n counts keeping
+// the last maximum -- the >= is the tie rule, largest
+// index wins, and an all-zero matrix answers n - 1.
+// No ranking is maintained, so the query pays the
+// scan the star arm's SortedSet avoids.
+// set/unset O(1), largest O(n), space O(ones + n).
+
+struct Matrix3D {
+    n: i64,
+    set_cells: Set[i64],
+    counts: Vec[i64],
+}
+
+impl Matrix3D {
+    fn new(n: i64) -> Matrix3D {
+        Matrix3D {
+            n: n,
+            set_cells: Set.new(),
+            counts: Vec.filled(n, 0),
+        }
+    }
+
+    fn set_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let code = (x * self.n + y) * self.n + z;
+        if self.set_cells.insert(code) {
+            self.counts[x] += 1;
+        }
+    }
+
+    fn unset_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let code = (x * self.n + y) * self.n + z;
+        if self.set_cells.contains(code) {
+            self.set_cells.remove(code);
+            self.counts[x] -= 1;
+        }
+    }
+
+    fn largest_matrix(ref self) -> i64 {
+        let mut best = 0;
+        for x in 1..self.n {
+            if self.counts[x] >= self.counts[best] {
+                best = x;
+            }
+        }
+        best
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// The harness encodes a call sequence as ops
+// (kind, x, y, z): kind 0 is set_cell(x, y, z), kind 1 is
+// unset_cell(x, y, z), kind 2 is largest_matrix() (its
+// coordinates are generated but unused). Every op folds
+// its kind into the checksum, and a largest op also folds
+// its answer, by (check * 131 + value + 1) % 1000000007.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, value: i64) -> i64 {
+    (check * 131 + value + 1) % 1000000007
+}
+
+fn run_ops(n: i64, ops: Vec[(i64, i64, i64, i64)]) -> (i64, i64) {
+    let mut matrix = Matrix3D.new(n);
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for op in ops.iter() {
+        check = fold(check, op.0);
+        if op.0 == 0 {
+            matrix.set_cell(op.1, op.2, op.3);
+        } else if op.0 == 1 {
+            matrix.unset_cell(op.1, op.2, op.3);
+        } else {
+            let got = matrix.largest_matrix();
+            check = fold(check, got);
+            total += got;
+        }
+    }
+    (check, total)
+}
+
+fn shown() -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    // Example 1.
+    let mut m = Matrix3D.new(3);
+    m.set_cell(0, 0, 0);
+    out.push(m.largest_matrix());
+    m.set_cell(1, 1, 2);
+    out.push(m.largest_matrix());
+    m.set_cell(0, 0, 1);
+    out.push(m.largest_matrix());
+    // Example 2.
+    let mut m2 = Matrix3D.new(4);
+    m2.set_cell(2, 1, 1);
+    out.push(m2.largest_matrix());
+    m2.unset_cell(2, 1, 1);
+    out.push(m2.largest_matrix());
+    // n = 1, with repeated set/unset of the only cell.
+    let mut m3 = Matrix3D.new(1);
+    out.push(m3.largest_matrix());
+    m3.set_cell(0, 0, 0);
+    m3.set_cell(0, 0, 0);
+    out.push(m3.largest_matrix());
+    m3.unset_cell(0, 0, 0);
+    m3.unset_cell(0, 0, 0);
+    out.push(m3.largest_matrix());
+    // Ties go to the largest index, empty or not.
+    let mut m4 = Matrix3D.new(2);
+    out.push(m4.largest_matrix());
+    m4.set_cell(1, 0, 0);
+    out.push(m4.largest_matrix());
+    m4.set_cell(0, 0, 0);
+    m4.set_cell(0, 1, 1);
+    out.push(m4.largest_matrix());
+    m4.unset_cell(0, 1, 1);
+    out.push(m4.largest_matrix());
+    out
+}
+
+fn main() {
+    let answers = shown();
+    let parts: Vec[String] = answers.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // The big sweep: every sequence of 5 calls over an
+    // 8-call alphabet on n = 2 (sets in both layers,
+    // unsets of cells that may or may not be set, a
+    // largest query, and a repeated set), so ties,
+    // idempotent updates and empty layers all occur.
+    let alphabet: Vec[(i64, i64, i64, i64)] = [
+        (0, 0, 0, 0), (0, 0, 1, 1), (0, 1, 0, 1), (0, 1, 1, 0),
+        (1, 0, 0, 0), (1, 1, 0, 1), (2, 0, 0, 0), (0, 1, 1, 1),
+    ].to_vec();
+    let mut sweep_check: i64 = 0;
+    let mut sweep_total: i64 = 0;
+    for code in 0..32768 {
+        let mut ops: Vec[(i64, i64, i64, i64)] = Vec.new();
+        let mut rest = code;
+        for _ in 0..5 {
+            ops.push(alphabet[rest % 8]);
+            rest = rest / 8;
+        }
+        let (check, total) = run_ops(2, ops);
+        sweep_check = fold(sweep_check, check);
+        sweep_total += total;
+    }
+    println(f"big sweep: 32768 sequences, {sweep_total} in all, checksum {sweep_check}");
+    // 2000 random sequences from the LCG: n in 1..6,
+    // 1..60 calls, kinds and coordinates uniform, so
+    // repeated sets/unsets of the same cell are common.
+    let mut seed = 3391;
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 6;
+        let calls = 1 + next_random(mut seed) % 60;
+        let mut ops: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for _c in 0..calls {
+            let kind = next_random(mut seed) % 3;
+            let x = next_random(mut seed) % n;
+            let y = next_random(mut seed) % n;
+            let z = next_random(mut seed) % n;
+            ops.push((kind, x, y, z));
+        }
+        let (got, sum) = run_ops(n, ops);
+        check = fold(check, got);
+        total += sum;
+    }
+    println(f"2000 random sequences: {total} in all, checksum {check}");
+}
