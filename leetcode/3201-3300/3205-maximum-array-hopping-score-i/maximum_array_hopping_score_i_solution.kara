@@ -1,0 +1,85 @@
+// LeetCode #3205: Maximum Array Hopping Score I --
+// the Solution arm: suffix-record segments. The same unit-step
+// reading as the star arm -- the step ending at i earns the
+// suffix maximum max(nums[i..]) -- but instead of adding that
+// rate once per step, this arm first collects the suffix
+// records, the indices where the suffix maximum actually
+// changes, as (index, value) pairs on a stack, then charges
+// each record for the whole segment of steps it pays for. A
+// record at index p with the next record to its left at index
+// q pays for steps q + 1..p, a segment of width p - q (the
+// leftmost record's segment runs back to step 1, width p).
+// Equal values are not records: a step whose suffix maximum
+// is attained twice is charged to the rightmost attainment,
+// which is the landing a hop would use anyway. The stack
+// holds at most one entry per distinct suffix maximum, so on
+// a decreasing array it is the whole array and on an
+// increasing one a single entry.
+
+struct Solution {}
+
+impl Solution {
+    fn maximum_array_hopping_score_i(nums: Vec[i64]) -> i64 {
+        let mut records: Vec[(i64, i64)] = Vec.new();
+        let mut best: i64 = 0;
+        for i in (1..nums.len()).rev() {
+            if nums[i] > best {
+                best = nums[i];
+                records.push((i, nums[i]));
+            }
+        }
+        let mut total: i64 = 0;
+        for k in 0..records.len() {
+            let (index, value) = records[k];
+            let left = if k + 1 < records.len() {
+                records[k + 1].0
+            } else {
+                0
+            };
+            total += (index - left) * value;
+        }
+        total
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.maximum_array_hopping_score_i([1, 5, 8]),
+        Solution.maximum_array_hopping_score_i([4, 5, 2, 8, 9, 1, 3]),
+        Solution.maximum_array_hopping_score_i([2, 1]),
+        Solution.maximum_array_hopping_score_i([1, 1, 1, 1]),
+        Solution.maximum_array_hopping_score_i([5, 4, 3, 2, 1]),
+        Solution.maximum_array_hopping_score_i([1, 2, 3, 4]),
+        Solution.maximum_array_hopping_score_i([10, 1, 100]),
+        Solution.maximum_array_hopping_score_i([3, 100000]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: one array of 4000 values (i % 1000) + 1 for
+    // i in 1..4000. Its suffix maximum is 1000 from index 999
+    // leftwards, so the score is dominated by that plateau.
+    let mut big: Vec[i64] = Vec.new();
+    for i in 1..4001 {
+        big.push(i % 1000 + 1);
+    }
+    println(f"big case: n={big.len()}, score {Solution.maximum_array_hopping_score_i(big)}");
+    // 2000 random arrays: 2..21 values in 1..100000.
+    let mut seed = 3205;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 20;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 100000);
+        }
+        check = (check * 131 + Solution.maximum_array_hopping_score_i(nums)) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
