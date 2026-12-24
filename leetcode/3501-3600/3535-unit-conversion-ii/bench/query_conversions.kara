@@ -1,0 +1,129 @@
+// LeetCode #3535 bench -- Kara: the star
+// arm (root potentials plus a modular-
+// inverse ratio per query) on 10 trees
+// of 50000 units with 50000 queries
+// each. Each tree is a random recursive
+// tree from the LCG (seed 3535): unit i
+// picks a parent below i and a factor
+// in 1..=10^9 from two draws, then the
+// edges are shuffled, then each query
+// end is drawn from two LCG draws
+// combined modulo 50000 (one draw is at
+// most 32767, so a single draw would
+// never name the last third of the
+// units). Generation is inside the
+// timed region. The checksum folds in
+// every query answer, then the answer
+// length, per tree.
+
+fn pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn query_conversions(
+        conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut children: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, Vec.new());
+    for edge in conversions.iter() {
+        children[edge[0]].push(
+            (edge[1], edge[2]));
+    }
+    let mut pot = Vec.filled(n, 0);
+    let mut seen = Vec.filled(n, false);
+    pot[0] = 1;
+    seen[0] = true;
+    let mut stack: Vec[i64] = [0];
+    while stack.len() > 0 {
+        let unit = stack.pop().unwrap();
+        for child in children[unit].iter() {
+            if not seen[child.0] {
+                seen[child.0] = true;
+                pot[child.0] = pot[unit]
+                    * child.1 % 1000000007;
+                stack.push(child.0);
+            }
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        ans.push(pot[query[1]]
+            * pow_mod(pot[query[0]],
+                1000000005)
+            % 1000000007);
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle_edges(
+        conversions: mut ref Vec[Vec[i64]],
+        seed: mut ref i64) {
+    let mut i = conversions.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let held = conversions[i].clone();
+        conversions[i] = conversions[j].clone();
+        conversions[j] = held;
+        i -= 1;
+    }
+}
+
+fn fold_answer(check: i64, answer: Vec[i64])
+        -> i64 {
+    let mut folded = check;
+    for value in answer.iter() {
+        folded = (folded * 131 + *value)
+            % 1000000007;
+    }
+    (folded * 131 + answer.len()) % 1000000007
+}
+
+fn main() {
+    let mut seed = 3535;
+    let mut check: i64 = 0;
+    for _tree in 0..10 {
+        let mut conversions: Vec[Vec[i64]] = [];
+        for unit in 1..50000 {
+            let parent =
+                next_random(mut seed) % unit;
+            let hi = next_random(mut seed);
+            let lo = next_random(mut seed);
+            let factor = 1
+                + (hi * 32768 + lo) % 1000000000;
+            conversions.push(
+                [parent, unit, factor]);
+        }
+        shuffle_edges(mut conversions, mut seed);
+        let mut queries: Vec[Vec[i64]] = [];
+        for _query in 0..50000 {
+            let hi_a = next_random(mut seed);
+            let lo_a = next_random(mut seed);
+            let a = (hi_a * 32768 + lo_a) % 50000;
+            let hi_b = next_random(mut seed);
+            let lo_b = next_random(mut seed);
+            let b = (hi_b * 32768 + lo_b) % 50000;
+            queries.push([a, b]);
+        }
+        check = fold_answer(check,
+            query_conversions(conversions,
+                queries));
+    }
+    println(f"10 trees: checksum {check}");
+}
