@@ -1,0 +1,243 @@
+// LeetCode #2345: Finding the Number of Visible Mountains --
+// differential test of the three arms against a pairwise
+// interval-containment oracle, with seven more properties.
+// Cases use the harness recipe (1..12 peaks, x and y in 1..10),
+// small and crowded enough that duplicates, shared edges and
+// peaks exactly on another mountain's border are common. The
+// oracle assumes no sweep: peak i is hidden exactly when some
+// other peak's base interval [x - y, x + y] contains i's,
+// boundary included. That is a different formulation from the
+// brute arm's literal height-at-xi test, so P1 also checks the
+// two readings of the geometry against each other.
+
+// ---- visible_mountains.kara ----
+
+// LeetCode #2345: Finding the Number of Visible Mountains --
+// the star arm. A peak (x, y) is the apex of an isosceles right
+// triangle whose base runs along y = 0 from x - y to x + y, so
+// each mountain is the interval [x - y, x + y] and one mountain
+// hides another exactly when its interval contains the other's
+// (boundary included, so identical mountains hide each other).
+// Sorting the intervals by left edge ascending and, for equal
+// left edges, right edge descending -- stored as (left, -right)
+// so a plain tuple sort gives that order -- means every interval
+// that could contain the current one has already been seen: a
+// later interval starts no further left, and one starting at the
+// same left edge ends no further right. A stack of the right
+// edges that reached furthest so far therefore decides: the
+// current mountain is visible exactly when its right edge beats
+// the stack top (or the stack is empty) and it is not one of a
+// duplicate pair. Duplicates still push their right edge, since
+// a mountain hidden by its twin still hides what is inside it.
+// O(n log n).
+
+fn a0_visible_mountains(peaks: Vec[Vec[i64]]) -> i64 {
+    let mut intervals: Vec[(i64, i64)] =
+        peaks.iter().map(|p| (p[0] - p[1], -(p[0] + p[1]))).collect();
+    intervals.sort();
+    let mut stack: Vec[i64] = Vec.new();
+    let mut count = 0;
+    for i in 0..intervals.len() {
+        let right = -intervals[i].1;
+        let duplicate = (i + 1 < intervals.len() and intervals[i + 1] == intervals[i])
+            or (i > 0 and intervals[i - 1] == intervals[i]);
+        if stack.len() == 0 or right > stack[stack.len() - 1] {
+            stack.push(right);
+            if not duplicate { count += 1; }
+        }
+    }
+    count
+}
+
+// ---- visible_mountains_solution.kara ----
+
+// LeetCode #2345: Finding the Number of Visible Mountains --
+// the Solution arm: the same interval reading, swept from the
+// other end. Each peak (x, y) becomes its base interval
+// [x - y, x + y], and containment of intervals (boundary
+// included) is exactly one mountain hiding another. Sorting by
+// right edge descending and, for equal right edges, left edge
+// ascending -- stored as (-right, left) so a plain tuple sort
+// gives that order -- means every interval that could contain
+// the current one has already been seen: a later interval ends
+// no further right, and one ending at the same right edge starts
+// no further left. So the current mountain is hidden exactly
+// when the smallest left edge seen so far reaches its own left
+// edge, and visible when it starts strictly left of everything
+// processed. Identical intervals sit side by side in this order:
+// the first is refused by looking at its twin, the rest by the
+// sweep itself, and every copy still feeds the running minimum,
+// since a mountain hidden by its twin still hides what is
+// inside it. O(n log n).
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn visible_mountains(peaks: Vec[Vec[i64]]) -> i64 {
+        let mut intervals: Vec[(i64, i64)] =
+            peaks.iter().map(|p| (-(p[0] + p[1]), p[0] - p[1])).collect();
+        intervals.sort();
+        let mut count = 0;
+        let mut smallest_left = 0;
+        for i in 0..intervals.len() {
+            let left = intervals[i].1;
+            let duplicate = i + 1 < intervals.len() and intervals[i + 1] == intervals[i];
+            if (i == 0 or left < smallest_left) and not duplicate {
+                count += 1;
+            }
+            if i == 0 or left < smallest_left {
+                smallest_left = left;
+            }
+        }
+        count
+    }
+}
+
+// ---- visible_mountains_brute.kara ----
+
+// LeetCode #2345: Finding the Number of Visible Mountains --
+// the brute arm: no intervals, just the geometry as stated. The
+// mountain with peak (xj, yj) has sides of gradient 1 and -1, so
+// at horizontal position xi its height is yj - |xi - xj| (and it
+// is not there at all once that goes negative). Peak i is hidden
+// exactly when some other mountain reaches at least yi at xi --
+// "at least", because a peak on another mountain's border is
+// hidden too, which is also why identical peaks hide each other.
+// Every ordered pair is tested literally. O(n^2).
+
+fn a2_visible_mountains(peaks: Vec[Vec[i64]]) -> i64 {
+    let mut count = 0;
+    for i in 0..peaks.len() {
+        let mut visible = true;
+        for j in 0..peaks.len() {
+            if i != j {
+                let height = peaks[j][1] - (peaks[i][0] - peaks[j][0]).abs();
+                if height >= peaks[i][1] { visible = false; }
+            }
+        }
+        if visible { count += 1; }
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every ordered pair, interval containment literally
+fn oracle(peaks: Vec[Vec[i64]]) -> i64 {
+    let mut count = 0;
+    for i in 0..peaks.len() {
+        let left_i = peaks[i][0] - peaks[i][1];
+        let right_i = peaks[i][0] + peaks[i][1];
+        let mut visible = true;
+        for j in 0..peaks.len() {
+            if i != j
+                and peaks[j][0] - peaks[j][1] <= left_i
+                and right_i <= peaks[j][0] + peaks[j][1]
+            {
+                visible = false;
+            }
+        }
+        if visible { count += 1; }
+    }
+    count
+}
+
+// does any interval contain another (itself a different peak)?
+fn any_contained(peaks: Vec[Vec[i64]]) -> bool {
+    for i in 0..peaks.len() {
+        for j in 0..peaks.len() {
+            if i != j
+                and peaks[j][0] - peaks[j][1] <= peaks[i][0] - peaks[i][1]
+                and peaks[i][0] + peaks[i][1] <= peaks[j][0] + peaks[j][1]
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 peaks, x and y in 1..10
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut peaks: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let x = 1 + next_random(mut seed) % 10;
+        let y = 1 + next_random(mut seed) % 10;
+        peaks.push([x, y].to_vec());
+    }
+    peaks
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2345;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let peaks = random_case(mut seed);
+        let n = peaks.len();
+        let want = oracle(peaks);
+        let a0 = a0_visible_mountains(peaks);
+        let a1 = Solution1.visible_mountains(peaks);
+        let a2 = a2_visible_mountains(peaks);
+        t.eq(a0, want);  // P1 arms = pairwise containment oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the order the peaks are listed in changes nothing
+        let mut reversed: Vec[Vec[i64]] = Vec.new();
+        let mut i = n - 1;
+        while i >= 0 {
+            reversed.push(peaks[i].clone());
+            i -= 1;
+        }
+        t.eq(a0_visible_mountains(reversed), a0);
+        // P3 sliding every mountain sideways changes nothing
+        let shifted: Vec[Vec[i64]] =
+            peaks.iter().map(|p| [p[0] + 10, p[1]].to_vec()).collect();
+        t.eq(a0_visible_mountains(shifted), a0);
+        // P4 scaling every peak away from the origin (both
+        // coordinates doubled) changes nothing
+        let scaled: Vec[Vec[i64]] =
+            peaks.iter().map(|p| [2 * p[0], 2 * p[1]].to_vec()).collect();
+        t.eq(a0_visible_mountains(scaled), a0);
+        // P5 duplicating every peak hides every mountain: each
+        // one now has an identical twin
+        let mut doubled: Vec[Vec[i64]] = Vec.new();
+        for p in peaks.iter() {
+            doubled.push(p.clone());
+            doubled.push(p.clone());
+        }
+        t.eq(a0_visible_mountains(doubled), 0);
+        // P6 one mountain tall enough to contain them all leaves
+        // exactly itself visible ([5, 100] spans [-95, 105],
+        // every random interval sits inside [-9, 20])
+        let mut covered = peaks.clone();
+        covered.push([5, 100].to_vec());
+        t.eq(a0_visible_mountains(covered), 1);
+        // P7 bounds, and every mountain visible exactly when no
+        // interval contains another
+        t.yes(a0 >= 0 and a0 <= n and (a0 == n) == (not any_contained(peaks)));
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

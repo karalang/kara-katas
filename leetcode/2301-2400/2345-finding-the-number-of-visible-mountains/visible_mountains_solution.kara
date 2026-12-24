@@ -1,0 +1,108 @@
+// LeetCode #2345: Finding the Number of Visible Mountains --
+// the Solution arm: the same interval reading, swept from the
+// other end. Each peak (x, y) becomes its base interval
+// [x - y, x + y], and containment of intervals (boundary
+// included) is exactly one mountain hiding another. Sorting by
+// right edge descending and, for equal right edges, left edge
+// ascending -- stored as (-right, left) so a plain tuple sort
+// gives that order -- means every interval that could contain
+// the current one has already been seen: a later interval ends
+// no further right, and one ending at the same right edge starts
+// no further left. So the current mountain is hidden exactly
+// when the smallest left edge seen so far reaches its own left
+// edge, and visible when it starts strictly left of everything
+// processed. Identical intervals sit side by side in this order:
+// the first is refused by looking at its twin, the rest by the
+// sweep itself, and every copy still feeds the running minimum,
+// since a mountain hidden by its twin still hides what is
+// inside it. O(n log n).
+
+struct Solution {}
+
+impl Solution {
+    fn visible_mountains(peaks: Vec[Vec[i64]]) -> i64 {
+        let mut intervals: Vec[(i64, i64)] =
+            peaks.iter().map(|p| (-(p[0] + p[1]), p[0] - p[1])).collect();
+        intervals.sort();
+        let mut count = 0;
+        let mut smallest_left = 0;
+        for i in 0..intervals.len() {
+            let left = intervals[i].1;
+            let duplicate = i + 1 < intervals.len() and intervals[i + 1] == intervals[i];
+            if (i == 0 or left < smallest_left) and not duplicate {
+                count += 1;
+            }
+            if i == 0 or left < smallest_left {
+                smallest_left = left;
+            }
+        }
+        count
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.visible_mountains([[2, 2].to_vec(), [6, 3].to_vec(), [5, 4].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 3].to_vec(), [1, 3].to_vec()].to_vec()),
+        Solution.visible_mountains([[2, 1].to_vec(), [5, 1].to_vec(), [8, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[5, 5].to_vec()].to_vec()),
+        Solution.visible_mountains([[5, 5].to_vec(), [5, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 1].to_vec(), [2, 2].to_vec(), [3, 3].to_vec()].to_vec()),
+        Solution.visible_mountains([[3, 3].to_vec(), [4, 2].to_vec(), [5, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 2].to_vec(), [3, 2].to_vec()].to_vec()),
+        Solution.visible_mountains([[2, 2].to_vec(), [6, 3].to_vec(), [5, 4].to_vec(), [5, 4].to_vec()].to_vec()),
+        Solution.visible_mountains([[100000, 100000].to_vec(), [1, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 100000].to_vec(), [100000, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[5, 4].to_vec(), [2, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 3].to_vec(), [1, 3].to_vec(), [10, 1].to_vec()].to_vec()),
+        Solution.visible_mountains([[1, 1].to_vec(), [3, 1].to_vec(), [5, 1].to_vec(), [7, 1].to_vec()].to_vec()),
+        Solution.visible_mountains(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every sequence of 1..4 peaks with x and y
+    // in 1..3, enumerated in base 9 -- 7380 combos, duplicates,
+    // shared edges and boundary peaks throughout
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..5 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 9; }
+        for code in 0..combos {
+            let mut peaks: Vec[Vec[i64]] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let d = rest % 9;
+                peaks.push([d % 3 + 1, d / 3 + 1].to_vec());
+                rest = rest / 9;
+            }
+            let got = Solution.visible_mountains(peaks);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 7380 combos, {total} visible in all, checksum {check}");
+    let mut seed = 2345;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut peaks: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let x = 1 + next_random(mut seed) % 10;
+            let y = 1 + next_random(mut seed) % 10;
+            peaks.push([x, y].to_vec());
+        }
+        let got = Solution.visible_mountains(peaks);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} visible in all, checksum {check}");
+}
