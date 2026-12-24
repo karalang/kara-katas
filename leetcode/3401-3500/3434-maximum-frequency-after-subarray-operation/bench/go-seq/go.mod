@@ -1,0 +1,3 @@
+module maximum_frequency_after_subarray_operation_bench
+
+go 1.24
