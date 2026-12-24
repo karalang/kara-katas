@@ -1,0 +1,86 @@
+// LeetCode #3485 bench -- Kara: the star arm (count
+// every prefix in a Map, keep the best and second-best
+// counts and the argmax prefix per depth, answer each
+// removal by checking depths from the top down) on 100
+// random instances of n = 1000 words of length 10 over
+// the first 4 letters from the LCG (seed 3485), k = 10.
+// Generation is inside the timed region. The checksum
+// folds in each answer element.
+
+fn longest_common_prefix(words: Vec[String], k: i64) -> Vec[i64] {
+    let n = words.len();
+    let mut max_len = 0;
+    for i in 0..n {
+        max_len = max_len.max(words[i].len());
+    }
+    let mut counts: Map[String, i64] = Map.new();
+    let mut best: Vec[i64] = Vec.filled(max_len + 1, 0);
+    let mut second: Vec[i64] = Vec.filled(max_len + 1, 0);
+    let mut argmax: Vec[String] = Vec.filled(max_len + 1, "");
+    for i in 0..n {
+        for d in 1..words[i].len() + 1 {
+            let prefix = words[i][0..d].to_string();
+            let c = counts.get(prefix.clone()).unwrap_or(0) + 1;
+            counts.insert(prefix.clone(), c);
+            if prefix == argmax[d] {
+                best[d] = c;
+            } else if c > best[d] {
+                second[d] = best[d];
+                best[d] = c;
+                argmax[d] = prefix;
+            } else if c > second[d] {
+                second[d] = c;
+            }
+        }
+    }
+    let mut top = 0;
+    for d in 1..max_len + 1 {
+        if best[d] >= k {
+            top = d;
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for i in 0..n {
+        let mut here = 0;
+        for d in (1..top + 1).rev() {
+            let mut eff = best[d];
+            if d <= words[i].len()
+                and words[i].starts_with(argmax[d].as_str())
+            {
+                eff = second[d].max(best[d] - 1);
+            }
+            if eff >= k {
+                here = d;
+                break;
+            }
+        }
+        ans.push(here);
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3485;
+    let mut check: i64 = 0;
+    for _case in 0..100 {
+        let mut words: Vec[String] = [];
+        for _i in 0..1000 {
+            let mut w = String.new();
+            for _j in 0..10 {
+                w.push(
+                    (b'a' + (next_random(mut seed) % 4) as u8) as char,
+                );
+            }
+            words.push(w);
+        }
+        for x in longest_common_prefix(words, 10).iter() {
+            check = (check * 131 + x) % 1000000007;
+        }
+    }
+    println(f"100 random cases: checksum {check}");
+}

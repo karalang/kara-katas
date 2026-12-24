@@ -1,0 +1,178 @@
+// LeetCode #3485: Longest Common Prefix of K Strings
+// After Removal -- the Solution arm: a trie whose nodes
+// carry the number of words passing through them. Each
+// node at depth d is one distinct prefix of length d,
+// so a single pass over the nodes yields, per depth,
+// the largest and second-largest counts and the node
+// supplying the largest. No answer exceeds the deepest
+// depth whose best count reaches k. For the removal of
+// words[i], walk its path down the trie: at depth d the
+// effective best count is the recorded best, unless the
+// path node is the argmax node, in which case removing
+// words[i] drops it to the larger of best - 1 and the
+// second-best count. Scanning depths downward from the
+// top, the first whose effective count reaches k is
+// the answer (0 when none does, including n - 1 < k;
+// for k = 1 it is the longest remaining word).
+// O(total length) time and space, the 26-wide child
+// rows included.
+
+struct Solution {}
+
+impl Solution {
+    fn longest_common_prefix(words: Vec[String], k: i64) -> Vec[i64] {
+        let n = words.len();
+        let mut max_len = 0;
+        for i in 0..n {
+            max_len = max_len.max(words[i].len());
+        }
+        let mut children: Vec[Vec[i64]] = [Vec.filled(26, -1)];
+        let mut count: Vec[i64] = [0];
+        let mut depth: Vec[i64] = [0];
+        for i in 0..n {
+            let bytes: Vec[u8] = words[i].bytes().iter().collect();
+            let mut node = 0;
+            for j in 0..bytes.len() {
+                let c = bytes[j] as i64 - 97;
+                if children[node][c] < 0 {
+                    let fresh = children.len();
+                    children[node][c] = fresh;
+                    children.push(Vec.filled(26, -1));
+                    count.push(0);
+                    depth.push(j + 1);
+                }
+                node = children[node][c];
+                count[node] += 1;
+            }
+        }
+        let mut best: Vec[i64] = Vec.filled(max_len + 1, 0);
+        let mut second: Vec[i64] = Vec.filled(max_len + 1, 0);
+        let mut argmax: Vec[i64] = Vec.filled(max_len + 1, -1);
+        for node in 1..children.len() {
+            let d = depth[node];
+            let c = count[node];
+            if c > best[d] {
+                second[d] = best[d];
+                best[d] = c;
+                argmax[d] = node;
+            } else if c > second[d] {
+                second[d] = c;
+            }
+        }
+        let mut top = 0;
+        for d in 1..max_len + 1 {
+            if best[d] >= k {
+                top = d;
+            }
+        }
+        let mut ans: Vec[i64] = [];
+        for i in 0..n {
+            let bytes: Vec[u8] = words[i].bytes().iter().collect();
+            let mut path: Vec[i64] = Vec.filled(bytes.len() + 1, -1);
+            let mut node = 0;
+            for j in 0..bytes.len() {
+                node = children[node][bytes[j] as i64 - 97];
+                path[j + 1] = node;
+            }
+            let mut here = 0;
+            for d in (1..top + 1).rev() {
+                let mut eff = best[d];
+                if d <= bytes.len() and path[d] == argmax[d] {
+                    eff = second[d].max(best[d] - 1);
+                }
+                if eff >= k {
+                    here = d;
+                    break;
+                }
+            }
+            ans.push(here);
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, len: i64, alpha: i64) -> String {
+    let mut w = String.new();
+    for _j in 0..len {
+        w.push((b'a' + (next_random(mut seed) % alpha) as u8) as char);
+    }
+    w
+}
+
+fn show(shown: mut ref Vec[i64], ans: Vec[i64]) {
+    for x in ans.iter() {
+        shown.push(x);
+    }
+}
+
+fn main() {
+    let mut shown: Vec[i64] = [];
+    show(mut shown, Solution.longest_common_prefix(["jump", "run", "run", "jump", "run"], 2));
+    show(mut shown, Solution.longest_common_prefix(["dog", "racer", "car"], 2));
+    show(mut shown, Solution.longest_common_prefix(["abc", "a", "ab"], 1));
+    show(mut shown, Solution.longest_common_prefix(["ab", "ac", "ad"], 3));
+    show(mut shown, Solution.longest_common_prefix(["hello"], 1));
+    show(mut shown, Solution.longest_common_prefix(["run", "run", "jump"], 2));
+    show(mut shown, Solution.longest_common_prefix(["app", "apple", "apply"], 2));
+    show(mut shown, Solution.longest_common_prefix(["aaa", "aaa", "aaa"], 2));
+    show(mut shown, Solution.longest_common_prefix(["abc", "def", "ghi"], 2));
+    show(mut shown, Solution.longest_common_prefix(["ab", "ab", "ac"], 2));
+    show(mut shown, Solution.longest_common_prefix(["abcd", "abcd", "a"], 1));
+    show(mut shown, Solution.longest_common_prefix(["a", "a"], 2));
+    show(mut shown, Solution.longest_common_prefix(["a", "a", "b"], 2));
+    show(mut shown, Solution.longest_common_prefix(["prefixa", "prefixb", "prefixc", "other"], 3));
+    show(mut shown, Solution.longest_common_prefix(["prefixa", "prefixb", "prefixc", "other"], 2));
+    show(mut shown, Solution.longest_common_prefix(["abc", "abd", "xyz", "xyw"], 2));
+    show(mut shown, Solution.longest_common_prefix(["a"], 1));
+    show(mut shown, Solution.longest_common_prefix(["ab", "a"], 2));
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 120 words of length 12 over the
+    // first 4 letters from the LCG (seed 1234567), k = 4,
+    // sized so the brute arm's removal-by-removal pairwise
+    // scan still finishes; the star and solution arms are
+    // linear in the total length at the constraint
+    // maximum. The checksum folds in each answer element.
+    let mut seed = 1234567;
+    let mut words: Vec[String] = [];
+    for _i in 0..120 {
+        words.push(random_word(mut seed, 12, 4));
+    }
+    let mut check: i64 = 0;
+    for x in Solution.longest_common_prefix(words, 4).iter() {
+        check = fold_check(check, x);
+    }
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed 3485), within
+    // the constraints: n in 1..12, k in 1..n drawn next,
+    // then each word of length 1..6 over 'abc' -- a small
+    // alphabet so shared prefixes, duplicates and the
+    // k = 1 and k = n edges are all common. The checksum
+    // folds in each answer element.
+    let mut seed = 3485;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % n;
+        let mut words: Vec[String] = [];
+        for _i in 0..n {
+            let len = 1 + next_random(mut seed) % 6;
+            words.push(random_word(mut seed, len, 3));
+        }
+        for x in Solution.longest_common_prefix(words, k).iter() {
+            check = fold_check(check, x);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}
