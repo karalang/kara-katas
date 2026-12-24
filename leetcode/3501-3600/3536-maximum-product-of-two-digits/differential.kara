@@ -1,0 +1,312 @@
+// LeetCode #3536: Maximum Product of Two
+// Digits -- differential test of the three
+// arms against an independent oracle, with
+// thirteen more properties. Cases are 1000
+// random n from the LCG (seed 3536),
+// generated exactly as in the arms' harness:
+// two draws combined into 10..=10^9. The
+// oracle is a digit-count histogram: count
+// how often each digit 0..9 occurs, then
+// scan digit values from 9 down taking the
+// first two slots the counts can fill. No
+// top-two pass (the star arm), no sorting of
+// the digit list (the Solution arm), no pair
+// enumeration (the brute arm) -- the answer
+// comes from counts alone.
+
+// ---- max_product.kara ----
+
+// LeetCode #3536: Maximum Product of Two
+// Digits -- the star arm: one pass over the
+// digits keeping the two largest. Peeling
+// digits off the right with % 10 and / 10,
+// each digit either takes the top slot
+// (demoting the old top to second), takes
+// the second slot, or is discarded; the
+// answer is top * second. A digit value can
+// fill both slots only when it occurs at
+// least twice, because each occurrence is
+// seen separately -- 22 gives 4, while 31
+// gives 3 * 1. The slots start at 0, so a
+// number with fewer than two nonzero digits
+// answers 0. O(d) time for d digits, O(1)
+// space. Out-of-constraint single digits and
+// 0 also answer 0.
+
+fn a0_max_product(n: i64) -> i64 {
+    let mut x = n;
+    let mut top: i64 = 0;
+    let mut second: i64 = 0;
+    while x > 0 {
+        let d = x % 10;
+        if d > top {
+            second = top;
+            top = d;
+        } else if d > second {
+            second = d;
+        }
+        x = x / 10;
+    }
+    top * second
+}
+
+// ---- max_product_solution.kara ----
+
+// LeetCode #3536: Maximum Product of Two
+// Digits -- the Solution arm: collect the
+// digits, sort them, multiply the two
+// largest. The digits are peeled off the
+// right into a Vec and sorted ascending with
+// Vec.sort() (probed: there is no sort_desc,
+// E0236, so the two largest are read from
+// the end of the ascending order rather than
+// the front of a descending one). Sorting
+// keeps duplicates, so a digit value fills
+// both of the last two slots only when it
+// occurs at least twice -- 22 gives 4, while
+// 31 gives 3 * 1. A number with fewer than
+// two digits (out of constraint) answers 0.
+// O(d log d) time for d digits, O(d) space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_product(n: i64) -> i64 {
+        let mut x = n;
+        let mut digits: Vec[i64] = [];
+        while x > 0 {
+            digits.push(x % 10);
+            x = x / 10;
+        }
+        if digits.len() < 2 {
+            return 0;
+        }
+        digits.sort();
+        digits[digits.len() - 1]
+            * digits[digits.len() - 2]
+    }
+}
+
+// ---- max_product_brute.kara ----
+
+// LeetCode #3536: Maximum Product of Two
+// Digits -- the brute arm: the statement
+// literally. The digits are collected into a
+// Vec, then every pair of distinct positions
+// i < j is tried and the largest product
+// kept. Distinct positions are what the
+// statement means by two digits: the same
+// digit value may be used twice only when it
+// appears at two positions, so 22 gives 4
+// while 31 gives 3 * 1, never 3 * 3. No top-
+// two tracking and no sorting -- every pair
+// is examined even when the answer is
+// already obvious. O(d^2) time for d digits,
+// O(d) space. A number with fewer than two
+// digits (out of constraint) has no pair and
+// answers 0.
+
+fn a2_max_product_brute(n: i64) -> i64 {
+    let mut x = n;
+    let mut digits: Vec[i64] = [];
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    let mut best: i64 = 0;
+    for i in 0..digits.len() {
+        for j in i + 1..digits.len() {
+            let product = digits[i] * digits[j];
+            if product > best {
+                best = product;
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle and helpers ----
+
+fn digit_counts(n: i64) -> Vec[i64] {
+    let mut counts = Vec.filled(10, 0);
+    let mut x = n;
+    while x > 0 {
+        counts[x % 10] += 1;
+        x = x / 10;
+    }
+    counts
+}
+
+fn oracle(n: i64) -> i64 {
+    let counts = digit_counts(n);
+    let mut top: i64 = 0;
+    let mut second: i64 = 0;
+    let mut taken: i64 = 0;
+    let mut d: i64 = 9;
+    while d >= 0 and taken < 2 {
+        let mut left = counts[d];
+        while left > 0 and taken < 2 {
+            if taken == 0 {
+                top = d;
+            } else {
+                second = d;
+            }
+            taken += 1;
+            left -= 1;
+        }
+        d -= 1;
+    }
+    top * second
+}
+
+fn max_digit(n: i64) -> i64 {
+    let counts = digit_counts(n);
+    let mut d: i64 = 9;
+    while d > 0 and counts[d] == 0 {
+        d -= 1;
+    }
+    d
+}
+
+fn reversed_number(n: i64) -> i64 {
+    let mut x = n;
+    let mut rev: i64 = 0;
+    while x > 0 {
+        rev = rev * 10 + x % 10;
+        x = x / 10;
+    }
+    rev
+}
+
+fn sorted_desc_number(n: i64) -> i64 {
+    let mut x = n;
+    let mut digits: Vec[i64] = [];
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    digits.sort();
+    digits.reverse();
+    let mut value: i64 = 0;
+    for d in digits.iter() {
+        value = value * 10 + *d;
+    }
+    value
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_n(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    10 + (hi * 32768 + lo) % 999999991
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3536;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_n(mut seed);
+        let want = oracle(n);
+        let a0 = a0_max_product(n);
+        let a1 = Solution1.max_product(n);
+        let a2 = a2_max_product_brute(n);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is a product of two
+        // digits, so it lies in 0..=81.
+        t.yes(want >= 0 and want <= 81);
+        // P3 reversing the digits changes
+        // nothing (trailing zeros of n become
+        // leading zeros of the reversal and
+        // drop out; a zero digit never raises
+        // the product).
+        t.eq(a0_max_product(reversed_number(n)),
+            want);
+        // P4 appending a zero digit changes
+        // nothing.
+        t.eq(a0_max_product(n * 10), want);
+        // P5 appending a 9 makes the answer
+        // the better of the old answer and
+        // 9 times the old largest digit.
+        let top = max_digit(n);
+        let mut append9 = want;
+        if 9 * top > append9 {
+            append9 = 9 * top;
+        }
+        t.eq(Solution1.max_product(n * 10 + 9),
+            append9);
+        // P6 permuting the digits into
+        // descending order changes nothing.
+        t.eq(Solution1.max_product(
+            sorted_desc_number(n)), want);
+        // P7 the answer is at least the
+        // product of the last two digits,
+        // one concrete pair of positions.
+        t.yes(want >= (n % 10) * ((n / 10) % 10));
+        // P8 the maximum answer 81 happens
+        // exactly when at least two digits
+        // are 9.
+        let counts = digit_counts(n);
+        t.yes((want == 81) == (counts[9] >= 2));
+        // P9 the answer is 0 exactly when at
+        // most one digit is nonzero.
+        let mut nonzero: i64 = 0;
+        for d in 1..10 {
+            nonzero += counts[d];
+        }
+        t.yes((want == 0) == (nonzero <= 1));
+        // P10 appending another copy of the
+        // largest digit makes the answer its
+        // square: that digit now occurs at
+        // least twice and no pair beats it.
+        t.eq(a2_max_product_brute(n * 10 + top),
+            top * top);
+        // P11 on a two-digit number the only
+        // pair is the number's own digits.
+        let m = 10 + n % 90;
+        t.eq(a0_max_product(m), (m / 10) * (m % 10));
+        // P12 the three examples, on every
+        // arm.
+        t.eq(a0_max_product(31), 3);
+        t.eq(Solution1.max_product(31), 3);
+        t.eq(a2_max_product_brute(31), 3);
+        t.eq(a0_max_product(22), 4);
+        t.eq(Solution1.max_product(22), 4);
+        t.eq(a2_max_product_brute(22), 4);
+        t.eq(a0_max_product(124), 8);
+        t.eq(Solution1.max_product(124), 8);
+        t.eq(a2_max_product_brute(124), 8);
+        // P13 appending a 1 makes the answer
+        // the better of the old answer and
+        // the old largest digit.
+        let mut append1 = want;
+        if top > append1 {
+            append1 = top;
+        }
+        t.eq(a2_max_product_brute(n * 10 + 1),
+            append1);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
