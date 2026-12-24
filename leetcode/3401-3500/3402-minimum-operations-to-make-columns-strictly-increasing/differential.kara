@@ -1,0 +1,218 @@
+// LeetCode #3402: Minimum Operations to Make Columns
+// Strictly Increasing -- differential test of the three
+// arms against a per-column closed-form oracle, with nine
+// more properties. Cases are random grids from the LCG
+// (m and n in 1..10, values in 0..vmax for vmax in
+// 1..15), the same generation style as each arm's
+// harness.
+
+// ---- minimum_operations_to_make_columns_strictly_increasing.kara ----
+
+fn a0_minimum_operations(grid: Vec[Vec[i64]]) -> i64 {
+    if grid.is_empty() {
+        return 0;
+    }
+    let n = grid[0].len();
+    (0..n).map(|j| {
+        grid.iter()
+            .map(|row| row[j])
+            .scan(-1, |prev, v| {
+                let cur = if v > prev { v } else { prev + 1 };
+                Some((cur, cur - v))
+            })
+            .sum()
+    }).sum()
+}
+
+// ---- minimum_operations_to_make_columns_strictly_increasing_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_operations(grid: Vec[Vec[i64]]) -> i64 {
+        let n = if grid.is_empty() { 0 } else { grid[0].len() };
+        let mut prev: Vec[i64] = (0..n).map(|_| -1).collect();
+        let mut ops = 0;
+        for row in grid.iter() {
+            let cur: Vec[i64] = row.iter()
+                .zip(prev.iter())
+                .map(|(v, p)| if v > p { v } else { p + 1 })
+                .collect();
+            ops += cur.iter().zip(row.iter()).map(|(c, v)| c - v).sum();
+            prev = cur;
+        }
+        ops
+    }
+}
+
+// ---- minimum_operations_to_make_columns_strictly_increasing_brute.kara ----
+
+fn a2_minimum_operations(grid: Vec[Vec[i64]]) -> i64 {
+    let mut g = grid.clone();
+    let mut ops = 0;
+    for i in 1..g.len() {
+        for j in 0..g[i].len() {
+            while g[i][j] <= g[i - 1][j] {
+                g[i][j] += 1;
+                ops += 1;
+            }
+        }
+    }
+    ops
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: a closed form per column. The final value
+// of cell (i, j) is forced to be at least grid[k][j] +
+// (i - k) for every k <= i (strictly increasing by at
+// least one per step below row k, and cells only rise),
+// and taking exactly that maximum over k is achievable,
+// so the operations are the sum of final minus original.
+// No arm computes it this way: the star scans a column
+// carrying the previous value, the solution carries a
+// whole row, the brute increments one at a time.
+fn final_value(grid: Vec[Vec[i64]], i: i64, j: i64) -> i64 {
+    let mut best = grid[i][j];
+    for k in 0..i {
+        let need = grid[k][j] + (i - k);
+        if need > best {
+            best = need;
+        }
+    }
+    best
+}
+
+fn oracle(grid: Vec[Vec[i64]]) -> i64 {
+    let mut ops = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            ops += final_value(grid, i, j) - grid[i][j];
+        }
+    }
+    ops
+}
+
+// the grid the oracle's closed form ends at.
+fn final_grid(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    (0..grid.len()).map(|i| {
+        (0..grid[i].len()).map(|j| final_value(grid, i, j)).collect()
+    }).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64, m: i64, n: i64, vmax: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| {
+        (0..n).map(|_| next_random(mut seed) % vmax).collect()
+    }).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3402;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let m = 1 + next_random(mut seed) % 10;
+        let n = 1 + next_random(mut seed) % 10;
+        let vmax = 1 + next_random(mut seed) % 15;
+        let grid = random_grid(mut seed, m, n, vmax);
+        let want = oracle(grid);
+        let a0 = a0_minimum_operations(grid);
+        let a1 = Solution1.minimum_operations(grid);
+        let a2 = a2_minimum_operations(grid);
+        t.eq(a0, want);  // P1 arms = closed-form oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 columns are independent, so reversing the
+        // column order preserves the answer.
+        let rev_cols: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().rev().collect())
+            .collect();
+        t.eq(a0_minimum_operations(rev_cols), want);
+        // P3 adding a constant to every cell shifts every
+        // final value by the same constant, so the
+        // increments are unchanged.
+        let shifted: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().map(|v| v + 1000).collect())
+            .collect();
+        t.eq(Solution1.minimum_operations(shifted), want);
+        // P4 the answer adds over columns: the left half
+        // and the right half of the grid cost the whole.
+        let half = n / 2;
+        let left: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row[..half].iter().collect())
+            .collect();
+        let right: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row[half..].iter().collect())
+            .collect();
+        t.eq(a2_minimum_operations(left) + a2_minimum_operations(right), want);
+        // P5 placing the grid beside itself doubles the
+        // answer: twice the columns, each costing the same.
+        let doubled: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().chain(row.iter()).collect())
+            .collect();
+        t.eq(a0_minimum_operations(doubled), 2 * want);
+        // P6 adding i * 10000 to row i makes every column
+        // already strictly increasing (values are under
+        // 15, far below the 10000 step), so no operations.
+        let ramped: Vec[Vec[i64]] = grid.iter().enumerate()
+            .map(|(i, row)| row.iter().map(|v| v + i * 10000).collect())
+            .collect();
+        t.eq(Solution1.minimum_operations(ramped), 0);
+        // P7 the oracle's final grid is literally strictly
+        // increasing down every column, dominates the
+        // original cell by cell, and its total rise is
+        // exactly the answer.
+        let fin = final_grid(grid);
+        let mut strict = true;
+        let mut dominates = true;
+        let mut rise = 0;
+        for i in 0..m {
+            for j in 0..n {
+                if i > 0 and fin[i][j] <= fin[i - 1][j] {
+                    strict = false;
+                }
+                if fin[i][j] < grid[i][j] {
+                    dominates = false;
+                }
+                rise += fin[i][j] - grid[i][j];
+            }
+        }
+        t.yes(strict);
+        t.yes(dominates);
+        t.eq(rise, want);
+        // P8 appending a row of huge values costs nothing:
+        // it already exceeds every fixed cell above it.
+        let mut appended = grid.clone();
+        appended.push((0..n).map(|_| 10000).collect());
+        t.eq(a2_minimum_operations(appended), want);
+        // P9 idempotence: the final grid needs no further
+        // operations.
+        t.eq(a0_minimum_operations(fin), 0);
+        // P10 bounds: the answer is non-negative, and no
+        // cell rises by more than the column maximum plus
+        // the height, so m * n * (vmax + m) bounds it.
+        t.yes(want >= 0 and want <= m * n * (vmax + m));
+        t.eq(a0, a1);  // arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
