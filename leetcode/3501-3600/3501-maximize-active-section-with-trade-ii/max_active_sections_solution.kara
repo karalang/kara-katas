@@ -1,0 +1,214 @@
+// LeetCode #3501: Maximize Active Section with
+// Trade II -- the Solution arm: zero groups plus
+// an iterative segment tree. As in the star arm
+// a trade's gain is the sum of the two flanking
+// zero-group lengths, so an answer is the total
+// number of '1's plus the best adjacent
+// zero-group pair sum inside the query. Here the
+// edge groups are found by binary search over
+// group starts/ends (no per-position index) and
+// the interior pair maximum comes from a
+// bottom-up segment tree over the pair sums
+// (no sparse table). O((n + q) log n) time,
+// O(n) space.
+
+struct Solution {}
+
+impl Solution {
+    fn max_active_sections(
+        s: ref String,
+        queries: ref Vec[Vec[i64]],
+    ) -> Vec[i64] {
+        let b = s.bytes();
+        let n = b.len();
+        let mut ones = 0;
+        let mut starts: Vec[i64] = Vec.new();
+        let mut ends: Vec[i64] = Vec.new();
+        let mut lens: Vec[i64] = Vec.new();
+        let mut i = 0;
+        while i < n {
+            if b[i] == b'1' {
+                ones += 1;
+                i += 1;
+            } else {
+                let start = i;
+                while i < n and b[i] == b'0' {
+                    i += 1;
+                }
+                starts.push(start);
+                ends.push(i - 1);
+                lens.push(i - start);
+            }
+        }
+        let m = starts.len();
+        // iterative segment tree over pair sums.
+        let mut size = 1;
+        while size < m {
+            size *= 2;
+        }
+        let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+        for p in 0..m - 1 {
+            tree[size + p] = lens[p] + lens[p + 1];
+        }
+        let mut node = size - 1;
+        while node >= 1 {
+            tree[node] = tree[2 * node].max(tree[2 * node + 1]);
+            node -= 1;
+        }
+        let mut ans: Vec[i64] = Vec.new();
+        for q in queries.iter() {
+            let l = q[0];
+            let r = q[1];
+            // gl: first group with end >= l.
+            let mut lo = 0;
+            let mut hi = m;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if ends[mid] < l {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let gl = lo;
+            // gr: last group with start <= r.
+            lo = 0;
+            hi = m;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if starts[mid] <= r {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let gr = lo - 1;
+            if gr - gl < 1 {
+                ans.push(ones);
+            } else {
+                let left_len = if b[l] == b'0' {
+                    ends[gl] - l + 1
+                } else {
+                    lens[gl]
+                };
+                let right_len = if b[r] == b'0' {
+                    r - starts[gr] + 1
+                } else {
+                    lens[gr]
+                };
+                let mut gain = left_len
+                    + if gr == gl + 1 { right_len } else { lens[gl + 1] };
+                if gr - 1 > gl {
+                    gain = gain.max(lens[gr - 1] + right_len);
+                }
+                // interior pairs gl + 1 ..= gr - 2.
+                let mut a = size + gl + 1;
+                let mut c = size + gr - 1;
+                while a < c {
+                    if a % 2 == 1 {
+                        gain = gain.max(tree[a]);
+                        a += 1;
+                    }
+                    if c % 2 == 1 {
+                        c -= 1;
+                        gain = gain.max(tree[c]);
+                    }
+                    a /= 2;
+                    c /= 2;
+                }
+                ans.push(ones + gain);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` bits drawn from the LCG.
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let mut s = String.new();
+    for _i in 0..n {
+        if next_random(mut seed) % 2 == 0 {
+            s.push('0');
+        } else {
+            s.push('1');
+        }
+    }
+    s
+}
+
+// `q` queries on a string of length `n`: l drawn
+// first, then r in l..n.
+fn random_queries(
+    seed: mut ref i64,
+    n: i64,
+    q: i64,
+) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _i in 0..q {
+        let l = next_random(mut seed) % n;
+        let r = l + next_random(mut seed) % (n - l);
+        queries.push([l, r]);
+    }
+    queries
+}
+
+fn main() {
+    let mut shown: Vec[i64] = Vec.new();
+    for x in Solution.max_active_sections("01", [[0, 1]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("0100", [[0, 3], [0, 2], [1, 3], [2, 3]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("1000100", [[1, 5], [0, 6], [0, 4]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("01010", [[0, 3], [1, 4], [1, 3]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("0", [[0, 0]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("1", [[0, 0]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("000", [[0, 2]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("111", [[0, 2]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("010", [[0, 2]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("00100", [[0, 4], [1, 3], [0, 2]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("10101", [[0, 4]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("1001", [[0, 3]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("010010", [[0, 5]]).iter() { shown.push(x); }
+    for x in Solution.max_active_sections("00100100", [[0, 7], [2, 5]]).iter() { shown.push(x); }
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: a string of length 100000 (the
+    // constraint maximum) with 100 random queries
+    // from the LCG (seed 1234567: bits first, then
+    // l/r per query). The checksum folds in every
+    // answer.
+    let mut seed = 1234567;
+    let big = random_string(mut seed, 100000);
+    let big_queries = random_queries(mut seed, 100000, 100);
+    let mut check: i64 = 0;
+    for x in Solution.max_active_sections(big, big_queries).iter() {
+        check = fold_check(check, x);
+    }
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed 3501),
+    // within the constraints: length in 1..=20
+    // drawn first, then the bits, then the query
+    // count in 1..=10, then l/r per query. Every
+    // answer is folded into the checksum.
+    let mut seed = 3501;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let s = random_string(mut seed, n);
+        let q = 1 + next_random(mut seed) % 10;
+        let queries = random_queries(mut seed, n, q);
+        for x in Solution.max_active_sections(s, queries).iter() {
+            check = fold_check(check, x);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}
