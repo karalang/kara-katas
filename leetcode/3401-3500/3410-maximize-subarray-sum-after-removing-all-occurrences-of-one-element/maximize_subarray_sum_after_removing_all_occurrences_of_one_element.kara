@@ -1,0 +1,119 @@
+// LeetCode #3410: Maximize Subarray Sum After Removing
+// All Occurrences of One Element -- the star arm: one
+// prefix sweep with an adjusted minimum prefix. Only
+// deleting a negative value can beat doing nothing
+// (deleting a non-negative value only removes
+// non-negative terms from every subarray), so the
+// candidates are the plain maximum subarray and, for
+// each negative x, the maximum subarray of the array
+// with every x removed. Writing P for the running
+// prefix sum, a subarray ending here that deletes x is
+// P minus (the count of x so far) * x plus the smallest
+// adjusted prefix before it, where the adjusted prefix
+// at i is P_i with the x's up to i already removed.
+// `modified_min` is the minimum of those bracketed
+// quantities over every negative x seen so far (and 0,
+// the no-deletion start, and the plain minimum prefix,
+// which it never exceeds), so `prefix - modified_min`
+// is the best subarray ending here over all choices.
+// The per-value state is (count, stored): after the
+// k-th occurrence of x, `stored` equals k * x plus the
+// smallest adjusted prefix before that occurrence --
+// the recurrence `min(stored, min_prefix) + x` maintains
+// exactly that, because between two occurrences of x
+// the adjusted prefix is the plain prefix shifted by a
+// constant, and `min_prefix` has already folded in the
+// best plain start. Folding `count * num` in as well
+// covers subarrays that start before the first x.
+// Seeding `ans` with the largest element covers the
+// all-negative and single-distinct-value edges, where
+// the only legal answer is that element (deleting the
+// sole distinct value would empty the array). O(n)
+// time, O(distinct negatives) space.
+
+fn max_subarray_sum(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut ans = nums.iter().max().unwrap_or(0);
+    let mut prefix = 0;
+    let mut min_prefix = 0;
+    let mut modified_min = 0;
+    let mut seen: Map[i64, (i64, i64)] = Map.new();
+    for num in nums {
+        prefix += num;
+        ans = ans.max(prefix - modified_min);
+        if num < 0 {
+            let (count, stored) = seen.get(num).unwrap_or((0, 0));
+            let count = count + 1;
+            let stored = stored.min(min_prefix) + num;
+            modified_min = modified_min.min(count * num).min(stored);
+            seen.insert(num, (count, stored));
+        }
+        min_prefix = min_prefix.min(prefix);
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got).rem_euclid(1000000007)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from `-m..=m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| -m + next_random(mut seed) % (2 * m + 1)).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_subarray_sum([-3, 2, -2, -1, 3, -2, 3]),
+        max_subarray_sum([1, 2, 3, 4]),
+        max_subarray_sum([]),
+        max_subarray_sum([-5]),
+        max_subarray_sum([5]),
+        max_subarray_sum([-1, -1, -1]),
+        max_subarray_sum([3, 3, 3]),
+        max_subarray_sum([0, 0, 0]),
+        max_subarray_sum([-4, -2, -7]),
+        max_subarray_sum([5, -2, 5]),
+        max_subarray_sum([1, -1, 1, -1, 1]),
+        max_subarray_sum([10, -5, -5, 10]),
+        max_subarray_sum([-10, 100, -10, 100]),
+        max_subarray_sum([3, -1, 2, -1, 3]),
+        max_subarray_sum([4, -1, -2, 4]),
+        max_subarray_sum([-2, -1, 3, 1, 1, 0, -2, -2, 2, 3]),
+        max_subarray_sum([1000000, -1000000, 1000000]),
+        max_subarray_sum([-1000000, -1000000]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 2000 alternating 5, -3, so deleting
+    // every -3 joins a thousand 5s. The brute arm still
+    // enumerates every subarray of the original and of
+    // each filtered array (about three million), and the
+    // per-distinct arm runs three Kadane passes.
+    let big: Vec[i64] = (0..2000)
+        .map(|i| if i % 2 == 0 { 5 } else { -3 })
+        .collect();
+    println(f"big case: {max_subarray_sum(big)}");
+    // 2000 random cases: length 1..12, values from
+    // -m..=m for m in 1..5, small enough for the brute
+    // arm to enumerate and with frequent repeats of the
+    // negative values whose deletion is in play.
+    let mut seed = 3410;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 5;
+        let nums = random_nums(mut seed, n, m);
+        check = fold_check(check, max_subarray_sum(nums));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
