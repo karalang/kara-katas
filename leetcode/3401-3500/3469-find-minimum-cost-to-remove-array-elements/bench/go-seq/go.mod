@@ -1,0 +1,3 @@
+module find_minimum_cost_to_remove_array_elements_bench
+
+go 1.24

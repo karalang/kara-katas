@@ -1,0 +1,248 @@
+// LeetCode #3469: Find Minimum Cost to Remove Array
+// Elements -- differential test of the three arms
+// against a subset-DP oracle over the bitmask of
+// elements still present, with more properties. Cases
+// are random small arrays from the LCG (n in 1..12,
+// values in 1..20 so duplicates and ties are common).
+
+// ---- find_minimum_cost_to_remove_array_elements.kara ----
+
+fn a0_min_cost(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 2 {
+        return nums.iter().max().unwrap_or(0);
+    }
+    let mut dp_next: Vec[i64] = Vec.filled(n, 0);
+    let top = if n % 2 == 1 {
+        for first in 0..n {
+            dp_next[first] = nums[first];
+        }
+        n - 2
+    } else {
+        for first in 0..n - 1 {
+            dp_next[first] = nums[first].max(nums[n - 1]);
+        }
+        n - 3
+    };
+    for i in (1..top + 1).rev().step_by(2) {
+        let mut dp_cur: Vec[i64] = Vec.filled(n, 0);
+        for first in 0..i {
+            let a = nums[first];
+            let b = nums[i];
+            let c = nums[i + 1];
+            let cand1 = a.max(b) + dp_next[i + 1];
+            let cand2 = a.max(c) + dp_next[i];
+            let cand3 = b.max(c) + dp_next[first];
+            dp_cur[first] = cand1.min(cand2).min(cand3);
+        }
+        dp_next = dp_cur;
+    }
+    dp_next[0]
+}
+
+// ---- find_minimum_cost_to_remove_array_elements_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cost(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n <= 2 {
+            return nums.iter().max().unwrap_or(0);
+        }
+        let mut memo: Vec[i64] = Vec.filled(n * (n + 1), -1);
+        a1_solve(nums, 0, 1, mut memo)
+    }
+}
+
+fn a1_solve(nums: ref Vec[i64], first: i64, i: i64, memo: mut ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if i >= n {
+        return nums[first];
+    }
+    if i == n - 1 {
+        return nums[first].max(nums[i]);
+    }
+    let idx = first * (n + 1) + i;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let a = nums[first];
+    let b = nums[i];
+    let c = nums[i + 1];
+    let cand1 = a.max(b) + a1_solve(nums, i + 1, i + 2, mut memo);
+    let cand2 = a.max(c) + a1_solve(nums, i, i + 2, mut memo);
+    let cand3 = b.max(c) + a1_solve(nums, first, i + 2, mut memo);
+    let best = [cand1, cand2, cand3].iter().min().cloned().unwrap_or(0);
+    memo[idx] = best;
+    best
+}
+
+// ---- find_minimum_cost_to_remove_array_elements_brute.kara ----
+
+fn a2_min_cost(nums: Vec[i64]) -> i64 {
+    a2_search(nums)
+}
+
+fn a2_without_pair(nums: ref Vec[i64], a: i64, b: i64) -> Vec[i64] {
+    nums.iter().enumerate()
+        .filter(|(idx, _x)| idx != a and idx != b)
+        .map(|(_idx, x)| x)
+        .collect()
+}
+
+fn a2_search(nums: Vec[i64]) -> i64 {
+    if nums.len() < 3 {
+        return nums.iter().max().unwrap_or(0);
+    }
+    let cand1 = nums[0].max(nums[1]) + a2_search(a2_without_pair(nums, 0, 1));
+    let cand2 = nums[0].max(nums[2]) + a2_search(a2_without_pair(nums, 0, 2));
+    let cand3 = nums[1].max(nums[2]) + a2_search(a2_without_pair(nums, 1, 2));
+    cand1.min(cand2).min(cand3)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: DP over the bitmask of elements still
+// present, in their original order. From a mask, the
+// first three set bits are the only elements an
+// operation may touch; removing a pair clears its two
+// bits. Fewer than three set bits are removed together
+// for their maximum. No (first, i) state compression.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut memo: Vec[i64] = Vec.filled(1 << n, -1);
+    oracle_mask(nums, (1 << n) - 1, mut memo)
+}
+
+fn oracle_mask(nums: ref Vec[i64], mask: i64, memo: mut ref Vec[i64]) -> i64 {
+    if mask == 0 {
+        return 0;
+    }
+    if memo[mask] >= 0 {
+        return memo[mask];
+    }
+    let mut present: Vec[i64] = [];
+    for idx in 0..nums.len() {
+        if mask & (1 << idx) != 0 {
+            present.push(idx);
+        }
+    }
+    let best = if present.len() < 3 {
+        present.iter().map(|idx| nums[idx]).max().unwrap_or(0)
+    } else {
+        let a = present[0];
+        let b = present[1];
+        let c = present[2];
+        let cand1 = nums[a].max(nums[b])
+            + oracle_mask(nums, mask & ~(1 << a) & ~(1 << b), mut memo);
+        let cand2 = nums[a].max(nums[c])
+            + oracle_mask(nums, mask & ~(1 << a) & ~(1 << c), mut memo);
+        let cand3 = nums[b].max(nums[c])
+            + oracle_mask(nums, mask & ~(1 << b) & ~(1 << c), mut memo);
+        cand1.min(cand2).min(cand3)
+    };
+    memo[mask] = best;
+    best
+}
+
+// the cost of one fixed strategy -- always remove the
+// first two of the remaining list -- an upper bound on
+// the answer.
+fn greedy_first_two(nums: Vec[i64]) -> i64 {
+    let mut rest = nums.clone();
+    let mut total: i64 = 0;
+    while rest.len() >= 3 {
+        total += rest[0].max(rest[1]);
+        rest = a2_without_pair(rest, 0, 1);
+    }
+    total + rest.iter().max().unwrap_or(0)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3469;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 20);
+        }
+        let ops = (n + 1) / 2;
+        let peak = nums.iter().max().unwrap_or(0);
+        let want = oracle(nums);
+        let a0 = a0_min_cost(nums);
+        let a1 = Solution1.min_cost(nums);
+        let a2 = a2_min_cost(nums);
+        t.eq(a0, want);  // P1 arms = subset-DP oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the operation that removes the maximum
+        // element costs at least that element.
+        t.yes(a0 >= peak);
+        // P3 there are ops operations, each costing at
+        // most the maximum element.
+        t.yes(a0 <= ops * peak);
+        // P4 scaling every value scales the answer.
+        let scaled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        t.eq(a0_min_cost(scaled), a0 * 3);
+        // P5 adding a constant to every value adds it
+        // once per operation.
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 4).collect();
+        t.eq(Solution1.min_cost(shifted), a0 + ops * 4);
+        // P6 a constant array pays the constant once
+        // per operation.
+        let constant: Vec[i64] = Vec.filled(n, 7);
+        t.eq(a2_min_cost(constant), ops * 7);
+        // P7 one element costs itself; two cost their
+        // maximum.
+        t.eq(a0_min_cost([nums[0]]), nums[0]);
+        if n >= 2 {
+            t.eq(a0_min_cost([nums[0], nums[1]]), nums[0].max(nums[1]));
+        } else {
+            t.yes(true);
+        }
+        // P8 raising one element by 5 cannot lower the
+        // answer, and raises it by at most 5 (only the
+        // operation removing it can get dearer).
+        let mut raised = nums.clone();
+        raised[0] += 5;
+        let raised_ans = a0_min_cost(raised);
+        t.yes(raised_ans >= a0 and raised_ans <= a0 + 5);
+        // P9 for three elements the answer is the
+        // maximum plus the minimum: pair the maximum
+        // with the middle element, leaving the minimum.
+        if n >= 3 {
+            let trio = [nums[0], nums[1], nums[2]];
+            t.eq(a0_min_cost(trio),
+                trio.iter().max().unwrap_or(0) + trio.iter().min().unwrap_or(0));
+        } else {
+            t.yes(true);
+        }
+        // P10 no fixed strategy beats the answer.
+        t.yes(greedy_first_two(nums) >= a0);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
