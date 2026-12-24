@@ -1,0 +1,193 @@
+// LeetCode #2603: Collect Coins in a Tree --
+// the Solution arm: a DFS DP over farthest-coin
+// distances, rerooted. An edge must be crossed (twice,
+// out and back) exactly when each side holds a coin
+// too far to be collected from the other side: a coin
+// at distance at least 2 from this end on its own
+// side, i.e. at least 3 from the far end. Root the
+// tree at 0 with an explicit stack; down[u] is the
+// farthest coin in u's subtree, measured from u (-1
+// when there is none), and up[u] the farthest coin
+// outside it. A child edge is kept when down[child]
+// >= 2 and the farthest coin outside the child's
+// subtree, measured from the parent, is also >= 2;
+// that outside value is the best of the parent's own
+// coin, up[parent] and the sibling branches, so each
+// node keeps its top two child branches. O(n).
+
+fn collect_coins(coins: Slice[i64],
+                 edges: Slice[(i64, i64)]) -> i64 {
+    let n = coins.len();
+    if n <= 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    // DFS order from the root, parents recorded
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    parent[0] = 0;
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for v in adj[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                stack.push(v);
+            }
+        }
+    }
+    // farthest coin below, leaves first
+    let mut down = Vec.filled(n, -1);
+    for i in 0..n {
+        let u = order[n - 1 - i];
+        let mut best = if coins[u] == 1 { 0 } else { -1 };
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u and down[v] >= 0 {
+                best = best.max(down[v] + 1);
+            }
+        }
+        down[u] = best;
+    }
+    // farthest coin above, root first, counting kept
+    // edges on the way
+    let mut up = Vec.filled(n, -1);
+    let mut kept: i64 = 0;
+    for i in 0..n {
+        let u = order[i];
+        let mut top1: i64 = -1;
+        let mut top2: i64 = -1;
+        let mut top_child: i64 = -1;
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u and down[v] >= 0 {
+                let branch = down[v] + 1;
+                if branch > top1 {
+                    top2 = top1;
+                    top1 = branch;
+                    top_child = v;
+                } else if branch > top2 {
+                    top2 = branch;
+                }
+            }
+        }
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u {
+                let sibling =
+                    if v == top_child { top2 } else { top1 };
+                let mut outside = sibling.max(up[u]);
+                if coins[u] == 1 {
+                    outside = outside.max(0);
+                }
+                if down[v] >= 2 and outside >= 2 {
+                    kept += 1;
+                }
+                up[v] = if outside >= 0 { outside + 1 }
+                        else { -1 };
+            }
+        }
+    }
+    2 * kept
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn main() {
+    // LeetCode's two examples, then ten more: a single coin, two
+    // coinless vertices, two coins on one edge, coins at the ends of
+    // paths of 5 and 7 vertices, a star with a coin on every leaf, a
+    // Y whose three arms of length 3 end in coins, no coins at all, a
+    // lone coin at the end of a path, and two adjacent coins in the
+    // middle of a path
+    let fixed = [
+        ([1, 0, 0, 0, 0, 1].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)].to_vec()),
+        ([0, 0, 0, 1, 1, 0, 0, 1].to_vec(),
+         [(0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (5, 6),
+          (5, 7)].to_vec()),
+        ([1].to_vec(), Vec.new()),
+        ([0, 0].to_vec(), [(0, 1)].to_vec()),
+        ([1, 1].to_vec(), [(0, 1)].to_vec()),
+        ([1, 0, 0, 0, 1].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (3, 4)].to_vec()),
+        ([1, 0, 0, 0, 0, 0, 1].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5),
+          (5, 6)].to_vec()),
+        ([0, 1, 1, 1, 1].to_vec(),
+         [(0, 1), (0, 2), (0, 3), (0, 4)].to_vec()),
+        ([0, 0, 0, 1, 0, 0, 1, 0, 0, 1].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6),
+          (0, 7), (7, 8), (8, 9)].to_vec()),
+        ([0, 0, 0, 0].to_vec(),
+         [(0, 1), (1, 2), (2, 3)].to_vec()),
+        ([0, 0, 0, 0, 0, 0, 1].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5),
+          (5, 6)].to_vec()),
+        ([0, 0, 1, 1, 0, 0].to_vec(),
+         [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)].to_vec()),
+    ];
+    let mut parts: Vec[String] = Vec.new();
+    for (coins, edges) in fixed.iter() {
+        parts.push(f"{collect_coins(coins, edges)}");
+    }
+    println(f"fixed: {parts.join(" ")}");
+    // the big sweep: every coin mask on four 8-vertex shapes -- a
+    // path, a star, a balanced binary tree and a caterpillar
+    let shapes = [
+        [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6),
+         (6, 7)].to_vec(),
+        [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6),
+         (0, 7)].to_vec(),
+        [(0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6),
+         (3, 7)].to_vec(),
+        [(0, 1), (1, 2), (2, 3), (0, 4), (1, 5), (2, 6),
+         (3, 7)].to_vec(),
+    ];
+    let pow2 = [1, 2, 4, 8, 16, 32, 64, 128];
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for edges in shapes.iter() {
+        for mask in 0..256 {
+            let mut coins: Vec[i64] = Vec.new();
+            for i in 0..8 {
+                coins.push((mask / pow2[i]) % 2);
+            }
+            let got = collect_coins(coins, edges);
+            check = fold(check, got);
+            total += got;
+        }
+    }
+    println(f"big sweep: 1024 cases, {total} in all, checksum {check}");
+    // 2000 random trees of 1 to 12 vertices from the LCG: vertex i
+    // hangs off a uniform earlier vertex, then each vertex holds a
+    // coin with probability one half
+    let mut seed = 2603;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut edges: Vec[(i64, i64)] = Vec.new();
+        for i in 1..n {
+            edges.push((next_random(mut seed) % i, i));
+        }
+        let mut coins: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            coins.push(next_random(mut seed) % 2);
+        }
+        let got = collect_coins(coins, edges);
+        check = fold(check, got);
+        total += got;
+    }
+    println(f"2000 random trees: {total} in all, checksum {check}");
+}

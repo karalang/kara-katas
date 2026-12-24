@@ -1,0 +1,486 @@
+// LeetCode #2603: Collect Coins in a Tree --
+// differential test of the three arms against a literal
+// oracle, with seven more properties. The oracle shares
+// no mechanism with any arm: it enumerates every subset
+// of vertices as the set the walk visits, keeps the
+// connected ones whose distance-2 neighbourhoods cover
+// every coin, and answers twice the edges of the
+// smallest such set (0 for a singleton or, when there
+// are no coins, the empty set). 300 random trees of 4
+// to 11 vertices from the LCG (vertex i hangs off a
+// uniform earlier vertex, a coin with probability one
+// third, so coins are often far apart), every one
+// drawn before any arm answers.
+//
+// P1  every arm equals the oracle
+// P2  vertices renumbered from the other end: same
+// P3  edges listed backwards, ends swapped: same
+// P4  a coinless chain of 3 hung off vertex 0: same
+// P5  the answer is even and at most 2(n - 1)
+// P6  no coins, or a single coin: 0
+// P7  one more coin never lowers the answer
+// P8  the arms agree with each other
+
+// ---- the oracle -----------------------------------------------------------
+
+fn oracle_collect_coins(coins: Slice[i64],
+                        edges: Slice[(i64, i64)]) -> i64 {
+    let n = coins.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    // all-pairs distances, one BFS per vertex
+    let mut dist: Vec[Vec[i64]] = Vec.new();
+    for s in 0..n {
+        let mut d = Vec.filled(n, -1);
+        let mut queue: Vec[i64] = [s].to_vec();
+        d[s] = 0;
+        let mut head: i64 = 0;
+        while head < queue.len() {
+            let u = queue[head];
+            head += 1;
+            for v in adj[u].iter() {
+                if d[v] < 0 {
+                    d[v] = d[u] + 1;
+                    queue.push(v);
+                }
+            }
+        }
+        dist.push(d);
+    }
+    let mut coin_index = Vec.filled(n, -1);
+    let mut k: i64 = 0;
+    for u in 0..n {
+        if coins[u] == 1 {
+            coin_index[u] = k;
+            k += 1;
+        }
+    }
+    if k == 0 {
+        return 0;
+    }
+    let full = (1 << k) - 1;
+    let mut cover = Vec.filled(n, 0);
+    for u in 0..n {
+        let mut mask: i64 = 0;
+        for c in 0..n {
+            if coin_index[c] >= 0 and dist[u][c] <= 2 {
+                mask = mask | (1 << coin_index[c]);
+            }
+        }
+        cover[u] = mask;
+    }
+    let mut best = 2 * n;
+    for subset in 1..(1 << n) {
+        let mut count: i64 = 0;
+        let mut covered: i64 = 0;
+        let mut first: i64 = -1;
+        for u in 0..n {
+            if subset & (1 << u) != 0 {
+                count += 1;
+                covered = covered | cover[u];
+                if first < 0 {
+                    first = u;
+                }
+            }
+        }
+        if covered != full {
+            continue;
+        }
+        // connected? flood the subset from its first vertex
+        let mut seen = Vec.filled(n, false);
+        let mut stack: Vec[i64] = [first].to_vec();
+        seen[first] = true;
+        let mut reached: i64 = 0;
+        while let Some(u) = stack.pop() {
+            reached += 1;
+            for v in adj[u].iter() {
+                if not seen[v] and subset & (1 << v) != 0 {
+                    seen[v] = true;
+                    stack.push(v);
+                }
+            }
+        }
+        if reached == count {
+            let cost = if count <= 1 { 0 }
+                       else { 2 * (count - 1) };
+            best = best.min(cost);
+        }
+    }
+    best
+}
+
+// ---- collect_coins.kara ----
+// LeetCode #2603: Collect Coins in a Tree --
+// the star arm: leaf pruning in topological order. A
+// coinless leaf is never worth entering, so peel those
+// (a queue of current coinless leaves, degrees updated
+// as each goes) until every remaining leaf holds a
+// coin. A coin is collected from distance 2, so two
+// further layers of leaves can be peeled whole: what
+// is left is the core that must actually be walked,
+// and because the walk returns to its start, every
+// core edge is crossed twice. O(n).
+
+fn star_collect_coins(coins: Slice[i64],
+                 edges: Slice[(i64, i64)]) -> i64 {
+    let n = coins.len();
+    if n <= 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut degree: Vec[i64] =
+        (0..n).map(|u| adj[u].len()).collect();
+    let mut removed = Vec.filled(n, false);
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for u in 0..n {
+        if degree[u] == 1 and coins[u] == 0 {
+            queue.push_back(u);
+        }
+    }
+    while let Some(u) = queue.pop_front() {
+        if removed[u] or coins[u] == 1 or degree[u] != 1 {
+            continue;
+        }
+        removed[u] = true;
+        for v in adj[u].iter() {
+            if not removed[v] {
+                degree[v] -= 1;
+                if degree[v] == 1 and coins[v] == 0 {
+                    queue.push_back(v);
+                }
+            }
+        }
+    }
+    // two whole layers of leaves, whatever they hold:
+    // snapshot the layer before removing any of it
+    for _ in 0..2 {
+        let mut leaves: Vec[i64] = Vec.new();
+        for u in 0..n {
+            if not removed[u] and degree[u] == 1 {
+                leaves.push(u);
+            }
+        }
+        for u in leaves.iter() {
+            removed[u] = true;
+        }
+        for u in leaves.iter() {
+            for v in adj[u].iter() {
+                if not removed[v] {
+                    degree[v] -= 1;
+                }
+            }
+        }
+    }
+    let mut kept: i64 = 0;
+    for (u, v) in edges.iter() {
+        if not removed[u] and not removed[v] {
+            kept += 1;
+        }
+    }
+    2 * kept
+}
+
+// ---- collect_coins_solution.kara ----
+// LeetCode #2603: Collect Coins in a Tree --
+// the Solution arm: a DFS DP over farthest-coin
+// distances, rerooted. An edge must be crossed (twice,
+// out and back) exactly when each side holds a coin
+// too far to be collected from the other side: a coin
+// at distance at least 2 from this end on its own
+// side, i.e. at least 3 from the far end. Root the
+// tree at 0 with an explicit stack; down[u] is the
+// farthest coin in u's subtree, measured from u (-1
+// when there is none), and up[u] the farthest coin
+// outside it. A child edge is kept when down[child]
+// >= 2 and the farthest coin outside the child's
+// subtree, measured from the parent, is also >= 2;
+// that outside value is the best of the parent's own
+// coin, up[parent] and the sibling branches, so each
+// node keeps its top two child branches. O(n).
+
+fn solution_collect_coins(coins: Slice[i64],
+                 edges: Slice[(i64, i64)]) -> i64 {
+    let n = coins.len();
+    if n <= 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    // DFS order from the root, parents recorded
+    let mut parent = Vec.filled(n, -1);
+    let mut order: Vec[i64] = Vec.new();
+    let mut stack: Vec[i64] = [0].to_vec();
+    parent[0] = 0;
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for v in adj[u].iter() {
+            if v != parent[u] {
+                parent[v] = u;
+                stack.push(v);
+            }
+        }
+    }
+    // farthest coin below, leaves first
+    let mut down = Vec.filled(n, -1);
+    for i in 0..n {
+        let u = order[n - 1 - i];
+        let mut best = if coins[u] == 1 { 0 } else { -1 };
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u and down[v] >= 0 {
+                best = best.max(down[v] + 1);
+            }
+        }
+        down[u] = best;
+    }
+    // farthest coin above, root first, counting kept
+    // edges on the way
+    let mut up = Vec.filled(n, -1);
+    let mut kept: i64 = 0;
+    for i in 0..n {
+        let u = order[i];
+        let mut top1: i64 = -1;
+        let mut top2: i64 = -1;
+        let mut top_child: i64 = -1;
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u and down[v] >= 0 {
+                let branch = down[v] + 1;
+                if branch > top1 {
+                    top2 = top1;
+                    top1 = branch;
+                    top_child = v;
+                } else if branch > top2 {
+                    top2 = branch;
+                }
+            }
+        }
+        for v in adj[u].iter() {
+            if parent[v] == u and v != u {
+                let sibling =
+                    if v == top_child { top2 } else { top1 };
+                let mut outside = sibling.max(up[u]);
+                if coins[u] == 1 {
+                    outside = outside.max(0);
+                }
+                if down[v] >= 2 and outside >= 2 {
+                    kept += 1;
+                }
+                up[v] = if outside >= 0 { outside + 1 }
+                        else { -1 };
+            }
+        }
+    }
+    2 * kept
+}
+
+// ---- collect_coins_brute.kara ----
+// LeetCode #2603: Collect Coins in a Tree --
+// the brute arm: the statement read literally, as a
+// breadth-first search over walk states. For every
+// choice of start vertex, a state is (where you stand,
+// which coins are collected); standing somewhere
+// collects every coin within distance 2 at once, so
+// entering a vertex ORs its cover mask into the state,
+// and the goal is the start vertex with the full mask.
+// The first time BFS reaches the goal is the shortest
+// round trip from that start, and the answer is the
+// best over starts. Exponential in the number of
+// coins -- small trees only. O(n^2 2^k) for k coins.
+
+fn brute_cover_masks(coins: Slice[i64],
+                     adj: Slice[Vec[i64]]) -> Vec[i64] {
+    let n = coins.len();
+    let mut coin_index = Vec.filled(n, -1);
+    let mut k: i64 = 0;
+    for u in 0..n {
+        if coins[u] == 1 {
+            coin_index[u] = k;
+            k += 1;
+        }
+    }
+    let mut cover = Vec.filled(n, 0);
+    for u in 0..n {
+        let mut mask: i64 = 0;
+        if coin_index[u] >= 0 {
+            mask = mask | (1 << coin_index[u]);
+        }
+        for v in adj[u].iter() {
+            if coin_index[v] >= 0 {
+                mask = mask | (1 << coin_index[v]);
+            }
+            for w in adj[v].iter() {
+                if coin_index[w] >= 0 {
+                    mask = mask | (1 << coin_index[w]);
+                }
+            }
+        }
+        cover[u] = mask;
+    }
+    cover
+}
+
+fn brute_collect_coins(coins: Slice[i64],
+                 edges: Slice[(i64, i64)]) -> i64 {
+    let n = coins.len();
+    let mut adj: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+    for (u, v) in edges.iter() {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let cover = brute_cover_masks(coins, adj);
+    let mut k: i64 = 0;
+    for u in 0..n {
+        k += coins[u];
+    }
+    if k == 0 {
+        return 0;
+    }
+    let width = 1 << k;
+    let full = width - 1;
+    let mut best = 2 * n;
+    for start in 0..n {
+        let mut dist = Vec.filled(n * width, -1);
+        let mut queue: Vec[(i64, i64)] = Vec.new();
+        dist[start * width + cover[start]] = 0;
+        queue.push((start, cover[start]));
+        let mut head: i64 = 0;
+        while head < queue.len() {
+            let (pos, mask) = queue[head];
+            head += 1;
+            let d = dist[pos * width + mask];
+            if pos == start and mask == full {
+                best = best.min(d);
+                break;
+            }
+            for v in adj[pos].iter() {
+                let next_mask = mask | cover[v];
+                if dist[v * width + next_mask] < 0 {
+                    dist[v * width + next_mask] = d + 1;
+                    queue.push((v, next_mask));
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- harness --------------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn answer(arm: i64, coins: Slice[i64],
+          edges: Slice[(i64, i64)]) -> i64 {
+    match arm {
+        0 => star_collect_coins(coins, edges),
+        1 => solution_collect_coins(coins, edges),
+        _ => brute_collect_coins(coins, edges),
+    }
+}
+
+fn main() {
+    let names = ["star", "solution", "brute"];
+    let mut seed = 2603;
+    let mut problems: Vec[(Vec[i64], Vec[(i64, i64)])] =
+        Vec.new();
+    for _ in 0..300 {
+        let n = 4 + next_random(mut seed) % 8;
+        let mut edges: Vec[(i64, i64)] = Vec.new();
+        for i in 1..n {
+            edges.push((next_random(mut seed) % i, i));
+        }
+        let mut coins: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            coins.push(if next_random(mut seed) % 3 == 0 { 1 } else { 0 });
+        }
+        problems.push((coins, edges));
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0, 0, 0];
+    let mut checks: i64 = 0;
+    let mut total: i64 = 0;
+    let mut check: i64 = 0;
+    for (coins, edges) in problems.iter() {
+        let n = coins.len();
+        let truth = oracle_collect_coins(coins, edges);
+        total += truth;
+        check = (check * 131 + truth) % 1000000007;
+        // the variants the properties ask about
+        let mut coins_rev: Vec[i64] = Vec.new();
+        for i in 0..n {
+            coins_rev.push(coins[n - 1 - i]);
+        }
+        let renumbered: Vec[(i64, i64)] = edges.iter()
+            .map(|(u, v)| (n - 1 - u, n - 1 - v)).collect();
+        let backwards: Vec[(i64, i64)] = edges.iter().rev()
+            .map(|(u, v)| (v, u)).collect();
+        let mut coins_chain = coins.clone();
+        coins_chain.push(0);
+        coins_chain.push(0);
+        coins_chain.push(0);
+        let mut edges_chain = edges.clone();
+        edges_chain.push((0, n));
+        edges_chain.push((n, n + 1));
+        edges_chain.push((n + 1, n + 2));
+        let no_coins = Vec.filled(n, 0);
+        let mut one_coin = Vec.filled(n, 0);
+        one_coin[0] = 1;
+        let mut extra = coins.clone();
+        for u in 0..n {
+            if extra[u] == 0 {
+                extra[u] = 1;
+                break;
+            }
+        }
+        let got: Vec[i64] = (0..3)
+            .map(|arm| answer(arm, coins, edges)).collect();
+        for arm in 0..3 {
+            let a = got[arm];
+            let same = (0..3)
+                .filter(|o| o != arm and got[o] == a).count();
+            let verdicts = [
+                a == truth,
+                answer(arm, coins_rev, renumbered) == a,
+                answer(arm, coins, backwards) == a,
+                answer(arm, coins_chain, edges_chain) == a,
+                a >= 0 and a % 2 == 0 and a <= 2 * (n - 1),
+                answer(arm, no_coins, edges) == 0
+                    and answer(arm, one_coin, edges) == 0,
+                answer(arm, extra, edges) >= a,
+                same == 2,
+            ];
+            for q in 0..8 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"coins {coins}, edges {edges}, arm {names[arm]}: P{q + 1} fails, answer {a}, oracle {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed: i64 = by_property.iter().sum();
+    println(f"{problems.len()} trees, total {total}: checksum {check}, {checks} checks over 3 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..8 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}
