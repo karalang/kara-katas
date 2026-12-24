@@ -1,0 +1,95 @@
+// LeetCode #2393: Count Strictly Increasing Subarrays --
+// the brute arm: enumerate every subarray nums[l..=r] and
+// check it literally, pair by adjacent pair, counting it
+// only if every element exceeds the one before it. Singletons
+// have no pairs to fail, so they always count. No run
+// structure is assumed -- this is the definition, checked
+// subarray by subarray. O(n^3), so the harness keeps n <= 12.
+
+fn count_subarrays_brute(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut increasing = true;
+            for k in (l + 1)..(r + 1) {
+                if nums[k] <= nums[k - 1] {
+                    increasing = false;
+                    break;
+                }
+            }
+            if increasing { total += 1; }
+        }
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..12 elements, values 1..5, so equal
+// neighbours, drops and short runs all occur often
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        count_subarrays_brute([1, 3, 5, 4, 4, 6]),
+        count_subarrays_brute([1, 2, 3, 4, 5]),
+        count_subarrays_brute([7]),
+        count_subarrays_brute([2, 2]),
+        count_subarrays_brute([3, 2, 1]),
+        count_subarrays_brute([1, 2, 1, 2]),
+        count_subarrays_brute([1, 3, 3, 4]),
+        count_subarrays_brute([5, 4, 3, 2, 1]),
+        count_subarrays_brute([1, 2, 3, 3, 4, 5]),
+        count_subarrays_brute([10, 20, 30, 20, 30, 40, 50]),
+        count_subarrays_brute([1, 1, 1, 1]),
+        count_subarrays_brute([2, 1, 2, 3, 2, 3, 4]),
+        count_subarrays_brute(Vec.new()),
+        count_subarrays_brute([1000000]),
+        count_subarrays_brute([1, 1000000]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..7 over {1, 2, 3}
+    // (base-3 codes) -- 3280 combos covering every pattern of
+    // rises, drops and equal neighbours up to that length
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..8 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            let got = count_subarrays_brute(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3280 combos, {total} subarrays in all, checksum {check}");
+    let mut seed = 2393;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = count_subarrays_brute(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} subarrays in all, checksum {check}");
+}
