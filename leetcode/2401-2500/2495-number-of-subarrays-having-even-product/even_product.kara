@@ -1,0 +1,105 @@
+// LeetCode #2495: Number of Subarrays Having Even Product --
+// the star arm: total subarrays minus the all-odd ones. A
+// product is even exactly when at least one factor is even,
+// so a subarray has an odd product exactly when every element
+// in it is odd -- the all-odd subarrays are precisely the
+// subarrays of the maximal runs of odd values, and a run of
+// length L contributes L * (L + 1) / 2 of them. One pass
+// measures the runs, flushing each run's contribution when an
+// even value ends it and once more at the end of the array;
+// the answer is n * (n + 1) / 2 minus that sum. No product is
+// ever formed, so nothing overflows on the values: the
+// largest answer, every subarray of 100000 even values, is
+// about 5 * 10^9, which fits i64 but would not fit i32. The
+// empty array, outside the stated constraints, answers 0.
+// O(n) time, O(1) extra space.
+
+fn even_product(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut odd_subarrays = 0;
+    let mut run = 0;
+    for x in nums.iter() {
+        if x % 2 != 0 {
+            run += 1;
+        } else {
+            odd_subarrays += run * (run + 1) / 2;
+            run = 0;
+        }
+    }
+    odd_subarrays += run * (run + 1) / 2;
+    n * (n + 1) / 2 - odd_subarrays
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 1..12 -- half of them
+// even, so odd runs of every length up to the whole array and
+// answers from 0 to the full subarray count both occur
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        even_product([9, 6, 7, 13]),
+        even_product([7, 3, 5]),
+        even_product([2]),
+        even_product([1]),
+        even_product([2, 4, 6]),
+        even_product([1, 3, 5, 7]),
+        even_product([1, 2, 3]),
+        even_product([2, 1, 1]),
+        even_product([1, 1, 2]),
+        even_product([1, 1, 1, 2, 1, 1]),
+        even_product(Vec.new()),
+        even_product([100000]),
+        even_product([99999]),
+        even_product([100000, 99999, 99998]),
+        even_product([99999, 99998]),
+        even_product([3, 5, 2, 7, 9, 4]),
+        even_product([2, 3, 4, 5, 6, 7, 8]),
+        even_product([1, 1, 1, 1, 1, 2]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {1, 2, 3, 4}
+    // (base-4 codes) -- 5461 combos covering all-odd and
+    // all-even arrays and odd runs at either end and inside
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 4);
+                rest = rest / 4;
+            }
+            let got = even_product(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, {total} subarrays in all, checksum {check}");
+    let mut seed = 2495;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = even_product(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} subarrays in all, checksum {check}");
+}

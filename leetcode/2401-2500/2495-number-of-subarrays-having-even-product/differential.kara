@@ -1,0 +1,215 @@
+// LeetCode #2495: Number of Subarrays Having Even Product --
+// differential test of the three arms against a literal-product
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..9 elements, values 1..12, half of them even). The
+// oracle assumes neither runs nor scan state nor carried
+// parity: for every subarray it multiplies the elements out
+// in full -- at most 12^9, well inside i64 -- and counts the
+// subarrays whose product is even, as the statement says.
+
+// ---- even_product.kara ----
+// LeetCode #2495: Number of Subarrays Having Even Product --
+// the star arm: total subarrays minus the all-odd ones. A
+// product is even exactly when at least one factor is even,
+// so a subarray has an odd product exactly when every element
+// in it is odd -- the all-odd subarrays are precisely the
+// subarrays of the maximal runs of odd values, and a run of
+// length L contributes L * (L + 1) / 2 of them. One pass
+// measures the runs, flushing each run's contribution when an
+// even value ends it and once more at the end of the array;
+// the answer is n * (n + 1) / 2 minus that sum. No product is
+// ever formed, so nothing overflows on the values: the
+// largest answer, every subarray of 100000 even values, is
+// about 5 * 10^9, which fits i64 but would not fit i32. The
+// empty array, outside the stated constraints, answers 0.
+// O(n) time, O(1) extra space.
+
+fn a0_even_product(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut odd_subarrays = 0;
+    let mut run = 0;
+    for x in nums.iter() {
+        if x % 2 != 0 {
+            run += 1;
+        } else {
+            odd_subarrays += run * (run + 1) / 2;
+            run = 0;
+        }
+    }
+    odd_subarrays += run * (run + 1) / 2;
+    n * (n + 1) / 2 - odd_subarrays
+}
+
+
+// ---- even_product_solution.kara ----
+// LeetCode #2495: Number of Subarrays Having Even Product --
+// the Solution arm: one scan carrying the position of the
+// most recent even value. A subarray ending at i has an even
+// product exactly when it reaches back to an even value, so
+// with `last` the index of the latest even value at or before
+// i, the starts that work are 0..last -- last + 1 of them,
+// and none at all while no even value has been seen yet
+// (last = -1). Adding that count at every position counts
+// each even-product subarray once, at its right end. Where
+// the star arm subtracts the all-odd runs from the total,
+// this arm adds the good endings up directly; neither forms
+// a product. The empty array answers 0, an extension outside
+// the stated constraints.
+// O(n) time, O(1) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn even_product(nums: Vec[i64]) -> i64 {
+        let mut ans = 0;
+        let mut last = -1;
+        for (i, x) in nums.iter().enumerate() {
+            if x % 2 == 0 { last = i; }
+            ans += last + 1;
+        }
+        ans
+    }
+}
+
+
+// ---- even_product_brute.kara ----
+// LeetCode #2495: Number of Subarrays Having Even Product --
+// the brute arm: the definition, read literally. Every
+// subarray is visited by its left end, then extended one
+// element at a time to the right, carrying the parity of the
+// running product: it starts at 1 (the empty product) and
+// each new factor multiplies it by that factor's own parity,
+// so it is 0 exactly when some factor so far was even and
+// stays 0 for every further extension -- which the walk
+// still visits and counts one by one, with no run arithmetic
+// and no last-even state. Only the parity is carried, never
+// the product itself, so nothing overflows however large the
+// values; the empty array has no subarrays and answers 0.
+// O(n^2) time, O(1) extra space; the harness keeps n <= 9 in
+// its random cases, and the shown cases are short too.
+
+fn a2_even_product(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for l in 0..n {
+        let mut parity = 1;
+        for r in l..n {
+            parity = parity * (nums[r] % 2);
+            if parity == 0 { ans += 1; }
+        }
+    }
+    ans
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// every subarray's product, multiplied out in full
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut product = 1;
+            for k in l..(r + 1) {
+                product = product * nums[k];
+            }
+            if product % 2 == 0 { ans += 1; }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 elements, values 1..12
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2495;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let total = n * (n + 1) / 2;
+        let want = oracle(nums);
+        let a0 = a0_even_product(nums);
+        let a1 = Solution1.even_product(nums);
+        let a2 = a2_even_product(nums);
+        t.eq(a0, want);  // P1 arms = literal-product oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the extremes: the answer is 0 exactly when no
+        // element is even, the full subarray count exactly
+        // when no element is odd (a lone odd is an odd-product
+        // subarray by itself), and always between the two
+        let mut has_even = false;
+        let mut has_odd = false;
+        for x in nums.iter() {
+            if x % 2 == 0 { has_even = true; } else { has_odd = true; }
+        }
+        t.yes((has_even or a0 == 0)
+            and (not has_even or a0 > 0)
+            and (has_odd or a0 == total)
+            and (not has_odd or a0 < total)
+            and a0 >= 0 and a0 <= total);
+        // P3 reversing the array changes nothing -- a subarray
+        // reversed has the same product
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_even_product(reversed), a0);
+        // P4 adding 2 to every element changes nothing: parity
+        // is all the answer reads
+        let mut shifted: Vec[i64] = Vec.new();
+        for x in nums.iter() { shifted.push(x + 2); }
+        t.eq(a0_even_product(shifted), a0);
+        // P5 appending an even value adds n + 1: every subarray
+        // ending at the new element contains it, and the old
+        // subarrays are untouched
+        let mut appended = nums.clone();
+        appended.push(2);
+        t.eq(a0_even_product(appended), a0 + n + 1);
+        // P6 prepending an even value likewise, by the
+        // subarrays starting at it
+        let mut prepended: Vec[i64] = [2];
+        for x in nums.iter() { prepended.push(x); }
+        t.eq(a0_even_product(prepended), a0 + n + 1);
+        // P7 doubling every element makes every subarray's
+        // product even, whatever the original answer was
+        let mut doubled: Vec[i64] = Vec.new();
+        for x in nums.iter() { doubled.push(x * 2); }
+        t.eq(a0_even_product(doubled), total);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
