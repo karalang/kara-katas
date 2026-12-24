@@ -1,0 +1,393 @@
+// LeetCode #2641: Cousins in Binary Tree II --
+// differential test of the three arms against a literal
+// oracle, with six more properties. The oracle shares no
+// mechanism with any arm: it groups the present slots by
+// depth and, for each node, adds up its depth-mates with
+// a different parent one by one -- no level-minus-family
+// subtraction anywhere. Cases are every 7-slot complete
+// tree over values {1, 2}, every well-formed 7-slot tree
+// over {-1, 1} with a present root, then 1500 random
+// well-formed trees of 1..31 slots with values 1..9 from
+// the harness LCG at seed 2641.
+
+// ---- cousins_in_binary_tree_ii.kara ----
+// LeetCode #2641: Cousins in Binary Tree II -- the star
+// arm. Breadth-first by level: the cousins of a node are
+// its whole level minus its own family (itself and its
+// sibling), so from the parents of one level, first add
+// up every child to get the next level's total, then each
+// child is overwritten with that total minus its family's
+// sum -- both children of a parent get the same value.
+// The root has no cousins and becomes 0; its children
+// likewise, since their level is one family. O(n).
+//
+// Input adaptation: LeetCode's TreeNode root is a
+// level-order Vec[i64] in heap indexing -- children of
+// slot i are slots 2i + 1 and 2i + 2, -1 marks an absent
+// node (node values are >= 1, so the sentinel is
+// unambiguous), and slots under an absent parent are
+// absent too; so the first example is [5, 4, 9, 1, 10,
+// -1, 7]. The output is the same array with every present
+// slot replaced and every -1 kept. An empty tree ([-1])
+// comes back unchanged.
+
+fn replace_value_in_tree0(level: Vec[i64]) -> Vec[i64] {
+    let mut out = level.clone();
+    if level.len() == 0 or level[0] == -1 {
+        return out;
+    }
+    out[0] = 0;
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(0);
+    while queue.len() > 0 {
+        let mut parents: Vec[i64] = Vec.new();
+        for _ in 0..queue.len() {
+            parents.push(queue.pop_front().unwrap());
+        }
+        let mut next_total: i64 = 0;
+        for p in parents.iter() {
+            for child in [2 * p + 1, 2 * p + 2].iter() {
+                if child < level.len() and level[child] != -1 {
+                    next_total += level[child];
+                }
+            }
+        }
+        for p in parents.iter() {
+            let mut family: i64 = 0;
+            for child in [2 * p + 1, 2 * p + 2].iter() {
+                if child < level.len() and level[child] != -1 {
+                    family += level[child];
+                }
+            }
+            for child in [2 * p + 1, 2 * p + 2].iter() {
+                if child < level.len() and level[child] != -1 {
+                    out[child] = next_total - family;
+                    queue.push_back(child);
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---- cousins_in_binary_tree_ii_solution.kara ----
+// LeetCode #2641: Cousins in Binary Tree II -- the
+// Solution arm: two depth-first passes over the heap
+// array, no queue. The first pass adds every node's
+// value into its depth's total; the second carries each
+// family's sum (a node plus its sibling) down from the
+// parent, and a node at depth d is overwritten with
+// depth_total[d] - family -- its level minus its family
+// is exactly its cousins. Depths 0 and 1 have no cousins
+// and become 0. O(n), one total per depth.
+//
+// Input adaptation: as in the star arm, -1 marks an
+// absent node, slots under an absent parent are absent
+// too, and the output keeps every -1 in place.
+
+fn collect_depth_sums(level: Vec[i64], i: i64, depth: i64,
+                      sums: mut ref Vec[i64]) {
+    if i >= level.len() or level[i] == -1 {
+        return;
+    }
+    if depth == sums.len() {
+        sums.push(0);
+    }
+    sums[depth] += level[i];
+    collect_depth_sums(level, 2 * i + 1, depth + 1, mut sums);
+    collect_depth_sums(level, 2 * i + 2, depth + 1, mut sums);
+}
+
+fn assign_cousins(level: Vec[i64], i: i64, depth: i64,
+                  family: i64, sums: Vec[i64],
+                  out: mut ref Vec[i64]) {
+    if i >= level.len() or level[i] == -1 {
+        return;
+    }
+    out[i] = if depth < 2 { 0 } else { sums[depth] - family };
+    let mut kids: i64 = 0;
+    for child in [2 * i + 1, 2 * i + 2].iter() {
+        if child < level.len() and level[child] != -1 {
+            kids += level[child];
+        }
+    }
+    assign_cousins(level, 2 * i + 1, depth + 1, kids, sums, mut out);
+    assign_cousins(level, 2 * i + 2, depth + 1, kids, sums, mut out);
+}
+
+fn replace_value_in_tree1(level: Vec[i64]) -> Vec[i64] {
+    let mut sums: Vec[i64] = Vec.new();
+    collect_depth_sums(level, 0, 0, mut sums);
+    let mut out = level.clone();
+    assign_cousins(level, 0, 0, 0, sums, mut out);
+    out
+
+}
+
+// ---- cousins_in_binary_tree_ii_brute.kara ----
+// LeetCode #2641: Cousins in Binary Tree II -- the brute
+// arm: the statement literally. For every present node,
+// scan every other slot, keep the ones at the same depth
+// with a different parent, and add their values up from
+// scratch. Depths are climbed once up front, but no level
+// total or family sum is ever reused, so this is O(n^2)
+// slot pairs.
+//
+// Input adaptation: as in the star arm, -1 marks an
+// absent node, slots under an absent parent are absent
+// too, and the output keeps every -1 in place.
+
+fn depth_of(i: i64) -> i64 {
+    let mut i = i;
+    let mut depth: i64 = 0;
+    while i > 0 {
+        i = (i - 1) / 2;
+        depth += 1;
+    }
+    depth
+}
+
+fn replace_value_in_tree2(level: Vec[i64]) -> Vec[i64] {
+    let mut out = level.clone();
+    let depths: Vec[i64] =
+        (0..level.len()).map(|i| depth_of(i)).collect();
+    for i in 0..level.len() {
+        if level[i] == -1 {
+            continue;
+        }
+        if depths[i] < 2 {
+            out[i] = 0;
+            continue;
+        }
+        let parent = (i - 1) / 2;
+        let mut total: i64 = 0;
+        for j in 0..level.len() {
+            if level[j] != -1 and depths[j] == depths[i]
+                and (j - 1) / 2 != parent {
+                total += level[j];
+            }
+        }
+        out[i] = total;
+    }
+    out
+}
+
+// ---- oracle and properties ----------------------------------------------
+
+fn oracle(level: Vec[i64]) -> Vec[i64] {
+    let mut out = level.clone();
+    let mut depths: Vec[i64] = Vec.filled(level.len(), 0);
+    let mut max_depth: i64 = 0;
+    for i in 0..level.len() {
+        let mut d: i64 = 0;
+        let mut j = i;
+        while j > 0 {
+            j = (j - 1) / 2;
+            d += 1;
+        }
+        depths[i] = d;
+        if d > max_depth { max_depth = d; }
+    }
+    let mut members: Vec[Vec[i64]] =
+        (0..max_depth + 1).map(|_| Vec.new()).collect();
+    for i in 0..level.len() {
+        if level[i] != -1 {
+            members[depths[i]].push(i);
+        }
+    }
+    for i in 0..level.len() {
+        if level[i] == -1 {
+            continue;
+        }
+        let parent = if i == 0 { -1 } else { (i - 1) / 2 };
+        let mut total: i64 = 0;
+        for j in members[depths[i]].iter() {
+            let j_parent = if j == 0 { -1 } else { (j - 1) / 2 };
+            if j_parent != parent {
+                total += level[j];
+            }
+        }
+        out[i] = total;
+    }
+    out
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+// the harness recipe: 1..max_slots slots, absent under an
+// absent parent (drawing nothing), else absent with
+// probability 1/4 or a value in 1..9
+fn random_case(seed: mut ref i64, max_slots: i64) -> Vec[i64] {
+    let slots = 1 + next_random(mut seed) % max_slots;
+    let mut a: Vec[i64] = Vec.filled(slots, -1);
+    for i in 0..slots {
+        if i > 0 and a[(i - 1) / 2] == -1 { continue; }
+        let r = next_random(mut seed);
+        if i > 0 and r % 4 == 0 {
+            a[i] = -1;
+        } else {
+            a[i] = next_random(mut seed) % 9 + 1;
+        }
+    }
+    a
+}
+
+fn complete_size(n: i64) -> i64 {
+    let mut size: i64 = 1;
+    while size < n {
+        size = 2 * size + 1;
+    }
+    size
+}
+
+fn mirror_into(level: Vec[i64], i: i64, m: i64,
+               out: mut ref Vec[i64]) {
+    if i >= level.len() or m >= out.len() {
+        return;
+    }
+    out[m] = level[i];
+    mirror_into(level, 2 * i + 1, 2 * m + 2, mut out);
+    mirror_into(level, 2 * i + 2, 2 * m + 1, mut out);
+}
+
+// left/right swapped everywhere, padded with absent slots
+// to the next complete size so a lopsided tree still fits
+fn mirrored(level: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.filled(complete_size(level.len()), -1);
+    mirror_into(level, 0, 0, mut out);
+    out
+}
+
+fn check_case(t: mut ref Tally, level: Vec[i64],
+              check: mut ref i64, cases: mut ref i64) {
+    *cases += 1;
+    let a0 = replace_value_in_tree0(level);
+    let a1 = replace_value_in_tree1(level);
+    let a2 = replace_value_in_tree2(level);
+    let want = oracle(level);
+    // P1 every arm equals the oracle
+    t.yes(a0 == want);
+    t.yes(a1 == want);
+    t.yes(a2 == want);
+    // P2 the root and its children become 0, and absent
+    // slots (and the length) are preserved
+    let mut shallow_zero = true;
+    for i in 0..level.len().min(3) {
+        if level[i] != -1 and a0[i] != 0 {
+            shallow_zero = false;
+        }
+    }
+    t.yes(shallow_zero);
+    let mut absent_kept = a0.len() == level.len();
+    for i in 0..level.len() {
+        if (level[i] == -1) != (a0[i] == -1) {
+            absent_kept = false;
+        }
+    }
+    t.yes(absent_kept);
+    // P3 siblings get the same value
+    let mut siblings_equal = true;
+    for p in 0..level.len() {
+        let l = 2 * p + 1;
+        let r = 2 * p + 2;
+        if r < level.len() and level[l] != -1 and level[r] != -1
+            and a0[l] != a0[r] {
+            siblings_equal = false;
+        }
+    }
+    t.yes(siblings_equal);
+    // P4 tripling every value triples every present output
+    let scaled: Vec[i64] = level.iter()
+        .map(|v| if v == -1 { -1 } else { v * 3 }).collect();
+    let scaled_want: Vec[i64] = a0.iter()
+        .map(|v| if v == -1 { -1 } else { v * 3 }).collect();
+    t.yes(replace_value_in_tree0(scaled) == scaled_want);
+    // P5 mirroring the tree mirrors the output
+    t.yes(replace_value_in_tree0(mirrored(level)) == mirrored(a0));
+    // P6 a node with no cousins becomes 0
+    let mut no_cousin_zero = true;
+    for i in 0..level.len() {
+        if level[i] == -1 {
+            continue;
+        }
+        let mut has_cousin = false;
+        for j in 0..level.len() {
+            if level[j] != -1 and depth_of(j) == depth_of(i)
+                and i > 0 and (j - 1) / 2 != (i - 1) / 2 {
+                has_cousin = true;
+            }
+        }
+        if not has_cousin and a0[i] != 0 {
+            no_cousin_zero = false;
+        }
+    }
+    t.yes(no_cousin_zero);
+    // P7 the arms agree with each other
+    t.yes(a0 == a1 and a1 == a2);
+    *check = fold(*check, level.len());
+    for v in want.iter() {
+        *check = fold(*check, v + 1);
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut check: i64 = 0;
+    let mut cases: i64 = 0;
+    // every 7-slot complete tree over values {1, 2}
+    for code in 0..128 {
+        let mut rest = code;
+        let mut level: Vec[i64] = Vec.new();
+        for _ in 0..7 {
+            level.push(rest % 2 + 1);
+            rest = rest / 2;
+        }
+        check_case(mut t, level, mut check, mut cases);
+    }
+    // every well-formed 7-slot tree over {-1, 1}, root present
+    for code in 0..64 {
+        let mut rest = code;
+        let mut level: Vec[i64] = Vec.filled(7, -1);
+        level[0] = 1;
+        for i in 1..7 {
+            if rest % 2 == 1 {
+                level[i] = 1;
+            }
+            rest = rest / 2;
+        }
+        let mut well_formed = true;
+        for i in 1..7 {
+            if level[i] != -1 and level[(i - 1) / 2] == -1 {
+                well_formed = false;
+            }
+        }
+        if well_formed {
+            check_case(mut t, level, mut check, mut cases);
+        }
+    }
+    let mut seed = 2641;
+    for _ in 0..1500 {
+        check_case(mut t, random_case(mut seed, 31),
+                   mut check, mut cases);
+    }
+    println(f"{cases} cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
