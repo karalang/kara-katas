@@ -1,0 +1,451 @@
+// LeetCode #3449: Maximize the Minimum Game
+// Score -- differential test of the three arms
+// against a literal oracle, with nine more
+// properties. Cases are random small games from
+// the LCG (2..7 games, points 1..5, m 1..11),
+// plus fixed example and edge cases up front and
+// constraint-scale star-vs-Solution cases the
+// brute arm cannot reach. The oracle shares no
+// machinery with the arms: it enumerates every
+// legal walk of up to m moves by recursion,
+// maintaining the exact gameScore array, and
+// takes the best minimum -- no visit needs, no
+// greedy sweep, no edge traversals, no scan. So
+// the star arm's greedy accounting, the Solution
+// arm's edge-traversal DP and the brute arm's
+// simulated scan are all checked against the
+// definition, and against each other.
+
+// ---- maximize_the_minimum_game_score.kara ----
+
+fn a0_feasible(points: Vec[i64], m: i64, x: i64) -> bool {
+    if x <= 0 {
+        return true;
+    }
+    let n = points.len();
+    let mut moves: i64 = 0;
+    // visits already given to the current index
+    // by bouncing back from it while satisfying
+    // the previous one
+    let mut pre: i64 = 0;
+    for i in 0..n {
+        let need = (x + points[i] - 1) / points[i];
+        let mut k = need - pre;
+        if i + 1 < n and k < 1 {
+            k = 1;
+        }
+        if k > 0 {
+            moves += 2 * k - 1;
+            if moves > m {
+                return false;
+            }
+            pre = k - 1;
+        } else {
+            pre = 0;
+        }
+    }
+    moves <= m
+}
+
+fn a0_maximize_the_minimum_game_score(points: Vec[i64], m: i64) -> i64 {
+    let n = points.len();
+    if n == 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return points[0];
+    }
+    let mut biggest: i64 = 0;
+    for i in 0..n {
+        if points[i] > biggest {
+            biggest = points[i];
+        }
+    }
+    if biggest <= 0 {
+        return 0;
+    }
+    let mut lo: i64 = 0;
+    let mut hi: i64 = m * biggest;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        if a0_feasible(points, m, mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- maximize_the_minimum_game_score_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn feasible(points: Vec[i64], m: i64, x: i64) -> bool {
+        if x <= 0 {
+            return true;
+        }
+        let n = points.len();
+        // states are (parity, total moves, t[i - 1]);
+        // the virtual entry edge has t = 1 and the
+        // entry step itself is the first move
+        let mut states: Vec[(i64, i64, i64)] = Vec.new();
+        states.push((1, 1, 1));
+        for i in 0..n - 1 {
+            let need = (x + points[i] - 1) / points[i];
+            let mut cand: Vec[(i64, i64, i64)] = Vec.new();
+            for s in 0..states.len() {
+                let par_prev = states[s].0;
+                let total = states[s].1;
+                let t_prev = states[s].2;
+                // visits index i already gets from
+                // its left edge (the entry step for
+                // i == 0, where t_prev is the
+                // virtual 1 and (1 + 1) / 2 == 1)
+                let left = (t_prev + 1) / 2;
+                // floor(t[i] / 2) must reach r
+                let r = need - left;
+                for par in 0..2 {
+                    if par <= par_prev {
+                        let mut t = if par == 1 {
+                            1
+                        } else {
+                            2
+                        };
+                        if r > 0 {
+                            let bound = if par == 0 {
+                                2 * r
+                            } else {
+                                2 * r + 1
+                            };
+                            if bound > t {
+                                t = bound;
+                            }
+                        }
+                        if i + 2 == n {
+                            // last edge: the last index
+                            // also needs ceil(t / 2) to
+                            // reach its own need
+                            let need_last = (x + points[n - 1] - 1) / points[n - 1];
+                            let mut bound = 2 * need_last - 1;
+                            if bound % 2 != par {
+                                bound += 1;
+                            }
+                            if bound > t {
+                                t = bound;
+                            }
+                        }
+                        if total + t <= m {
+                            cand.push((par, total + t, t));
+                        }
+                    }
+                }
+            }
+            // prune dominated candidates: within a
+            // parity, no more total moves and no
+            // smaller t is always at least as good
+            let mut next: Vec[(i64, i64, i64)] = Vec.new();
+            for a in 0..cand.len() {
+                let mut dominated = false;
+                for b in 0..cand.len() {
+                    if a != b and cand[b].0 == cand[a].0 and cand[b].1 <= cand[a].1 and cand[b].2 >= cand[a].2 and (cand[b].1 < cand[a].1 or cand[b].2 > cand[a].2 or b < a) {
+                        dominated = true;
+                    }
+                }
+                if not dominated {
+                    next.push(cand[a]);
+                }
+            }
+            states = next;
+            if states.len() == 0 {
+                return false;
+            }
+        }
+        states.len() > 0
+    }
+
+    fn maximize_the_minimum_game_score(points: Vec[i64], m: i64) -> i64 {
+        let n = points.len();
+        if n == 0 or m <= 0 {
+            return 0;
+        }
+        if n == 1 {
+            return points[0];
+        }
+        let mut biggest: i64 = 0;
+        for i in 0..n {
+            if points[i] > biggest {
+                biggest = points[i];
+            }
+        }
+        if biggest <= 0 {
+            return 0;
+        }
+        let mut lo: i64 = 0;
+        let mut hi: i64 = m * biggest;
+        while lo < hi {
+            let mid = lo + (hi - lo + 1) / 2;
+            if Solution.feasible(points, m, mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+// ---- maximize_the_minimum_game_score_brute.kara ----
+
+fn a2_feasible_walk(points: Vec[i64], m: i64, x: i64) -> bool {
+    if x <= 0 {
+        return true;
+    }
+    let n = points.len();
+    let mut visits: Vec[i64] = Vec.filled(n, 0);
+    let mut moves: i64 = 1;
+    visits[0] = 1;
+    if moves > m {
+        return false;
+    }
+    for i in 0..n - 1 {
+        let need = (x + points[i] - 1) / points[i];
+        while visits[i] < need {
+            moves += 1;
+            visits[i + 1] += 1;
+            if moves > m {
+                return false;
+            }
+            moves += 1;
+            visits[i] += 1;
+            if moves > m {
+                return false;
+            }
+        }
+        if i + 2 == n and visits[n - 1] >= (x + points[n - 1] - 1) / points[n - 1] {
+            // the bounces already satisfied the
+            // last index; stop at n - 2
+            return true;
+        }
+        moves += 1;
+        visits[i + 1] += 1;
+        if moves > m {
+            return false;
+        }
+    }
+    let need_last = (x + points[n - 1] - 1) / points[n - 1];
+    while visits[n - 1] < need_last {
+        moves += 1;
+        visits[n - 2] += 1;
+        if moves > m {
+            return false;
+        }
+        moves += 1;
+        visits[n - 1] += 1;
+        if moves > m {
+            return false;
+        }
+    }
+    true
+}
+
+fn a2_maximize_the_minimum_game_score(points: Vec[i64], m: i64) -> i64 {
+    let n = points.len();
+    if n == 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return points[0];
+    }
+    let mut ans: i64 = 0;
+    while a2_feasible_walk(points, m, ans + 1) {
+        ans += 1;
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The literal oracle: every legal walk, exact
+// scores, best minimum seen at any point (the
+// walk may stop early).
+fn oracle_rec(points: Vec[i64], pos: i64, scores: mut ref Vec[i64], moves_left: i64, best: mut ref i64) {
+    let mut mn = scores[0];
+    for i in 0..scores.len() {
+        if scores[i] < mn {
+            mn = scores[i];
+        }
+    }
+    if mn > *best {
+        *best = mn;
+    }
+    if moves_left > 0 {
+        if pos > 0 {
+            scores[pos - 1] += points[pos - 1];
+            oracle_rec(points, pos - 1, mut scores, moves_left - 1, mut best);
+            scores[pos - 1] -= points[pos - 1];
+        }
+        if pos + 1 < points.len() {
+            scores[pos + 1] += points[pos + 1];
+            oracle_rec(points, pos + 1, mut scores, moves_left - 1, mut best);
+            scores[pos + 1] -= points[pos + 1];
+        }
+    }
+}
+
+fn oracle(points: Vec[i64], m: i64) -> i64 {
+    if points.len() == 0 or m <= 0 {
+        return 0;
+    }
+    let mut scores: Vec[i64] = Vec.filled(points.len(), 0);
+    scores[0] = points[0];
+    let mut best: i64 = 0;
+    oracle_rec(points, 0, mut scores, m - 1, mut best);
+    best
+}
+
+fn copied(points: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..points.len() {
+        out.push(points[i]);
+    }
+    out
+}
+
+fn scaled(points: Vec[i64], k: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in 0..points.len() {
+        out.push(points[i] * k);
+    }
+    out
+}
+
+fn smallest(points: Vec[i64]) -> i64 {
+    let mut mn = points[0];
+    for i in 0..points.len() {
+        if points[i] < mn {
+            mn = points[i];
+        }
+    }
+    mn
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the two examples,
+    // unreachable last index, stop-early walks
+    // ([3, 5, 4, 5] ends at n - 2), asymmetry
+    // ([5, 1] vs [1, 5]), and the outside-the-
+    // constraints single / empty / m == 0 cases --
+    // on all three arms and the oracle.
+    let fixed: Vec[(Vec[i64], i64, i64)] = [([2, 4], 3, 4), ([1, 2, 3], 5, 2), ([1, 1], 1, 0), ([1, 1], 3, 1), ([5, 5], 1, 0), ([5, 1], 3, 1), ([1, 5], 3, 2), ([3, 5, 4, 5], 7, 5), ([1, 4, 4, 5, 1], 12, 2), ([10, 1, 10], 5, 2), ([2, 2, 2], 5, 2), ([7], 1, 7), ([], 3, 0), ([4, 4], 0, 0)];
+    for (points, m, want) in fixed.iter() {
+        t.eq(a0_maximize_the_minimum_game_score(points, m), want);
+        t.eq(Solution.maximize_the_minimum_game_score(points, m), want);
+        t.eq(a2_maximize_the_minimum_game_score(points, m), want);
+        t.eq(oracle(points, m), want);
+    }
+    // constraint-scale cases the brute arm's scan
+    // cannot reach: two maximal games with maximal
+    // m (bounce evenly, 5 * 10^8 visits each), and
+    // 50000 games with m = 10^9, star vs Solution.
+    t.eq(a0_maximize_the_minimum_game_score([1000000, 1000000], 1000000000), 500000000000000);
+    t.eq(Solution.maximize_the_minimum_game_score([1000000, 1000000], 1000000000), 500000000000000);
+    let mut huge: Vec[i64] = Vec.new();
+    for i in 0..50000 {
+        huge.push(1 + i * 37 % 1000000);
+    }
+    t.eq(a0_maximize_the_minimum_game_score(huge, 1000000000), Solution.maximize_the_minimum_game_score(huge, 1000000000));
+    // the harness big case on all three arms
+    let mut big: Vec[i64] = Vec.new();
+    for i in 0..5000 {
+        big.push(i * 7 % 9 + 1);
+    }
+    t.eq(a0_maximize_the_minimum_game_score(big, 50000), 23);
+    t.eq(Solution.maximize_the_minimum_game_score(big, 50000), 23);
+    t.eq(a2_maximize_the_minimum_game_score(big, 50000), 23);
+    let mut seed = 3449;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 6;
+        let mut points: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            points.push(1 + next_random(mut seed) % 5);
+        }
+        let m = 1 + next_random(mut seed) % 11;
+        let want = oracle(points, m);
+        let a0 = a0_maximize_the_minimum_game_score(points, m);
+        let a1 = Solution.maximize_the_minimum_game_score(points, m);
+        let a2 = a2_maximize_the_minimum_game_score(points, m);
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: nonnegative, and 0 when m < n
+        // (some game is never reached)
+        t.yes(want >= 0);
+        t.yes(m >= n or want == 0);
+        // P3 one more move can only help
+        t.yes(a0_maximize_the_minimum_game_score(points, m + 1) >= want);
+        // P4 one more point on the first game can
+        // only help
+        let mut bumped = copied(points);
+        bumped[0] += 1;
+        t.yes(Solution.maximize_the_minimum_game_score(bumped, m) >= want);
+        // P5 scaling every point by 3 scales the
+        // answer by exactly 3 (every score does)
+        t.eq(a2_maximize_the_minimum_game_score(scaled(points, 3), m), 3 * want);
+        // P6 the answer is the feasibility boundary
+        t.yes(a0_feasible(points, m, want));
+        t.yes(not a0_feasible(points, m, want + 1));
+        // P7 no index is visited more than
+        // ceil(m / 2) times (no two consecutive
+        // moves land on the same index), so the
+        // minimum score is at most that many visits
+        // to the smallest game
+        t.yes(want <= (m + 1) / 2 * smallest(points));
+        t.eq(a0, a1); // P8 arms agree
+        t.eq(a0, a2);
+        // P9 equal games with m == n: the plain
+        // traverse scores 3 everywhere, and no walk
+        // beats a minimum of 3
+        t.eq(Solution.maximize_the_minimum_game_score(Vec.filled(n, 3), n), 3);
+        // P10 2n - 2 extra moves always buy at
+        // least the smallest point everywhere: from
+        // wherever the optimal walk ends, walk to
+        // index 0 and then across to n - 1, visiting
+        // every game at least once more
+        t.yes(a0_maximize_the_minimum_game_score(points, m + 2 * n - 2) >= want + smallest(points));
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
