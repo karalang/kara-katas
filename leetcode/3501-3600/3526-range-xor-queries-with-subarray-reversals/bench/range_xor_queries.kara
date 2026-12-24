@@ -1,0 +1,202 @@
+// LeetCode #3526 bench -- Kara: the
+// star arm (implicit treap with lazy
+// reversal) on 10 cases of n = 20000
+// elements and q = 20000 queries from
+// the LCG (seed 3526). Values are
+// (r * 32749) % 1000000000; each query
+// draws type, two positions and a
+// value. Generation is inside the
+// timed region. The checksum folds in
+// each recorded answer.
+
+shared struct Node {
+    mut val: i64,
+    prio: i64,
+    mut sz: i64,
+    mut xorsum: i64,
+    mut rev: bool,
+    mut left: Option[Node],
+    mut right: Option[Node],
+}
+
+fn get_sz(t: ref Option[Node]) -> i64 {
+    match t {
+        Some(n) => n.sz,
+        None => 0,
+    }
+}
+
+fn get_xor(t: ref Option[Node]) -> i64 {
+    match t {
+        Some(n) => n.xorsum,
+        None => 0,
+    }
+}
+
+fn upd(t: ref Node) {
+    t.sz = 1 + get_sz(t.left)
+        + get_sz(t.right);
+    t.xorsum = get_xor(t.left) ^ t.val
+        ^ get_xor(t.right);
+}
+
+fn push(t: ref Node) {
+    if t.rev {
+        let tmp = t.left;
+        t.left = t.right;
+        t.right = tmp;
+        match t.left {
+            Some(c) => { c.rev = not c.rev; },
+            None => {},
+        }
+        match t.right {
+            Some(c) => { c.rev = not c.rev; },
+            None => {},
+        }
+        t.rev = false;
+    }
+}
+
+// Cut after the first k elements:
+// (first k, the rest).
+fn split(t: Option[Node], k: i64)
+        -> (Option[Node], Option[Node]) {
+    match t {
+        None => (None, None),
+        Some(n) => {
+            push(n);
+            if get_sz(n.left) >= k {
+                let (l, r) = split(n.left, k);
+                n.left = r;
+                upd(n);
+                (l, Some(n))
+            } else {
+                let (l, r) = split(n.right,
+                    k - get_sz(n.left) - 1);
+                n.right = l;
+                upd(n);
+                (Some(n), r)
+            }
+        },
+    }
+}
+
+fn merge(a: Option[Node], b: Option[Node])
+        -> Option[Node] {
+    match a {
+        None => b,
+        Some(x) => match b {
+            None => Some(x),
+            Some(y) => {
+                if x.prio < y.prio {
+                    push(x);
+                    x.right = merge(x.right,
+                        Some(y));
+                    upd(x);
+                    Some(x)
+                } else {
+                    push(y);
+                    y.left = merge(Some(x),
+                        y.left);
+                    upd(y);
+                    Some(y)
+                }
+            },
+        },
+    }
+}
+
+fn get_results(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut root: Option[Node] = None;
+    for i in 0..nums.len() {
+        root = merge(root, Some(Node {
+            val: nums[i],
+            prio: ((i + 1) * 2654435761)
+                % 2147483647,
+            sz: 1,
+            xorsum: nums[i],
+            rev: false,
+            left: None,
+            right: None,
+        }));
+    }
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let (a, bc) = split(root, q[1]);
+            let (b, c) = split(bc, 1);
+            match b {
+                Some(n) => {
+                    n.val = q[2];
+                    upd(n);
+                },
+                None => {},
+            }
+            root = merge(a, merge(b, c));
+        } else if q[0] == 2 {
+            let (a, bc) = split(root, q[1]);
+            let (b, c) = split(bc,
+                q[2] - q[1] + 1);
+            ans.push(get_xor(b));
+            root = merge(a, merge(b, c));
+        } else {
+            let (a, bc) = split(root, q[1]);
+            let (b, c) = split(bc,
+                q[2] - q[1] + 1);
+            match b {
+                Some(n) => {
+                    n.rev = not n.rev;
+                },
+                None => {},
+            }
+            root = merge(a, merge(b, c));
+        }
+    }
+    ans
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3526;
+    let mut check: i64 = 0;
+    for _case in 0..10 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..20000 {
+            nums.push((next_random(mut seed)
+                * 32749) % 1000000000);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for _i in 0..20000 {
+            let t = 1 + next_random(mut seed) % 3;
+            let x = next_random(mut seed);
+            let y = next_random(mut seed);
+            let v = next_random(mut seed);
+            if t == 1 {
+                queries.push([1, x % 20000,
+                    (v * 32749) % 1000000000]);
+            } else {
+                let mut lo = x % 20000;
+                let mut hi = y % 20000;
+                if lo > hi {
+                    let tmp = lo;
+                    lo = hi;
+                    hi = tmp;
+                }
+                queries.push([t, lo, hi]);
+            }
+        }
+        let ans = get_results(nums, queries);
+        for x in ans.iter() {
+            check = (check * 131 + *x)
+                % 1000000007;
+        }
+    }
+    println(f"10 cases: checksum {check}");
+}

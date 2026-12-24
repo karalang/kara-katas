@@ -1,0 +1,359 @@
+// LeetCode #3526: Range XOR Queries
+// with Subarray Reversals -- the
+// Solution arm: a chunked rope with
+// sqrt-sized chunks and lazy reversal
+// per chunk, a genuinely different
+// mechanism from the star arm's treap
+// (no priorities, no rotations, no
+// split/merge recursion). The sequence
+// is a Vec of chunks, each holding its
+// elements, their XOR, and a pending
+// reversal flag. split_at(pos) forces
+// a chunk boundary at pos, cutting at
+// most one chunk in two, so a range
+// [left, right] becomes a run of whole
+// chunks: its XOR is the fold of the
+// chunk XORs, and reversing it swaps
+// the chunk order and toggles every
+// chunk's flag. A point update scans
+// chunk sizes to its chunk and rewrites
+// one element (mirroring the offset if
+// the chunk is lazily reversed). Splits
+// add at most two chunks per operation,
+// so when the chunk count passes a
+// multiple of sqrt(n) the rope is
+// rebuilt into fresh sqrt-sized chunks
+// in O(n); that happens at most once
+// per Omega(sqrt(n)) operations, giving
+// O(sqrt(n)) amortized time per query
+// and O(n) space.
+
+shared struct Chunk {
+    mut data: Vec[i64],
+    mut xorsum: i64,
+    mut rev: bool,
+}
+
+fn chunk_xor(data: ref Vec[i64]) -> i64 {
+    let mut x: i64 = 0;
+    for v in data.iter() {
+        x = x ^ *v;
+    }
+    x
+}
+
+fn chunk_materialize(c: ref Chunk) {
+    if c.rev {
+        let n = c.data.len();
+        for i in 0..n / 2 {
+            let tmp = c.data[i];
+            c.data[i] = c.data[n - 1 - i];
+            c.data[n - 1 - i] = tmp;
+        }
+        c.rev = false;
+    }
+}
+
+// Force a chunk boundary at pos and
+// return the index of the chunk that
+// starts there (chunks.len() at the
+// very end).
+fn chunk_split_at(
+        chunks: mut ref Vec[Chunk],
+        pos: i64) -> i64 {
+    let mut acc: i64 = 0;
+    for i in 0..chunks.len() {
+        let len = chunks[i].data.len();
+        if pos == acc {
+            return i;
+        }
+        if pos < acc + len {
+            chunk_materialize(chunks[i]);
+            let cut = pos - acc;
+            let left_data: Vec[i64] =
+                chunks[i].data.iter()
+                    .take(cut)
+                    .map(|x| *x).collect();
+            let right_data: Vec[i64] =
+                chunks[i].data.iter()
+                    .skip(cut)
+                    .map(|x| *x).collect();
+            let left_xor = chunk_xor(left_data);
+            let left = Chunk {
+                data: left_data,
+                xorsum: left_xor,
+                rev: false,
+            };
+            let right_xor =
+                chunk_xor(right_data);
+            let right = Chunk {
+                data: right_data,
+                xorsum: right_xor,
+                rev: false,
+            };
+            chunks[i] = left;
+            chunks.insert(i + 1, right);
+            return i + 1;
+        }
+        acc += len;
+    }
+    chunks.len()
+}
+
+fn chunk_rebuild(
+        chunks: mut ref Vec[Chunk],
+        width: i64) {
+    let mut flat: Vec[i64] = [];
+    for c in chunks.iter() {
+        chunk_materialize(*c);
+        for v in c.data.iter() {
+            flat.push(*v);
+        }
+    }
+    let mut fresh: Vec[Chunk] = [];
+    let mut i: i64 = 0;
+    while i < flat.len() {
+        let mut data: Vec[i64] = [];
+        let mut j: i64 = 0;
+        while j < width and i + j < flat.len() {
+            data.push(flat[i + j]);
+            j += 1;
+        }
+        let x = chunk_xor(data);
+        fresh.push(Chunk {
+            data: data,
+            xorsum: x,
+            rev: false,
+        });
+        i += width;
+    }
+    *chunks = fresh;
+}
+
+struct Solution {}
+
+impl Solution {
+    fn get_results(nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = nums.len();
+        let mut width: i64 = 1;
+        while width * width < n {
+            width += 1;
+        }
+        let mut chunks: Vec[Chunk] = [];
+        let mut i: i64 = 0;
+        while i < n {
+            let mut data: Vec[i64] = [];
+            let mut j: i64 = 0;
+            while j < width and i + j < n {
+                data.push(nums[i + j]);
+                j += 1;
+            }
+            let x = chunk_xor(data);
+            chunks.push(Chunk {
+                data: data,
+                xorsum: x,
+                rev: false,
+            });
+            i += width;
+        }
+        let mut ans: Vec[i64] = [];
+        for q in queries.iter() {
+            if q[0] == 1 {
+                let mut acc: i64 = 0;
+                let mut done = false;
+                for c in chunks.iter() {
+                    let len = c.data.len();
+                    if not done
+                            and q[1] < acc + len {
+                        let mut off = q[1] - acc;
+                        if c.rev {
+                            off = len - 1 - off;
+                        }
+                        c.xorsum = c.xorsum
+                            ^ c.data[off] ^ q[2];
+                        c.data[off] = q[2];
+                        done = true;
+                    } else {
+                        acc += len;
+                    }
+                }
+            } else if q[0] == 2 {
+                let lo = chunk_split_at(
+                    mut chunks, q[1]);
+                let hi = chunk_split_at(
+                    mut chunks, q[2] + 1);
+                let mut x: i64 = 0;
+                for k in lo..hi {
+                    x = x ^ chunks[k].xorsum;
+                }
+                ans.push(x);
+            } else {
+                let lo = chunk_split_at(
+                    mut chunks, q[1]);
+                let hi = chunk_split_at(
+                    mut chunks, q[2] + 1);
+                let mut a = lo;
+                let mut b = hi - 1;
+                while a < b {
+                    let tmp = chunks[a];
+                    chunks[a] = chunks[b];
+                    chunks[b] = tmp;
+                    a += 1;
+                    b -= 1;
+                }
+                for k in lo..hi {
+                    chunks[k].rev =
+                        not chunks[k].rev;
+                }
+            }
+            if chunks.len() > 4 * width + 16 {
+                chunk_rebuild(mut chunks, width);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One query, always four draws: type,
+// two positions, and a value. Type 1
+// updates position x % n to a value
+// below vmod; types 2 and 3 act on the
+// range between x % n and y % n.
+fn random_query(seed: mut ref i64, n: i64,
+        vmod: i64) -> Vec[i64] {
+    let t = 1 + next_random(mut seed) % 3;
+    let x = next_random(mut seed);
+    let y = next_random(mut seed);
+    let v = next_random(mut seed);
+    if t == 1 {
+        [1, x % n, v % vmod]
+    } else {
+        let mut lo = x % n;
+        let mut hi = y % n;
+        if lo > hi {
+            let tmp = lo;
+            lo = hi;
+            hi = tmp;
+        }
+        [t, lo, hi]
+    }
+}
+
+// One random case: length in 1..=12
+// drawn first, then that many values
+// in 0..16 (small values force plenty
+// of XOR cancellation), then a query
+// count in 1..=20 and that many queries.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    let q = 1 + next_random(mut seed) % 20;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        queries.push(random_query(
+            mut seed, n, 16));
+    }
+    (nums, queries)
+}
+
+// The big case: 64 values below 1000
+// and 128 queries, from the LCG
+// (seed 1234567).
+fn big_case()
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..64 {
+        nums.push(next_random(mut seed) % 1000);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..128 {
+        queries.push(random_query(
+            mut seed, 64, 1000));
+    }
+    (nums, queries)
+}
+
+fn fold_results(check: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for x in ans.iter() {
+        c = (c * 131 + *x) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([1, 2, 3, 4, 5],
+            [[2, 1, 3], [1, 2, 10],
+             [3, 0, 4], [2, 0, 4]]),
+        ([7, 8, 9],
+            [[1, 0, 3], [2, 0, 2],
+             [3, 1, 2]]),
+        ([0],
+            [[2, 0, 0], [1, 0, 1000000000],
+             [2, 0, 0], [3, 0, 0],
+             [2, 0, 0]]),
+        ([5, 5, 5, 5],
+            [[2, 0, 3], [2, 0, 2],
+             [3, 0, 3], [2, 1, 2]]),
+        ([1, 2, 4, 8, 16],
+            [[3, 0, 4], [2, 0, 0],
+             [2, 4, 4], [1, 0, 0],
+             [2, 0, 4]]),
+        ([10, 20, 30, 40],
+            [[3, 1, 2], [2, 0, 3],
+             [1, 1, 0], [2, 1, 1],
+             [2, 0, 0]]),
+        ([3, 1, 4],
+            [[1, 0, 9], [3, 0, 2]]),
+        ([0, 0, 0],
+            [[2, 0, 2], [3, 0, 2],
+             [2, 1, 1]]),
+        ([1000000000, 999999999],
+            [[2, 0, 1]]),
+        ([1, 2, 3, 4, 5, 6],
+            [[3, 0, 5], [3, 1, 4],
+             [2, 0, 5], [2, 0, 0],
+             [2, 5, 5]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for case in cases.iter() {
+        let ans = Solution.get_results(case.0, case.1);
+        let parts: Vec[String] = ans.iter()
+            .map(|x| f"{*x}").collect();
+        shown.push(f"[{parts.join(",")}]");
+    }
+    println(shown.join(" "));
+    let big = big_case();
+    println(f"big case: checksum {fold_results(0, Solution.get_results(big.0, big.1))}");
+    // 1000 random cases from the LCG
+    // (seed 3526), generated as in
+    // random_case. The checksum folds in
+    // each recorded answer as
+    // check = (check * 131 + got)
+    // % 1000000007.
+    let mut seed = 3526;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        check = fold_results(check,
+            Solution.get_results(case.0, case.1));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

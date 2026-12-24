@@ -1,0 +1,182 @@
+// LeetCode #3526: Range XOR Queries
+// with Subarray Reversals -- the brute
+// arm: the statement literally. Keep a
+// plain copy of the array; a type 1
+// query writes one element, a type 2
+// query scans left..right XORing as it
+// goes, and a type 3 query reverses
+// the subarray in place by swapping
+// symmetric pairs. No tree, no chunks,
+// no lazy flags. O(n) per query in the
+// worst case, O(n) space for the copy.
+
+fn get_results_brute(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            a[q[1]] = q[2];
+        } else if q[0] == 2 {
+            let mut x: i64 = 0;
+            for i in q[1]..q[2] + 1 {
+                x = x ^ a[i];
+            }
+            ans.push(x);
+        } else {
+            let mut lo = q[1];
+            let mut hi = q[2];
+            while lo < hi {
+                let tmp = a[lo];
+                a[lo] = a[hi];
+                a[hi] = tmp;
+                lo += 1;
+                hi -= 1;
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One query, always four draws: type,
+// two positions, and a value. Type 1
+// updates position x % n to a value
+// below vmod; types 2 and 3 act on the
+// range between x % n and y % n.
+fn random_query(seed: mut ref i64, n: i64,
+        vmod: i64) -> Vec[i64] {
+    let t = 1 + next_random(mut seed) % 3;
+    let x = next_random(mut seed);
+    let y = next_random(mut seed);
+    let v = next_random(mut seed);
+    if t == 1 {
+        [1, x % n, v % vmod]
+    } else {
+        let mut lo = x % n;
+        let mut hi = y % n;
+        if lo > hi {
+            let tmp = lo;
+            lo = hi;
+            hi = tmp;
+        }
+        [t, lo, hi]
+    }
+}
+
+// One random case: length in 1..=12
+// drawn first, then that many values
+// in 0..16 (small values force plenty
+// of XOR cancellation), then a query
+// count in 1..=20 and that many queries.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    let q = 1 + next_random(mut seed) % 20;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        queries.push(random_query(
+            mut seed, n, 16));
+    }
+    (nums, queries)
+}
+
+// The big case: 64 values below 1000
+// and 128 queries, from the LCG
+// (seed 1234567).
+fn big_case()
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..64 {
+        nums.push(next_random(mut seed) % 1000);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..128 {
+        queries.push(random_query(
+            mut seed, 64, 1000));
+    }
+    (nums, queries)
+}
+
+fn fold_results(check: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for x in ans.iter() {
+        c = (c * 131 + *x) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([1, 2, 3, 4, 5],
+            [[2, 1, 3], [1, 2, 10],
+             [3, 0, 4], [2, 0, 4]]),
+        ([7, 8, 9],
+            [[1, 0, 3], [2, 0, 2],
+             [3, 1, 2]]),
+        ([0],
+            [[2, 0, 0], [1, 0, 1000000000],
+             [2, 0, 0], [3, 0, 0],
+             [2, 0, 0]]),
+        ([5, 5, 5, 5],
+            [[2, 0, 3], [2, 0, 2],
+             [3, 0, 3], [2, 1, 2]]),
+        ([1, 2, 4, 8, 16],
+            [[3, 0, 4], [2, 0, 0],
+             [2, 4, 4], [1, 0, 0],
+             [2, 0, 4]]),
+        ([10, 20, 30, 40],
+            [[3, 1, 2], [2, 0, 3],
+             [1, 1, 0], [2, 1, 1],
+             [2, 0, 0]]),
+        ([3, 1, 4],
+            [[1, 0, 9], [3, 0, 2]]),
+        ([0, 0, 0],
+            [[2, 0, 2], [3, 0, 2],
+             [2, 1, 1]]),
+        ([1000000000, 999999999],
+            [[2, 0, 1]]),
+        ([1, 2, 3, 4, 5, 6],
+            [[3, 0, 5], [3, 1, 4],
+             [2, 0, 5], [2, 0, 0],
+             [2, 5, 5]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for case in cases.iter() {
+        let ans = get_results_brute(case.0, case.1);
+        let parts: Vec[String] = ans.iter()
+            .map(|x| f"{*x}").collect();
+        shown.push(f"[{parts.join(",")}]");
+    }
+    println(shown.join(" "));
+    let big = big_case();
+    println(f"big case: checksum {fold_results(0, get_results_brute(big.0, big.1))}");
+    // 1000 random cases from the LCG
+    // (seed 3526), generated as in
+    // random_case. The checksum folds in
+    // each recorded answer as
+    // check = (check * 131 + got)
+    // % 1000000007.
+    let mut seed = 3526;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        check = fold_results(check,
+            get_results_brute(case.0, case.1));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
