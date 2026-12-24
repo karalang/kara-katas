@@ -1,0 +1,333 @@
+// LeetCode #2307: Check for Contradictions in Equations --
+// differential test of the three arms against a fixed-point
+// relaxation oracle, with seven more properties. Cases use the
+// harness recipe (2..9 variables, 0..15 equations, values from
+// powers of two), so every implied ratio is exact in f64 and no
+// arm can disagree over the 1e-5 tolerance.
+
+// ---- check_contradictions.kara ----
+
+// LeetCode #2307: Check for Contradictions in Equations --
+// the star arm: weighted union-find. Each variable gets an id from
+// a Map[String, i64]; parent[x] and weight[x] = x / parent[x]
+// encode the ratio to the root, so find(x) returns (root, x / root)
+// with path compression. For an equation a / b = v: if a and b
+// already share a root, the implied ratio (a / root) / (b / root)
+// must match v within a relative 1e-5, else contradiction; if not,
+// a's root is hung under b's root with the weight that makes the
+// equation hold: root_a / root_b = v * (b / root_b) / (a / root_a).
+
+fn a0_dsu_find(parent: mut ref Vec[i64], weight: mut ref Vec[f64], x: i64) -> (i64, f64) {
+    let mut path: Vec[i64] = Vec.new();
+    let mut cur = x;
+    while parent[cur] != cur {
+        path.push(cur);
+        cur = parent[cur];
+    }
+    let root = cur;
+    let mut total = 1.0;
+    for node in path.iter() { total = total * weight[node]; }
+    // compress: path[j] / root = total / (x / path[j]), and
+    // x / path[j] is the product of the weights before it
+    let mut prefix = 1.0;
+    for node in path.iter() {
+        let w = weight[node];
+        weight[node] = total / prefix;
+        prefix = prefix * w;
+        parent[node] = root;
+    }
+    (root, total)
+}
+
+fn a0_check_contradictions(equations: Vec[(String, String)], values: Vec[f64]) -> bool {
+    let mut ids: Map[String, i64] = Map.new();
+    let mut parent: Vec[i64] = Vec.new();
+    let mut weight: Vec[f64] = Vec.new();
+    for i in 0..equations.len() {
+        let (a_name, b_name) = equations[i].clone();
+        for name in [a_name.clone(), b_name.clone()].iter() {
+            if ids.get(name.clone()).unwrap_or(-1) == -1 {
+                ids.insert(name.clone(), parent.len());
+                parent.push(parent.len());
+                weight.push(1.0);
+            }
+        }
+        let (root_a, pot_a) = a0_dsu_find(mut parent, mut weight, ids[a_name.clone()]);
+        let (root_b, pot_b) = a0_dsu_find(mut parent, mut weight, ids[b_name.clone()]);
+        if root_a == root_b {
+            if ((pot_a / pot_b) / values[i] - 1.0).abs() > 0.00001 { return true; }
+        } else {
+            parent[root_a] = root_b;
+            weight[root_a] = values[i] * pot_b / pot_a;
+        }
+    }
+    false
+}
+
+// ---- check_contradictions_solution.kara ----
+
+// LeetCode #2307: Check for Contradictions in Equations --
+// the Solution arm: build the ratio graph (an equation a / b = v
+// is an edge a -> b carrying factor 1 / v and b -> a carrying v,
+// meaning potential[to] = potential[from] * factor), then DFS each
+// component assigning potentials from an arbitrary root value of
+// 1. Reaching an already-assigned variable whose potential
+// disagrees with the edge's prediction by more than a relative
+// 1e-5 is a contradiction.
+
+struct Solution1 {}
+
+fn a1_dfs_assign(adj: Vec[Vec[(i64, f64)]], potential: mut ref Vec[f64],
+              seen: mut ref Vec[bool], node: i64, bad: mut ref bool) {
+    for (next, factor) in adj[node].iter() {
+        let want = potential[node] * factor;
+        if seen[next] {
+            if (potential[next] / want - 1.0).abs() > 0.00001 { *bad = true; }
+        } else {
+            seen[next] = true;
+            potential[next] = want;
+            a1_dfs_assign(adj, mut potential, mut seen, next, mut bad);
+        }
+    }
+}
+
+impl Solution1 {
+    fn check_contradictions(equations: Vec[(String, String)], values: Vec[f64]) -> bool {
+        let mut ids: Map[String, i64] = Map.new();
+        let mut adj: Vec[Vec[(i64, f64)]] = Vec.new();
+        for i in 0..equations.len() {
+            let (a_name, b_name) = equations[i].clone();
+            for name in [a_name.clone(), b_name.clone()].iter() {
+                if ids.get(name.clone()).unwrap_or(-1) == -1 {
+                    ids.insert(name.clone(), adj.len());
+                    adj.push(Vec.new());
+                }
+            }
+            let a = ids[a_name.clone()];
+            let b = ids[b_name.clone()];
+            adj[a].push((b, 1.0 / values[i]));
+            adj[b].push((a, values[i]));
+        }
+        let mut potential: Vec[f64] = Vec.filled(adj.len(), 0.0);
+        let mut seen: Vec[bool] = Vec.filled(adj.len(), false);
+        let mut bad = false;
+        for start in 0..adj.len() {
+            if not seen[start] {
+                seen[start] = true;
+                potential[start] = 1.0;
+                a1_dfs_assign(adj, mut potential, mut seen, start, mut bad);
+            }
+        }
+        bad
+    }
+}
+
+// ---- check_contradictions_brute.kara ----
+
+// LeetCode #2307: Check for Contradictions in Equations --
+// the brute arm: all-pairs ratios, Floyd-style. ratio[i][j] holds
+// the implied i / j, with 0.0 for unknown (every value is
+// positive, so 0 is a safe sentinel) and 1.0 on the diagonal.
+// Direct equations are entered first -- a duplicate or self
+// equation that disagrees with what is already known is a
+// contradiction -- then every triple (i, k, j) relaxes
+// ratio[i][j] through ratio[i][k] * ratio[k][j], checking any
+// already-known entry against the implied one within a relative
+// 1e-5. O(n^3) in the number of distinct variables.
+
+fn a2_check_contradictions(equations: Vec[(String, String)], values: Vec[f64]) -> bool {
+    let mut ids: Map[String, i64] = Map.new();
+    for (a_name, b_name) in equations.iter() {
+        for name in [a_name.clone(), b_name.clone()].iter() {
+            if ids.get(name.clone()).unwrap_or(-1) == -1 {
+                ids.insert(name.clone(), ids.len());
+            }
+        }
+    }
+    let n = ids.len();
+    let mut ratio: Vec[Vec[f64]] = Vec.filled(n, Vec.filled(n, 0.0));
+    for i in 0..n { ratio[i][i] = 1.0; }
+    for i in 0..equations.len() {
+        let (a_name, b_name) = equations[i].clone();
+        let a = ids[a_name.clone()];
+        let b = ids[b_name.clone()];
+        if ratio[a][b] != 0.0 and (ratio[a][b] / values[i] - 1.0).abs() > 0.00001 {
+            return true;
+        }
+        ratio[a][b] = values[i];
+        ratio[b][a] = 1.0 / values[i];
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if ratio[i][k] != 0.0 and ratio[k][j] != 0.0 {
+                    let implied = ratio[i][k] * ratio[k][j];
+                    if ratio[i][j] == 0.0 {
+                        ratio[i][j] = implied;
+                    } else if (ratio[i][j] / implied - 1.0).abs() > 0.00001 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: fixed-point relaxation. Potentials start unseen
+// (0.0 sentinel; values are positive); seed one variable of a
+// fresh component at 1, then scan the equations again and again
+// deriving the unseen side of any half-seen equation until a full
+// scan changes nothing, repeat for the next component, and finally
+// check every equation against the relative 1e-5 tolerance.
+fn oracle(equations: Vec[(String, String)], values: Vec[f64]) -> bool {
+    let mut ids: Map[String, i64] = Map.new();
+    for (a_name, b_name) in equations.iter() {
+        for name in [a_name.clone(), b_name.clone()].iter() {
+            if ids.get(name.clone()).unwrap_or(-1) == -1 {
+                ids.insert(name.clone(), ids.len());
+            }
+        }
+    }
+    let mut potential: Vec[f64] = Vec.filled(ids.len(), 0.0);
+    // seed one variable per component, then relax until stable;
+    // seeding a half-seen pair independently would fix two scales
+    // that a later equation then has to join
+    loop {
+        let mut seed_node = -1;
+        for i in 0..ids.len() {
+            if potential[i] == 0.0 { seed_node = i; break; }
+        }
+        if seed_node == -1 { break; }
+        potential[seed_node] = 1.0;
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for i in 0..equations.len() {
+                let (a_name, b_name) = equations[i].clone();
+                let a = ids[a_name.clone()];
+                let b = ids[b_name.clone()];
+                if potential[a] == 0.0 and potential[b] != 0.0 {
+                    potential[a] = potential[b] * values[i];
+                    changed = true;
+                } else if potential[b] == 0.0 and potential[a] != 0.0 {
+                    potential[b] = potential[a] / values[i];
+                    changed = true;
+                }
+            }
+        }
+    }
+    for i in 0..equations.len() {
+        let (a_name, b_name) = equations[i].clone();
+        let implied = potential[ids[a_name.clone()]] / potential[ids[b_name.clone()]];
+        if (implied / values[i] - 1.0).abs() > 0.00001 { return true; }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqb(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 2..9 variables, 0..15
+// equations, values from powers of two so ratios are exact
+fn random_case(seed: mut ref i64) -> (Vec[(String, String)], Vec[f64]) {
+    let table: Vec[f64] = [0.25, 0.5, 1.0, 2.0, 4.0];
+    let n = 2 + next_random(mut seed) % 8;
+    let m = next_random(mut seed) % 16;
+    let mut equations: Vec[(String, String)] = Vec.new();
+    let mut values: Vec[f64] = Vec.new();
+    for _ in 0..m {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        equations.push((f"v{a}", f"v{b}"));
+        values.push(table[next_random(mut seed) % 5]);
+    }
+    (equations, values)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2307;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (equations, values) = random_case(mut seed);
+        let m = equations.len();
+        let want = oracle(equations, values);
+        let a0 = a0_check_contradictions(equations, values);
+        let a1 = Solution1.check_contradictions(equations, values);
+        let a2 = a2_check_contradictions(equations, values);
+        t.eqb(a0, want);  // P1 arms = fixed-point oracle
+        t.eqb(a1, want);
+        t.eqb(a2, want);
+        // P2 reversing the equation order changes nothing
+        let mut rev_eq: Vec[(String, String)] = Vec.new();
+        let mut rev_val: Vec[f64] = Vec.new();
+        let mut i = m - 1;
+        while i >= 0 {
+            rev_eq.push(equations[i].clone());
+            rev_val.push(values[i]);
+            i -= 1;
+        }
+        t.eqb(a0_check_contradictions(rev_eq, rev_val), a0);
+        // P3 swapping every equation and reciprocating its value
+        let mut swap_eq: Vec[(String, String)] = Vec.new();
+        let mut swap_val: Vec[f64] = Vec.new();
+        for j in 0..m {
+            let (a_name, b_name) = equations[j].clone();
+            swap_eq.push((b_name, a_name));
+            swap_val.push(1.0 / values[j]);
+        }
+        t.eqb(a0_check_contradictions(swap_eq, swap_val), a0);
+        // P4 appending a duplicate of the first equation
+        let mut dup_eq = equations.clone();
+        let mut dup_val = values.clone();
+        if m > 0 {
+            dup_eq.push(equations[0].clone());
+            dup_val.push(values[0]);
+        }
+        t.eqb(a0_check_contradictions(dup_eq, dup_val), a0);
+        // P5 appending the first equation with a doubled value
+        // always contradicts (when there is a first equation)
+        let mut dbl_eq = equations.clone();
+        let mut dbl_val = values.clone();
+        if m > 0 {
+            dbl_eq.push(equations[0].clone());
+            dbl_val.push(values[0] * 2.0);
+        }
+        t.eqb(a0_check_contradictions(dbl_eq, dbl_val), m > 0);
+        // P6 monotonicity: a contradictory first half stays
+        // contradictory in the full system
+        let mut half_eq: Vec[(String, String)] = Vec.new();
+        let mut half_val: Vec[f64] = Vec.new();
+        for j in 0..m / 2 {
+            half_eq.push(equations[j].clone());
+            half_val.push(values[j]);
+        }
+        let half = a0_check_contradictions(half_eq, half_val);
+        t.yes(not half or a0);
+        // P7 self equations: a / a = 1 fine, a / a = 2 not
+        t.eqb(a0_check_contradictions([("v0", "v0")], [1.0]), false);
+        t.eqb(a0_check_contradictions([("v0", "v0")], [2.0]), true);
+        t.eqb(a0, a1);  // P8 arms agree
+        t.eqb(a0, a2);
+        check = (check * 131 + if want { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

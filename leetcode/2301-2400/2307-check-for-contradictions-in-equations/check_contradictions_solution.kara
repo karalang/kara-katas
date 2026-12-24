@@ -1,0 +1,141 @@
+// LeetCode #2307: Check for Contradictions in Equations --
+// the Solution arm: build the ratio graph (an equation a / b = v
+// is an edge a -> b carrying factor 1 / v and b -> a carrying v,
+// meaning potential[to] = potential[from] * factor), then DFS each
+// component assigning potentials from an arbitrary root value of
+// 1. Reaching an already-assigned variable whose potential
+// disagrees with the edge's prediction by more than a relative
+// 1e-5 is a contradiction.
+
+struct Solution {}
+
+fn dfs_assign(adj: Vec[Vec[(i64, f64)]], potential: mut ref Vec[f64],
+              seen: mut ref Vec[bool], node: i64, bad: mut ref bool) {
+    for (next, factor) in adj[node].iter() {
+        let want = potential[node] * factor;
+        if seen[next] {
+            if (potential[next] / want - 1.0).abs() > 0.00001 { *bad = true; }
+        } else {
+            seen[next] = true;
+            potential[next] = want;
+            dfs_assign(adj, mut potential, mut seen, next, mut bad);
+        }
+    }
+}
+
+impl Solution {
+    fn check_contradictions(equations: Vec[(String, String)], values: Vec[f64]) -> bool {
+        let mut ids: Map[String, i64] = Map.new();
+        let mut adj: Vec[Vec[(i64, f64)]] = Vec.new();
+        for i in 0..equations.len() {
+            let (a_name, b_name) = equations[i].clone();
+            for name in [a_name.clone(), b_name.clone()].iter() {
+                if ids.get(name.clone()).unwrap_or(-1) == -1 {
+                    ids.insert(name.clone(), adj.len());
+                    adj.push(Vec.new());
+                }
+            }
+            let a = ids[a_name.clone()];
+            let b = ids[b_name.clone()];
+            adj[a].push((b, 1.0 / values[i]));
+            adj[b].push((a, values[i]));
+        }
+        let mut potential: Vec[f64] = Vec.filled(adj.len(), 0.0);
+        let mut seen: Vec[bool] = Vec.filled(adj.len(), false);
+        let mut bad = false;
+        for start in 0..adj.len() {
+            if not seen[start] {
+                seen[start] = true;
+                potential[start] = 1.0;
+                dfs_assign(adj, mut potential, mut seen, start, mut bad);
+            }
+        }
+        bad
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn bit(b: bool) -> i64 { if b { 1 } else { 0 } }
+
+// one random case: 2..9 variables named v0..v8, 0..15 equations
+// between random (possibly equal) variables, each value drawn from
+// powers of two so every implied ratio is exact in f64 and the
+// 1e-5 tolerance never decides a borderline case here
+fn random_case(seed: mut ref i64) -> (Vec[(String, String)], Vec[f64]) {
+    let table: Vec[f64] = [0.25, 0.5, 1.0, 2.0, 4.0];
+    let n = 2 + next_random(mut seed) % 8;
+    let m = next_random(mut seed) % 16;
+    let mut equations: Vec[(String, String)] = Vec.new();
+    let mut values: Vec[f64] = Vec.new();
+    for _ in 0..m {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        equations.push((f"v{a}", f"v{b}"));
+        values.push(table[next_random(mut seed) % 5]);
+    }
+    (equations, values)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        bit(Solution.check_contradictions([("a", "b"), ("b", "c"), ("a", "c")], [3.0, 0.5, 1.5])),
+        bit(Solution.check_contradictions([("le", "et"), ("le", "code"), ("code", "et")], [2.0, 5.0, 0.5])),
+        bit(Solution.check_contradictions([("a", "b"), ("b", "a")], [2.0, 0.5])),
+        bit(Solution.check_contradictions([("a", "b"), ("b", "a")], [2.0, 0.25])),
+        bit(Solution.check_contradictions([("a", "a")], [1.0])),
+        bit(Solution.check_contradictions([("a", "a")], [2.0])),
+        bit(Solution.check_contradictions(Vec.new(), Vec.new())),
+        bit(Solution.check_contradictions([("a", "b"), ("c", "d")], [2.0, 3.0])),
+        bit(Solution.check_contradictions([("a", "b"), ("b", "c"), ("c", "a")], [2.0, 3.0, 0.1666667])),
+        bit(Solution.check_contradictions([("a", "b"), ("b", "c"), ("c", "a")], [2.0, 3.0, 0.17])),
+        bit(Solution.check_contradictions([("x", "y")], [0.001])),
+        bit(Solution.check_contradictions([("a", "b"), ("a", "b")], [2.0, 2.001])),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: chains v0/v1/.../v(n-1) with values in
+    // {0.5, 1, 2} rotating by shift, closed by the exact reciprocal
+    // of the chain product -- doubled on odd shifts, which forces a
+    // contradiction. n in 2..10, shift in 0..49: 450 combos, half
+    // contradictory by construction
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    for n in 2..11 {
+        for shift in 0..50 {
+            let mut equations: Vec[(String, String)] = Vec.new();
+            let mut values: Vec[f64] = Vec.new();
+            let mut product = 1.0;
+            for i in 0..n - 1 {
+                let e = (i + shift) % 3;
+                let v = if e == 0 { 0.5 } else if e == 1 { 1.0 } else { 2.0 };
+                equations.push((f"v{i}", f"v{i + 1}"));
+                values.push(v);
+                product = product * v;
+            }
+            let mut closing = 1.0 / product;
+            if shift % 2 == 1 { closing = closing * 2.0; }
+            equations.push((f"v{n - 1}", "v0"));
+            values.push(closing);
+            let got = bit(Solution.check_contradictions(equations, values));
+            found += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 450 combos, {found} contradictions, checksum {check}");
+    let mut seed = 2307;
+    check = 0;
+    found = 0;
+    for _ in 0..2000 {
+        let (equations, values) = random_case(mut seed);
+        let got = bit(Solution.check_contradictions(equations, values));
+        found += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {found} contradictions, checksum {check}");
+}
