@@ -1,0 +1,153 @@
+// LeetCode #2459: Sort Array by Moving Items to Empty
+// Space -- the Solution arm: simulate the greedy placement
+// against each sorted target and count the moves actually
+// made, instead of pricing cycles. The sorted arrays are
+// `[0, 1, ..., n - 1]` and `[1, 2, ..., n - 1, 0]`. For one
+// target, repeat until nothing is misplaced: if the empty
+// space is not yet at its own target position, move into it
+// the item that belongs there -- that item is home for good,
+// and the empty space walks one step along its cycle. If the
+// empty space is home but items are still misplaced, move
+// the first misplaced item into it, bringing the empty space
+// into that item's cycle at the cost of one extra move.
+// Every move either homes an item or opens a new cycle, so
+// the count is the cycle price (`m - 1` for the cycle the
+// empty space starts in, `m + 1` for each other) arrived at
+// by playing the moves out. The answer is the cheaper of
+// the two targets; the empty array and `[0]` answer 0.
+// O(n) moves and O(n) extra space per target (the working
+// copy, the target, and each value's current position).
+
+fn simulate_target(nums: Vec[i64], front: bool) -> i64 {
+    let n = nums.len();
+    let blank_target = if front { 0 } else { n - 1 };
+    let mut target: Vec[i64] = Vec.new();
+    for i in 0..n {
+        target.push(if front { i } else { (i + 1) % n });
+    }
+    let mut a = nums.clone();
+    let mut pos: Vec[i64] = Vec.filled(n, 0);
+    let mut misplaced = 0;
+    for i in 0..n {
+        pos[a[i]] = i;
+        if a[i] != target[i] { misplaced += 1; }
+    }
+    let mut moves = 0;
+    while misplaced > 0 {
+        let z = pos[0];
+        // the position to swap the empty space with: the item
+        // that belongs in the empty space, or -- when the
+        // empty space is already home -- the first misplaced
+        // item, to open its cycle
+        let mut i = 0;
+        if z == blank_target {
+            while a[i] == target[i] { i += 1; }
+        } else {
+            i = pos[target[z]];
+        }
+        if a[z] != target[z] { misplaced -= 1; }
+        if a[i] != target[i] { misplaced -= 1; }
+        a.swap(z, i);
+        pos[a[z]] = z;
+        pos[a[i]] = i;
+        if a[z] != target[z] { misplaced += 1; }
+        if a[i] != target[i] { misplaced += 1; }
+        moves += 1;
+    }
+    moves
+}
+
+struct Solution {}
+
+impl Solution {
+    fn sort_array(nums: Vec[i64]) -> i64 {
+        if nums.len() <= 1 { return 0; }
+        let front = simulate_target(nums, true);
+        let back = simulate_target(nums, false);
+        if front < back { front } else { back }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random permutation of 0..n-1 with n in 1..6, Fisher-Yates
+// from the back -- small enough for the brute arm's BFS
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 6;
+    let mut nums: Vec[i64] = Vec.new();
+    for i in 0..n { nums.push(i); }
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        nums.swap(i, j);
+        i -= 1;
+    }
+    nums
+}
+
+fn factorial(n: i64) -> i64 {
+    let mut f = 1;
+    for i in 2..(n + 1) { f = f * i; }
+    f
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.sort_array([4, 2, 0, 3, 1]),
+        Solution.sort_array([1, 2, 3, 4, 0]),
+        Solution.sort_array([0, 1, 2, 3]),
+        Solution.sort_array([0]),
+        Solution.sort_array(Vec.new()),
+        Solution.sort_array([1, 0]),
+        Solution.sort_array([0, 2, 1]),
+        Solution.sort_array([2, 0, 1]),
+        Solution.sort_array([2, 1, 0]),
+        Solution.sort_array([0, 2, 3, 1]),
+        Solution.sort_array([0, 3, 2, 1]),
+        Solution.sort_array([3, 2, 1, 0]),
+        Solution.sort_array([2, 3, 0, 1]),
+        Solution.sort_array([1, 0, 3, 2]),
+        Solution.sort_array([5, 4, 3, 2, 1, 0]),
+        Solution.sort_array([2, 0, 3, 1, 4]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every permutation of 0..n-1 for n in
+    // 0..6, decoded from its Lehmer code -- 874 permutations
+    // covering both sorted targets, single cycles with and
+    // without the empty space, and disjoint cycle mixes
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        for code in 0..factorial(n) {
+            let mut available: Vec[i64] = Vec.new();
+            for i in 0..n { available.push(i); }
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for i in 0..n {
+                let f = factorial(n - 1 - i);
+                let idx = rest / f;
+                rest = rest % f;
+                nums.push(available.remove(idx));
+            }
+            let got = Solution.sort_array(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 874 permutations, {total} moves in all, checksum {check}");
+    let mut seed = 2459;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.sort_array(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} moves in all, checksum {check}");
+}

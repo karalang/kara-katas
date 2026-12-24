@@ -1,0 +1,446 @@
+// LeetCode #2459: Sort Array by Moving Items to Empty
+// Space -- differential test of the three arms against a
+// reverse-BFS oracle, with seven more properties. Cases use
+// the harness recipe (a random permutation of 0..n-1 with n
+// in 1..6, Fisher-Yates from the back). The oracle assumes
+// no cycle structure and searches from the other end: BFS
+// outward from both sorted arrays at once over the same
+// move graph (swap the empty space with any item), so the
+// distance it records for the input state is the minimum
+// number of moves by construction.
+
+// ---- sort_array.kara ----
+// LeetCode #2459: Sort Array by Moving Items to Empty
+// Space -- the star arm: cycle decomposition against both
+// sorted targets. The items must end ascending with the
+// empty space `0` at an end, so the only sorted arrays are
+// `[0, 1, ..., n - 1]` and `[1, 2, ..., n - 1, 0]`. Fix one
+// target and read the permutation as "the value at position
+// `i` belongs at position `p[i]`" -- for the first target
+// `p[i] = nums[i]`, for the second `p[i] = nums[i] - 1`
+// (mod n), since item `v` belongs at `v - 1` and the empty
+// space at `n - 1`. A cycle of length `m > 1` that contains
+// the empty space's target position costs `m - 1` moves:
+// each move puts the item that belongs in the empty space
+// home, and the last move brings the empty space itself
+// home. A cycle that does not contain it costs `m + 1`:
+// one move to bring the empty space into the cycle, `m - 1`
+// to rotate the items home, and one to take the empty space
+// back out. Fixed points cost nothing. The answer is the
+// cheaper of the two targets. The empty array and `[0]`
+// (the latter in constraints, the former an extension the
+// harnesses exercise) answer 0. O(n) time, O(n) extra space
+// for the visited flags.
+
+fn a0_target_cost(nums: Vec[i64], shift: i64, blank_target: i64) -> i64 {
+    let n = nums.len();
+    let mut visited: Vec[bool] = Vec.filled(n, false);
+    let mut total = 0;
+    for i in 0..n {
+        if visited[i] or (nums[i] + shift) % n == i {
+            visited[i] = true;
+            continue;
+        }
+        // walk the cycle containing i
+        let mut length = 0;
+        let mut contains_blank = false;
+        let mut j = i;
+        while not visited[j] {
+            visited[j] = true;
+            length += 1;
+            if j == blank_target { contains_blank = true; }
+            j = (nums[j] + shift) % n;
+        }
+        total += if contains_blank { length - 1 } else { length + 1 };
+    }
+    total
+}
+
+fn a0_sort_array(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let front = a0_target_cost(nums, 0, 0);
+    let back = a0_target_cost(nums, n - 1, n - 1);
+    if front < back { front } else { back }
+}
+
+
+// ---- sort_array_solution.kara ----
+// LeetCode #2459: Sort Array by Moving Items to Empty
+// Space -- the Solution arm: simulate the greedy placement
+// against each sorted target and count the moves actually
+// made, instead of pricing cycles. The sorted arrays are
+// `[0, 1, ..., n - 1]` and `[1, 2, ..., n - 1, 0]`. For one
+// target, repeat until nothing is misplaced: if the empty
+// space is not yet at its own target position, move into it
+// the item that belongs there -- that item is home for good,
+// and the empty space walks one step along its cycle. If the
+// empty space is home but items are still misplaced, move
+// the first misplaced item into it, bringing the empty space
+// into that item's cycle at the cost of one extra move.
+// Every move either homes an item or opens a new cycle, so
+// the count is the cycle price (`m - 1` for the cycle the
+// empty space starts in, `m + 1` for each other) arrived at
+// by playing the moves out. The answer is the cheaper of
+// the two targets; the empty array and `[0]` answer 0.
+// O(n) moves and O(n) extra space per target (the working
+// copy, the target, and each value's current position).
+
+fn a1_simulate_target(nums: Vec[i64], front: bool) -> i64 {
+    let n = nums.len();
+    let blank_target = if front { 0 } else { n - 1 };
+    let mut target: Vec[i64] = Vec.new();
+    for i in 0..n {
+        target.push(if front { i } else { (i + 1) % n });
+    }
+    let mut a = nums.clone();
+    let mut pos: Vec[i64] = Vec.filled(n, 0);
+    let mut misplaced = 0;
+    for i in 0..n {
+        pos[a[i]] = i;
+        if a[i] != target[i] { misplaced += 1; }
+    }
+    let mut moves = 0;
+    while misplaced > 0 {
+        let z = pos[0];
+        // the position to swap the empty space with: the item
+        // that belongs in the empty space, or -- when the
+        // empty space is already home -- the first misplaced
+        // item, to open its cycle
+        let mut i = 0;
+        if z == blank_target {
+            while a[i] == target[i] { i += 1; }
+        } else {
+            i = pos[target[z]];
+        }
+        if a[z] != target[z] { misplaced -= 1; }
+        if a[i] != target[i] { misplaced -= 1; }
+        a.swap(z, i);
+        pos[a[z]] = z;
+        pos[a[i]] = i;
+        if a[z] != target[z] { misplaced += 1; }
+        if a[i] != target[i] { misplaced += 1; }
+        moves += 1;
+    }
+    moves
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn sort_array(nums: Vec[i64]) -> i64 {
+        if nums.len() <= 1 { return 0; }
+        let front = a1_simulate_target(nums, true);
+        let back = a1_simulate_target(nums, false);
+        if front < back { front } else { back }
+    }
+}
+
+
+// ---- sort_array_brute.kara ----
+// LeetCode #2459: Sort Array by Moving Items to Empty
+// Space -- the brute arm: the definition, read literally.
+// Breadth-first search over the state space of permutations:
+// from a state, every legal move swaps the empty space `0`
+// with one item, and the search stops at the first state
+// that is sorted -- items ascending with the empty space at
+// an end, i.e. `[0, 1, ..., n - 1]` or `[1, ..., n - 1, 0]`.
+// No cycle structure is assumed; BFS layers are move counts,
+// so the first sorted state reached is the minimum. States
+// are stored as their Lehmer-code rank (the factorial number
+// system index of the permutation), which indexes the
+// distance table directly. Factorial state space, so the
+// harness keeps n <= 6; the empty array and `[0]` answer 0.
+
+fn a2_factorial_of(n: i64) -> i64 {
+    let mut f = 1;
+    for i in 2..(n + 1) { f = f * i; }
+    f
+}
+
+fn a2_rank_of(a: Vec[i64]) -> i64 {
+    let n = a.len();
+    let mut rank = 0;
+    for i in 0..n {
+        let mut smaller = 0;
+        for j in (i + 1)..n {
+            if a[j] < a[i] { smaller += 1; }
+        }
+        rank += smaller * a2_factorial_of(n - 1 - i);
+    }
+    rank
+}
+
+fn a2_unrank(code: i64, n: i64) -> Vec[i64] {
+    let mut available: Vec[i64] = Vec.new();
+    for i in 0..n { available.push(i); }
+    let mut a: Vec[i64] = Vec.new();
+    let mut rest = code;
+    for i in 0..n {
+        let f = a2_factorial_of(n - 1 - i);
+        let idx = rest / f;
+        rest = rest % f;
+        a.push(available.remove(idx));
+    }
+    a
+}
+
+fn a2_is_sorted(a: Vec[i64]) -> bool {
+    let n = a.len();
+    let mut front = true;
+    let mut back = true;
+    for i in 0..n {
+        if a[i] != i { front = false; }
+        if a[i] != (i + 1) % n { back = false; }
+    }
+    front or back
+}
+
+fn a2_sort_array(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let mut dist: Vec[i64] = Vec.filled(a2_factorial_of(n), -1);
+    let mut queue: Vec[i64] = Vec.new();
+    let start = a2_rank_of(nums);
+    dist[start] = 0;
+    queue.push(start);
+    let mut head = 0;
+    while head < queue.len() {
+        let code = queue[head];
+        head += 1;
+        let a = a2_unrank(code, n);
+        if a2_is_sorted(a) { return dist[code]; }
+        let mut z = 0;
+        while a[z] != 0 { z += 1; }
+        for i in 0..n {
+            if i != z {
+                let mut b = a.clone();
+                b.swap(z, i);
+                let next = a2_rank_of(b);
+                if dist[next] < 0 {
+                    dist[next] = dist[code] + 1;
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    -1
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// reverse BFS from both sorted targets; states are Lehmer
+// ranks, as in the brute arm, but the search direction and
+// the goal test are the oracle's own
+fn oracle_factorial(n: i64) -> i64 {
+    let mut f = 1;
+    for i in 2..(n + 1) { f = f * i; }
+    f
+}
+
+fn oracle_rank(a: Vec[i64]) -> i64 {
+    let n = a.len();
+    let mut rank = 0;
+    for i in 0..n {
+        let mut smaller = 0;
+        for j in (i + 1)..n {
+            if a[j] < a[i] { smaller += 1; }
+        }
+        rank += smaller * oracle_factorial(n - 1 - i);
+    }
+    rank
+}
+
+fn oracle_unrank(code: i64, n: i64) -> Vec[i64] {
+    let mut available: Vec[i64] = Vec.new();
+    for i in 0..n { available.push(i); }
+    let mut a: Vec[i64] = Vec.new();
+    let mut rest = code;
+    for i in 0..n {
+        let f = oracle_factorial(n - 1 - i);
+        let idx = rest / f;
+        rest = rest % f;
+        a.push(available.remove(idx));
+    }
+    a
+}
+
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let mut dist: Vec[i64] = Vec.filled(oracle_factorial(n), -1);
+    let mut queue: Vec[i64] = Vec.new();
+    let mut front: Vec[i64] = Vec.new();
+    let mut back: Vec[i64] = Vec.new();
+    for i in 0..n {
+        front.push(i);
+        back.push((i + 1) % n);
+    }
+    for goal in [front, back] {
+        let code = oracle_rank(goal);
+        if dist[code] < 0 {
+            dist[code] = 0;
+            queue.push(code);
+        }
+    }
+    let want = oracle_rank(nums);
+    let mut head = 0;
+    while head < queue.len() {
+        let code = queue[head];
+        head += 1;
+        if code == want { return dist[code]; }
+        let a = oracle_unrank(code, n);
+        let mut z = 0;
+        while a[z] != 0 { z += 1; }
+        for i in 0..n {
+            if i != z {
+                let mut b = a.clone();
+                b.swap(z, i);
+                let next = oracle_rank(b);
+                if dist[next] < 0 {
+                    dist[next] = dist[code] + 1;
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn sorted_state(a: Vec[i64]) -> bool {
+    let n = a.len();
+    let mut front = true;
+    let mut back = true;
+    for i in 0..n {
+        if a[i] != i { front = false; }
+        if a[i] != (i + 1) % n { back = false; }
+    }
+    front or back
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: a random permutation of
+// 0..n-1 with n in 1..6, Fisher-Yates from the back
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 6;
+    let mut nums: Vec[i64] = Vec.new();
+    for i in 0..n { nums.push(i); }
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        nums.swap(i, j);
+        i -= 1;
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2459;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_sort_array(nums);
+        let a1 = Solution1.sort_array(nums);
+        let a2 = a2_sort_array(nums);
+        t.eq(a0, want);  // P1 arms = reverse-BFS oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 zero exactly on the two sorted arrays
+        t.yes((a0 == 0) == sorted_state(nums));
+        // P3 the answer lies between 0 and 2n -- each cycle
+        // of length m costs at most m + 1 and there are at
+        // most n / 2 nontrivial cycles
+        t.yes(a0 >= 0 and a0 <= 2 * n);
+        // P4 reversing the positions and complementing the
+        // items (v -> n - v, empty space fixed) exchanges
+        // the two sorted targets and preserves moves, so
+        // the answer is unchanged
+        let mut mirrored: Vec[i64] = Vec.new();
+        for i in 0..n {
+            let v = nums[n - 1 - i];
+            mirrored.push(if v == 0 { 0 } else { n - v });
+        }
+        t.eq(a0_sort_array(mirrored), a0);
+        // P5 one legal move changes the answer by at most
+        // one (triangle inequality on the move graph), and
+        // by exactly one when n is odd: then both sorted
+        // arrays have the same permutation parity, so the
+        // bipartite move graph forces the distance to the
+        // sorted set to flip parity each move. For even n
+        // the two targets have opposite parity and the
+        // answer can stay put. Swap the empty space with
+        // item 1.
+        if n >= 2 {
+            let mut z = 0;
+            while nums[z] != 0 { z += 1; }
+            let mut one = 0;
+            while nums[one] != 1 { one += 1; }
+            let mut swapped = nums.clone();
+            swapped.swap(z, one);
+            let d = a0 - a0_sort_array(swapped);
+            if n % 2 == 1 {
+                t.yes(d == 1 or d == -1);
+            } else {
+                t.yes(d >= -1 and d <= 1);
+            }
+        } else {
+            t.yes(a0 == 0);
+        }
+        // P6 answer 1 exactly when one move sorts it (for
+        // n <= 2 every state is already sorted)
+        if n >= 3 {
+            let mut z = 0;
+            while nums[z] != 0 { z += 1; }
+            let mut one_move = false;
+            for i in 0..n {
+                if i != z {
+                    let mut b = nums.clone();
+                    b.swap(z, i);
+                    if sorted_state(b) { one_move = true; }
+                }
+            }
+            t.yes((a0 == 1) == one_move);
+        } else {
+            t.yes(a0 == 0);
+        }
+        // P7 lower bound: one move can reduce the misplaced
+        // count against a fixed target by at most two (the
+        // empty space's old and new positions), so the
+        // answer is at least half the smaller misplaced
+        // count, rounded up
+        let mut misplaced_front = 0;
+        let mut misplaced_back = 0;
+        for i in 0..n {
+            if nums[i] != i { misplaced_front += 1; }
+            if nums[i] != (i + 1) % n { misplaced_back += 1; }
+        }
+        let lb_front = (misplaced_front + 1) / 2;
+        let lb_back = (misplaced_back + 1) / 2;
+        let lb = if lb_front < lb_back { lb_front } else { lb_back };
+        t.yes(a0 >= lb);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
