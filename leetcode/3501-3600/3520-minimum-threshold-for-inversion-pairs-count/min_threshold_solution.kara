@@ -1,0 +1,221 @@
+// LeetCode #3520: Minimum Threshold for
+// Inversion Pairs Count -- the Solution
+// arm: binary search the threshold x like
+// the star arm, but count the pairs with
+// 1 <= nums[i] - nums[j] <= x (i < j) by
+// merge sort instead of a Fenwick scan.
+// During each merge the two halves are
+// sorted, so for a right-half value v the
+// left-half values pairing with it are
+// those in [v + 1, v + x]; two pointers
+// sweep the left half once as v grows,
+// counting that slice for every right
+// element before the halves merge. The
+// count is capped at k: reaching it
+// abandons the rest of the sort, since
+// the caller only asks whether the count
+// reaches k. No coordinate compression.
+// O((n log n) log V) time, O(n) space.
+
+// Count the pairs inside a[lo..hi] with
+// difference in [1, x] (earlier minus
+// later), leaving a[lo..hi] sorted unless
+// the count reaches `cap` first, in which
+// case the sort is abandoned and `cap`
+// (or more) is returned at once.
+fn count_merge(a: mut ref Vec[i64],
+        tmp: mut ref Vec[i64], lo: i64,
+        hi: i64, x: i64, cap: i64) -> i64 {
+    if hi - lo < 2 {
+        return 0;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let mut total = count_merge(
+        mut a, mut tmp, lo, mid, x, cap);
+    if total >= cap {
+        return total;
+    }
+    total += count_merge(
+        mut a, mut tmp, mid, hi, x, cap);
+    if total >= cap {
+        return total;
+    }
+    // Cross pairs: left index i, right index
+    // j. Both halves are sorted, so the
+    // left slice [v + 1, v + x] for
+    // v = a[j] only slides forward as j
+    // grows.
+    let mut p_lo = lo;
+    let mut p_hi = lo;
+    for j in mid..hi {
+        while p_lo < mid and a[p_lo] < a[j] + 1 {
+            p_lo += 1;
+        }
+        while p_hi < mid and a[p_hi] <= a[j] + x {
+            p_hi += 1;
+        }
+        total += p_hi - p_lo;
+        if total >= cap {
+            return total;
+        }
+    }
+    let mut i = lo;
+    let mut j = mid;
+    let mut t = lo;
+    while i < mid and j < hi {
+        if a[i] <= a[j] {
+            tmp[t] = a[i];
+            i += 1;
+        } else {
+            tmp[t] = a[j];
+            j += 1;
+        }
+        t += 1;
+    }
+    while i < mid {
+        tmp[t] = a[i];
+        i += 1;
+        t += 1;
+    }
+    while j < hi {
+        tmp[t] = a[j];
+        j += 1;
+        t += 1;
+    }
+    for p in lo..hi {
+        a[p] = tmp[p];
+    }
+    total
+}
+
+fn count_pairs_merge(nums: ref Vec[i64],
+        x: i64, cap: i64) -> i64 {
+    let mut a = nums.clone();
+    let mut tmp = Vec.filled(nums.len(), 0);
+    count_merge(mut a, mut tmp, 0,
+        nums.len(), x, cap)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_threshold(nums: ref Vec[i64],
+            k: i64) -> i64 {
+        if k < 1 or nums.len() < 2 {
+            return -1;
+        }
+        let mut mn = nums[0];
+        let mut mx = nums[0];
+        for v in nums.iter() {
+            if *v < mn { mn = *v; }
+            if *v > mx { mx = *v; }
+        }
+        let mut lo: i64 = 1;
+        let mut hi = mx - mn;
+        if hi < 1 {
+            return -1;
+        }
+        let mut ans: i64 = -1;
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            if count_pairs_merge(nums, mid, k)
+                    >= k {
+                ans = mid;
+                hi = mid - 1;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: length in 1..=12 drawn
+// first, then that many values in 1..=8,
+// then k in 1..=30. The small length
+// keeps the brute arm feasible on the
+// identical generation, the small values
+// make equal pairs (difference 0, never
+// counted) common, and k often exceeds
+// the number of positive inversion pairs,
+// so the -1 answer is exercised.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 8);
+    }
+    let k = 1 + next_random(mut seed) % 30;
+    (nums, k)
+}
+
+// The big case: 200 values in 1..=1000
+// from the LCG (seed 1234567), k = 5000.
+// Long enough to exercise the counting
+// structures, short enough that the brute
+// arm's difference list stays feasible on
+// the identical generation.
+fn big_case() -> (Vec[i64], i64) {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..200 {
+        nums.push(1 + next_random(mut seed) % 1000);
+    }
+    (nums, 5000)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 3, 4, 3, 2, 1], 7),
+        ([10, 9, 9, 9, 1], 4),
+        ([1], 1),
+        ([2, 1], 1),
+        ([1, 2], 1),
+        ([5, 5, 5], 1),
+        ([3, 2, 1], 1),
+        ([3, 2, 1], 3),
+        ([3, 2, 1], 4),
+        ([1000000000, 1], 1),
+        ([5, 4, 3, 2, 1], 10),
+        ([5, 4, 3, 2, 1], 4),
+        ([2, 2, 1, 1], 4),
+        ([1, 3, 2], 1),
+        ([4, 1, 3, 2], 3),
+        ([9, 7, 5, 3, 1], 5),
+        ([6, 6, 5, 5, 4], 6),
+        ([6, 6, 5, 5, 4], 7),
+        ([], 1),
+        ([3, 1], 0),
+    ];
+    let mut shown: Vec[i64] = [];
+    for c in cases.iter() {
+        shown.push(Solution.min_threshold(c.0, c.1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let (big_nums, big_k) = big_case();
+    println(f"big case: checksum {fold_check(0, Solution.min_threshold(big_nums, big_k))}");
+    // 1000 random cases from the LCG (seed
+    // 3520), generated as in random_case.
+    let mut seed = 3520;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        check = fold_check(
+            check, Solution.min_threshold(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

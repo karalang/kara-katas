@@ -1,0 +1,478 @@
+// LeetCode #3520: Minimum Threshold for
+// Inversion Pairs Count -- differential
+// test of the three arms against an
+// independent oracle, with thirteen more
+// properties. Cases are random arrays
+// from the LCG (seed 3520), generated
+// exactly as in the arms' harness: length
+// in 1..=12, values in 1..=8, k in
+// 1..=30.
+
+// ---- min_threshold.kara ----
+
+fn a0_fenwick_add(bit: mut ref Vec[i64],
+        idx: i64, delta: i64) {
+    let mut i = idx + 1;
+    while i < bit.len() {
+        bit[i] += delta;
+        i += i & -i;
+    }
+}
+
+// Sum of the counts at compressed indices
+// [0, idx).
+fn a0_fenwick_sum(bit: ref Vec[i64],
+        idx: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut i = idx;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+// Pairs i < j with 1 <= nums[i] - nums[j]
+// <= x, stopping early once the count
+// reaches `cap`. `vals` is the sorted
+// distinct values of `nums`.
+fn a0_count_pairs(nums: ref Vec[i64],
+        vals: ref Vec[i64], x: i64,
+        cap: i64) -> i64 {
+    let mut bit = Vec.filled(vals.len() + 2, 0);
+    let mut total: i64 = 0;
+    for v in nums.iter() {
+        let lo = vals.partition_point(
+            |u| *u < *v + 1);
+        let hi = vals.partition_point(
+            |u| *u <= *v + x);
+        total += a0_fenwick_sum(bit, hi)
+            - a0_fenwick_sum(bit, lo);
+        if total >= cap {
+            return total;
+        }
+        let idx = vals.partition_point(
+            |u| *u < *v);
+        a0_fenwick_add(mut bit, idx, 1);
+    }
+    total
+}
+
+fn a0_min_threshold(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    if k < 1 or nums.len() < 2 {
+        return -1;
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut vals: Vec[i64] = [];
+    for v in sorted.iter() {
+        if vals.len() == 0
+                or vals[vals.len() - 1] != *v {
+            vals.push(*v);
+        }
+    }
+    let mut lo: i64 = 1;
+    let mut hi = vals[vals.len() - 1] - vals[0];
+    if hi < 1 {
+        return -1;
+    }
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if a0_count_pairs(nums, vals, mid, k) >= k {
+            ans = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ans
+}
+
+// ---- min_threshold_solution.kara ----
+
+fn a1_count_merge(a: mut ref Vec[i64],
+        tmp: mut ref Vec[i64], lo: i64,
+        hi: i64, x: i64, cap: i64) -> i64 {
+    if hi - lo < 2 {
+        return 0;
+    }
+    let mid = lo + (hi - lo) / 2;
+    let mut total = a1_count_merge(
+        mut a, mut tmp, lo, mid, x, cap);
+    if total >= cap {
+        return total;
+    }
+    total += a1_count_merge(
+        mut a, mut tmp, mid, hi, x, cap);
+    if total >= cap {
+        return total;
+    }
+    // Cross pairs: left index i, right index
+    // j. Both halves are sorted, so the
+    // left slice [v + 1, v + x] for
+    // v = a[j] only slides forward as j
+    // grows.
+    let mut p_lo = lo;
+    let mut p_hi = lo;
+    for j in mid..hi {
+        while p_lo < mid and a[p_lo] < a[j] + 1 {
+            p_lo += 1;
+        }
+        while p_hi < mid and a[p_hi] <= a[j] + x {
+            p_hi += 1;
+        }
+        total += p_hi - p_lo;
+        if total >= cap {
+            return total;
+        }
+    }
+    let mut i = lo;
+    let mut j = mid;
+    let mut t = lo;
+    while i < mid and j < hi {
+        if a[i] <= a[j] {
+            tmp[t] = a[i];
+            i += 1;
+        } else {
+            tmp[t] = a[j];
+            j += 1;
+        }
+        t += 1;
+    }
+    while i < mid {
+        tmp[t] = a[i];
+        i += 1;
+        t += 1;
+    }
+    while j < hi {
+        tmp[t] = a[j];
+        j += 1;
+        t += 1;
+    }
+    for p in lo..hi {
+        a[p] = tmp[p];
+    }
+    total
+}
+
+fn a1_count_pairs_merge(nums: ref Vec[i64],
+        x: i64, cap: i64) -> i64 {
+    let mut a = nums.clone();
+    let mut tmp = Vec.filled(nums.len(), 0);
+    a1_count_merge(mut a, mut tmp, 0,
+        nums.len(), x, cap)
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_threshold(nums: ref Vec[i64],
+            k: i64) -> i64 {
+        if k < 1 or nums.len() < 2 {
+            return -1;
+        }
+        let mut mn = nums[0];
+        let mut mx = nums[0];
+        for v in nums.iter() {
+            if *v < mn { mn = *v; }
+            if *v > mx { mx = *v; }
+        }
+        let mut lo: i64 = 1;
+        let mut hi = mx - mn;
+        if hi < 1 {
+            return -1;
+        }
+        let mut ans: i64 = -1;
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            if a1_count_pairs_merge(nums, mid, k)
+                    >= k {
+                ans = mid;
+                hi = mid - 1;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        ans
+    }
+}
+
+// ---- min_threshold_brute.kara ----
+
+fn a2_min_threshold(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    if k < 1 or nums.len() < 2 {
+        return -1;
+    }
+    let mut diffs: Vec[i64] = [];
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            let d = nums[i] - nums[j];
+            if d >= 1 {
+                diffs.push(d);
+            }
+        }
+    }
+    if k > diffs.len() {
+        return -1;
+    }
+    diffs.sort();
+    diffs[k - 1]
+}
+
+// ---- independent oracle ---------------------------------------------------
+//
+// The oracle never enumerates pairs and
+// never binary-searches: it walks the
+// array once keeping a frequency table of
+// the values seen so far (the values are
+// small, 1..=8), and for each new value v
+// adds freq[v + d] to the count of pairs
+// with difference exactly d, for every d.
+// The answer is then read off the
+// cumulative difference counts: the
+// smallest d whose cumulative count
+// reaches k. Returns (answer, total
+// positive inversion pairs, smallest
+// positive difference or -1, largest
+// positive difference or -1).
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> (i64, i64, i64, i64) {
+    let mut mn = nums[0];
+    let mut mx = nums[0];
+    for v in nums.iter() {
+        if *v < mn { mn = *v; }
+        if *v > mx { mx = *v; }
+    }
+    let range = mx - mn;
+    if range < 1 {
+        return (-1, 0, -1, -1);
+    }
+    let mut freq = Vec.filled(range + 1, 0);
+    let mut diff_count =
+        Vec.filled(range + 1, 0);
+    for v in nums.iter() {
+        for d in 1..range + 1 {
+            if *v + d <= mx {
+                diff_count[d] +=
+                    freq[*v + d - mn];
+            }
+        }
+        freq[*v - mn] += 1;
+    }
+    let mut total: i64 = 0;
+    let mut min_d: i64 = -1;
+    let mut max_d: i64 = -1;
+    for d in 1..range + 1 {
+        if diff_count[d] > 0 {
+            if min_d < 0 { min_d = d; }
+            max_d = d;
+        }
+        total += diff_count[d];
+    }
+    let mut ans: i64 = -1;
+    let mut cum: i64 = 0;
+    for d in 1..range + 1 {
+        cum += diff_count[d];
+        if ans < 0 and cum >= k {
+            ans = d;
+        }
+    }
+    (ans, total, min_d, max_d)
+}
+
+// Literal count of the pairs with
+// 1 <= nums[i] - nums[j] <= x (i < j);
+// 0 when x < 1.
+fn count_at_most(nums: ref Vec[i64],
+        x: i64) -> i64 {
+    if x < 1 {
+        return 0;
+    }
+    let mut total: i64 = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            let d = nums[i] - nums[j];
+            if d >= 1 and d <= x {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+fn shifted(nums: ref Vec[i64],
+        delta: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for v in nums.iter() {
+        out.push(*v + delta);
+    }
+    out
+}
+
+fn scaled(nums: ref Vec[i64],
+        factor: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for v in nums.iter() {
+        out.push(*v * factor);
+    }
+    out
+}
+
+// The array reversed and negated: a pair
+// (i, j) of the original becomes a pair
+// in the opposite order with the same
+// difference, so the whole difference
+// multiset is preserved.
+fn neg_reversed(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(0 - nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn appended(nums: ref Vec[i64],
+        v: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(v);
+    out
+}
+
+fn sorted_asc(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.sort();
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+// ---- case generation (as in the harness) ----------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 8);
+    }
+    let k = 1 + next_random(mut seed) % 30;
+    (nums, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3520;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        let (want, total, min_d, max_d) =
+            oracle(nums, k);
+        let mut mn = nums[0];
+        let mut mx = nums[0];
+        for v in nums.iter() {
+            if *v < mn { mn = *v; }
+            if *v > mx { mx = *v; }
+        }
+        let a0 = a0_min_threshold(nums, k);
+        let a1 = Solution1.min_threshold(nums, k);
+        let a2 = a2_min_threshold(nums, k);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is -1 exactly when k
+        // exceeds the number of positive
+        // inversion pairs.
+        t.yes((want == -1) == (k > total));
+        // P3 a non-(-1) answer is the exact
+        // threshold: at least k pairs have
+        // difference in [1, ans], fewer than
+        // k have difference in [1, ans - 1].
+        t.yes(want == -1
+            or (count_at_most(nums, want) >= k
+                and count_at_most(
+                    nums, want - 1) < k));
+        // P4 the answer is -1 or lies in
+        // [1, max - min].
+        t.yes(want == -1
+            or (want >= 1 and want <= mx - mn));
+        // P5 k = 1 is the smallest positive
+        // inversion difference (or -1).
+        t.eq(a0_min_threshold(nums, 1), min_d);
+        // P6 k = total is the largest
+        // positive inversion difference;
+        // with no pairs at all the answer
+        // stays -1.
+        let k_total = if total > 0 { total }
+            else { k };
+        let want_total = if total > 0 { max_d }
+            else { -1 };
+        t.eq(Solution1.min_threshold(
+            nums, k_total), want_total);
+        // P7 one past the end is -1.
+        t.eq(a2_min_threshold(nums, total + 1),
+            -1);
+        // P8 shifting every value by the
+        // same amount changes no difference.
+        t.eq(a0_min_threshold(
+            shifted(nums, 100), k), want);
+        // P9 scaling every value by 3 scales
+        // every difference, and the answer,
+        // by 3 (-1 stays -1).
+        let want_scaled = if want == -1 { -1 }
+            else { 3 * want };
+        t.eq(Solution1.min_threshold(
+            scaled(nums, 3), k), want_scaled);
+        // P10 reversing and negating
+        // preserves the difference multiset.
+        t.eq(a2_min_threshold(
+            neg_reversed(nums), k), want);
+        // P11 appending a value larger than
+        // every element adds no inversion
+        // pair, so the answer is unchanged.
+        t.eq(a0_min_threshold(
+            appended(nums, mx + 100), k), want);
+        // P12 the answer is monotone in k:
+        // asking for one more pair never
+        // lowers the threshold, and -1
+        // stays -1.
+        let nxt = a0_min_threshold(nums, k + 1);
+        t.yes(if want == -1 { nxt == -1 }
+            else { nxt == -1 or nxt >= want });
+        // P13 the sorted array has no
+        // inversion pairs at all.
+        t.eq(Solution1.min_threshold(
+            sorted_asc(nums), k), -1);
+        // P14 arms agree
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        check = fold_check(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

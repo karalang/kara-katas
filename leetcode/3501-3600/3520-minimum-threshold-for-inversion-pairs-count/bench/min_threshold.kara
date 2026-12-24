@@ -1,0 +1,117 @@
+// LeetCode #3520 bench -- Kara: the star
+// arm (binary search the threshold,
+// Fenwick counting of the pairs with
+// difference in [1, x], early stop at k)
+// on 6 arrays of n = 10000 values in
+// 1..=1000000000 from the LCG (seed 3520,
+// two draws per value combined as
+// (r1 * 32768 + r2) % 1000000000), each
+// queried once with k = 12500000
+// (n^2 / 8, about half the expected
+// positive inversion pairs). Generation
+// is inside the timed region; the queries
+// dominate it. The checksum folds in each
+// answer + 1.
+
+fn fenwick_add(bit: mut ref Vec[i64],
+        idx: i64, delta: i64) {
+    let mut i = idx + 1;
+    while i < bit.len() {
+        bit[i] += delta;
+        i += i & -i;
+    }
+}
+
+// Sum of the counts at compressed indices
+// [0, idx).
+fn fenwick_sum(bit: ref Vec[i64],
+        idx: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut i = idx;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+// Pairs i < j with 1 <= nums[i] - nums[j]
+// <= x, stopping early once the count
+// reaches `cap`. `vals` is the sorted
+// distinct values of `nums`.
+fn count_pairs(nums: ref Vec[i64],
+        vals: ref Vec[i64], x: i64,
+        cap: i64) -> i64 {
+    let mut bit = Vec.filled(vals.len() + 2, 0);
+    let mut total: i64 = 0;
+    for v in nums.iter() {
+        let lo = vals.partition_point(
+            |u| *u < *v + 1);
+        let hi = vals.partition_point(
+            |u| *u <= *v + x);
+        total += fenwick_sum(bit, hi)
+            - fenwick_sum(bit, lo);
+        if total >= cap {
+            return total;
+        }
+        let idx = vals.partition_point(
+            |u| *u < *v);
+        fenwick_add(mut bit, idx, 1);
+    }
+    total
+}
+
+fn min_threshold(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    if k < 1 or nums.len() < 2 {
+        return -1;
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut vals: Vec[i64] = [];
+    for v in sorted.iter() {
+        if vals.len() == 0
+                or vals[vals.len() - 1] != *v {
+            vals.push(*v);
+        }
+    }
+    let mut lo: i64 = 1;
+    let mut hi = vals[vals.len() - 1] - vals[0];
+    if hi < 1 {
+        return -1;
+    }
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if count_pairs(nums, vals, mid, k) >= k {
+            ans = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3520;
+    let mut check: i64 = 0;
+    for _a in 0..6 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..10000 {
+            let r1 = next_random(mut seed);
+            let r2 = next_random(mut seed);
+            nums.push(1 + (r1 * 32768 + r2)
+                % 1000000000);
+        }
+        let ans = min_threshold(nums, 12500000);
+        check = (check * 131 + ans + 1)
+            % 1000000007;
+    }
+    println(f"6 arrays: checksum {check}");
+}
