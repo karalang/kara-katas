@@ -1,0 +1,254 @@
+// LeetCode #3514: Number of Unique XOR
+// Triplets II -- differential test of the
+// three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random arrays from the LCG
+// (seed 3514: length in 1..=12 drawn
+// first, then values in 1..=15).
+
+// ---- unique_xor_triplets.kara ----
+
+fn a0_unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let mut present = Vec.filled(2048, false);
+    for x in nums.iter() {
+        present[*x] = true;
+    }
+    let mut distinct: Vec[i64] = [];
+    for v in 0..2048 {
+        if present[v] {
+            distinct.push(v);
+        }
+    }
+    if distinct.len() == 0 {
+        return 0;
+    }
+    let mut pair = Vec.filled(2048, false);
+    for i in 0..distinct.len() {
+        for j in i..distinct.len() {
+            pair[distinct[i] ^ distinct[j]] = true;
+        }
+    }
+    let mut triple = Vec.filled(2048, false);
+    let mut count: i64 = 0;
+    for p in 0..2048 {
+        if pair[p] {
+            for c in distinct.iter() {
+                let t = p ^ *c;
+                if not triple[t] {
+                    triple[t] = true;
+                    count += 1;
+                }
+            }
+            if count == 2048 {
+                break;
+            }
+        }
+    }
+    count
+}
+
+// ---- unique_xor_triplets_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+        let distinct: Set[i64] =
+            nums.iter().map(|x| *x).collect();
+        let pairs: Set[i64] = distinct.iter()
+            .flat_map(|a| distinct.iter()
+                .map(|b| *a ^ *b))
+            .collect();
+        let triples: Set[i64] = pairs.iter()
+            .flat_map(|p| distinct.iter()
+                .map(|c| *p ^ *c))
+            .collect();
+        triples.len()
+    }
+}
+
+// ---- unique_xor_triplets_brute.kara ----
+
+fn a2_unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let mut seen: Set[i64] = Set.new();
+    for i in 0..nums.len() {
+        for j in i..nums.len() {
+            for k in j..nums.len() {
+                seen.insert(nums[i] ^ nums[j] ^ nums[k]);
+            }
+        }
+    }
+    seen.len()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: sort a copy, drop adjacent
+// duplicates by hand, then run a <= b <= c
+// over the distinct values themselves and
+// count the XORs in a set. No boolean
+// tables, no pair stage, no iterator
+// collect -- the triple loop is over
+// values, where the brute arm's is over
+// the original indices.
+fn distinct_list(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut distinct: Vec[i64] = [];
+    for x in sorted.iter() {
+        if distinct.len() == 0
+            or distinct[distinct.len() - 1] != *x {
+            distinct.push(*x);
+        }
+    }
+    distinct
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let distinct = distinct_list(nums);
+    let mut seen: Set[i64] = Set.new();
+    for a in 0..distinct.len() {
+        for b in a..distinct.len() {
+            for c in b..distinct.len() {
+                seen.insert(
+                    distinct[a] ^ distinct[b] ^ distinct[c]);
+            }
+        }
+    }
+    seen.len()
+}
+
+fn reversed(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3514;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 15);
+        }
+        let want = oracle(nums);
+        let a0 = a0_unique_xor_triplets(nums);
+        let a1 = Solution1.unique_xor_triplets(nums);
+        let a2 = a2_unique_xor_triplets(nums);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: every distinct value v
+        // appears as v ^ v ^ v, so the count
+        // is at least the distinct count, and
+        // no XOR of values below 2048 reaches
+        // 2048.
+        let d = distinct_list(nums).len();
+        t.yes(want >= d and want <= 2048);
+        // P3 appending a copy of the whole
+        // array adds no distinct value, so
+        // the count is unchanged.
+        let mut doubled = nums.clone();
+        for x in nums.iter() {
+            doubled.push(*x);
+        }
+        t.eqi(a0_unique_xor_triplets(doubled), want);
+        // P4 reversing the array changes
+        // nothing: only the distinct values
+        // matter.
+        t.eqi(a0_unique_xor_triplets(reversed(nums)),
+            want);
+        // P5 sorting the array changes
+        // nothing, for the same reason.
+        let mut sorted = nums.clone();
+        sorted.sort();
+        t.eqi(Solution1.unique_xor_triplets(sorted),
+            want);
+        // P6 appending a duplicate of an
+        // existing value changes nothing.
+        let mut appended = nums.clone();
+        appended.push(nums[0]);
+        t.eqi(a2_unique_xor_triplets(appended), want);
+        // P7 one element gives one XOR
+        // (itself); no elements give none
+        // (out of constraint).
+        let empty: Vec[i64] = [];
+        t.eqi(a0_unique_xor_triplets([nums[0]]), 1);
+        t.eqi(a0_unique_xor_triplets(empty), 0);
+        // P8 a constant array (here all 7)
+        // gives one XOR.
+        t.eqi(a2_unique_xor_triplets(
+            Vec.filled(n, 7)), 1);
+        // P9 two distinct values give two
+        // XORs (each value itself, via
+        // a ^ b ^ b = a); the same value
+        // twice gives one.
+        let two: Vec[i64] = [nums[0], nums[0] + 1];
+        t.eqi(a0_unique_xor_triplets(two), 2);
+        t.eqi(a0_unique_xor_triplets(
+            [nums[0], nums[0]]), 1);
+        // P10 dropping the last element can
+        // only shrink (or keep) the set of
+        // triple XORs.
+        let mut prefix: Vec[i64] = [];
+        for i in 0..(n - 1) {
+            prefix.push(nums[i]);
+        }
+        t.yes(a0_unique_xor_triplets(prefix) <= want);
+        // P11 replacing the array by its
+        // distinct values changes nothing --
+        // the reduction every fast arm rests
+        // on.
+        t.eqi(a0_unique_xor_triplets(
+            distinct_list(nums)), want);
+        // P12 doubling every value shifts
+        // every XOR one bit left, a
+        // bijection, so the count is
+        // unchanged.
+        let scaled: Vec[i64] =
+            nums.iter().map(|x| *x * 2).collect();
+        t.eqi(Solution1.unique_xor_triplets(scaled),
+            want);
+        // P13 XOR-ing every value with 8
+        // XORs every triple XOR with 8
+        // (8 ^ 8 ^ 8 = 8), again a bijection,
+        // so the count is unchanged. A value
+        // of 8 becomes 0, which the arms
+        // handle even though it is out of
+        // constraint.
+        let shifted: Vec[i64] =
+            nums.iter().map(|x| *x ^ 8).collect();
+        t.eqi(a0_unique_xor_triplets(shifted), want);
+        // P14 arms agree
+        t.eqi(a0, a1);
+        t.eqi(a0, a2);
+        check = (check * 131 + want % 1000000007)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

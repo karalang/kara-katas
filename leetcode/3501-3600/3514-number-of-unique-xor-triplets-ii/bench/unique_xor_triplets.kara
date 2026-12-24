@@ -1,0 +1,73 @@
+// LeetCode #3514 bench -- Kara: the star
+// arm (distinct values from a boolean
+// present table, a boolean pair-XOR table,
+// then the marked pairs walked against
+// every distinct value, counting new
+// triple XORs with an early stop at 2048)
+// on 50 random cases of 1500 values in
+// 1..=1500 from the LCG (seed 3514). Each
+// case has roughly 940 distinct values, so
+// the pair stage runs about 440000
+// iterations and the triple XORs saturate
+// all 2048 values. Generation is inside
+// the timed region. The checksum folds in
+// each answer.
+
+fn unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let mut present = Vec.filled(2048, false);
+    for x in nums.iter() {
+        present[*x] = true;
+    }
+    let mut distinct: Vec[i64] = [];
+    for v in 0..2048 {
+        if present[v] {
+            distinct.push(v);
+        }
+    }
+    if distinct.len() == 0 {
+        return 0;
+    }
+    let mut pair = Vec.filled(2048, false);
+    for i in 0..distinct.len() {
+        for j in i..distinct.len() {
+            pair[distinct[i] ^ distinct[j]] = true;
+        }
+    }
+    let mut triple = Vec.filled(2048, false);
+    let mut count: i64 = 0;
+    for p in 0..2048 {
+        if pair[p] {
+            for c in distinct.iter() {
+                let t = p ^ *c;
+                if not triple[t] {
+                    triple[t] = true;
+                    count += 1;
+                }
+            }
+            if count == 2048 {
+                break;
+            }
+        }
+    }
+    count
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3514;
+    let mut check: i64 = 0;
+    for _case in 0..50 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..1500 {
+            nums.push(1 + next_random(mut seed) % 1500);
+        }
+        let got = unique_xor_triplets(nums);
+        check = (check * 131 + got % 1000000007)
+            % 1000000007;
+    }
+    println(f"50 random cases: checksum {check}");
+}
