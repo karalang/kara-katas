@@ -1,0 +1,359 @@
+// LeetCode #3439: Reschedule Meetings for Maximum
+// Free Time I -- differential test of the three
+// arms against a literal subset oracle, with
+// fifteen more properties. Cases are random
+// meetings from the LCG (0..8 meetings, gaps 0..3,
+// durations 1..3, k in 0..n + 1, so the empty
+// list, k = 0 and k > n all occur), plus fixed
+// example and edge cases up front. The oracle is
+// the definition with no gaps array: it enumerates
+// every subset of at most k meetings to move; the
+// unmoved meetings split the event into segments,
+// each segment holds one block of moved meetings
+// (order is preserved), and packing that block
+// against the segment's left bound leaves a free
+// stretch of segment length minus block duration,
+// which no placement inside the segment can beat.
+// The best segment over the best subset is the
+// answer. No arm enumerates subsets: the star
+// slides a window over the gaps, the solution
+// differences prefix sums, and the brute packs one
+// contiguous block at a time -- so the oracle also
+// checks that one block always suffices.
+
+// ---- reschedule_meetings_for_maximum_free_time_i.kara ----
+
+fn a0_gaps_of(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> Vec[i64] {
+    let mut gaps: Vec[i64] = Vec.new();
+    let mut prev_end = 0;
+    for i in 0..start_time.len() {
+        gaps.push(start_time[i] - prev_end);
+        prev_end = end_time[i];
+    }
+    gaps.push(event_time - prev_end);
+    gaps
+}
+
+fn a0_reschedule(event_time: i64, k: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let gaps = a0_gaps_of(event_time, start_time, end_time);
+    let width = k.max(0).min(start_time.len()) + 1;
+    let mut window = 0;
+    for i in 0..width {
+        window += gaps[i];
+    }
+    let mut best = window;
+    for i in width..gaps.len() {
+        window += gaps[i] - gaps[i - width];
+        if window > best {
+            best = window;
+        }
+    }
+    best
+}
+
+
+// ---- reschedule_meetings_for_maximum_free_time_i_solution.kara ----
+
+fn a1_gaps_of(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> Vec[i64] {
+    let mut gaps: Vec[i64] = Vec.new();
+    let mut prev_end = 0;
+    for i in 0..start_time.len() {
+        gaps.push(start_time[i] - prev_end);
+        prev_end = end_time[i];
+    }
+    gaps.push(event_time - prev_end);
+    gaps
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn reschedule_meetings_for_maximum_free_time_i(event_time: i64, k: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+        let gaps = a1_gaps_of(event_time, start_time, end_time);
+        let mut prefix: Vec[i64] = [0];
+        prefix.extend(gaps.iter().scan(0, |sum, gap| {
+            let sum = sum + gap;
+            Some((sum, sum))
+        }));
+        let width = k.max(0).min(start_time.len()) + 1;
+        (0..prefix.len() - width).map(|i| prefix[i + width] - prefix[i]).max().unwrap_or(0)
+    }
+}
+
+
+// ---- reschedule_meetings_for_maximum_free_time_i_brute.kara ----
+
+fn a2_reschedule_brute(event_time: i64, k: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    let limit = k.max(0).min(n);
+    let mut best = 0;
+    for left in 0..n + 1 {
+        // The block is meetings left..right, packed
+        // against the end of meeting left - 1 (or the
+        // start of the event); the free stretch runs
+        // from the packed block's end to the start of
+        // meeting right (or the end of the event).
+        let bound = if left == 0 { 0 } else { end_time[left - 1] };
+        let mut duration = 0;
+        for count in 0..limit + 1 {
+            let right = left + count;
+            if right > n {
+                break;
+            }
+            let next_start = if right == n { event_time } else { start_time[right] };
+            let free = next_start - bound - duration;
+            if free > best {
+                best = free;
+            }
+            if right < n {
+                duration += end_time[right] - start_time[right];
+            }
+        }
+    }
+    best
+}
+
+
+// ---- literal subset oracle ------------------------------------------------
+
+fn popcount(x: i64) -> i64 {
+    let mut n = 0;
+    let mut v = x;
+    while v != 0 {
+        n += v & 1;
+        v = v >> 1;
+    }
+    n
+}
+
+fn oracle(event_time: i64, k: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    let limit = k.max(0).min(n);
+    let mut best = 0;
+    for mask in 0..1 << n {
+        if popcount(mask) > limit {
+            continue;
+        }
+        // Walk the segments between unmoved meetings.
+        // A segment runs from the previous unmoved
+        // meeting's end (or 0) to the next unmoved
+        // meeting's start (or event_time) and holds
+        // the moved block between them; packing the
+        // block left leaves segment - block duration
+        // free, and nothing inside the segment beats
+        // that.
+        let mut segment_left = 0;
+        let mut block_duration = 0;
+        for i in 0..n + 1 {
+            if i < n and (mask >> i) & 1 == 1 {
+                block_duration += end_time[i] - start_time[i];
+            } else {
+                let segment_right = if i < n { start_time[i] } else { event_time };
+                let free = segment_right - segment_left - block_duration;
+                if free > best {
+                    best = free;
+                }
+                segment_left = if i < n { end_time[i] } else { event_time };
+                block_duration = 0;
+            }
+        }
+    }
+    best
+}
+
+// ---- property helpers -----------------------------------------------------
+
+fn total_free(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let mut busy = 0;
+    for i in 0..start_time.len() {
+        busy += end_time[i] - start_time[i];
+    }
+    event_time - busy
+}
+
+fn max_gap(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let gaps = a0_gaps_of(event_time, start_time, end_time);
+    let mut best = 0;
+    for gap in gaps.iter() {
+        if gap > best {
+            best = gap;
+        }
+    }
+    best
+}
+
+fn scaled(factor: i64, start_time: Vec[i64], end_time: Vec[i64]) -> (Vec[i64], Vec[i64]) {
+    let starts: Vec[i64] = start_time.iter().map(|x| x * factor).collect();
+    let ends: Vec[i64] = end_time.iter().map(|x| x * factor).collect();
+    (starts, ends)
+}
+
+fn mirrored(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> (Vec[i64], Vec[i64]) {
+    let n = start_time.len();
+    let mut starts: Vec[i64] = Vec.new();
+    let mut ends: Vec[i64] = Vec.new();
+    for i in 0..n {
+        starts.push(event_time - end_time[n - 1 - i]);
+        ends.push(event_time - start_time[n - 1 - i]);
+    }
+    (starts, ends)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, k = 0,
+    // k = n, k > n, one meeting, no meetings and a
+    // fully packed event, on all three arms and the
+    // oracle.
+    t.eq(a0_reschedule(5, 1, [1, 3], [2, 5]), 2);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(5, 1, [1, 3], [2, 5]), 2);
+    t.eq(a2_reschedule_brute(5, 1, [1, 3], [2, 5]), 2);
+    t.eq(oracle(5, 1, [1, 3], [2, 5]), 2);
+    t.eq(a0_reschedule(10, 1, [0, 2, 9], [1, 4, 10]), 6);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(10, 1, [0, 2, 9], [1, 4, 10]), 6);
+    t.eq(a2_reschedule_brute(10, 1, [0, 2, 9], [1, 4, 10]), 6);
+    t.eq(oracle(10, 1, [0, 2, 9], [1, 4, 10]), 6);
+    t.eq(a0_reschedule(5, 2, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), 0);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(5, 2, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), 0);
+    t.eq(a2_reschedule_brute(5, 2, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), 0);
+    t.eq(oracle(5, 2, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), 0);
+    t.eq(a0_reschedule(10, 0, [2, 5], [3, 7]), 3);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(10, 0, [2, 5], [3, 7]), 3);
+    t.eq(a2_reschedule_brute(10, 0, [2, 5], [3, 7]), 3);
+    t.eq(oracle(10, 0, [2, 5], [3, 7]), 3);
+    t.eq(a0_reschedule(10, 5, [2, 5], [3, 7]), 7);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(10, 5, [2, 5], [3, 7]), 7);
+    t.eq(a2_reschedule_brute(10, 5, [2, 5], [3, 7]), 7);
+    t.eq(oracle(10, 5, [2, 5], [3, 7]), 7);
+    t.eq(a0_reschedule(10, 1, [3], [5]), 8);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(10, 1, [3], [5]), 8);
+    t.eq(a2_reschedule_brute(10, 1, [3], [5]), 8);
+    t.eq(oracle(10, 1, [3], [5]), 8);
+    t.eq(a0_reschedule(7, 0, [], []), 7);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(7, 0, [], []), 7);
+    t.eq(a2_reschedule_brute(7, 0, [], []), 7);
+    t.eq(oracle(7, 0, [], []), 7);
+    t.eq(a0_reschedule(6, 1, [0, 2, 4], [2, 4, 6]), 0);
+    t.eq(Solution1.reschedule_meetings_for_maximum_free_time_i(6, 1, [0, 2, 4], [2, 4, 6]), 0);
+    t.eq(a2_reschedule_brute(6, 1, [0, 2, 4], [2, 4, 6]), 0);
+    t.eq(oracle(6, 1, [0, 2, 4], [2, 4, 6]), 0);
+    let mut seed = 3439;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 9;
+        let mut start_time: Vec[i64] = Vec.new();
+        let mut end_time: Vec[i64] = Vec.new();
+        let mut at = 0;
+        for _i in 0..n {
+            at += next_random(mut seed) % 4;
+            start_time.push(at);
+            at += 1 + next_random(mut seed) % 3;
+            end_time.push(at);
+        }
+        let event_time = at + next_random(mut seed) % 4;
+        let k = next_random(mut seed) % (n + 2);
+        let want = oracle(event_time, k, start_time, end_time);
+        let a0 = a0_reschedule(event_time, k, start_time, end_time);
+        let a1 = Solution1.reschedule_meetings_for_maximum_free_time_i(event_time, k, start_time, end_time);
+        let a2 = a2_reschedule_brute(event_time, k, start_time, end_time);
+        check = (check * 131 + want) % 1000000007;
+        t.eq(a0, want);  // P1 arms = subset oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let free_total = total_free(event_time, start_time, end_time);
+        let biggest_gap = max_gap(event_time, start_time, end_time);
+        // P2 bounds: at least the largest original
+        // gap, at most the total free time.
+        t.yes(a0 >= biggest_gap and a0 <= free_total);
+        // P3 k = 0 moves nothing: the largest gap.
+        t.eq(a0_reschedule(event_time, 0, start_time, end_time), biggest_gap);
+        // P4 k >= n moves everything: all free time
+        // merges into one stretch.
+        t.eq(a0_reschedule(event_time, n, start_time, end_time), free_total);
+        t.eq(a0_reschedule(event_time, n + 5, start_time, end_time), free_total);
+        // P5 one more move never hurts.
+        t.yes(a0_reschedule(event_time, k + 1, start_time, end_time) >= a0);
+        // P6 one more move gains at most the largest
+        // gap (the wider window adds one gap).
+        t.yes(a0_reschedule(event_time, k + 1, start_time, end_time) - a0 <= biggest_gap);
+        // P7 scaling every time by 3 scales the answer.
+        let big = scaled(3, start_time, end_time);
+        t.eq(a0_reschedule(event_time * 3, k, big.0, big.1), a0 * 3);
+        // P8 mirroring the timeline changes nothing.
+        let mirror = mirrored(event_time, start_time, end_time);
+        t.eq(a0_reschedule(event_time, k, mirror.0, mirror.1), a0);
+        // P9 padding the end by 4 gains between 0 and 4.
+        let padded = a0_reschedule(event_time + 4, k, start_time, end_time);
+        t.yes(padded >= a0 and padded <= a0 + 4);
+        // P10 the answer is at most the sum of the
+        // k + 1 largest gaps, wherever they sit.
+        let gaps = a0_gaps_of(event_time, start_time, end_time);
+        let mut sorted = gaps.clone();
+        sorted.sort();
+        let width = k.max(0).min(n) + 1;
+        let mut largest_sum = 0;
+        for i in 0..width {
+            largest_sum += sorted[sorted.len() - 1 - i];
+        }
+        t.yes(a0 <= largest_sum);
+        // P11 partitioning the gaps into blocks of
+        // k + 1, some block (hence some window) holds
+        // at least the average share of the free time.
+        let blocks = (gaps.len() + width - 1) / width;
+        t.yes(a0 * blocks >= free_total);
+        // P12 doubling the move budget at most doubles
+        // the answer (a 2k + 1 window splits into two
+        // windows of at most k + 1 gaps).
+        let doubled_k = a0_reschedule(event_time, 2 * k, start_time, end_time);
+        t.yes(doubled_k >= a0 and doubled_k <= 2 * a0);
+        // P13 shrinking the first meeting by 1 (when
+        // it lasts at least 2) gains between 0 and 1.
+        if n > 0 and end_time[0] - start_time[0] >= 2 {
+            let mut shrunk_end = end_time.clone();
+            shrunk_end[0] -= 1;
+            let shrunk = a0_reschedule(event_time, k, start_time, shrunk_end);
+            t.yes(shrunk >= a0 and shrunk <= a0 + 1);
+        } else {
+            t.yes(true);
+        }
+        // P14 splitting the first meeting into two
+        // touching halves (when it lasts at least 2)
+        // never helps at the same k: it inserts a
+        // zero gap and one more meeting to move.
+        if n > 0 and end_time[0] - start_time[0] >= 2 {
+            let mid = start_time[0] + 1;
+            let mut split_start: Vec[i64] = [start_time[0], mid];
+            let mut split_end: Vec[i64] = [mid, end_time[0]];
+            for i in 1..n {
+                split_start.push(start_time[i]);
+                split_end.push(end_time[i]);
+            }
+            t.yes(a0_reschedule(event_time, k, split_start, split_end) <= a0);
+        } else {
+            t.yes(true);
+        }
+        // P15 negative k clamps to k = 0, and the arms
+        // agree with each other directly.
+        t.eq(a0_reschedule(event_time, -1, start_time, end_time), biggest_gap);
+        t.yes(a0 == a1 and a1 == a2);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

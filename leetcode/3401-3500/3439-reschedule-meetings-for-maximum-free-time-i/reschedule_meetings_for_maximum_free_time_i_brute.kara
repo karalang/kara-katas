@@ -1,0 +1,112 @@
+// LeetCode #3439: Reschedule Meetings for Maximum
+// Free Time I -- the brute arm: try every block of
+// at most k consecutive meetings, pack it against
+// its left neighbour, and measure the free stretch
+// that opens up to the next unmoved meeting (or
+// the end of the event). Moving no meetings is the
+// empty block, which measures each single gap. An
+// optimal schedule's longest free stretch is
+// bounded by unmoved meetings, and the meetings
+// originally between those bounds form one such
+// block, so some block attains the optimum; this
+// arm never forms the gaps array or a window sum,
+// it simulates the packing block by block. The
+// inner expansion carries the block's total
+// duration, so it is O(n * k) rather than O(n * k^2).
+// k outside 0..n (the constraints give 1 <= k <= n)
+// is clamped, so k <= 0 answers the largest single
+// gap and k >= n the total free time; an empty
+// meeting list answers the whole event.
+
+fn reschedule_meetings_for_maximum_free_time_i_brute(event_time: i64, k: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    let limit = k.max(0).min(n);
+    let mut best = 0;
+    for left in 0..n + 1 {
+        // The block is meetings left..right, packed
+        // against the end of meeting left - 1 (or the
+        // start of the event); the free stretch runs
+        // from the packed block's end to the start of
+        // meeting right (or the end of the event).
+        let bound = if left == 0 { 0 } else { end_time[left - 1] };
+        let mut duration = 0;
+        for count in 0..limit + 1 {
+            let right = left + count;
+            if right > n {
+                break;
+            }
+            let next_start = if right == n { event_time } else { start_time[right] };
+            let free = next_start - bound - duration;
+            if free > best {
+                best = free;
+            }
+            if right < n {
+                duration += end_time[right] - start_time[right];
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        reschedule_meetings_for_maximum_free_time_i_brute(5, 1, [1, 3], [2, 5]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 1, [0, 2, 9], [1, 4, 10]),
+        reschedule_meetings_for_maximum_free_time_i_brute(5, 2, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 0, [2, 5], [3, 7]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 2, [2, 5], [3, 7]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 5, [2, 5], [3, 7]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 1, [3], [5]),
+        reschedule_meetings_for_maximum_free_time_i_brute(7, 0, [], []),
+        reschedule_meetings_for_maximum_free_time_i_brute(6, 1, [0, 2, 4], [2, 4, 6]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 1, [0, 1, 5], [1, 5, 6]),
+        reschedule_meetings_for_maximum_free_time_i_brute(100, 1, [40, 50], [41, 51]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 1, [0, 9], [1, 10]),
+        reschedule_meetings_for_maximum_free_time_i_brute(10, 2, [0, 4, 9], [2, 6, 10]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" | "));
+    // the big case: 10000 meetings, gap (7i) mod 5
+    // before meeting i, duration 1 + (3i) mod 4, a
+    // trailing gap of 3, and k = 100.
+    let mut big_start: Vec[i64] = Vec.new();
+    let mut big_end: Vec[i64] = Vec.new();
+    let mut cursor = 0;
+    for i in 0..10000 {
+        cursor += (7 * i) % 5;
+        big_start.push(cursor);
+        cursor += 1 + (3 * i) % 4;
+        big_end.push(cursor);
+    }
+    let big_ans = reschedule_meetings_for_maximum_free_time_i_brute(cursor + 3, 100, big_start, big_end);
+    println(f"big case: n=10000, k=100, answer {big_ans}");
+    // 2000 random cases: 2..12 meetings, a gap of
+    // 0..5 before each, durations 1..5, a trailing
+    // gap of 0..5, and k in 1..n.
+    let mut seed = 3439;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 2 + next_random(mut seed) % 11;
+        let mut start_time: Vec[i64] = Vec.new();
+        let mut end_time: Vec[i64] = Vec.new();
+        let mut at = 0;
+        for _i in 0..n {
+            at += next_random(mut seed) % 6;
+            start_time.push(at);
+            at += 1 + next_random(mut seed) % 5;
+            end_time.push(at);
+        }
+        let event_time = at + next_random(mut seed) % 6;
+        let k = 1 + next_random(mut seed) % n;
+        let got = reschedule_meetings_for_maximum_free_time_i_brute(event_time, k, start_time, end_time);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
