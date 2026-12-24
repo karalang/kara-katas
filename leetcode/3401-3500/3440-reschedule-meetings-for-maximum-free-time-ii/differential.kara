@@ -1,0 +1,387 @@
+// LeetCode #3440: Reschedule Meetings for Maximum
+// Free Time II -- differential test of the three
+// arms against a literal placement oracle, with
+// eight more properties. Cases are random meeting
+// lists from the LCG (2..9 meetings, a gap of 0..5
+// before each, durations 1..5, a trailing gap of
+// 0..5), the same generation as each arm's harness,
+// plus fixed example and edge cases up front. The
+// oracle is the definition with no gap arithmetic:
+// moving nothing is one candidate, and for each
+// meeting it tries every integer start time in the
+// event, keeps the placements that overlap no other
+// meeting, rebuilds the full meeting list, sorts
+// it, and measures the longest free stretch
+// directly. (An optimal placement can always be
+// slid flush against a neighbour or an event end,
+// so an integer optimum exists and enumerating
+// integer starts loses nothing.) No arm enumerates
+// placements this way: the star keeps the three
+// largest gaps, the solution scans the other gaps,
+// and the brute tries only the ends of each free
+// interval of the remaining meetings.
+
+// ---- reschedule_meetings_for_maximum_free_time_ii.kara ----
+
+fn a0_gaps_of(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> Vec[i64] {
+    let n = start_time.len();
+    let mut gaps: Vec[i64] = Vec.new();
+    gaps.push(start_time[0]);
+    for i in 1..n {
+        gaps.push(start_time[i] - end_time[i - 1]);
+    }
+    gaps.push(event_time - end_time[n - 1]);
+    gaps
+}
+
+fn a0_reschedule_meetings_for_maximum_free_time_ii(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    if n == 0 {
+        // outside the constraints: the whole event is free
+        return event_time;
+    }
+    let gaps = a0_gaps_of(event_time, start_time, end_time);
+    // The three largest gaps as (size, index) pairs,
+    // kept sorted by pushing each gap in and dropping
+    // the smallest whenever a fourth arrives.
+    let mut top: Vec[(i64, i64)] = Vec.new();
+    for (i, g) in gaps.iter().enumerate() {
+        top.push((*g, i));
+        top.sort();
+        if top.len() > 3 {
+            top.remove(0);
+        }
+    }
+    // Moving nothing is allowed, so the largest gap
+    // is always achievable.
+    let mut best = top[top.len() - 1].0;
+    for i in 0..n {
+        let duration = end_time[i] - start_time[i];
+        let merged = gaps[i] + duration + gaps[i + 1];
+        let mut fits_elsewhere = false;
+        for (size, index) in top.iter() {
+            if index != i and index != i + 1 and size >= duration {
+                fits_elsewhere = true;
+            }
+        }
+        let candidate = if fits_elsewhere {
+            merged
+        } else {
+            merged - duration
+        };
+        if candidate > best {
+            best = candidate;
+        }
+    }
+    best
+}
+
+// ---- reschedule_meetings_for_maximum_free_time_ii_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn reschedule_meetings_for_maximum_free_time_ii(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+        let n = start_time.len();
+        if n == 0 {
+            // outside the constraints: the whole event is free
+            return event_time;
+        }
+        let mut gaps: Vec[i64] = Vec.new();
+        gaps.push(start_time[0]);
+        for i in 1..n {
+            gaps.push(start_time[i] - end_time[i - 1]);
+        }
+        gaps.push(event_time - end_time[n - 1]);
+        // Moving nothing is allowed, so the largest
+        // gap is always achievable.
+        let mut best: i64 = 0;
+        for g in gaps.iter() {
+            if *g > best {
+                best = *g;
+            }
+        }
+        for i in 0..n {
+            let duration = end_time[i] - start_time[i];
+            let merged = gaps[i] + duration + gaps[i + 1];
+            let mut fits_elsewhere = false;
+            for j in 0..gaps.len() {
+                if j != i and j != i + 1 and gaps[j] >= duration {
+                    fits_elsewhere = true;
+                }
+            }
+            let candidate = if fits_elsewhere {
+                merged
+            } else {
+                merged - duration
+            };
+            if candidate > best {
+                best = candidate;
+            }
+        }
+        best
+    }
+}
+
+// ---- reschedule_meetings_for_maximum_free_time_ii_brute.kara ----
+
+fn a2_longest_free(event_time: i64, meetings: Vec[(i64, i64)]) -> i64 {
+    // meetings sorted by start, non-overlapping:
+    // the longest stretch before, between or after.
+    let mut best: i64 = 0;
+    let mut prev_end: i64 = 0;
+    for (start, end) in meetings.iter() {
+        if start - prev_end > best {
+            best = start - prev_end;
+        }
+        prev_end = end;
+    }
+    if event_time - prev_end > best {
+        best = event_time - prev_end;
+    }
+    best
+}
+
+fn a2_reschedule_meetings_for_maximum_free_time_ii(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    if n == 0 {
+        // outside the constraints: the whole event is free
+        return event_time;
+    }
+    let mut original: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n {
+        original.push((start_time[i], end_time[i]));
+    }
+    let mut best = a2_longest_free(event_time, original);
+    for i in 0..n {
+        let duration = end_time[i] - start_time[i];
+        // The meetings that stay put, in order, and
+        // the free intervals between them.
+        let mut rest: Vec[(i64, i64)] = Vec.new();
+        for j in 0..n {
+            if j != i {
+                rest.push((start_time[j], end_time[j]));
+            }
+        }
+        let mut intervals: Vec[(i64, i64)] = Vec.new();
+        let mut prev_end: i64 = 0;
+        for (start, end) in rest.iter() {
+            intervals.push((prev_end, start));
+            prev_end = end;
+        }
+        intervals.push((prev_end, event_time));
+        for (lo, hi) in intervals.iter() {
+            if hi - lo >= duration {
+                for placed in [lo, hi - duration] {
+                    let mut meetings = rest.clone();
+                    meetings.push((placed, placed + duration));
+                    meetings.sort();
+                    let got = a2_longest_free(event_time, meetings);
+                    if got > best {
+                        best = got;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every meeting at every integer start
+// that overlaps no other meeting, measured by
+// rebuilding and sorting the whole schedule.
+fn oracle(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    if n == 0 {
+        return event_time;
+    }
+    let mut original: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n {
+        original.push((start_time[i], end_time[i]));
+    }
+    let mut best = a2_longest_free(event_time, original);
+    for i in 0..n {
+        let duration = end_time[i] - start_time[i];
+        for placed in 0..event_time - duration + 1 {
+            let mut overlaps = false;
+            for j in 0..n {
+                if j != i and placed < end_time[j] and start_time[j] < placed + duration {
+                    overlaps = true;
+                }
+            }
+            if not overlaps {
+                let mut meetings: Vec[(i64, i64)] = Vec.new();
+                for j in 0..n {
+                    if j != i {
+                        meetings.push((start_time[j], end_time[j]));
+                    }
+                }
+                meetings.push((placed, placed + duration));
+                meetings.sort();
+                let got = a2_longest_free(event_time, meetings);
+                if got > best {
+                    best = got;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn max_gap(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    let mut best = start_time[0];
+    for i in 1..n {
+        if start_time[i] - end_time[i - 1] > best {
+            best = start_time[i] - end_time[i - 1];
+        }
+    }
+    if event_time - end_time[n - 1] > best {
+        best = event_time - end_time[n - 1];
+    }
+    best
+}
+
+fn total_free(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let mut busy: i64 = 0;
+    for i in 0..start_time.len() {
+        busy += end_time[i] - start_time[i];
+    }
+    event_time - busy
+}
+
+// the same schedule mirrored in time: meeting i
+// becomes [event - end, event - start], order
+// reversed so the list stays sorted.
+fn mirrored(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> (Vec[i64], Vec[i64]) {
+    let n = start_time.len();
+    let mut starts: Vec[i64] = Vec.new();
+    let mut ends: Vec[i64] = Vec.new();
+    for k in 0..n {
+        let i = n - 1 - k;
+        starts.push(event_time - end_time[i]);
+        ends.push(event_time - start_time[i]);
+    }
+    (starts, ends)
+}
+
+fn scaled(values: Vec[i64], factor: i64) -> Vec[i64] {
+    values.iter().map(|v| v * factor).collect()
+}
+
+fn tail(values: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in 1..values.len() {
+        out.push(values[i]);
+    }
+    out
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the four examples, a single
+    // meeting, the empty schedule, an exact fit, a
+    // packed block with a trailing gap, and a meeting
+    // too long for every other gap, on all three arms
+    // and the oracle.
+    let fixed: Vec[(i64, Vec[i64], Vec[i64], i64)] = [(5, [1, 3], [2, 5], 2), (10, [0, 7, 9], [1, 8, 10], 7), (10, [0, 3, 7, 9], [1, 4, 8, 10], 6), (5, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5], 0), (10, [3], [5], 8), (7, [], [], 7), (10, [2, 6], [4, 7], 6), (10, [0, 2, 4], [2, 4, 6], 4), (12, [3, 7], [6, 10], 6)];
+    for (event, starts, ends, want) in fixed.iter() {
+        t.eq(a0_reschedule_meetings_for_maximum_free_time_ii(event, starts, ends), want);
+        t.eq(Solution.reschedule_meetings_for_maximum_free_time_ii(event, starts, ends), want);
+        t.eq(a2_reschedule_meetings_for_maximum_free_time_ii(event, starts, ends), want);
+        t.eq(oracle(event, starts, ends), want);
+    }
+    let mut seed = 3440;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 8;
+        let mut starts: Vec[i64] = Vec.new();
+        let mut ends: Vec[i64] = Vec.new();
+        let mut at: i64 = 0;
+        for _i in 0..n {
+            let start = at + next_random(mut seed) % 6;
+            let end = start + 1 + next_random(mut seed) % 5;
+            starts.push(start);
+            ends.push(end);
+            at = end;
+        }
+        let event = at + next_random(mut seed) % 6;
+        let want = oracle(event, starts, ends);
+        let a0 = a0_reschedule_meetings_for_maximum_free_time_ii(event, starts, ends);
+        let a1 = Solution.reschedule_meetings_for_maximum_free_time_ii(event, starts, ends);
+        let a2 = a2_reschedule_meetings_for_maximum_free_time_ii(event, starts, ends);
+        t.eq(a0, want); // P1 arms = placement oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: moving nothing achieves the
+        // largest gap, and no free stretch can exceed
+        // the total free time.
+        t.yes(want >= max_gap(event, starts, ends));
+        t.yes(want <= total_free(event, starts, ends));
+        t.yes(want <= event);
+        // P3 mirroring the schedule in time changes
+        // nothing.
+        let mirror = mirrored(event, starts, ends);
+        t.eq(Solution.reschedule_meetings_for_maximum_free_time_ii(event, mirror.0, mirror.1), want);
+        // P4 scaling every time by 3 scales the answer.
+        t.eq(a2_reschedule_meetings_for_maximum_free_time_ii(event * 3, scaled(starts, 3), scaled(ends, 3)), want * 3);
+        // P5 lengthening the event by 5 (a longer
+        // trailing gap) cannot hurt, and cannot help
+        // by more than the 5 added.
+        let longer = a0_reschedule_meetings_for_maximum_free_time_ii(event + 5, starts, ends);
+        t.yes(longer >= want);
+        t.yes(longer <= want + 5);
+        // P6 meetings packed end to end filling the
+        // whole event leave no free time at all.
+        let mut packed_start: Vec[i64] = Vec.new();
+        let mut packed_end: Vec[i64] = Vec.new();
+        for i in 0..n {
+            packed_start.push(i);
+            packed_end.push(i + 1);
+        }
+        t.eq(a2_reschedule_meetings_for_maximum_free_time_ii(n, packed_start, packed_end), 0);
+        // P7 a single unit meeting can always be moved
+        // to an end, freeing everything else.
+        t.eq(a0_reschedule_meetings_for_maximum_free_time_ii(event, [0], [1]), event - 1);
+        // P8 removing the first meeting cannot hurt:
+        // take the optimal schedule and delete that
+        // meeting from it; what remains is reachable
+        // from the shortened list by the same one move.
+        t.yes(a0_reschedule_meetings_for_maximum_free_time_ii(event, tail(starts), tail(ends)) >= want);
+        t.eq(a0, a1); // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

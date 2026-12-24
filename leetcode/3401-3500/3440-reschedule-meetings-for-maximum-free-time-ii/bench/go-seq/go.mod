@@ -1,0 +1,3 @@
+module reschedule_meetings_for_maximum_free_time_ii_bench
+
+go 1.24
