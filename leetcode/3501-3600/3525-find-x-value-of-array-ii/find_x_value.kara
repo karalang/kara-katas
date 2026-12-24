@@ -1,0 +1,229 @@
+// LeetCode #3525: Find X Value of
+// Array II -- the star arm: an iterative
+// segment tree over residues. A node for
+// a segment stores the product of the
+// whole segment modulo k and, for each
+// residue r, how many non-empty prefixes
+// of the segment have product r modulo
+// k. Merging left and right: a prefix is
+// either inside the left part, or all of
+// the left part followed by a prefix of
+// the right part, whose residue r is
+// shifted to (left_prod * r) % k. k <= 5,
+// so a node is tiny. Each query updates
+// one leaf, rebuilds O(log n) ancestors,
+// then merges the O(log n) nodes covering
+// [start, n) in order (a left and a right
+// accumulator, since merge is not
+// commutative) and reads count[x].
+// O((n + q) log n * k) time, O(n * k)
+// space. The identity node (product
+// 1 % k, all counts zero) makes k = 1
+// work with no special case.
+
+fn merge_nodes(lp: i64, lc: ref Vec[i64],
+        rp: i64, rc: ref Vec[i64], k: i64)
+        -> (i64, Vec[i64]) {
+    let mut c = lc.clone();
+    for r in 0..k {
+        let t = (lp * r) % k;
+        c[t] = c[t] + rc[r];
+    }
+    ((lp * rp) % k, c)
+}
+
+fn find_x_value(nums: ref Vec[i64], k: i64,
+        queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        for _q in queries.iter() {
+            ans.push(0);
+        }
+        return ans;
+    }
+    let mut size: i64 = 1;
+    while size < n {
+        size = size * 2;
+    }
+    let mut prod = Vec.filled(2 * size, 1 % k);
+    let mut cnt: Vec[Vec[i64]] = [];
+    for _i in 0..2 * size {
+        cnt.push([0, 0, 0, 0, 0]);
+    }
+    for i in 0..n {
+        let v = nums[i] % k;
+        prod[size + i] = v;
+        cnt[size + i][v] = 1;
+    }
+    let mut node = size - 1;
+    while node >= 1 {
+        let (p, c) = merge_nodes(
+            prod[2 * node], cnt[2 * node],
+            prod[2 * node + 1], cnt[2 * node + 1], k);
+        prod[node] = p;
+        cnt[node] = c;
+        node -= 1;
+    }
+    for q in queries.iter() {
+        let index = q[0];
+        let value = q[1];
+        let start = q[2];
+        let x = q[3];
+        // Point update, then rebuild ancestors.
+        let leaf = size + index;
+        let v = value % k;
+        prod[leaf] = v;
+        cnt[leaf] = [0, 0, 0, 0, 0];
+        cnt[leaf][v] = 1;
+        let mut up = leaf / 2;
+        while up >= 1 {
+            let (p, c) = merge_nodes(
+                prod[2 * up], cnt[2 * up],
+                prod[2 * up + 1], cnt[2 * up + 1], k);
+            prod[up] = p;
+            cnt[up] = c;
+            up = up / 2;
+        }
+        // Merge [start, n) in order.
+        let mut left_prod = 1 % k;
+        let mut left_cnt: Vec[i64] = [0, 0, 0, 0, 0];
+        let mut right_prod = 1 % k;
+        let mut right_cnt: Vec[i64] = [0, 0, 0, 0, 0];
+        let mut l = size + start;
+        let mut r = size + n;
+        while l < r {
+            if l % 2 == 1 {
+                let (p, c) = merge_nodes(
+                    left_prod, left_cnt,
+                    prod[l], cnt[l], k);
+                left_prod = p;
+                left_cnt = c;
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                let (p, c) = merge_nodes(
+                    prod[r], cnt[r],
+                    right_prod, right_cnt, k);
+                right_prod = p;
+                right_cnt = c;
+            }
+            l = l / 2;
+            r = r / 2;
+        }
+        let (_p, c) = merge_nodes(
+            left_prod, left_cnt,
+            right_prod, right_cnt, k);
+        ans.push(c[x]);
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case, draws in order: length
+// in 1..=12, k in 1..=5, values in 1..=10,
+// query count in 1..=12, then per query
+// index, value in 1..=10, start, x. Small
+// values force plenty of 0 residues.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64, Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 5;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 10);
+    }
+    let qn = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..qn {
+        let index = next_random(mut seed) % n;
+        let value = 1 + next_random(mut seed) % 10;
+        let start = next_random(mut seed) % n;
+        let x = next_random(mut seed) % k;
+        queries.push([index, value, start, x]);
+    }
+    (nums, k, queries)
+}
+
+// The big case: n = 60, k = 5, values in
+// 1..=1000, 60 queries (index, value in
+// 1..=1000, start, x), from the LCG
+// (seed 1234567). Long enough to be
+// interesting, short enough that the
+// brute arm's per-end recomputation stays
+// feasible on the identical generation.
+fn big_case() -> (Vec[i64], i64, Vec[Vec[i64]]) {
+    let mut seed = 1234567;
+    let n: i64 = 60;
+    let k: i64 = 5;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 1000);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..60 {
+        let index = next_random(mut seed) % n;
+        let value = 1 + next_random(mut seed) % 1000;
+        let start = next_random(mut seed) % n;
+        let x = next_random(mut seed) % k;
+        queries.push([index, value, start, x]);
+    }
+    (nums, k, queries)
+}
+
+fn fold_answers(check: i64, ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for a in ans.iter() {
+        c = (c * 131 + *a) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64, Vec[Vec[i64]])] = [
+        ([1, 2, 3, 4, 5], 3,
+            [[2, 2, 0, 2], [3, 3, 3, 0], [0, 1, 0, 1]]),
+        ([1, 2, 4, 8, 16, 32], 4,
+            [[0, 2, 0, 2], [0, 2, 0, 1]]),
+        ([1, 1, 2, 1, 1], 2, [[2, 1, 0, 1]]),
+        ([5], 5,
+            [[0, 5, 0, 0], [0, 3, 0, 3], [0, 3, 0, 0]]),
+        ([2, 2, 2], 4,
+            [[0, 2, 0, 0], [0, 2, 0, 2], [2, 3, 1, 2]]),
+        ([7, 8], 1, [[0, 9, 0, 0], [1, 1, 1, 0]]),
+        ([1000000000, 999999999], 5,
+            [[0, 1000000000, 0, 0], [0, 4, 0, 4]]),
+        ([3, 1, 4, 1, 5], 5,
+            [[4, 2, 2, 4], [0, 5, 3, 0]]),
+    ];
+    let mut groups: Vec[String] = [];
+    for case in cases.iter() {
+        let ans = find_x_value(case.0, case.1, case.2);
+        let parts: Vec[String] =
+            ans.iter().map(|a| f"{*a}").collect();
+        groups.push(parts.join(" "));
+    }
+    println(groups.join(" | "));
+    let big = big_case();
+    let big_ans = find_x_value(big.0, big.1, big.2);
+    println(f"big case: checksum {fold_answers(0, big_ans)}");
+    // 1000 random cases from the LCG (seed
+    // 3525), generated as in random_case.
+    // The checksum folds in each answer as
+    // check = (check * 131 + got) % 1000000007.
+    let mut seed = 3525;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let ans = find_x_value(case.0, case.1, case.2);
+        check = fold_answers(check, ans);
+    }
+    println(f"1000 random cases: checksum {check}");
+}
