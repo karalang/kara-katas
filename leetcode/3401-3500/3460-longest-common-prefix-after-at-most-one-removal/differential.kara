@@ -1,0 +1,258 @@
+// LeetCode #3460: Longest Common Prefix After at Most One
+// Removal -- differential test of the three arms against a
+// literal oracle, with ten more properties. Cases are
+// random string pairs from the LCG (s and t of 1..40
+// letters over the first 1..4 letters of the alphabet),
+// the same generation as each arm's harness.
+
+// ---- longest_common_prefix_after_one_removal.kara ----
+
+fn a0_longest_common_prefix(s: String, t: String) -> i64 {
+    let a: Vec[u8] = s.bytes().iter().collect();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let n = a.len();
+    let m = b.len();
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    let mut removed = false;
+    while i < n and j < m {
+        if a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if removed {
+            break;
+        } else {
+            removed = true;
+            i += 1;
+        }
+    }
+    j
+}
+
+// ---- longest_common_prefix_after_one_removal_solution.kara ----
+
+fn a1_prefix_hash(b: ref Vec[u8]) -> Vec[i64] {
+    let mut h: Vec[i64] = (0..b.len() + 1).map(|_| 0).collect();
+    for i in 0..b.len() {
+        h[i + 1] = (h[i] * 31 + (b[i] - b'a' + 1)) % 1000000007;
+    }
+    h
+}
+
+fn a1_sub_hash(h: ref Vec[i64], pow: ref Vec[i64], start: i64, len: i64) -> i64 {
+    let v = (h[start + len] - h[start] * pow[len] % 1000000007) % 1000000007;
+    if v < 0 { v + 1000000007 } else { v }
+}
+
+// Can the first `len` letters of t be matched after removing
+// at most one letter from s? Either no removal (the two
+// prefixes are equal), or the removal is s[k] for some k < len:
+// s[0..k] equals t[0..k] and s[k + 1..len + 1] equals
+// t[k..len], both tested by rolling hash.
+fn a1_feasible(hs: ref Vec[i64], ht: ref Vec[i64], pow: ref Vec[i64],
+                n: i64, len: i64) -> bool {
+    if len <= n
+        and a1_sub_hash(hs, pow, 0, len) == a1_sub_hash(ht, pow, 0, len) {
+        return true;
+    }
+    if len + 1 > n {
+        return false;
+    }
+    for k in 0..len {
+        if a1_sub_hash(hs, pow, 0, k) == a1_sub_hash(ht, pow, 0, k)
+            and a1_sub_hash(hs, pow, k + 1, len - k)
+                == a1_sub_hash(ht, pow, k, len - k) {
+            return true;
+        }
+    }
+    false
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_common_prefix(s: String, t: String) -> i64 {
+        let a: Vec[u8] = s.bytes().iter().collect();
+        let b: Vec[u8] = t.bytes().iter().collect();
+        let n = a.len();
+        let m = b.len();
+        let hs = a1_prefix_hash(a);
+        let ht = a1_prefix_hash(b);
+        let top = if n > m { n } else { m };
+        let mut pow: Vec[i64] = (0..top + 1).map(|_| 1).collect();
+        for i in 1..top + 1 {
+            pow[i] = pow[i - 1] * 31 % 1000000007;
+        }
+        // Feasibility is monotone in len (the same removal
+        // matches any shorter prefix), so binary-search the
+        // largest feasible length.
+        let mut lo: i64 = 0;
+        let mut hi = if n < m { n } else { m };
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if a1_feasible(hs, ht, pow, n, mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+// ---- longest_common_prefix_after_one_removal_brute.kara ----
+
+fn a2_lcp_skipping(a: ref Vec[u8], b: ref Vec[u8], skip: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i < a.len() and j < b.len() {
+        if i == skip {
+            i += 1;
+            continue;
+        }
+        if a[i] != b[j] {
+            break;
+        }
+        i += 1;
+        j += 1;
+    }
+    j
+}
+
+fn a2_longest_common_prefix(s: String, t: String) -> i64 {
+    let a: Vec[u8] = s.bytes().iter().collect();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let mut best: i64 = 0;
+    for skip in -1..a.len() {
+        let got = a2_lcp_skipping(a, b, skip);
+        if got > best {
+            best = got;
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: build the modified string for every choice
+// (remove nothing, or remove s[r]) by slicing, then count
+// its common prefix with t letter by letter, exactly as
+// the statement reads.
+fn oracle(s: String, t: String) -> i64 {
+    let n = s.len();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let mut best: i64 = 0;
+    for r in -1..n {
+        let u = if r < 0 { s.clone() } else { s[0..r].to_string() + s[r + 1..n].to_string() };
+        let a: Vec[u8] = u.bytes().iter().collect();
+        let mut j: i64 = 0;
+        while j < a.len() and j < b.len() and a[j] == b[j] {
+            j += 1;
+        }
+        if j > best {
+            best = j;
+        }
+    }
+    best
+}
+
+// the plain common-prefix length, no removal.
+fn plain_lcp(s: String, t: String) -> i64 {
+    let a: Vec[u8] = s.bytes().iter().collect();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let mut j: i64 = 0;
+    while j < a.len() and j < b.len() and a[j] == b[j] {
+        j += 1;
+    }
+    j
+}
+
+// every letter shifted one place up the alphabet: the
+// generated strings use only a..d, so nothing wraps, and
+// which letters coincide is preserved.
+fn shifted(s: String) -> String {
+    String.from_utf8(s.bytes().iter().map(|c| c + 1).collect()).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3460;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 40;
+        let m = 1 + next_random(mut seed) % 40;
+        let alpha = 1 + next_random(mut seed) % 4;
+        let s = random_string(mut seed, n, alpha);
+        let u = random_string(mut seed, m, alpha);
+        let want = oracle(s, u);
+        let a0 = a0_longest_common_prefix(s, u);
+        let a1 = Solution1.longest_common_prefix(s, u);
+        let a2 = a2_longest_common_prefix(s, u);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is at least the plain common prefix
+        // (removing nothing is allowed) and at most the
+        // shorter length.
+        t.yes(plain_lcp(s, u) <= want);
+        t.yes(want <= if n < m { n } else { m });
+        // P3 against itself, no removal is needed and the
+        // whole string matches.
+        t.eq(a0_longest_common_prefix(s, s), n);
+        // P4 against s with its first letter dropped,
+        // removing that letter matches the rest exactly.
+        let dropped = if n >= 2 { s[1..n].to_string() } else { s.clone() };
+        t.eq(a0_longest_common_prefix(s, dropped),
+             if n >= 2 { n - 1 } else { n });
+        // P5 shifting every letter of both strings up the
+        // alphabet preserves which letters coincide.
+        t.eq(Solution1.longest_common_prefix(shifted(s), shifted(u)), want);
+        // P6 appending the same letter to both strings can
+        // extend the best prefix by at most that letter.
+        let appended = a2_longest_common_prefix(s + "a", u + "a");
+        t.yes(appended == want or appended == want + 1);
+        // P7 prepending the same letter to both strings
+        // extends the answer by exactly that letter: match
+        // it, then play optimally on the rest, and no
+        // removal does better.
+        t.eq(a0_longest_common_prefix("z" + s, "z" + u), want + 1);
+        // P8 against the single letter "a", the answer is 1
+        // exactly when s starts with "a" or removing s[0]
+        // brings an "a" to the front.
+        t.eq(Solution1.longest_common_prefix(s, "a"),
+             if s[0..1] == "a" or (n > 1 and s[1..2] == "a") { 1 } else { 0 });
+        // P9 constant strings match up to the shorter one.
+        t.eq(a2_longest_common_prefix("a".repeat(n), "a".repeat(m)),
+             if n < m { n } else { m });
+        // P10 truncating t cannot help: a removal matching
+        // a prefix of the truncated t matches the same
+        // prefix of t itself.
+        t.yes(a0_longest_common_prefix(s, u[0..m - 1].to_string()) <= want);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
