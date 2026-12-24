@@ -1,0 +1,296 @@
+// LeetCode #3479: Fruits Into Baskets III --
+// differential test of the three arms against a literal
+// oracle, with thirteen more properties. Cases are
+// random small arrays from the LCG (n in 1..12, fruits
+// then baskets with values in 1..6, so exact fits,
+// leftmost traps, duplicates and unplaceable fruits are
+// all common).
+
+// ---- fruits_into_baskets_iii.kara ----
+
+// LeetCode #3479: Fruits Into Baskets III -- the star
+// arm: an iterative segment tree over basket capacities
+// storing the maximum in each segment. Fruits are taken
+// left to right; if the root maximum is below the fruit
+// it is unplaced, otherwise descend from the root always
+// preferring the left child when its maximum can hold
+// the fruit, which lands on the leftmost available
+// basket with capacity >= the quantity. Zero that leaf
+// (capacities are >= 1, so 0 marks a used basket) and
+// refresh the maxima back up to the root. O(n log n)
+// time, O(n) space.
+
+fn a0_num_of_unplaced_fruits(fruits: Vec[i64], baskets: Vec[i64]) -> i64 {
+    let n = baskets.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    for i in 0..n {
+        tree[size + i] = baskets[i];
+    }
+    let mut node = size - 1;
+    while node >= 1 {
+        tree[node] = tree[2 * node].max(tree[2 * node + 1]);
+        node -= 1;
+    }
+    let mut unplaced = 0;
+    for fruit in fruits.iter() {
+        if tree[1] < fruit {
+            unplaced += 1;
+        } else {
+            let mut at = 1;
+            while at < size {
+                at *= 2;
+                if tree[at] < fruit {
+                    at += 1;
+                }
+            }
+            tree[at] = 0;
+            at /= 2;
+            while at >= 1 {
+                tree[at] = tree[2 * at].max(tree[2 * at + 1]);
+                if at == 1 {
+                    break;
+                }
+                at /= 2;
+            }
+        }
+    }
+    unplaced
+}
+
+// ---- fruits_into_baskets_iii_solution.kara ----
+
+// LeetCode #3479: Fruits Into Baskets III -- the
+// Solution arm: sqrt decomposition over the baskets.
+// Split the capacities into blocks of about sqrt(n) and
+// keep each block's maximum; a fruit skips every block
+// whose maximum is too small, scans the first block that
+// can hold it for its leftmost fitting basket, zeroes
+// that basket (capacities are >= 1, so 0 marks it used)
+// and recomputes the block maximum. The leftmost fit is
+// preserved because blocks and baskets inside a block are
+// both scanned left to right. O(n sqrt n) time, O(n)
+// space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn num_of_unplaced_fruits(fruits: Vec[i64], baskets: Vec[i64]) -> i64 {
+        let n = baskets.len();
+        let mut caps: Vec[i64] = baskets.iter().collect();
+        let mut block = 1;
+        while (block + 1) * (block + 1) <= n {
+            block += 1;
+        }
+        let blocks = (n + block - 1) / block;
+        let mut block_max: Vec[i64] = Vec.filled(blocks, 0);
+        for i in 0..n {
+            let b = i / block;
+            block_max[b] = block_max[b].max(caps[i]);
+        }
+        let mut unplaced = 0;
+        for fruit in fruits.iter() {
+            let mut placed = false;
+            for b in 0..blocks {
+                if block_max[b] >= fruit {
+                    let start = b * block;
+                    let end = (start + block).min(n);
+                    for i in start..end {
+                        if caps[i] >= fruit {
+                            caps[i] = 0;
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if placed {
+                        let mut best = 0;
+                        for i in start..end {
+                            best = best.max(caps[i]);
+                        }
+                        block_max[b] = best;
+                        break;
+                    }
+                }
+            }
+            if not placed {
+                unplaced += 1;
+            }
+        }
+        unplaced
+    }
+}
+
+// ---- fruits_into_baskets_iii_brute.kara ----
+
+// LeetCode #3479: Fruits Into Baskets III -- the brute
+// arm: a used-flag scan. For each fruit, left to right,
+// scan the baskets from the left and take the first
+// unused basket whose capacity is at least the quantity,
+// marking it used; if the scan finds none the fruit is
+// unplaced. No index structure at all. O(n^2) time,
+// O(n) space.
+
+fn a2_num_of_unplaced_fruits(fruits: Vec[i64], baskets: Vec[i64]) -> i64 {
+    let n = baskets.len();
+    let mut used: Vec[bool] = Vec.filled(n, false);
+    let mut unplaced = 0;
+    for fruit in fruits.iter() {
+        let mut placed = false;
+        for j in 0..n {
+            if not used[j] and baskets[j] >= fruit {
+                used[j] = true;
+                placed = true;
+                break;
+            }
+        }
+        if not placed {
+            unplaced += 1;
+        }
+    }
+    unplaced
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition materialised -- keep the
+// remaining baskets in a Vec in order, and for each
+// fruit scan it from the left for the first capacity
+// that fits, removing that basket; a fruit with no
+// fitting remaining basket is unplaced. No segment
+// tree, no blocks, no used flags.
+fn oracle(fruits: Vec[i64], baskets: Vec[i64]) -> i64 {
+    let mut remaining: Vec[i64] = baskets.iter().collect();
+    let mut unplaced = 0;
+    for fruit in fruits.iter() {
+        let mut at = -1;
+        for j in 0..remaining.len() {
+            if remaining[j] >= fruit {
+                at = j;
+                break;
+            }
+        }
+        if at < 0 {
+            unplaced += 1;
+        } else {
+            let _ = remaining.remove(at);
+        }
+    }
+    unplaced
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3479;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut fruits: Vec[i64] = [];
+        for _i in 0..n {
+            fruits.push(1 + next_random(mut seed) % 6);
+        }
+        let mut baskets: Vec[i64] = [];
+        for _i in 0..n {
+            baskets.push(1 + next_random(mut seed) % 6);
+        }
+        let want = oracle(fruits, baskets);
+        let a0 = a0_num_of_unplaced_fruits(fruits, baskets);
+        let a1 = Solution1.num_of_unplaced_fruits(fruits, baskets);
+        let a2 = a2_num_of_unplaced_fruits(fruits, baskets);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is between 0 and n.
+        t.yes(want >= 0 and want <= n);
+        // P3 every fruit larger than the largest basket
+        // can never be placed, so those fruits are a
+        // lower bound on the answer.
+        let max_basket = baskets.iter().max().unwrap_or(0);
+        let too_big = fruits.iter().filter(|x| *x > max_basket).count();
+        t.yes(want >= too_big);
+        // P4 each placed fruit uses a distinct basket of
+        // capacity at least the smallest fruit, so the
+        // placed count is at most the number of such
+        // baskets.
+        let min_fruit = fruits.iter().min().unwrap_or(0);
+        let roomy = baskets.iter().filter(|x| *x >= min_fruit).count();
+        t.yes(n - want <= roomy);
+        // P5 scaling every quantity and capacity by 3
+        // preserves every comparison, so the answer is
+        // unchanged.
+        let scaled_f: Vec[i64] = fruits.iter().map(|x| x * 3).collect();
+        let scaled_b: Vec[i64] = baskets.iter().map(|x| x * 3).collect();
+        t.eq(a0_num_of_unplaced_fruits(scaled_f, scaled_b), want);
+        // P6 shifting every quantity and capacity by 7
+        // likewise preserves the answer.
+        let shifted_f: Vec[i64] = fruits.iter().map(|x| x + 7).collect();
+        let shifted_b: Vec[i64] = baskets.iter().map(|x| x + 7).collect();
+        t.eq(Solution1.num_of_unplaced_fruits(shifted_f, shifted_b), want);
+        // P7 enlarging the first basket can only help:
+        // the answer does not increase.
+        let mut bigger_b: Vec[i64] = baskets.iter().collect();
+        bigger_b[0] += 10;
+        t.yes(a2_num_of_unplaced_fruits(fruits, bigger_b) <= want);
+        // P8 shrinking the first fruit to 1 can only
+        // help: the answer does not increase.
+        let mut smaller_f: Vec[i64] = fruits.iter().collect();
+        smaller_f[0] = 1;
+        t.yes(a0_num_of_unplaced_fruits(smaller_f, baskets) <= want);
+        // P9 if the smallest basket holds the largest
+        // fruit, every fruit is placed.
+        let min_basket = baskets.iter().min().unwrap_or(0);
+        let max_fruit = fruits.iter().max().unwrap_or(0);
+        if min_basket >= max_fruit {
+            t.eq(want, 0);
+        } else {
+            t.yes(true);
+        }
+        // P10 if the largest basket is below the smallest
+        // fruit, nothing is placed.
+        if max_basket < min_fruit {
+            t.eq(want, n);
+        } else {
+            t.yes(true);
+        }
+        // P11 a single pair is placed exactly when the
+        // basket capacity reaches the quantity.
+        t.eq(
+            Solution1.num_of_unplaced_fruits([fruits[0]], [baskets[0]]),
+            if baskets[0] >= fruits[0] { 0 } else { 1 },
+        );
+        // P12 all fruits equal to all baskets: every
+        // fruit exact-fits a basket.
+        let flat_f: Vec[i64] = Vec.filled(n, fruits[0]);
+        let flat_b: Vec[i64] = Vec.filled(n, fruits[0]);
+        t.eq(a2_num_of_unplaced_fruits(flat_f, flat_b), 0);
+        // P13 every fruit one above every basket: all
+        // n fruits are unplaced.
+        let big_f: Vec[i64] = Vec.filled(n, 7);
+        let small_b: Vec[i64] = Vec.filled(n, 6);
+        t.eq(a0_num_of_unplaced_fruits(big_f, small_b), n);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

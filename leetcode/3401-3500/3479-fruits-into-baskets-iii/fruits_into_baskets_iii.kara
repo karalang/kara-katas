@@ -1,0 +1,121 @@
+// LeetCode #3479: Fruits Into Baskets III -- the star
+// arm: an iterative segment tree over basket capacities
+// storing the maximum in each segment. Fruits are taken
+// left to right; if the root maximum is below the fruit
+// it is unplaced, otherwise descend from the root always
+// preferring the left child when its maximum can hold
+// the fruit, which lands on the leftmost available
+// basket with capacity >= the quantity. Zero that leaf
+// (capacities are >= 1, so 0 marks a used basket) and
+// refresh the maxima back up to the root. O(n log n)
+// time, O(n) space.
+
+fn num_of_unplaced_fruits(fruits: Vec[i64], baskets: Vec[i64]) -> i64 {
+    let n = baskets.len();
+    let mut size = 1;
+    while size < n {
+        size *= 2;
+    }
+    let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+    for i in 0..n {
+        tree[size + i] = baskets[i];
+    }
+    let mut node = size - 1;
+    while node >= 1 {
+        tree[node] = tree[2 * node].max(tree[2 * node + 1]);
+        node -= 1;
+    }
+    let mut unplaced = 0;
+    for fruit in fruits.iter() {
+        if tree[1] < fruit {
+            unplaced += 1;
+        } else {
+            let mut at = 1;
+            while at < size {
+                at *= 2;
+                if tree[at] < fruit {
+                    at += 1;
+                }
+            }
+            tree[at] = 0;
+            at /= 2;
+            while at >= 1 {
+                tree[at] = tree[2 * at].max(tree[2 * at + 1]);
+                if at == 1 {
+                    break;
+                }
+                at /= 2;
+            }
+        }
+    }
+    unplaced
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        num_of_unplaced_fruits([4, 2, 5], [3, 5, 4]),
+        num_of_unplaced_fruits([3, 6, 1], [6, 4, 7]),
+        num_of_unplaced_fruits([1], [1]),
+        num_of_unplaced_fruits([2], [1]),
+        num_of_unplaced_fruits([1], [1000000000]),
+        num_of_unplaced_fruits([1000000000], [999999999]),
+        num_of_unplaced_fruits([5, 5], [5, 5]),
+        num_of_unplaced_fruits([5, 6], [6, 5]),
+        num_of_unplaced_fruits([6, 5], [6, 5]),
+        num_of_unplaced_fruits([3, 3, 3], [2, 2, 2]),
+        num_of_unplaced_fruits([1, 1, 1], [9, 9, 9]),
+        num_of_unplaced_fruits([2, 1], [1, 2]),
+        num_of_unplaced_fruits([4, 4, 4], [4, 3, 4]),
+        num_of_unplaced_fruits([1, 2, 3, 4], [4, 3, 2, 1]),
+        num_of_unplaced_fruits([4, 3, 2, 1], [4, 3, 2, 1]),
+        num_of_unplaced_fruits([10, 1, 10], [10, 10, 1]),
+        num_of_unplaced_fruits([1, 10], [10, 1]),
+        num_of_unplaced_fruits([7, 7, 1], [7, 1, 7]),
+        num_of_unplaced_fruits([8, 2, 8, 2], [2, 8, 2, 8]),
+        num_of_unplaced_fruits([9, 1, 9], [9, 9, 8]),
+        num_of_unplaced_fruits([2, 2, 1], [1, 2, 2]),
+        num_of_unplaced_fruits([1000000000, 1], [1000000000, 1000000000]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 5000 (sized so the brute arm's
+    // O(n^2) scan stays feasible on the same harness),
+    // fruits[i] = (i * 2654435761) % 1000000000 + 1,
+    // baskets[i] = (i * 3266489917 + 12345) % 1000000000 + 1.
+    let mut fruits: Vec[i64] = [];
+    let mut baskets: Vec[i64] = [];
+    for i in 0..5000 {
+        fruits.push((i * 2654435761) % 1000000000 + 1);
+        baskets.push((i * 3266489917 + 12345) % 1000000000 + 1);
+    }
+    println(f"big case: {num_of_unplaced_fruits(fruits, baskets)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 1..60, then fruits and baskets
+    // with values in 1..30, drawn in that order.
+    let mut seed = 3479;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let mut fruits: Vec[i64] = [];
+        for _i in 0..n {
+            fruits.push(1 + next_random(mut seed) % 30);
+        }
+        let mut baskets: Vec[i64] = [];
+        for _i in 0..n {
+            baskets.push(1 + next_random(mut seed) % 30);
+        }
+        check = fold_check(check, num_of_unplaced_fruits(fruits, baskets));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
