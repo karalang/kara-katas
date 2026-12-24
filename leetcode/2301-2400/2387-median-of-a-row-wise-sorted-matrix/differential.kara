@@ -1,0 +1,255 @@
+// LeetCode #2387: Median of a Row Wise Sorted Matrix --
+// differential test of the three arms against a counting-
+// definition oracle, with seven more properties. Cases use the
+// harness recipe (odd m and n in 1..9, values 1..20, rows
+// sorted), small and duplicate-heavy, so the value search's
+// count jumping over k at a plateau decides most cases.
+
+// ---- matrix_median.kara ----
+
+// LeetCode #2387: Median of a Row Wise Sorted Matrix --
+// the star arm: binary search the value, not a position. The
+// median is the k-th smallest element with k = (m * n + 1) / 2,
+// so it is the smallest value x with at least k elements <= x.
+// Every row is sorted, so the count of elements <= x in a row is
+// that row's upper bound for x, itself a binary search; the
+// global minimum sits in column 0 and the global maximum in the
+// last column, which brackets the search. Duplicates need no
+// special case: the count jumps over k exactly at a value that
+// occurs, and the smallest such x is that value.
+// O(m log n log(max - min)) time, O(1) extra space -- under the
+// O(m * n) the problem asks for.
+
+fn a0_count_le(row: Vec[i64], x: i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = row.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if row[mid] <= x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+fn a0_matrix_median(grid: Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    if m == 0 or grid[0].len() == 0 { return 0; }
+    let n = grid[0].len();
+    let k = (m * n + 1) / 2;
+    let mut lo = grid[0][0];
+    let mut hi = grid[0][n - 1];
+    for i in 1..m {
+        lo = lo.min(grid[i][0]);
+        hi = hi.max(grid[i][n - 1]);
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let mut count = 0;
+        for i in 0..m {
+            count += a0_count_le(grid[i], mid);
+        }
+        if count >= k {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- matrix_median_solution.kara ----
+
+// LeetCode #2387: Median of a Row Wise Sorted Matrix --
+// the Solution arm: a k-way merge driven by a min-heap. Seed the
+// heap with the first element of every row (tagged with its row
+// and column); repeatedly take the smallest, push that row's next
+// element, and stop after k = (m * n + 1) / 2 takes -- the last
+// value taken is the k-th smallest, the median. It never looks
+// past the median, so it touches only half the matrix, but it
+// pays a heap operation per element taken instead of per row.
+// O(k log m) time, O(m) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn matrix_median(grid: Vec[Vec[i64]]) -> i64 {
+        let m = grid.len();
+        if m == 0 or grid[0].len() == 0 { return 0; }
+        let n = grid[0].len();
+        let k = (m * n + 1) / 2;
+        let mut heap = PriorityQueue.new();
+        for i in 0..m {
+            heap.push((grid[i][0], i, 0));
+        }
+        let mut taken = 0;
+        let mut answer = 0;
+        while let Some((value, row, col)) = heap.pop() {
+            answer = value;
+            taken += 1;
+            if taken == k { break; }
+            if col + 1 < n {
+                heap.push((grid[row][col + 1], row, col + 1));
+            }
+        }
+        answer
+    }
+}
+
+// ---- matrix_median_brute.kara ----
+
+// LeetCode #2387: Median of a Row Wise Sorted Matrix --
+// the brute arm: flatten the whole matrix into one list, sort
+// it, and take the middle element. The row order the problem
+// hands us is thrown away entirely -- this is the definition of
+// the median, with no search invariant assumed, and exactly the
+// O(m * n log(m * n)) the problem asks to beat.
+
+fn a2_matrix_median(grid: Vec[Vec[i64]]) -> i64 {
+    let mut flat: Vec[i64] = Vec.new();
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            flat.push(grid[i][j]);
+        }
+    }
+    if flat.len() == 0 { return 0; }
+    flat.sort();
+    flat[(flat.len() - 1) / 2]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the median by its counting definition -- scan every
+// cell as a candidate value v and return the one with fewer than
+// k elements below it and at least k elements at or below it.
+// No sorting, no heap, no value search.
+fn oracle(grid: Vec[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let k = (m * n + 1) / 2;
+    for i in 0..m {
+        for j in 0..n {
+            let v = grid[i][j];
+            let mut below = 0;
+            let mut at_or_below = 0;
+            for r in 0..m {
+                for c in 0..n {
+                    if grid[r][c] < v { below += 1; }
+                    if grid[r][c] <= v { at_or_below += 1; }
+                }
+            }
+            if below < k and at_or_below >= k { return v; }
+        }
+    }
+    0
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: odd m and n in 1..9, values
+// 1..20, each row sorted
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = 1 + 2 * (next_random(mut seed) % 5);
+    let n = 1 + 2 * (next_random(mut seed) % 5);
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            row.push(1 + next_random(mut seed) % 20);
+        }
+        row.sort();
+        grid.push(row);
+    }
+    grid
+}
+
+// every element mapped by x -> mul * x + add; rows stay sorted
+// for the positive multipliers used below
+fn mapped(grid: Vec[Vec[i64]], mul: i64, add: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..grid[i].len() {
+            row.push(mul * grid[i][j] + add);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2387;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let grid = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let k = (m * n + 1) / 2;
+        let want = oracle(grid);
+        let a0 = a0_matrix_median(grid);
+        let a1 = Solution1.matrix_median(grid);
+        let a2 = a2_matrix_median(grid);
+        t.eq(a0, want);  // P1 arms = counting-definition oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer occurs in the grid and lies between the
+        // smallest first-column and largest last-column elements
+        let mut lo = grid[0][0];
+        let mut hi = grid[0][n - 1];
+        let mut occurs = false;
+        let mut below = 0;
+        let mut at_or_below = 0;
+        for i in 0..m {
+            lo = lo.min(grid[i][0]);
+            hi = hi.max(grid[i][n - 1]);
+            for j in 0..n {
+                if grid[i][j] == a0 { occurs = true; }
+                if grid[i][j] < a0 { below += 1; }
+                if grid[i][j] <= a0 { at_or_below += 1; }
+            }
+        }
+        t.yes(occurs and a0 >= lo and a0 <= hi);
+        // P3 reversing the row order changes nothing
+        let mut reversed: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            reversed.push(grid[m - 1 - i].clone());
+        }
+        t.eq(a0_matrix_median(reversed), a0);
+        // P4 adding 7 to every element shifts the median by 7
+        t.eq(a0_matrix_median(mapped(grid, 1, 7)), a0 + 7);
+        // P5 scaling every element by 3 scales the median by 3
+        t.eq(a0_matrix_median(mapped(grid, 3, 0)), a0 * 3);
+        // P6 raising the last element of the first row by 10 (the
+        // row stays sorted) moves the median up by 0..10
+        let mut bumped = grid.clone();
+        bumped[0][n - 1] = bumped[0][n - 1] + 10;
+        let raised = a0_matrix_median(bumped);
+        t.yes(raised >= a0 and raised <= a0 + 10);
+        // P7 the counting definition holds for the answer itself:
+        // fewer than k elements below it, at least k at or below
+        t.yes(below < k and at_or_below >= k);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

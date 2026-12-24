@@ -1,0 +1,113 @@
+// LeetCode #2387: Median of a Row Wise Sorted Matrix --
+// the Solution arm: a k-way merge driven by a min-heap. Seed the
+// heap with the first element of every row (tagged with its row
+// and column); repeatedly take the smallest, push that row's next
+// element, and stop after k = (m * n + 1) / 2 takes -- the last
+// value taken is the k-th smallest, the median. It never looks
+// past the median, so it touches only half the matrix, but it
+// pays a heap operation per element taken instead of per row.
+// O(k log m) time, O(m) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn matrix_median(grid: Vec[Vec[i64]]) -> i64 {
+        let m = grid.len();
+        if m == 0 or grid[0].len() == 0 { return 0; }
+        let n = grid[0].len();
+        let k = (m * n + 1) / 2;
+        let mut heap = PriorityQueue.new();
+        for i in 0..m {
+            heap.push((grid[i][0], i, 0));
+        }
+        let mut taken = 0;
+        let mut answer = 0;
+        while let Some((value, row, col)) = heap.pop() {
+            answer = value;
+            taken += 1;
+            if taken == k { break; }
+            if col + 1 < n {
+                heap.push((grid[row][col + 1], row, col + 1));
+            }
+        }
+        answer
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random matrix: odd m and n in 1..9, values 1..20, each row
+// sorted -- the small value range makes duplicates the norm
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = 1 + 2 * (next_random(mut seed) % 5);
+    let n = 1 + 2 * (next_random(mut seed) % 5);
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            row.push(1 + next_random(mut seed) % 20);
+        }
+        row.sort();
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.matrix_median([[1, 1, 2], [2, 3, 3], [1, 3, 4]]),
+        Solution.matrix_median([[1, 1, 3, 3, 4]]),
+        Solution.matrix_median([[1]]),
+        Solution.matrix_median([[1000000]]),
+        Solution.matrix_median([[3], [4], [8]]),
+        Solution.matrix_median([[1, 3, 5], [2, 6, 9], [3, 6, 9]]),
+        Solution.matrix_median([[7, 7, 7], [7, 7, 7], [7, 7, 7]]),
+        Solution.matrix_median([[1, 1, 1], [1, 1, 1000000], [1000000, 1000000, 1000000]]),
+        Solution.matrix_median([[1, 1, 1000000], [1000000, 1000000, 1000000], [1000000, 1000000, 1000000]]),
+        Solution.matrix_median([[-5, -1, 0], [0, 2, 2], [3, 3, 10]]),
+        Solution.matrix_median([[1, 2, 3, 4, 5]]),
+        Solution.matrix_median([[5], [4], [3], [2], [1]]),
+        Solution.matrix_median([[1, 1, 3], [3, 3, 3], [3, 4, 4]]),
+        Solution.matrix_median([[2, 4, 9], [3, 6, 7], [4, 7, 10]]),
+        Solution.matrix_median(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every 3x3 matrix whose rows are non-decreasing
+    // triples over {1, 2, 3} -- 10 possible rows, 1000 matrices,
+    // duplicates and plateaus everywhere
+    let mut rows: Vec[Vec[i64]] = Vec.new();
+    for a in 1..4 {
+        for b in a..4 {
+            for c in b..4 {
+                rows.push([a, b, c]);
+            }
+        }
+    }
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for i in 0..10 {
+        for j in 0..10 {
+            for l in 0..10 {
+                let got = Solution.matrix_median([rows[i].clone(), rows[j].clone(), rows[l].clone()]);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 1000 combos, {total} median in all, checksum {check}");
+    let mut seed = 2387;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.matrix_median(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} median in all, checksum {check}");
+}
