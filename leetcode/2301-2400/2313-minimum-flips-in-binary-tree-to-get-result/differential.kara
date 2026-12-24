@@ -1,0 +1,382 @@
+// LeetCode #2313: Minimum Flips in Binary Tree to Get Result --
+// differential test of the three arms against a leaf-branching
+// oracle, with seven more properties. Input is the level-order
+// Vec[i64] of the arms: children of slot i at 2i + 1 and
+// 2i + 2, -1 absent, leaves 0/1, OR/AND/XOR 2/3/4 with both
+// children, NOT 5 with exactly one.
+
+// ---- minimum_flips.kara ----
+
+shared struct Node {
+    val: i64,
+    left: Option[Node],
+    right: Option[Node],
+}
+
+fn a0_build(level: Vec[i64], i: i64) -> Option[Node] {
+    if i >= level.len() or level[i] == -1 { return None; }
+    Some(Node {
+        val: level[i],
+        left: a0_build(level, 2 * i + 1),
+        right: a0_build(level, 2 * i + 2),
+    })
+}
+
+fn a0_post(node: Option[Node]) -> (i64, i64) {
+    let Some(n) = node else {
+        // an absent child of a NOT node: unreachable in a valid
+        // tree, priced out of every minimum below
+        return (1000000, 1000000);
+    };
+    match n.val {
+        0 => (0, 1),
+        1 => (1, 0),
+        5 => {
+            let (c0, c1) = match n.left {
+                Some(_) => a0_post(n.left),
+                None => a0_post(n.right),
+            };
+            (c1, c0)
+        }
+        _ => {
+            let (l0, l1) = a0_post(n.left);
+            let (r0, r1) = a0_post(n.right);
+            match n.val {
+                2 => (l0 + r0, (l1 + r0).min(l0 + r1).min(l1 + r1)),
+                3 => ((l0 + r0).min(l0 + r1).min(l1 + r0), l1 + r1),
+                _ => ((l0 + r0).min(l1 + r1), (l0 + r1).min(l1 + r0)),
+            }
+        }
+    }
+}
+
+fn a0_minimum_flips(level: Vec[i64], result: bool) -> i64 {
+    let (cost0, cost1) = a0_post(a0_build(level, 0));
+    if result { cost1 } else { cost0 }
+}
+
+// ---- minimum_flips_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_flips(level: Vec[i64], result: bool) -> i64 {
+        let n = level.len();
+        let mut cost0: Vec[i64] = Vec.filled(n, 0);
+        let mut cost1: Vec[i64] = Vec.filled(n, 0);
+        for i in (0..n).rev() {
+            match level[i] {
+                -1 => {}
+                0 => { cost1[i] = 1; }
+                1 => { cost0[i] = 1; }
+                5 => {
+                    let child = if 2 * i + 1 < n and level[2 * i + 1] != -1 {
+                        2 * i + 1
+                    } else {
+                        2 * i + 2
+                    };
+                    cost0[i] = cost1[child];
+                    cost1[i] = cost0[child];
+                }
+                _ => {
+                    let l0 = cost0[2 * i + 1];
+                    let l1 = cost1[2 * i + 1];
+                    let r0 = cost0[2 * i + 2];
+                    let r1 = cost1[2 * i + 2];
+                    match level[i] {
+                        2 => {
+                            cost0[i] = l0 + r0;
+                            cost1[i] = (l1 + r0).min(l0 + r1).min(l1 + r1);
+                        }
+                        3 => {
+                            cost0[i] = (l0 + r0).min(l0 + r1).min(l1 + r0);
+                            cost1[i] = l1 + r1;
+                        }
+                        _ => {
+                            cost0[i] = (l0 + r0).min(l1 + r1);
+                            cost1[i] = (l0 + r1).min(l1 + r0);
+                        }
+                    }
+                }
+            }
+        }
+        if result { cost1[0] } else { cost0[0] }
+    }
+}
+
+// ---- minimum_flips_brute.kara ----
+
+// evaluates its one present child, whichever side it is on.
+
+// evaluate the subtree at slot i as 0/1, with leaf number
+// ordinal[slot] flipped exactly when that bit of mask is set
+fn a2_evaluate(level: Vec[i64], ordinal: Vec[i64], mask: i64, i: i64) -> i64 {
+    match level[i] {
+        0 => (mask >> ordinal[i]) & 1,
+        1 => 1 - ((mask >> ordinal[i]) & 1),
+        5 => {
+            let child = if 2 * i + 1 < level.len() and level[2 * i + 1] != -1 {
+                2 * i + 1
+            } else {
+                2 * i + 2
+            };
+            1 - a2_evaluate(level, ordinal, mask, child)
+        }
+        _ => {
+            let l = a2_evaluate(level, ordinal, mask, 2 * i + 1);
+            let r = a2_evaluate(level, ordinal, mask, 2 * i + 2);
+            match level[i] {
+                2 => if l + r > 0 { 1 } else { 0 },
+                3 => l * r,
+                _ => (l + r) % 2,
+            }
+        }
+    }
+}
+
+fn a2_minimum_flips(level: Vec[i64], result: bool) -> i64 {
+    let mut ordinal: Vec[i64] = Vec.filled(level.len(), -1);
+    let mut leaves: i64 = 0;
+    for i in 0..level.len() {
+        if level[i] == 0 or level[i] == 1 {
+            ordinal[i] = leaves;
+            leaves += 1;
+        }
+    }
+    let want = if result { 1 } else { 0 };
+    let mut best = leaves + 1;
+    for mask in 0..(1 << leaves) {
+        let flips = mask.count_ones();
+        if flips < best and a2_evaluate(level, ordinal, mask, 0) == want {
+            best = flips;
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement read literally, branching on the
+// leaves one at a time -- each leaf is finally 0 or finally 1,
+// costing a flip when that differs from its starting value --
+// and evaluating the whole tree once every leaf is decided.
+// No subset mask and no cost pair anywhere.
+fn oracle_eval(level: Vec[i64], ordinal: Vec[i64], assigned: Vec[i64], i: i64) -> i64 {
+    match level[i] {
+        0 => assigned[ordinal[i]],
+        1 => assigned[ordinal[i]],
+        5 => {
+            let child = if 2 * i + 1 < level.len() and level[2 * i + 1] != -1 {
+                2 * i + 1
+            } else {
+                2 * i + 2
+            };
+            1 - oracle_eval(level, ordinal, assigned, child)
+        }
+        _ => {
+            let l = oracle_eval(level, ordinal, assigned, 2 * i + 1);
+            let r = oracle_eval(level, ordinal, assigned, 2 * i + 2);
+            match level[i] {
+                2 => if l + r > 0 { 1 } else { 0 },
+                3 => l * r,
+                _ => (l + r) % 2,
+            }
+        }
+    }
+}
+
+fn oracle_branch(level: Vec[i64], ordinal: Vec[i64], leaves: Vec[i64],
+                 assigned: mut ref Vec[i64], pos: i64, flips: i64, want: i64) -> i64 {
+    if pos == leaves.len() {
+        if oracle_eval(level, ordinal, assigned, 0) == want {
+            return flips;
+        }
+        return leaves.len() + 1;
+    }
+    let start = level[leaves[pos]];
+    assigned[pos] = start;
+    let keep = oracle_branch(level, ordinal, leaves, mut assigned, pos + 1, flips, want);
+    assigned[pos] = 1 - start;
+    let flip = oracle_branch(level, ordinal, leaves, mut assigned, pos + 1, flips + 1, want);
+    keep.min(flip)
+}
+
+fn oracle(level: Vec[i64], result: bool) -> i64 {
+    let mut ordinal: Vec[i64] = Vec.filled(level.len(), -1);
+    let mut leaves: Vec[i64] = Vec.new();
+    for i in 0..level.len() {
+        if level[i] == 0 or level[i] == 1 {
+            ordinal[i] = leaves.len();
+            leaves.push(i);
+        }
+    }
+    let mut assigned: Vec[i64] = Vec.filled(leaves.len(), 0);
+    oracle_branch(level, ordinal, leaves, mut assigned, 0, 0,
+                  if result { 1 } else { 0 })
+}
+
+// evaluate the tree as it stands, no flips
+fn eval_plain(level: Vec[i64], i: i64) -> i64 {
+    match level[i] {
+        0 => 0,
+        1 => 1,
+        5 => {
+            let child = if 2 * i + 1 < level.len() and level[2 * i + 1] != -1 {
+                2 * i + 1
+            } else {
+                2 * i + 2
+            };
+            1 - eval_plain(level, child)
+        }
+        _ => {
+            let l = eval_plain(level, 2 * i + 1);
+            let r = eval_plain(level, 2 * i + 2);
+            match level[i] {
+                2 => if l + r > 0 { 1 } else { 0 },
+                3 => l * r,
+                _ => (l + r) % 2,
+            }
+        }
+    }
+}
+
+fn leaf_count(level: Vec[i64]) -> i64 {
+    let mut c: i64 = 0;
+    for i in 0..level.len() {
+        if level[i] == 0 or level[i] == 1 { c += 1; }
+    }
+    c
+}
+
+// copy the subtree at slot i of src to slot j of dst, swapping
+// left and right at every node when mirror is set; dst is
+// oversized, so the trailing slots simply stay absent
+fn copy_into(src: Vec[i64], dst: mut ref Vec[i64], i: i64, j: i64, mirror: bool) {
+    if i >= src.len() or src[i] == -1 { return; }
+    dst[j] = src[i];
+    let (l, r) = if mirror { (2 * j + 2, 2 * j + 1) } else { (2 * j + 1, 2 * j + 2) };
+    copy_into(src, mut dst, 2 * i + 1, l, mirror);
+    copy_into(src, mut dst, 2 * i + 2, r, mirror);
+}
+
+fn mirrored(level: Vec[i64]) -> Vec[i64] {
+    let mut dst: Vec[i64] = Vec.filled(4 * level.len() + 3, -1);
+    copy_into(level, mut dst, 0, 0, true);
+    dst
+}
+
+// the tree under a fresh NOT root, as its left child
+fn not_wrapped(level: Vec[i64]) -> Vec[i64] {
+    let mut dst: Vec[i64] = Vec.filled(4 * level.len() + 3, -1);
+    dst[0] = 5;
+    copy_into(level, mut dst, 0, 1, false);
+    dst
+}
+
+// the tree as the left child of a fresh binary root whose
+// right child is a leaf holding `leaf`
+fn wrapped(level: Vec[i64], op: i64, leaf: i64) -> Vec[i64] {
+    let mut dst: Vec[i64] = Vec.filled(4 * level.len() + 3, -1);
+    dst[0] = op;
+    dst[2] = leaf;
+    copy_into(level, mut dst, 0, 1, false);
+    dst
+}
+
+// the same tree with its first leaf (lowest slot) flipped
+fn first_leaf_flipped(level: Vec[i64]) -> Vec[i64] {
+    let mut a = level.clone();
+    for i in 0..a.len() {
+        if a[i] == 0 or a[i] == 1 {
+            a[i] = 1 - a[i];
+            break;
+        }
+    }
+    a
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the harness recipe: depth 2..6, a leaf budget of 2..12, a
+// leaf or a NOT one time in eight each at an internal slot,
+// otherwise an OR/AND/XOR splitting the budget; the target
+// result is drawn last
+fn fill(seed: mut ref i64, a: mut ref Vec[i64], i: i64, depth: i64, budget: i64) {
+    if depth == 0 or budget == 1 {
+        a[i] = next_random(mut seed) % 2;
+        return;
+    }
+    let k = next_random(mut seed) % 8;
+    if k == 0 {
+        a[i] = next_random(mut seed) % 2;
+    } else if k == 1 {
+        a[i] = 5;
+        let side = next_random(mut seed) % 2;
+        fill(mut seed, mut a, 2 * i + 1 + side, depth - 1, budget);
+    } else {
+        a[i] = 2 + (k - 2) % 3;
+        let left_budget = 1 + next_random(mut seed) % (budget - 1);
+        fill(mut seed, mut a, 2 * i + 1, depth - 1, left_budget);
+        fill(mut seed, mut a, 2 * i + 2, depth - 1, budget - left_budget);
+    }
+}
+
+fn random_case(seed: mut ref i64) -> (Vec[i64], bool) {
+    let depth = 2 + next_random(mut seed) % 5;
+    let budget = 2 + next_random(mut seed) % 11;
+    let mut slots: i64 = 1;
+    for _ in 0..depth + 1 { slots = slots * 2; }
+    let mut a: Vec[i64] = Vec.filled(slots - 1, -1);
+    fill(mut seed, mut a, 0, depth, budget);
+    let result = next_random(mut seed) % 2 == 1;
+    (a, result)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2313;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (level, result) = random_case(mut seed);
+        let want = oracle(level, result);
+        let a0 = a0_minimum_flips(level, result);
+        let a1 = Solution1.minimum_flips(level, result);
+        let a2 = a2_minimum_flips(level, result);
+        let ans_true = a0_minimum_flips(level, true);
+        let ans_false = a0_minimum_flips(level, false);
+        let leaves = leaf_count(level);
+        t.eq(a0, want);  // P1 arms = leaf-branching oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(ans_true.min(ans_false) == 0);  // P2 zero flips already achieve one target
+        t.yes(ans_true + ans_false <= leaves);
+        t.eq(a0_minimum_flips(mirrored(level), result), a0);  // P3 mirroring preserves the answer
+        t.eq(a0_minimum_flips(not_wrapped(level), result),
+             a0_minimum_flips(level, not result));  // P4 a NOT root swaps the target
+        t.eq(a0_minimum_flips(wrapped(level, 3, 1), true), ans_true);  // P5 AND with a true leaf
+        t.eq(a0_minimum_flips(wrapped(level, 2, 0), false), ans_false);  //    OR with a false leaf
+        t.yes((a0 == 0) == (eval_plain(level, 0) == if result { 1 } else { 0 }));  // P6 zero iff already there
+        t.yes(a0 <= leaves);
+        t.yes((a0_minimum_flips(first_leaf_flipped(level), result) - a0).abs() <= 1);  // P7 one leaf flipped: answer moves by at most one
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

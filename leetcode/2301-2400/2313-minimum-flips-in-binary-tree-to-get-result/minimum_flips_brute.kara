@@ -1,0 +1,150 @@
+// LeetCode #2313: Minimum Flips in Binary Tree to Get Result --
+// the brute arm: the statement literally. Collect the leaf
+// slots, try every subset of them to flip (2^leaves subsets,
+// so this arm is for small trees), evaluate the whole tree
+// under each subset, and keep the smallest subset whose
+// evaluation is `result`. No cost pair is ever combined; the
+// only pruning is skipping the evaluation of a subset that
+// cannot beat the best found so far.
+//
+// Input adaptation: as in the star arm, -1 marks an absent node
+// and slots under an absent parent are absent too; a NOT node
+// evaluates its one present child, whichever side it is on.
+
+// evaluate the subtree at slot i as 0/1, with leaf number
+// ordinal[slot] flipped exactly when that bit of mask is set
+fn evaluate(level: Vec[i64], ordinal: Vec[i64], mask: i64, i: i64) -> i64 {
+    match level[i] {
+        0 => (mask >> ordinal[i]) & 1,
+        1 => 1 - ((mask >> ordinal[i]) & 1),
+        5 => {
+            let child = if 2 * i + 1 < level.len() and level[2 * i + 1] != -1 {
+                2 * i + 1
+            } else {
+                2 * i + 2
+            };
+            1 - evaluate(level, ordinal, mask, child)
+        }
+        _ => {
+            let l = evaluate(level, ordinal, mask, 2 * i + 1);
+            let r = evaluate(level, ordinal, mask, 2 * i + 2);
+            match level[i] {
+                2 => if l + r > 0 { 1 } else { 0 },
+                3 => l * r,
+                _ => (l + r) % 2,
+            }
+        }
+    }
+}
+
+fn minimum_flips_brute(level: Vec[i64], result: bool) -> i64 {
+    let mut ordinal: Vec[i64] = Vec.filled(level.len(), -1);
+    let mut leaves: i64 = 0;
+    for i in 0..level.len() {
+        if level[i] == 0 or level[i] == 1 {
+            ordinal[i] = leaves;
+            leaves += 1;
+        }
+    }
+    let want = if result { 1 } else { 0 };
+    let mut best = leaves + 1;
+    for mask in 0..(1 << leaves) {
+        let flips = mask.count_ones();
+        if flips < best and evaluate(level, ordinal, mask, 0) == want {
+            best = flips;
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// fill slot i with a random well-formed subtree: a leaf once the
+// depth or the leaf budget runs out, otherwise a leaf one time
+// in eight, a NOT one time in eight (its one child on a random
+// side), or an OR/AND/XOR over two smaller subtrees splitting
+// the leaf budget, so the tree never has more leaves than the
+// budget allows
+fn fill(seed: mut ref i64, a: mut ref Vec[i64], i: i64, depth: i64, budget: i64) {
+    if depth == 0 or budget == 1 {
+        a[i] = next_random(mut seed) % 2;
+        return;
+    }
+    let k = next_random(mut seed) % 8;
+    if k == 0 {
+        a[i] = next_random(mut seed) % 2;
+    } else if k == 1 {
+        a[i] = 5;
+        let side = next_random(mut seed) % 2;
+        fill(mut seed, mut a, 2 * i + 1 + side, depth - 1, budget);
+    } else {
+        a[i] = 2 + (k - 2) % 3;
+        let left_budget = 1 + next_random(mut seed) % (budget - 1);
+        fill(mut seed, mut a, 2 * i + 1, depth - 1, left_budget);
+        fill(mut seed, mut a, 2 * i + 2, depth - 1, budget - left_budget);
+    }
+}
+
+// one random case: depth 2..6 (so 7..127 heap slots), a leaf
+// budget of 2..12, and a random target result drawn last
+fn random_case(seed: mut ref i64) -> (Vec[i64], bool) {
+    let depth = 2 + next_random(mut seed) % 5;
+    let budget = 2 + next_random(mut seed) % 11;
+    let mut slots: i64 = 1;
+    for _ in 0..depth + 1 { slots = slots * 2; }
+    let mut a: Vec[i64] = Vec.filled(slots - 1, -1);
+    fill(mut seed, mut a, 0, depth, budget);
+    let result = next_random(mut seed) % 2 == 1;
+    (a, result)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        minimum_flips_brute([3, 5, 4, 2, -1, 1, 1, 1, 0], true),
+        minimum_flips_brute([0], false),
+        minimum_flips_brute([0], true),
+        minimum_flips_brute([5, -1, 1], false),
+        minimum_flips_brute([5, 5, -1, 0], false),
+        minimum_flips_brute([2, 0, 0], true),
+        minimum_flips_brute([3, 1, 0], true),
+        minimum_flips_brute([4, 1, 1], true),
+        minimum_flips_brute([4, 1, 0], false),
+        minimum_flips_brute([3, 2, 2, 0, 0, 0, 0], true),
+        minimum_flips_brute([2, 3, 3, 1, 0, 0, 1], true),
+        minimum_flips_brute([5, 4, -1, 1, 1], true),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // the big sweep: every leaf assignment of a complete
+    // 15-slot tree (8 leaves, 7 binary operators rotating
+    // OR/AND/XOR by slot and shift), for each of the 6 shifts
+    // that give a distinct operator pattern and target --
+    // 1536 combos, the brute arm's 256 subsets apiece included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for shift in 0..6 {
+        for mask in 0..256 {
+            let mut a: Vec[i64] = Vec.filled(15, -1);
+            for i in 0..7 { a[i] = 2 + (i + shift) % 3; }
+            for j in 0..8 { a[7 + j] = (mask >> j) & 1; }
+            let got = minimum_flips_brute(a, shift % 2 == 1);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 1536 combos, {total} flips, checksum {check}");
+    let mut seed = 2313;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (level, result) = random_case(mut seed);
+        let got = minimum_flips_brute(level, result);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} flips, checksum {check}");
+}

@@ -1,0 +1,161 @@
+// LeetCode #2313: Minimum Flips in Binary Tree to Get Result --
+// the star arm: build a `shared struct Node` tree from the
+// level-order array and walk it post-order, returning
+// (cost0, cost1) from every node -- the fewest leaf flips in its
+// subtree that make it evaluate to false, and to true. A leaf
+// holding v costs (v, 1 - v); a NOT swaps its child's pair; a
+// binary operator combines the children's pairs over the input
+// combinations that produce each output (an OR is false only
+// when both children are, true when at least one is, and so on
+// for AND and XOR). The answer is the root's cost for `result`.
+// O(n).
+//
+// Input adaptation: LeetCode's TreeNode root is a level-order
+// Vec[i64] in heap indexing -- children of slot i are slots
+// 2i + 1 and 2i + 2, -1 marks an absent node (node values are
+// 0..5, so the sentinel is unambiguous), and slots under an
+// absent parent are absent too. Leaves hold 0 or 1, OR/AND/XOR
+// nodes (2/3/4) have both children, and a NOT node (5) has
+// exactly one, on either side. So LeetCode's first example,
+// root = [3,5,4,2,null,1,1,1,0], is [3, 5, 4, 2, -1, 1, 1, 1, 0]
+// here, the null becoming the -1 in the NOT node's right slot.
+
+shared struct Node {
+    val: i64,
+    left: Option[Node],
+    right: Option[Node],
+}
+
+fn build(level: Vec[i64], i: i64) -> Option[Node] {
+    if i >= level.len() or level[i] == -1 { return None; }
+    Some(Node {
+        val: level[i],
+        left: build(level, 2 * i + 1),
+        right: build(level, 2 * i + 2),
+    })
+}
+
+fn post(node: Option[Node]) -> (i64, i64) {
+    let Some(n) = node else {
+        // an absent child of a NOT node: unreachable in a valid
+        // tree, priced out of every minimum below
+        return (1000000, 1000000);
+    };
+    match n.val {
+        0 => (0, 1),
+        1 => (1, 0),
+        5 => {
+            let (c0, c1) = match n.left {
+                Some(_) => post(n.left),
+                None => post(n.right),
+            };
+            (c1, c0)
+        }
+        _ => {
+            let (l0, l1) = post(n.left);
+            let (r0, r1) = post(n.right);
+            match n.val {
+                2 => (l0 + r0, (l1 + r0).min(l0 + r1).min(l1 + r1)),
+                3 => ((l0 + r0).min(l0 + r1).min(l1 + r0), l1 + r1),
+                _ => ((l0 + r0).min(l1 + r1), (l0 + r1).min(l1 + r0)),
+            }
+        }
+    }
+}
+
+fn minimum_flips(level: Vec[i64], result: bool) -> i64 {
+    let (cost0, cost1) = post(build(level, 0));
+    if result { cost1 } else { cost0 }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// fill slot i with a random well-formed subtree: a leaf once the
+// depth or the leaf budget runs out, otherwise a leaf one time
+// in eight, a NOT one time in eight (its one child on a random
+// side), or an OR/AND/XOR over two smaller subtrees splitting
+// the leaf budget, so the tree never has more leaves than the
+// budget allows
+fn fill(seed: mut ref i64, a: mut ref Vec[i64], i: i64, depth: i64, budget: i64) {
+    if depth == 0 or budget == 1 {
+        a[i] = next_random(mut seed) % 2;
+        return;
+    }
+    let k = next_random(mut seed) % 8;
+    if k == 0 {
+        a[i] = next_random(mut seed) % 2;
+    } else if k == 1 {
+        a[i] = 5;
+        let side = next_random(mut seed) % 2;
+        fill(mut seed, mut a, 2 * i + 1 + side, depth - 1, budget);
+    } else {
+        a[i] = 2 + (k - 2) % 3;
+        let left_budget = 1 + next_random(mut seed) % (budget - 1);
+        fill(mut seed, mut a, 2 * i + 1, depth - 1, left_budget);
+        fill(mut seed, mut a, 2 * i + 2, depth - 1, budget - left_budget);
+    }
+}
+
+// one random case: depth 2..6 (so 7..127 heap slots), a leaf
+// budget of 2..12, and a random target result drawn last
+fn random_case(seed: mut ref i64) -> (Vec[i64], bool) {
+    let depth = 2 + next_random(mut seed) % 5;
+    let budget = 2 + next_random(mut seed) % 11;
+    let mut slots: i64 = 1;
+    for _ in 0..depth + 1 { slots = slots * 2; }
+    let mut a: Vec[i64] = Vec.filled(slots - 1, -1);
+    fill(mut seed, mut a, 0, depth, budget);
+    let result = next_random(mut seed) % 2 == 1;
+    (a, result)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        minimum_flips([3, 5, 4, 2, -1, 1, 1, 1, 0], true),
+        minimum_flips([0], false),
+        minimum_flips([0], true),
+        minimum_flips([5, -1, 1], false),
+        minimum_flips([5, 5, -1, 0], false),
+        minimum_flips([2, 0, 0], true),
+        minimum_flips([3, 1, 0], true),
+        minimum_flips([4, 1, 1], true),
+        minimum_flips([4, 1, 0], false),
+        minimum_flips([3, 2, 2, 0, 0, 0, 0], true),
+        minimum_flips([2, 3, 3, 1, 0, 0, 1], true),
+        minimum_flips([5, 4, -1, 1, 1], true),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // the big sweep: every leaf assignment of a complete
+    // 15-slot tree (8 leaves, 7 binary operators rotating
+    // OR/AND/XOR by slot and shift), for each of the 6 shifts
+    // that give a distinct operator pattern and target --
+    // 1536 combos, the brute arm's 256 subsets apiece included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for shift in 0..6 {
+        for mask in 0..256 {
+            let mut a: Vec[i64] = Vec.filled(15, -1);
+            for i in 0..7 { a[i] = 2 + (i + shift) % 3; }
+            for j in 0..8 { a[7 + j] = (mask >> j) & 1; }
+            let got = minimum_flips(a, shift % 2 == 1);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 1536 combos, {total} flips, checksum {check}");
+    let mut seed = 2313;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (level, result) = random_case(mut seed);
+        let got = minimum_flips(level, result);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} flips, checksum {check}");
+}
