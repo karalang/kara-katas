@@ -1,0 +1,126 @@
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero -- the star
+// arm: one pass with a monotonic increasing
+// stack. The stack holds the increasing
+// chain of positive values still open in the
+// current zero-free stretch. A zero closes
+// the stretch and clears the stack. A
+// positive x pops every larger open value
+// (those chains cannot cross x), and if x
+// is not already the open top it starts a
+// new chain, which is exactly one more
+// operation: the operation at level x for
+// this component of elements >= x. Equal
+// values share the open chain, so they cost
+// nothing extra. O(n) time, O(n) space in
+// the worst case (a strictly increasing
+// array keeps every value open).
+
+fn min_operations(nums: Vec[i64]) -> i64 {
+    let mut stack: Vec[i64] = [];
+    let mut ops: i64 = 0;
+    for x in nums.iter() {
+        if *x == 0 {
+            stack.clear();
+            continue;
+        }
+        while let Some(top) = stack.last() {
+            if *top > *x {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        if stack.is_empty()
+            or stack[stack.len() - 1] < *x {
+            stack.push(*x);
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The examples [0,2], [3,1,2,1] and
+// [1,2,1,2,1,2], then edges: [] and [0] and
+// [0,0,0] (nothing to do), [5] and [5,5,5]
+// (one operation covers every equal value),
+// [1,2,3,4] and [4,3,2,1] (strictly monotone:
+// every value needs its own operation),
+// [2,1,2] (the two 2s are separated by a
+// smaller value, so each needs its own
+// operation), [2,2,1,2,2] (equal neighbours
+// share), [0,1,0,1,0] (zeroes separate),
+// [100000] (the constraint maximum value),
+// [100000,1,100000], [3,3,2,2,1,1],
+// [1,3,2,3,1] and [2,3,1,3,2]. Then a big
+// case, one array of length 5000 with values
+// in 0..=50 from the LCG (seed 987654321;
+// sized so the brute arm's literal
+// round-by-round simulation stays fast), and
+// 1000 random cases from the LCG (seed 3542:
+// length in 1..=30 drawn first, then values
+// in 0..=6, so zeroes and repeats are
+// common). The LCG advances as seed =
+// (seed * 1103515245 + 12345) % 2147483648
+// and each draw is seed / 65536. Every
+// checksum folds as check = (check * 131 +
+// got) % 1000000007.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64,
+        bound: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % bound);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [0, 2],
+        [3, 1, 2, 1],
+        [1, 2, 1, 2, 1, 2],
+        [],
+        [0],
+        [0, 0, 0],
+        [5],
+        [5, 5, 5],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1],
+        [2, 1, 2],
+        [2, 2, 1, 2, 2],
+        [0, 1, 0, 1, 0],
+        [100000],
+        [100000, 1, 100000],
+        [3, 3, 2, 2, 1, 1],
+        [1, 3, 2, 3, 1],
+        [2, 3, 1, 3, 2],
+    ];
+    let mut shown: Vec[String] = [];
+    for nums in cases.iter() {
+        shown.push(f"{min_operations(nums)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 987654321;
+    let big = random_nums(mut seed, 5000, 51);
+    let big_check = (0 * 131 + min_operations(big))
+        % 1000000007;
+    println(f"big case: checksum {big_check}");
+    let mut seed = 3542;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let nums = random_nums(mut seed, n, 7);
+        check = (check * 131 + min_operations(nums))
+            % 1000000007;
+    }
+    println(f"1000 random cases: checksum {check}");
+}
