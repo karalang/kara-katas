@@ -1,0 +1,240 @@
+// LeetCode #2340: Minimum Adjacent Swaps to Make a Valid Array --
+// differential test of the three arms against a literal bubble
+// oracle, with seven more properties. Cases use the harness
+// recipe (length 1..8, values 1..4), small enough for the BFS
+// brute arm and duplicate-heavy, so tie-breaking decides most
+// cases. The oracle assumes no formula: it copies the array,
+// bubbles the first minimum left one adjacent swap at a time
+// counting swaps, then bubbles the last maximum of the mutated
+// array right the same way. P2 separately prices every pair of
+// copies (any minimum occurrence with any maximum occurrence),
+// which is what makes the first/last choice a checked claim
+// rather than a comment.
+
+// ---- minimum_swaps.kara ----
+
+// LeetCode #2340: Minimum Adjacent Swaps to Make a Valid Array --
+// the star arm: one pass for the first occurrence of the minimum
+// (strict <, so later copies never replace it) and the last
+// occurrence of the maximum (>=, so later copies always do).
+// Bubbling that minimum to the front costs first_min swaps and
+// bubbling that maximum to the back costs n - 1 - last_max, except
+// when the minimum starts to the right of the maximum: the two
+// journeys cross, the crossing swap does both jobs at once, and
+// one swap is saved. No choice of other copies can beat this --
+// any other minimum is no further left, any other maximum no
+// further right (the differential checks every pair of copies).
+
+fn a0_minimum_swaps(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 { return 0; }
+    let mut lo = nums[0];
+    let mut hi = nums[0];
+    let mut first_min = 0;
+    let mut last_max = 0;
+    for i in 1..nums.len() {
+        if nums[i] < lo {
+            lo = nums[i];
+            first_min = i;
+        }
+        if nums[i] >= hi {
+            hi = nums[i];
+            last_max = i;
+        }
+    }
+    let mut ans = first_min + (nums.len() - 1 - last_max);
+    if first_min > last_max { ans -= 1; }
+    ans
+}
+
+// ---- minimum_swaps_solution.kara ----
+
+// LeetCode #2340: Minimum Adjacent Swaps to Make a Valid Array --
+// the Solution arm: the same first-min / last-max arithmetic, but
+// the four quantities come from iterators instead of a hand loop --
+// min() / max() for the values, then position() for the first
+// minimum and rposition() for the last maximum. The crossing case
+// (minimum starting right of the maximum) saves one swap, because
+// the swap that crosses them moves both towards their ends.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_swaps(nums: Vec[i64]) -> i64 {
+        if nums.len() == 0 { return 0; }
+        let lo = nums.iter().min().unwrap();
+        let hi = nums.iter().max().unwrap();
+        let first_min = nums.iter().position(|x| x == lo).unwrap();
+        let last_max = nums.iter().rposition(|x| x == hi).unwrap();
+        let mut ans = first_min + (nums.len() - 1 - last_max);
+        if first_min > last_max { ans -= 1; }
+        ans
+    }
+}
+
+// ---- minimum_swaps_brute.kara ----
+
+// LeetCode #2340: Minimum Adjacent Swaps to Make a Valid Array --
+// the brute arm: breadth-first search over arrays, one adjacent
+// swap per step, until an array whose first element is the
+// minimum and whose last is the maximum turns up; the BFS depth
+// is the answer by construction, with no formula assumed. States
+// are keyed directly in a Set[Vec[i64]], equal neighbours
+// are never swapped (that state is the same array),
+// and a head index walks the queue instead of popping the front.
+// Exponential in n, so the harness keeps n <= 8 -- which is
+// exactly where it earns its keep as a check on the formula.
+
+fn a2_minimum_swaps(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let lo = nums.iter().min().unwrap();
+    let hi = nums.iter().max().unwrap();
+    if nums[0] == lo and nums[n - 1] == hi { return 0; }
+    let mut seen: Set[Vec[i64]] = Set.new();
+    seen.insert(nums.clone());
+    let mut queue: Vec[Vec[i64]] = Vec.new();
+    queue.push(nums.clone());
+    let mut head = 0;
+    let mut dist = 0;
+    while head < queue.len() {
+        let level_end = queue.len();
+        dist += 1;
+        while head < level_end {
+            let state = queue[head].clone();
+            head += 1;
+            for i in 0..n - 1 {
+                if state[i] == state[i + 1] { continue; }
+                let mut next = state.clone();
+                next.swap(i, i + 1);
+                if next[0] == lo and next[n - 1] == hi { return dist; }
+                if not seen.contains(next.clone()) {
+                    seen.insert(next.clone());
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    dist
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: literally bubble the first minimum to the front,
+// then the last maximum of the result to the back, counting
+// adjacent swaps as they happen
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let lo = nums.iter().min().unwrap();
+    let hi = nums.iter().max().unwrap();
+    let mut a = nums.clone();
+    let mut swaps = 0;
+    let mut i = a.iter().position(|x| x == lo).unwrap();
+    while i > 0 {
+        a.swap(i - 1, i);
+        swaps += 1;
+        i -= 1;
+    }
+    let mut j = a.iter().rposition(|x| x == hi).unwrap();
+    while j < n - 1 {
+        a.swap(j, j + 1);
+        swaps += 1;
+        j += 1;
+    }
+    swaps
+}
+
+// every pair of copies priced: a minimum at i and a maximum at j
+// cost i + (n - 1 - j), minus one when they cross (i > j); the
+// cheapest pair is the claim the star arm rests on
+fn pair_choice(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let lo = nums.iter().min().unwrap();
+    let hi = nums.iter().max().unwrap();
+    let mut best = 2 * n;
+    for i in 0..n {
+        for j in 0..n {
+            if nums[i] == lo and nums[j] == hi {
+                let mut cost = i + (n - 1 - j);
+                if i > j { cost -= 1; }
+                if cost < best { best = cost; }
+            }
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: length 1..8, values 1..4
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n { nums.push(1 + next_random(mut seed) % 4); }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2340;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let lo = nums.iter().min().unwrap();
+        let hi = nums.iter().max().unwrap();
+        let want = oracle(nums);
+        let a0 = a0_minimum_swaps(nums);
+        let a1 = Solution1.minimum_swaps(nums);
+        let a2 = a2_minimum_swaps(nums);
+        t.eq(a0, want);  // P1 arms = literal bubble oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the cheapest pair of copies costs the same
+        t.eq(pair_choice(nums), a0);
+        // P3 reversing and negating swaps the roles of the ends
+        let mut flipped: Vec[i64] = Vec.new();
+        let mut i = n - 1;
+        while i >= 0 {
+            flipped.push(-nums[i]);
+            i -= 1;
+        }
+        t.eq(a0_minimum_swaps(flipped), a0);
+        // P4 shifting every value by a constant changes nothing
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 10).collect();
+        t.eq(a0_minimum_swaps(shifted), a0);
+        // P5 prepending the minimum and appending the maximum
+        // makes the array valid as it stands
+        let mut framed: Vec[i64] = Vec.new();
+        framed.push(lo);
+        for x in nums.iter() { framed.push(x); }
+        framed.push(hi);
+        t.eq(a0_minimum_swaps(framed), 0);
+        // P6 zero exactly when the ends are already valid
+        t.yes((a0 == 0) == (nums[0] == lo and nums[n - 1] == hi));
+        // P7 bounds: never negative, and a strictly decreasing
+        // array is the worst case at 2n - 3 (all-equal is 0)
+        t.yes(a0 >= 0 and (lo == hi or a0 <= 2 * n - 3));
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
