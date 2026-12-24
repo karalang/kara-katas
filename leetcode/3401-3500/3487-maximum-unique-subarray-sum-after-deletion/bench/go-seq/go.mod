@@ -1,0 +1,3 @@
+module maximum_unique_subarray_sum_after_deletion_bench
+
+go 1.24
