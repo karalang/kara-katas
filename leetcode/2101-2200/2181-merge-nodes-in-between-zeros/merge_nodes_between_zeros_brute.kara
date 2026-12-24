@@ -1,0 +1,88 @@
+// LeetCode #2181: Merge Nodes in Between Zeros --
+// the brute arm: segment sums literally, with nested loops over
+// indices. The outer loop stands on each zero; the inner loop
+// walks forward from it, adding values until the next zero, and
+// that literal sum is the segment's answer. No running state is
+// carried between segments and no list is built -- every segment
+// is re-walked from its opening zero, exactly as the statement
+// describes it. A zero immediately followed by another zero (the
+// trailing zero, or a hypothetical empty segment) sums an empty
+// range and emits nothing.
+
+fn merge_nodes_between_zeros_brute(head: Vec[i64]) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    for i in 0..head.len() {
+        if head[i] == 0 {
+            let mut sum: i64 = 0;
+            let mut j = i + 1;
+            while j < head.len() and head[j] != 0 {
+                sum += head[j];
+                j += 1;
+            }
+            if j > i + 1 { result.push(sum); }
+        }
+    }
+    result
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(v: Vec[i64]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn fold_check(check: i64, out: Vec[i64]) -> i64 {
+    let mut c = (check * 131 + out.len()) % 1000000007;
+    for got in out.iter() {
+        c = (c * 131 + got) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(merge_nodes_between_zeros_brute([0, 3, 1, 0, 4, 5, 2, 0])),
+        show(merge_nodes_between_zeros_brute([0, 1, 0, 3, 0, 2, 2, 0])),
+        show(merge_nodes_between_zeros_brute([0, 1, 0])),
+        show(merge_nodes_between_zeros_brute([0, 1000, 1000, 0])),
+        show(merge_nodes_between_zeros_brute([0, 5, 0, 5, 0, 5, 0])),
+        show(merge_nodes_between_zeros_brute([0, 1, 2, 3, 4, 0])),
+    ];
+    println(shown.join(" "));
+    // the big line: one long list, 10000 values (i % 1000) + 1 for
+    // i in 1..10000, a zero after every 97th value and at both ends.
+    let mut big: Vec[i64] = Vec.new();
+    big.push(0);
+    for i in 1..10001 {
+        big.push(i % 1000 + 1);
+        if i % 97 == 0 { big.push(0); }
+    }
+    big.push(0);
+    let out = merge_nodes_between_zeros_brute(big);
+    let total = out.iter().sum();
+    println(f"big case: {out.len()} segments, sum {total}, checksum {fold_check(0, out)}");
+    // 2000 random lists: 1..8 segments of 1..10 values in 1..1000,
+    // zeros at both ends and between segments.
+    let mut seed = 2181;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let mut head: Vec[i64] = Vec.new();
+        head.push(0);
+        let segments = 1 + next_random(mut seed) % 8;
+        for _seg in 0..segments {
+            let len = 1 + next_random(mut seed) % 10;
+            for _v in 0..len {
+                head.push(1 + next_random(mut seed) % 1000);
+            }
+            head.push(0);
+        }
+        check = fold_check(check, merge_nodes_between_zeros_brute(head));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

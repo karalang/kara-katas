@@ -1,0 +1,209 @@
+// LeetCode #2181: Merge Nodes in Between Zeros --
+// differential test of the three arms against a literal oracle,
+// with eight more properties. Cases are random lists from the LCG
+// (1..8 segments of 1..10 values in 1..1000 between zeros), the
+// same generation as each arm's harness.
+
+// ---- merge_nodes_between_zeros.kara ----
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn a0_build_list(head: Vec[i64]) -> Option[Node] {
+    let dummy = Node { val: 0, next: None };
+    let mut tail = dummy;
+    for v in head.iter() {
+        let node = Node { val: v, next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    dummy.next
+}
+
+fn a0_merge_nodes_between_zeros(head: Vec[i64]) -> Vec[i64] {
+    let dummy = Node { val: 0, next: None };
+    let mut tail = dummy;
+    let mut sum: i64 = 0;
+    let mut current = a0_build_list(head);
+    loop {
+        match current {
+            Some(node) => {
+                if node.val == 0 {
+                    if sum > 0 {
+                        let out = Node { val: sum, next: None };
+                        tail.next = Some(out);
+                        tail = out;
+                        sum = 0;
+                    }
+                } else {
+                    sum += node.val;
+                }
+                current = node.next;
+            }
+            None => break,
+        }
+    }
+    let mut result: Vec[i64] = Vec.new();
+    let mut cur = dummy.next;
+    loop {
+        match cur {
+            Some(node) => {
+                result.push(node.val);
+                cur = node.next;
+            }
+            None => break,
+        }
+    }
+    result
+}
+
+// ---- merge_nodes_between_zeros_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn merge_nodes_between_zeros(head: Vec[i64]) -> Vec[i64] {
+        head.iter().scan(0, |sum, x| {
+            let next = if x == 0 { 0 } else { sum + x };
+            Some((next, if x == 0 { sum } else { -1 }))
+        }).filter(|s| s > 0).collect()
+    }
+}
+
+// ---- merge_nodes_between_zeros_brute.kara ----
+
+fn a2_merge_nodes_between_zeros(head: Vec[i64]) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    for i in 0..head.len() {
+        if head[i] == 0 {
+            let mut sum: i64 = 0;
+            let mut j = i + 1;
+            while j < head.len() and head[j] != 0 {
+                sum += head[j];
+                j += 1;
+            }
+            if j > i + 1 { result.push(sum); }
+        }
+    }
+    result
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: prefix sums and the zero positions, read off the
+// statement. The segment between consecutive zeros at a and b
+// sums to prefix[b] - prefix[a + 1]; no arm computes it this way.
+fn oracle(head: Vec[i64]) -> Vec[i64] {
+    let mut prefix: Vec[i64] = Vec.new();
+    prefix.push(0);
+    for v in head.iter() {
+        prefix.push(prefix[prefix.len() - 1] + v);
+    }
+    let zeros: Vec[i64] = head.iter().enumerate()
+        .filter(|p| p.1 == 0).map(|p| p.0).collect();
+    let mut result: Vec[i64] = Vec.new();
+    for k in 0..zeros.len() - 1 {
+        let a = zeros[k];
+        let b = zeros[k + 1];
+        if b > a + 1 { result.push(prefix[b] - prefix[a + 1]); }
+    }
+    result
+}
+
+// the output rewrapped as a list: zeros around every segment sum,
+// so merging it again must give the same output (P5).
+fn rewrapped(out: Vec[i64]) -> Vec[i64] {
+    let mut head: Vec[i64] = Vec.new();
+    head.push(0);
+    for v in out.iter() {
+        head.push(v);
+        head.push(0);
+    }
+    head
+}
+
+fn scaled(head: Vec[i64], factor: i64) -> Vec[i64] {
+    head.iter().map(|v| v * factor).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2181;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let mut head: Vec[i64] = Vec.new();
+        head.push(0);
+        let segments = 1 + next_random(mut seed) % 8;
+        for _seg in 0..segments {
+            let len = 1 + next_random(mut seed) % 10;
+            for _v in 0..len {
+                head.push(1 + next_random(mut seed) % 1000);
+            }
+            head.push(0);
+        }
+        let want = oracle(head);
+        let a0 = a0_merge_nodes_between_zeros(head);
+        let a1 = Solution1.merge_nodes_between_zeros(head);
+        let a2 = a2_merge_nodes_between_zeros(head);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        t.yes(want.iter().all(|v| v > 0));  // P2 no zeros survive, every sum positive
+        t.eq(want.iter().sum(), head.iter().sum());  // P3 the total is preserved
+        t.eq(want.len(), segments);  // P4 one output per segment
+        t.eq_vec(a0_merge_nodes_between_zeros(rewrapped(want)), want);  // P5 rewrapping the output merges to itself
+        let mut appended = head.clone();
+        appended.push(7);
+        appended.push(0);
+        let mut want_appended = want.clone();
+        want_appended.push(7);
+        t.eq_vec(a1_appended(appended), want_appended);  // P6 appending a segment appends its sum
+        t.eq_vec(a2_merge_nodes_between_zeros(scaled(head, 3)), scaled(want, 3));  // P7 scaling the values scales the sums
+        // P8 concatenating a second list at the shared zero
+        // concatenates the outputs: partner [0, 9, 8, 0, 7, 0]
+        // merges to [17, 7].
+        let mut joined = head.clone();
+        for v in [9, 8, 0, 7, 0].iter() { joined.push(v); }
+        let mut want_joined = want.clone();
+        want_joined.push(17);
+        want_joined.push(7);
+        t.eq_vec(a0_merge_nodes_between_zeros(joined), want_joined);
+        t.eq_vec(a0, a1);  // P9 arms agree
+        t.eq_vec(a0, a2);
+        check = (check * 131 + want.len()) % 1000000007;
+        for got in want.iter() {
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+// P6 goes through the Solution arm under a plain name, so the
+// property reads as a statement about lists, not about arms.
+fn a1_appended(head: Vec[i64]) -> Vec[i64] {
+    Solution1.merge_nodes_between_zeros(head)
+}
