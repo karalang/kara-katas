@@ -1,0 +1,604 @@
+// LeetCode #2573: Find the String with LCP --
+// differential test of the three arms against an
+// exhaustive oracle, with seven more properties. Cases
+// use the harness recipe (n = 1..8; valid matrices from
+// random strings, one-entry perturbations, and fully
+// random matrices). The oracle assumes neither greedy
+// propagation nor union-find nor the brute arm's
+// pruning: it enumerates every restricted-growth string
+// in lexicographic order and accepts the first whose
+// LCP matrix, recomputed by walking each pair of
+// suffixes letter by letter, matches the input.
+
+// ---- lcp_string.kara ----
+// LeetCode #2573: Find the String with LCP --
+// the star arm: greedy assignment, then verify. A
+// positive entry lcp[i][j] says the suffixes at i and j
+// share a first letter, so s[i] and s[j] are the same
+// letter; a zero entry says they differ. Scanning left
+// to right, each position not already forced by an
+// earlier positive entry takes the smallest letter not
+// used yet, and that letter is propagated to every later
+// position joined to it by a positive entry. First
+// occurrences therefore get a, b, c, ... in order, which
+// is the lexicographically smallest naming of the
+// equality classes -- distinct classes must take distinct
+// letters, and no smaller letter is ever available for a
+// new class. A propagation that meets a different letter
+// already in place, or a 27th class, means no lowercase
+// string fits. The candidate is then verified outright:
+// its LCP matrix is recomputed by the suffix DP
+// (equal letters extend the diagonal entry below-right,
+// different letters give 0) and compared entry by entry,
+// so a matrix that is asymmetric, has a wrong diagonal,
+// overstates a common prefix, or breaks transitivity of
+// equality is rejected however the assignment went.
+// The empty matrix, and any non-square one, answer ""
+// outside the stated constraints.
+// O(n^2) time, O(n) extra space beyond the input.
+
+fn a0_verify_codes(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    let mut next_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut cur_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            cur_row[j] = if codes[i] == codes[j] {
+                1 + next_row[j + 1]
+            } else {
+                0
+            };
+            if cur_row[j] != lcp[i][j] { return false; }
+        }
+        let tmp = next_row;
+        next_row = cur_row;
+        cur_row = tmp;
+    }
+    true
+}
+
+fn a0_codes_to_string(codes: ref Vec[i64]) -> String {
+    let mut s = String.new();
+    for code in codes.iter() {
+        s.push((b'a' + code as u8) as char);
+    }
+    s
+}
+
+fn a0_find_the_string(lcp: Vec[Vec[i64]]) -> String {
+    let n = lcp.len();
+    if n == 0 { return ""; }
+    for row in lcp.iter() {
+        if row.len() != n { return ""; }
+    }
+    let mut codes: Vec[i64] = Vec.filled(n, -1);
+    let mut next_letter = 0;
+    for i in 0..n {
+        if codes[i] < 0 {
+            if next_letter >= 26 { return ""; }
+            codes[i] = next_letter;
+            next_letter += 1;
+        }
+        for j in (i + 1)..n {
+            if lcp[i][j] > 0 {
+                if codes[j] >= 0 and codes[j] != codes[i] {
+                    return "";
+                }
+                codes[j] = codes[i];
+            }
+        }
+    }
+    if a0_verify_codes(codes, lcp) {
+        a0_codes_to_string(codes)
+    } else {
+        ""
+    }
+}
+
+// ---- lcp_string_solution.kara ----
+// LeetCode #2573: Find the String with LCP --
+// the Solution1 arm: equality classes by union-find.
+// Every positive entry lcp[i][j] (i < j) unions i and j
+// into one class, since a shared first letter is an
+// equivalence; positions in different classes must take
+// different letters, because a zero entry -- or the
+// absence of any chain of positive entries joining them
+// in a valid matrix -- says their letters differ. The
+// classes are then named a, b, c, ... in the order their
+// first member appears, the lexicographically smallest
+// naming, with a 27th class answering "". Where the star
+// arm propagates a letter as soon as it is chosen, this
+// arm builds the whole partition first and names it
+// afterwards. The candidate is verified the same way:
+// its LCP matrix is recomputed by the suffix DP (equal
+// letters extend the diagonal entry below-right,
+// different letters give 0) and compared entry by entry,
+// rejecting asymmetric, wrong-diagonal, overstated or
+// non-transitive matrices. The empty matrix, and any
+// non-square one, answer "" outside the stated
+// constraints.
+// O(n^2 alpha(n)) time, O(n) extra space beyond the input.
+
+fn a1_verify_codes(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    let mut next_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut cur_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            cur_row[j] = if codes[i] == codes[j] {
+                1 + next_row[j + 1]
+            } else {
+                0
+            };
+            if cur_row[j] != lcp[i][j] { return false; }
+        }
+        let tmp = next_row;
+        next_row = cur_row;
+        cur_row = tmp;
+    }
+    true
+}
+
+fn a1_codes_to_string(codes: ref Vec[i64]) -> String {
+    let mut s = String.new();
+    for code in codes.iter() {
+        s.push((b'a' + code as u8) as char);
+    }
+    s
+}
+
+fn a1_find_root(parent: mut ref Vec[i64], x: i64) -> i64 {
+    let mut x = x;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn a1_union_roots(parent: mut ref Vec[i64],
+               size: mut ref Vec[i64], a: i64, b: i64) {
+    let mut a = a1_find_root(mut parent, a);
+    let mut b = a1_find_root(mut parent, b);
+    if a == b { return; }
+    if size[a] < size[b] {
+        let t = a;
+        a = b;
+        b = t;
+    }
+    parent[b] = a;
+    size[a] += size[b];
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_the_string(lcp: Vec[Vec[i64]]) -> String {
+        let n = lcp.len();
+        if n == 0 { return ""; }
+        for row in lcp.iter() {
+            if row.len() != n { return ""; }
+        }
+        let mut parent: Vec[i64] = (0..n).collect();
+        let mut size: Vec[i64] = Vec.filled(n, 1);
+        for i in 0..n {
+            for j in (i + 1)..n {
+                if lcp[i][j] > 0 {
+                    a1_union_roots(mut parent, mut size, i, j);
+                }
+            }
+        }
+        let mut root_letter: Vec[i64] = Vec.filled(n, -1);
+        let mut codes: Vec[i64] = Vec.filled(n, -1);
+        let mut next_letter = 0;
+        for i in 0..n {
+            let root = a1_find_root(mut parent, i);
+            if root_letter[root] < 0 {
+                if next_letter >= 26 { return ""; }
+                root_letter[root] = next_letter;
+                next_letter += 1;
+            }
+            codes[i] = root_letter[root];
+        }
+        if a1_verify_codes(codes, lcp) {
+            a1_codes_to_string(codes)
+        } else {
+            ""
+        }
+    }
+}
+
+// ---- lcp_string_brute.kara ----
+// LeetCode #2573: Find the String with LCP --
+// the brute arm: backtracking search over a small
+// alphabet, verified at the leaf. Positions are filled
+// left to right, trying letters in order, but only the
+// letters already used plus the smallest unused one --
+// the lexicographically smallest string with a given
+// equality pattern names its classes a, b, c, ... at
+// their first occurrences, so no smaller answer is lost
+// by the restriction, and the branching stays at the
+// number of distinct letters so far plus one instead of
+// 26. A letter is pruned at once when it contradicts an
+// earlier position: lcp[i][pos] > 0 forces the same
+// letter as position i, and lcp[i][pos] == 0 forces a
+// different one. A full assignment is accepted only
+// when its recomputed LCP matrix (the suffix DP: equal
+// letters extend the diagonal entry below-right,
+// different letters give 0) matches the input entry by
+// entry; otherwise the search backtracks. The first
+// string found is the lexicographically smallest, and
+// exhausting the search answers "". The empty matrix,
+// and any non-square one, answer "" outside the stated
+// constraints; the harness keeps n <= 8, since the
+// search is exponential in the worst case.
+// O(Bell(n) * n^2) worst-case time, O(n) extra space.
+
+fn a2_verify_codes(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    let mut next_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut cur_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            cur_row[j] = if codes[i] == codes[j] {
+                1 + next_row[j + 1]
+            } else {
+                0
+            };
+            if cur_row[j] != lcp[i][j] { return false; }
+        }
+        let tmp = next_row;
+        next_row = cur_row;
+        cur_row = tmp;
+    }
+    true
+}
+
+fn a2_codes_to_string(codes: ref Vec[i64]) -> String {
+    let mut s = String.new();
+    for code in codes.iter() {
+        s.push((b'a' + code as u8) as char);
+    }
+    s
+}
+
+fn a2_search(lcp: ref Vec[Vec[i64]], pos: i64,
+          codes: mut ref Vec[i64],
+          answer: mut ref Vec[i64]) -> bool {
+    let n = lcp.len();
+    if pos == n {
+        if a2_verify_codes(codes, lcp) {
+            *answer = codes.clone();
+            return true;
+        }
+        return false;
+    }
+    let mut distinct = 0;
+    for i in 0..pos {
+        if codes[i] + 1 > distinct { distinct = codes[i] + 1; }
+    }
+    let limit = if distinct + 1 < 26 { distinct + 1 } else { 26 };
+    for c in 0..limit {
+        let mut ok = true;
+        for i in 0..pos {
+            if (lcp[i][pos] > 0 and codes[i] != c)
+                or (lcp[i][pos] <= 0 and codes[i] == c) {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            codes[pos] = c;
+            if a2_search(lcp, pos + 1, mut codes, mut answer) {
+                return true;
+            }
+            codes[pos] = -1;
+        }
+    }
+    false
+}
+
+fn a2_find_the_string(lcp: Vec[Vec[i64]]) -> String {
+    let n = lcp.len();
+    if n == 0 { return ""; }
+    for row in lcp.iter() {
+        if row.len() != n { return ""; }
+    }
+    let mut codes: Vec[i64] = Vec.filled(n, -1);
+    let mut answer: Vec[i64] = Vec.new();
+    if a2_search(lcp, 0, mut codes, mut answer) {
+        a2_codes_to_string(answer)
+    } else {
+        ""
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the naive LCP check: walk each pair of suffixes letter
+// by letter, no DP
+fn naive_verify(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    for i in 0..n {
+        for j in 0..n {
+            let mut k = 0;
+            while i + k < n and j + k < n
+                and codes[i + k] == codes[j + k] {
+                k += 1;
+            }
+            if k != lcp[i][j] { return false; }
+        }
+    }
+    true
+}
+
+// exhaustive canonical enumeration: every restricted-
+// growth string (each position takes a letter already
+// used or the smallest unused one) in lexicographic
+// order, no pruning from the matrix at all, accepted
+// only by the naive check at the leaf. The first match
+// is the lexicographically smallest string, and no match
+// proves none exists -- the letters of any answer can be
+// renamed to restricted-growth form without growing it,
+// so the enumeration misses nothing.
+fn oracle_search(lcp: ref Vec[Vec[i64]], pos: i64,
+                 codes: mut ref Vec[i64],
+                 answer: mut ref Vec[i64]) -> bool {
+    let n = lcp.len();
+    if pos == n {
+        if naive_verify(codes, lcp) {
+            *answer = codes.clone();
+            return true;
+        }
+        return false;
+    }
+    let mut distinct = 0;
+    for i in 0..pos {
+        if codes[i] + 1 > distinct { distinct = codes[i] + 1; }
+    }
+    let limit = if distinct + 1 < 26 { distinct + 1 } else { 26 };
+    for c in 0..limit {
+        codes[pos] = c;
+        if oracle_search(lcp, pos + 1, mut codes, mut answer) {
+            return true;
+        }
+        codes[pos] = -1;
+    }
+    false
+}
+
+fn oracle(lcp: Vec[Vec[i64]]) -> String {
+    let n = lcp.len();
+    if n == 0 { return ""; }
+    for row in lcp.iter() {
+        if row.len() != n { return ""; }
+    }
+    let mut codes: Vec[i64] = Vec.filled(n, -1);
+    let mut answer: Vec[i64] = Vec.new();
+    if oracle_search(lcp, 0, mut codes, mut answer) {
+        a0_codes_to_string(answer)
+    } else {
+        ""
+    }
+}
+
+fn answer_codes(s: String) -> Vec[i64] {
+    let mut codes: Vec[i64] = Vec.new();
+    for b in s.bytes() {
+        codes.push(b - b'a');
+    }
+    codes
+}
+
+// first occurrences are a, b, c, ... with no gaps
+fn is_canonical(s: String) -> bool {
+    let mut next_letter = 0;
+    for code in answer_codes(s).iter() {
+        if code < 0 or code > next_letter { return false; }
+        if code == next_letter { next_letter += 1; }
+    }
+    true
+}
+
+fn transpose(lcp: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = lcp.len();
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for i in 0..n {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..n {
+            row.push(lcp[j][i]);
+        }
+        m.push(row);
+    }
+    m
+}
+
+// the matrix with its first row and column dropped: the
+// LCP matrix of the answer's suffix from position 1
+fn suffix_matrix(lcp: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = lcp.len();
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 1..n {
+            row.push(lcp[i][j]);
+        }
+        m.push(row);
+    }
+    m
+}
+
+// the suffix of s from position 1, renamed canonically
+fn renamed_suffix(s: String) -> String {
+    let codes = answer_codes(s);
+    let mut rename: Vec[i64] = Vec.filled(26, -1);
+    let mut out: Vec[i64] = Vec.new();
+    let mut next_letter = 0;
+    for i in 1..codes.len() {
+        if rename[codes[i]] < 0 {
+            rename[codes[i]] = next_letter;
+            next_letter += 1;
+        }
+        out.push(rename[codes[i]]);
+    }
+    a0_codes_to_string(out)
+}
+
+// the necessary conditions a valid matrix meets: the
+// diagonal is n - i, entries are symmetric, and no entry
+// exceeds the shorter suffix
+fn meets_necessary(lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    for i in 0..n {
+        if lcp[i][i] != n - i { return false; }
+        for j in 0..n {
+            if lcp[i][j] != lcp[j][i] { return false; }
+            if lcp[i][j] < 0 or lcp[i][j] > n - i.max(j) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_answer(check: i64, s: String) -> i64 {
+    let mut h = (check * 131 + s.len() + 1) % 1000000007;
+    for b in s.bytes() {
+        h = (h * 131 + (b - b'a') + 1) % 1000000007;
+    }
+    h
+}
+
+fn lcp_matrix(codes: Vec[i64]) -> Vec[Vec[i64]] {
+    let n = codes.len();
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n { m.push(Vec.filled(n, 0)); }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            if codes[i] == codes[j] {
+                let diag = if i + 1 < n and j + 1 < n {
+                    m[i + 1][j + 1]
+                } else {
+                    0
+                };
+                m[i][j] = diag + 1;
+            }
+        }
+    }
+    m
+}
+
+// same recipe as the arm harnesses
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mode = next_random(mut seed) % 4;
+    if mode == 2 {
+        let mut m: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                row.push(next_random(mut seed) % (n + 1));
+            }
+            m.push(row);
+        }
+        return m;
+    }
+    let letters = if mode == 3 {
+        1 + next_random(mut seed) % 8
+    } else {
+        1 + next_random(mut seed) % 4
+    };
+    let mut codes: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        codes.push(next_random(mut seed) % letters);
+    }
+    let mut m = lcp_matrix(codes);
+    if mode == 1 {
+        let i = next_random(mut seed) % n;
+        let j = next_random(mut seed) % n;
+        m[i][j] = next_random(mut seed) % (n + 1);
+    }
+    m
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2573;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let lcp = random_case(mut seed);
+        let n = lcp.len();
+        let want = oracle(lcp);
+        let a0 = a0_find_the_string(lcp);
+        let a1 = Solution1.find_the_string(lcp);
+        let a2 = a2_find_the_string(lcp);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 a nonempty answer really has this LCP matrix,
+        // checked by the naive suffix walk
+        t.yes(a0.len() == 0
+              or naive_verify(answer_codes(a0), lcp));
+        // P3 the answer is canonically named, no gaps
+        t.yes(is_canonical(a0));
+        // P4 the answer is "" or a full length-n string
+        t.yes(a0.len() == 0 or a0.len() == n);
+        // P5 transposing the matrix changes nothing: a
+        // valid LCP matrix is symmetric, and an invalid
+        // one's transpose is invalid too
+        t.eq(a0_find_the_string(transpose(lcp)), a0);
+        // P6 a nonempty answer only for a matrix meeting
+        // the diagonal, symmetry and bound conditions
+        t.yes(a0.len() == 0 or meets_necessary(lcp));
+        // P7 dropping the first row and column leaves the
+        // LCP matrix of the answer's suffix, renamed
+        if a0.len() > 0 and n > 1 {
+            t.eq(a0_find_the_string(suffix_matrix(lcp)),
+                 renamed_suffix(a0));
+        } else {
+            t.yes(true);
+        }
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
