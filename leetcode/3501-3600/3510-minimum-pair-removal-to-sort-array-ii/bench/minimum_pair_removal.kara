@@ -1,0 +1,107 @@
+// LeetCode #3510 bench -- Kara: the star arm
+// (a smallest-first PriorityQueue of
+// (sum, left index) pairs over prev/next/alive
+// linked-list arrays, a descent count, and
+// lazy stale-entry validation) on 5 random
+// cases of 100000 values in
+// -1000000000..=1000000000 from the LCG
+// (seed 3510; each value combining two LCG
+// outputs). Random signed values merge
+// almost all the way down to one element, so
+// each case does about 100000 merges.
+// Generation is inside the timed region. The
+// checksum folds in each answer.
+
+fn minimum_pair_removal(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 {
+        return 0;
+    }
+    let mut val = nums.clone();
+    let mut prev: Vec[i64] =
+        (0..n).map(|i| i - 1).collect();
+    let mut next: Vec[i64] =
+        (0..n).map(|i| i + 1).collect();
+    next[n - 1] = 0 - 1;
+    let mut alive = Vec.filled(n, true);
+    let mut heap: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    let mut descents: i64 = 0;
+    for i in 0..(n - 1) {
+        if val[i] > val[i + 1] {
+            descents += 1;
+        }
+        heap.push((val[i] + val[i + 1], i));
+    }
+    let mut ops: i64 = 0;
+    while descents > 0 {
+        let (sum, left) = heap.pop().unwrap();
+        if not alive[left] {
+            continue;
+        }
+        let right = next[left];
+        if right < 0 or not alive[right] {
+            continue;
+        }
+        if sum != val[left] + val[right] {
+            continue;
+        }
+        let before = prev[left];
+        let after = next[right];
+        if before >= 0 and val[before] > val[left] {
+            descents -= 1;
+        }
+        if val[left] > val[right] {
+            descents -= 1;
+        }
+        if after >= 0 and val[right] > val[after] {
+            descents -= 1;
+        }
+        val[left] += val[right];
+        alive[right] = false;
+        next[left] = after;
+        if after >= 0 {
+            prev[after] = left;
+        }
+        if before >= 0 and val[before] > val[left] {
+            descents += 1;
+        }
+        if after >= 0 and val[left] > val[after] {
+            descents += 1;
+        }
+        if before >= 0 {
+            heap.push((val[before] + val[left], before));
+        }
+        if after >= 0 {
+            heap.push((val[left] + val[after], left));
+        }
+        ops += 1;
+    }
+    ops
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn next_big(seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768
+        + next_random(mut seed)) % 2000000001
+        - 1000000000
+}
+
+fn main() {
+    let mut seed = 3510;
+    let mut check: i64 = 0;
+    for _case in 0..5 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..100000 {
+            nums.push(next_big(mut seed));
+        }
+        let got = minimum_pair_removal(nums);
+        check = (check * 131 + got % 1000000007)
+            % 1000000007;
+    }
+    println(f"5 random cases: checksum {check}");
+}
