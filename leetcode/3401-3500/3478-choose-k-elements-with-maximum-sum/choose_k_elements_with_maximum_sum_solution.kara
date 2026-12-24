@@ -1,0 +1,119 @@
+// LeetCode #3478: Choose K Elements With Maximum
+// Sum -- the Solution arm: sort the (nums1, nums2,
+// index) triples by nums1 and sweep in that order,
+// but keep the candidate nums2 values in a plain
+// ascending Vec instead of a heap. Each swept value
+// is inserted at its sorted position (counting how
+// many kept values are smaller) and added to a
+// running sum; when the list grows past k its first
+// element -- the smallest kept value -- is removed
+// and subtracted, so the list always holds the k
+// largest nums2 among the elements already swept.
+// Elements sharing a nums1 value are answered as a
+// group BEFORE any of them is inserted, so equal
+// nums1 never see each other. Insertion and removal
+// shift the list, so this is O(n * k) time in the
+// worst case, O(n) space.
+
+struct Solution {}
+
+impl Solution {
+    fn find_max_sum(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> Vec[i64] {
+        let n = nums1.len();
+        let mut pairs: Vec[(i64, i64, i64)] = [];
+        for i in 0..n {
+            pairs.push((nums1[i], nums2[i], i));
+        }
+        pairs.sort_by(|a, b| a.0.cmp(b.0));
+        let mut ans: Vec[i64] = Vec.filled(n, 0);
+        let mut top: Vec[i64] = [];
+        let mut top_sum: i64 = 0;
+        let mut i = 0;
+        while i < n {
+            let mut j = i;
+            while j < n and pairs[j].0 == pairs[i].0 {
+                ans[pairs[j].2] = top_sum;
+                j += 1;
+            }
+            for t in i..j {
+                let v = pairs[t].1;
+                let pos = top.iter().filter(|x| *x < v).count();
+                top.insert(pos, v);
+                top_sum += v;
+                if top.len() > k {
+                    top_sum -= top.remove(0);
+                }
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let results: Vec[Vec[i64]] = [
+        Solution.find_max_sum([4, 2, 1, 5, 3], [10, 20, 30, 40, 50], 2),
+        Solution.find_max_sum([2, 2, 2, 2], [3, 1, 2, 3], 1),
+        Solution.find_max_sum([1], [100], 1),
+        Solution.find_max_sum([2, 1], [10, 20], 1),
+        Solution.find_max_sum([1, 2], [10, 20], 1),
+        Solution.find_max_sum([1, 1, 2], [10, 20, 30], 2),
+        Solution.find_max_sum([1, 1, 2], [10, 20, 30], 1),
+        Solution.find_max_sum([3, 1, 2], [30, 10, 20], 2),
+        Solution.find_max_sum([1, 2, 3, 4], [5, 6, 7, 8], 4),
+        Solution.find_max_sum([1, 2, 3], [100, 1, 1], 1),
+        Solution.find_max_sum([5, 4, 3, 2, 1], [50, 40, 30, 20, 10], 2),
+        Solution.find_max_sum([1, 2, 2, 3], [9, 8, 7, 6], 2),
+        Solution.find_max_sum([1, 2], [1000000, 1000000], 1),
+        Solution.find_max_sum([2, 2, 1], [5, 6, 7], 2),
+        Solution.find_max_sum([1, 3, 2], [4, 5, 6], 3),
+    ];
+    let shown: Vec[i64] = results.iter().flat_map(|v| v.iter()).collect();
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 2000, nums1[i] = (i *
+    // 2654435761) % 1000000 + 1, nums2[i] = (i *
+    // 2246822519) % 1000000 + 1, k = 100; the line
+    // prints the sum of the whole answer vector.
+    let mut nums1: Vec[i64] = [];
+    let mut nums2: Vec[i64] = [];
+    for i in 0..2000 {
+        nums1.push((i * 2654435761) % 1000000 + 1);
+        nums2.push((i * 2246822519) % 1000000 + 1);
+    }
+    println(f"big case: {Solution.find_max_sum(nums1, nums2, 100).iter().sum()}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 1..30, k in 1..n, then per
+    // element nums1 in 1..8 (a narrow range, so equal
+    // nums1 groups are common) and nums2 in 1..1000,
+    // drawn in that order. The checksum folds in every
+    // answer element in order, each as check = (check
+    // * 131 + ans + 1) % 1000000007.
+    let mut seed = 3478;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let k = 1 + next_random(mut seed) % n;
+        let mut nums1: Vec[i64] = [];
+        let mut nums2: Vec[i64] = [];
+        for _i in 0..n {
+            nums1.push(1 + next_random(mut seed) % 8);
+            nums2.push(1 + next_random(mut seed) % 1000);
+        }
+        for got in Solution.find_max_sum(nums1, nums2, k).iter() {
+            check = fold_check(check, got);
+        }
+    }
+    println(f"2000 random cases: checksum {check}");
+}
