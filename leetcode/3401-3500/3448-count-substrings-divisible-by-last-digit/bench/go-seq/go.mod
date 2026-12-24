@@ -1,0 +1,3 @@
+module count_substrings_divisible_by_last_digit_bench
+
+go 1.24

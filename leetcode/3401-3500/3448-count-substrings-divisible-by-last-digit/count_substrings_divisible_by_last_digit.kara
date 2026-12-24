@@ -1,0 +1,123 @@
+// LeetCode #3448: Count Substrings Divisible By
+// Last Digit -- the star arm: one pass, casework
+// on the last digit using the classical
+// divisibility rules. Substrings ending in 1, 2 or
+// 5 always qualify (a number ending in 2 is even,
+// one ending in 5 is a multiple of 5). Ending in 3
+// or 6 needs the digit sum divisible by 3 (ending
+// in 6 is already even), and ending in 9 needs the
+// digit sum divisible by 9, so prefix digit-sum
+// residue frequencies count those in O(1). Ending
+// in 4 is decided by the last two digits and
+// ending in 8 by the last three, so once the
+// relevant suffix is divisible every longer
+// substring ending here qualifies at once. Only 7
+// has no such rule: a 7-state DP tracks how many
+// substrings ending at the previous index have each
+// residue mod 7. O(n) time, O(1) space. The empty
+// string (outside the constraints) answers 0.
+
+fn count_substrings_divisible_by_last_digit(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut ans: i64 = 0;
+    // freq3[r] / freq9[r]: how many prefix digit
+    // sums so far (the empty prefix included) are
+    // r mod 3 / mod 9.
+    let mut freq3 = [0; 3];
+    freq3[0] = 1;
+    let mut freq9 = [0; 9];
+    freq9[0] = 1;
+    let mut digit_sum: i64 = 0;
+    // dp7[r]: substrings ending at the previous
+    // index whose value is r mod 7.
+    let mut dp7 = [0; 7];
+    let mut prev: i64 = 0;
+    let mut prev2: i64 = 0;
+    for i in 0..bytes.len() {
+        let d = bytes[i] as i64 - 48;
+        digit_sum += d;
+        let mut next7 = [0; 7];
+        for r in 0..7 {
+            next7[(r * 10 + d) % 7] += dp7[r];
+        }
+        next7[d % 7] += 1;
+        dp7 = next7;
+        if d == 1 or d == 2 or d == 5 {
+            // every substring ending here qualifies
+            ans += i + 1;
+        } else if d == 3 or d == 6 {
+            // ending in 6 is already even; both need
+            // the digit sum divisible by 3
+            ans += freq3[digit_sum % 3];
+        } else if d == 9 {
+            ans += freq9[digit_sum % 9];
+        } else if d == 4 {
+            ans += 1;
+            if i >= 1 and (prev * 10 + d) % 4 == 0 {
+                // every longer substring is decided
+                // by its last two digits
+                ans += i;
+            }
+        } else if d == 8 {
+            ans += 1;
+            if i >= 1 and (prev * 10 + d) % 8 == 0 {
+                ans += 1;
+            }
+            if i >= 2 and (prev2 * 100 + prev * 10 + d) % 8 == 0 {
+                // every substring of length >= 3 is
+                // decided by its last three digits
+                ans += i - 1;
+            }
+        } else if d == 7 {
+            ans += dp7[0];
+        }
+        freq3[digit_sum % 3] += 1;
+        freq9[digit_sum % 9] += 1;
+        prev2 = prev;
+        prev = d;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [count_substrings_divisible_by_last_digit("12936"), count_substrings_divisible_by_last_digit("5701283"), count_substrings_divisible_by_last_digit("1010101010"), count_substrings_divisible_by_last_digit("0"), count_substrings_divisible_by_last_digit("1"), count_substrings_divisible_by_last_digit("10"), count_substrings_divisible_by_last_digit("14"), count_substrings_divisible_by_last_digit("128"), count_substrings_divisible_by_last_digit("36"), count_substrings_divisible_by_last_digit("999"), count_substrings_divisible_by_last_digit("2222"), count_substrings_divisible_by_last_digit("70"), count_substrings_divisible_by_last_digit("77"), count_substrings_divisible_by_last_digit("1001"), count_substrings_divisible_by_last_digit("123456789"), count_substrings_divisible_by_last_digit("")];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 3000 digits, digit i is
+    // (i * 7 + 3) % 10, so every last digit 0..9
+    // occurs 300 times and every divisibility rule
+    // is exercised at a size the brute arm's O(n^2)
+    // enumeration still handles.
+    let mut big_bytes: Vec[u8] = Vec.new();
+    for i in 0..3000 {
+        big_bytes.push((48 + (i * 7 + 3) % 10) as u8);
+    }
+    let big = String.from_utf8(big_bytes).unwrap();
+    println(f"big case: {big.len()} digits, answer {count_substrings_divisible_by_last_digit(big)}");
+    // 2000 random cases: 1..16 digits, each 0..9,
+    // so leading zeros, zero last digits and every
+    // divisibility rule all occur.
+    let mut seed = 3448;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 16;
+        let mut bytes: Vec[u8] = Vec.new();
+        for _i in 0..n {
+            bytes.push((48 + next_random(mut seed) % 10) as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        check = fold_check(check, count_substrings_divisible_by_last_digit(s));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
