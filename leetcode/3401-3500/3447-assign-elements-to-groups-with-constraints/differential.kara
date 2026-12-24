@@ -1,0 +1,337 @@
+// LeetCode #3447: Assign Elements to Groups with
+// Constraints -- differential test of the three
+// arms against a literal oracle, with eight more
+// properties. Cases are random small arrays from
+// the LCG (0..10 groups of 1..24, 0..10 elements
+// of 1..12), plus fixed example and edge cases up
+// front. The oracle shares no mechanism with the
+// arms: it scans the elements backwards for each
+// group, overwriting the pick at every divisor,
+// so the last write is the smallest index -- the
+// definition read in reverse, with no sieve, no
+// divisor enumeration and no early break. The
+// three arms (sieve over sizes, divisor
+// enumeration with a first-index map, literal
+// forward scan) check each other and the oracle.
+
+// ---- assign_elements_to_groups_with_constraints.kara ----
+
+fn a0_assign_elements_to_groups_with_constraints(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+    let biggest = groups.iter().map(|g| if *g < 0 {
+        -*g
+    } else {
+        *g
+    }).max().unwrap_or(0);
+    // best[y] = smallest index of an element that
+    // divides y, for 0 <= y <= biggest; best[0] is
+    // the first positive element's index, since
+    // every positive element divides 0.
+    let mut best: Vec[i64] = Vec.filled(biggest + 1, -1);
+    let mut seen: Set[i64] = Set.new();
+    let mut first_positive: i64 = -1;
+    for (j, x) in elements.iter().enumerate() {
+        if *x >= 1 {
+            if first_positive < 0 {
+                first_positive = j;
+            }
+            // A repeated value can never win: its
+            // first occurrence has a smaller index
+            // and divides exactly the same groups.
+            // A value above biggest divides no
+            // nonzero group here either.
+            if *x <= biggest and not seen.contains(*x) {
+                seen.insert(*x);
+                for y in (*x..biggest + 1).step_by(*x) {
+                    if best[y] < 0 {
+                        best[y] = j;
+                    }
+                }
+                if *x == 1 {
+                    // every size is now assigned
+                    break;
+                }
+            }
+        }
+    }
+    best[0] = first_positive;
+    let mut ans: Vec[i64] = Vec.new();
+    for g in groups.iter() {
+        ans.push(best[if *g < 0 {
+            -*g
+        } else {
+            *g
+        }]);
+    }
+    ans
+}
+
+// ---- assign_elements_to_groups_with_constraints_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn assign_elements_to_groups_with_constraints(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+        // value -> its first (smallest) index;
+        // or_insert keeps the earliest occurrence.
+        let mut first: Map[i64, i64] = Map.new();
+        let mut first_positive: i64 = -1;
+        for (j, x) in elements.iter().enumerate() {
+            if *x >= 1 {
+                if first_positive < 0 {
+                    first_positive = j;
+                }
+                first.entry(*x).or_insert(j);
+            }
+        }
+        let mut ans: Vec[i64] = Vec.new();
+        for g in groups.iter() {
+            if *g == 0 {
+                // every positive element divides 0
+                ans.push(first_positive);
+            } else {
+                let a = if *g < 0 {
+                    -*g
+                } else {
+                    *g
+                };
+                let mut pick: i64 = -1;
+                let mut d: i64 = 1;
+                while d * d <= a {
+                    if a % d == 0 {
+                        for cand in [d, a / d] {
+                            match first.get(cand) {
+                                Some(j) => {
+                                    if pick < 0 or j < pick {
+                                        pick = j;
+                                    }
+                                },
+                                None => {},
+                            }
+                        }
+                    }
+                    d += 1;
+                }
+                ans.push(pick);
+            }
+        }
+        ans
+    }
+}
+
+// ---- assign_elements_to_groups_with_constraints_brute.kara ----
+
+fn a2_assign_elements_to_groups_with_constraints(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+    let mut ans: Vec[i64] = Vec.new();
+    for g in groups.iter() {
+        let mut pick: i64 = -1;
+        for (j, x) in elements.iter().enumerate() {
+            if *x >= 1 and *g % *x == 0 {
+                pick = j;
+                break;
+            }
+        }
+        ans.push(pick);
+    }
+    ans
+}
+
+// ---- oracle and properties ----------------------------------------------
+
+fn oracle(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+    let mut ans: Vec[i64] = Vec.new();
+    for g in groups.iter() {
+        let mut pick: i64 = -1;
+        let mut j = elements.len();
+        while j > 0 {
+            j -= 1;
+            if elements[j] >= 1 and *g % elements[j] == 0 {
+                pick = j;
+            }
+        }
+        ans.push(pick);
+    }
+    ans
+}
+
+fn reversed(values: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut i = values.len();
+    while i > 0 {
+        i -= 1;
+        out.push(values[i]);
+    }
+    out
+}
+
+fn appended(values: Vec[i64], extra: Vec[i64]) -> Vec[i64] {
+    let mut out = values.clone();
+    for v in extra.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+fn prepended(values: Vec[i64], head: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [head];
+    for v in values.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+fn scaled(values: Vec[i64], by: i64) -> Vec[i64] {
+    values.iter().map(|v| *v * by).collect()
+}
+
+fn doubled(values: Vec[i64]) -> Vec[i64] {
+    appended(values, values)
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the three examples, index
+    // priority over element size, a duplicate
+    // element, an element above the group, group 1,
+    // unmatched primes, reuse of one element, the
+    // empty sides, constraint-maximum values, and
+    // duplicate groups -- on all three arms and the
+    // oracle.
+    let fixed: Vec[(Vec[i64], Vec[i64], Vec[i64])] = [([8, 4, 3, 2, 4], [4, 2], [0, 0, -1, 1, 0]), ([2, 3, 5, 7], [5, 3, 3], [-1, 1, 0, -1]), ([10, 21, 30, 41], [2, 1], [0, 1, 0, 1]), ([12], [3, 2], [0]), ([6], [4, 3, 3], [1]), ([5, 100000], [100000, 5], [1, 0]), ([1, 2], [2, 1], [1, 0]), ([7, 11, 13], [2, 3, 5], [-1, -1, -1]), ([6, 10, 15], [5, 3, 2], [1, 0, 0]), ([3, 4], [], [-1, -1]), ([], [2], []), ([100000, 99991, 1], [99991, 100000, 1], [1, 0, 2]), ([36, 48, 49], [8, 9, 7], [1, 0, 2]), ([12, 12, 18], [4, 6], [0, 0, 1]), ([0, -6, 7], [4, 3], [0, 1, -1])];
+    for (groups, elements, want) in fixed.iter() {
+        t.eq(a0_assign_elements_to_groups_with_constraints(groups, elements), want);
+        t.eq(Solution.assign_elements_to_groups_with_constraints(groups, elements), want);
+        t.eq(a2_assign_elements_to_groups_with_constraints(groups, elements), want);
+        t.eq(oracle(groups, elements), want);
+    }
+    let mut seed = 3447;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 11;
+        let m = next_random(mut seed) % 11;
+        let mut groups: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            groups.push(1 + next_random(mut seed) % 24);
+        }
+        let mut elements: Vec[i64] = Vec.new();
+        for _j in 0..m {
+            elements.push(1 + next_random(mut seed) % 12);
+        }
+        let want = oracle(groups, elements);
+        let a0 = a0_assign_elements_to_groups_with_constraints(groups, elements);
+        let a1 = Solution.assign_elements_to_groups_with_constraints(groups, elements);
+        let a2 = a2_assign_elements_to_groups_with_constraints(groups, elements);
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 validity and minimality, straight from
+        // the definition: each pick is -1 or an
+        // in-range divisor, no earlier element
+        // divides, and -1 means no element divides.
+        let mut valid = true;
+        for i in 0..n {
+            let pick = want[i];
+            if pick < -1 or pick >= m {
+                valid = false;
+            }
+            for j in 0..m {
+                let divides = elements[j] >= 1 and groups[i] % elements[j] == 0;
+                if divides and (pick < 0 or j < pick) {
+                    valid = false;
+                }
+                if j == pick and not divides {
+                    valid = false;
+                }
+            }
+        }
+        t.yes(valid);
+        // P3 reversing the groups reverses the answer.
+        t.eq(a0_assign_elements_to_groups_with_constraints(reversed(groups), elements), reversed(want));
+        // P4 appending a duplicate of an existing
+        // element (or any element, when there are
+        // none, a fresh 7 that can only fill -1s at
+        // the new last index) -- the duplicate case
+        // changes nothing.
+        if m > 0 {
+            t.eq(Solution.assign_elements_to_groups_with_constraints(groups, appended(elements, [elements[0]])), want);
+        } else {
+            t.yes(true);
+        }
+        // P5 appending 1 fills exactly the -1 entries
+        // with the new last index m.
+        let mut want5: Vec[i64] = Vec.new();
+        for x in want.iter() {
+            want5.push(if *x < 0 {
+                m
+            } else {
+                *x
+            });
+        }
+        t.eq(a2_assign_elements_to_groups_with_constraints(groups, appended(elements, [1])), want5);
+        // P6 prepending 1 assigns every group index 0.
+        t.eq(a0_assign_elements_to_groups_with_constraints(groups, prepended(elements, 1)), Vec.filled(n, 0));
+        // P7 scaling every group by 6 can only keep
+        // or lower a pick (every old divisor still
+        // divides, earlier ones may newly divide),
+        // and never unassigns an assigned group.
+        let scaled_ans = Solution.assign_elements_to_groups_with_constraints(scaled(groups, 6), elements);
+        let mut monotone = true;
+        for i in 0..n {
+            if want[i] >= 0 and (scaled_ans[i] < 0 or scaled_ans[i] > want[i]) {
+                monotone = false;
+            }
+        }
+        t.yes(monotone);
+        // P8 doubling the groups doubles the answer.
+        t.eq(a2_assign_elements_to_groups_with_constraints(doubled(groups), elements), doubled(want));
+        t.eq(a0, a1); // P9 arms agree
+        t.eq(a0, a2);
+        // P10 rotating the groups left by one rotates
+        // the answer left by one (empty stays empty).
+        if n > 0 {
+            let mut rot_groups: Vec[i64] = Vec.new();
+            let mut rot_want: Vec[i64] = Vec.new();
+            for i in 1..n {
+                rot_groups.push(groups[i]);
+                rot_want.push(want[i]);
+            }
+            rot_groups.push(groups[0]);
+            rot_want.push(want[0]);
+            t.eq(a0_assign_elements_to_groups_with_constraints(rot_groups, elements), rot_want);
+        } else {
+            t.yes(true);
+        }
+        for x in want.iter() {
+            check = (check * 131 + *x + 1) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
