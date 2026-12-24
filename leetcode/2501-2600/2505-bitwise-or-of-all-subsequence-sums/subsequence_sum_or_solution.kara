@@ -1,0 +1,104 @@
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the Solution arm: dynamic programming over the achievable
+// sums themselves. `reachable` holds every distinct sum of a
+// subsequence of the elements seen so far, starting from {0}
+// (the empty subsequence). Each new element x either stays
+// out, keeping every reachable sum, or joins, adding x to
+// each of them; the additions are collected first so the set
+// is not mutated while it is being read. At the end the
+// answer is the OR of the whole set. The set never holds
+// more than min(2^n, total + 1) sums, so sparse inputs with
+// huge values are cheap (a lone 10^9 keeps two sums), while
+// dense ones are bounded by the total; the harness keeps n
+// small in its sweeps either way. The empty array answers
+// 0, an extension outside the stated constraints.
+// O(n * distinct sums) time and space.
+
+struct Solution {}
+
+impl Solution {
+    fn subsequence_sum_or(nums: Vec[i64]) -> i64 {
+        let mut reachable: Set[i64] = Set.new();
+        reachable.insert(0);
+        for x in nums.iter() {
+            let additions: Vec[i64] =
+                reachable.iter().map(|s| s + x).collect();
+            for s in additions.iter() { reachable.insert(s); }
+        }
+        reachable.iter().fold(0, |acc, s| acc | s)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 0..15 -- zeros included,
+// and small enough that carries between neighbouring bits are
+// common, which is where the three arms could disagree
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.subsequence_sum_or([2, 1, 0, 3]),
+        Solution.subsequence_sum_or([0, 0, 0]),
+        Solution.subsequence_sum_or([0]),
+        Solution.subsequence_sum_or([1]),
+        Solution.subsequence_sum_or([5]),
+        Solution.subsequence_sum_or(Vec.new()),
+        Solution.subsequence_sum_or([1, 1]),
+        Solution.subsequence_sum_or([2, 2]),
+        Solution.subsequence_sum_or([3, 3]),
+        Solution.subsequence_sum_or([1, 2, 4]),
+        Solution.subsequence_sum_or([8, 8, 8]),
+        Solution.subsequence_sum_or([1000000000]),
+        Solution.subsequence_sum_or([999999999]),
+        Solution.subsequence_sum_or([1000000000, 1000000000]),
+        Solution.subsequence_sum_or([536870912, 536870912]),
+        Solution.subsequence_sum_or([1, 2, 3, 4, 5, 6, 7, 8]),
+        Solution.subsequence_sum_or([10, 20, 30, 40]),
+        Solution.subsequence_sum_or([7, 7, 7, 7]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {0, 1, 2, 3}
+    // (base-4 codes) -- 5461 combos covering zeros, singletons,
+    // and every carry pattern the low two bits can make
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(rest % 4);
+                rest = rest / 4;
+            }
+            let got = Solution.subsequence_sum_or(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, answer-sum {total}, checksum {check}");
+    let mut seed = 2505;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.subsequence_sum_or(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: answer-sum {total}, checksum {check}");
+}

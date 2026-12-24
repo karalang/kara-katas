@@ -1,0 +1,225 @@
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// differential test of the three arms against a literal
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..9 elements, values 0..15). The oracle assumes
+// neither carries nor deduplication nor masks: it builds the
+// list of all 2^n subsequence sums by doubling -- each new
+// element appends a shifted copy of the list so far,
+// duplicates kept -- and ORs the list at the end.
+
+// ---- subsequence_sum_or.kara ----
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the star arm: count the set bits, then let pairs carry.
+// counts[b] starts as the number of elements with bit b set.
+// Scanning b upward, every pair of tokens at bit b is worth
+// one token at bit b + 1 (two copies of 2^b make 2^(b+1)),
+// so counts[b + 1] gains counts[b] / 2; bit b belongs in the
+// answer exactly when counts[b] is positive at its turn.
+// Why: after the carries, counts[b] equals
+// floor((sum over x of (x mod 2^(b+1))) / 2^b). If some
+// subsequence sum has bit b, its elements' truncated values
+// already add to at least 2^b, so the count is positive.
+// Conversely, if the truncated values of all elements add
+// to at least 2^b, take elements until their truncated sum
+// first reaches 2^b: either it stays below 2^(b+1) and that
+// subsequence's sum has bit b, or the last element alone
+// jumps over 2^(b+1), which puts its own truncated value
+// strictly between 2^b and 2^(b+1), so the singleton has
+// bit b. The empty array, outside the stated constraints,
+// answers 0. Values are assumed nonnegative, as stated;
+// the largest total, 10^5 * 10^9 = 10^14 < 2^47, leaves the
+// 64 counters ample headroom.
+// O(n * set bits + 64) time, O(64) extra space.
+
+fn a0_subsequence_sum_or(nums: Vec[i64]) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(64, 0);
+    for x in nums.iter() {
+        let mut v = x;
+        while v != 0 {
+            counts[v.trailing_zeros()] += 1;
+            v &= v - 1;
+        }
+    }
+    let mut ans = 0;
+    for bit in 0..63 {
+        if counts[bit] > 0 { ans |= 1 << bit; }
+        counts[bit + 1] += counts[bit] / 2;
+    }
+    ans
+}
+
+
+// ---- subsequence_sum_or_solution.kara ----
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the Solution arm: dynamic programming over the achievable
+// sums themselves. `reachable` holds every distinct sum of a
+// subsequence of the elements seen so far, starting from {0}
+// (the empty subsequence). Each new element x either stays
+// out, keeping every reachable sum, or joins, adding x to
+// each of them; the additions are collected first so the set
+// is not mutated while it is being read. At the end the
+// answer is the OR of the whole set. The set never holds
+// more than min(2^n, total + 1) sums, so sparse inputs with
+// huge values are cheap (a lone 10^9 keeps two sums), while
+// dense ones are bounded by the total; the harness keeps n
+// small in its sweeps either way. The empty array answers
+// 0, an extension outside the stated constraints.
+// O(n * distinct sums) time and space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn subsequence_sum_or(nums: Vec[i64]) -> i64 {
+        let mut reachable: Set[i64] = Set.new();
+        reachable.insert(0);
+        for x in nums.iter() {
+            let additions: Vec[i64] =
+                reachable.iter().map(|s| s + x).collect();
+            for s in additions.iter() { reachable.insert(s); }
+        }
+        reachable.iter().fold(0, |acc, s| acc | s)
+    }
+}
+
+
+// ---- subsequence_sum_or_brute.kara ----
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the brute arm: the definition, read literally. Every mask
+// from 0 to 2^n - 1 names one subsequence (bit i set means
+// element i is taken, mask 0 the empty subsequence), its sum
+// is added up element by element, and the answer is the OR
+// of all 2^n sums, duplicates and all. No counting, no
+// carries, no deduplication -- which is exactly why it is
+// the arm the other two are checked against, and why the
+// harness keeps n <= 9 in its random cases (the shown cases
+// are short too, though their values run to 10^9). The empty
+// array has the one empty subsequence and answers 0.
+// O(n * 2^n) time, O(1) extra space.
+
+fn a2_subsequence_sum_or(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for mask in 0..(1 << n) {
+        let mut sum = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 { sum += nums[i]; }
+        }
+        ans |= sum;
+    }
+    ans
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// every subsequence sum, listed with duplicates by doubling
+fn oracle(nums: Vec[i64]) -> i64 {
+    let mut sums: Vec[i64] = [0];
+    for x in nums.iter() {
+        let additions: Vec[i64] = sums.iter().map(|s| s + x).collect();
+        for s in additions.iter() { sums.push(s); }
+    }
+    sums.iter().fold(0, |acc, s| acc | s)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 elements, values 0..15
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2505;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_subsequence_sum_or(nums);
+        let a1 = Solution1.subsequence_sum_or(nums);
+        let a2 = a2_subsequence_sum_or(nums);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the forced bits: every element is a singleton
+        // subsequence and the total is the whole array, so the
+        // bits of both survive into the answer; and the answer
+        // is 0 exactly when the total is (all values are
+        // nonnegative, so a positive total is itself a
+        // subsequence sum with a set bit)
+        let mut or_all = 0;
+        let mut total = 0;
+        for x in nums.iter() {
+            or_all |= x;
+            total += x;
+        }
+        t.yes((a0 & or_all) == or_all
+            and (a0 & total) == total
+            and ((a0 == 0) == (total == 0)));
+        // P3 reversing the array changes nothing -- the same
+        // subsequences, read backwards, have the same sums
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_subsequence_sum_or(reversed), a0);
+        // P4 appending a zero changes nothing: it doubles the
+        // subsequences without adding a single new sum
+        let mut appended = nums.clone();
+        appended.push(0);
+        t.eq(a0_subsequence_sum_or(appended), a0);
+        // P5 scaling every element by 4 scales every sum by 4,
+        // so the answer shifts left by two bits
+        let mut scaled: Vec[i64] = Vec.new();
+        for x in nums.iter() { scaled.push(x * 4); }
+        t.eq(a0_subsequence_sum_or(scaled), a0 * 4);
+        // P6 splitting the array in two: each half's
+        // subsequences are subsequences of the whole, so both
+        // halves' answers have their bits inside the whole's
+        let half = n / 2;
+        let mut left: Vec[i64] = Vec.new();
+        let mut right: Vec[i64] = Vec.new();
+        for j in 0..n {
+            if j < half { left.push(nums[j]); } else { right.push(nums[j]); }
+        }
+        let halves = a0_subsequence_sum_or(left)
+            | a0_subsequence_sum_or(right);
+        t.yes((halves & a0) == halves);
+        // P7 deleting the zeros changes nothing, the same
+        // observation as P4 read the other way
+        let mut nonzero: Vec[i64] = Vec.new();
+        for x in nums.iter() {
+            if x != 0 { nonzero.push(x); }
+        }
+        t.eq(a0_subsequence_sum_or(nonzero), a0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
