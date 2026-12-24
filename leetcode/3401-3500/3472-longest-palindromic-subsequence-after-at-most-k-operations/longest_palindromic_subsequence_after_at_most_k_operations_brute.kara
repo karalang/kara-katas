@@ -1,0 +1,173 @@
+// LeetCode #3472: Longest Palindromic Subsequence
+// After at Most K Operations -- the brute arm: keep,
+// for every interval, its whole Pareto frontier of
+// (operations, length) trade-offs, with no budget or
+// length dimension in the table at all. A frontier is
+// sorted by cost with strictly increasing length: a
+// point is kept only when no cheaper-or-equal point
+// reaches at least its length. Bottom-up by interval
+// length, an interval's frontier merges three
+// frontiers -- drop the left end, drop the right
+// end, and pair the ends (the inner frontier shifted
+// by the circular distance and by 2 in length) --
+// dropping points that cost more than k or are
+// dominated. The answer is the largest length on the
+// whole string's frontier. O(n^2 * f) time for
+// frontier size f (at most n), O(n^2 * f) space: it
+// materialises every trade-off of every interval
+// instead of optimising one dimension away.
+
+fn merge_frontiers(
+    a: ref Vec[(i64, i64)],
+    b: ref Vec[(i64, i64)],
+    c: ref Vec[(i64, i64)],
+    shift_cost: i64,
+    k: i64,
+) -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = [];
+    let mut x = 0;
+    let mut y = 0;
+    let mut z = 0;
+    let mut best_len = -1;
+    while x < a.len() or y < b.len() or z < c.len() {
+        // the cheapest head cost among the three lists
+        let mut cost = 1000000000;
+        if x < a.len() {
+            cost = cost.min(a[x].0);
+        }
+        if y < b.len() {
+            cost = cost.min(b[y].0);
+        }
+        if z < c.len() {
+            cost = cost.min(c[z].0 + shift_cost);
+        }
+        // consume every head at that cost, keeping the
+        // longest length offered at it
+        let mut length = -1;
+        while x < a.len() and a[x].0 == cost {
+            length = length.max(a[x].1);
+            x += 1;
+        }
+        while y < b.len() and b[y].0 == cost {
+            length = length.max(b[y].1);
+            y += 1;
+        }
+        while z < c.len() and c[z].0 + shift_cost == cost {
+            length = length.max(c[z].1 + 2);
+            z += 1;
+        }
+        if cost <= k and length > best_len {
+            out.push((cost, length));
+            best_len = length;
+        }
+    }
+    out
+}
+
+fn longest_palindromic_subsequence_brute(s: String, k: i64) -> i64 {
+    let codes: Vec[i64] = s
+        .bytes()
+        .iter()
+        .map(|b| (*b - b'a') as i64)
+        .collect();
+    let n = codes.len();
+    if n <= 1 {
+        return n;
+    }
+    let mut frontiers: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n * n {
+        frontiers.push([]);
+    }
+    for i in 0..n {
+        frontiers[i * n + i] = [(0, 1)];
+    }
+    for length in 2..n + 1 {
+        for i in 0..n - length + 1 {
+            let j = i + length - 1;
+            let d = (codes[i] - codes[j]).abs();
+            let pair = d.min(26 - d);
+            let inner: Vec[(i64, i64)] = if length == 2 {
+                [(0, 0)]
+            } else {
+                frontiers[(i + 1) * n + (j - 1)].clone()
+            };
+            let merged = merge_frontiers(
+                frontiers[(i + 1) * n + j],
+                frontiers[i * n + (j - 1)],
+                inner,
+                pair,
+                k,
+            );
+            frontiers[i * n + j] = merged;
+        }
+    }
+    frontiers[n - 1]
+        .iter()
+        .filter(|point| point.0 <= k)
+        .map(|point| point.1)
+        .max()
+        .unwrap_or(0)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        longest_palindromic_subsequence_brute("abced", 2),
+        longest_palindromic_subsequence_brute("aaazzz", 4),
+        longest_palindromic_subsequence_brute("a", 1),
+        longest_palindromic_subsequence_brute("z", 1),
+        longest_palindromic_subsequence_brute("az", 1),
+        longest_palindromic_subsequence_brute("an", 1),
+        longest_palindromic_subsequence_brute("an", 13),
+        longest_palindromic_subsequence_brute("ab", 1),
+        longest_palindromic_subsequence_brute("abc", 1),
+        longest_palindromic_subsequence_brute("abc", 2),
+        longest_palindromic_subsequence_brute("abca", 1),
+        longest_palindromic_subsequence_brute("aaaa", 1),
+        longest_palindromic_subsequence_brute("abcd", 1),
+        longest_palindromic_subsequence_brute("abcd", 3),
+        longest_palindromic_subsequence_brute("abcd", 6),
+        longest_palindromic_subsequence_brute("zyx", 1),
+        longest_palindromic_subsequence_brute("zyx", 2),
+        longest_palindromic_subsequence_brute("racecar", 1),
+        longest_palindromic_subsequence_brute("abccbx", 1),
+        longest_palindromic_subsequence_brute("abccbx", 2),
+        longest_palindromic_subsequence_brute("azby", 2),
+        longest_palindromic_subsequence_brute("azby", 4),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 200 (the constraint maximum),
+    // s[i] = 'a' + (i * 7 + 3) % 26, k = 100.
+    let big = String.from_utf8(
+        (0..200).map(|i| b'a' + ((i * 7 + 3) % 26) as u8).collect(),
+    )
+    .unwrap();
+    println(f"big case: {longest_palindromic_subsequence_brute(big, 100)}");
+    // 300 random cases from the LCG, within the
+    // constraints: n in 1..40, k in 1..40, letters in
+    // a..z, drawn in that order.
+    let mut seed = 3472;
+    let mut check: i64 = 0;
+    for _ in 0..300 {
+        let n = 1 + next_random(mut seed) % 40;
+        let k = 1 + next_random(mut seed) % 40;
+        let mut bytes: Vec[u8] = [];
+        for _i in 0..n {
+            bytes.push(b'a' + (next_random(mut seed) % 26) as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        check = fold_check(check, longest_palindromic_subsequence_brute(s, k));
+    }
+    println(f"300 random cases: checksum {check}");
+}

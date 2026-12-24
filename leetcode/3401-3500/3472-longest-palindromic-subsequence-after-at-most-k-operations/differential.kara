@@ -1,0 +1,377 @@
+// LeetCode #3472: Longest Palindromic Subsequence
+// After at Most K Operations -- differential test of
+// the three arms against a literal oracle, with
+// fourteen more properties. Cases are random strings
+// from the LCG (n in 1..12, k in 1..20, letters in
+// a..m, so pair costs run up to 12 and budgets both
+// bind and saturate).
+
+// ---- longest_palindromic_subsequence_after_at_most_k_operations.kara ----
+
+fn a0_longest_palindromic_subsequence(s: String, k: i64) -> i64 {
+    let codes: Vec[i64] = s
+        .bytes()
+        .iter()
+        .map(|b| (*b - b'a') as i64)
+        .collect();
+    let n = codes.len();
+    if n <= 1 {
+        return n;
+    }
+    if k >= 13 * (n / 2) {
+        return n;
+    }
+    let width = n + 1;
+    let inf = 1000000000;
+    // the empty-interval layer (length 0) and the
+    // singleton layer (length 1)
+    let mut prev2: Vec[i64] = Vec.filled(n * width, inf);
+    let mut prev1: Vec[i64] = Vec.filled(n * width, inf);
+    for i in 0..n {
+        prev2[i * width] = 0;
+        prev1[i * width] = 0;
+        prev1[i * width + 1] = 0;
+    }
+    for length in 2..n + 1 {
+        let mut cur: Vec[i64] = Vec.filled(n * width, inf);
+        for i in 0..n - length + 1 {
+            let j = i + length - 1;
+            let d = (codes[i] - codes[j]).abs();
+            let pair = d.min(26 - d);
+            cur[i * width] = 0;
+            cur[i * width + 1] = 0;
+            for l in 2..length + 1 {
+                let mut best = prev1[i * width + l]
+                    .min(prev1[(i + 1) * width + l]);
+                best = best.min(prev2[(i + 1) * width + l - 2] + pair);
+                cur[i * width + l] = best;
+            }
+        }
+        prev2 = prev1;
+        prev1 = cur;
+    }
+    let mut ans = 0;
+    for l in 0..n + 1 {
+        if prev1[l] <= k {
+            ans = l;
+        }
+    }
+    ans
+}
+
+// ---- longest_palindromic_subsequence_after_at_most_k_operations_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_palindromic_subsequence(s: String, k: i64) -> i64 {
+        let codes: Vec[i64] = s
+            .bytes()
+            .iter()
+            .map(|b| (*b - b'a') as i64)
+            .collect();
+        let n = codes.len();
+        if n <= 1 {
+            return n;
+        }
+        let budget = k.min(13 * (n / 2));
+        let width = budget + 1;
+        let mut memo: Vec[i64] = Vec.filled(n * n * width, -1);
+        a1_dfs(codes, mut memo, n, width, 0, n - 1, budget)
+    }
+}
+
+fn a1_dfs(
+    codes: ref Vec[i64],
+    memo: mut ref Vec[i64],
+    n: i64,
+    width: i64,
+    i: i64,
+    j: i64,
+    b: i64,
+) -> i64 {
+    if i > j {
+        return 0;
+    }
+    if i == j {
+        return 1;
+    }
+    let idx = (i * n + j) * width + b;
+    if memo[idx] != -1 {
+        return memo[idx];
+    }
+    let mut best = a1_dfs(codes, mut memo, n, width, i + 1, j, b)
+        .max(a1_dfs(codes, mut memo, n, width, i, j - 1, b));
+    let d = (codes[i] - codes[j]).abs();
+    let pair = d.min(26 - d);
+    if pair <= b {
+        best = best.max(
+            2 + a1_dfs(codes, mut memo, n, width, i + 1, j - 1, b - pair),
+        );
+    }
+    memo[idx] = best;
+    best
+}
+
+// ---- longest_palindromic_subsequence_after_at_most_k_operations_brute.kara ----
+
+fn a2_merge_frontiers(
+    a: ref Vec[(i64, i64)],
+    b: ref Vec[(i64, i64)],
+    c: ref Vec[(i64, i64)],
+    shift_cost: i64,
+    k: i64,
+) -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = [];
+    let mut x = 0;
+    let mut y = 0;
+    let mut z = 0;
+    let mut best_len = -1;
+    while x < a.len() or y < b.len() or z < c.len() {
+        // the cheapest head cost among the three lists
+        let mut cost = 1000000000;
+        if x < a.len() {
+            cost = cost.min(a[x].0);
+        }
+        if y < b.len() {
+            cost = cost.min(b[y].0);
+        }
+        if z < c.len() {
+            cost = cost.min(c[z].0 + shift_cost);
+        }
+        // consume every head at that cost, keeping the
+        // longest length offered at it
+        let mut length = -1;
+        while x < a.len() and a[x].0 == cost {
+            length = length.max(a[x].1);
+            x += 1;
+        }
+        while y < b.len() and b[y].0 == cost {
+            length = length.max(b[y].1);
+            y += 1;
+        }
+        while z < c.len() and c[z].0 + shift_cost == cost {
+            length = length.max(c[z].1 + 2);
+            z += 1;
+        }
+        if cost <= k and length > best_len {
+            out.push((cost, length));
+            best_len = length;
+        }
+    }
+    out
+}
+
+fn a2_longest_palindromic_subsequence(s: String, k: i64) -> i64 {
+    let codes: Vec[i64] = s
+        .bytes()
+        .iter()
+        .map(|b| (*b - b'a') as i64)
+        .collect();
+    let n = codes.len();
+    if n <= 1 {
+        return n;
+    }
+    let mut frontiers: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n * n {
+        frontiers.push([]);
+    }
+    for i in 0..n {
+        frontiers[i * n + i] = [(0, 1)];
+    }
+    for length in 2..n + 1 {
+        for i in 0..n - length + 1 {
+            let j = i + length - 1;
+            let d = (codes[i] - codes[j]).abs();
+            let pair = d.min(26 - d);
+            let inner: Vec[(i64, i64)] = if length == 2 {
+                [(0, 0)]
+            } else {
+                frontiers[(i + 1) * n + (j - 1)].clone()
+            };
+            let merged = a2_merge_frontiers(
+                frontiers[(i + 1) * n + j],
+                frontiers[i * n + (j - 1)],
+                inner,
+                pair,
+                k,
+            );
+            frontiers[i * n + j] = merged;
+        }
+    }
+    frontiers[n - 1]
+        .iter()
+        .filter(|point| point.0 <= k)
+        .map(|point| point.1)
+        .max()
+        .unwrap_or(0)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition materialised -- enumerate
+// every subsequence by bitmask, price it as the sum
+// over its mirrored pairs of the circular alphabet
+// distance (a centre character is free), and keep the
+// longest subsequence whose price is at most k. No
+// interval table, no memo, no frontier.
+fn oracle(s: String, k: i64) -> i64 {
+    let codes: Vec[i64] = s
+        .bytes()
+        .iter()
+        .map(|b| (*b - b'a') as i64)
+        .collect();
+    let n = codes.len();
+    let mut best = 0;
+    for mask in 0..1 << n {
+        let mut idx: Vec[i64] = [];
+        for i in 0..n {
+            if (mask & (1 << i)) != 0 {
+                idx.push(i);
+            }
+        }
+        let m = idx.len();
+        let mut cost = 0;
+        for t in 0..m / 2 {
+            let d = (codes[idx[t]] - codes[idx[m - 1 - t]]).abs();
+            cost += d.min(26 - d);
+        }
+        if cost <= k and m > best {
+            best = m;
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3472;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % 20;
+        let mut bytes: Vec[u8] = [];
+        for _i in 0..n {
+            bytes.push(b'a' + (next_random(mut seed) % 13) as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        let want = oracle(s, k);
+        let a0 = a0_longest_palindromic_subsequence(s, k);
+        let a1 = Solution1.longest_palindromic_subsequence(s, k);
+        let a2 = a2_longest_palindromic_subsequence(s, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is a subsequence length: at
+        // least the free centre, at most n.
+        t.yes(want >= 1 and want <= n);
+        // P3 a larger budget never shortens the answer.
+        t.yes(Solution1.longest_palindromic_subsequence(s, k + 1) >= want);
+        // P4 reversing the string mirrors every
+        // subsequence, so the answer is unchanged.
+        let rev = String.from_utf8(s.bytes().iter().rev().collect())
+            .unwrap();
+        t.eq(Solution1.longest_palindromic_subsequence(rev, k), want);
+        // P5 shifting every letter five steps around
+        // the alphabet cycle preserves every pair cost.
+        let shifted = String.from_utf8(
+            s.bytes()
+                .iter()
+                .map(|b| b'a' + (*b - b'a' + 5) % 26)
+                .collect(),
+        )
+        .unwrap();
+        t.eq(a0_longest_palindromic_subsequence(shifted, k), want);
+        // P6 reflecting the alphabet (a <-> z, b <-> y,
+        // ...) also preserves every pair cost.
+        let reflected = String.from_utf8(
+            s.bytes()
+                .iter()
+                .map(|b| b'a' + (25 - (*b - b'a')))
+                .collect(),
+        )
+        .unwrap();
+        t.eq(a2_longest_palindromic_subsequence(reflected, k), want);
+        // P7 at k = 13 * (n / 2) every mirrored pair of
+        // the whole string is affordable, so the answer
+        // is n.
+        let big_k = (13 * (n / 2)).max(1);
+        t.eq(a0_longest_palindromic_subsequence(s, big_k), n);
+        // P8 an all-same-letter string is already a
+        // palindrome, answering n even at k = 1.
+        let flat = String.from_utf8((0..n).map(|_| b'a').collect())
+            .unwrap();
+        t.eq(Solution1.longest_palindromic_subsequence(flat, 1), n);
+        // P9 a single character answers 1.
+        t.eq(a2_longest_palindromic_subsequence("q", k), 1);
+        // P10 dropping the first character cannot
+        // lengthen the answer.
+        if n > 1 {
+            let suffix = String.from_utf8(
+                s.bytes().iter().skip(1).collect(),
+            )
+            .unwrap();
+            t.yes(a2_longest_palindromic_subsequence(suffix, k) <= want);
+        } else {
+            t.yes(true);
+        }
+        // P11 appending a character cannot shorten the
+        // answer.
+        let appended = f"{s}q";
+        t.yes(a0_longest_palindromic_subsequence(appended, k) >= want);
+        // P12 the answer is n exactly when the whole
+        // string's mirrored pair costs sum to at most k.
+        let codes: Vec[i64] = s
+            .bytes()
+            .iter()
+            .map(|b| (*b - b'a') as i64)
+            .collect();
+        let mut mirror_cost = 0;
+        for i in 0..n / 2 {
+            let d = (codes[i] - codes[n - 1 - i]).abs();
+            mirror_cost += d.min(26 - d);
+        }
+        t.yes((want == n) == (mirror_cost <= k));
+        // P13 the answer reaches 2 exactly when some
+        // pair of positions can be made equal within k
+        // (vacuously false at n = 1).
+        let mut min_pair = 1000000000;
+        for i in 0..n {
+            for j in i + 1..n {
+                let d = (codes[i] - codes[j]).abs();
+                min_pair = min_pair.min(d.min(26 - d));
+            }
+        }
+        t.yes((want >= 2) == (min_pair <= k));
+        // P14 the most frequent letter alone is a
+        // zero-cost palindromic subsequence, so the
+        // answer is at least its count.
+        let mut freq: Vec[i64] = Vec.filled(26, 0);
+        for c in codes.iter() {
+            freq[*c] += 1;
+        }
+        t.yes(want >= freq.iter().max().unwrap_or(0));
+        t.eq(a0, a1);  // P15 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
