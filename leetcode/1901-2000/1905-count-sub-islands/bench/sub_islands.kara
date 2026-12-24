@@ -1,0 +1,70 @@
+// LeetCode #1905 bench -- Kara: the star arm (depth-first flood of
+// each island of grid2 with an explicit stack) on 100 rounds of
+// 200x200 grid pairs, each cell land with probability 1/2 from the LCG.
+
+fn sub_islands(grid1: Vec[Vec[i64]], grid2: Vec[Vec[i64]]) -> i64 {
+    let rows = grid2.len();
+    let cols = grid2[0].len();
+    let mut seen: Vec[Vec[bool]] = Vec.filled(rows, Vec.filled(cols, false));
+    let steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+    let mut count: i64 = 0;
+    for r in 0..rows {
+        for c in 0..cols {
+            if grid2[r][c] == 0 or seen[r][c] {
+                continue;
+            }
+            // depth-first flood of this island of grid2, remembering
+            // whether every cell of it is land in grid1 too
+            let mut sub = true;
+            let mut stack: Vec[(i64, i64)] = Vec.new();
+            seen[r][c] = true;
+            stack.push((r, c));
+            while let Some((x, y)) = stack.pop() {
+                if grid1[x][y] == 0 {
+                    sub = false;
+                }
+                for (dr, dc) in steps.iter() {
+                    let nr = x + dr;
+                    let nc = y + dc;
+                    if nr < 0 or nc < 0 or nr >= rows or nc >= cols {
+                        continue;
+                    }
+                    if grid2[nr][nc] == 1 and not seen[nr][nc] {
+                        seen[nr][nc] = true;
+                        stack.push((nr, nc));
+                    }
+                }
+            }
+            if sub {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..200 {
+        let row: Vec[i64] = (0..200).map(|_| next_random(mut seed) % 2).collect();
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut seed = 1905;
+    let mut check: i64 = 0;
+    for _ in 0..100 {
+        let grid1 = random_grid(mut seed);
+        let grid2 = random_grid(mut seed);
+        let got = sub_islands(grid1, grid2);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"100 rounds of 200x200 grids: checksum {check}");
+}
