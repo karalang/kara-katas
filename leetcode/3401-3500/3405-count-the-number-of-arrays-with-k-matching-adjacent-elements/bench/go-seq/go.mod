@@ -1,0 +1,3 @@
+module count_the_number_of_arrays_with_k_matching_adjacent_elements_bench
+
+go 1.24

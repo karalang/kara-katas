@@ -1,0 +1,218 @@
+// LeetCode #3405: Count the Number of Arrays with K
+// Matching Adjacent Elements -- differential test of the
+// three arms against a DP-table oracle, with nine more
+// properties. Cases are random small triples from the LCG
+// (n in 1..7, m in 1..3, k in 0..n - 1), small enough for
+// the brute arm to enumerate and for exact counts to stay
+// far below the modulus.
+
+// ---- count_the_number_of_arrays_with_k_matching_adjacent_elements.kara ----
+
+const STAR_MOD: i64 = 1000000007;
+
+fn a0_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % STAR_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % STAR_MOD;
+        }
+        b = b * b % STAR_MOD;
+        e = e / 2;
+    }
+    result
+}
+
+fn a0_count_good_arrays(n: i64, m: i64, k: i64) -> i64 {
+    let mut fact: Vec[i64] = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        fact[i] = fact[i - 1] * i % STAR_MOD;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(n + 1, 1);
+    inv_fact[n] = a0_pow_mod(fact[n], STAR_MOD - 2);
+    for i in (1..n + 1).rev() {
+        inv_fact[i - 1] = inv_fact[i] * i % STAR_MOD;
+    }
+    let comb = fact[n - 1] * inv_fact[k] % STAR_MOD * inv_fact[n - 1 - k] % STAR_MOD;
+    comb * (m % STAR_MOD) % STAR_MOD * a0_pow_mod(m - 1, n - k - 1) % STAR_MOD
+}
+
+// ---- count_the_number_of_arrays_with_k_matching_adjacent_elements_solution.kara ----
+
+const SOLUTION_MOD: i64 = 1000000007;
+
+fn a1_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % SOLUTION_MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % SOLUTION_MOD;
+        }
+        b = b * b % SOLUTION_MOD;
+        e = e / 2;
+    }
+    result
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_good_arrays(n: i64, m: i64, k: i64) -> i64 {
+        let big = n - 1;
+        let kk = if k < big - k { k } else { big - k };
+        let mut comb = 1;
+        for i in 1..kk + 1 {
+            comb = comb * (big - kk + i) % SOLUTION_MOD;
+            comb = comb * a1_pow_mod(i, SOLUTION_MOD - 2) % SOLUTION_MOD;
+        }
+        comb * (m % SOLUTION_MOD) % SOLUTION_MOD * a1_pow_mod(m - 1, n - k - 1) % SOLUTION_MOD
+    }
+}
+
+// ---- count_the_number_of_arrays_with_k_matching_adjacent_elements_brute.kara ----
+
+const BRUTE_MOD: i64 = 1000000007;
+
+fn a2_extend(n: i64, m: i64, k: i64, pos: i64, prev: i64, matches: i64) -> i64 {
+    if matches > k {
+        return 0;
+    }
+    let remaining = if pos == 0 { n - 1 } else { n - pos };
+    if matches + remaining < k {
+        return 0;
+    }
+    if pos == n {
+        return if matches == k { 1 } else { 0 };
+    }
+    let mut total = 0;
+    for v in 1..m + 1 {
+        let add = if pos > 0 and v == prev { 1 } else { 0 };
+        total += a2_extend(n, m, k, pos + 1, v, matches + add);
+    }
+    total % BRUTE_MOD
+}
+
+fn a2_count_good_arrays(n: i64, m: i64, k: i64) -> i64 {
+    a2_extend(n, m, k, 0, 0, 0)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: a DP table over positions and matches. After
+// the first element there are m arrays with 0 matches;
+// appending an element either repeats the previous value
+// (1 choice, one more match) or differs (m - 1 choices,
+// matches unchanged). No arm builds this table: the star
+// and solution arms evaluate closed forms and the brute
+// enumerates arrays.
+fn oracle(n: i64, m: i64, k: i64) -> i64 {
+    let mut dp: Vec[i64] = Vec.filled(k + 1, 0);
+    dp[0] = m % 1000000007;
+    for _pos in 1..n {
+        let mut next: Vec[i64] = Vec.filled(k + 1, 0);
+        for j in 0..k + 1 {
+            let mut ways = dp[j] * (m - 1) % 1000000007;
+            if j > 0 {
+                ways = (ways + dp[j - 1]) % 1000000007;
+            }
+            next[j] = ways;
+        }
+        dp = next;
+    }
+    dp[k]
+}
+
+// plain repeated multiplication, for the property sides.
+fn pow_small(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    for _ in 0..exp {
+        result = result * base % 1000000007;
+    }
+    result
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3405;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 7;
+        let m = 1 + next_random(mut seed) % 3;
+        let k = next_random(mut seed) % n;
+        let want = oracle(n, m, k);
+        let a0 = a0_count_good_arrays(n, m, k);
+        let a1 = Solution1.count_good_arrays(n, m, k);
+        let a2 = a2_count_good_arrays(n, m, k);
+        t.eq(a0, want);  // P1 arms = DP-table oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the counts over all k partition the m ^ n arrays.
+        let mut total = 0;
+        for kk in 0..n {
+            total = (total + a0_count_good_arrays(n, m, kk)) % 1000000007;
+        }
+        t.eq(total, pow_small(m, n));
+        // P3 k = n - 1 forces a constant array: m of them.
+        t.eq(Solution1.count_good_arrays(n, m, n - 1), m);
+        // P4 k = 0: first value free, every later value
+        // differs from its predecessor.
+        t.eq(a2_count_good_arrays(n, m, 0), m * pow_small(m - 1, n - 1) % 1000000007);
+        // P5 binomial symmetry, cross-multiplied so no
+        // division is needed: a(k) and a(n - 1 - k) share
+        // C(n - 1, k) * m and differ only in the power of
+        // m - 1.
+        let mirror = a0_count_good_arrays(n, m, n - 1 - k);
+        t.eq(a0 * pow_small(m - 1, k) % 1000000007,
+             mirror * pow_small(m - 1, n - k - 1) % 1000000007);
+        // P6 appending one element: it differs (m - 1 ways,
+        // matches unchanged) or repeats (1 way, one more).
+        let repeat = if k == 0 { 0 } else { a0_count_good_arrays(n, m, k - 1) };
+        t.eq(Solution1.count_good_arrays(n + 1, m, k),
+             (a0 * (m - 1) + repeat) % 1000000007);
+        // P7 m = 1 leaves the single all-ones array, which
+        // matches everywhere and nowhere else.
+        t.eq(a2_count_good_arrays(n, 1, n - 1), 1);
+        t.eq(a2_count_good_arrays(n, 1, 0), if n == 1 { 1 } else { 0 });
+        // P8 the count is a residue, and at these sizes it
+        // is positive exactly when an array exists: always
+        // for m >= 2, and for m = 1 only at k = n - 1.
+        t.yes(want >= 0 and want < 1000000007 and
+              (want > 0) == (m >= 2 or k == n - 1));
+        // P9 consecutive-k ratio, cross-multiplied:
+        // a(k + 1) * (k + 1) * (m - 1) = a(k) * (n - 1 - k).
+        // At k = n - 1 step back one; n = 1 has no step.
+        if n == 1 {
+            t.eq(a0, m);
+        } else {
+            let kk = if k < n - 1 { k } else { k - 1 };
+            let here = a0_count_good_arrays(n, m, kk);
+            let step = a0_count_good_arrays(n, m, kk + 1);
+            t.eq(step * (kk + 1) % 1000000007 * (m - 1) % 1000000007,
+                 here * (n - 1 - kk) % 1000000007);
+        }
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
