@@ -1,0 +1,3 @@
+module maximum_number_of_distinct_elements_after_operations_bench
+
+go 1.24

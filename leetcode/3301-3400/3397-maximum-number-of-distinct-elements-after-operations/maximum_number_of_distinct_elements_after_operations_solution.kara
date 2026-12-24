@@ -1,0 +1,95 @@
+// LeetCode #3397: Maximum Number of Distinct Elements
+// After Operations -- the Solution arm: count frequencies
+// in a Map and keep the distinct values in a SortedSet,
+// then walk the distinct values in ascending order and
+// settle each run of equal elements at once. A run of c
+// copies of v can claim at most the free slots in
+// [max(v - k, prev + 1), v + k], so it takes
+// min(c, capacity) consecutive values starting there and
+// prev jumps to the last of them. Same optimum as the
+// per-element greedy, reached run by run instead.
+
+struct Solution {}
+
+impl Solution {
+    fn max_distinct_elements(nums: Vec[i64], k: i64) -> i64 {
+        let mut freq: Map[i64, i64] = Map.new();
+        let mut values: SortedSet[i64] = SortedSet.new();
+        for v in nums.iter() {
+            freq.insert(v, freq.get(v).unwrap_or(0) + 1);
+            values.insert(v);
+        }
+        let mut prev: Option[i64] = None;
+        let mut count = 0;
+        for v in values.iter() {
+            let lo = match prev {
+                Some(p) => (v - k).max(p + 1),
+                None => v - k,
+            };
+            let capacity = v + k - lo + 1;
+            if capacity > 0 {
+                let take = freq.get(v).unwrap_or(0).min(capacity);
+                count += take;
+                prev = Some(lo + take - 1);
+            }
+        }
+        count
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from 1..=`m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_distinct_elements([1, 2, 2, 3, 3, 4], 2),
+        Solution.max_distinct_elements([4, 4, 4, 4], 1),
+        Solution.max_distinct_elements([], 0),
+        Solution.max_distinct_elements([1], 0),
+        Solution.max_distinct_elements([5], 1000000000),
+        Solution.max_distinct_elements([1, 1], 0),
+        Solution.max_distinct_elements([1, 1], 1),
+        Solution.max_distinct_elements([1, 1, 1], 1),
+        Solution.max_distinct_elements([1, 1, 1, 1], 1),
+        Solution.max_distinct_elements([10, 10, 10], 0),
+        Solution.max_distinct_elements([3, 1, 2], 0),
+        Solution.max_distinct_elements([1000000000, 1000000000], 1000000000),
+        Solution.max_distinct_elements([1, 1000000000], 0),
+        Solution.max_distinct_elements([2, 2, 2, 2, 2], 2),
+        Solution.max_distinct_elements([7, 7, 7, 7, 7, 7, 7], 2),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 1..=50 repeated 20 times (1000 values)
+    // with k = 2; every integer from -1 to 52 is within 2 of
+    // some element and there are plenty of copies, so all 54
+    // of them can be taken.
+    let big: Vec[i64] = (0..1000).map(|i| i % 50 + 1).collect();
+    println(f"big case: {Solution.max_distinct_elements(big, 2)}");
+    // 2000 random cases: 1..12 values drawn from 1..=m for
+    // m in 1..8, with k in 0..3 -- small enough for the
+    // brute arm's literal assignment search.
+    let mut seed = 3397;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 8;
+        let k = next_random(mut seed) % 4;
+        let nums = random_nums(mut seed, n, m);
+        check = fold_check(check, Solution.max_distinct_elements(nums, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
