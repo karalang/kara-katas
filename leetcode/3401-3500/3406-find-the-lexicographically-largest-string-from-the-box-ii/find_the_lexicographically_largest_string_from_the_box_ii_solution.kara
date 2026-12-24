@@ -1,0 +1,99 @@
+// LeetCode #3406: Find the Lexicographically Largest String
+// From the Box II -- the Solution arm: spell out the
+// candidates that can win and take the max. The best piece
+// starting at position i is word[i..min(n, i + limit)] with
+// limit = n - num_friends + 1 the longest a piece can be,
+// and with more than one friend the answer starts with the
+// largest letter of the word (the candidate starting at
+// that letter does, and no candidate starts higher), so
+// only starts at that letter are spelled out: an iterator
+// closure filters the starts to the largest letter, builds
+// each candidate slice, and folds with max over the
+// strings themselves. Worst case quadratic on a constant
+// word, where every start survives the filter and every
+// candidate is long; the star arm's two-pointer scan is
+// the linear one. num_friends == 1 is the whole word (the
+// candidate list would also offer suffixes no one-piece
+// split produces).
+
+struct Solution {}
+
+impl Solution {
+    fn answer_string(word: String, num_friends: i64) -> String {
+        if num_friends == 1 {
+            return word.clone();
+        }
+        let n = word.len();
+        let limit = n - num_friends + 1;
+        let b = word.bytes();
+        let top = b.iter().max().unwrap();
+        (0..n).filter(|i| b[i] == top)
+              .map(|i| word[i..min(n, i + limit)].to_string())
+              .max().unwrap_or("")
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m`.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.answer_string("dbca", 2),
+        Solution.answer_string("gggg", 4),
+        Solution.answer_string("a", 1),
+        Solution.answer_string("z", 1),
+        Solution.answer_string("ab", 1),
+        Solution.answer_string("ab", 2),
+        Solution.answer_string("ba", 2),
+        Solution.answer_string("abc", 2),
+        Solution.answer_string("abc", 3),
+        Solution.answer_string("cba", 2),
+        Solution.answer_string("aaaa", 2),
+        Solution.answer_string("aaaa", 4),
+        Solution.answer_string("dbca", 1),
+        Solution.answer_string("dbca", 4),
+        Solution.answer_string("azby", 2),
+        Solution.answer_string("yaza", 3),
+    ];
+    println(shown.join(" "));
+    // the big line, at the II constraint scale: the alphabet
+    // cycled to 200000 letters with num_friends = 200000, so
+    // every piece is a single letter and the answer is the
+    // largest letter present, "z". The brute arm stays linear
+    // here: with as many parts as letters, each cut is forced.
+    let big = String.from_utf8((0..200000).map(|i| b'a' + (i % 26) as u8).collect()).unwrap();
+    println(f"big case: {Solution.answer_string(big, 200000)}");
+    // 2000 random cases: 1..12 letters over the first 1..4
+    // letters of the alphabet (small, so the brute arm's
+    // split enumeration stays cheap, and tie-heavy), with
+    // num_friends in 1..n. The checksum folds each answer's
+    // length, then its bytes one at a time, as
+    // check = (check * 131 + got) % 1000000007.
+    let mut seed = 3406;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 4;
+        let num_friends = 1 + next_random(mut seed) % n;
+        let word = random_string(mut seed, n, m);
+        check = fold_answer(check, Solution.answer_string(word, num_friends));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
