@@ -1,0 +1,163 @@
+// LeetCode #2557: Maximum Number of Integers to Choose
+// From a Range II -- the Solution arm: greedy over the
+// gaps between banned values, the way a first solution
+// is usually written. The banned values in [1, n] are
+// sorted and deduplicated, and the allowed integers are
+// the gaps between consecutive ones (with 0 and n + 1 as
+// sentinels). Gaps are taken smallest first: a gap
+// [first, last] is taken whole when its arithmetic-series
+// sum fits the remaining budget, and otherwise a binary
+// search inside the gap finds how many of its smallest
+// integers fit, which ends the walk -- every later
+// integer is larger than one that already did not fit.
+// Where the star arm searches one global threshold
+// against banned prefix sums, this arm spends the budget
+// gap by gap and never forms a prefix sum. Gap sums stay
+// under 10^18 at the stated constraints (a gap of at
+// most 10^9 integers each at most 10^9, halved), inside
+// i64. Banned values outside [1, n] and duplicates are
+// dropped first; n <= 0 and max_sum <= 0 answer 0,
+// outside the stated constraints.
+// O(b log b + b) time, O(b) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn max_count(banned: Vec[i64], n: i64, max_sum: i64) -> i64 {
+        if n <= 0 or max_sum <= 0 { return 0; }
+        let mut barred: Vec[i64] = banned.iter()
+            .filter(|b| b >= 1 and b <= n).collect();
+        barred.sort();
+        barred.dedup();
+        let mut remaining = max_sum;
+        let mut ans = 0;
+        let mut prev = 0;
+        for i in 0..(barred.len() + 1) {
+            let next = if i < barred.len() { barred[i] } else { n + 1 };
+            let first = prev + 1;
+            let last = next - 1;
+            if first <= last {
+                let gap = last - first + 1;
+                let whole = gap * (first + last) / 2;
+                if whole <= remaining {
+                    ans += gap;
+                    remaining -= whole;
+                } else {
+                    let mut lo = 0;
+                    let mut hi = gap;
+                    while lo < hi {
+                        let mid = lo + (hi - lo + 1) / 2;
+                        if mid * (2 * first + mid - 1) / 2 <= remaining {
+                            lo = mid;
+                        } else {
+                            hi = mid - 1;
+                        }
+                    }
+                    return ans + lo;
+                }
+            }
+            prev = next;
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+// a random case: usually n of 1..30 with 0..12 banned
+// values in 1..n + 5 (duplicates and values past n occur)
+// and a max_sum under 200, or a wide one up to about
+// 10^9 every eighth case; one case in 64 has n = 10^9
+// with up to 8 banned values anywhere in the range and a
+// max_sum under 100000, so the answer stays in the
+// hundreds and even the walking arm is cheap there
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64, i64) {
+    if next_random(mut seed) % 64 == 0 {
+        let blen = next_random(mut seed) % 9;
+        let mut banned: Vec[i64] = Vec.new();
+        for _ in 0..blen {
+            banned.push(1 + wide_random(mut seed) % 1000000000);
+        }
+        let max_sum = 1 + wide_random(mut seed) % 100000;
+        return (banned, 1000000000, max_sum);
+    }
+    let n = 1 + next_random(mut seed) % 30;
+    let blen = next_random(mut seed) % 13;
+    let mut banned: Vec[i64] = Vec.new();
+    for _ in 0..blen {
+        banned.push(1 + next_random(mut seed) % (n + 5));
+    }
+    let max_sum = if next_random(mut seed) % 8 == 0 {
+        wide_random(mut seed)
+    } else {
+        next_random(mut seed) % 200
+    };
+    (banned, n, max_sum)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_count([1, 4, 6], 6, 4),
+        Solution.max_count([4, 3, 5, 6], 7, 18),
+        Solution.max_count([1, 6, 5], 5, 6),
+        Solution.max_count([1, 2, 3, 4, 5, 6, 7], 8, 1),
+        Solution.max_count([11], 7, 50),
+        Solution.max_count(Vec.new(), 7, 50),
+        Solution.max_count([1], 1, 1),
+        Solution.max_count([2], 1, 1),
+        Solution.max_count([1, 1, 1], 10, 10),
+        Solution.max_count([5, 4, 3, 2, 1], 10, 100),
+        Solution.max_count([1000000000], 1000000000, 10),
+        Solution.max_count([1, 2, 3], 1000000000, 1000000),
+        Solution.max_count(Vec.new(), 1000000000, 5000050000),
+        Solution.max_count([1], 10, 0),
+        Solution.max_count([1], 10, -5),
+        Solution.max_count([3, 1], 0, 100),
+        Solution.max_count([2, 4, 6, 8], 9, 20),
+        Solution.max_count([1000000000, 999999999], 1000000000, 3),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every banned subset of [1, n] for n
+    // of 1..9 at eight max_sum values -- 8176 cases
+    let sums: Vec[i64] = [0, 1, 3, 6, 10, 15, 28, 45];
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..10 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 2; }
+        for mask in 0..combos {
+            let mut banned: Vec[i64] = Vec.new();
+            let mut bit = 1;
+            for i in 1..(n + 1) {
+                if (mask / bit) % 2 == 1 { banned.push(i); }
+                bit = bit * 2;
+            }
+            for max_sum in sums.iter() {
+                let got = Solution.max_count(banned, n, max_sum);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 8176 combos, {total} chosen in all, checksum {check}");
+    let mut seed = 2557;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (banned, n, max_sum) = random_case(mut seed);
+        let got = Solution.max_count(banned, n, max_sum);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} chosen in all, checksum {check}");
+}
