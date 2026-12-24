@@ -1,0 +1,54 @@
+// LeetCode #3428 bench -- Kara: the star arm (sort,
+// then a[i] * (F[i] + F[n-1-i]) with F from a
+// truncated Pascal row) on 10 arrays from the LCG,
+// each 20000 values in 0..32767 with k = 70, the
+// constraint maximum for k at a fifth of the
+// maximum n, so the O(n k) counting is measurable.
+// The checksum folds in each answer. Generation is
+// inside the timed region.
+
+fn min_max_sums(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or n == 0 {
+        return 0;
+    }
+    let kk = k.min(n);
+    let a = nums.sorted();
+    // cur[t] = C(m, t) for the current m, t < kk,
+    // starting at m = 0; f[m] = sum_{t<kk} C(m, t).
+    let mut cur: Vec[i64] = Vec.filled(kk, 0);
+    cur[0] = 1;
+    let mut f: Vec[i64] = Vec.filled(n, 0);
+    f[0] = 1;
+    for m in 0..n - 1 {
+        f[m + 1] = (2 * f[m] - cur[kk - 1]).rem_euclid(1000000007);
+        for t in (1..kk).rev() {
+            cur[t] = (cur[t] + cur[t - 1]) % 1000000007;
+        }
+    }
+    let mut ans = 0;
+    for i in 0..n {
+        let ways = f[i] + f[n - 1 - i];
+        ans = (ans + a[i].rem_euclid(1000000007) * ways) % 1000000007;
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3428;
+    let mut check: i64 = 0;
+    for _q in 0..10 {
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..20000 {
+            nums.push(next_random(mut seed));
+        }
+        let got = min_max_sums(nums, 70);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"10 queries: checksum {check}");
+}
