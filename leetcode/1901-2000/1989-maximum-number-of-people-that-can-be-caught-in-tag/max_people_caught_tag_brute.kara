@@ -1,0 +1,84 @@
+// LeetCode #1989: Maximum Number of People That Can Be Caught in
+// Tag -- the brute arm: exhaustive backtracking over the
+// bipartite matching, literally. Catchers are considered one at
+// a time; each either catches nobody or catches any one still
+// uncaught target within dist, and the best total over every
+// choice is the answer. No greedy exchange argument anywhere.
+// Exponential in the team size, so the harness runs it on the
+// small random cases only.
+
+fn search(catchers: Vec[i64], targets: Vec[i64], dist: i64, idx: i64, used: Vec[bool]) -> i64 {
+    if idx == catchers.len() { return 0; }
+    let mut best = search(catchers, targets, dist, idx + 1, used);
+    for t in 0..targets.len() {
+        if not used[t] and (catchers[idx] - targets[t]).abs() <= dist {
+            let mut next_used = used.clone();
+            next_used[t] = true;
+            let cand = 1 + search(catchers, targets, dist, idx + 1, next_used);
+            if cand > best { best = cand; }
+        }
+    }
+    best
+}
+
+fn max_people_caught_tag_brute(team: Vec[i64], dist: i64) -> i64 {
+    let mut catchers: Vec[i64] = [];
+    let mut targets: Vec[i64] = [];
+    for i in 0..team.len() {
+        if team[i] == 1 { catchers.push(i); } else { targets.push(i); }
+    }
+    search(catchers, targets, dist, 0, Vec.filled(targets.len(), false))
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random team of n people (each 0 or 1 from the LCG) and a dist
+// of 1 to 4, drawn first
+fn draw_team(seed: mut ref i64, n: i64) -> (Vec[i64], i64) {
+    let dist = 1 + next_random(mut seed) % 4;
+    let mut team: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { team[i] = next_random(mut seed) % 2; }
+    (team, dist)
+}
+
+// a random case: 1 to max_n people, dist 1 to n
+fn random_case(seed: mut ref i64, max_n: i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % max_n;
+    let dist = 1 + next_random(mut seed) % n;
+    let mut team: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { team[i] = next_random(mut seed) % 2; }
+    (team, dist)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        max_people_caught_tag_brute([0, 1, 0, 1, 0], 3),
+        max_people_caught_tag_brute([1], 1),
+        max_people_caught_tag_brute([0], 1),
+        max_people_caught_tag_brute([1, 0, 0, 1, 0], 1),
+        max_people_caught_tag_brute([1, 1, 0, 0], 1),
+        max_people_caught_tag_brute([0, 0, 0], 3),
+        max_people_caught_tag_brute([1, 0], 1),
+        max_people_caught_tag_brute([0, 1], 1),
+        max_people_caught_tag_brute([1, 0, 0], 1),
+        max_people_caught_tag_brute([0, 0, 1], 1),
+        max_people_caught_tag_brute([1, 0, 0, 0, 1], 2),
+        max_people_caught_tag_brute([0, 1, 1, 0], 1),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    let mut seed = 1989;
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let (team, dist) = random_case(mut seed, 10);
+        let got = max_people_caught_tag_brute(team, dist);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 small random cases: {total} caught, checksum {check}");
+}
