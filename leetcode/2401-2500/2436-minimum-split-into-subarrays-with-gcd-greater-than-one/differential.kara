@@ -1,0 +1,338 @@
+// LeetCode #2436: Minimum Split Into Subarrays With GCD
+// Greater Than One -- differential test of the three arms
+// against a cut-mask oracle, with seven more properties.
+// Cases use the harness recipe (1..9 elements, values
+// 1..12, the 1s deliberately outside the stated constraints
+// so the -1 extension is checked as well). The oracle assumes
+// neither greediness nor DP: it enumerates every subset of
+// the n - 1 cut positions and keeps the fewest segments among
+// the splits where every segment has a common divisor above
+// 1, found by trying candidate divisors directly.
+
+// ---- minimum_splits.kara ----
+// LeetCode #2436: Minimum Split Into Subarrays With GCD
+// Greater Than One -- the star arm: greedy, cut as late as
+// possible. Keep the GCD `g` of the current segment; while
+// folding in the next element keeps it above 1, extend, and
+// the moment it would fall to 1, cut before that element and
+// start a fresh segment there. Extending a segment can only
+// divide its GCD down, and any part of a valid segment is
+// itself valid (its GCD is a multiple of the whole segment's),
+// so the longest valid first segment can replace the first
+// segment of any optimal split without raising the count --
+// and the same holds for the remainder. Under the stated
+// constraints every value is at least 2, so a singleton is
+// always valid and a split always exists; the -1 here is only
+// for the out-of-constraints extension where a 1 appears (no
+// segment containing it can have GCD above 1), and the empty
+// array answers 0. O(n log V) time, O(1) extra space.
+
+fn a0_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn a0_minimum_splits(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 { return 0; }
+    let mut parts = 1;
+    let mut g = nums[0];
+    if g == 1 { return -1; }
+    for i in 1..nums.len() {
+        let h = a0_gcd(g, nums[i]);
+        if h == 1 {
+            if nums[i] == 1 { return -1; }
+            parts += 1;
+            g = nums[i];
+        } else {
+            g = h;
+        }
+    }
+    parts
+}
+
+
+// ---- minimum_splits_solution.kara ----
+// LeetCode #2436: Minimum Split Into Subarrays With GCD
+// Greater Than One -- the Solution arm: dynamic programming
+// over prefixes. `dp[i]` is the fewest segments covering the
+// first `i` elements; from each right end the last segment is
+// grown leftwards, its GCD folded in one element at a time,
+// and every start that keeps the GCD above 1 offers
+// `dp[start] + 1`. Growing leftwards can only divide the GCD
+// down, so once it reaches 1 no longer last segment ending
+// here can work and the inner walk stops. No greedy claim is
+// made -- every split point is priced. The empty array
+// answers 0, and a 1 anywhere (outside the stated
+// constraints, where every value is at least 2) leaves
+// `dp[n]` unreachable and answers -1. O(n^2 log V) time at
+// worst, O(n) extra space.
+
+fn a1_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a1_gcd(b, a % b) }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_splits(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut dp: Vec[i64] = Vec.filled(n + 1, n + 1);
+        dp[0] = 0;
+        for i in 1..(n + 1) {
+            let mut g = 0;
+            let mut j = i;
+            while j > 0 {
+                j -= 1;
+                g = a1_gcd(g, nums[j]);
+                if g == 1 { break; }
+                if dp[j] + 1 < dp[i] { dp[i] = dp[j] + 1; }
+            }
+        }
+        if dp[n] > n { -1 } else { dp[n] }
+    }
+}
+
+
+// ---- minimum_splits_brute.kara ----
+// LeetCode #2436: Minimum Split Into Subarrays With GCD
+// Greater Than One -- the brute arm: the definition, read
+// literally. From each position, try every possible end for
+// the next segment; a segment is valid exactly when some
+// integer above 1 divides every element in it, checked by
+// trying each candidate divisor up to the segment's smallest
+// element -- no Euclid, no running GCD, no greedy or DP
+// structure assumed. The answer is one plus the best answer
+// for the remainder, minimised over the valid ends, or -1
+// when no end works (only possible when a 1 is present,
+// outside the stated constraints); the empty remainder
+// answers 0. Exponential, so the harness keeps n <= 9.
+
+fn a2_segment_valid(nums: Vec[i64], l: i64, r: i64) -> bool {
+    let mut smallest = nums[l];
+    for k in l..(r + 1) {
+        if nums[k] < smallest { smallest = nums[k]; }
+    }
+    if smallest < 2 { return false; }
+    // a common divisor above 1 has a prime factor, and that
+    // prime divides `smallest`, so the candidates are exactly
+    // the prime factors of `smallest`, found by trial division
+    // (trying every d up to `smallest` would scan to 10^9 on a
+    // large prime singleton)
+    let mut rest = smallest;
+    let mut d = 2;
+    while d * d <= rest {
+        if rest % d == 0 {
+            let mut divides_all = true;
+            for k in l..(r + 1) {
+                if nums[k] % d != 0 {
+                    divides_all = false;
+                    break;
+                }
+            }
+            if divides_all { return true; }
+            while rest % d == 0 { rest = rest / d; }
+        }
+        d += 1;
+    }
+    if rest > 1 {
+        let mut divides_all = true;
+        for k in l..(r + 1) {
+            if nums[k] % rest != 0 {
+                divides_all = false;
+                break;
+            }
+        }
+        if divides_all { return true; }
+    }
+    false
+}
+
+fn a2_best_from(nums: Vec[i64], pos: i64) -> i64 {
+    let n = nums.len();
+    if pos == n { return 0; }
+    let mut best = n + 1;
+    for end in pos..n {
+        if a2_segment_valid(nums, pos, end) {
+            let rest = a2_best_from(nums, end + 1);
+            if rest >= 0 and rest + 1 < best { best = rest + 1; }
+        }
+    }
+    if best == n + 1 { -1 } else { best }
+}
+
+fn a2_minimum_splits(nums: Vec[i64]) -> i64 {
+    a2_best_from(nums, 0)
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// a segment is valid exactly when some d above 1 divides
+// every element in it
+fn oracle_segment_valid(nums: Vec[i64], l: i64, r: i64) -> bool {
+    let mut smallest = nums[l];
+    for k in l..(r + 1) {
+        if nums[k] < smallest { smallest = nums[k]; }
+    }
+    if smallest < 2 { return false; }
+    // a common divisor above 1 has a prime factor, and that
+    // prime divides `smallest`, so the candidates are exactly
+    // the prime factors of `smallest`, found by trial division
+    // (trying every d up to `smallest` would scan to 10^9 on a
+    // large prime singleton)
+    let mut rest = smallest;
+    let mut d = 2;
+    while d * d <= rest {
+        if rest % d == 0 {
+            let mut divides_all = true;
+            for k in l..(r + 1) {
+                if nums[k] % d != 0 {
+                    divides_all = false;
+                    break;
+                }
+            }
+            if divides_all { return true; }
+            while rest % d == 0 { rest = rest / d; }
+        }
+        d += 1;
+    }
+    if rest > 1 {
+        let mut divides_all = true;
+        for k in l..(r + 1) {
+            if nums[k] % rest != 0 {
+                divides_all = false;
+                break;
+            }
+        }
+        if divides_all { return true; }
+    }
+    false
+}
+
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    // segment validity, by candidate divisors, tabulated once
+    // (flat, index l * n + r) so the mask walk is lookups
+    let mut seg_ok: Vec[bool] = Vec.filled(n * n, false);
+    for l in 0..n {
+        for r in l..n {
+            seg_ok[l * n + r] = oracle_segment_valid(nums, l, r);
+        }
+    }
+    let mut combos = 1;
+    for _ in 1..n { combos = combos * 2; }
+    let mut best = n + 1;
+    for mask in 0..combos {
+        let mut parts = 1;
+        let mut start = 0;
+        let mut valid = true;
+        let mut rest = mask;
+        for i in 0..(n - 1) {
+            if rest % 2 == 1 {
+                if not seg_ok[start * n + i] {
+                    valid = false;
+                    break;
+                }
+                parts += 1;
+                start = i + 1;
+            }
+            rest = rest / 2;
+        }
+        if valid and not seg_ok[start * n + (n - 1)] { valid = false; }
+        if valid and parts < best { best = parts; }
+    }
+    if best == n + 1 { -1 } else { best }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 elements, values 1..12
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2436;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_minimum_splits(nums);
+        let a1 = Solution1.minimum_splits(nums);
+        let a2 = a2_minimum_splits(nums);
+        t.eq(a0, want);  // P1 arms = cut-mask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 -1 exactly when a 1 is present; otherwise the
+        // answer is between 1 and the n singletons
+        let mut has_one = false;
+        for x in nums.iter() { if x == 1 { has_one = true; } }
+        t.yes(if has_one { a0 == -1 } else { a0 >= 1 and a0 <= n });
+        // P3 reversing the array changes nothing -- a split
+        // reversed is a split with the same segment GCDs
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_minimum_splits(reversed), a0);
+        // P4 squaring every element changes nothing:
+        // gcd(x^2, y^2) = gcd(x, y)^2, above 1 exactly when
+        // gcd(x, y) is, and 1 stays 1
+        let mut squared: Vec[i64] = Vec.new();
+        for x in nums.iter() { squared.push(x * x); }
+        t.eq(a0_minimum_splits(squared), a0);
+        // P5 appending a copy of the last element changes
+        // nothing -- it can always join the last segment,
+        // whose GCD it does not move, and no split of the
+        // longer array beats the shorter one's optimum
+        let mut appended = nums.clone();
+        appended.push(nums[n - 1]);
+        t.eq(a0_minimum_splits(appended), a0);
+        // P6 prepending a copy of the first element likewise
+        let mut prepended: Vec[i64] = [nums[0]];
+        for x in nums.iter() { prepended.push(x); }
+        t.eq(a0_minimum_splits(prepended), a0);
+        // P7 every element multiplied by 6: the whole array
+        // is one segment (6 divides every element), even
+        // where a 1 made the original impossible
+        let mut scaled: Vec[i64] = Vec.new();
+        for x in nums.iter() { scaled.push(x * 6); }
+        t.eq(a0_minimum_splits(scaled), 1);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want + 2) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
