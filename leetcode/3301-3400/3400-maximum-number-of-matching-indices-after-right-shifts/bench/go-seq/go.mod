@@ -1,0 +1,3 @@
+module maximum_number_of_matching_indices_after_right_shifts_bench
+
+go 1.24

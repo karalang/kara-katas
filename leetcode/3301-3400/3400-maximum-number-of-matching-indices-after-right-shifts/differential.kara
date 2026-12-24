@@ -1,0 +1,200 @@
+// LeetCode #3400: Maximum Number of Matching Indices After
+// Right Shifts -- differential test of the three arms
+// against a literal-rotation oracle, with nine more
+// properties. Cases are random array pairs from the LCG
+// (length 1..40, values drawn from 1..=m for m in 1..8),
+// the same generation style as each arm's harness.
+
+// ---- maximum_number_of_matching_indices_after_right_shifts.kara ----
+
+fn a0_maximum_matching_indices(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut pos: Map[i64, Vec[i64]] = Map.new();
+    for (j, v) in nums2.iter().enumerate() {
+        pos.entry(v).or_insert([]).push(j);
+    }
+    let mut counts: Map[i64, i64] = Map.new();
+    for (i, v) in nums1.iter().enumerate() {
+        match pos.get(v) {
+            Some(list) => {
+                for j in list.iter() {
+                    let k = (j - i + n) % n;
+                    counts.insert(k, counts.get(k).unwrap_or(0) + 1);
+                }
+            },
+            None => {},
+        }
+    }
+    counts.values().max().unwrap_or(0)
+}
+
+// ---- maximum_number_of_matching_indices_after_right_shifts_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_matching_indices(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+        let n = nums1.len();
+        (0..n).map(|k| {
+            nums1[n - k..].iter()
+                .chain(nums1[..n - k].iter())
+                .zip(nums2.iter())
+                .filter(|(a, b)| a == b)
+                .count()
+        }).max().unwrap_or(0)
+    }
+}
+
+// ---- maximum_number_of_matching_indices_after_right_shifts_brute.kara ----
+
+fn a2_maximum_matching_indices(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut cur = nums1.clone();
+    let mut best = 0;
+    for _ in 0..n {
+        let mut cnt = 0;
+        for i in 0..n {
+            if cur[i] == nums2[i] {
+                cnt += 1;
+            }
+        }
+        if cnt > best {
+            best = cnt;
+        }
+        match cur.pop() {
+            Some(last) => { cur.insert(0, last); },
+            None => {},
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: literally every rotation, scored by the index
+// formula -- after k right shifts, position i holds the
+// element originally at (i - k) mod n. No arm scores
+// rotations this way: the star counts offset votes, the
+// solution zips chained slices, the brute rotates a copy.
+fn rotation_score(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> i64 {
+    let n = nums1.len();
+    let mut cnt = 0;
+    for i in 0..n {
+        if nums1[(i - k + n) % n] == nums2[i] {
+            cnt += 1;
+        }
+    }
+    cnt
+}
+
+fn oracle(nums1: Vec[i64], nums2: Vec[i64]) -> i64 {
+    let n = nums1.len();
+    let mut best = 0;
+    for k in 0..n {
+        let cnt = rotation_score(nums1, nums2, k);
+        if cnt > best {
+            best = cnt;
+        }
+    }
+    best
+}
+
+// nums right-shifted by r positions, built by index formula.
+fn rotated(nums: Vec[i64], r: i64) -> Vec[i64] {
+    let n = nums.len();
+    (0..n).map(|i| nums[(i - r + n) % n]).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3400;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 40;
+        let m = 1 + next_random(mut seed) % 8;
+        let nums1 = random_nums(mut seed, n, m);
+        let nums2 = random_nums(mut seed, n, m);
+        let want = oracle(nums1, nums2);
+        let a0 = a0_maximum_matching_indices(nums1, nums2);
+        let a1 = Solution1.maximum_matching_indices(nums1, nums2);
+        let a2 = a2_maximum_matching_indices(nums1, nums2);
+        t.eq(a0, want);  // P1 arms = literal-rotation oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let r = n / 2;
+        // P2 pre-rotating nums1 only relabels which shift
+        // count achieves each rotation, so the maximum is
+        // unchanged.
+        t.eq(a0_maximum_matching_indices(rotated(nums1, r), nums2), want);
+        // P3 pre-rotating nums2 likewise: the set of
+        // relative alignments is the same.
+        t.eq(Solution1.maximum_matching_indices(nums1, rotated(nums2, r)), want);
+        // P4 shifting every value in both arrays up by 1000
+        // preserves which pairs are equal.
+        let shifted1: Vec[i64] = nums1.iter().map(|v| v + 1000).collect();
+        let shifted2: Vec[i64] = nums2.iter().map(|v| v + 1000).collect();
+        t.eq(a2_maximum_matching_indices(shifted1, shifted2), want);
+        // P5 scaling both arrays by 7 and adding 1 is
+        // injective, so it also preserves the answer.
+        let scaled1: Vec[i64] = nums1.iter().map(|v| v * 7 + 1).collect();
+        let scaled2: Vec[i64] = nums2.iter().map(|v| v * 7 + 1).collect();
+        t.eq(a0_maximum_matching_indices(scaled1, scaled2), want);
+        // P6 swapping the arrays preserves the answer:
+        // rotating nums2 by n - k undoes a k-rotation of
+        // nums1, pairing up the same positions.
+        t.eq(Solution1.maximum_matching_indices(nums2, nums1), want);
+        // P7 reversing both arrays preserves the answer: a
+        // rotation of the reversed array is the reverse of
+        // some rotation, with the same matches mirrored.
+        let rev1: Vec[i64] = nums1.iter().rev().collect();
+        let rev2: Vec[i64] = nums2.iter().rev().collect();
+        t.eq(a0_maximum_matching_indices(rev1, rev2), want);
+        // P8 bounds and attainment, literally: the answer
+        // lies in 0..=n, some rotation scores exactly it,
+        // and no rotation scores more.
+        t.yes(want >= 0 and want <= n);
+        let mut attained = false;
+        let mut exceeded = false;
+        for k in 0..n {
+            let cnt = rotation_score(nums1, nums2, k);
+            if cnt == want { attained = true; }
+            if cnt > want { exceeded = true; }
+        }
+        t.yes(attained);
+        t.yes(not exceeded);
+        // P9 a nums2 that is literally a rotation of nums1
+        // matches everywhere; constant arrays match
+        // everywhere or nowhere.
+        t.eq(a0_maximum_matching_indices(nums1, rotated(nums1, r)), n);
+        let sevens: Vec[i64] = (0..n).map(|_| 7).collect();
+        let eights: Vec[i64] = (0..n).map(|_| 8).collect();
+        t.eq(Solution1.maximum_matching_indices(sevens, sevens.clone()), n);
+        t.eq(a2_maximum_matching_indices(sevens, eights), 0);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
