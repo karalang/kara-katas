@@ -1,0 +1,150 @@
+// LeetCode #1903: Largest Odd Number in String --
+// differential test of the three arms against the statement read
+// literally, with five more properties.
+
+// ---- largest_odd.kara ----
+
+fn a0_largest_odd(num: String) -> String {
+    let at = ["1", "3", "5", "7", "9"].iter()
+        .filter_map(|d| num.rfind(d))
+        .max();
+    match at {
+        Some(i) => num[0..i + 1].to_string(),
+        None => "".to_string(),
+    }
+}
+
+// ---- largest_odd_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn largest_odd(num: own String) -> String {
+        match num.chars().rev().position(|c| (c as i64 - '0' as i64) % 2 == 1) {
+            Some(off) => num[0..num.len() - off].to_string(),
+            None => "".to_string(),
+        }
+    }
+}
+
+// ---- largest_odd_brute.kara ----
+
+fn a2_largest_odd(num: String) -> String {
+    let digits: Vec[char] = num.chars().collect();
+    for end in (1..digits.len() + 1).rev() {
+        if (digits[end - 1] as i64 - '0' as i64) % 2 == 1 {
+            return num[0..end].to_string();
+        }
+    }
+    "".to_string()
+}
+
+// ---- literal + properties -------------------------------------------------
+
+// is the odd substring num[s..e] worth more than num[bs..be], as
+// numbers? Leading zeros do not count toward the length.
+fn worth_more(digits: Vec[u8], s: i64, e: i64, bs: i64, be: i64) -> bool {
+    let mut a = s;
+    while a < e - 1 and digits[a] == b'0' { a += 1; }
+    let mut b = bs;
+    while b < be - 1 and digits[b] == b'0' { b += 1; }
+    if e - a != be - b { return e - a > be - b; }
+    for i in 0..e - a {
+        if digits[a + i] != digits[b + i] {
+            return digits[a + i] > digits[b + i];
+        }
+    }
+    false
+}
+
+// the statement read literally: every non-empty substring ending in
+// an odd digit is a candidate; keep the largest-valued one
+fn literal(num: String) -> String {
+    let digits: Vec[u8] = num.bytes().to_vec();
+    let mut best_start: i64 = -1;
+    let mut best_end: i64 = 0;
+    for s in 0..digits.len() {
+        for e in s + 1..digits.len() + 1 {
+            if (digits[e - 1] - b'0') % 2 == 1
+                and (best_start < 0 or worth_more(digits, s, e, best_start, best_end)) {
+                best_start = s;
+                best_end = e;
+            }
+        }
+    }
+    if best_start < 0 { "".to_string() } else { num[best_start..best_end].to_string() }
+}
+
+// the answer is a prefix of num, empty or ending in an odd digit,
+// and every digit after it is even: the rightmost odd digit decides
+fn tight(num: String, ans: String) -> bool {
+    let digits: Vec[u8] = num.bytes().to_vec();
+    let got: Vec[u8] = ans.bytes().to_vec();
+    if got.len() > digits.len() { return false; }
+    for i in 0..got.len() {
+        if got[i] != digits[i] { return false; }
+    }
+    if got.len() > 0 and (got[got.len() - 1] - b'0') % 2 == 0 { return false; }
+    for i in got.len()..digits.len() {
+        if (digits[i] - b'0') % 2 == 1 { return false; }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_num(seed: mut ref i64, n: i64) -> String {
+    let mut s = String.new();
+    for i in 0..n {
+        let r = next_random(mut seed);
+        let d = if i == 0 and n > 1 { 1 + r % 9 } else { r % 10 };
+        s.push((b'0' + d as u8) as char);
+    }
+    s
+}
+
+fn digit_sum(s: String) -> i64 {
+    s.chars().map(|c| c as i64 - '0' as i64).sum()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1903;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let num = random_num(mut seed, n);
+        let want = literal(num);
+        let a0 = a0_largest_odd(num);
+        let a1 = Solution1.largest_odd(num.clone());
+        let a2 = a2_largest_odd(num);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(tight(num, a0));  // P2 prefix through the rightmost odd digit
+        t.eq(a0_largest_odd(f"{num}2"), a0);  // P3 an even digit appended changes nothing
+        t.eq(a0_largest_odd(f"{num}7"), f"{num}7");  // P4 an odd digit appended takes all
+        let prepended = if a0.len() == 0 { "".to_string() } else { f"2{a0}" };
+        t.eq(a0_largest_odd(f"2{num}"), prepended);  // P5 prepending 2 prepends it to the answer
+        t.eq(a0, a1);  // P6 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want.len() * 1000 + digit_sum(want)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
