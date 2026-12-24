@@ -1,0 +1,3 @@
+module longest_subsequence_with_decreasing_adjacent_difference_bench
+
+go 1.24

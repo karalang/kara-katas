@@ -1,0 +1,230 @@
+// LeetCode #3409: Longest Subsequence With Decreasing
+// Adjacent Difference -- differential test of the three
+// arms against a forward-extension oracle, with nine
+// more properties. Cases are random small arrays from
+// the LCG (length 2..10, values from 1..=m for m in
+// 1..5), small enough for the brute arm to enumerate.
+
+// ---- longest_subsequence_with_decreasing_adjacent_difference.kara ----
+
+fn a0_longest_subsequence(nums: Vec[i64]) -> i64 {
+    let mut dp: Vec[i64] = Vec.filled(301 * 300, 0);
+    let mut ans = 0;
+    for i in 0..nums.len() {
+        let x = nums[i];
+        let mut suffix = 0;
+        for d in (0..300).rev() {
+            let mut best = 0;
+            if x - d >= 1 {
+                best = best.max(dp[(x - d) * 300 + d]);
+            }
+            if x + d <= 300 {
+                best = best.max(dp[(x + d) * 300 + d]);
+            }
+            let cur = if best > 0 { best + 1 } else { 0 };
+            suffix = suffix.max(cur);
+            let val = suffix.max(1);
+            if val > dp[x * 300 + d] {
+                dp[x * 300 + d] = val;
+            }
+        }
+        ans = ans.max(suffix).max(1);
+    }
+    ans
+}
+
+// ---- longest_subsequence_with_decreasing_adjacent_difference_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_subsequence(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n == 0 {
+            return 0;
+        }
+        let mut dp: Vec[i64] = Vec.filled(n * n, 0);
+        let mut ans = 1;
+        for i in 0..n {
+            let mut exact: Vec[i64] = Vec.filled(300, 0);
+            for k in 0..i {
+                let d = (nums[i] - nums[k]).abs();
+                exact[d] = exact[d].max(dp[k * n + i]);
+            }
+            let mut suffix: Vec[i64] = Vec.filled(301, 0);
+            for d in (0..300).rev() {
+                suffix[d] = exact[d].max(suffix[d + 1]);
+            }
+            for j in i + 1..n {
+                let d = (nums[j] - nums[i]).abs();
+                let cand = if suffix[d] > 0 { suffix[d] + 1 } else { 2 };
+                dp[i * n + j] = cand;
+                ans = ans.max(cand);
+            }
+        }
+        ans
+    }
+}
+
+// ---- longest_subsequence_with_decreasing_adjacent_difference_brute.kara ----
+
+fn a2_extend(
+    nums: ref Vec[i64],
+    pos: i64,
+    last: i64,
+    cap: i64,
+    length: i64,
+    best: mut ref i64,
+) {
+    if length > *best {
+        *best = length;
+    }
+    if length + (nums.len() - pos) <= *best {
+        return;
+    }
+    if pos >= nums.len() {
+        return;
+    }
+    let d = if length == 0 {
+        300
+    } else {
+        (nums[pos] - last).abs()
+    };
+    if length == 0 or d <= cap {
+        a2_extend(nums, pos + 1, nums[pos], d, length + 1, mut best);
+    }
+    a2_extend(nums, pos + 1, last, cap, length, mut best);
+}
+
+fn a2_longest_subsequence(nums: Vec[i64]) -> i64 {
+    let mut best = 0;
+    a2_extend(nums, 0, 0, 300, 0, mut best);
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: memoised forward extension. From a picked
+// index i with difference cap, the best continuation
+// scans every later j whose difference from nums[i] is
+// at most cap and recurses with that difference as the
+// new cap; the answer maximises over the first pick
+// with cap 300. No arm works forwards from a picked
+// index: the star folds predecessors by value, the
+// solution arm builds index pairs backwards, and the
+// brute enumerates include/skip choices.
+fn oracle_extend(
+    nums: ref Vec[i64],
+    i: i64,
+    cap: i64,
+    memo: mut ref Vec[i64],
+) -> i64 {
+    let idx = i * 301 + cap;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let mut best = 0;
+    for j in i + 1..nums.len() {
+        let d = (nums[j] - nums[i]).abs();
+        if d <= cap {
+            let cand = 1 + oracle_extend(nums, j, d, mut memo);
+            best = best.max(cand);
+        }
+    }
+    memo[idx] = best;
+    best
+}
+
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut memo: Vec[i64] = Vec.filled(n * 301, -1);
+    let mut ans = 1;
+    for i in 0..n {
+        let cand = 1 + oracle_extend(nums, i, 300, mut memo);
+        ans = ans.max(cand);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from 1..=`m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3409;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % 5;
+        let nums = random_nums(mut seed, n, m);
+        let want = oracle(nums);
+        let a0 = a0_longest_subsequence(nums);
+        let a1 = Solution1.longest_subsequence(nums);
+        let a2 = a2_longest_subsequence(nums);
+        t.eq(a0, want);  // P1 arms = forward-extension oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: any two elements form a valid
+        // subsequence, and none beats the whole array.
+        t.yes(want >= 2 and want <= n);
+        // P3 appending a copy of the last element can
+        // add at most that one element, and never hurts.
+        let mut ext = nums.clone();
+        ext.push(nums[n - 1]);
+        let ext_ans = a0_longest_subsequence(ext);
+        t.yes(ext_ans >= want and ext_ans <= want + 1);
+        // P4 translation invariance: shifting every
+        // value by 10 changes no difference.
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 10).collect();
+        t.eq(a0_longest_subsequence(shifted), want);
+        // P5 reflection invariance: v -> 301 - v also
+        // changes no absolute difference.
+        let reflected: Vec[i64] = nums.iter().map(|x| 301 - x).collect();
+        t.eq(Solution1.longest_subsequence(reflected), want);
+        // P6 a constant array is wholly valid (every
+        // difference is 0).
+        t.eq(a2_longest_subsequence(Vec.filled(n, nums[0])), n);
+        // P7 alternating extremes are wholly valid
+        // (every difference is 299).
+        let alternating: Vec[i64] = (0..n)
+            .map(|i| if i % 2 == 0 { 1 } else { 300 })
+            .collect();
+        t.eq(a0_longest_subsequence(alternating), n);
+        // P8 dropping the last element loses at most
+        // one from the answer and never gains.
+        let prefix: Vec[i64] = nums[0..n - 1].to_vec();
+        let prefix_ans = a0_longest_subsequence(prefix);
+        t.yes(prefix_ans <= want and prefix_ans >= want - 1);
+        // P9 dropping the first element likewise.
+        let tail: Vec[i64] = nums[1..].to_vec();
+        let tail_ans = Solution1.longest_subsequence(tail);
+        t.yes(tail_ans <= want and tail_ans >= want - 1);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
