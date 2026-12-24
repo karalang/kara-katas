@@ -1,0 +1,88 @@
+// LeetCode #1999: Smallest Greater Multiple Made of Two Digits --
+// the Solution arm: enumerate candidates by length and mask with
+// iterator idioms. `flat_map` walks lengths 1..10 and, for each
+// length, masks in ascending order; a mask bit picks the larger
+// digit where it is set and the smaller where it is clear, most
+// significant bit first, so candidates arrive in increasing numeric
+// order and `find` returns the first that is strictly greater than
+// k, within the 2147483647 cap, and a multiple of k. Masks whose
+// leading digit would be 0 are skipped by starting the mask range
+// at the halfway point when the smaller digit is 0, and equal
+// digits collapse to one mask per length. No candidate at all
+// means -1.
+
+struct Solution {}
+
+impl Solution {
+    fn smallest_greater_multiple_two_digits(k: i64, digit1: i64, digit2: i64) -> i64 {
+        let lo = digit1.min(digit2);
+        let hi = digit1.max(digit2);
+        let found = (1..11).flat_map(|len| {
+            let start = if lo == 0 and lo != hi { 1 << (len - 1) } else { 0 };
+            let end = if lo == hi { 1 } else { 1 << len };
+            (start..end).map(|mask| {
+                let mut v: i64 = 0;
+                for pos in 0..len {
+                    let bit = (mask >> (len - 1 - pos)) & 1;
+                    v = v * 10 + if bit == 1 { hi } else { lo };
+                }
+                v
+            })
+        }).find(|v| v > k and v <= 2147483647 and v % k == 0);
+        match found {
+            Some(v) => v,
+            None => -1
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.smallest_greater_multiple_two_digits(4, 0, 4),
+        Solution.smallest_greater_multiple_two_digits(7, 1, 2),
+        Solution.smallest_greater_multiple_two_digits(5, 0, 0),
+        Solution.smallest_greater_multiple_two_digits(1, 1, 2),
+        Solution.smallest_greater_multiple_two_digits(2, 1, 2),
+        Solution.smallest_greater_multiple_two_digits(3, 0, 1),
+        Solution.smallest_greater_multiple_two_digits(6, 2, 4),
+        Solution.smallest_greater_multiple_two_digits(8, 0, 8),
+        Solution.smallest_greater_multiple_two_digits(9, 9, 0),
+        Solution.smallest_greater_multiple_two_digits(10, 9, 9),
+        Solution.smallest_greater_multiple_two_digits(1000, 1, 0),
+        Solution.smallest_greater_multiple_two_digits(999, 9, 9),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // the big line: every k in 1..1000 against ten digit pairs
+    // (p, (3p + 1) % 10) for p in 0..9 -- 10000 combos. The checksum
+    // folds in got + 1, so a -1 answer contributes 0 rather than
+    // dragging the running checksum negative.
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    for k in 1..1001 {
+        for p in 0..10 {
+            let got = Solution.smallest_greater_multiple_two_digits(k, p, (p * 3 + 1) % 10);
+            if got > 0 { found += 1; }
+            check = (check * 131 + got + 1) % 1000000007;
+        }
+    }
+    println(f"big sweep: 10000 combos, {found} found, checksum {check}");
+    let mut seed = 1999;
+    check = 0;
+    found = 0;
+    for _ in 0..2000 {
+        let k = 1 + next_random(mut seed) % 1000;
+        let d1 = next_random(mut seed) % 10;
+        let d2 = next_random(mut seed) % 10;
+        let got = Solution.smallest_greater_multiple_two_digits(k, d1, d2);
+        if got > 0 { found += 1; }
+        check = (check * 131 + got + 1) % 1000000007;
+    }
+    println(f"2000 random cases: {found} found, checksum {check}");
+}

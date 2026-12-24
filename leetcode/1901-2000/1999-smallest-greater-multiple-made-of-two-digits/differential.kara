@@ -1,0 +1,192 @@
+// LeetCode #1999: Smallest Greater Multiple Made of Two Digits --
+// differential test of the three arms against a literal oracle,
+// with eight more properties. Cases are constructed (see
+// constructed_case) so an answer always exists within a small
+// witness, which is what keeps the brute arm's literal multiple
+// scan feasible; the -1 side is covered by the shown examples in
+// each arm's harness and by properties P6 and P7 below.
+
+// ---- smallest_greater_multiple_two_digits.kara ----
+
+fn a0_smallest_greater_multiple_two_digits(k: i64, digit1: i64, digit2: i64) -> i64 {
+    let lo = digit1.min(digit2);
+    let hi = digit1.max(digit2);
+    let mut digits: Vec[i64] = Vec.new();
+    digits.push(lo);
+    if hi != lo { digits.push(hi); }
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    for d in digits.iter() {
+        if d != 0 { queue.push_back(d); }
+    }
+    while let Some(v) = queue.pop_front() {
+        if v > k and v % k == 0 { return v; }
+        for d in digits.iter() {
+            let next = v * 10 + d;
+            if next <= 2147483647 { queue.push_back(next); }
+        }
+    }
+    -1
+}
+
+// ---- smallest_greater_multiple_two_digits_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn smallest_greater_multiple_two_digits(k: i64, digit1: i64, digit2: i64) -> i64 {
+        let lo = digit1.min(digit2);
+        let hi = digit1.max(digit2);
+        let found = (1..11).flat_map(|len| {
+            let start = if lo == 0 and lo != hi { 1 << (len - 1) } else { 0 };
+            let end = if lo == hi { 1 } else { 1 << len };
+            (start..end).map(|mask| {
+                let mut v: i64 = 0;
+                for pos in 0..len {
+                    let bit = (mask >> (len - 1 - pos)) & 1;
+                    v = v * 10 + if bit == 1 { hi } else { lo };
+                }
+                v
+            })
+        }).find(|v| v > k and v <= 2147483647 and v % k == 0);
+        match found {
+            Some(v) => v,
+            None => -1
+        }
+    }
+}
+
+// ---- smallest_greater_multiple_two_digits_brute.kara ----
+
+fn a2_digits_ok(m: i64, digit1: i64, digit2: i64) -> bool {
+    let mut rest = m;
+    while rest > 0 {
+        let d = rest % 10;
+        if d != digit1 and d != digit2 { return false; }
+        rest /= 10;
+    }
+    true
+}
+
+fn a2_smallest_greater_multiple_two_digits(k: i64, digit1: i64, digit2: i64) -> i64 {
+    if digit1 == 0 and digit2 == 0 { return -1; }
+    if k % 2 == 0 and digit1 % 2 == 1 and digit2 % 2 == 1 { return -1; }
+    if k % 5 == 0 and digit1 != 0 and digit1 != 5 and digit2 != 0 and digit2 != 5 {
+        return -1;
+    }
+    let mut m = k;
+    while m <= 2147483647 {
+        if m > k and a2_digits_ok(m, digit1, digit2) { return m; }
+        m += k;
+    }
+    -1
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition literally -- generate every value
+// within the cap whose digits are digit1/digit2 (depth-first, in
+// no useful order), keep the smallest one that is strictly greater
+// than k and a multiple of k, and answer -1 when there is none.
+// No early exit on the first hit, unlike all three arms.
+fn oracle_search(v: i64, k: i64, lo: i64, hi: i64, best: mut ref i64) {
+    if v > k and v % k == 0 and (*best == -1 or v < *best) {
+        *best = v;
+    }
+    let next_lo = v * 10 + lo;
+    if next_lo <= 2147483647 { oracle_search(next_lo, k, lo, hi, mut best); }
+    if hi != lo {
+        let next_hi = v * 10 + hi;
+        if next_hi <= 2147483647 { oracle_search(next_hi, k, lo, hi, mut best); }
+    }
+}
+
+fn oracle(k: i64, digit1: i64, digit2: i64) -> i64 {
+    let lo = digit1.min(digit2);
+    let hi = digit1.max(digit2);
+    let mut best: i64 = -1;
+    if lo != 0 { oracle_search(lo, k, lo, hi, mut best); }
+    if hi != lo and hi != 0 { oracle_search(hi, k, lo, hi, mut best); }
+    best
+}
+
+fn oracle_digits_ok(m: i64, digit1: i64, digit2: i64) -> bool {
+    let mut rest = m;
+    while rest > 0 {
+        let d = rest % 10;
+        if d != digit1 and d != digit2 { return false; }
+        rest /= 10;
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case with a guaranteed small answer: build a witness
+// value of 2 to 5 digits from digit1/digit2 (leading digit the
+// larger, so never 0), then keep the case only when a random
+// divisor s in 2..100 splits it as witness = k * s with k <= 1000.
+// The answer is then at most the witness and the brute scan takes
+// at most s <= 100 steps. Rejection sampling from the LCG.
+fn constructed_case(seed: mut ref i64) -> (i64, i64, i64, i64) {
+    loop {
+        let d1 = next_random(mut seed) % 10;
+        let d2 = next_random(mut seed) % 10;
+        if d1 == 0 and d2 == 0 { continue; }
+        let len = 2 + next_random(mut seed) % 4;
+        let mut witness = d1.max(d2);
+        for _ in 1..len {
+            witness = witness * 10 + if next_random(mut seed) % 2 == 0 { d1 } else { d2 };
+        }
+        let s = 2 + next_random(mut seed) % 99;
+        if witness % s != 0 { continue; }
+        let k = witness / s;
+        if k > 1000 or k >= witness { continue; }
+        return (k, d1, d2, witness);
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1999;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (k, d1, d2, witness) = constructed_case(mut seed);
+        let want = oracle(k, d1, d2);
+        let a0 = a0_smallest_greater_multiple_two_digits(k, d1, d2);
+        let a1 = Solution1.smallest_greater_multiple_two_digits(k, d1, d2);
+        let a2 = a2_smallest_greater_multiple_two_digits(k, d1, d2);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(want > k and want % k == 0 and want <= 2147483647);  // P2 answer is a strictly greater multiple within the cap
+        t.yes(oracle_digits_ok(want, d1, d2));  // P3 answer uses only the two digits
+        t.yes(want <= witness);  // P4 answer beats the constructed witness
+        t.eq(a0_smallest_greater_multiple_two_digits(k, d2, d1), a0);  // P5 swapping the digits changes nothing
+        t.eq(Solution1.smallest_greater_multiple_two_digits(k, 0, 0), -1);  // P6 both digits zero: no answer
+        let even_k = if k % 2 == 0 { k } else { k + 1 };
+        t.eq(a2_smallest_greater_multiple_two_digits(even_k, 1, 3), -1);  // P7 even k, both digits odd: no answer
+        let single = a0_smallest_greater_multiple_two_digits(k, d1, d1);
+        t.yes(single == -1 or single >= want);  // P8 restricting to one digit cannot improve the answer
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        // checksum folds in want + 1, so a -1 would contribute 0
+        check = (check * 131 + want + 1) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

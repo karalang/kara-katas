@@ -1,0 +1,3 @@
+module smallest_greater_multiple_two_digits_bench
+
+go 1.24
