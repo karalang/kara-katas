@@ -1,0 +1,511 @@
+// LeetCode #3538: Merge Operations
+// for Minimum Travel Time --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are
+// random from the LCG (seed 3538),
+// generated exactly as in the arms'
+// harness: n in 2..=12 drawn first,
+// then k in 0..=min(n - 2, 10), gaps
+// in 1..=20 and times in 1..=7.
+
+// ---- min_travel_time.kara ----
+
+// LeetCode #3538: Merge Operations
+// for Minimum Travel Time -- the star
+// arm: an iterative DP over kept signs.
+// A merge removes a sign that is
+// neither first nor last and adds its
+// time to the next sign, so after
+// exactly k merges the first and last
+// signs are still there, exactly k
+// interior signs are gone, and the rate
+// on the segment starting at a kept
+// sign a is the sum of time[i] over the
+// removed signs just before a plus
+// time[a] itself (for a = 0 that sum is
+// just time[0]; time[n - 1] is never
+// used, as no segment starts at the
+// last sign). So a state needs to know
+// how many removed signs sit just
+// before the last kept sign: dp[a][sz]
+// [used], stored flat, is the cheapest
+// cost of reaching sign a (the segments
+// before a already paid for) when sz
+// removed signs sit just before a --
+// which fixes a's rate as the prefix
+// sum pref[a + 1] - pref[a - sz] -- and
+// used merges have been spent in total.
+// From a the next kept sign b can be at
+// most k - used + 1 places ahead, since
+// the b - a - 1 signs between them are
+// all removed; that step pays
+// rate(a) * (position[b] - position[a])
+// and lands in dp[b][b - a - 1]
+// [used + b - a - 1]. The answer is the
+// cheapest dp[n - 1][sz][k] over sz.
+// O(n * k^2) states with at most k + 1
+// transitions each, O(n * k^2) space for
+// the flat table.
+
+fn a0_min_travel_time(l: i64, n: i64, k: i64,
+        position: ref Vec[i64],
+        time: ref Vec[i64]) -> i64 {
+    let inf: i64 = 1000000000000;
+    let mut pref = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pref[i + 1] = pref[i] + time[i];
+    }
+    let w = k + 1;
+    let mut dp = Vec.filled(n * w * w, inf);
+    dp[0] = 0;
+    for a in 0..n - 1 {
+        let mut sz_max = a;
+        if sz_max > k { sz_max = k; }
+        for sz in 0..sz_max + 1 {
+            let rate = pref[a + 1] - pref[a - sz];
+            for used in sz..k + 1 {
+                let cur = dp[(a * w + sz) * w + used];
+                if cur != inf {
+                    let mut b_max = a + 2 + (k - used);
+                    if b_max > n { b_max = n; }
+                    for b in a + 1..b_max {
+                        let gap = b - a - 1;
+                        let idx = (b * w + gap) * w
+                            + used + gap;
+                        let value = cur + rate
+                            * (position[b] - position[a]);
+                        if value < dp[idx] {
+                            dp[idx] = value;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut ans = inf;
+    for sz in 0..k + 1 {
+        let value = dp[((n - 1) * w + sz) * w + k];
+        if value < ans { ans = value; }
+    }
+    ans
+}
+
+// ---- min_travel_time_solution.kara ----
+
+// LeetCode #3538: Merge Operations
+// for Minimum Travel Time -- the
+// Solution arm: memoized recursion
+// choosing the next kept sign. As in
+// the star arm, exactly k interior
+// signs are removed, the first and last
+// signs stay, and the rate on the
+// segment starting at a kept sign a is
+// the sum of the times of the removed
+// signs just before a plus time[a]
+// (just time[0] for a = 0; time[n - 1]
+// is never used). solve_from(a, sz,
+// left) is the cheapest cost of the
+// rest of the road from kept sign a,
+// where sz removed signs sit just
+// before a (fixing a's rate through the
+// time prefix sums) and left merges
+// remain to be spent on the signs after
+// a. It tries every next kept sign b
+// whose gap b - a - 1 fits in left and
+// still leaves enough interior signs
+// after b to spend the rest, paying
+// rate(a) * (position[b] - position[a])
+// plus a1_solve_from(b, b - a - 1,
+// left - (b - a - 1)); reaching the
+// last sign costs 0 exactly when no
+// merges are left. Results are memoized
+// in a flat table indexed by (a, sz,
+// left) with a separate seen table, so
+// infeasible states are not recomputed.
+// O(n * k^2) states, at most k + 1
+// choices each; O(n * k^2) space.
+
+fn a1_solve_from(a: i64, sz: i64, left: i64,
+        n: i64, k: i64,
+        position: ref Vec[i64],
+        pref: ref Vec[i64],
+        memo: mut ref Vec[i64],
+        seen: mut ref Vec[bool]) -> i64 {
+    let inf: i64 = 1000000000000;
+    if a == n - 1 {
+        if left == 0 { return 0; }
+        return inf;
+    }
+    let w = k + 1;
+    let idx = (a * w + sz) * w + left;
+    if seen[idx] { return memo[idx]; }
+    seen[idx] = true;
+    let rate = pref[a + 1] - pref[a - sz];
+    let mut ans = inf;
+    let mut b_max = a + 2 + left;
+    if b_max > n { b_max = n; }
+    for b in a + 1..b_max {
+        let gap = b - a - 1;
+        let rest = left - gap;
+        // The rest of the merges must be
+        // spendable on the interior signs
+        // after b (none, if b is last).
+        if rest <= n - 2 - b or b == n - 1 {
+            if b != n - 1 or rest == 0 {
+                let sub = a1_solve_from(b, gap, rest,
+                    n, k, position, pref,
+                    mut memo, mut seen);
+                if sub != inf {
+                    let value = rate
+                        * (position[b] - position[a])
+                        + sub;
+                    if value < ans { ans = value; }
+                }
+            }
+        }
+    }
+    memo[idx] = ans;
+    ans
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_travel_time(l: i64, n: i64, k: i64,
+            position: ref Vec[i64],
+            time: ref Vec[i64]) -> i64 {
+        let mut pref = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            pref[i + 1] = pref[i] + time[i];
+        }
+        let w = k + 1;
+        let mut memo = Vec.filled(n * w * w, 0);
+        let mut seen = Vec.filled(n * w * w, false);
+        a1_solve_from(0, 0, k, n, k, position, pref,
+            mut memo, mut seen)
+    }
+}
+
+// ---- min_travel_time_brute.kara ----
+
+// LeetCode #3538: Merge Operations
+// for Minimum Travel Time -- the brute
+// arm: the statement literally. Every
+// choice of exactly k interior signs to
+// remove is enumerated in lexicographic
+// order (the chosen indices are stepped
+// like an odometer), and for each
+// choice the merges are simulated one
+// by one on copies of the sign lists:
+// the chosen sign is found by its
+// original index, its current time --
+// already swollen by any earlier merge
+// into it -- is added to the next
+// sign's time, and it is removed. The
+// travel time of the surviving signs
+// is then summed segment by segment,
+// and the cheapest choice wins. No
+// prefix sums, no DP, no sharing
+// between choices. O(C(n - 2, k) * n * k)
+// time, O(n) space.
+
+fn a2_min_travel_time_brute(l: i64, n: i64,
+        k: i64, position: ref Vec[i64],
+        time: ref Vec[i64]) -> i64 {
+    let inf: i64 = 1000000000000;
+    let mut chosen: Vec[i64] = [];
+    for i in 0..k {
+        chosen.push(i + 1);
+    }
+    let mut ans = inf;
+    let mut done = false;
+    while not done {
+        // Simulate these k merges literally.
+        let mut cur_pos = position.clone();
+        let mut cur_time = time.clone();
+        let mut cur_id: Vec[i64] = [];
+        for i in 0..n {
+            cur_id.push(i);
+        }
+        for r in chosen.iter() {
+            let mut idx: i64 = 0;
+            while cur_id[idx] != *r {
+                idx += 1;
+            }
+            cur_time[idx + 1] += cur_time[idx];
+            cur_pos.remove(idx);
+            cur_time.remove(idx);
+            cur_id.remove(idx);
+        }
+        let mut total: i64 = 0;
+        for i in 0..cur_pos.len() - 1 {
+            total += cur_time[i]
+                * (cur_pos[i + 1] - cur_pos[i]);
+        }
+        if total < ans { ans = total; }
+        // Step the chosen indices to the
+        // next combination of k interior
+        // signs out of 1..n - 2.
+        if k == 0 {
+            done = true;
+        } else {
+            let mut i = k - 1;
+            while i >= 0
+                    and chosen[i]
+                        >= (n - 2) - (k - 1 - i) {
+                i -= 1;
+            }
+            if i < 0 {
+                done = true;
+            } else {
+                chosen[i] += 1;
+                for j in i + 1..k {
+                    chosen[j] = chosen[j - 1] + 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle ---------------------------------------------------------------
+
+// The independent oracle: every subset
+// of the interior signs is walked as a
+// bitmask over signs 1..n - 2 (bit i - 1
+// set means sign i is kept), subsets
+// removing other than exactly k signs
+// are skipped, and a kept subset is
+// priced in one left-to-right pass that
+// carries the current segment's rate
+// and the pending time of the removed
+// signs since the last kept sign. No
+// combination stepping or literal merge
+// simulation (the brute arm), no DP
+// table (the star arm), no recursion or
+// memo (the Solution arm).
+fn oracle(l: i64, n: i64, k: i64,
+        position: ref Vec[i64],
+        time: ref Vec[i64]) -> i64 {
+    let inf: i64 = 1000000000000;
+    let mut ans = inf;
+    let mut masks: i64 = 1;
+    for _i in 0..n - 2 {
+        masks *= 2;
+    }
+    for mask in 0..masks {
+        let mut kept: i64 = 0;
+        for i in 1..n - 1 {
+            if (mask >> (i - 1)) & 1 == 1 {
+                kept += 1;
+            }
+        }
+        if n - 2 - kept == k {
+            let mut total: i64 = 0;
+            let mut rate = time[0];
+            let mut pending: i64 = 0;
+            let mut prev: i64 = 0;
+            for i in 1..n - 1 {
+                if (mask >> (i - 1)) & 1 == 1 {
+                    total += rate
+                        * (position[i] - position[prev]);
+                    rate = pending + time[i];
+                    pending = 0;
+                    prev = i;
+                } else {
+                    pending += time[i];
+                }
+            }
+            total += rate * (l - position[prev]);
+            if total < ans { ans = total; }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn make_case(seed: mut ref i64, n: i64,
+        k: i64, gap_mod: i64, time_mod: i64)
+        -> Vec[Vec[i64]] {
+    let mut position: Vec[i64] = [0];
+    for _sign in 1..n {
+        let gap = 1 + next_random(mut seed) % gap_mod;
+        position.push(
+            position[position.len() - 1] + gap);
+    }
+    let mut time: Vec[i64] = [];
+    for _sign in 0..n {
+        time.push(1 + next_random(mut seed) % time_mod);
+    }
+    [[position[n - 1], n, k], position, time]
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 2 + next_random(mut seed) % 11;
+    let mut k_max = n - 2;
+    if k_max > 10 { k_max = 10; }
+    let k = next_random(mut seed) % (k_max + 1);
+    make_case(mut seed, n, k, 20, 7)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3538;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let l = case[0][0];
+        let n = case[0][1];
+        let k = case[0][2];
+        let position = case[1].clone();
+        let time = case[2].clone();
+        let want = oracle(l, n, k, position, time);
+        let a0 = a0_min_travel_time(
+            l, n, k, position, time);
+        let a1 = Solution1.min_travel_time(
+            l, n, k, position, time);
+        let a2 = a2_min_travel_time_brute(
+            l, n, k, position, time);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 every segment rate is at
+        // least 1 and at most the sum of
+        // time[0..n - 2], and the segments
+        // partition the road.
+        let mut rate_cap: i64 = 0;
+        for i in 0..n - 1 {
+            rate_cap += time[i];
+        }
+        t.yes(want >= l);
+        t.yes(want <= rate_cap * l);
+        // P3 with k = 0 nothing is removed,
+        // so the answer is the direct
+        // segment-by-segment sum.
+        let mut direct: i64 = 0;
+        for i in 0..n - 1 {
+            direct += time[i]
+                * (position[i + 1] - position[i]);
+        }
+        t.eq(a0_min_travel_time(
+            l, n, 0, position, time), direct);
+        // P4 with k = n - 2 only the first
+        // and last signs survive, at rate
+        // time[0] over the whole road.
+        t.eq(Solution1.min_travel_time(
+            l, n, n - 2, position, time),
+            time[0] * l);
+        // P5 time[n - 1] starts no segment,
+        // so changing it changes nothing.
+        let mut time_last = time.clone();
+        time_last[n - 1] += 7;
+        t.eq(a0_min_travel_time(
+            l, n, k, position, time_last), want);
+        // P6 tripling every time triples
+        // every rate and the answer.
+        let mut time3: Vec[i64] = [];
+        for value in time.iter() {
+            time3.push(*value * 3);
+        }
+        t.eq(Solution1.min_travel_time(
+            l, n, k, position, time3), 3 * want);
+        // P7 tripling every gap (and l)
+        // triples every segment length and
+        // the answer.
+        let mut position3: Vec[i64] = [];
+        for value in position.iter() {
+            position3.push(*value * 3);
+        }
+        t.eq(a2_min_travel_time_brute(
+            3 * l, n, k, position3, time),
+            3 * want);
+        // P8 with every time set to 1 the
+        // answer is exactly l: remove the
+        // k signs just before the last, so
+        // every surviving rate is 1, and no
+        // rate can go below 1.
+        let ones = Vec.filled(n, 1);
+        t.eq(a0_min_travel_time(
+            l, n, k, position, ones), l);
+        // P9 raising time[0] by 4 raises
+        // the answer by 4 times the length
+        // of the first surviving segment,
+        // which lies between position[1]
+        // and l.
+        let mut time_first = time.clone();
+        time_first[0] += 4;
+        let raised = Solution1.min_travel_time(
+            l, n, k, position, time_first);
+        t.yes(raised >= want + 4 * position[1]
+            and raised <= want + 4 * l);
+        // P10 the answer beats (or ties)
+        // one concrete strategy: remove
+        // the k signs just before the last
+        // sign, dumping their times where
+        // they start no segment.
+        let m = n - 2 - k;
+        let mut strategy: i64 = 0;
+        for i in 0..m {
+            strategy += time[i]
+                * (position[i + 1] - position[i]);
+        }
+        strategy += time[m] * (l - position[m]);
+        t.yes(want <= strategy);
+        // P11 only position differences
+        // matter: shifting every position
+        // and l by 100 changes nothing.
+        let mut shifted: Vec[i64] = [];
+        for value in position.iter() {
+            shifted.push(*value + 100);
+        }
+        t.eq(Solution1.min_travel_time(
+            l + 100, n, k, shifted, time), want);
+        // P12 the two examples on every arm.
+        t.eq(a0_min_travel_time(10, 4, 1,
+            [0, 3, 8, 10], [5, 8, 3, 6]), 62);
+        t.eq(Solution1.min_travel_time(10, 4, 1,
+            [0, 3, 8, 10], [5, 8, 3, 6]), 62);
+        t.eq(a2_min_travel_time_brute(10, 4, 1,
+            [0, 3, 8, 10], [5, 8, 3, 6]), 62);
+        t.eq(a0_min_travel_time(5, 5, 1,
+            [0, 1, 2, 3, 5], [8, 3, 9, 3, 3]), 34);
+        t.eq(Solution1.min_travel_time(5, 5, 1,
+            [0, 1, 2, 3, 5], [8, 3, 9, 3, 3]), 34);
+        t.eq(a2_min_travel_time_brute(5, 5, 1,
+            [0, 1, 2, 3, 5], [8, 3, 9, 3, 3]), 34);
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        // P14 rotating the time array gives
+        // a different instance, on which
+        // the star arm still matches the
+        // oracle.
+        let mut rotated: Vec[i64] = [];
+        for i in 0..n {
+            rotated.push(time[(i + 1) % n]);
+        }
+        t.eq(a0_min_travel_time(
+            l, n, k, position, rotated),
+            oracle(l, n, k, position, rotated));
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
