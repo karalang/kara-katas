@@ -1,0 +1,115 @@
+// LeetCode #3446: Sort Matrix by Diagonals -- the
+// Solution arm: in-place selection sort along each
+// diagonal. For diagonal d = i - j (d >= 0:
+// bottom-left including the main diagonal,
+// non-increasing; d < 0: top-right,
+// non-decreasing), repeatedly scan the not yet
+// placed tail of the diagonal for the extremum
+// that belongs next -- the maximum for d >= 0, the
+// minimum for d < 0 -- and swap it into place. No
+// diagonal is ever copied out. O(n^3) comparisons
+// in the worst case (n diagonals of length up to
+// n, each selection-sorted), O(1) extra space
+// beyond the output copy; at n <= 10 that is
+// nothing, and the mechanism is the point.
+
+struct Solution {}
+
+impl Solution {
+    fn sort_matrix_by_diagonals(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+        let n = grid.len();
+        for i in 0..n {
+            if grid[i].len() != n {
+                // outside the constraints: not square
+                return grid.clone();
+            }
+        }
+        let mut out = grid.clone();
+        let mut d = 1 - n;
+        while d < n {
+            let i0 = if d > 0 {
+                d
+            } else {
+                0
+            };
+            let j0 = i0 - d;
+            let len = n - i0.max(j0);
+            for placed in 0..len {
+                let mut best = placed;
+                for k in placed + 1..len {
+                    let cand = out[i0 + k][j0 + k];
+                    let cur = out[i0 + best][j0 + best];
+                    if d >= 0 and cand > cur or d < 0 and cand < cur {
+                        best = k;
+                    }
+                }
+                if best != placed {
+                    let tmp = out[i0 + placed][j0 + placed];
+                    out[i0 + placed][j0 + placed] = out[i0 + best][j0 + best];
+                    out[i0 + best][j0 + best] = tmp;
+                }
+            }
+            d += 1;
+        }
+        out
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_grid(check: i64, grid: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            c = fold_check(c, grid[i][j] + 100000);
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[Vec[Vec[i64]]] = [Solution.sort_matrix_by_diagonals([[1, 7, 3], [9, 8, 2], [4, 5, 6]]), Solution.sort_matrix_by_diagonals([[0, 1], [1, 2]]), Solution.sort_matrix_by_diagonals([[1]]), Solution.sort_matrix_by_diagonals([[-1, -5], [3, -2]]), Solution.sort_matrix_by_diagonals([[9, 1, 2], [8, 5, 3], [7, 6, 1]]), Solution.sort_matrix_by_diagonals([[1, 9, 8], [2, 3, 7], [4, 5, 6]]), Solution.sort_matrix_by_diagonals([[2, 2, 1], [2, 2, 2], [1, 2, 2]]), Solution.sort_matrix_by_diagonals([[5, 4, 3], [2, 1, 0], [-1, -2, -3]]), Solution.sort_matrix_by_diagonals([[3, -2, 7, 0], [9, 4, -5, 6], [1, 8, 2, -3], [0, -7, 5, 4]]), Solution.sort_matrix_by_diagonals([[-100000, 100000], [100000, -100000]]), Solution.sort_matrix_by_diagonals([]), Solution.sort_matrix_by_diagonals([[1, 2, 3], [4, 5]])];
+    let parts: Vec[String] = shown.iter().map(|g| f"{g}").collect();
+    println(parts.join(" | "));
+    // the big case: the constraint maximum 10x10,
+    // grid[i][j] = (i * 37 + j * 91 + 13) % 200001
+    // - 100000, spanning the full value range.
+    let mut big: Vec[Vec[i64]] = Vec.new();
+    for i in 0..10 {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..10 {
+            row.push((i * 37 + j * 91 + 13) % 200001 - 100000);
+        }
+        big.push(row);
+    }
+    println(f"big case: 10x10, checksum {fold_grid(0, Solution.sort_matrix_by_diagonals(big))}");
+    // 2000 random cases: n = 1..10, values -20..20,
+    // so duplicates and both triangles at every
+    // size occur. Each output cell folds in as
+    // cell + 100000 (nonnegative under the
+    // constraints), row-major.
+    let mut seed = 3446;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..n {
+                row.push(next_random(mut seed) % 41 - 20);
+            }
+            grid.push(row);
+        }
+        check = fold_grid(check, Solution.sort_matrix_by_diagonals(grid));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
