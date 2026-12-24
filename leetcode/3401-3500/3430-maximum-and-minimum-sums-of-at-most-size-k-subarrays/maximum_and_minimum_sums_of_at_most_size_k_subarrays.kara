@@ -1,0 +1,129 @@
+// LeetCode #3430: Maximum and Minimum Sums of at
+// Most Size K Subarrays -- the star arm: monotonic-
+// stack contribution counting with a length cap.
+// Each element is charged for the subarrays where
+// it is the designated minimum (then again as the
+// designated maximum). For the minimum pass the
+// previous boundary is the nearest index to the
+// left with a strictly smaller value and the next
+// boundary the nearest to the right with a smaller
+// or equal value, so among equal minima the
+// rightmost one is designated and no subarray is
+// counted twice; the maximum pass mirrors this
+// (previous strictly greater, next greater or
+// equal). If the boundaries leave `left` choices
+// for the start and `right` for the end, a subarray
+// through i is a pair (x, y) of left/right extents
+// with 0 <= x < left, 0 <= y < right and x + y <=
+// k - 1. Inclusion-exclusion over the two box
+// constraints counts those pairs in O(1): with
+// tri(t) = (t + 1)(t + 2) / 2 counting the pairs
+// x, y >= 0 with x + y <= t, the count is
+// tri(k - 1) - tri(k - 1 - left) -
+// tri(k - 1 - right) + tri(k - 1 - left - right).
+// k <= 0 (outside the constraints) has no subarrays
+// and answers 0, as does the empty array; k > n is
+// clamped to n. O(n) time, O(n) space.
+
+fn tri(t: i64) -> i64 {
+    if t < 0 { 0 } else { (t + 1) * (t + 2) / 2 }
+}
+
+fn count_pairs(left: i64, right: i64, k: i64) -> i64 {
+    let cap = k - 1;
+    tri(cap) - tri(cap - left) - tri(cap - right) + tri(cap - left - right)
+}
+
+fn contribution(nums: ref Vec[i64], k: i64, is_min: bool) -> i64 {
+    let n = nums.len();
+    let mut prev_bound: Vec[i64] = Vec.filled(n, -1);
+    let mut next_bound: Vec[i64] = Vec.filled(n, n);
+    let mut stack: Vec[i64] = Vec.new();
+    for i in 0..n {
+        while stack.len() > 0 and (if is_min { nums[stack[stack.len() - 1]] >= nums[i] } else { nums[stack[stack.len() - 1]] <= nums[i] }) {
+            stack.pop();
+        }
+        if stack.len() > 0 {
+            prev_bound[i] = stack[stack.len() - 1];
+        }
+        stack.push(i);
+    }
+    stack.clear();
+    for i in (0..n).rev() {
+        while stack.len() > 0 and (if is_min { nums[stack[stack.len() - 1]] > nums[i] } else { nums[stack[stack.len() - 1]] < nums[i] }) {
+            stack.pop();
+        }
+        if stack.len() > 0 {
+            next_bound[i] = stack[stack.len() - 1];
+        }
+        stack.push(i);
+    }
+    let mut ans = 0;
+    for i in 0..n {
+        ans += nums[i] * count_pairs(i - prev_bound[i], next_bound[i] - i, k);
+    }
+    ans
+}
+
+fn min_max_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+    if k <= 0 or nums.len() == 0 {
+        return 0;
+    }
+    let kk = k.min(nums.len());
+    contribution(nums, kk, true) + contribution(nums, kk, false)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // answers can be negative, so the fold is the
+    // Euclidean remainder, keeping check in [0, MOD)
+    (check * 131 + got).rem_euclid(1000000007)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_max_subarray_sum([1, 2, 3], 2),
+        min_max_subarray_sum([1, -3, 1], 2),
+        min_max_subarray_sum([], 1),
+        min_max_subarray_sum([5], 1),
+        min_max_subarray_sum([-5], 1),
+        min_max_subarray_sum([1, 2, 3], 1),
+        min_max_subarray_sum([1, 2, 3], 3),
+        min_max_subarray_sum([1, 2, 3], 10),
+        min_max_subarray_sum([2, 2, 2], 2),
+        min_max_subarray_sum([3, 1, 2], 2),
+        min_max_subarray_sum([-1, -2, -3], 2),
+        min_max_subarray_sum([0, 0], 2),
+        min_max_subarray_sum([4, 1, 5, 2], 2),
+        min_max_subarray_sum([1, -3, 1], 3),
+        min_max_subarray_sum([7], 0),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 20000 values ((i * i) % 2001) - 1000
+    // in -1000..1000, k = 100, so the quadratic steps
+    // and their modulo wraps keep changing which
+    // element of a window is the minimum or maximum.
+    let big: Vec[i64] = (0..20000).map(|i| (i * i) % 2001 - 1000).collect();
+    println(f"big case: {min_max_subarray_sum(big, 100)}");
+    // 2000 random cases: n in 1..60, k in 1..n,
+    // values in -1000..1000.
+    let mut seed = 3430;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 60;
+        let k = 1 + next_random(mut seed) % n;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 2001 - 1000);
+        }
+        check = fold_check(check, min_max_subarray_sum(nums, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
