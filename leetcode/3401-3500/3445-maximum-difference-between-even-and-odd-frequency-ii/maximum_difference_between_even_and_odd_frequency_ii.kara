@@ -1,0 +1,128 @@
+// LeetCode #3445: Maximum Difference Between Even
+// and Odd Frequency II -- the star arm: enumerate
+// the 20 ordered digit pairs (a, b), a != b, and
+// scan once per pair with a sliding left edge.
+// For a fixed pair, a substring's value is
+// freq[a] - freq[b], which is the difference of
+// prefix values (count_a - count_b) at its two
+// ends. The left edge only moves forward: while
+// the window [left + 1, r] still has length at
+// least k and at least two b's, the prefix state
+// at `left` -- its (count_a, count_b) parities and
+// its prefix difference -- is recorded in a
+// four-entry table keeping the minimum difference
+// per parity pair, and `left` advances. A recorded
+// state stays eligible for every later r (the
+// substring only grows, and its b count only
+// rises, so the length and at-least-two-b's
+// conditions keep holding). At each r the best
+// substring ending at r pairs the current prefix
+// with the recorded state of opposite a-parity
+// (so freq[a] is odd) and equal b-parity (so
+// freq[b] is even, and at least 2 by eligibility,
+// never the absent-character 0). O(20 * n) time,
+// O(n) for the digit vector, O(1) beyond it. The
+// statement guarantees a valid substring exists;
+// with none (outside the guarantee) the arm
+// answers -1000000000, below any real answer.
+
+const INF: i64 = 1000000000;
+
+fn max_difference(s: String, k: i64) -> i64 {
+    let digits: Vec[i64] = s.bytes().iter().map(|b| (b - 48) as i64).collect();
+    let n = digits.len();
+    let mut best = -INF;
+    for a in 0..5 {
+        for b in 0..5 {
+            if a == b {
+                continue;
+            }
+            // Prefix counts up to r (cur) and up to
+            // `left` (pre); the window is
+            // [left + 1, r].
+            let mut cur_a: i64 = 0;
+            let mut cur_b: i64 = 0;
+            let mut pre_a: i64 = 0;
+            let mut pre_b: i64 = 0;
+            let mut left: i64 = -1;
+            // Minimum recorded prefix difference per
+            // (pre_a parity, pre_b parity).
+            let mut table: Array[i64, 4] = [INF; 4];
+            for r in 0..n {
+                let d = digits[r];
+                if d == a {
+                    cur_a += 1;
+                }
+                if d == b {
+                    cur_b += 1;
+                }
+                while r - left >= k and cur_b - pre_b >= 2 {
+                    let idx = pre_a % 2 * 2 + pre_b % 2;
+                    if pre_a - pre_b < table[idx] {
+                        table[idx] = pre_a - pre_b;
+                    }
+                    left += 1;
+                    let ld = digits[left];
+                    if ld == a {
+                        pre_a += 1;
+                    }
+                    if ld == b {
+                        pre_b += 1;
+                    }
+                }
+                let want = (cur_a % 2 ^ 1) * 2 + cur_b % 2;
+                if table[want] < INF {
+                    let cand = cur_a - cur_b - table[want];
+                    if cand > best {
+                        best = cand;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // Normalized: answers can be negative (and the
+    // no-valid-substring sentinel very negative), so
+    // the fold is ((check * 131 + got) % 1000000007
+    // + 1000000007) % 1000000007, as in kata 3442.
+    ((check * 131 + got) % 1000000007 + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [max_difference("12233", 4), max_difference("1122211", 3), max_difference("110", 3), max_difference("12233", 5), max_difference("1122211", 7), max_difference("1111122", 2), max_difference("111112222111111", 4), max_difference("01010", 3), max_difference("4444400", 3), max_difference("0011", 2), max_difference("122", 1), max_difference("01234", 1), max_difference("000", 3), max_difference("", 1), max_difference("110", 4)];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: "111111100223344" repeated 16
+    // times, length 240, k = 50 -- long runs of one
+    // digit against pairs of the others, so the
+    // best substring spans many repeats.
+    let big = "111111100223344".repeat(16);
+    println(f"big case: length {big.bytes().len()}, answer {max_difference(big, 50)}");
+    // 2000 random cases: length 3..14 over digits
+    // '0'..'4', k in 1..length. Some have no valid
+    // substring (outside the statement's guarantee)
+    // and fold in the sentinel.
+    let mut seed = 3445;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 3 + next_random(mut seed) % 12;
+        let mut bytes: Vec[u8] = Vec.new();
+        for _i in 0..n {
+            let d = next_random(mut seed) % 5;
+            bytes.push(b'0' + d as u8);
+        }
+        let k = 1 + next_random(mut seed) % n;
+        check = fold_check(check, max_difference(String.from_utf8(bytes).unwrap(), k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

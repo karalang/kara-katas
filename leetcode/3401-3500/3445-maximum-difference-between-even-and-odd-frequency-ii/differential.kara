@@ -1,0 +1,529 @@
+// LeetCode #3445: Maximum Difference Between Even
+// and Odd Frequency II -- differential test of the
+// three arms against a literal oracle, with nine
+// more properties. Cases are random small strings
+// from the LCG (length 3..12 over digits '0'..'4',
+// k in 1..length), plus fixed example, edge and
+// no-valid-substring cases up front. The oracle
+// shares no prefix or state machinery with the
+// arms: for every substring of length at least k
+// it recounts the frequencies from scratch by
+// walking the substring's characters, then tries
+// every ordered pair (a, b) with freq[a] odd and
+// freq[b] even and positive. So the star's sliding
+// parity table and the solution's lagged
+// finite-state DP are both checked against the
+// definition, while the brute arm's incremental
+// frequency table checks the oracle's recounts.
+
+// ---- maximum_difference_between_even_and_odd_frequency_ii.kara ----
+
+// LeetCode #3445: Maximum Difference Between Even
+// and Odd Frequency II -- the star arm: enumerate
+// the 20 ordered digit pairs (a, b), a != b, and
+// scan once per pair with a sliding left edge.
+// For a fixed pair, a substring's value is
+// freq[a] - freq[b], which is the difference of
+// prefix values (count_a - count_b) at its two
+// ends. The left edge only moves forward: while
+// the window [left + 1, r] still has length at
+// least k and at least two b's, the prefix state
+// at `left` -- its (count_a, count_b) parities and
+// its prefix difference -- is recorded in a
+// four-entry table keeping the minimum difference
+// per parity pair, and `left` advances. A recorded
+// state stays eligible for every later r (the
+// substring only grows, and its b count only
+// rises, so the length and at-least-two-b's
+// conditions keep holding). At each r the best
+// substring ending at r pairs the current prefix
+// with the recorded state of opposite a-parity
+// (so freq[a] is odd) and equal b-parity (so
+// freq[b] is even, and at least 2 by eligibility,
+// never the absent-character 0). O(20 * n) time,
+// O(n) for the digit vector, O(1) beyond it. The
+// statement guarantees a valid substring exists;
+// with none (outside the guarantee) the arm
+// answers -1000000000, below any real answer.
+
+const A0_INF: i64 = 1000000000;
+
+fn a0_max_difference(s: String, k: i64) -> i64 {
+    let digits: Vec[i64] = s.bytes().iter().map(|b| (b - 48) as i64).collect();
+    let n = digits.len();
+    let mut best = -A0_INF;
+    for a in 0..5 {
+        for b in 0..5 {
+            if a == b {
+                continue;
+            }
+            // Prefix counts up to r (cur) and up to
+            // `left` (pre); the window is
+            // [left + 1, r].
+            let mut cur_a: i64 = 0;
+            let mut cur_b: i64 = 0;
+            let mut pre_a: i64 = 0;
+            let mut pre_b: i64 = 0;
+            let mut left: i64 = -1;
+            // Minimum recorded prefix difference per
+            // (pre_a parity, pre_b parity).
+            let mut table: Array[i64, 4] = [A0_INF; 4];
+            for r in 0..n {
+                let d = digits[r];
+                if d == a {
+                    cur_a += 1;
+                }
+                if d == b {
+                    cur_b += 1;
+                }
+                while r - left >= k and cur_b - pre_b >= 2 {
+                    let idx = pre_a % 2 * 2 + pre_b % 2;
+                    if pre_a - pre_b < table[idx] {
+                        table[idx] = pre_a - pre_b;
+                    }
+                    left += 1;
+                    let ld = digits[left];
+                    if ld == a {
+                        pre_a += 1;
+                    }
+                    if ld == b {
+                        pre_b += 1;
+                    }
+                }
+                let want = (cur_a % 2 ^ 1) * 2 + cur_b % 2;
+                if table[want] < A0_INF {
+                    let cand = cur_a - cur_b - table[want];
+                    if cand > best {
+                        best = cand;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- maximum_difference_between_even_and_odd_frequency_ii_solution.kara ----
+
+// LeetCode #3445: Maximum Difference Between Even
+// and Odd Frequency II -- the Solution arm: a
+// finite-state DP per ordered digit pair (a, b).
+// For a fixed pair, every substring is summarized
+// by (parity of freq[a], parity of freq[b], freq[b]
+// capped at 2) -- 12 states -- and dp[state] is
+// the largest freq[a] - freq[b] over substrings
+// ending at the current position in that state.
+// Extending by one character flips a parity, bumps
+// the capped b count, or leaves the state alone,
+// and a fresh substring can always start at the
+// current character. The length-at-least-k rule is
+// enforced by lagging: a substring of length at
+// least k ending at r splits into a (possibly
+// empty) part ending at r - k and the fixed
+// length-k suffix ending at r, so combining the
+// dp snapshot from r - k (kept for every position)
+// and the empty part with that suffix's counts
+// enumerates exactly the valid endings -- the best
+// left part in each state dominates every other
+// left part in the same state. A combination
+// counts when the total a-parity is odd, the total
+// b-parity is even, and the capped b count is 2
+// (freq[b] >= 2, never the absent-character 0).
+// O(20 * n * 12) time, O(n * 12) snapshots per
+// pair. With no valid substring (outside the
+// statement's guarantee) the arm answers
+// -1000000000, below any real answer; k < 1 is
+// treated as 1, since substrings are nonempty.
+
+const A1_INF: i64 = 1000000000;
+
+fn a1_state_index(parity_a: i64, parity_b: i64, capped_b: i64) -> i64 {
+    (parity_a * 2 + parity_b) * 3 + capped_b
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_difference(s: String, k: i64) -> i64 {
+        let digits: Vec[i64] = s.bytes().iter().map(|b| (b - 48) as i64).collect();
+        let n = digits.len();
+        let kk = if k < 1 {
+            1
+        } else {
+            k
+        };
+        if kk > n {
+            return -A1_INF;
+        }
+        let mut best = -A1_INF;
+        for a in 0..5 {
+            for b in 0..5 {
+                if a == b {
+                    continue;
+                }
+                // snapshots[(r + 1) * 12 + state] is
+                // dp over substrings ending at r;
+                // snapshot 0 (ending before the
+                // string) stays all -A1_INF, and the
+                // empty left part is tried separately.
+                let mut snapshots: Vec[i64] = Vec.filled((n + 1) * 12, -A1_INF);
+                let mut dp: Vec[i64] = Vec.filled(12, -A1_INF);
+                // Counts of a and b in the length-kk
+                // suffix ending at r (once r >= kk - 1).
+                let mut win_a: i64 = 0;
+                let mut win_b: i64 = 0;
+                for r in 0..n {
+                    let d = digits[r];
+                    if d == a {
+                        win_a += 1;
+                    }
+                    if d == b {
+                        win_b += 1;
+                    }
+                    if r >= kk {
+                        let out = digits[r - kk];
+                        if out == a {
+                            win_a -= 1;
+                        }
+                        if out == b {
+                            win_b -= 1;
+                        }
+                    }
+                    let delta = if d == a {
+                        1
+                    } else if d == b {
+                        -1
+                    } else {
+                        0
+                    };
+                    let mut next: Vec[i64] = Vec.filled(12, -A1_INF);
+                    // Start a new substring at r.
+                    let start = a1_state_index(if d == a {
+                        1
+                    } else {
+                        0
+                    }, if d == b {
+                        1
+                    } else {
+                        0
+                    }, if d == b {
+                        1
+                    } else {
+                        0
+                    });
+                    next[start] = delta;
+                    // Extend every substring ending at
+                    // r - 1 by s[r].
+                    for parity_a in 0..2 {
+                        for parity_b in 0..2 {
+                            for capped_b in 0..3 {
+                                let cur = dp[a1_state_index(parity_a, parity_b, capped_b)];
+                                if cur > -A1_INF {
+                                    let na = if d == a {
+                                        1 - parity_a
+                                    } else {
+                                        parity_a
+                                    };
+                                    let nb = if d == b {
+                                        1 - parity_b
+                                    } else {
+                                        parity_b
+                                    };
+                                    let nc = if d == b and capped_b < 2 {
+                                        capped_b + 1
+                                    } else {
+                                        capped_b
+                                    };
+                                    let idx = a1_state_index(na, nb, nc);
+                                    if cur + delta > next[idx] {
+                                        next[idx] = cur + delta;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    dp = next;
+                    for state in 0..12 {
+                        snapshots[(r + 1) * 12 + state] = dp[state];
+                    }
+                    if r >= kk - 1 {
+                        let suffix = win_a - win_b;
+                        let suffix_a = win_a % 2;
+                        let suffix_b = win_b % 2;
+                        let suffix_capped = if win_b < 2 {
+                            win_b
+                        } else {
+                            2
+                        };
+                        // The length-kk suffix alone
+                        // (empty left part).
+                        if suffix_a == 1 and suffix_b == 0 and suffix_capped == 2 and suffix > best {
+                            best = suffix;
+                        }
+                        // A left part ending at r - kk,
+                        // from its dp snapshot.
+                        let base = (r - kk + 1) * 12;
+                        for parity_a in 0..2 {
+                            for parity_b in 0..2 {
+                                for capped_b in 0..3 {
+                                    let left = snapshots[base + a1_state_index(parity_a, parity_b, capped_b)];
+                                    let total_capped = if capped_b + suffix_capped < 2 {
+                                        capped_b + suffix_capped
+                                    } else {
+                                        2
+                                    };
+                                    if left > -A1_INF and (parity_a + suffix_a) % 2 == 1 and (parity_b + suffix_b) % 2 == 0 and total_capped == 2 and left + suffix > best {
+                                        best = left + suffix;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        best
+    }
+}
+
+// ---- maximum_difference_between_even_and_odd_frequency_ii_brute.kara ----
+
+// LeetCode #3445: Maximum Difference Between Even
+// and Odd Frequency II -- the brute arm: the
+// statement literally. Every substring of length
+// at least k is enumerated (left edge fixed, right
+// edge expanding while a five-entry frequency
+// table tracks the substring), and for each one
+// every ordered pair (a, b), a != b, with freq[a]
+// odd and freq[b] even and positive contributes
+// freq[a] - freq[b]; the largest contribution is
+// the answer. No prefix values, no parity states:
+// the frequencies themselves are inspected, which
+// is what makes this the definition the other arms
+// are checked against (the differential's oracle
+// goes one step more literal and recounts each
+// substring from scratch). O(n^2 * 20) time, O(n)
+// for the digit vector. With no valid substring
+// (outside the statement's guarantee) the arm
+// answers -1000000000, below any real answer.
+
+const A2_INF: i64 = 1000000000;
+
+fn a2_max_difference(s: String, k: i64) -> i64 {
+    let digits: Vec[i64] = s.bytes().iter().map(|b| (b - 48) as i64).collect();
+    let n = digits.len();
+    let mut best = -A2_INF;
+    for i in 0..n {
+        let mut freq: Array[i64, 5] = [0; 5];
+        for j in i..n {
+            let d = digits[j];
+            if d >= 0 and d < 5 {
+                freq[d] += 1;
+            }
+            if j - i + 1 >= k {
+                for a in 0..5 {
+                    for b in 0..5 {
+                        if a != b and freq[a] % 2 == 1 and freq[b] > 0 and freq[b] % 2 == 0 and freq[a] - freq[b] > best {
+                            best = freq[a] - freq[b];
+                        }
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+const ORACLE_INF: i64 = 1000000000;
+
+// The literal oracle: every substring of length at
+// least k, frequencies recounted from scratch for
+// each substring, every ordered pair tried. No
+// incremental table, no prefixes, no states.
+fn oracle(s: String, k: i64) -> i64 {
+    let digits: Vec[i64] = s.bytes().iter().map(|b| (b - 48) as i64).collect();
+    let n = digits.len();
+    let mut best = -ORACLE_INF;
+    for i in 0..n {
+        for j in i..n {
+            if j - i + 1 >= k {
+                let mut freq: Array[i64, 5] = [0; 5];
+                for t in i..j + 1 {
+                    let d = digits[t];
+                    if d >= 0 and d < 5 {
+                        freq[d] += 1;
+                    }
+                }
+                for a in 0..5 {
+                    for b in 0..5 {
+                        if a != b and freq[a] % 2 == 1 and freq[b] > 0 and freq[b] % 2 == 0 and freq[a] - freq[b] > best {
+                            best = freq[a] - freq[b];
+                        }
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// Best pair difference of the whole string alone
+// (the k = length answer), straight from its
+// frequencies; the sentinel when it has no
+// odd/even pair.
+fn whole_best(s: String) -> i64 {
+    let mut freq: Array[i64, 5] = [0; 5];
+    for b in s.bytes().iter() {
+        let d = (b - 48) as i64;
+        if d >= 0 and d < 5 {
+            freq[d] += 1;
+        }
+    }
+    let mut best = -ORACLE_INF;
+    for a in 0..5 {
+        for b in 0..5 {
+            if a != b and freq[a] % 2 == 1 and freq[b] > 0 and freq[b] % 2 == 0 and freq[a] - freq[b] > best {
+                best = freq[a] - freq[b];
+            }
+        }
+    }
+    best
+}
+
+fn reversed(s: String) -> String {
+    String.from_utf8(s.bytes().iter().rev().collect()).unwrap()
+}
+
+// Relabel every digit d to (d + 1) % 5.
+fn relabeled(s: String) -> String {
+    let mut bytes: Vec[u8] = Vec.new();
+    for b in s.bytes().iter() {
+        let d = (b - 48) as i64;
+        bytes.push(b'0' + ((d + 1) % 5) as u8);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn prefix_of(s: String, len: i64) -> String {
+    let mut bytes: Vec[u8] = Vec.new();
+    let all = s.bytes();
+    for i in 0..len {
+        bytes.push(all[i]);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn suffix_of(s: String, start: i64) -> String {
+    let mut bytes: Vec[u8] = Vec.new();
+    let all = s.bytes();
+    for i in start..all.len() {
+        bytes.push(all[i]);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // Fixed cases first: the three examples, both
+    // at k = length, a long odd run against a pair,
+    // a spanning optimum, alternating digits, k = 1,
+    // and the no-valid-substring cases (every digit
+    // once, a single repeated digit, the empty
+    // string, k past the length) -- on all three
+    // arms and the oracle.
+    let fixed: Vec[(String, i64, i64)] = [("12233", 4, -1), ("1122211", 3, 1), ("110", 3, -1), ("12233", 5, -1), ("1122211", 7, -1), ("1111122", 2, 3), ("111112222111111", 4, 7), ("01010", 3, 1), ("4444400", 3, 3), ("0011", 2, -1), ("122", 1, -1), ("01234", 1, -1000000000), ("000", 3, -1000000000), ("", 1, -1000000000), ("110", 4, -1000000000)];
+    for (s, k, want) in fixed.iter() {
+        t.eq(a0_max_difference(s, k), want);
+        t.eq(Solution.max_difference(s, k), want);
+        t.eq(a2_max_difference(s, k), want);
+        t.eq(oracle(s, k), want);
+    }
+    let mut seed = 3445;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 3 + next_random(mut seed) % 10;
+        let mut bytes: Vec[u8] = Vec.new();
+        for _i in 0..n {
+            let d = next_random(mut seed) % 5;
+            bytes.push(b'0' + d as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        let k = 1 + next_random(mut seed) % n;
+        let want = oracle(s, k);
+        let a0 = a0_max_difference(s, k);
+        let a1 = Solution.max_difference(s, k);
+        let a2 = a2_max_difference(s, k);
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 shape: a real answer is odd (odd minus
+        // even) and within [-n, n]; the only other
+        // outcome is the sentinel.
+        t.yes(want == -ORACLE_INF or want % 2 != 0);
+        t.yes(want == -ORACLE_INF or want >= -n and want <= n);
+        // P3 reversing the string changes nothing:
+        // substrings map to substrings with the same
+        // frequencies.
+        t.eq(a2_max_difference(reversed(s), k), want);
+        // P4 raising k can only shrink the set of
+        // substrings, so the answer never rises (the
+        // sentinel included).
+        t.yes(Solution.max_difference(s, k + 1) <= want);
+        // P5 appending a pair keeps every old
+        // substring, so the answer never falls.
+        t.yes(a0_max_difference(s + "00", k) >= want);
+        // P6 relabeling the digits is a symmetry.
+        t.eq(Solution.max_difference(relabeled(s), k), want);
+        // P7 the whole string is itself a substring
+        // (k <= n here), so its best pair is a lower
+        // bound.
+        t.yes(want >= whole_best(s));
+        t.eq(a0, a1); // P8 arms agree
+        t.eq(a0, a2);
+        // P9 at k = n only the whole string counts,
+        // and past n nothing does.
+        t.eq(a0_max_difference(s, n), whole_best(s));
+        t.eq(a0_max_difference(s, n + 1), -ORACLE_INF);
+        // P10 every substring of either half is a
+        // substring of the whole, so the answer
+        // dominates both halves' answers at the
+        // same k.
+        let half = n / 2;
+        let left = a2_max_difference(prefix_of(s, half), k);
+        let right = a2_max_difference(suffix_of(s, half), k);
+        t.yes(want >= left and want >= right);
+        check = ((check * 131 + want) % 1000000007 + 1000000007) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
