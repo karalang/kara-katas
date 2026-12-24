@@ -1,0 +1,252 @@
+// LeetCode #3424: Minimum Cost to Make Arrays
+// Identical -- differential test of the three arms
+// against a literal permutations oracle, with
+// twelve more properties. Cases are random array
+// pairs from the LCG (0..7 values in -50..50, so
+// the out-of-constraint empty shape occurs too,
+// and k in 0..300, small enough that both regimes
+// occur), plus fixed example, empty, single-element
+// and huge-k cases up front.
+
+// ---- minimum_cost_to_make_arrays_identical.kara ----
+
+fn a0_min_cost(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+    let inplace = arr.iter().zip(brr.iter())
+        .map(|(a, b)| (a - b).abs()).sum();
+    let sorted = arr.sorted().iter().zip(brr.sorted().iter())
+        .map(|(a, b)| (a - b).abs()).sum();
+    inplace.min(k + sorted)
+}
+
+// ---- minimum_cost_to_make_arrays_identical_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cost(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+        let n = arr.len();
+        let inplace = (0..n).fold(0, |acc, i|
+            acc + (arr[i] - brr[i]).abs());
+        let mut a = arr.clone();
+        let mut b = brr.clone();
+        a.sort_by(|x, y| y.cmp(x));
+        b.sort_by(|x, y| y.cmp(x));
+        let sorted = (0..n).fold(0, |acc, i|
+            acc + (a[i] - b[i]).abs());
+        if inplace < k + sorted { inplace } else { k + sorted }
+    }
+}
+
+// ---- minimum_cost_to_make_arrays_identical_brute.kara ----
+
+fn permute(arr: Vec[i64], perm: mut ref Vec[i64],
+           start: i64, best: mut ref i64) {
+    if start == perm.len() {
+        let mut total: i64 = 0;
+        for i in 0..arr.len() {
+            total += (arr[i] - perm[i]).abs();
+        }
+        if total < *best { *best = total; }
+        return;
+    }
+    for i in start..perm.len() {
+        let tmp = perm[start];
+        perm[start] = perm[i];
+        perm[i] = tmp;
+        permute(arr, mut perm, start + 1, mut best);
+        let tmp2 = perm[start];
+        perm[start] = perm[i];
+        perm[i] = tmp2;
+    }
+}
+
+fn a2_min_cost(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+    let mut inplace: i64 = 0;
+    for i in 0..arr.len() {
+        inplace += (arr[i] - brr[i]).abs();
+    }
+    let mut best = inplace;
+    let mut perm = brr.clone();
+    permute(arr, mut perm, 0, mut best);
+    inplace.min(k + best)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement read literally. Staying
+// in place costs the given pairing's sum; paying k
+// allows any rearrangement, and every rearrangement
+// is enumerated by choosing, position by position,
+// which still-unused element of brr goes there
+// (a used-flag array, where the brute arm swaps).
+// The answer is the smaller of the in-place sum and
+// k plus the cheapest rearrangement found. No arm
+// searches the rearrangements this way: the star
+// and solution arms sort, the brute swaps.
+fn oracle_rec(arr: Vec[i64], brr: Vec[i64],
+              used: mut ref Vec[bool], pos: i64,
+              acc: i64, best: mut ref i64) {
+    if pos == arr.len() {
+        if acc < *best { *best = acc; }
+        return;
+    }
+    for j in 0..brr.len() {
+        if not used[j] {
+            used[j] = true;
+            oracle_rec(arr, brr, mut used, pos + 1,
+                       acc + (arr[pos] - brr[j]).abs(), mut best);
+            used[j] = false;
+        }
+    }
+}
+
+fn oracle(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+    let mut inplace: i64 = 0;
+    for i in 0..arr.len() {
+        inplace += (arr[i] - brr[i]).abs();
+    }
+    let mut best = inplace;
+    let mut used: Vec[bool] = (0..arr.len()).map(|_| false).collect();
+    oracle_rec(arr, brr, mut used, 0, 0, mut best);
+    inplace.min(k + best)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the two examples, the empty
+    // pair, a single element (rearranging one element
+    // changes nothing, so k is never worth paying),
+    // and a k so large that staying in place wins.
+    t.eq(a0_min_cost([-7, 9, 5], [7, -2, -5], 2), 13);
+    t.eq(Solution1.min_cost([-7, 9, 5], [7, -2, -5], 2), 13);
+    t.eq(a2_min_cost([-7, 9, 5], [7, -2, -5], 2), 13);
+    t.eq(oracle([-7, 9, 5], [7, -2, -5], 2), 13);
+    t.eq(a0_min_cost([2, 1], [2, 1], 0), 0);
+    t.eq(Solution1.min_cost([2, 1], [2, 1], 0), 0);
+    t.eq(a2_min_cost([2, 1], [2, 1], 0), 0);
+    t.eq(oracle([2, 1], [2, 1], 0), 0);
+    t.eq(a0_min_cost([], [], 5), 0);
+    t.eq(Solution1.min_cost([], [], 5), 0);
+    t.eq(a2_min_cost([], [], 5), 0);
+    t.eq(oracle([], [], 5), 0);
+    t.eq(a0_min_cost([5], [-5], 3), 10);
+    t.eq(Solution1.min_cost([5], [-5], 3), 10);
+    t.eq(a2_min_cost([5], [-5], 3), 10);
+    t.eq(oracle([5], [-5], 3), 10);
+    t.eq(a0_min_cost([1, 100], [100, 1], 20000000000), 198);
+    t.eq(Solution1.min_cost([1, 100], [100, 1], 20000000000), 198);
+    t.eq(a2_min_cost([1, 100], [100, 1], 20000000000), 198);
+    t.eq(oracle([1, 100], [100, 1], 20000000000), 198);
+    let mut seed = 3424;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 8;
+        let mut arr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            arr.push(next_random(mut seed) % 101 - 50);
+        }
+        let mut brr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            brr.push(next_random(mut seed) % 101 - 50);
+        }
+        let k = next_random(mut seed) % 301;
+        let want = oracle(arr, brr, k);
+        let a0 = a0_min_cost(arr, brr, k);
+        let a1 = Solution1.min_cost(arr, brr, k);
+        let a2 = a2_min_cost(arr, brr, k);
+        t.eq(a0, want);  // P1 arms = permutations oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut inplace: i64 = 0;
+        for i in 0..n {
+            inplace += (arr[i] - brr[i]).abs();
+        }
+        // P2 bounds: never negative, and never worse
+        // than staying in place.
+        t.yes(want >= 0 and want <= inplace);
+        // P3 swapping the two arrays changes nothing:
+        // both candidates are symmetric in arr and brr.
+        t.eq(a0_min_cost(brr, arr, k), want);
+        // P4 rotating both arrays by one keeps every
+        // in-place pair and both multisets, so the
+        // answer is unchanged.
+        let mut rot_arr: Vec[i64] = Vec.new();
+        let mut rot_brr: Vec[i64] = Vec.new();
+        for i in 0..n {
+            rot_arr.push(arr[(i + 1) % n]);
+            rot_brr.push(brr[(i + 1) % n]);
+        }
+        t.eq(Solution1.min_cost(rot_arr, rot_brr, k), want);
+        // P5 at k = 0 rearranging is free, so the
+        // order of arr alone is irrelevant: rotating
+        // only arr keeps the k = 0 answer.
+        t.eq(a0_min_cost(rot_arr, brr, 0), a0_min_cost(arr, brr, 0));
+        // P6 a huge k is never worth paying: the
+        // answer is exactly the in-place cost.
+        t.eq(a0_min_cost(arr, brr, 1000000000000), inplace);
+        // P7 the answer is monotone in k and rises by
+        // at most the rise in k.
+        let dearer = Solution1.min_cost(arr, brr, k + 10);
+        t.yes(dearer >= want and dearer <= want + 10);
+        // P8 scaling every value and k by 3 scales
+        // both candidates, and so the answer, by 3.
+        let mut scaled_arr: Vec[i64] = Vec.new();
+        let mut scaled_brr: Vec[i64] = Vec.new();
+        for i in 0..n {
+            scaled_arr.push(arr[i] * 3);
+            scaled_brr.push(brr[i] * 3);
+        }
+        t.eq(a0_min_cost(scaled_arr, scaled_brr, 3 * k), 3 * want);
+        // P9 translation invariance: adding 7 to every
+        // value of both arrays cancels in every
+        // difference.
+        let mut shifted_arr: Vec[i64] = Vec.new();
+        let mut shifted_brr: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted_arr.push(arr[i] + 7);
+            shifted_brr.push(brr[i] + 7);
+        }
+        t.eq(Solution1.min_cost(shifted_arr, shifted_brr, k), want);
+        // P10 negation invariance: flipping every sign
+        // in both arrays flips every signed difference,
+        // not its size.
+        let mut neg_arr: Vec[i64] = Vec.new();
+        let mut neg_brr: Vec[i64] = Vec.new();
+        for i in 0..n {
+            neg_arr.push(-arr[i]);
+            neg_brr.push(-brr[i]);
+        }
+        t.eq(a2_min_cost(neg_arr, neg_brr, k), want);
+        // P11 identical arrays already match in place,
+        // so the answer is 0 whatever k is.
+        t.eq(a0_min_cost(arr, arr, k), 0);
+        // P12 a single element cannot be rearranged
+        // into anything else, so the answer is its
+        // pair's difference, k notwithstanding.
+        let x = if n > 0 { arr[0] } else { 3 };
+        let y = if n > 0 { brr[0] } else { -4 };
+        t.eq(Solution1.min_cost([x], [y], k), (x - y).abs());
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

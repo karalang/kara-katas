@@ -1,0 +1,111 @@
+// LeetCode #3424: Minimum Cost to Make Arrays
+// Identical -- the brute arm: every rearrangement
+// of brr, enumerated by recursive swapping, keeping
+// the smallest pairing sum sum |arr[i] - perm[i]|.
+// Nothing is assumed about sorted order being
+// optimal: the cheapest rearrangement is found by
+// trying all n! of them, and the answer is the
+// smaller of staying in place and k plus that
+// minimum. The identity rearrangement is visited
+// too, so the permutation minimum never exceeds the
+// in-place cost. O(n! * n) time, O(n) space, which
+// is why the harness random cases keep n <= 8 and
+// the big case runs on the first 8 values only.
+
+fn permute(arr: Vec[i64], perm: mut ref Vec[i64],
+           start: i64, best: mut ref i64) {
+    if start == perm.len() {
+        let mut total: i64 = 0;
+        for i in 0..arr.len() {
+            total += (arr[i] - perm[i]).abs();
+        }
+        if total < *best { *best = total; }
+        return;
+    }
+    for i in start..perm.len() {
+        let tmp = perm[start];
+        perm[start] = perm[i];
+        perm[i] = tmp;
+        permute(arr, mut perm, start + 1, mut best);
+        let tmp2 = perm[start];
+        perm[start] = perm[i];
+        perm[i] = tmp2;
+    }
+}
+
+fn min_cost_brute(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+    let mut inplace: i64 = 0;
+    for i in 0..arr.len() {
+        inplace += (arr[i] - brr[i]).abs();
+    }
+    let mut best = inplace;
+    let mut perm = brr.clone();
+    permute(arr, mut perm, 0, mut best);
+    inplace.min(k + best)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_cost_brute([-7, 9, 5], [7, -2, -5], 2),
+        min_cost_brute([2, 1], [2, 1], 0),
+        min_cost_brute([], [], 5),
+        min_cost_brute([5], [-5], 3),
+        min_cost_brute([1, 100], [100, 1], 10),
+        min_cost_brute([1, 100], [100, 1], 1000),
+        min_cost_brute([1, 2, 3], [3, 2, 1], 4),
+        min_cost_brute([1, 2, 3], [3, 2, 1], 3),
+        min_cost_brute([0, 0], [5, -5], 1),
+        min_cost_brute([-100000, 100000], [100000, -100000], 20000000000),
+        min_cost_brute([3, 1, 2], [2, 3, 1], 0),
+        min_cost_brute([10, -10, 10], [-10, 10, -10], 7),
+        min_cost_brute([4, 4, 4], [4, 4, 5], 100),
+        min_cost_brute([1, 5, 9], [9, 1, 5], 6),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 10000 values in the constraint
+    // value range, arr from ((i * i) % 200001) - 100000
+    // and brr from ((7 * i * i + 13 * i) % 200001)
+    // - 100000, with k = 1000, so reordering wins by
+    // a wide margin over the in-place cost.
+    let big_arr: Vec[i64] = (0..10000).map(|i| (i * i) % 200001 - 100000).collect();
+    let big_brr: Vec[i64] = (0..10000).map(|i| (7 * i * i + 13 * i) % 200001 - 100000).collect();
+    // the brute arm cannot permute 10000 values, so
+    // its big line runs the same draws and the same
+    // k on their first 8 values only.
+    println(f"big case, first 8: {min_cost_brute(big_arr[0..8].to_vec(), big_brr[0..8].to_vec(), 1000)}");
+    // 2000 random cases: n in 1..8 (small enough for
+    // the brute arm's permutations, so every arm runs
+    // the same harness), values in -100000..100000,
+    // the constraint value range exactly, and k in
+    // 0..1000000, drawn after the two arrays, so both
+    // regimes -- pay k and reorder, or stay in place
+    // -- occur.
+    let mut seed = 3424;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut arr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            arr.push(next_random(mut seed) % 200001 - 100000);
+        }
+        let mut brr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            brr.push(next_random(mut seed) % 200001 - 100000);
+        }
+        let k = next_random(mut seed) % 1000000;
+        check = fold_check(check, min_cost_brute(arr, brr, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
