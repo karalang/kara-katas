@@ -1,0 +1,143 @@
+// LeetCode #3509 bench -- Kara: the star arm
+// (a DP over products whose states are bitsets
+// of alternating sums, sentinel bucket for
+// products over limit) on 60 random cases of
+// 150 values in 0..=12 with k in -100..=100 and
+// limit 5000 from the LCG (seed 3509; per case
+// the 150 values are drawn first, then k).
+// Generation is inside the timed region. The
+// checksum folds in each answer + 1, so -1 and
+// 0 fold differently.
+
+fn max_product(nums: ref Vec[i64], k: i64, limit: i64) -> i64 {
+    let n = nums.len();
+    let bound = 12 * ((n + 1) / 2);
+    if k > bound or k < 0 - bound {
+        return 0 - 1;
+    }
+    let sent = limit + 1;
+    let words = (2 * bound + 64) / 64;
+    let mut dp: Vec[u64] =
+        Vec.filled((limit + 2) * 2 * words, 0);
+    let mut reach = Vec.filled(limit + 2, false);
+    let mut products: Vec[i64] = [];
+    let mut src0: Vec[u64] = Vec.filled(words, 0);
+    let mut src1: Vec[u64] = Vec.filled(words, 0);
+    for i in 0..n {
+        let x = nums[i];
+        // Sums after i + 1 elements lie within
+        // span of 0, i.e. bit positions bound - span
+        // to bound + span: only those words move.
+        let span = 12 * ((i + 2) / 2);
+        let lo = (bound - span) / 64;
+        let hi = (bound + span) / 64;
+        let mut pending: Vec[i64] = [];
+        if x == 0 {
+            // Every product collapses to 0, parity
+            // flips, sums unchanged: gather the OR
+            // of all reachable bitsets first.
+            for w in lo..hi + 1 {
+                src0[w] = 0;
+                src1[w] = 0;
+            }
+            for p in products.iter() {
+                let base = *p * 2 * words;
+                for w in lo..hi + 1 {
+                    src0[w] = src0[w] | dp[base + w];
+                    src1[w] = src1[w] | dp[base + words + w];
+                }
+            }
+            for w in lo..hi + 1 {
+                dp[w] = dp[w] | src1[w];
+                dp[words + w] = dp[words + w] | src0[w];
+            }
+            if not reach[0] {
+                reach[0] = true;
+                pending.push(0);
+            }
+        } else {
+            for idx in (0..products.len()).rev() {
+                let p = products[idx];
+                let mut q = p * x;
+                if q > limit {
+                    q = sent;
+                }
+                let base = p * 2 * words;
+                for w in lo..hi + 1 {
+                    src0[w] = dp[base + w];
+                    src1[w] = dp[base + words + w];
+                }
+                let dst = q * 2 * words;
+                for w in lo..hi + 1 {
+                    // par 0, take x: sum += x, par 1
+                    let mut up = src0[w] << x;
+                    if w > lo {
+                        up = up | (src0[w - 1] >> (64 - x));
+                    }
+                    dp[dst + words + w] =
+                        dp[dst + words + w] | up;
+                    // par 1, take x: sum -= x, par 0
+                    let mut down = src1[w] >> x;
+                    if w < hi {
+                        down = down
+                            | (src1[w + 1] << (64 - x));
+                    }
+                    dp[dst + w] = dp[dst + w] | down;
+                }
+                if not reach[q] {
+                    reach[q] = true;
+                    pending.push(q);
+                }
+            }
+        }
+        // Start a fresh subsequence [x].
+        let mut p0 = x;
+        if p0 > limit {
+            p0 = sent;
+        }
+        let pos = x + bound;
+        let cell = (p0 * 2 + 1) * words + pos / 64;
+        dp[cell] = dp[cell] | (1u64 << (pos % 64));
+        if not reach[p0] {
+            reach[p0] = true;
+            pending.push(p0);
+        }
+        if not pending.is_empty() {
+            for q in pending.iter() {
+                products.push(*q);
+            }
+            products.sort();
+        }
+    }
+    let pos = k + bound;
+    let word = pos / 64;
+    let bit = 1u64 << (pos % 64);
+    for p in (0..limit + 1).rev() {
+        if reach[p]
+            and (dp[p * 2 * words + word] & bit != 0
+                or dp[(p * 2 + 1) * words + word] & bit != 0)
+        {
+            return p;
+        }
+    }
+    0 - 1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3509;
+    let mut check: i64 = 0;
+    for _case in 0..60 {
+        let nums: Vec[i64] = (0..150)
+            .map(|_| next_random(mut seed) % 13)
+            .collect();
+        let k = next_random(mut seed) % 201 - 100;
+        let got = max_product(nums, k, 5000);
+        check = (check * 131 + (got + 1)) % 1000000007;
+    }
+    println(f"60 random cases: checksum {check}");
+}

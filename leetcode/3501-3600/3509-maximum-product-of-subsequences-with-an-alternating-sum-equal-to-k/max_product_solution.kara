@@ -1,0 +1,192 @@
+// LeetCode #3509: Maximum Product of
+// Subsequences With an Alternating Sum Equal
+// to K -- the Solution arm: an explicit set of
+// states. A state is one reachable
+// (product, parity, alternating sum) triple
+// from a non-empty subsequence of the processed
+// prefix, parity saying whether the next
+// element taken is added (0) or subtracted
+// (1). Each element x extends every state that
+// existed before it (the snapshot length keeps
+// x from being taken twice) and also starts a
+// fresh subsequence [x]; a visited table over
+// (product, parity, sum) keeps each triple
+// once, so the state list never holds
+// duplicates. Products over limit collapse
+// into a sentinel bucket limit + 1 instead of
+// being dropped, because a later 0 brings the
+// product back to 0; x = 0 and x = 1 need no
+// special casing here, they are ordinary
+// transitions (to product 0, resp. the same
+// product with the sum shifted by one). The
+// answer is the largest product <= limit among
+// states whose sum is k, else -1; the empty
+// subsequence is never a state. Alternating
+// sums lie within bound = 12 * ceil(n / 2).
+// O(n * S) transitions for S reachable states,
+// O(limit * bound) visited space.
+
+struct Solution {}
+
+struct State {
+    prod: i64,
+    par: i64,
+    sum: i64,
+}
+
+// Record one state if it is new.
+fn add_state(
+    states: mut ref Vec[State],
+    visited: mut ref Vec[bool],
+    width: i64,
+    bound: i64,
+    prod: i64,
+    par: i64,
+    sum: i64,
+) {
+    let cell = (prod * 2 + par) * width + (sum + bound);
+    if not visited[cell] {
+        visited[cell] = true;
+        states.push(State { prod: prod, par: par, sum: sum });
+    }
+}
+
+impl Solution {
+    fn max_product(
+        nums: ref Vec[i64],
+        k: i64,
+        limit: i64,
+    ) -> i64 {
+        let n = nums.len();
+        let bound = 12 * ((n + 1) / 2);
+        if k > bound or k < 0 - bound {
+            return 0 - 1;
+        }
+        let sent = limit + 1;
+        let width = 2 * bound + 1;
+        let mut visited =
+            Vec.filled((limit + 2) * 2 * width, false);
+        let mut states: Vec[State] = [];
+        for x in nums.iter() {
+            let upto = states.len();
+            for i in 0..upto {
+                let prod = states[i].prod;
+                let par = states[i].par;
+                let sum = states[i].sum;
+                let mut q = prod * *x;
+                if q > limit {
+                    q = sent;
+                }
+                let mut next_sum = sum + *x;
+                if par == 1 {
+                    next_sum = sum - *x;
+                }
+                add_state(
+                    mut states, mut visited, width, bound,
+                    q, 1 - par, next_sum);
+            }
+            let mut p0 = *x;
+            if p0 > limit {
+                p0 = sent;
+            }
+            add_state(
+                mut states, mut visited, width, bound,
+                p0, 1, *x);
+        }
+        let mut best = 0 - 1;
+        for st in states.iter() {
+            if st.sum == k and st.prod <= limit
+                and st.prod > best
+            {
+                best = st.prod;
+            }
+        }
+        best
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // got + 1 keeps the fold non-negative when
+    // got is -1, and distinguishes -1 from 0.
+    (check * 131 + (got + 1)) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [0, 2, 3],
+        [2, 2, 3, 3],
+        [0],
+        [0],
+        [1],
+        [1, 1],
+        [1, 1],
+        [6, 0],
+        [5, 0, 3],
+        [12],
+        [12, 0],
+        [2, 3],
+        [3, 3, 3],
+        [0, 0],
+        [10, 10],
+        [4, 1, 4],
+        [7],
+        [7],
+    ];
+    let ks: Vec[i64] = [
+        2, -5, 0, 0, 1, 1, 0, 2, 6, 2,
+        12, 12, -1, 3, 0, 0, 4, 100000, -100000,
+    ];
+    let limits: Vec[i64] = [
+        10, 12, 9, 1, 1, 1, 1, 5, 5, 10,
+        5, 5, 6, 27, 7, 99, 16, 5000, 5000,
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(Solution.max_product(cases[i], ks[i], limits[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big line: 20 values in 0..=12, then k in
+    // -20..=20, then limit in 1..=5000, from the
+    // LCG (seed 1234567). 20 keeps the brute arm's
+    // subset enumeration feasible on the same
+    // input.
+    let mut seed = 1234567;
+    let mut big: Vec[i64] = [];
+    for _i in 0..20 {
+        big.push(next_random(mut seed) % 13);
+    }
+    let big_k = next_random(mut seed) % 41 - 20;
+    let big_limit = 1 + next_random(mut seed) % 5000;
+    let big_got = Solution.max_product(big, big_k, big_limit);
+    println(f"big case: checksum {fold_check(0, big_got)}");
+    // 1000 random cases from the LCG (seed 3509):
+    // length in 1..=10 drawn first, then values
+    // in 0..=6 (so 0s and 1s are common), then k
+    // in -12..=12, then limit in 1..=60. Small n
+    // keeps the brute arm's subset enumeration
+    // feasible on the identical generation.
+    let mut seed = 3509;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 7);
+        }
+        let k = next_random(mut seed) % 25 - 12;
+        let limit = 1 + next_random(mut seed) % 60;
+        check = fold_check(
+            check, Solution.max_product(nums, k, limit));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
