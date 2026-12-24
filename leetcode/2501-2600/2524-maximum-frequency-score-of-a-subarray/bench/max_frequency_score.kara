@@ -1,0 +1,86 @@
+// LeetCode #2524 bench -- Kara: the star arm (sliding window,
+// frequency Map, cached incremental powers) on 20 random
+// cases from the LCG: 1..32768 elements each, k 1..1024
+// (capped at n), values 1..64 so frequencies run high and
+// the power cache is exercised.
+
+// x^f mod 1e9+7, from the cache; x^0 is 1 here, the seed
+// the recurrence multiplies up from (a value absent from
+// the window contributes 0, handled by `contribution`)
+fn pow_cached(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { return 1; }
+    match cache.get((x, f)) {
+        Some(v) => v,
+        None => {
+            let v = pow_cached(mut cache, x, f - 1) * (x % 1000000007) % 1000000007;
+            cache[(x, f)] = v;
+            v
+        }
+    }
+}
+
+// what a value occurring f times adds to the score
+fn contribution(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { 0 } else { pow_cached(mut cache, x, f) }
+}
+
+// move x's frequency by delta (+1 entering, -1 leaving) and
+// return the window score with x's contribution swapped;
+// the result lies in (-mod, 2 * mod) before normalizing, so
+// one conditional add or subtract brings it back to range
+fn bump(freq: mut ref Map[i64, i64], cache: mut ref Map[(i64, i64), i64],
+        score: i64, x: i64, delta: i64) -> i64 {
+    let old = *freq.get(x).unwrap_or(0);
+    let new = old + delta;
+    freq[x] = new;
+    let before = contribution(mut cache, x, old);
+    let after = contribution(mut cache, x, new);
+    let mut s = score - before + after;
+    if s < 0 { s += 1000000007; }
+    if s >= 1000000007 { s -= 1000000007; }
+    s
+}
+
+fn max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or k > n { return 0; }
+    let mut freq: Map[i64, i64] = Map.new();
+    let mut cache: Map[(i64, i64), i64] = Map.new();
+    let mut score = 0;
+    for i in 0..k {
+        score = bump(mut freq, mut cache, score, nums[i], 1);
+    }
+    let mut ans = score;
+    for i in k..n {
+        let leaving = nums[i - k];
+        let entering = nums[i];
+        if leaving != entering {
+            score = bump(mut freq, mut cache, score, leaving, -1);
+            score = bump(mut freq, mut cache, score, entering, 1);
+        }
+        if score > ans { ans = score; }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 2524;
+    let mut check: i64 = 0;
+    for _ in 0..20 {
+        let n = 1 + next_random(mut seed) % 32768;
+        let mut k = 1 + next_random(mut seed) % 1024;
+        if k > n { k = n; }
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed) % 64);
+        }
+        let got = max_frequency_score(nums, k);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"20 random cases: checksum {check}");
+}
