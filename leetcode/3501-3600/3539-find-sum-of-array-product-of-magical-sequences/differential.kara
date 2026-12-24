@@ -1,0 +1,680 @@
+// LeetCode #3539: Find Sum of Array
+// Product of Magical Sequences --
+// differential test of the three arms
+// against an independent oracle, with
+// twelve more properties. Cases are
+// random small instances from the LCG
+// (seed 3539), generated exactly as in
+// the arms' harness: n in 1..=4 drawn
+// first, then m in 1..=7, then k in
+// 1..=m, then n values in 1..=10^8
+// from two draws each. The sizes stay
+// small so the brute arm's n^m sequence
+// enumeration and the oracle's
+// count-vector enumeration both stay
+// cheap.
+
+// ---- magical_sum.kara ----
+
+// LeetCode #3539: Find Sum of Array
+// Product of Magical Sequences -- the
+// star arm: an iterative DP over index
+// positions, carrying the binary carry.
+// A sequence is summarised by its count
+// vector c[i] (how often index i is
+// used, sum c = m); it contributes
+// multinomial(m; c) * prod nums[i]^c[i]
+// and is magical exactly when
+// popcount(sum c[i] * 2^i) == k. Walk
+// positions i = 0, 1, ... deciding c[i]
+// one index at a time. The state is
+// (used, bits, carry): used = sum of the
+// counts decided so far, bits = set bits
+// of the magical sum below position i,
+// and carry = what the decided counts
+// still owe position i, i.e.
+// floor((sum_{j<i} c[j] * 2^j) / 2^i).
+// Choosing c at position i settles bit i
+// as (c + carry) % 2 and passes
+// (c + carry) / 2 on as the next carry;
+// choosing c of a new index among the
+// used + c slots decided so far weighs
+// C(used + c, c) * nums[i]^c, and those
+// binomial factors telescope into the
+// multinomial coefficient. Past the
+// last index only c = 0 is allowed, for
+// enough extra positions to flush the
+// carry (carry <= m / 2, since
+// bits + carry <= used at every step).
+// Binomial coefficients up to m come
+// from Pascal's rule modulo 1_000_000_007
+// and nums[i]^c by repeated
+// multiplication (c <= m <= 30): there
+// is no comb / binomial / choose and no
+// pow_mod in the language (probed: the
+// free names are undefined, E0100, and
+// i64 has no comb or pow_mod method,
+// E0236; i64.pow exists but takes no
+// modulus), so both are hand-built here,
+// as kata 3535 hand-builds its pow_mod.
+// Every product is below MOD^2, far
+// inside i64. O((n + log m) * m^2 * k *
+// carry) transitions, O(m * k * carry)
+// space. Out of constraint, k > m or
+// k < 0 answers 0 (a sum of m powers of
+// two has popcount at most m) and
+// m = 0 answers 1 exactly when k = 0.
+
+fn a0_magical_sum(m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    if m < 0 or k < 0 or k > m {
+        return 0;
+    }
+    if m == 0 {
+        return 1;
+    }
+    // Pascal's rule: comb[a * (m + 1) + b]
+    // is C(a, b) modulo MOD, a, b <= m.
+    let width = m + 1;
+    let mut comb = Vec.filled(width * width, 0);
+    for a in 0..width {
+        comb[a * width] = 1;
+        comb[a * width + a] = 1;
+        for b in 1..a {
+            let s = comb[(a - 1) * width + b - 1]
+                + comb[(a - 1) * width + b];
+            comb[a * width + b] = if s >= 1000000007 {
+                s - 1000000007
+            } else {
+                s
+            };
+        }
+    }
+    // dp[((used * (k + 1)) + bits) * tdim
+    // + carry]; carry <= m / 2.
+    let tdim = m / 2 + 1;
+    let size = width * (k + 1) * tdim;
+    let mut dp = Vec.filled(size, 0);
+    let mut nd = Vec.filled(size, 0);
+    dp[0] = 1;
+    // Positions past the last index flush
+    // the carry with c = 0 forced.
+    let mut positions = nums.len();
+    let mut rest = m;
+    while rest > 0 {
+        positions += 1;
+        rest = rest / 2;
+    }
+    for pos in 0..positions {
+        for i in 0..size {
+            nd[i] = 0;
+        }
+        // pw[c] = nums[pos]^c % MOD (all 1s
+        // past the last index, where only
+        // c = 0 is taken anyway).
+        let mut pw = Vec.filled(width, 1);
+        if pos < nums.len() {
+            for c in 1..width {
+                pw[c] = pw[c - 1]
+                    * (nums[pos] % 1000000007)
+                    % 1000000007;
+            }
+        }
+        // wgt[used * width + c] =
+        // C(used + c, c) * nums[pos]^c % MOD,
+        // hoisted out of the state loops.
+        let mut wgt = Vec.filled(width * width, 0);
+        for used in 0..width {
+            for c in 0..(width - used) {
+                wgt[used * width + c] =
+                    comb[(used + c) * width + c]
+                    * pw[c] % 1000000007;
+            }
+        }
+        for used in 0..width {
+            let max_c = if pos < nums.len() {
+                m - used
+            } else {
+                0
+            };
+            let bmax = if k < used { k } else { used };
+            for bits in 0..(bmax + 1) {
+                // bits + carry <= used.
+                let tmax = if m / 2 < used - bits {
+                    m / 2
+                } else {
+                    used - bits
+                };
+                for carry in 0..(tmax + 1) {
+                    let v = dp[(used * (k + 1)
+                        + bits) * tdim + carry];
+                    if v == 0 {
+                        continue;
+                    }
+                    for c in 0..(max_c + 1) {
+                        let tot = c + carry;
+                        let nbits = bits + tot % 2;
+                        if nbits > k {
+                            continue;
+                        }
+                        let id = ((used + c)
+                            * (k + 1) + nbits)
+                            * tdim + tot / 2;
+                        let nv = nd[id]
+                            + v * wgt[used * width + c]
+                            % 1000000007;
+                        nd[id] = if nv >= 1000000007 {
+                            nv - 1000000007
+                        } else {
+                            nv
+                        };
+                    }
+                }
+            }
+        }
+        let held = dp;
+        dp = nd;
+        nd = held;
+    }
+    dp[(m * (k + 1) + k) * tdim]
+}
+
+// ---- magical_sum_solution.kara ----
+
+// LeetCode #3539: Find Sum of Array
+// Product of Magical Sequences -- the
+// Solution arm: memoized recursion over
+// positions, choosing each index's count
+// against the slots that remain. The
+// state is (pos, remaining, bits_left,
+// carry): positions below pos are
+// decided, remaining of the m sequence
+// slots are still unassigned, bits_left
+// set bits of the magical sum are still
+// owed at positions >= pos, and carry is
+// what the decided counts owe position
+// pos. Choosing c copies of index pos
+// settles bit pos as (c + carry) % 2,
+// passes (c + carry) / 2 on as the next
+// carry, and weighs C(remaining, c) *
+// nums[pos]^c -- choosing which of the
+// remaining slots this index takes, the
+// mirror image of the star arm's
+// C(used + c, c). Past the last index
+// only c = 0 is allowed, flushing the
+// carry; the empty tail answers 1
+// exactly when nothing is owed. Answers
+// are memoized in a flat table indexed
+// by the whole state, -1 for unknown
+// (every real answer is a residue).
+// Binomial coefficients up to m come
+// from Pascal's rule and nums[pos]^c by
+// repeated multiplication as c grows:
+// there is no comb / binomial / choose
+// and no pow_mod in the language
+// (probed: the free names are
+// undefined, E0100, and i64 has no comb
+// or pow_mod method, E0236; i64.pow
+// exists but takes no modulus), so both
+// are hand-built, as kata 3535
+// hand-builds its pow_mod. Every
+// product is below MOD^2, far inside
+// i64. Out of constraint, k > m or
+// k < 0 answers 0 and m = 0 answers 1
+// exactly when k = 0.
+
+fn a1_solve_rec(pos: i64, remaining: i64,
+        bits_left: i64, carry: i64,
+        positions: i64, width: i64,
+        nums: ref Vec[i64],
+        comb: ref Vec[i64],
+        memo: mut ref Vec[i64]) -> i64 {
+    if pos == positions {
+        if remaining == 0 and bits_left == 0
+                and carry == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    // memo[((pos * width + remaining)
+    // * width + bits_left) * width
+    // + carry]; every component is <= m.
+    let id = ((pos * width + remaining)
+        * width + bits_left) * width + carry;
+    if memo[id] >= 0 {
+        return memo[id];
+    }
+    let max_c = if pos < nums.len() {
+        remaining
+    } else {
+        0
+    };
+    let mut ans: i64 = 0;
+    let mut pw: i64 = 1;
+    for c in 0..(max_c + 1) {
+        let tot = c + carry;
+        let bit = tot % 2;
+        if bit <= bits_left {
+            let sub = a1_solve_rec(pos + 1,
+                remaining - c, bits_left - bit,
+                tot / 2, positions, width,
+                nums, comb, mut memo);
+            ans = (ans + comb[remaining * width + c]
+                * pw % 1000000007 * sub)
+                % 1000000007;
+        }
+        if pos < nums.len() {
+            pw = pw * (nums[pos] % 1000000007)
+                % 1000000007;
+        }
+    }
+    memo[id] = ans;
+    ans
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn magical_sum(m: i64, k: i64,
+            nums: ref Vec[i64]) -> i64 {
+        if m < 0 or k < 0 or k > m {
+            return 0;
+        }
+        if m == 0 {
+            return 1;
+        }
+        // Pascal's rule: comb[a * (m + 1)
+        // + b] is C(a, b) modulo MOD.
+        let width = m + 1;
+        let mut comb =
+            Vec.filled(width * width, 0);
+        for a in 0..width {
+            comb[a * width] = 1;
+            comb[a * width + a] = 1;
+            for b in 1..a {
+                let s = comb[(a - 1) * width
+                        + b - 1]
+                    + comb[(a - 1) * width + b];
+                comb[a * width + b] =
+                    if s >= 1000000007 {
+                        s - 1000000007
+                    } else {
+                        s
+                    };
+            }
+        }
+        // Positions past the last index
+        // flush the carry with c = 0.
+        let mut positions = nums.len();
+        let mut rest = m;
+        while rest > 0 {
+            positions += 1;
+            rest = rest / 2;
+        }
+        let mut memo = Vec.filled(
+            positions * width * width * width,
+            -1);
+        a1_solve_rec(0, m, k, 0, positions,
+            width, nums, comb, mut memo)
+    }
+}
+
+// ---- magical_sum_brute.kara ----
+
+// LeetCode #3539: Find Sum of Array
+// Product of Magical Sequences -- the
+// brute arm: the statement literally.
+// Every sequence of length m over the
+// indices 0..nums.len() is enumerated by
+// recursion, carrying the magical sum
+// itself (sum of 2^seq[i], an exact i64:
+// at most 30 * 2^49 under the
+// constraints) and the product of
+// nums[seq[i]] modulo 1_000_000_007; a
+// finished sequence contributes its
+// product exactly when the sum's
+// popcount is k. No count vectors, no
+// binomial coefficients, no carry state
+// -- which is why the harness keeps its
+// cases small (n <= 5, m <= 8): this arm
+// costs Theta(n^m) leaves. The popcount
+// is i64.count_ones (probed: it exists;
+// a free popcount is undefined, E0100,
+// and i64 has no popcount method,
+// E0236), and the product is repeated
+// multiplication -- there is no pow_mod
+// in the language (probed E0100 /
+// E0236), and none is needed. Out of
+// constraint, k > m or k < 0 answers 0
+// and m = 0 answers 1 exactly when
+// k = 0 (the one empty sequence).
+
+fn a2_enumerate_seq(pos: i64, sum: i64,
+        prod: i64, m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    if pos == m {
+        if sum.count_ones() == k {
+            return prod;
+        }
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for idx in 0..nums.len() {
+        ans = (ans + a2_enumerate_seq(pos + 1,
+            sum + (1 << idx),
+            prod * (nums[idx] % 1000000007)
+                % 1000000007,
+            m, k, nums)) % 1000000007;
+    }
+    ans
+}
+
+fn a2_magical_sum(m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    if m < 0 or k < 0 or k > m {
+        return 0;
+    }
+    a2_enumerate_seq(0, 0, 1, m, k, nums)
+}
+
+// ---- oracle ----
+
+// The oracle enumerates count vectors:
+// every composition of m into
+// nums.len() bins, one complete vector
+// at a time, with no state shared
+// between vectors. A vector c
+// contributes the multinomial
+// coefficient m! / prod c[i]! (exact
+// small factorials, m <= 8 here, then
+// reduced modulo MOD -- no Pascal
+// table) times prod nums[i]^c[i]
+// (repeated multiplication), and only
+// when the popcount of sum c[i] * 2^i
+// is k. That popcount is computed by
+// simulating the binary carry over the
+// finished vector -- tot = c[i] + carry,
+// bit = tot % 2, carry = tot / 2, then
+// flushing the carry past the last
+// index -- not by forming the sum and
+// counting bits (the brute arm) and not
+// interleaved with the choice of c[i]
+// (the star and solution arms). No DP
+// table, no memo, no sequence
+// enumeration.
+
+fn oracle_leaf(counts: ref Vec[i64],
+        m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    let mut carry: i64 = 0;
+    let mut bits: i64 = 0;
+    let mut pos: i64 = 0;
+    while pos < nums.len() or carry > 0 {
+        let c = if pos < nums.len() {
+            counts[pos]
+        } else {
+            0
+        };
+        let tot = c + carry;
+        bits += tot % 2;
+        carry = tot / 2;
+        pos += 1;
+    }
+    if bits != k {
+        return 0;
+    }
+    // Exact factorials up to m (m <= 8 in
+    // every oracle call here, so m! is
+    // tiny); the multinomial coefficient
+    // is an exact integer division.
+    let mut fact = Vec.filled(m + 1, 1);
+    for i in 1..(m + 1) {
+        fact[i] = fact[i - 1] * i;
+    }
+    let mut coeff = fact[m];
+    for c in counts.iter() {
+        coeff = coeff / fact[*c];
+    }
+    let mut term = coeff % 1000000007;
+    for i in 0..nums.len() {
+        for _rep in 0..counts[i] {
+            term = term * (nums[i] % 1000000007)
+                % 1000000007;
+        }
+    }
+    term
+}
+
+fn oracle_rec(pos: i64, remaining: i64,
+        counts: mut ref Vec[i64],
+        m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    if pos == nums.len() - 1 {
+        counts[pos] = remaining;
+        return oracle_leaf(counts, m, k, nums);
+    }
+    let mut ans: i64 = 0;
+    for c in 0..(remaining + 1) {
+        counts[pos] = c;
+        ans = (ans + oracle_rec(pos + 1,
+            remaining - c, mut counts,
+            m, k, nums)) % 1000000007;
+    }
+    ans
+}
+
+fn oracle(m: i64, k: i64,
+        nums: ref Vec[i64]) -> i64 {
+    if m < 0 or k < 0 or k > m {
+        return 0;
+    }
+    if nums.len() == 0 {
+        if m == 0 and k == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let mut counts = Vec.filled(nums.len(), 0);
+    oracle_rec(0, m, mut counts, m, k, nums)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 4;
+    let m = 1 + next_random(mut seed) % 7;
+    let k = 1 + next_random(mut seed) % m;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        nums.push(1 + (hi * 32768 + lo)
+            % 100000000);
+    }
+    (m, k, nums)
+}
+
+fn big_case() -> (i64, i64, Vec[i64]) {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..5 {
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        nums.push(1 + (hi * 32768 + lo)
+            % 100000000);
+    }
+    (8, 4, nums)
+}
+
+fn fold_answer(check: i64, answer: i64)
+        -> i64 {
+    (check * 131 + answer) % 1000000007
+}
+
+fn pow_small(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    for _i in 0..exp {
+        result = result * (base % 1000000007)
+            % 1000000007;
+    }
+    result
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3539;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (m, k, nums) =
+            random_case(mut seed);
+        let want = oracle(m, k, nums);
+        let a0 = a0_magical_sum(m, k, nums);
+        let a1 = Solution1.magical_sum(
+            m, k, nums);
+        let a2 = a2_magical_sum(m, k, nums);
+        check = fold_answer(check, want);
+        // P1: the three arms equal the
+        // count-vector oracle.
+        t.eq(a0, want);
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2: the answer is a residue.
+        t.yes(want >= 0 and want < 1000000007);
+        // P3: summing over every k counts
+        // every sequence once, so the total
+        // is (sum nums)^m.
+        let mut total: i64 = 0;
+        for kk in 0..(m + 1) {
+            total = (total
+                + a0_magical_sum(m, kk, nums))
+                % 1000000007;
+        }
+        let mut sum_nums: i64 = 0;
+        for v in nums.iter() {
+            sum_nums += *v;
+        }
+        t.eq(total, pow_small(sum_nums, m));
+        // P4: tripling every value scales
+        // the answer by 3^m (every product
+        // has m factors).
+        let mut tripled: Vec[i64] = [];
+        for v in nums.iter() {
+            tripled.push(*v * 3);
+        }
+        t.eq(a0_magical_sum(m, k, tripled),
+            pow_small(3, m) * want % 1000000007);
+        // P5: appending a zero index at the
+        // end changes nothing -- sequences
+        // using it contribute a factor 0
+        // (m >= 1), the rest are unchanged.
+        let mut appended = nums.clone();
+        appended.push(0);
+        t.eq(a0_magical_sum(m, k, appended),
+            want);
+        // P6: prepending a zero index
+        // changes nothing either --
+        // sequences using it contribute 0,
+        // and every other index shifts up
+        // by one, doubling the magical sum
+        // without changing its popcount.
+        let mut prepended: Vec[i64] = [0];
+        for v in nums.iter() {
+            prepended.push(*v);
+        }
+        t.eq(a0_magical_sum(m, k, prepended),
+            want);
+        // P7: m = 1, k = 1 is the plain sum
+        // (a single power of two always has
+        // popcount 1).
+        t.eq(a0_magical_sum(1, 1, nums),
+            sum_nums % 1000000007);
+        // P8: out of constraint, k > m and
+        // k = 0 (with m >= 1) answer 0.
+        t.eq(a0_magical_sum(m, m + 1, nums), 0);
+        t.eq(a0_magical_sum(m, 0, nums), 0);
+        // P9: with every value 1 the answer
+        // is the count of magical
+        // sequences, as the oracle counts
+        // it on the ones variant.
+        let ones = Vec.filled(nums.len(), 1);
+        t.eq(a0_magical_sum(m, k, ones),
+            oracle(m, k, ones));
+        // P10: with every value 7 the
+        // answer is 7^m times that count.
+        let sevens = Vec.filled(nums.len(), 7);
+        t.eq(a0_magical_sum(m, k, sevens),
+            pow_small(7, m)
+            * oracle(m, k, ones) % 1000000007);
+        // P11: the arms agree with each
+        // other directly.
+        t.eq(a0, a1);
+        t.eq(a1, a2);
+    }
+    // P12: the harness cases (the three
+    // examples first, the k > m case
+    // last) on every arm, against their
+    // known answers.
+    let ms: Vec[i64] = [5, 2, 1, 1, 2, 2,
+        3, 3, 4, 4, 5, 6, 2, 2];
+    let ks: Vec[i64] = [5, 2, 1, 1, 1, 2,
+        1, 2, 1, 2, 1, 3, 1, 3];
+    let cases: Vec[Vec[i64]] = [
+        [1, 10, 100, 10000, 1000000],
+        [5, 4, 3, 2, 1],
+        [28],
+        [1, 2, 3],
+        [1, 1],
+        [1, 1],
+        [2, 3],
+        [2, 3],
+        [1],
+        [1],
+        [10, 1],
+        [1, 2, 3],
+        [100000000, 100000000],
+        [5, 5],
+    ];
+    let expected: Vec[i64] = [991600007, 170,
+        28, 6, 2, 2, 36, 89, 1, 0, 1000,
+        16494, 860000007, 0];
+    for i in 0..cases.len() {
+        t.eq(a0_magical_sum(ms[i], ks[i],
+            cases[i]), expected[i]);
+        t.eq(Solution1.magical_sum(ms[i],
+            ks[i], cases[i]), expected[i]);
+        t.eq(a2_magical_sum(ms[i], ks[i],
+            cases[i]), expected[i]);
+    }
+    // P13: the big case (m = 8, k = 4,
+    // five LCG values) on every arm
+    // against the oracle and its known
+    // answer.
+    let (big_m, big_k, big_nums) = big_case();
+    let big_want = oracle(big_m, big_k,
+        big_nums);
+    t.eq(big_want, 703093424);
+    t.eq(a0_magical_sum(big_m, big_k,
+        big_nums), big_want);
+    t.eq(Solution1.magical_sum(big_m, big_k,
+        big_nums), big_want);
+    t.eq(a2_magical_sum(big_m, big_k,
+        big_nums), big_want);
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
