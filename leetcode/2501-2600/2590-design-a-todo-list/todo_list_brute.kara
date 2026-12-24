@@ -1,0 +1,280 @@
+// LeetCode #2590: Design a Todo List --
+// the brute arm: every task in one flat `Vec`, owner
+// recorded on the task, and each operation read
+// literally as a scan. Adding appends with the next id
+// from the shared counter. A query makes repeated passes
+// over the whole list, each pass picking the unfinished
+// task of the named user (with the tag, for the tag
+// query) smallest by (due date, id) among those not yet
+// emitted -- selection instead of sorting, so no order
+// is ever maintained. Completing scans for the one task
+// whose id and owner both match and marks it; anything
+// else matches nothing and changes nothing.
+// add O(1), queries O(n^2) in all tasks n, complete O(n);
+// the harness keeps sequences short.
+
+#[derive(Clone)]
+struct Task {
+    owner: i64,
+    id: i64,
+    due: i64,
+    desc: String,
+    tags: Vec[String],
+    done: bool,
+}
+
+struct TodoListBrute {
+    next_id: i64,
+    tasks: Vec[Task],
+}
+
+impl TodoListBrute {
+    fn new() -> TodoListBrute {
+        TodoListBrute { next_id: 1, tasks: Vec.new() }
+    }
+
+    fn add_task(mut ref self, user_id: i64, desc: own String,
+                due: i64, tags: own Vec[String]) -> i64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.tasks.push(Task { owner: user_id, id: id, due: due,
+                               desc: desc, tags: tags,
+                               done: false });
+        id
+    }
+
+    // the shared literal query: `tag` empty means every
+    // unfinished task of the user, otherwise only those
+    // carrying it (a real tag is never empty)
+    fn query(ref self, user_id: i64, tag: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        let mut emitted: Vec[bool] = Vec.new();
+        for _ in 0..self.tasks.len() { emitted.push(false); }
+        loop {
+            let mut best = -1;
+            for i in 0..self.tasks.len() {
+                let task = ref self.tasks[i];
+                if not emitted[i] and not task.done
+                    and task.owner == user_id
+                    and (tag == "" or task.tags.contains(tag)) {
+                    if best < 0
+                        or task.due < self.tasks[best].due
+                        or (task.due == self.tasks[best].due
+                            and task.id < self.tasks[best].id) {
+                        best = i;
+                    }
+                }
+            }
+            if best < 0 { break; }
+            emitted[best] = true;
+            out.push(self.tasks[best].desc.clone());
+        }
+        out
+    }
+
+    fn get_all_tasks(ref self, user_id: i64) -> Vec[String] {
+        self.query(user_id, "")
+    }
+
+    fn get_tasks_for_tag(ref self, user_id: i64,
+                         tag: String) -> Vec[String] {
+        self.query(user_id, tag)
+    }
+
+    fn complete_task(mut ref self, user_id: i64, task_id: i64) {
+        for task in self.tasks.iter_mut() {
+            if task.owner == user_id and task.id == task_id {
+                task.done = true;
+            }
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// The harness encodes a call sequence as ops
+// (kind, user, a, b, c): kind 0 adds a task for `user`
+// due `a` with description D<b> (b in 0..20, so
+// descriptions repeat) and the tags P0..P3 picked by the
+// bits of `c`; kind 1 is get_all_tasks(user); kind 2 is
+// get_tasks_for_tag(user, P<a>); kind 3 is
+// complete_task(user, a). Outputs fold into a checksum
+// by (check * 131 + value + 1) % 1000000007: the op kind
+// first, then the returned id, or the result length and
+// each description's pool index in order.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, value: i64) -> i64 {
+    (check * 131 + value + 1) % 1000000007
+}
+
+fn desc_pool() -> Vec[String] {
+    ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12", "D13", "D14", "D15", "D16", "D17", "D18", "D19"].to_vec()
+}
+
+fn tags_of(mask: i64) -> Vec[String] {
+    let mut tags: Vec[String] = Vec.new();
+    let mut rest = mask;
+    for t in 0..4 {
+        if rest % 2 == 1 { tags.push(f"P{t}"); }
+        rest = rest / 2;
+    }
+    tags
+}
+
+fn code_of(pool: Vec[String], desc: String) -> i64 {
+    for i in 0..pool.len() {
+        if pool[i] == desc { return i; }
+    }
+    -1
+}
+
+// run one encoded sequence on a fresh list; returns the
+// checksum and the total of returned ids and result
+// lengths
+fn drive(ops: Vec[(i64, i64, i64, i64, i64)]) -> (i64, i64) {
+    let pool = desc_pool();
+    let mut todo = TodoListBrute.new();
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for (kind, user, a, b, c) in ops.iter() {
+        check = fold(check, kind + 10);
+        if kind == 0 {
+            let id = todo.add_task(user, pool[b].clone(), a,
+                                   tags_of(c));
+            check = fold(check, id);
+            total += id;
+        } else if kind == 1 {
+            let got = todo.get_all_tasks(user);
+            check = fold(check, got.len());
+            total += got.len();
+            for desc in got.iter() {
+                check = fold(check, code_of(pool, desc));
+            }
+        } else if kind == 2 {
+            let got = todo.get_tasks_for_tag(user, f"P{a}");
+            check = fold(check, got.len());
+            total += got.len();
+            for desc in got.iter() {
+                check = fold(check, code_of(pool, desc));
+            }
+        } else {
+            todo.complete_task(user, a);
+            check = fold(check, 0);
+        }
+    }
+    (check, total)
+}
+
+// a random sequence of 1..40 calls: half adds (users
+// 1..5, so user 5 is usually unknown, due dates 1..20 so
+// ties are common), then get_all, get_tasks_for_tag and
+// complete_task (ids 1..15, often unknown, another
+// user's, or already completed) sharing the rest. Five
+// draws per call whatever the kind, so every mirror
+// generates the same sequence.
+fn random_ops(seed: mut ref i64) -> Vec[(i64, i64, i64, i64, i64)] {
+    let n = 1 + next_random(mut seed) % 40;
+    let mut ops: Vec[(i64, i64, i64, i64, i64)] = Vec.new();
+    for _ in 0..n {
+        let rk = next_random(mut seed);
+        let user = 1 + next_random(mut seed) % 5;
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        if rk % 10 < 5 {
+            ops.push((0, user, 1 + ra % 20, rb % 20, rc % 16));
+        } else if rk % 10 < 7 {
+            ops.push((1, user, 0, 0, 0));
+        } else if rk % 10 == 7 {
+            ops.push((2, user, ra % 4, 0, 0));
+        } else {
+            ops.push((3, user, 1 + ra % 15, 0, 0));
+        }
+    }
+    ops
+}
+
+fn show(names: Vec[String]) -> String {
+    f"[{names.join(",")}]"
+}
+
+fn main() {
+    // the public example, call by call (complete_task
+    // returns nothing and is omitted from the line)
+    let mut todo = TodoListBrute.new();
+    let mut parts: Vec[String] = Vec.new();
+    parts.push(f"{todo.add_task(1, "Task1", 50, Vec.new())}");
+    parts.push(f"{todo.add_task(1, "Task2", 100, ["P1"].to_vec())}");
+    parts.push(show(todo.get_all_tasks(1)));
+    parts.push(show(todo.get_all_tasks(5)));
+    parts.push(f"{todo.add_task(1, "Task3", 30, ["P1"].to_vec())}");
+    parts.push(show(todo.get_tasks_for_tag(1, "P1")));
+    todo.complete_task(5, 1);
+    todo.complete_task(1, 2);
+    parts.push(show(todo.get_tasks_for_tag(1, "P1")));
+    parts.push(show(todo.get_all_tasks(1)));
+    println(parts.join(" "));
+    // ties on due date broken by id, a duplicated tag
+    // listing its task once, completing an unknown id,
+    // another user's task, and the same task twice; then
+    // an unknown user throughout
+    let mut todo = TodoListBrute.new();
+    let mut parts: Vec[String] = Vec.new();
+    parts.push(f"{todo.add_task(1, "B", 10, ["P1", "P1"].to_vec())}");
+    parts.push(f"{todo.add_task(2, "A", 10, ["P1"].to_vec())}");
+    parts.push(f"{todo.add_task(1, "C", 10, Vec.new())}");
+    parts.push(show(todo.get_all_tasks(1)));
+    parts.push(show(todo.get_tasks_for_tag(1, "P1")));
+    todo.complete_task(1, 99);
+    todo.complete_task(2, 1);
+    todo.complete_task(1, 1);
+    todo.complete_task(1, 1);
+    parts.push(show(todo.get_all_tasks(1)));
+    parts.push(show(todo.get_all_tasks(2)));
+    parts.push(show(todo.get_tasks_for_tag(2, "P9")));
+    parts.push(show(todo.get_all_tasks(7)));
+    parts.push(show(todo.get_tasks_for_tag(7, "P1")));
+    todo.complete_task(7, 1);
+    parts.push(f"{todo.add_task(7, "Solo", 1, Vec.new())}");
+    parts.push(show(todo.get_all_tasks(7)));
+    println(parts.join(" "));
+    // the big sweep: every sequence of 5 calls over an
+    // 8-call alphabet (adds for two users with tied due
+    // dates and overlapping tags, both users' get_all, a
+    // tag query, and a completion that is often the wrong
+    // owner's or already done) -- 32768 sequences
+    let alphabet: Vec[(i64, i64, i64, i64, i64)] = [
+        (0, 1, 20, 0, 1), (0, 1, 10, 1, 2),
+        (0, 2, 10, 2, 1), (0, 2, 30, 3, 3),
+        (1, 1, 0, 0, 0), (1, 2, 0, 0, 0),
+        (2, 1, 0, 0, 0), (3, 1, 1, 0, 0),
+    ].to_vec();
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for code in 0..32768 {
+        let mut ops: Vec[(i64, i64, i64, i64, i64)] = Vec.new();
+        let mut rest = code;
+        for _ in 0..5 {
+            ops.push(alphabet[rest % 8]);
+            rest = rest / 8;
+        }
+        let (got, sum) = drive(ops);
+        check = fold(check, got);
+        total += sum;
+    }
+    println(f"big sweep: 32768 sequences, {total} in all, checksum {check}");
+    let mut seed = 2590;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (got, sum) = drive(random_ops(mut seed));
+        check = fold(check, got);
+        total += sum;
+    }
+    println(f"2000 random sequences: {total} in all, checksum {check}");
+}
