@@ -1,0 +1,152 @@
+// LeetCode #3522: Calculate Score After
+// Performing Instructions -- the Solution
+// arm: the program as a functional graph.
+// Every instruction has exactly one
+// successor and one gain -- "add" at i goes
+// to i + 1 gaining values[i], "jump" at i
+// goes to i + values[i] gaining 0 -- so the
+// whole program is precompiled into next /
+// gain arrays first, and the execution is
+// then a plain path walk over that graph
+// (no string is looked at again), stopping
+// out of bounds or on a node already in the
+// visited set. O(n) time, O(n) space for
+// the graph and the set.
+
+struct Solution {}
+
+impl Solution {
+    fn calculate_score(
+            instructions: ref Vec[String],
+            values: ref Vec[i64]) -> i64 {
+        let n = instructions.len();
+        let mut next: Vec[i64] = [];
+        let mut gain: Vec[i64] = [];
+        for i in 0..n {
+            if instructions[i] == "add" {
+                next.push(i + 1);
+                gain.push(values[i]);
+            } else {
+                next.push(i + values[i]);
+                gain.push(0);
+            }
+        }
+        let mut seen: Set[i64] = Set.new();
+        let mut i: i64 = 0;
+        let mut score: i64 = 0;
+        while i >= 0 and i < n
+                and not seen.contains(i) {
+            seen.insert(i);
+            score += gain[i];
+            i = next[i];
+        }
+        score
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_score(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 100000) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 1..=12 drawn first,
+// then per instruction a kind draw (even is
+// "add", odd is "jump") and a value draw in
+// -6..=6, so zero and negative jumps (self
+// loops, backward cycles, exits below 0) all
+// occur. The small n keeps the brute arm's
+// quadratic scan feasible on the identical
+// generation.
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut instructions: Vec[String] = [];
+    let mut values: Vec[i64] = [];
+    for _i in 0..n {
+        if next_random(mut seed) % 2 == 0 {
+            instructions.push("add");
+        } else {
+            instructions.push("jump");
+        }
+        values.push(next_random(mut seed) % 13 - 6);
+    }
+    (instructions, values)
+}
+
+// The big case: n = 3000, mostly "add" with
+// value ((i * 37) % 11) - 5, every 97th
+// instruction (i % 97 == 96) a "jump" of +2
+// skipping one instruction, so the path
+// executes almost all 3000 instructions --
+// long, but the brute arm's quadratic scan
+// stays feasible on the identical
+// generation.
+fn big_case() -> (Vec[String], Vec[i64]) {
+    let mut instructions: Vec[String] = [];
+    let mut values: Vec[i64] = [];
+    for i in 0..3000 {
+        if i % 97 == 96 {
+            instructions.push("jump");
+            values.push(2);
+        } else {
+            instructions.push("add");
+            values.push((i * 37) % 11 - 5);
+        }
+    }
+    (instructions, values)
+}
+
+fn main() {
+    let cases: Vec[(Vec[String], Vec[i64])] = [
+        (["jump", "add", "add", "jump", "add", "jump"],
+            [2, 1, 3, 1, -2, -3]),
+        (["jump", "add", "add"], [3, 1, 1]),
+        (["jump"], [0]),
+        (["add"], [5]),
+        (["add"], [-7]),
+        (["add", "add", "add"], [1, 2, 3]),
+        (["jump", "add"], [-1, 10]),
+        (["jump", "add"], [1, 10]),
+        (["jump", "add"], [2, 10]),
+        (["add", "jump", "add"], [4, -1, 100]),
+        (["add", "jump", "add", "add"],
+            [3, 2, 100, 7]),
+        (["jump", "jump", "add"], [1, -1, 9]),
+        (["add", "add", "jump", "add"],
+            [1, 2, -2, 50]),
+        (["jump", "add", "jump", "add"],
+            [2, 5, -1, 6]),
+        (["add", "jump"], [0, 0]),
+        (["add", "add"], [-3, -4]),
+        (["jump", "jump", "jump", "add"],
+            [2, 1, -1, 8]),
+        (["add", "jump", "add", "jump"],
+            [2, 1, 3, -3]),
+    ];
+    let mut shown: Vec[i64] = [];
+    for c in cases.iter() {
+        shown.push(Solution.calculate_score(c.0, c.1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let (big_ins, big_vals) = big_case();
+    println(f"big case: checksum {fold_score(0, Solution.calculate_score(big_ins, big_vals))}");
+    // 1000 random cases from the LCG (seed
+    // 3522), generated as in random_case.
+    let mut seed = 3522;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (instructions, values) =
+            random_case(mut seed);
+        check = fold_score(check,
+            Solution.calculate_score(instructions, values));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
