@@ -1,0 +1,3 @@
+module minimum_increments_for_target_multiples_in_an_array_bench
+
+go 1.24

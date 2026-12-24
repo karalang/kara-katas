@@ -1,0 +1,134 @@
+// LeetCode #3444 bench -- Kara: the star arm
+// (subset lcm costs, bitmask DP over covered-target
+// masks, one element at a time, in-place in
+// decreasing-popcount mask order) on 40 random
+// cases from the LCG: 1500..2500 elements of
+// 1..10000 and 4 targets of 1000..10000. The
+// checksum folds in each case's answer. Generation
+// is inside the timed region.
+
+const INF: i64 = 1000000000;
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn popcount(mask: i64) -> i64 {
+    let mut bits: i64 = 0;
+    let mut rest = mask;
+    while rest != 0 {
+        bits += rest & 1;
+        rest = rest >> 1;
+    }
+    bits
+}
+
+fn minimum_increments(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let m = target.len();
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let mut biggest: i64 = 0;
+    for x in nums.iter() {
+        if *x > biggest {
+            biggest = *x;
+        }
+    }
+    let limit = bound + biggest + 1;
+    let mut lcms: Vec[i64] = Vec.filled(1 << m, 1);
+    for mask in 1..1 << m {
+        let mut l: i64 = 1;
+        let mut capped = false;
+        for j in 0..m {
+            if mask >> j & 1 == 1 {
+                let t = target[j];
+                let q = l / gcd(l, t);
+                if q > limit / t {
+                    capped = true;
+                } else {
+                    l = q * t;
+                }
+            }
+        }
+        if capped {
+            lcms[mask] = limit + 1;
+        } else {
+            lcms[mask] = l;
+        }
+    }
+    let full = (1 << m) - 1;
+    let mut order: Vec[i64] = Vec.new();
+    let mut pc = m;
+    while pc >= 0 {
+        for mask in 0..full + 1 {
+            if popcount(mask) == pc {
+                order.push(mask);
+            }
+        }
+        pc -= 1;
+    }
+    let mut dp: Vec[i64] = Vec.filled(full + 1, INF);
+    dp[0] = 0;
+    for i in 0..nums.len() {
+        if dp[full] == 0 {
+            break;
+        }
+        let x = nums[i];
+        let mut costs: Vec[i64] = Vec.filled(full + 1, INF);
+        for mask in 1..full + 1 {
+            let l = lcms[mask];
+            if x == 0 {
+                costs[mask] = 0;
+            } else if l <= limit {
+                costs[mask] = (l - x % l) % l;
+            }
+        }
+        for o in 0..order.len() {
+            let mask = order[o];
+            let base = dp[mask];
+            if base < INF {
+                let rem = full ^ mask;
+                let mut sub = rem;
+                while sub != 0 {
+                    let c = costs[sub];
+                    if c < INF and base + c < dp[mask | sub] {
+                        dp[mask | sub] = base + c;
+                    }
+                    sub = sub - 1 & rem;
+                }
+            }
+        }
+    }
+    dp[full]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3444;
+    let mut check: i64 = 0;
+    for _case in 0..40 {
+        let n = 1500 + next_random(mut seed) % 1001;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 10000);
+        }
+        let mut target: Vec[i64] = Vec.new();
+        for _j in 0..4 {
+            target.push(1000 + next_random(mut seed) % 9001);
+        }
+        check = (check * 131 + minimum_increments(nums, target)) % 1000000007;
+    }
+    println(f"40 queries: checksum {check}");
+}

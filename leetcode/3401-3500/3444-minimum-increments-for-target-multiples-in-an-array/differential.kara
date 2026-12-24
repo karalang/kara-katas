@@ -1,0 +1,754 @@
+// LeetCode #3444: Minimum Increments for Target
+// Multiples in an Array -- differential test of the
+// three arms against a literal oracle, with eight
+// more properties. Cases are random small arrays
+// from the LCG (4..7 elements of 1..20, 1..4
+// targets of 1..6), plus fixed example, edge and
+// cap cases up front. The oracle shares no lcm
+// arithmetic with the arms: for each element and
+// subset it finds the covering cost by literally
+// incrementing a copy of the element one at a time
+// until it is divisible by every target in the
+// subset, giving up (infinity) only once the
+// increments pass the separate-cover bound
+// sum(target[j] - 1), past which no optimal answer
+// can use that assignment; it then combines the
+// per-element costs with a plain dp-copy-per-element
+// mask DP. So the gcd/lcm/cap machinery of the
+// arms is checked against the definition, while
+// the three different search structures (in-place
+// popcount-order DP, memoized recursion, literal
+// assignment enumeration) check each other --
+// including the element-reuse trap [6, 5] / [4, 9],
+// where combining per-subset cheapest costs freely
+// would wrongly give 2 + 3 = 5 instead of 6.
+
+// ---- minimum_increments_for_target_multiples_in_an_array.kara ----
+
+const A0_INF: i64 = 1000000000;
+
+// Euclid's algorithm; Kara has no standard-library
+// gcd (`6.gcd(10)` is error E0236, probed -- the
+// same gap noted at kata 1766).
+fn a0_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+// The cap on subset lcms. Covering each target
+// separately, on distinct elements (there are at
+// least as many elements as targets), costs at most
+// sum(target[j] - 1), so the optimum never exceeds
+// that bound B. A subset whose lcm L exceeds
+// B + max(nums) + 1 would cost L - x > B for every
+// element x (x <= max(nums) < L, so the cheapest
+// multiple is L itself): such a subset can never
+// appear in an optimal answer, and capping its lcm
+// at the sentinel limit + 1, priced as infinity,
+// cannot create a false cheap multiple or change
+// the optimum. The check `q > limit / t` runs
+// before the multiply, so no intermediate overflows
+// i64 either -- under the constraints the exact lcm
+// is at most (10^4)^4 = 10^16 and would fit, but
+// the cap keeps every cost and DP sum small.
+fn a0_lcm_limit(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let mut biggest: i64 = 0;
+    for x in nums.iter() {
+        if *x > biggest {
+            biggest = *x;
+        }
+    }
+    bound + biggest + 1
+}
+
+// lcms[mask] = lcm of the targets in mask, or the
+// sentinel limit + 1 when the true lcm exceeds the
+// limit (see above). lcms[0] = 1, unused.
+fn a0_subset_lcms(target: Vec[i64], limit: i64) -> Vec[i64] {
+    let m = target.len();
+    let mut lcms: Vec[i64] = Vec.filled(1 << m, 1);
+    for mask in 1..1 << m {
+        let mut l: i64 = 1;
+        let mut capped = false;
+        for j in 0..m {
+            if mask >> j & 1 == 1 {
+                let t = target[j];
+                let q = l / a0_gcd(l, t);
+                if q > limit / t {
+                    capped = true;
+                } else {
+                    l = q * t;
+                }
+            }
+        }
+        if capped {
+            lcms[mask] = limit + 1;
+        } else {
+            lcms[mask] = l;
+        }
+    }
+    lcms
+}
+
+// Increments to raise x to a multiple of every
+// target in a subset with the given (possibly
+// capped) lcm: the distance to the next multiple
+// of the lcm. A capped subset is priced at
+// infinity; x == 0 is already a multiple of
+// everything (outside the constraints, where
+// nums[i] >= 1).
+fn a0_cover_cost(x: i64, lcm: i64, limit: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    if lcm > limit {
+        return A0_INF;
+    }
+    (lcm - x % lcm) % lcm
+}
+
+fn a0_popcount(mask: i64) -> i64 {
+    let mut bits: i64 = 0;
+    let mut rest = mask;
+    while rest != 0 {
+        bits += rest & 1;
+        rest = rest >> 1;
+    }
+    bits
+}
+
+fn a0_minimum_increments_for_target_multiples_in_an_array(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let m = target.len();
+    if m == 0 {
+        return 0;
+    }
+    if nums.len() == 0 {
+        // outside the constraints: nothing to increment
+        return -1;
+    }
+    let limit = a0_lcm_limit(nums, target);
+    let lcms = a0_subset_lcms(target, limit);
+    let full = (1 << m) - 1;
+    // Masks in decreasing popcount order. The DP
+    // updates dp in place, one element at a time:
+    // a transition mask -> mask | sub (sub nonempty,
+    // disjoint) lands on a strictly larger popcount,
+    // which has already been processed as a source
+    // for this element, and no source mask is itself
+    // updated before its turn -- so each element is
+    // used at most once, with no dp copy per element.
+    // That matters: pricing each subset by its
+    // cheapest element and then combining subsets
+    // freely would let one element cover two subsets
+    // at the sum of the two separate costs, which
+    // can undercount (nums [6, 5], target [4, 9]:
+    // 2 + 3 = 5, but the true answer is 6).
+    let mut order: Vec[i64] = Vec.new();
+    let mut pc = m;
+    while pc >= 0 {
+        for mask in 0..full + 1 {
+            if a0_popcount(mask) == pc {
+                order.push(mask);
+            }
+        }
+        pc -= 1;
+    }
+    let mut dp: Vec[i64] = Vec.filled(full + 1, A0_INF);
+    dp[0] = 0;
+    for i in 0..nums.len() {
+        if dp[full] == 0 {
+            break;
+        }
+        let x = nums[i];
+        let mut costs: Vec[i64] = Vec.filled(full + 1, A0_INF);
+        for mask in 1..full + 1 {
+            costs[mask] = a0_cover_cost(x, lcms[mask], limit);
+        }
+        for o in 0..order.len() {
+            let mask = order[o];
+            let base = dp[mask];
+            if base < A0_INF {
+                let rem = full ^ mask;
+                let mut sub = rem;
+                while sub != 0 {
+                    let c = costs[sub];
+                    if c < A0_INF and base + c < dp[mask | sub] {
+                        dp[mask | sub] = base + c;
+                    }
+                    sub = sub - 1 & rem;
+                }
+            }
+        }
+    }
+    if dp[full] >= A0_INF {
+        -1
+    } else {
+        dp[full]
+    }
+}
+
+// ---- minimum_increments_for_target_multiples_in_an_array_solution.kara ----
+
+const A1_INF: i64 = 1000000000;
+
+// Euclid's algorithm; Kara has no standard-library
+// gcd (`6.gcd(10)` is error E0236, probed -- the
+// same gap noted at kata 1766).
+fn a1_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+// The cap on subset lcms. Covering each target
+// separately, on distinct elements (there are at
+// least as many elements as targets), costs at most
+// sum(target[j] - 1), so the optimum never exceeds
+// that bound B. A subset whose lcm L exceeds
+// B + max(nums) + 1 would cost L - x > B for every
+// element x (x <= max(nums) < L, so the cheapest
+// multiple is L itself): such a subset can never
+// appear in an optimal answer, and capping its lcm
+// at the sentinel limit + 1, priced as infinity,
+// cannot create a false cheap multiple or change
+// the optimum. The check `q > limit / t` runs
+// before the multiply, so no intermediate overflows
+// i64 either -- under the constraints the exact lcm
+// is at most (10^4)^4 = 10^16 and would fit, but
+// the cap keeps every cost and DP sum small.
+fn a1_lcm_limit(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let mut biggest: i64 = 0;
+    for x in nums.iter() {
+        if *x > biggest {
+            biggest = *x;
+        }
+    }
+    bound + biggest + 1
+}
+
+// lcms[mask] = lcm of the targets in mask, or the
+// sentinel limit + 1 when the true lcm exceeds the
+// limit (see above). lcms[0] = 1, unused.
+fn a1_subset_lcms(target: Vec[i64], limit: i64) -> Vec[i64] {
+    let m = target.len();
+    let mut lcms: Vec[i64] = Vec.filled(1 << m, 1);
+    for mask in 1..1 << m {
+        let mut l: i64 = 1;
+        let mut capped = false;
+        for j in 0..m {
+            if mask >> j & 1 == 1 {
+                let t = target[j];
+                let q = l / a1_gcd(l, t);
+                if q > limit / t {
+                    capped = true;
+                } else {
+                    l = q * t;
+                }
+            }
+        }
+        if capped {
+            lcms[mask] = limit + 1;
+        } else {
+            lcms[mask] = l;
+        }
+    }
+    lcms
+}
+
+// Increments to raise x to a multiple of every
+// target in a subset with the given (possibly
+// capped) lcm: the distance to the next multiple
+// of the lcm. A capped subset is priced at
+// infinity; x == 0 is already a multiple of
+// everything (outside the constraints, where
+// nums[i] >= 1).
+fn a1_cover_cost(x: i64, lcm: i64, limit: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    if lcm > limit {
+        return A1_INF;
+    }
+    (lcm - x % lcm) % lcm
+}
+
+// Memoized recursion over (index, mask): the
+// cheapest way to cover the targets outside mask
+// using elements from index on. Element index is
+// either skipped or assigned any nonempty subset
+// of the still-uncovered targets (assigning an
+// already-covered target too could only raise the
+// lcm, hence the cost, so restricting to uncovered
+// subsets loses nothing). Each of the (n + 1) *
+// 2^m states is solved once; a state enumerates
+// the submasks of the uncovered set, for
+// O(n * 3^m) transitions. Recursion depth is n,
+// which the harness keeps at 32; at the constraint
+// maximum n = 5 * 10^4 that depth is the arm's
+// known weakness next to the star's iteration.
+fn a1_dfs(nums: ref Vec[i64], lcms: ref Vec[i64], limit: i64, full: i64, memo: mut ref Vec[Option[i64]], i: i64, mask: i64) -> i64 {
+    if mask == full {
+        return 0;
+    }
+    if i == nums.len() {
+        return A1_INF;
+    }
+    let idx = i * (full + 1) + mask;
+    match memo[idx] {
+        Some(saved) => return saved,
+        None => {},
+    }
+    let mut ans = a1_dfs(nums, lcms, limit, full, mut memo, i + 1, mask);
+    let rem = full ^ mask;
+    let mut sub = rem;
+    while sub != 0 {
+        let c = a1_cover_cost(nums[i], lcms[sub], limit);
+        if c < A1_INF {
+            let cand = c + a1_dfs(nums, lcms, limit, full, mut memo, i + 1, mask | sub);
+            if cand < ans {
+                ans = cand;
+            }
+        }
+        sub = sub - 1 & rem;
+    }
+    memo[idx] = Some(ans);
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn minimum_increments_for_target_multiples_in_an_array(nums: Vec[i64], target: Vec[i64]) -> i64 {
+        let m = target.len();
+        if m == 0 {
+            return 0;
+        }
+        if nums.len() == 0 {
+            // outside the constraints: nothing to increment
+            return -1;
+        }
+        let limit = a1_lcm_limit(nums, target);
+        let lcms = a1_subset_lcms(target, limit);
+        let full = (1 << m) - 1;
+        let mut memo: Vec[Option[i64]] = Vec.filled((nums.len() + 1) * (full + 1), None);
+        let ans = a1_dfs(nums, lcms, limit, full, mut memo, 0, 0);
+        if ans >= A1_INF {
+            -1
+        } else {
+            ans
+        }
+    }
+}
+
+// ---- minimum_increments_for_target_multiples_in_an_array_brute.kara ----
+
+const A2_INF: i64 = 1000000000;
+
+// Euclid's algorithm; Kara has no standard-library
+// gcd (`6.gcd(10)` is error E0236, probed -- the
+// same gap noted at kata 1766).
+fn a2_gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+// The cap on subset lcms. Covering each target
+// separately, on distinct elements (there are at
+// least as many elements as targets), costs at most
+// sum(target[j] - 1), so the optimum never exceeds
+// that bound B. A subset whose lcm L exceeds
+// B + max(nums) + 1 would cost L - x > B for every
+// element x (x <= max(nums) < L, so the cheapest
+// multiple is L itself): such a subset can never
+// appear in an optimal answer, and capping its lcm
+// at the sentinel limit + 1, priced as infinity,
+// cannot create a false cheap multiple or change
+// the optimum. The check `q > limit / t` runs
+// before the multiply, so no intermediate overflows
+// i64 either -- under the constraints the exact lcm
+// is at most (10^4)^4 = 10^16 and would fit, but
+// the cap keeps every cost and DP sum small.
+fn a2_lcm_limit(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let mut biggest: i64 = 0;
+    for x in nums.iter() {
+        if *x > biggest {
+            biggest = *x;
+        }
+    }
+    bound + biggest + 1
+}
+
+// lcms[mask] = lcm of the targets in mask, or the
+// sentinel limit + 1 when the true lcm exceeds the
+// limit (see above). lcms[0] = 1, unused.
+fn a2_subset_lcms(target: Vec[i64], limit: i64) -> Vec[i64] {
+    let m = target.len();
+    let mut lcms: Vec[i64] = Vec.filled(1 << m, 1);
+    for mask in 1..1 << m {
+        let mut l: i64 = 1;
+        let mut capped = false;
+        for j in 0..m {
+            if mask >> j & 1 == 1 {
+                let t = target[j];
+                let q = l / a2_gcd(l, t);
+                if q > limit / t {
+                    capped = true;
+                } else {
+                    l = q * t;
+                }
+            }
+        }
+        if capped {
+            lcms[mask] = limit + 1;
+        } else {
+            lcms[mask] = l;
+        }
+    }
+    lcms
+}
+
+// Increments to raise x to a multiple of every
+// target in a subset with the given (possibly
+// capped) lcm: the distance to the next multiple
+// of the lcm. A capped subset is priced at
+// infinity; x == 0 is already a multiple of
+// everything (outside the constraints, where
+// nums[i] >= 1).
+fn a2_cover_cost(x: i64, lcm: i64, limit: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    if lcm > limit {
+        return A2_INF;
+    }
+    (lcm - x % lcm) % lcm
+}
+
+// Literal assignment enumeration: walk the
+// elements and, for each, try assigning it every
+// nonempty subset of the still-uncovered targets
+// in turn (submask order, larger subsets first, so
+// a good bound is found early), then try skipping
+// it. Assigning an already-covered target too
+// could only raise the lcm, hence the cost, so
+// restricting to uncovered subsets loses nothing;
+// and once every target is covered the remaining
+// elements are left alone. The only pruning is
+// the incumbent bound: a partial assignment already
+// costing at least the best complete one cannot
+// improve it. No memoization -- the same
+// (index, mask) state reached by different
+// assignments is re-explored, which is what makes
+// this the brute arm; it is only feasible for the
+// harness's small cases.
+fn a2_assign(nums: ref Vec[i64], lcms: ref Vec[i64], limit: i64, full: i64, i: i64, mask: i64, spent: i64, best: mut ref i64) {
+    if mask == full {
+        if spent < *best {
+            *best = spent;
+        }
+        return;
+    }
+    if i == nums.len() or spent >= *best {
+        return;
+    }
+    let rem = full ^ mask;
+    let mut sub = rem;
+    while sub != 0 {
+        let c = a2_cover_cost(nums[i], lcms[sub], limit);
+        if c < A2_INF and spent + c < *best {
+            a2_assign(nums, lcms, limit, full, i + 1, mask | sub, spent + c, mut best);
+        }
+        sub = sub - 1 & rem;
+    }
+    a2_assign(nums, lcms, limit, full, i + 1, mask, spent, mut best);
+}
+
+fn a2_minimum_increments_for_target_multiples_in_an_array(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let m = target.len();
+    if m == 0 {
+        return 0;
+    }
+    if nums.len() == 0 {
+        // outside the constraints: nothing to increment
+        return -1;
+    }
+    let limit = a2_lcm_limit(nums, target);
+    let lcms = a2_subset_lcms(target, limit);
+    let full = (1 << m) - 1;
+    let mut best: i64 = A2_INF;
+    a2_assign(nums, lcms, limit, full, 0, 0, 0, mut best);
+    if best >= A2_INF {
+        -1
+    } else {
+        best
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+const ORACLE_INF: i64 = 1000000000;
+
+// Is y divisible by every target in mask? (y == 0
+// qualifies, as 0 % t == 0.)
+fn covers(y: i64, target: Vec[i64], mask: i64) -> bool {
+    for j in 0..target.len() {
+        if mask >> j & 1 == 1 and y % target[j] != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+// The literal oracle: per-element subset costs by
+// incrementing one at a time (no lcm, no gcd),
+// capped at the separate-cover bound, combined by
+// a dp-copy-per-element mask DP.
+fn oracle(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let m = target.len();
+    if m == 0 {
+        return 0;
+    }
+    if nums.len() == 0 {
+        return -1;
+    }
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let full = (1 << m) - 1;
+    let mut dp: Vec[i64] = Vec.filled(full + 1, ORACLE_INF);
+    dp[0] = 0;
+    for i in 0..nums.len() {
+        let x = nums[i];
+        let mut costs: Vec[i64] = Vec.filled(full + 1, ORACLE_INF);
+        for mask in 1..full + 1 {
+            let mut y = x;
+            while y - x <= bound and not covers(y, target, mask) {
+                y += 1;
+            }
+            if y - x <= bound {
+                costs[mask] = y - x;
+            }
+        }
+        let mut next = dp.clone();
+        for mask in 0..full + 1 {
+            if dp[mask] < ORACLE_INF {
+                let rem = full ^ mask;
+                let mut sub = rem;
+                while sub != 0 {
+                    let c = costs[sub];
+                    if c < ORACLE_INF and dp[mask] + c < next[mask | sub] {
+                        next[mask | sub] = dp[mask] + c;
+                    }
+                    sub = sub - 1 & rem;
+                }
+            }
+        }
+        dp = next;
+    }
+    if dp[full] >= ORACLE_INF {
+        -1
+    } else {
+        dp[full]
+    }
+}
+
+fn reversed(values: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut i = values.len();
+    while i > 0 {
+        i -= 1;
+        out.push(values[i]);
+    }
+    out
+}
+
+fn appended(values: Vec[i64], extra: Vec[i64]) -> Vec[i64] {
+    let mut out = values.clone();
+    for v in extra.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+fn shifted(values: Vec[i64], by: i64) -> Vec[i64] {
+    values.iter().map(|v| v + by).collect()
+}
+
+// Exact lcm of all targets (small in the random
+// cases, at most lcm(1..6) = 60), for the shift
+// property. Euclid again -- no std gcd.
+fn gcd2(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn lcm_all(target: Vec[i64]) -> i64 {
+    let mut l: i64 = 1;
+    for t in target.iter() {
+        l = l / gcd2(l, *t) * *t;
+    }
+    l
+}
+
+// Cheapest cost of covering the single target t
+// with any one element, straight from the
+// definition.
+fn singleton_min(nums: Vec[i64], t: i64) -> i64 {
+    let mut best = t;
+    for x in nums.iter() {
+        let c = (t - *x % t) % t;
+        if c < best {
+            best = c;
+        }
+    }
+    best
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the three examples, the
+    // element-reuse trap, a target of 1, an
+    // already-covered set, a shared-lcm set, a cap
+    // case (three large primes: covering any two
+    // with one element costs far more than covering
+    // all three separately, 100 + 102 + 106 = 308),
+    // duplicate targets, the empty target list and
+    // the empty array -- on all three arms and the
+    // oracle.
+    let fixed: Vec[(Vec[i64], Vec[i64], i64)] = [([1, 2, 3], [4], 1), ([8, 4], [10, 5], 2), ([7, 9, 10], [7], 0), ([6, 5], [4, 9], 6), ([1], [1], 0), ([10], [3], 2), ([6, 10, 15], [6, 10, 15], 0), ([5, 5, 5, 5], [6, 10, 15, 30], 25), ([12, 18, 20], [8, 9, 5], 4), ([2, 4, 8, 16], [3, 5, 7, 11], 9), ([1, 1, 1], [101, 103, 107], 308), ([3, 3], [7, 7], 4), ([30, 42], [6, 7, 10], 0), ([5, 6], [], 0), ([], [3], -1)];
+    for (nums, target, want) in fixed.iter() {
+        t.eq(a0_minimum_increments_for_target_multiples_in_an_array(nums, target), want);
+        t.eq(Solution.minimum_increments_for_target_multiples_in_an_array(nums, target), want);
+        t.eq(a2_minimum_increments_for_target_multiples_in_an_array(nums, target), want);
+        t.eq(oracle(nums, target), want);
+    }
+    let mut seed = 3444;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 4 + next_random(mut seed) % 4;
+        let m = 1 + next_random(mut seed) % 4;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 20);
+        }
+        let mut target: Vec[i64] = Vec.new();
+        for _j in 0..m {
+            target.push(1 + next_random(mut seed) % 6);
+        }
+        let want = oracle(nums, target);
+        let a0 = a0_minimum_increments_for_target_multiples_in_an_array(nums, target);
+        let a1 = Solution.minimum_increments_for_target_multiples_in_an_array(nums, target);
+        let a2 = a2_minimum_increments_for_target_multiples_in_an_array(nums, target);
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: nonnegative, at least the
+        // hardest single target's cheapest cover
+        // (whoever covers it pays at least that), and
+        // at most covering every target separately on
+        // distinct elements.
+        let mut lower: i64 = 0;
+        let mut upper: i64 = 0;
+        for j in 0..m {
+            let s = singleton_min(nums, target[j]);
+            if s > lower {
+                lower = s;
+            }
+            upper += target[j] - 1;
+        }
+        t.yes(want >= 0);
+        t.yes(want >= lower);
+        t.yes(want <= upper);
+        // P3 reversing nums changes nothing: the
+        // elements are an unordered pool.
+        t.eq(Solution.minimum_increments_for_target_multiples_in_an_array(reversed(nums), target), want);
+        // P4 reversing target changes nothing: the
+        // targets are an unordered set of demands.
+        t.eq(a2_minimum_increments_for_target_multiples_in_an_array(nums, reversed(target)), want);
+        // P5 an extra copy of an element can only
+        // help, never hurt.
+        t.yes(a0_minimum_increments_for_target_multiples_in_an_array(appended(nums, [nums[0]]), target) <= want);
+        // P6 adding target 1 changes nothing: every
+        // integer is already a multiple of 1.
+        t.eq(a0_minimum_increments_for_target_multiples_in_an_array(nums, appended(target, [1])), want);
+        // P7 appending the targets themselves makes
+        // every target already covered, answer 0.
+        t.eq(a0_minimum_increments_for_target_multiples_in_an_array(appended(nums, target), target), 0);
+        // P8 shifting every element by the lcm of all
+        // targets preserves every residue, hence
+        // every covering cost and the answer.
+        t.eq(Solution.minimum_increments_for_target_multiples_in_an_array(shifted(nums, lcm_all(target)), target), want);
+        t.eq(a0, a1); // P9 arms agree
+        t.eq(a0, a2);
+        // P10 a single target is its cheapest
+        // one-element cover, by definition.
+        t.eq(a2_minimum_increments_for_target_multiples_in_an_array(nums, [target[0]]), singleton_min(nums, target[0]));
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
