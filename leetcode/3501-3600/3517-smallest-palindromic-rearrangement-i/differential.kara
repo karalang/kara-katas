@@ -1,0 +1,371 @@
+// LeetCode #3517: Smallest Palindromic
+// Rearrangement I -- differential test of
+// the three arms against an independent
+// oracle, with fourteen more properties.
+// Cases are random palindromes from the LCG
+// (seed 3517, the harness generation:
+// left-half length in 0..=3, middle flag in
+// 0..=1 forced to 1 for an empty half,
+// letters in a..d).
+
+// ---- smallest_palindrome.kara ----
+
+fn a0_smallest_palindrome(s: ref String) -> String {
+    let mut counts = Vec.filled(26, 0);
+    for b in s.bytes().iter() {
+        counts[*b - b'a'] += 1;
+    }
+    let mut half: Vec[u8] = [];
+    let mut middle: Vec[u8] = [];
+    for c in 0..26 {
+        for _i in 0..counts[c] / 2 {
+            half.push(b'a' + c as u8);
+        }
+        if counts[c] % 2 == 1 {
+            middle = [b'a' + c as u8];
+        }
+    }
+    let mut out = half.clone();
+    for b in middle.iter() {
+        out.push(*b);
+    }
+    for i in (0..half.len()).rev() {
+        out.push(half[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// ---- smallest_palindrome_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn smallest_palindrome(s: ref String) -> String {
+        let n = s.bytes().len();
+        let mut left: Vec[char] =
+            s.chars().take(n / 2).collect();
+        left.sort();
+        let mut out = String.new();
+        for c in left.iter() {
+            out.push(*c);
+        }
+        if n % 2 == 1 {
+            for c in s.chars().skip(n / 2).take(1) {
+                out.push(c);
+            }
+        }
+        for c in left.iter().rev() {
+            out.push(*c);
+        }
+        out
+    }
+}
+
+// ---- smallest_palindrome_brute.kara ----
+
+fn is_palindrome_bytes(b: ref Vec[u8]) -> bool {
+    let n = b.len();
+    for i in 0..n / 2 {
+        if b[i] != b[n - 1 - i] {
+            return false;
+        }
+    }
+    true
+}
+
+// Advance `a` to the next distinct
+// permutation in lexicographic order;
+// false when `a` was the last one.
+fn next_permutation(a: mut ref Vec[u8]) -> bool {
+    let n = a.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 2;
+    while i >= 0 and a[i] >= a[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while a[j] <= a[i] {
+        j -= 1;
+    }
+    let tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let tmp = a[lo];
+        a[lo] = a[hi];
+        a[hi] = tmp;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn a2_smallest_palindrome(s: ref String) -> String {
+    let mut perm: Vec[u8] =
+        s.bytes().iter().cloned().collect();
+    perm.sort();
+    let mut best = String.new();
+    let mut found = false;
+    while true {
+        if is_palindrome_bytes(perm) {
+            let cand =
+                String.from_utf8(perm.clone()).unwrap();
+            if not found or cand < best {
+                best = cand;
+                found = true;
+            }
+        }
+        if not next_permutation(mut perm) {
+            break;
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: insertion-sort the left half
+// by hand, then mirror it around the
+// unchanged middle. No counting table, no
+// library sort, no permutation walk.
+fn oracle(s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    let mut left: Vec[u8] = [];
+    for i in 0..n / 2 {
+        left.push(b[i]);
+    }
+    for i in 1..left.len() {
+        let x = left[i];
+        let mut j = i - 1;
+        while j >= 0 and left[j] > x {
+            left[j + 1] = left[j];
+            j -= 1;
+        }
+        left[j + 1] = x;
+    }
+    let mut out = left.clone();
+    if n % 2 == 1 {
+        out.push(b[n / 2]);
+    }
+    for i in (0..left.len()).rev() {
+        out.push(left[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn is_palindrome_str(s: ref String) -> bool {
+    let b: Vec[u8] =
+        s.bytes().iter().cloned().collect();
+    is_palindrome_bytes(b)
+}
+
+fn sorted_str(s: ref String) -> String {
+    let mut b: Vec[u8] =
+        s.bytes().iter().cloned().collect();
+    b.sort();
+    String.from_utf8(b).unwrap()
+}
+
+fn reversed_str(s: ref String) -> String {
+    s.chars().rev().collect()
+}
+
+fn half_str(s: ref String) -> String {
+    let b = s.bytes();
+    let mut out: Vec[u8] = [];
+    for i in 0..b.len() / 2 {
+        out.push(b[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn half_sorted(s: ref String) -> bool {
+    let b = s.bytes();
+    for i in 1..b.len() / 2 {
+        if b[i - 1] > b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+// Every letter shifted one step up the
+// alphabet. The random letters are in
+// a..d, so nothing wraps past 'z' and the
+// order of the letters is preserved.
+fn shifted_str(s: ref String) -> String {
+    let mut out: Vec[u8] = [];
+    for b in s.bytes().iter() {
+        out.push(*b + 1);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqs(mut ref self, a: ref String,
+           b: ref String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: ref String) -> i64 {
+    let mut check = (check * 131 + got.bytes().len())
+        % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131 + (*b - b'a' + 1))
+            % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn make_palindrome(seed: mut ref i64, half: i64,
+                   alpha: i64, mid: i64) -> String {
+    let mut left: Vec[u8] = [];
+    for _i in 0..half {
+        left.push(b'a'
+            + (next_random(mut seed) % alpha) as u8);
+    }
+    let mut out = left.clone();
+    if mid == 1 {
+        out.push(b'a'
+            + (next_random(mut seed) % alpha) as u8);
+    }
+    for i in (0..left.len()).rev() {
+        out.push(left[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3517;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let half = next_random(mut seed) % 4;
+        let mut mid = next_random(mut seed) % 2;
+        if half == 0 {
+            mid = 1;
+        }
+        let s = make_palindrome(mut seed, half, 4, mid);
+        let n = s.bytes().len();
+        let want = oracle(s);
+        let a0 = a0_smallest_palindrome(s);
+        let a1 = Solution1.smallest_palindrome(s);
+        let a2 = a2_smallest_palindrome(s);
+        t.eqs(a0, want);  // P1 arms = oracle
+        t.eqs(a1, want);
+        t.eqs(a2, want);
+        // P2 the answer is a palindrome.
+        t.yes(is_palindrome_str(want));
+        // P3 the answer is a permutation of
+        // the input: same sorted letters.
+        t.eqs(sorted_str(want), sorted_str(s));
+        // P4 the length is preserved.
+        t.eqi(want.bytes().len(), n);
+        // P5 idempotent: the smallest
+        // rearrangement rearranges to itself.
+        t.eqs(a0_smallest_palindrome(want), want);
+        // P6 no larger than the input, which
+        // is itself a candidate.
+        t.yes(want <= s);
+        // P7 the left half is nondecreasing:
+        // the smallest possible half.
+        t.yes(half_sorted(want));
+        // P8 the middle letter cannot move:
+        // an odd length keeps the input's
+        // middle letter in the middle.
+        if n % 2 == 1 {
+            t.yes(want.bytes()[n / 2]
+                == s.bytes()[n / 2]);
+        } else {
+            t.yes(want.bytes().len() % 2 == 0);
+        }
+        // P9 one letter gives itself; no
+        // letters give the empty string (out
+        // of constraint).
+        t.eqs(a0_smallest_palindrome("q"), "q");
+        t.eqs(a0_smallest_palindrome(""), "");
+        // P10 a constant string is already
+        // its smallest rearrangement.
+        let constant = "a".repeat(n);
+        t.eqs(a2_smallest_palindrome(constant),
+            constant);
+        // P11 doubling: s + s is a palindrome
+        // whose half-multiset is all of s, so
+        // the answer is the sorted letters of
+        // s mirrored.
+        let mut doubled = s.clone();
+        doubled.push_str(s);
+        let mut doubled_want = sorted_str(s);
+        doubled_want.push_str(
+            reversed_str(sorted_str(s)));
+        t.eqs(a0_smallest_palindrome(doubled),
+            doubled_want);
+        // P12 wrapping in 'a's: the extra pair
+        // is the smallest letter, so it lands
+        // at both ends of the answer.
+        let mut wrapped_a = String.new();
+        wrapped_a.push('a');
+        wrapped_a.push_str(s);
+        wrapped_a.push('a');
+        let mut wrapped_a_want = String.new();
+        wrapped_a_want.push('a');
+        wrapped_a_want.push_str(want);
+        wrapped_a_want.push('a');
+        t.eqs(Solution1.smallest_palindrome(wrapped_a),
+            wrapped_a_want);
+        // P13 wrapping in 'z's: the extra pair
+        // is the largest letter, so it lands
+        // innermost in the half, flanking the
+        // middle.
+        let mut wrapped_z = String.new();
+        wrapped_z.push('z');
+        wrapped_z.push_str(s);
+        wrapped_z.push('z');
+        let mut wrapped_z_want = half_str(want);
+        wrapped_z_want.push('z');
+        if n % 2 == 1 {
+            wrapped_z_want.push(
+                want.bytes()[n / 2] as char);
+        }
+        wrapped_z_want.push('z');
+        wrapped_z_want.push_str(
+            reversed_str(half_str(want)));
+        t.eqs(a0_smallest_palindrome(wrapped_z),
+            wrapped_z_want);
+        // P14 shifting every letter one step
+        // up (a..d to b..e, no wrap) shifts
+        // the answer the same way.
+        t.eqs(a0_smallest_palindrome(shifted_str(s)),
+            shifted_str(want));
+        // P15 arms agree
+        t.eqs(a0, a1);
+        t.eqs(a0, a2);
+        check = fold_check(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
