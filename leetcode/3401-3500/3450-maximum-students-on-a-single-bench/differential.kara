@@ -1,0 +1,279 @@
+// LeetCode #3450: Maximum Students on a Single
+// Bench -- differential test of the three arms
+// against a literal oracle, with nine more
+// properties. Cases are random record lists from
+// the LCG (0..14 records, student 1..6, bench
+// 1..4), plus fixed example and edge cases up
+// front. The oracle shares no machinery with the
+// arms: for each record's bench it counts the
+// records on that bench whose (student, bench)
+// pair has no earlier occurrence, by literal
+// triple-loop comparison -- no hash set, no
+// sorting, no deduplicated list. So the star arm's
+// pair-set counting, the Solution arm's sorted
+// runs and the brute arm's pairwise dedup are all
+// checked against the definition, and against
+// each other.
+
+// ---- maximum_students_on_a_single_bench.kara ----
+
+fn a0_maximum_students_on_a_single_bench(students: Vec[Vec[i64]]) -> i64 {
+    let mut seen: Set[(i64, i64)] = Set.new();
+    let mut counts: Map[i64, i64] = Map.new();
+    for row in students.iter() {
+        if seen.insert((row[0], row[1])) {
+            *counts.entry(row[1]).or_insert(0) += 1;
+        }
+    }
+    counts.values().max().unwrap_or(0)
+}
+
+// ---- maximum_students_on_a_single_bench_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn maximum_students_on_a_single_bench(students: Vec[Vec[i64]]) -> i64 {
+        let mut pairs: Vec[(i64, i64)] = Vec.new();
+        for row in students.iter() {
+            pairs.push((row[1], row[0]));
+        }
+        pairs.sort();
+        let mut ans: i64 = 0;
+        let mut run: i64 = 0;
+        for i in 0..pairs.len() {
+            if i == 0 or pairs[i] != pairs[i - 1] {
+                if i == 0 or pairs[i].0 != pairs[i - 1].0 {
+                    run = 1;
+                } else {
+                    run += 1;
+                }
+                if run > ans {
+                    ans = run;
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- maximum_students_on_a_single_bench_brute.kara ----
+
+fn a2_maximum_students_on_a_single_bench(students: Vec[Vec[i64]]) -> i64 {
+    let mut unique: Vec[Vec[i64]] = Vec.new();
+    for row in students.iter() {
+        let mut dup = false;
+        for kept in unique.iter() {
+            if kept[0] == row[0] and kept[1] == row[1] {
+                dup = true;
+            }
+        }
+        if not dup {
+            unique.push([row[0], row[1]]);
+        }
+    }
+    let mut ans: i64 = 0;
+    for row in unique.iter() {
+        let mut count: i64 = 0;
+        for other in unique.iter() {
+            if other[1] == row[1] {
+                count += 1;
+            }
+        }
+        if count > ans {
+            ans = count;
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The literal oracle: for each record's bench,
+// count first occurrences of each student on it.
+fn oracle(students: Vec[Vec[i64]]) -> i64 {
+    let mut ans: i64 = 0;
+    for i in 0..students.len() {
+        let mut count: i64 = 0;
+        for j in 0..students.len() {
+            if students[j][1] == students[i][1] {
+                let mut earlier = false;
+                for k in 0..j {
+                    if students[k][0] == students[j][0] and students[k][1] == students[j][1] {
+                        earlier = true;
+                    }
+                }
+                if not earlier {
+                    count += 1;
+                }
+            }
+        }
+        if count > ans {
+            ans = count;
+        }
+    }
+    ans
+}
+
+fn distinct_students(students: Vec[Vec[i64]]) -> i64 {
+    let mut seen: Set[i64] = Set.new();
+    for row in students.iter() {
+        seen.insert(row[0]);
+    }
+    seen.len()
+}
+
+fn copy_rows(students: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for row in students.iter() {
+        out.push([row[0], row[1]]);
+    }
+    out
+}
+
+fn slice_rows(students: Vec[Vec[i64]], start: i64, end: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for i in start..end {
+        out.push([students[i][0], students[i][1]]);
+    }
+    out
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the four examples, a
+    // single record, one student on many benches,
+    // duplicate records, a student counted on two
+    // benches, constraint-maximum ids, all-distinct
+    // benches, one bench, a tie, duplicates only,
+    // and bench 100 -- on all three arms and the
+    // oracle.
+    let fixed: Vec[(Vec[Vec[i64]], i64)] = [([[1, 2], [2, 2], [3, 3], [1, 3], [2, 3]], 3), ([[1, 1], [2, 1], [3, 1], [4, 2], [5, 2]], 3), ([[1, 1], [1, 1]], 1), ([], 0), ([[7, 9]], 1), ([[1, 1], [1, 2], [1, 3]], 1), ([[1, 1], [1, 1], [2, 1], [2, 1], [3, 2]], 2), ([[1, 1], [2, 1], [1, 2], [2, 2], [3, 2]], 3), ([[100, 100], [99, 100], [100, 99]], 2), ([[1, 1], [2, 2], [3, 3], [4, 4]], 1), ([[1, 5], [2, 5], [3, 5], [4, 5]], 4), ([[1, 1], [2, 1], [3, 2], [4, 2]], 2), ([[5, 5], [5, 5], [5, 5]], 1), ([[1, 100], [2, 100], [1, 1]], 2), ([[100, 1]], 1)];
+    for (students, want) in fixed.iter() {
+        t.eq(a0_maximum_students_on_a_single_bench(copy_rows(students)), want);
+        t.eq(Solution.maximum_students_on_a_single_bench(copy_rows(students)), want);
+        t.eq(a2_maximum_students_on_a_single_bench(copy_rows(students)), want);
+        t.eq(oracle(copy_rows(students)), want);
+    }
+    let mut seed = 3450;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 15;
+        let mut students: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let student = 1 + next_random(mut seed) % 6;
+            let bench = 1 + next_random(mut seed) % 4;
+            students.push([student, bench]);
+        }
+        let want = oracle(copy_rows(students));
+        let a0 = a0_maximum_students_on_a_single_bench(copy_rows(students));
+        let a1 = Solution.maximum_students_on_a_single_bench(copy_rows(students));
+        let a2 = a2_maximum_students_on_a_single_bench(copy_rows(students));
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: at most one unique student per
+        // record, and the answer is 0 exactly for
+        // the empty input.
+        t.yes(want <= n);
+        t.yes(n == 0 and want == 0 or n > 0 and want >= 1);
+        // P3 duplicating every record changes
+        // nothing: duplicates count once per bench.
+        let mut doubled = copy_rows(students);
+        for row in students.iter() {
+            doubled.push([row[0], row[1]]);
+        }
+        t.eq(a0_maximum_students_on_a_single_bench(doubled), want);
+        // P4 reversing the record order changes
+        // nothing.
+        let mut reversed: Vec[Vec[i64]] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push([students[i][0], students[i][1]]);
+        }
+        t.eq(Solution.maximum_students_on_a_single_bench(reversed), want);
+        // P5 appending a duplicate of the first
+        // record changes nothing (for the empty
+        // input, appending one record answers 1).
+        let mut dup_first = copy_rows(students);
+        if n > 0 {
+            dup_first.push([students[0][0], students[0][1]]);
+            t.eq(a2_maximum_students_on_a_single_bench(dup_first), want);
+        } else {
+            dup_first.push([1, 1]);
+            t.eq(a2_maximum_students_on_a_single_bench(dup_first), 1);
+        }
+        // P6 relabelling every student and bench by
+        // a constant shift changes nothing.
+        let mut shifted: Vec[Vec[i64]] = Vec.new();
+        for row in students.iter() {
+            shifted.push([row[0] + 1000, row[1] + 100]);
+        }
+        t.eq(a0_maximum_students_on_a_single_bench(shifted), want);
+        // P7 splitting the records in two: the whole
+        // answers at least each half (more records
+        // can only add unique students per bench)
+        // and at most the halves together.
+        let half = n / 2;
+        let left = Solution.maximum_students_on_a_single_bench(slice_rows(students, 0, half));
+        let right = Solution.maximum_students_on_a_single_bench(slice_rows(students, half, n));
+        t.yes(want >= left and want >= right);
+        t.yes(want <= left + right);
+        // P8 adding a brand-new student (999, above
+        // every generated id) to the first record's
+        // bench raises that bench by one, so the
+        // answer stays or rises by exactly one.
+        let mut added = copy_rows(students);
+        if n > 0 {
+            added.push([999, students[0][1]]);
+        } else {
+            added.push([999, 1]);
+        }
+        let added_ans = a2_maximum_students_on_a_single_bench(added);
+        t.yes(added_ans >= want);
+        t.yes(added_ans <= want + 1);
+        // P9 forcing every record onto bench 1 makes
+        // the answer the number of distinct
+        // students overall.
+        let mut forced: Vec[Vec[i64]] = Vec.new();
+        for row in students.iter() {
+            forced.push([row[0], 1]);
+        }
+        t.eq(a0_maximum_students_on_a_single_bench(forced), distinct_students(copy_rows(students)));
+        // P10 dropping the second half can only
+        // lower the answer or keep it.
+        t.yes(a2_maximum_students_on_a_single_bench(slice_rows(students, 0, half)) <= want);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
