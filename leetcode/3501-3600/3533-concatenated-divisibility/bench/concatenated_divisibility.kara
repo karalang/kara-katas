@@ -1,0 +1,131 @@
+// LeetCode #3533 bench -- Kara: the
+// star arm (subset remainder bitsets
+// with greedy lexicographic
+// construction) on 40 cases of n = 13
+// with values in 1..=100000 and k in
+// 90..=100, drawn from the LCG (seed
+// 3533: the 13 values, then k, per
+// case). Generation is inside the
+// timed region. The checksum folds in
+// each case's answer (its length, then
+// each element).
+
+fn digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+fn concatenated_divisibility(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 { return []; }
+    let mut vals = nums.clone();
+    vals.sort();
+    let mut dig: Vec[i64] = [];
+    for i in 0..n {
+        dig.push(digit_count(vals[i]));
+    }
+    let masks = 1 << n;
+    // Total decimal digits of each subset,
+    // built from its lowest set bit.
+    let mut total_dig: Vec[i64] =
+        Vec.filled(masks, 0);
+    for mask in 1..masks {
+        let mut i: i64 = 0;
+        while (mask >> i) & 1 == 0 { i += 1; }
+        total_dig[mask] =
+            total_dig[mask - (1 << i)] + dig[i];
+    }
+    let mut pow10: Vec[i64] = [1 % k];
+    for _i in 0..total_dig[masks - 1] {
+        pow10.push(
+            (pow10[pow10.len() - 1] * 10) % k);
+    }
+    let kmask: u128 = (1u128 << k) - 1u128;
+    let mut dp: Vec[u128] =
+        Vec.filled(masks, 0u128);
+    dp[0] = 1u128;
+    for mask in 1..masks {
+        let mut bits: u128 = 0u128;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                let sub = mask - (1 << i);
+                let s = ((vals[i] % k)
+                    * pow10[total_dig[sub]]) % k;
+                let b = dp[sub];
+                bits = bits
+                    | (((b << s) | (b >> (k - s)))
+                        & kmask);
+            }
+        }
+        dp[mask] = bits;
+    }
+    let mut mask = masks - 1;
+    if dp[mask] & 1u128 == 0u128 {
+        return [];
+    }
+    let mut out: Vec[i64] = [];
+    let mut r: i64 = 0;
+    while mask != 0 {
+        let mut prev: i64 = -1;
+        let mut i: i64 = 0;
+        let mut placed = false;
+        while i < n and not placed {
+            if (mask >> i) & 1 == 1
+                    and vals[i] != prev {
+                prev = vals[i];
+                let nr = (r * pow10[dig[i]]
+                    + vals[i]) % k;
+                let sub = mask - (1 << i);
+                let need = (k - (nr
+                    * pow10[total_dig[sub]]) % k)
+                    % k;
+                if (dp[sub] >> need) & 1u128
+                        == 1u128 {
+                    out.push(vals[i]);
+                    mask = sub;
+                    r = nr;
+                    placed = true;
+                }
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_answer(check: i64, answer: ref Vec[i64])
+        -> i64 {
+    let mut c = (check * 131 + answer.len() + 1)
+        % 1000000007;
+    for v in answer.iter() {
+        c = (c * 131 + *v) % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut seed = 3533;
+    let mut check: i64 = 0;
+    for _case in 0..40 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..13 {
+            nums.push(
+                1 + next_random(mut seed) % 100000);
+        }
+        let k = 90 + next_random(mut seed) % 11;
+        check = fold_answer(check,
+            concatenated_divisibility(nums, k));
+    }
+    println(f"40 cases: checksum {check}");
+}

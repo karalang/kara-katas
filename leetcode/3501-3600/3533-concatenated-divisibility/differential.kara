@@ -1,0 +1,665 @@
+// LeetCode #3533: Concatenated
+// Divisibility -- differential test of
+// the three arms against an independent
+// oracle, with fifteen more properties.
+// Cases are random lists from the LCG
+// (seed 3533), generated exactly as in
+// the arms' harness: n in 1..=7, each
+// element's magnitude class drawn
+// (1..=9, 1..=99, or 1..=100000, so
+// duplicates and mixed digit lengths
+// are common), then k in 2..=100.
+
+// ---- concatenated_divisibility.kara ----
+
+// LeetCode #3533: Concatenated
+// Divisibility -- the star arm: subset
+// remainder sets as bitsets, then greedy
+// lexicographic construction. For each
+// subset mask, dp[mask] is the set of
+// remainders modulo k that the decimal
+// concatenation of exactly mask's
+// elements can take, stored as a u128
+// bitset (bit r set iff remainder r is
+// achievable; k <= 100 fits). Prepending
+// an element i to an arrangement of the
+// rest shifts every remainder by the
+// same amount -- the new value is
+// vals[i] * 10^(digits of the rest)
+// plus the rest's value -- so each
+// transition is a rotation of the rest's
+// bitset within k bits, OR-ed over the
+// choice of first element. The answer
+// exists iff bit 0 of dp[full] is set.
+// Construction is greedy: at each place
+// try the remaining values in ascending
+// order (each distinct value once) and
+// keep the first whose remainder leaves
+// a completable suffix, which the same
+// table decides: after fixing a prefix
+// with remainder r, the suffix must
+// realise the one remainder that makes
+// r * 10^(suffix digits) + suffix
+// divisible by k. Trying values in
+// ascending order at every place gives
+// the lexicographically smallest
+// permutation; duplicates are handled by
+// trying each distinct value once and
+// removing any one copy. O(2^n * n)
+// u128 rotations, O(2^n) space. The
+// out-of-constraint empty list answers
+// [].
+
+fn a0_digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+fn a0_concatenated_divisibility(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 { return []; }
+    let mut vals = nums.clone();
+    vals.sort();
+    let mut dig: Vec[i64] = [];
+    for i in 0..n {
+        dig.push(a0_digit_count(vals[i]));
+    }
+    let masks = 1 << n;
+    // Total decimal digits of each subset,
+    // built from its lowest set bit.
+    let mut total_dig: Vec[i64] =
+        Vec.filled(masks, 0);
+    for mask in 1..masks {
+        let mut i: i64 = 0;
+        while (mask >> i) & 1 == 0 { i += 1; }
+        total_dig[mask] =
+            total_dig[mask - (1 << i)] + dig[i];
+    }
+    let mut pow10: Vec[i64] = [1 % k];
+    for _i in 0..total_dig[masks - 1] {
+        pow10.push(
+            (pow10[pow10.len() - 1] * 10) % k);
+    }
+    let kmask: u128 = (1u128 << k) - 1u128;
+    let mut dp: Vec[u128] =
+        Vec.filled(masks, 0u128);
+    dp[0] = 1u128;
+    for mask in 1..masks {
+        let mut bits: u128 = 0u128;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                let sub = mask - (1 << i);
+                let s = ((vals[i] % k)
+                    * pow10[total_dig[sub]]) % k;
+                let b = dp[sub];
+                bits = bits
+                    | (((b << s) | (b >> (k - s)))
+                        & kmask);
+            }
+        }
+        dp[mask] = bits;
+    }
+    let mut mask = masks - 1;
+    if dp[mask] & 1u128 == 0u128 {
+        return [];
+    }
+    let mut out: Vec[i64] = [];
+    let mut r: i64 = 0;
+    while mask != 0 {
+        let mut prev: i64 = -1;
+        let mut i: i64 = 0;
+        let mut placed = false;
+        while i < n and not placed {
+            if (mask >> i) & 1 == 1
+                    and vals[i] != prev {
+                prev = vals[i];
+                let nr = (r * pow10[dig[i]]
+                    + vals[i]) % k;
+                let sub = mask - (1 << i);
+                let need = (k - (nr
+                    * pow10[total_dig[sub]]) % k)
+                    % k;
+                if (dp[sub] >> need) & 1u128
+                        == 1u128 {
+                    out.push(vals[i]);
+                    mask = sub;
+                    r = nr;
+                    placed = true;
+                }
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+// ---- concatenated_divisibility_solution.kara ----
+
+// LeetCode #3533: Concatenated
+// Divisibility -- the Solution arm:
+// depth-first search over the remaining
+// multiset with dead-state memoisation.
+// The values are sorted once; the search
+// extends a prefix one element at a
+// time, always trying the remaining
+// values in ascending order and each
+// distinct value once, so the first
+// complete prefix it reaches is the
+// lexicographically smallest valid
+// permutation. A state is (remaining
+// mask, prefix remainder modulo k):
+// everything the future depends on. A
+// state whose every continuation has
+// failed is recorded dead and never
+// re-entered, which bounds the search
+// by the 2^n * k states even though it
+// constructs the answer by backtracking
+// rather than by a precomputed table.
+// O(2^n * k * n) worst-case time,
+// O(2^n * k) space for the dead table.
+// The out-of-constraint empty list
+// answers [].
+
+fn a1_digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+// Extend path by one element of mask
+// (indices into the sorted vals), trying
+// distinct values in ascending order;
+// r is the prefix remainder modulo k.
+// Returns true with the completed answer
+// in path, or false with path restored.
+fn a1_search(vals: ref Vec[i64],
+        dig: ref Vec[i64],
+        pow10: ref Vec[i64], k: i64,
+        mask: i64, r: i64,
+        dead: mut ref Vec[bool],
+        path: mut ref Vec[i64]) -> bool {
+    if mask == 0 {
+        return r == 0;
+    }
+    if dead[mask * k + r] {
+        return false;
+    }
+    let mut prev: i64 = -1;
+    for i in 0..vals.len() {
+        if (mask >> i) & 1 == 1
+                and vals[i] != prev {
+            prev = vals[i];
+            path.push(vals[i]);
+            let nr = (r * pow10[dig[i]]
+                + vals[i]) % k;
+            if a1_search(vals, dig, pow10, k,
+                    mask - (1 << i), nr,
+                    mut dead, mut path) {
+                return true;
+            }
+            path.pop();
+        }
+    }
+    dead[mask * k + r] = true;
+    false
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn concatenated_divisibility(
+            nums: ref Vec[i64], k: i64)
+            -> Vec[i64] {
+        let n = nums.len();
+        if n == 0 { return []; }
+        let mut vals = nums.clone();
+        vals.sort();
+        let mut dig: Vec[i64] = [];
+        for i in 0..n {
+            dig.push(a1_digit_count(vals[i]));
+        }
+        let mut pow10: Vec[i64] = [1 % k];
+        for _i in 0..6 {
+            pow10.push(
+                (pow10[pow10.len() - 1] * 10)
+                    % k);
+        }
+        let mut dead: Vec[bool] =
+            Vec.filled((1 << n) * k, false);
+        let mut path: Vec[i64] = [];
+        if a1_search(vals, dig, pow10, k,
+                (1 << n) - 1, 0,
+                mut dead, mut path) {
+            path
+        } else {
+            []
+        }
+    }
+}
+
+// ---- concatenated_divisibility_brute.kara ----
+
+// LeetCode #3533: Concatenated
+// Divisibility -- the brute arm: the
+// statement literally. The distinct
+// permutations of the multiset are
+// enumerated in lexicographic order --
+// starting from the sorted list and
+// stepping with the classic
+// next-permutation move (find the
+// rightmost ascent, swap with the
+// smallest larger element to its right,
+// reverse the suffix), which visits each
+// distinct arrangement of a multiset
+// with duplicates exactly once -- and
+// each permutation's decimal
+// concatenation is tested by folding
+// its remainder modulo k element by
+// element: appending v multiplies the
+// running remainder by 10^(digits of v)
+// and adds v. The first permutation
+// that folds to 0 is the answer; if the
+// enumeration runs out, []. No subset
+// table, no memo, no pruning.
+// O(n! * n) worst-case time, O(n)
+// space. The out-of-constraint empty
+// list answers [].
+
+fn a2_digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+fn a2_concatenated_divisibility_brute(
+        nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 { return []; }
+    let mut perm = nums.clone();
+    perm.sort();
+    loop {
+        let mut r: i64 = 0;
+        for i in 0..n {
+            let mut p: i64 = 1 % k;
+            for _j in 0..a2_digit_count(perm[i]) {
+                p = (p * 10) % k;
+            }
+            r = (r * p + perm[i]) % k;
+        }
+        if r == 0 {
+            return perm;
+        }
+        // Next distinct permutation, or
+        // none left.
+        let mut i = n - 2;
+        while i >= 0 and perm[i] >= perm[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            return [];
+        }
+        let mut j = n - 1;
+        while perm[j] <= perm[i] {
+            j -= 1;
+        }
+        let tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+        let mut a = i + 1;
+        let mut b = n - 1;
+        while a < b {
+            let t = perm[a];
+            perm[a] = perm[b];
+            perm[b] = t;
+            a += 1;
+            b -= 1;
+        }
+    }
+}
+
+// ---- oracle ---------------------------------------------------------------
+//
+// Independent of all three arms: a
+// forward dynamic program over masks
+// that stores, for every (used mask,
+// remainder) pair, the
+// lexicographically smallest sequence
+// realising it. Extending a sequence
+// appends one unused element; keeping
+// only the smallest sequence per state
+// is safe because every completion of a
+// state appends the same suffixes, so a
+// smaller prefix always wins. The input
+// is not sorted -- indices are distinct
+// even when values repeat, and the
+// lexicographic comparison of candidate
+// sequences handles duplicates. No
+// bitset rotations (the star arm), no
+// backtracking search (the solution
+// arm), no permutation enumeration (the
+// brute arm).
+
+fn oracle_digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 { return []; }
+    let mut dig: Vec[i64] = [];
+    for i in 0..n {
+        dig.push(oracle_digit_count(nums[i]));
+    }
+    let mut pow10: Vec[i64] = [1 % k];
+    for _i in 0..6 {
+        pow10.push(
+            (pow10[pow10.len() - 1] * 10) % k);
+    }
+    let masks = 1 << n;
+    let mut best: Vec[Vec[i64]] =
+        Vec.filled(masks * k, []);
+    let mut seen: Vec[bool] =
+        Vec.filled(masks * k, false);
+    seen[0] = true;
+    for mask in 0..masks {
+        for r in 0..k {
+            if seen[mask * k + r] {
+                for i in 0..n {
+                    if (mask >> i) & 1 == 0 {
+                        let nr = (r * pow10[dig[i]]
+                            + nums[i]) % k;
+                        let mut cand =
+                            best[mask * k + r].clone();
+                        cand.push(nums[i]);
+                        let idx = (mask | (1 << i))
+                            * k + nr;
+                        if not seen[idx]
+                                or cand < best[idx] {
+                            best[idx] = cand;
+                            seen[idx] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if seen[(masks - 1) * k] {
+        best[(masks - 1) * k].clone()
+    } else {
+        []
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqv(mut ref self, a: ref Vec[i64],
+            b: ref Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The same generation as the arms'
+// harness: n in 1..=7, each element's
+// magnitude class drawn (1..=9, 1..=99,
+// or 1..=100000), then k in 2..=100.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        let class = next_random(mut seed) % 3;
+        if class == 0 {
+            nums.push(1 + next_random(mut seed) % 9);
+        } else if class == 1 {
+            nums.push(1 + next_random(mut seed) % 99);
+        } else {
+            nums.push(1 + next_random(mut seed) % 100000);
+        }
+    }
+    let k = 2 + next_random(mut seed) % 99;
+    (nums, k)
+}
+
+fn fold_answer(check: i64, answer: ref Vec[i64])
+        -> i64 {
+    let mut c = (check * 131 + answer.len() + 1)
+        % 1000000007;
+    for v in answer.iter() {
+        c = (c * 131 + *v) % 1000000007;
+    }
+    c
+}
+
+// The concatenation remainder of a
+// sequence, folded element by element.
+fn concat_mod(seq: ref Vec[i64], k: i64) -> i64 {
+    let mut r: i64 = 0;
+    for v in seq.iter() {
+        let mut p: i64 = 1 % k;
+        for _j in 0..oracle_digit_count(*v) {
+            p = (p * 10) % k;
+        }
+        r = (r * p + *v) % k;
+    }
+    r
+}
+
+fn sorted_copy(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.sort();
+    out
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3533;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, k);
+        let a0 = a0_concatenated_divisibility(
+            nums, k);
+        let a1 = Solution1
+            .concatenated_divisibility(nums, k);
+        let a2 = a2_concatenated_divisibility_brute(
+            nums, k);
+        t.eqv(a0, want);  // P1 arms = oracle
+        t.eqv(a1, want);
+        t.eqv(a2, want);
+        // P2 the answer is empty or a full
+        // permutation: never a part of one.
+        t.yes(want.len() == 0 or want.len() == n);
+        // P3 a non-empty answer really is
+        // divisible by k.
+        t.yes(want.len() == 0
+            or concat_mod(want, k) == 0);
+        // P4 a non-empty answer uses exactly
+        // the input multiset.
+        t.yes(want.len() == 0
+            or sorted_copy(want)
+                == sorted_copy(nums));
+        // P5 reversing the input order
+        // changes nothing.
+        let mut reversed: Vec[i64] = [];
+        for i in 0..n {
+            reversed.push(nums[n - 1 - i]);
+        }
+        t.eqv(a0_concatenated_divisibility(
+            reversed, k), want);
+        // P6 rotating the input order
+        // changes nothing either.
+        let mut rotated: Vec[i64] = [];
+        for i in 0..n {
+            rotated.push(nums[(i + 1) % n]);
+        }
+        t.eqv(Solution1
+            .concatenated_divisibility(
+                rotated, k), want);
+        // P7 with k = 1 every concatenation
+        // is divisible, so the answer is
+        // the sorted list.
+        t.eqv(a2_concatenated_divisibility_brute(
+            nums, 1), sorted_copy(nums));
+        // P8 a divisor d of k is easier to
+        // satisfy: if the answer for k
+        // exists, the answer for d exists
+        // and is lexicographically no
+        // larger. d is the largest proper
+        // divisor of k (1 when k is prime).
+        let mut d: i64 = 1;
+        for cand in 2..k {
+            if k % cand == 0 {
+                d = cand;
+            }
+        }
+        let ans_d = a0_concatenated_divisibility(
+            nums, d);
+        t.yes(want.len() == 0
+            or (ans_d.len() == n
+                and ans_d <= want));
+        // P9 if the sorted list itself is
+        // valid it is the answer (nothing
+        // is lexicographically smaller); if
+        // the reverse-sorted list is valid
+        // the answer is no larger than it.
+        let sorted = sorted_copy(nums);
+        t.yes(concat_mod(sorted, k) != 0
+            or want == sorted);
+        let mut descending: Vec[i64] = [];
+        for i in 0..n {
+            descending.push(sorted[n - 1 - i]);
+        }
+        t.yes(concat_mod(descending, k) != 0
+            or (want.len() == n
+                and want <= descending));
+        // P10 if the input order itself is
+        // valid, the answer is no larger
+        // than it.
+        t.yes(concat_mod(nums, k) != 0
+            or (want.len() == n
+                and want <= nums));
+        // P11 a single element answers
+        // itself exactly when k divides it.
+        let single: Vec[i64] = [nums[0]];
+        let single_want: Vec[i64] =
+            if nums[0] % k == 0 {
+                [nums[0]]
+            } else {
+                []
+            };
+        t.eqv(a0_concatenated_divisibility(
+            single, k), single_want);
+        // P12 the empty list (out of
+        // constraint) answers [] on every
+        // arm.
+        let empty: Vec[i64] = [];
+        t.eqv(a0_concatenated_divisibility(
+            empty, k), empty);
+        t.eqv(Solution1
+            .concatenated_divisibility(
+                empty, k), empty);
+        t.eqv(a2_concatenated_divisibility_brute(
+            empty, k), empty);
+        // P13 all copies of one value: the
+        // only permutation is the constant
+        // list, so the answer is that list
+        // exactly when it is divisible.
+        let mut constant: Vec[i64] = [];
+        for _i in 0..n {
+            constant.push(nums[0]);
+        }
+        let ans_const = Solution1
+            .concatenated_divisibility(
+                constant, k);
+        t.yes(ans_const.len() == 0
+            or ans_const == constant);
+        t.eqi(ans_const.len(),
+            if concat_mod(constant, k) == 0 {
+                n
+            } else {
+                0
+            });
+        t.eqv(a0, a1);  // P14 arms agree
+        t.eqv(a0, a2);
+        // P15 a non-empty answer has the
+        // same total digit count as the
+        // input.
+        let mut dig_want: i64 = 0;
+        for v in want.iter() {
+            dig_want += oracle_digit_count(*v);
+        }
+        let mut dig_nums: i64 = 0;
+        for v in nums.iter() {
+            dig_nums += oracle_digit_count(*v);
+        }
+        t.yes(want.len() == 0
+            or dig_want == dig_nums);
+        // P16 doubling the multiset: when
+        // the answer exists, want ++ want
+        // is a valid permutation of the
+        // doubled list, so its answer
+        // exists and is no larger. Checked
+        // on the star arm for n <= 5, where
+        // the doubled subset table is
+        // small.
+        if n <= 5 {
+            let mut doubled = nums.clone();
+            for v in nums.iter() {
+                doubled.push(*v);
+            }
+            let ans_doubled =
+                a0_concatenated_divisibility(
+                    doubled, k);
+            let mut want_doubled = want.clone();
+            for v in want.iter() {
+                want_doubled.push(*v);
+            }
+            t.yes(want.len() == 0
+                or (ans_doubled.len() == 2 * n
+                    and ans_doubled
+                        <= want_doubled));
+        } else {
+            t.yes(true);
+        }
+        check = fold_answer(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
