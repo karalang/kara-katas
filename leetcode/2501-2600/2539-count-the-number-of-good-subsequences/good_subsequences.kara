@@ -1,0 +1,151 @@
+// LeetCode #2539: Count the Number of Good Subsequences --
+// the star arm: count by letter frequency, with factorials.
+// A good subsequence uses every letter it contains the same
+// number of times, say k >= 1, so fix k: a letter occurring
+// cnt >= k times in s may be skipped (1 way) or contribute
+// exactly k of its copies (C(cnt, k) ways), independently
+// of the other letters, giving prod over letters of
+// (1 + C(cnt, k)) choices, minus the 1 choice that skips
+// every letter. Summing that over k = 1..max frequency
+// counts every good subsequence exactly once, by its common
+// frequency. The binomials come from factorials and inverse
+// factorials modulo 1e9+7 (a prime, so the top inverse
+// factorial is one Fermat power, powmod by squaring -- Kara
+// has no pow_mod, see the README), precomputed up to the
+// largest letter frequency, at most s.length. Every product
+// is reduced at once: both factors are below the modulus
+// (1 + C(cnt, k) is at most the modulus itself), so each
+// product stays under about 1e18, inside i64. The empty
+// string, outside the stated constraints, answers 0.
+// O(n + 26 * max frequency) time, O(max frequency) space.
+
+// base^exp mod 1e9+7 by squaring; the base is reduced
+// first so no factor in any multiplication reaches the
+// modulus
+fn powmod(base: i64, exp: i64) -> i64 {
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    let mut result = 1;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn count_good_subsequences(s: Str) -> i64 {
+    let mut counts = [0; 26];
+    for b in s.bytes() {
+        counts[b - b'a'] += 1;
+    }
+    let max_freq = counts.iter().max().unwrap_or(0);
+    if max_freq == 0 { return 0; }
+    let mut fact: Vec[i64] = [1];
+    for i in 1..(max_freq + 1) {
+        fact.push(fact[i - 1] * i % 1000000007);
+    }
+    let mut inv_fact: Vec[i64] = Vec.new();
+    for _ in 0..(max_freq + 1) {
+        inv_fact.push(0);
+    }
+    inv_fact[max_freq] = powmod(fact[max_freq], 1000000005);
+    let mut i = max_freq;
+    while i > 0 {
+        inv_fact[i - 1] = inv_fact[i] * i % 1000000007;
+        i -= 1;
+    }
+    let mut ans = 0;
+    for k in 1..(max_freq + 1) {
+        let mut prod = 1;
+        for cnt in counts.iter() {
+            if cnt >= k {
+                let comb = fact[cnt] * inv_fact[k] % 1000000007
+                    * inv_fact[cnt - k] % 1000000007;
+                prod = prod * (1 + comb) % 1000000007;
+            }
+        }
+        ans = (ans + prod - 1 + 1000000007) % 1000000007;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..9 letters drawn from the first 1..4
+// letters, so repeats -- and with them a spread of letter
+// frequencies -- are common, and the brute arm's 2^n
+// subsequence enumeration stays cheap
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 9;
+    let letters = 1 + next_random(mut seed) % 4;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        count_good_subsequences("aabb"),
+        count_good_subsequences("leet"),
+        count_good_subsequences("abcd"),
+        count_good_subsequences("a"),
+        count_good_subsequences(""),
+        count_good_subsequences("aa"),
+        count_good_subsequences("aaa"),
+        count_good_subsequences("ab"),
+        count_good_subsequences("aab"),
+        count_good_subsequences("abc"),
+        count_good_subsequences("aabbcc"),
+        count_good_subsequences("aaabbb"),
+        count_good_subsequences("z"),
+        count_good_subsequences("abcdefghij"),
+        count_good_subsequences("aaaaaaaaaa"),
+        count_good_subsequences("abca"),
+        count_good_subsequences("mississippi"),
+        count_good_subsequences("banana"),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every string of length 1..7 over
+    // {a, b, c} (base-3 codes) -- 3279 cases covering every
+    // frequency pattern a short string over three letters
+    // can hold, single-letter and all-distinct included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..8 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut s = String.new();
+            let mut rest = code;
+            for _ in 0..n {
+                s.push((b'a' + (rest % 3) as u8) as char);
+                rest = rest / 3;
+            }
+            let got = count_good_subsequences(s);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3279 combos, {total} good in all, checksum {check}");
+    let mut seed = 2539;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let s = random_case(mut seed);
+        let got = count_good_subsequences(s);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} good in all, checksum {check}");
+}
