@@ -1,0 +1,102 @@
+// LeetCode #3426: Manhattan Distances of All
+// Arrangements of Pieces -- the brute arm: enumerate
+// every arrangement literally and add up its pairwise
+// Manhattan distances. A recursion walks the cells in
+// row-major order choosing k of them (pruned so enough
+// cells remain to fill the arrangement); each time a
+// cell is chosen, its Manhattan distance to every
+// already-chosen cell is added to the running sum, so
+// at a leaf the running sum is exactly that
+// arrangement's pairwise total, folded into the answer
+// modulo MOD. No factorisation, no closed form: the
+// cost is C(mn, k) leaves, which is why the harness
+// keeps its grids at 4x4 and under, with one 4x5
+// big case.
+
+const MOD: i64 = 1000000007;
+
+fn brute_rec(m: i64, n: i64, k: i64, start: i64,
+             chosen: mut ref Vec[i64], sum_so_far: i64,
+             total: mut ref i64) {
+    if chosen.len() == k {
+        *total = (*total + sum_so_far) % MOD;
+        return;
+    }
+    let cells = m * n;
+    let need = k - chosen.len();
+    for cell in start..cells - need + 1 {
+        let mut added: i64 = 0;
+        for i in 0..chosen.len() {
+            let other = chosen[i];
+            added += (cell / n - other / n).abs()
+                + (cell % n - other % n).abs();
+        }
+        chosen.push(cell);
+        brute_rec(m, n, k, cell + 1, mut chosen,
+                  sum_so_far + added, mut total);
+        chosen.pop();
+    }
+}
+
+fn distance_sum_brute(m: i64, n: i64, k: i64) -> i64 {
+    if k < 2 or k > m * n {
+        return 0;
+    }
+    let mut chosen: Vec[i64] = Vec.new();
+    let mut total: i64 = 0;
+    brute_rec(m, n, k, 0, mut chosen, 0, mut total);
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        distance_sum_brute(2, 2, 2),
+        distance_sum_brute(1, 4, 3),
+        distance_sum_brute(1, 1, 1),
+        distance_sum_brute(2, 2, 1),
+        distance_sum_brute(1, 2, 2),
+        distance_sum_brute(2, 3, 2),
+        distance_sum_brute(2, 3, 3),
+        distance_sum_brute(2, 3, 6),
+        distance_sum_brute(3, 3, 2),
+        distance_sum_brute(3, 3, 4),
+        distance_sum_brute(1, 5, 5),
+        distance_sum_brute(5, 1, 3),
+        distance_sum_brute(4, 4, 8),
+        distance_sum_brute(1, 10, 2),
+        distance_sum_brute(10, 1, 10),
+        distance_sum_brute(3, 5, 7),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: a 4x5 grid with k = 10, so the brute
+    // arm enumerates C(20, 10) = 184756 arrangements --
+    // the largest shape all three arms can run in one
+    // harness. The constraint-maximum shapes (mn = 100000)
+    // are exercised by the bench and by fixed cases in
+    // the differential, where only the closed-form arms
+    // run them.
+    println(f"big case: {distance_sum_brute(4, 5, 10)}");
+    // 2000 random cases: m and n in 1..4, k in 1..mn,
+    // small enough for the brute arm to enumerate.
+    let mut seed = 3426;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        let k = 1 + next_random(mut seed) % (m * n);
+        check = fold_check(check, distance_sum_brute(m, n, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

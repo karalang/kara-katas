@@ -1,0 +1,113 @@
+// LeetCode #3426: Manhattan Distances of All
+// Arrangements of Pieces -- the star arm: closed form
+// with factorial tables. Fix two distinct cells: they
+// hold pieces in exactly C(mn - 2, k - 2) arrangements
+// (the other k - 2 pieces go anywhere), so the total is
+// C(mn - 2, k - 2) times S, the sum of Manhattan
+// distances over all unordered cell pairs. S splits by
+// coordinate: the row parts contribute n^2 for every
+// pair of rows (any column for each cell), and the
+// pairs of rows contribute sum over gaps d of d*(m - d)
+// = C(m + 1, 3); symmetrically the column parts give
+// m^2 * C(n + 1, 3). The binomial is read off factorial
+// and inverse-factorial tables precomputed up to mn on
+// every call, the inverse factorial seeded by Fermat's
+// little theorem. There is no pow_mod in the language
+// (probed: neither a free pow_mod nor an i64 method
+// exists), so the modular exponentiation is a hand
+// square-and-multiply. O(mn) time and space per call.
+
+const MOD: i64 = 1000000007;
+
+fn pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e = e / 2;
+    }
+    result
+}
+
+fn distance_sum(m: i64, n: i64, k: i64) -> i64 {
+    if k < 2 or k > m * n {
+        return 0;
+    }
+    let cells = m * n;
+    let mut fact: Vec[i64] = Vec.filled(cells + 1, 1);
+    for i in 1..cells + 1 {
+        fact[i] = fact[i - 1] * i % MOD;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(cells + 1, 1);
+    inv_fact[cells] = pow_mod(fact[cells], MOD - 2);
+    for i in (1..cells + 1).rev() {
+        inv_fact[i - 1] = inv_fact[i] * i % MOD;
+    }
+    let comb = fact[cells - 2] * inv_fact[k - 2] % MOD
+        * inv_fact[cells - k] % MOD;
+    // C(m + 1, 3) and C(n + 1, 3): exact in i64 at
+    // m, n <= 100000 (the product is about 1e15), and
+    // zero when the side is 1, as it should be.
+    let row_tri = (m + 1) * m * (m - 1) / 6;
+    let col_tri = (n + 1) * n * (n - 1) / 6;
+    let pair = (n % MOD) * (n % MOD) % MOD * (row_tri % MOD) % MOD
+        + (m % MOD) * (m % MOD) % MOD * (col_tri % MOD) % MOD;
+    comb * (pair % MOD) % MOD
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        distance_sum(2, 2, 2),
+        distance_sum(1, 4, 3),
+        distance_sum(1, 1, 1),
+        distance_sum(2, 2, 1),
+        distance_sum(1, 2, 2),
+        distance_sum(2, 3, 2),
+        distance_sum(2, 3, 3),
+        distance_sum(2, 3, 6),
+        distance_sum(3, 3, 2),
+        distance_sum(3, 3, 4),
+        distance_sum(1, 5, 5),
+        distance_sum(5, 1, 3),
+        distance_sum(4, 4, 8),
+        distance_sum(1, 10, 2),
+        distance_sum(10, 1, 10),
+        distance_sum(3, 5, 7),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: a 4x5 grid with k = 10, so the brute
+    // arm enumerates C(20, 10) = 184756 arrangements --
+    // the largest shape all three arms can run in one
+    // harness. The constraint-maximum shapes (mn = 100000)
+    // are exercised by the bench and by fixed cases in
+    // the differential, where only the closed-form arms
+    // run them.
+    println(f"big case: {distance_sum(4, 5, 10)}");
+    // 2000 random cases: m and n in 1..4, k in 1..mn,
+    // small enough for the brute arm to enumerate.
+    let mut seed = 3426;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        let k = 1 + next_random(mut seed) % (m * n);
+        check = fold_check(check, distance_sum(m, n, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
