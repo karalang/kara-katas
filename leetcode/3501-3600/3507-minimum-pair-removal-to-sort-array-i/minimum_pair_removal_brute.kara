@@ -1,0 +1,113 @@
+// LeetCode #3507: Minimum Pair Removal to
+// Sort Array I -- the brute arm: the statement
+// taken literally, recursively. If every
+// adjacent pair is already in order the answer
+// is 0; otherwise scan the pairs by hand for
+// the smallest sum (a strict `<` keeps the
+// leftmost on ties), build a brand-new array
+// holding the prefix, the merged sum and the
+// suffix, and recurse on it: one operation plus
+// whatever the rebuilt array still needs. No
+// iterator adaptors, no in-place removal, no
+// heap, no descent bookkeeping. Each level
+// scans and copies O(n) and there are at most
+// n - 1 levels, so O(n^2) time and O(n^2)
+// space across the recursion.
+
+fn is_non_decreasing(a: ref Vec[i64]) -> bool {
+    for i in 0..a.len() {
+        if i + 1 < a.len() and a[i] > a[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn solve_recursive(a: Vec[i64]) -> i64 {
+    if is_non_decreasing(a) {
+        return 0;
+    }
+    let mut best_i: i64 = 0;
+    let mut best = a[0] + a[1];
+    for i in 1..a.len() - 1 {
+        let s = a[i] + a[i + 1];
+        if s < best {
+            best = s;
+            best_i = i;
+        }
+    }
+    let mut next: Vec[i64] = [];
+    for i in 0..a.len() {
+        if i == best_i {
+            next.push(best);
+        } else if i != best_i + 1 {
+            next.push(a[i]);
+        }
+    }
+    1 + solve_recursive(next)
+}
+
+fn minimum_pair_removal_brute(nums: ref Vec[i64]) -> i64 {
+    solve_recursive(nums)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [5, 2, 3, 1],
+        [1, 2, 2],
+        [1],
+        [],
+        [2, 1],
+        [1, 1],
+        [3, 2, 1],
+        [1, 3, 2],
+        [-5, -1, -4],
+        [1000, -1000, 1000, -1000],
+        [4, 3, 2, 1],
+        [-1000, 1000],
+        [1000, -1000],
+        [2, 2, 1, 1],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(minimum_pair_removal_brute(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big line: 50 values (the constraint
+    // maximum length) in -1000..=1000 from the
+    // LCG (seed 1234567).
+    let mut seed = 1234567;
+    let mut big: Vec[i64] = [];
+    for _i in 0..50 {
+        big.push(-1000 + next_random(mut seed) % 2001);
+    }
+    println(f"big case: checksum {fold_check(0, minimum_pair_removal_brute(big))}");
+    // 1000 random cases from the LCG (seed
+    // 3507): length in 1..=8 drawn first, then
+    // values in -5..=5, so ties for the minimum
+    // pair sum are frequent.
+    let mut seed = 3507;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(-5 + next_random(mut seed) % 11);
+        }
+        check = fold_check(check, minimum_pair_removal_brute(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

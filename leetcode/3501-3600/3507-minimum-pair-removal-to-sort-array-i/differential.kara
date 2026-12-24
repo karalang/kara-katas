@@ -1,0 +1,303 @@
+// LeetCode #3507: Minimum Pair Removal to
+// Sort Array I -- differential test of the
+// three arms against a sort-based oracle, with
+// thirteen more properties. Cases are random
+// arrays from the LCG (seed 3507: length in
+// 1..=8 drawn first, then values in -5..=5, so
+// ties for the minimum pair sum are frequent).
+
+// ---- minimum_pair_removal.kara ----
+
+fn a0_minimum_pair_removal(nums: ref Vec[i64]) -> i64 {
+    let mut a = nums.clone();
+    let mut ops: i64 = 0;
+    while not a.is_sorted() {
+        let i = (0..a.len() - 1)
+            .min_by_key(|i| a[i] + a[i + 1])
+            .unwrap();
+        a[i] = a[i] + a[i + 1];
+        a.remove(i + 1);
+        ops += 1;
+    }
+    ops
+}
+
+// ---- minimum_pair_removal_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_pair_removal(nums: ref Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n <= 1 {
+            return 0;
+        }
+        let mut val = nums.clone();
+        let mut left: Vec[i64] =
+            (0..n).map(|i| i - 1).collect();
+        let mut right: Vec[i64] =
+            (0..n).map(|i| i + 1).collect();
+        right[n - 1] = -1;
+        let mut alive: Vec[bool] = Vec.filled(n, true);
+        let mut descents: i64 = 0;
+        let mut heap: PriorityQueue[(i64, i64, i64)] =
+            PriorityQueue.new();
+        for i in 0..n - 1 {
+            if val[i] > val[i + 1] {
+                descents += 1;
+            }
+            heap.push((val[i] + val[i + 1], i, i + 1));
+        }
+        let mut ops: i64 = 0;
+        while descents > 0 {
+            let e = heap.pop().unwrap();
+            let i = e.1;
+            let j = e.2;
+            if not alive[i] or right[i] != j
+                or val[i] + val[j] != e.0
+            {
+                continue;
+            }
+            let l = left[i];
+            let r = right[j];
+            // The pairs (l, i), (i, j) and (j, r)
+            // are about to disappear.
+            if l >= 0 and val[l] > val[i] {
+                descents -= 1;
+            }
+            if val[i] > val[j] {
+                descents -= 1;
+            }
+            if r >= 0 and val[j] > val[r] {
+                descents -= 1;
+            }
+            val[i] = val[i] + val[j];
+            alive[j] = false;
+            right[i] = r;
+            if r >= 0 {
+                left[r] = i;
+            }
+            // The pairs (l, i) and (i, r) are new.
+            if l >= 0 {
+                if val[l] > val[i] {
+                    descents += 1;
+                }
+                heap.push((val[l] + val[i], l, i));
+            }
+            if r >= 0 {
+                if val[i] > val[r] {
+                    descents += 1;
+                }
+                heap.push((val[i] + val[r], i, r));
+            }
+            ops += 1;
+        }
+        ops
+    }
+}
+
+// ---- minimum_pair_removal_brute.kara ----
+
+fn is_non_decreasing2(a: ref Vec[i64]) -> bool {
+    for i in 0..a.len() {
+        if i + 1 < a.len() and a[i] > a[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn solve_recursive2(a: Vec[i64]) -> i64 {
+    if is_non_decreasing2(a) {
+        return 0;
+    }
+    let mut best_i: i64 = 0;
+    let mut best = a[0] + a[1];
+    for i in 1..a.len() - 1 {
+        let s = a[i] + a[i + 1];
+        if s < best {
+            best = s;
+            best_i = i;
+        }
+    }
+    let mut next: Vec[i64] = [];
+    for i in 0..a.len() {
+        if i == best_i {
+            next.push(best);
+        } else if i != best_i + 1 {
+            next.push(a[i]);
+        }
+    }
+    1 + solve_recursive2(next)
+}
+
+fn a2_minimum_pair_removal(nums: ref Vec[i64]) -> i64 {
+    solve_recursive2(nums)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: select each pair by sorting.
+// Every round materializes the adjacent
+// windows to test sortedness, builds the list
+// of (pair sum, left index), sorts it -- the
+// tuple order puts the smallest sum first and
+// breaks ties by the leftmost index -- and
+// merges that pair in place. No min_by_key,
+// no heap or linked list, no recursion.
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut a = nums.clone();
+    let mut ops: i64 = 0;
+    while true {
+        let ws = a.windows(2);
+        if ws.iter().all(|w| w[0] <= w[1]) {
+            break;
+        }
+        let mut pairs: Vec[(i64, i64)] = [];
+        for i in 0..a.len() - 1 {
+            pairs.push((a[i] + a[i + 1], i));
+        }
+        pairs.sort();
+        let i = pairs[0].1;
+        a[i] = a[i] + a[i + 1];
+        a.remove(i + 1);
+        ops += 1;
+    }
+    ops
+}
+
+// The array after one operation, built by a
+// hand scan and a rebuild, for P11.
+fn one_step(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut best_i: i64 = 0;
+    let mut best = nums[0] + nums[1];
+    for i in 1..nums.len() - 1 {
+        let s = nums[i] + nums[i + 1];
+        if s < best {
+            best = s;
+            best_i = i;
+        }
+    }
+    let mut next: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if i == best_i {
+            next.push(best);
+        } else if i != best_i + 1 {
+            next.push(nums[i]);
+        }
+    }
+    next
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3507;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(-5 + next_random(mut seed) % 11);
+        }
+        let want = oracle(nums);
+        let a0 = a0_minimum_pair_removal(nums);
+        let a1 = Solution1.minimum_pair_removal(nums);
+        let a2 = a2_minimum_pair_removal(nums);
+        t.eqi(a0, want);  // P1 arms = sort oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: never negative, and merging
+        // down to one element always finishes.
+        t.yes(want >= 0 and want <= n - 1);
+        // P3 zero operations exactly when the
+        // array is already non-decreasing.
+        t.yes((want == 0) == nums.is_sorted());
+        // P4 the sorted copy needs no operations.
+        let mut sorted = nums.clone();
+        sorted.sort();
+        t.eqi(a0_minimum_pair_removal(sorted), 0);
+        // P5 a constant array needs none either.
+        t.eqi(a0_minimum_pair_removal(Vec.filled(n, 7)), 0);
+        // P6 one element, and (out of constraint)
+        // no elements, need no operations.
+        t.eqi(a0_minimum_pair_removal([nums[0]]), 0);
+        let empty: Vec[i64] = [];
+        t.eqi(a0_minimum_pair_removal(empty), 0);
+        // P7 two elements: one operation exactly
+        // when they are out of order.
+        t.eqi(a0_minimum_pair_removal([nums[0], nums[0]]), 0);
+        t.eqi(a0_minimum_pair_removal(
+            [nums[0], nums[0] - 1]), 1);
+        // P8 scaling every value by 3 scales every
+        // pair sum by 3, so the same pairs merge
+        // in the same order.
+        let scaled: Vec[i64] =
+            nums.iter().map(|x| *x * 3).collect();
+        t.eqi(a0_minimum_pair_removal(scaled), want);
+        // P9 scaling by 0 makes every value equal.
+        let zeroed: Vec[i64] =
+            nums.iter().map(|x| *x * 0).collect();
+        t.eqi(a0_minimum_pair_removal(zeroed), 0);
+        // P10 appending a huge value changes
+        // nothing: every element here is a subset
+        // sum of at most 8 values in -5..=5, so
+        // pair sums stay within 80, the pair
+        // touching 1000 sums to at least 960 and
+        // is never chosen, and the boundary is
+        // in order once the rest is sorted.
+        let mut appended = nums.clone();
+        appended.push(1000);
+        t.eqi(a0_minimum_pair_removal(appended), want);
+        // P11 one step of the process: an unsorted
+        // array costs one operation plus whatever
+        // the array after the first merge costs.
+        if nums.is_sorted() {
+            t.eqi(want, 0);
+        } else {
+            t.eqi(want,
+                1 + a0_minimum_pair_removal(one_step(nums)));
+        }
+        // P12 the reversed array, against the
+        // oracle on the reversed array (reversal
+        // is not an invariant: the tie rule and
+        // the descent pattern both flip).
+        let reversed: Vec[i64] =
+            (0..n).map(|i| nums[n - 1 - i]).collect();
+        t.eqi(a0_minimum_pair_removal(reversed),
+            oracle(reversed));
+        // P13 the negated array, against the
+        // oracle on the negated array.
+        let negated: Vec[i64] =
+            nums.iter().map(|x| 0 - *x).collect();
+        t.eqi(a1_minimum_pair_removal_neg(negated),
+            oracle(negated));
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want % 1000000007)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+// P13 goes through the Solution arm.
+fn a1_minimum_pair_removal_neg(nums: Vec[i64]) -> i64 {
+    Solution1.minimum_pair_removal(nums)
+}
