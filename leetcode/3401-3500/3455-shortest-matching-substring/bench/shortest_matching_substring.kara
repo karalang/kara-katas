@@ -1,0 +1,101 @@
+// LeetCode #3455 bench -- Kara: the star arm (split p into
+// three parts, KMP occurrence lists, nearest-combine by
+// partition_point) on 500 random cases from the LCG: s of
+// 8000..12000 letters over a..d, pattern parts of 2..5 letters
+// over a..d. The checksum folds in each case's answer.
+
+fn occurrences(h: Slice[u8], part: Str) -> Vec[i64] {
+    let pat = part.bytes();
+    let n = h.len();
+    let m = pat.len();
+    if m == 0 {
+        // an empty part matches at every gap, ends included
+        return (0..n + 1).map(|i| i).collect();
+    }
+    if m > n { return Vec.new(); }
+    // KMP failure table: lps[i] is the length of the longest
+    // proper prefix of pat[0..=i] that is also a suffix of it.
+    let mut lps: Vec[i64] = Vec.filled(m, 0);
+    let mut len = 0;
+    let mut i = 1;
+    while i < m {
+        if pat[i] == pat[len] {
+            len += 1;
+            lps[i] = len;
+            i += 1;
+        } else if len > 0 {
+            len = lps[len - 1];
+        } else {
+            i += 1;
+        }
+    }
+    let mut out: Vec[i64] = Vec.new();
+    let mut j = 0;
+    let mut i2 = 0;
+    while i2 < n {
+        if h[i2] == pat[j] {
+            i2 += 1;
+            j += 1;
+            if j == m {
+                out.push(i2 - m);
+                j = lps[j - 1];
+            }
+        } else if j > 0 {
+            j = lps[j - 1];
+        } else {
+            i2 += 1;
+        }
+    }
+    out
+}
+
+fn shortest_matching_substring(s: ref String, p: ref String) -> i64 {
+    let parts: Vec[Str] = p.split("*").collect();
+    let h = s.bytes();
+    let oa = occurrences(h, parts[0]);
+    let ob = occurrences(h, parts[1]);
+    let oc = occurrences(h, parts[2]);
+    let la = parts[0].bytes().len();
+    let lb = parts[1].bytes().len();
+    let lc = parts[2].bytes().len();
+    let mut best: i64 = -1;
+    for ai in 0..oa.len() {
+        let a = oa[ai];
+        let bi = ob.partition_point(|x| x < a + la);
+        if bi >= ob.len() { continue; }
+        let b = ob[bi];
+        let ci = oc.partition_point(|x| x < b + lb);
+        if ci >= oc.len() { continue; }
+        let cand = oc[ci] + lc - a;
+        if best == -1 or cand < best { best = cand; }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let letters: Vec[char] = "abcd".chars().collect();
+    let mut seed = 3455;
+    let mut check: i64 = 0;
+    for _ in 0..500 {
+        let n = 8000 + next_random(mut seed) % 4001;
+        let mut s = String.new();
+        for _i in 0..n {
+            s.push(letters[next_random(mut seed) % 4]);
+        }
+        let mut p = String.new();
+        for part in 0..3 {
+            if part > 0 { p.push('*'); }
+            let plen = 2 + next_random(mut seed) % 4;
+            for _j in 0..plen {
+                p.push(letters[next_random(mut seed) % 4]);
+            }
+        }
+        check = (check * 131 + shortest_matching_substring(s, p)) % 1000000007;
+    }
+    println(f"500 random cases: checksum {check}");
+}
