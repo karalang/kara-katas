@@ -1,0 +1,622 @@
+// LeetCode #3515: Shortest Path in a
+// Weighted Tree -- differential test of the
+// three arms against an independent oracle,
+// with thirteen more properties. Cases are
+// random recursive trees and queries from
+// the LCG (seed 3515: n in 1..=12 drawn
+// first, then q in 1..=20, then the tree
+// and queries with weights in 1..=20).
+
+// ---- tree_queries.kara ----
+
+fn fenwick_add(
+    bit: mut ref Vec[i64],
+    n: i64,
+    idx: i64,
+    delta: i64,
+) {
+    let mut i = idx;
+    while i <= n + 1 {
+        bit[i] += delta;
+        i += i & -i;
+    }
+}
+
+fn fenwick_sum(bit: ref Vec[i64], idx: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut i = idx;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+fn a0_tree_queries(
+    n: i64,
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    if n == 0 {
+        return [];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent = Vec.filled(n + 1, 0);
+    let mut edge_w = Vec.filled(n + 1, 0);
+    let mut dist = Vec.filled(n + 1, 0);
+    let mut tin = Vec.filled(n + 1, 0);
+    let mut tout = Vec.filled(n + 1, 0);
+    let mut timer: i64 = 1;
+    // (node, parent, root distance, is-exit)
+    let mut stack: Vec[(i64, i64, i64, bool)] =
+        [(1, 0, 0, false)];
+    while stack.len() > 0 {
+        let (u, p, d, exit) = stack.pop().unwrap();
+        if exit {
+            tout[u] = timer - 1;
+        } else {
+            tin[u] = timer;
+            timer += 1;
+            dist[u] = d;
+            stack.push((u, p, d, true));
+            for e in adj[u].iter() {
+                if e.0 != p {
+                    parent[e.0] = u;
+                    edge_w[e.0] = e.1;
+                    stack.push(
+                        (e.0, u, d + e.1, false));
+                }
+            }
+        }
+    }
+    let mut bit = Vec.filled(n + 3, 0);
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let child = if parent[q[1]] == q[2] {
+                q[1]
+            } else {
+                q[2]
+            };
+            let delta = q[3] - edge_w[child];
+            edge_w[child] = q[3];
+            fenwick_add(mut bit, n, tin[child], delta);
+            fenwick_add(
+                mut bit, n, tout[child] + 1, -delta);
+        } else {
+            ans.push(dist[q[1]]
+                + fenwick_sum(bit, tin[q[1]]));
+        }
+    }
+    ans
+}
+
+// ---- tree_queries_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn tree_queries(
+        n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]],
+    ) -> Vec[i64] {
+        if n == 0 {
+            return [];
+        }
+        let mut adj: Vec[Vec[(i64, i64)]] =
+            Vec.filled(n + 1, Vec.new());
+        for e in edges.iter() {
+            adj[e[0]].push((e[1], e[2]));
+            adj[e[1]].push((e[0], e[2]));
+        }
+        // parent / depth / edge weight to the
+        // parent, and a preorder listing.
+        let mut parent = Vec.filled(n + 1, 0);
+        let mut depth = Vec.filled(n + 1, 0);
+        let mut edge_w = Vec.filled(n + 1, 0);
+        let mut order: Vec[i64] = [];
+        let mut stack: Vec[i64] = [1];
+        while stack.len() > 0 {
+            let u = stack.pop().unwrap();
+            order.push(u);
+            for e in adj[u].iter() {
+                if e.0 != parent[u] {
+                    parent[e.0] = u;
+                    depth[e.0] = depth[u] + 1;
+                    edge_w[e.0] = e.1;
+                    stack.push(e.0);
+                }
+            }
+        }
+        // subtree sizes and heavy children,
+        // bottom up.
+        let mut size = Vec.filled(n + 1, 1);
+        let mut heavy = Vec.filled(n + 1, -1);
+        let mut i = order.len() - 1;
+        while i >= 0 {
+            let u = order[i];
+            let mut best: i64 = 0;
+            for e in adj[u].iter() {
+                if e.0 != parent[u] {
+                    size[u] += size[e.0];
+                    if size[e.0] > best {
+                        best = size[e.0];
+                        heavy[u] = e.0;
+                    }
+                }
+            }
+            i -= 1;
+        }
+        // decompose: walk each heavy path,
+        // pushing light children as new chains.
+        let mut head = Vec.filled(n + 1, 0);
+        let mut pos = Vec.filled(n + 1, 0);
+        let mut cur: i64 = 1;
+        let mut chains: Vec[(i64, i64)] = [(1, 1)];
+        while chains.len() > 0 {
+            let (start, chain_head) =
+                chains.pop().unwrap();
+            let mut x = start;
+            while x != -1 {
+                head[x] = chain_head;
+                pos[x] = cur;
+                cur += 1;
+                for e in adj[x].iter() {
+                    if e.0 != parent[x]
+                        and e.0 != heavy[x] {
+                        chains.push((e.0, e.0));
+                    }
+                }
+                x = heavy[x];
+            }
+        }
+        // Fenwick tree of current edge weights
+        // by decomposition position.
+        let mut bit = Vec.filled(n + 3, 0);
+        for node in 1..n + 1 {
+            let mut j = pos[node];
+            while j <= n + 1 {
+                bit[j] += edge_w[node];
+                j += j & -j;
+            }
+        }
+        let mut ans: Vec[i64] = [];
+        for q in queries.iter() {
+            if q[0] == 1 {
+                let child = if parent[q[1]] == q[2] {
+                    q[1]
+                } else {
+                    q[2]
+                };
+                let delta = q[3] - edge_w[child];
+                edge_w[child] = q[3];
+                let mut j = pos[child];
+                while j <= n + 1 {
+                    bit[j] += delta;
+                    j += j & -j;
+                }
+            } else {
+                let mut total: i64 = 0;
+                let mut x = q[1];
+                while head[x] != head[1] {
+                    total += Solution1.range_sum(
+                        bit, pos[head[x]], pos[x]);
+                    x = parent[head[x]];
+                }
+                total += Solution1.range_sum(
+                    bit, pos[1], pos[x]);
+                ans.push(total);
+            }
+        }
+        ans
+    }
+
+    fn range_sum(
+        bit: ref Vec[i64],
+        lo: i64,
+        hi: i64,
+    ) -> i64 {
+        Solution1.prefix_sum(bit, hi)
+            - Solution1.prefix_sum(bit, lo - 1)
+    }
+
+    fn prefix_sum(bit: ref Vec[i64], idx: i64) -> i64 {
+        let mut total: i64 = 0;
+        let mut i = idx;
+        while i > 0 {
+            total += bit[i];
+            i -= i & -i;
+        }
+        total
+    }
+}
+
+// ---- tree_queries_brute.kara ----
+
+fn a2_tree_queries(
+    n: i64,
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    if n == 0 {
+        return [];
+    }
+    let mut current = edges.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            for i in 0..current.len() {
+                if (current[i][0] == q[1]
+                        and current[i][1] == q[2])
+                    or (current[i][0] == q[2]
+                        and current[i][1] == q[1]) {
+                    current[i][2] = q[3];
+                }
+            }
+        } else {
+            let mut dist =
+                Vec.filled(n + 1, 4000000000);
+            dist[1] = 0;
+            for _round in 0..n {
+                for e in current.iter() {
+                    if dist[e[0]] + e[2] < dist[e[1]] {
+                        dist[e[1]] = dist[e[0]] + e[2];
+                    }
+                    if dist[e[1]] + e[2] < dist[e[0]] {
+                        dist[e[0]] = dist[e[1]] + e[2];
+                    }
+                }
+            }
+            ans.push(dist[q[1]]);
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: root the tree with a plain
+// stack, keep the current weight of the
+// edge to each node's parent, and answer a
+// distance query by walking the node up to
+// the root summing those weights. No Euler
+// tour, no Fenwick tree, no decomposition,
+// no relaxation.
+fn rooted(
+    n: i64,
+    edges: ref Vec[Vec[i64]],
+) -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent = Vec.filled(n + 1, 0);
+    let mut edge_w = Vec.filled(n + 1, 0);
+    let mut depth = Vec.filled(n + 1, 0);
+    let mut stack: Vec[i64] = [1];
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        for e in adj[u].iter() {
+            if e.0 != parent[u] {
+                parent[e.0] = u;
+                edge_w[e.0] = e.1;
+                depth[e.0] = depth[u] + 1;
+                stack.push(e.0);
+            }
+        }
+    }
+    (parent, edge_w, depth)
+}
+
+fn oracle(
+    n: i64,
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    if n == 0 {
+        return [];
+    }
+    let mut (parent, edge_w, _depth) =
+        rooted(n, edges);
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let child = if parent[q[1]] == q[2] {
+                q[1]
+            } else {
+                q[2]
+            };
+            edge_w[child] = q[3];
+        } else {
+            let mut total: i64 = 0;
+            let mut x = q[1];
+            while x != 1 {
+                total += edge_w[x];
+                x = parent[x];
+            }
+            ans.push(total);
+        }
+    }
+    ans
+}
+
+// every edge and update with its endpoints
+// swapped.
+fn flipped(
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut e2: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        e2.push([e[1], e[0], e[2]]);
+    }
+    let mut q2: Vec[Vec[i64]] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            q2.push([1, q[2], q[1], q[3]]);
+        } else {
+            q2.push(q.clone());
+        }
+    }
+    (e2, q2)
+}
+
+// every edge weight and update weight
+// mapped by w -> a * w + b.
+fn remapped(
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+    a: i64,
+    b: i64,
+) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut e2: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        e2.push([e[0], e[1], a * e[2] + b]);
+    }
+    let mut q2: Vec[Vec[i64]] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            q2.push([1, q[1], q[2], a * q[3] + b]);
+        } else {
+            q2.push(q.clone());
+        }
+    }
+    (e2, q2)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqv(
+        mut ref self,
+        a: ref Vec[i64],
+        b: ref Vec[i64],
+    ) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the same generation as the harness.
+fn random_case(
+    seed: mut ref i64,
+    n: i64,
+    q: i64,
+    wmax: i64,
+) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut edges: Vec[Vec[i64]] = [];
+    for node in 2..n + 1 {
+        let parent = 1 + next_random(mut seed) % (node - 1);
+        let w = 1 + next_random(mut seed) % wmax;
+        edges.push([parent, node, w]);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let t = next_random(mut seed) % 2;
+        if t == 0 and n > 1 {
+            let e = ref edges[next_random(mut seed) % (n - 1)];
+            let flip = next_random(mut seed) % 2;
+            let w = 1 + next_random(mut seed) % wmax;
+            if flip == 0 {
+                queries.push([1, e[0], e[1], w]);
+            } else {
+                queries.push([1, e[1], e[0], w]);
+            }
+        } else {
+            queries.push([2, 1 + next_random(mut seed) % n]);
+        }
+    }
+    (edges, queries)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3515;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let q = 1 + next_random(mut seed) % 20;
+        let (edges, queries) =
+            random_case(mut seed, n, q, 20);
+        let want = oracle(n, edges, queries);
+        let a0 = a0_tree_queries(n, edges, queries);
+        let a1 = Solution1.tree_queries(
+            n, edges, queries);
+        let a2 = a2_tree_queries(n, edges, queries);
+        t.eqv(a0, want);  // P1 arms = oracle
+        t.eqv(a1, want);
+        t.eqv(a2, want);
+        // P2 shape: one answer per type-2
+        // query, each between 0 and the
+        // longest possible root path here,
+        // (n - 1) edges of weight at most 20.
+        let mut type2: i64 = 0;
+        for query in queries.iter() {
+            if query[0] == 2 {
+                type2 += 1;
+            }
+        }
+        t.yes(want.len() == type2);
+        let mut bounded = true;
+        for x in want.iter() {
+            if *x < 0 or *x > (n - 1) * 20 {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P3 swapping the endpoints of every
+        // edge and every update changes
+        // nothing: the tree is undirected.
+        let (fe, fq) = flipped(edges, queries);
+        t.eqv(a0_tree_queries(n, fe, fq), want);
+        // P4 reversing the edge list changes
+        // nothing.
+        let mut re: Vec[Vec[i64]] = [];
+        let mut i = edges.len() - 1;
+        while i >= 0 {
+            re.push(edges[i].clone());
+            i -= 1;
+        }
+        t.eqv(Solution1.tree_queries(n, re, queries),
+            want);
+        // P5 tripling every weight (edges and
+        // updates) triples every answer.
+        let (se, sq) = remapped(edges, queries, 3, 0);
+        let tripled: Vec[i64] =
+            want.iter().map(|x| *x * 3).collect();
+        t.eqv(a0_tree_queries(n, se, sq), tripled);
+        // P6 adding 5 to every weight adds
+        // 5 * depth[x] to the answer for x:
+        // the root path of x has depth[x]
+        // edges, all shifted.
+        let (he, hq) = remapped(edges, queries, 1, 5);
+        let (_p, _w, depth) = rooted(n, edges);
+        let mut shifted: Vec[i64] = [];
+        let mut at: i64 = 0;
+        for query in queries.iter() {
+            if query[0] == 2 {
+                shifted.push(
+                    want[at] + 5 * depth[query[1]]);
+                at += 1;
+            }
+        }
+        t.eqv(a2_tree_queries(n, he, hq), shifted);
+        // P7 appending a root query appends 0.
+        let mut appended = queries.clone();
+        appended.push([2, 1]);
+        let mut want_appended = want.clone();
+        want_appended.push(0);
+        t.eqv(a0_tree_queries(n, edges, appended),
+            want_appended);
+        // P8 prepending a root query
+        // prepends 0.
+        let mut prepended: Vec[Vec[i64]] = [[2, 1]];
+        for query in queries.iter() {
+            prepended.push(query.clone());
+        }
+        let mut want_prepended: Vec[i64] = [0];
+        for x in want.iter() {
+            want_prepended.push(*x);
+        }
+        t.eqv(Solution1.tree_queries(
+            n, edges, prepended), want_prepended);
+        // P9 an update-then-restore pair at
+        // the front (the first edge to 999
+        // and back to its initial weight, in
+        // flipped endpoint order) leaves
+        // every answer unchanged; with no
+        // edge, a root query prepends 0.
+        if n > 1 {
+            let e = ref edges[0];
+            let mut restored: Vec[Vec[i64]] = [
+                [1, e[0], e[1], 999],
+                [1, e[1], e[0], e[2]],
+            ];
+            for query in queries.iter() {
+                restored.push(query.clone());
+            }
+            t.eqv(a0_tree_queries(n, edges, restored),
+                want);
+        } else {
+            t.eqv(a0_tree_queries(n, edges, prepended),
+                want_prepended);
+        }
+        // P10 appending a distance query for
+        // every node: the extended answers
+        // still match the oracle, tail
+        // included.
+        let mut extended = queries.clone();
+        for node in 1..n + 1 {
+            extended.push([2, node]);
+        }
+        t.eqv(a0_tree_queries(n, edges, extended),
+            oracle(n, edges, extended));
+        // P11 the smallest cases, known by
+        // hand: one node answers 0, and
+        // example 1 answers [7, 4].
+        t.eqv(a0_tree_queries(1, [], [[2, 1]]), [0]);
+        t.eqv(a2_tree_queries(2, [[1, 2, 7]],
+            [[2, 2], [1, 1, 2, 4], [2, 2]]),
+            [7, 4]);
+        // P12 the same distance query twice
+        // at the end answers the same value
+        // twice, after the original answers.
+        let mut twice = queries.clone();
+        twice.push([2, n]);
+        twice.push([2, n]);
+        let twice_ans = Solution1.tree_queries(n, edges, twice);
+        let mut twice_ok = twice_ans.len()
+            == want.len() + 2
+            and twice_ans[twice_ans.len() - 1]
+                == twice_ans[twice_ans.len() - 2];
+        for j in 0..want.len() {
+            if twice_ans[j] != want[j] {
+                twice_ok = false;
+            }
+        }
+        t.yes(twice_ok);
+        // P13 processing is sequential: the
+        // answers for a prefix of the queries
+        // are a prefix of the answers.
+        let half = queries.len() / 2;
+        let mut prefix_q: Vec[Vec[i64]] = [];
+        let mut prefix_type2: i64 = 0;
+        for j in 0..half {
+            prefix_q.push(queries[j].clone());
+            if queries[j][0] == 2 {
+                prefix_type2 += 1;
+            }
+        }
+        let mut want_prefix: Vec[i64] = [];
+        for j in 0..prefix_type2 {
+            want_prefix.push(want[j]);
+        }
+        t.eqv(a2_tree_queries(n, edges, prefix_q),
+            want_prefix);
+        // P14 arms agree
+        t.eqv(a0, a1);
+        t.eqv(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + *x % 1000000007)
+                % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
