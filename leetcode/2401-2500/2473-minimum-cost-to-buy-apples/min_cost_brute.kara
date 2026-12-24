@@ -1,0 +1,140 @@
+// LeetCode #2473: Minimum Cost to Buy Apples --
+// the brute arm: Floyd-Warshall all-pairs distances, then
+// the definition priced literally. Buying at city `j` from
+// start `i` costs `apple_cost[j] + (k + 1) * dist(i, j)`
+// -- the road prices once on the way out and `k` times on
+// the way back -- so with every pair's shortest distance
+// tabulated, each answer is a scan over every city that
+// could sell the apple. No heap and no seeding trick: the
+// table starts as the roads themselves (the cheapest copy
+// where a road repeats), the diagonal is 0, unreachable
+// pairs stay at the sentinel and are skipped by the scan,
+// and a disconnected city is left with its own price; one
+// city with no roads (outside the stated constraints)
+// likewise. Cubic, so the harness keeps its big line at
+// 150 cities. O(n^3) time, O(n^2) extra space.
+
+fn min_cost_brute(n: i64, roads: Vec[Vec[i64]], apple_cost: Vec[i64], k: i64) -> Vec[i64] {
+    let inf = 4000000000000;
+    // dist, flat: dist[i * n + j]
+    let mut dist: Vec[i64] = Vec.filled(n * n, inf);
+    for i in 0..n { dist[i * n + i] = 0; }
+    for r in roads.iter() {
+        let a = r[0] - 1;
+        let b = r[1] - 1;
+        if r[2] < dist[a * n + b] {
+            dist[a * n + b] = r[2];
+            dist[b * n + a] = r[2];
+        }
+    }
+    for mid in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                let via = dist[i * n + mid] + dist[mid * n + j];
+                if via < dist[i * n + j] { dist[i * n + j] = via; }
+            }
+        }
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut best = apple_cost[i];
+        for j in 0..n {
+            if dist[i * n + j] < inf {
+                let priced = apple_cost[j] + (k + 1) * dist[i * n + j];
+                if priced < best { best = priced; }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 2..8 cities, up to 2n road attempts
+// (self-loops skipped, repeats allowed -- every arm prices
+// a repeated road the same as the cheapest copy, and the
+// sparse attempts leave some cities disconnected), road
+// costs 1..20, apple prices 1..50, k 1..5, so travelling
+// to a cheaper apple sometimes wins and sometimes does not
+fn random_case(seed: mut ref i64) -> (i64, Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 2 + next_random(mut seed) % 7;
+    let attempts = next_random(mut seed) % (2 * n + 1);
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..attempts {
+        let a = 1 + next_random(mut seed) % n;
+        let b = 1 + next_random(mut seed) % n;
+        let w = 1 + next_random(mut seed) % 20;
+        if a != b { roads.push([a, b, w].to_vec()); }
+    }
+    let mut apple_cost: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        apple_cost.push(1 + next_random(mut seed) % 50);
+    }
+    let k = 1 + next_random(mut seed) % 5;
+    (n, roads, apple_cost, k)
+}
+
+// the big line's case: 150 cities in a chain (road costs
+// cycling 1..9) with a cost-3 shortcut seven cities ahead,
+// apple prices cycling through (37i mod 1000) + 1, k = 10
+fn big_case() -> (i64, Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 150;
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n {
+        roads.push([i, i + 1, i % 9 + 1].to_vec());
+    }
+    for i in 1..(n - 6) {
+        roads.push([i, i + 7, 3].to_vec());
+    }
+    let mut apple_cost: Vec[i64] = Vec.new();
+    for i in 0..n {
+        apple_cost.push((i * 37) % 1000 + 1);
+    }
+    (n, roads, apple_cost, 10)
+}
+
+fn add_all(shown: mut ref Vec[i64], answer: Vec[i64]) {
+    for v in answer.iter() { shown.push(v); }
+}
+
+fn main() {
+    let mut shown: Vec[i64] = Vec.new();
+    add_all(mut shown, min_cost_brute(4, [[1, 2, 4], [2, 3, 2], [2, 4, 5], [3, 4, 1], [1, 3, 4]], [56, 42, 102, 301], 2));
+    add_all(mut shown, min_cost_brute(3, [[1, 2, 5], [2, 3, 1], [3, 1, 2]], [2, 3, 1], 3));
+    add_all(mut shown, min_cost_brute(2, [[1, 2, 10]], [100, 1], 1));
+    add_all(mut shown, min_cost_brute(3, [[1, 2, 1]], [5, 6, 7], 100));
+    add_all(mut shown, min_cost_brute(1, Vec.new(), [7], 5));
+    add_all(mut shown, min_cost_brute(2, [[1, 2, 3]], [10, 1], 100));
+    add_all(mut shown, min_cost_brute(4, [[1, 2, 1], [2, 3, 1], [3, 4, 1]], [100, 100, 100, 1], 1));
+    add_all(mut shown, min_cost_brute(2, [[1, 2, 100000]], [100000, 1], 100));
+    add_all(mut shown, min_cost_brute(3, [[1, 2, 1], [2, 3, 1], [1, 3, 1]], [5, 5, 5], 2));
+    add_all(mut shown, min_cost_brute(3, [[1, 2, 100], [1, 3, 1], [3, 2, 1]], [1000, 1, 1000], 1));
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    let (n, roads, apple_cost, k) = big_case();
+    let answer = min_cost_brute(n, roads, apple_cost, k);
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for got in answer.iter() {
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"big n=150 chain+shortcuts: sum {total}, first {answer[0]}, last {answer[149]}, checksum {check}");
+    let mut seed = 2473;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (n, roads, apple_cost, k) = random_case(mut seed);
+        for got in min_cost_brute(n, roads, apple_cost, k).iter() {
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"2000 random cases: {total} total cost, checksum {check}");
+}
