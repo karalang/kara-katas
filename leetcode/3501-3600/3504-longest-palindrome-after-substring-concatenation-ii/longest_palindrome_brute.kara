@@ -1,0 +1,146 @@
+// LeetCode #3504: Longest Palindrome After
+// Substring Concatenation II -- the brute arm:
+// the statement taken literally. Enumerate every
+// substring of s (empty included) and every
+// substring of t, form the concatenation, and
+// keep the longest one that reads the same
+// backwards, checked with two pointers walking
+// the concatenated byte sequence in place. Pairs
+// are visited longest-first and a pair whose
+// total length cannot beat the best so far is
+// skipped, which only prunes pairs that cannot
+// change the answer -- it is what lets the
+// length-1000 harness cases finish. No DP, no
+// radii. O(n^2 * m^2 * (n + m)) worst-case time,
+// O(n + m) space.
+
+// Byte at position p of s[a..a + la] + t[b..b + lb].
+fn concat_byte(
+    sb: ref Vec[u8], a: i64, la: i64,
+    tb: ref Vec[u8], b: i64, p: i64,
+) -> u8 {
+    if p < la { sb[a + p] } else { tb[b + p - la] }
+}
+
+fn is_pal_concat(
+    sb: ref Vec[u8], a: i64, la: i64,
+    tb: ref Vec[u8], b: i64, lb: i64,
+) -> bool {
+    let mut p = 0;
+    let mut q = la + lb - 1;
+    while p < q {
+        if concat_byte(sb, a, la, tb, b, p)
+            != concat_byte(sb, a, la, tb, b, q)
+        {
+            return false;
+        }
+        p += 1;
+        q -= 1;
+    }
+    true
+}
+
+fn longest_palindrome_brute(s: ref String, t: ref String) -> i64 {
+    let sb: Vec[u8] = s.bytes().iter().collect();
+    let tb: Vec[u8] = t.bytes().iter().collect();
+    let n = sb.len();
+    let m = tb.len();
+    let mut best = 0;
+    let mut la = n;
+    while la >= 0 {
+        let mut lb = m;
+        while lb >= 0 {
+            if la + lb > best {
+                for a in 0..n - la + 1 {
+                    for b in 0..m - lb + 1 {
+                        if is_pal_concat(sb, a, la, tb, b, lb) {
+                            best = la + lb;
+                        }
+                    }
+                }
+            }
+            lb -= 1;
+        }
+        la -= 1;
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from 'a'..'c' (a small
+// alphabet, so palindromes actually occur).
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    String.from_utf8(
+        (0..n).map(|_| b'a' + (next_random(mut seed) % 3) as u8).collect(),
+    ).unwrap()
+}
+
+fn main() {
+    let cases: Vec[(String, String)] = [
+        ("a", "a"),
+        ("abc", "def"),
+        ("b", "aaaa"),
+        ("abcde", "ecdba"),
+        ("a", "b"),
+        ("ab", "ba"),
+        ("ab", "ab"),
+        ("aa", "aa"),
+        ("abc", "cba"),
+        ("abcd", "dcba"),
+        ("xyz", "abc"),
+        ("aab", "baa"),
+        ("aaaa", "b"),
+        ("race", "car"),
+        ("ab", "a"),
+        ("ba", "ab"),
+        ("", ""),
+        ("", "aa"),
+        ("ab", ""),
+    ];
+    let mut shown: Vec[i64] = [];
+    for (s, t) in cases.iter() {
+        shown.push(longest_palindrome_brute(s, t));
+    }
+    let parts: Vec[String] = shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big cases: both strings at the
+    // constraint maximum length 1000, structured
+    // so the brute arm's longest-first pruning
+    // settles them at once. "a" * 1000 against
+    // "a" * 999 + "b" answers 1999 (the b can
+    // never join), and "ab" * 500 against
+    // "ba" * 500 concatenates whole into a
+    // palindrome of length 2000. The checksum
+    // folds in both answers.
+    let big_s = "a".repeat(1000);
+    let big_t = "a".repeat(999) + "b";
+    let big_s2 = "ab".repeat(500);
+    let big_t2 = "ba".repeat(500);
+    let mut check = fold_check(0, longest_palindrome_brute(big_s, big_t));
+    check = fold_check(check, longest_palindrome_brute(big_s2, big_t2));
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed 3504):
+    // lengths in 1..=9 drawn first (s then t),
+    // then the letters of s, then of t, each in
+    // 'a'..'c'. Small enough for the brute arm.
+    let mut seed = 3504;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % 9;
+        let s = random_string(mut seed, n);
+        let t = random_string(mut seed, m);
+        check = fold_check(check, longest_palindrome_brute(s, t));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

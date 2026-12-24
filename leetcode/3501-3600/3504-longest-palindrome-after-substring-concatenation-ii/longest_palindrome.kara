@@ -1,0 +1,203 @@
+// LeetCode #3504: Longest Palindrome After
+// Substring Concatenation II -- the star arm:
+// Manacher radii plus a matching DP. Peel a
+// palindrome A + B (A from s, B from t) from the
+// outside in: matched outer pairs take a prefix
+// of A against a reversed suffix of B, and what
+// remains in the middle is a palindrome lying
+// wholly in s or wholly in t (if it spanned
+// both, its outer chars would either match --
+// one more peeled pair -- or break the
+// palindrome). So with dp[i][j] = the longest k
+// with s[i..i+k] == reverse(t[j-k..j]), the
+// answer is the max over i, j of 2k plus the
+// longest palindrome starting at i + k in s or
+// ending at j - k in t. Manacher gives those
+// start/end tables in O(n + m); the DP is two
+// rows, O(n * m) time, O(n + m) space.
+
+// starts[p] = length of the longest palindrome
+// in b starting at p (starts[n] = 0), from
+// Manacher's odd/even radii d1/d2. A palindrome
+// starting at p with odd center c > p needs
+// c - d1[c] + 1 <= p, and its length 2(c - p) + 1
+// grows with c, so for each p only the rightmost
+// center whose maximal palindrome starts at or
+// before p matters: bucket centers by that left
+// edge and sweep p with a running maximum. Even
+// centers (between c - 1 and c) are the same
+// with left edge c - d2[c] and length 2(c - p).
+fn pal_starts(b: ref Vec[u8]) -> Vec[i64] {
+    let n = b.len();
+    let mut d1 = Vec.filled(n, 0);
+    let mut l = 0;
+    let mut r = -1;
+    for i in 0..n {
+        let mut k = if i > r { 1 } else { d1[l + r - i].min(r - i + 1) };
+        while i - k >= 0 and i + k < n and b[i - k] == b[i + k] {
+            k += 1;
+        }
+        d1[i] = k;
+        if i + k - 1 > r {
+            l = i - k + 1;
+            r = i + k - 1;
+        }
+    }
+    let mut d2 = Vec.filled(n, 0);
+    l = 0;
+    r = -1;
+    for i in 0..n {
+        let mut k = if i > r { 0 } else { d2[l + r - i + 1].min(r - i + 1) };
+        while i - k - 1 >= 0 and i + k < n and b[i - k - 1] == b[i + k] {
+            k += 1;
+        }
+        d2[i] = k;
+        if i + k - 1 > r {
+            l = i - k;
+            r = i + k - 1;
+        }
+    }
+    let mut odd_at = Vec.filled(n, -1);
+    let mut even_at = Vec.filled(n, -1);
+    for c in 0..n {
+        let lo = c - d1[c] + 1;
+        if c > odd_at[lo] {
+            odd_at[lo] = c;
+        }
+        let le = c - d2[c];
+        if c > even_at[le] {
+            even_at[le] = c;
+        }
+    }
+    let mut starts = Vec.filled(n + 1, 0);
+    let mut mo = -1;
+    let mut me = -1;
+    for p in 0..n {
+        mo = mo.max(odd_at[p]);
+        me = me.max(even_at[p]);
+        let odd = 2 * (mo - p) + 1;
+        let even = if me > p { 2 * (me - p) } else { 0 };
+        starts[p] = odd.max(even);
+    }
+    starts
+}
+
+fn longest_palindrome(s: ref String, t: ref String) -> i64 {
+    let sb: Vec[u8] = s.bytes().iter().collect();
+    let tb: Vec[u8] = t.bytes().iter().collect();
+    let n = sb.len();
+    let m = tb.len();
+    let starts = pal_starts(sb);
+    // ends[j] = longest palindrome in t ending at
+    // j (exclusive): a start table on reversed t,
+    // read backwards.
+    let rev_t: Vec[u8] = tb.iter().rev().collect();
+    let rev_starts = pal_starts(rev_t);
+    let mut ends = Vec.filled(m + 1, 0);
+    for j in 0..m + 1 {
+        ends[j] = rev_starts[m - j];
+    }
+    // prev[j] = dp[i + 1][j]; dp[i][j] extends the
+    // match when s[i] == t[j - 1]. Every cell is
+    // also a candidate: 2k matched chars plus the
+    // best middle palindrome on either side. The
+    // k = 0 cells cover using one string alone.
+    let mut best = 0;
+    let mut prev = Vec.filled(m + 1, 0);
+    let mut i = n;
+    while i >= 0 {
+        let mut cur = Vec.filled(m + 1, 0);
+        for j in 0..m + 1 {
+            let k = if i < n and j > 0 and sb[i] == tb[j - 1] {
+                prev[j - 1] + 1
+            } else {
+                0
+            };
+            cur[j] = k;
+            let middle = starts[i + k].max(ends[j - k]);
+            best = best.max(2 * k + middle);
+        }
+        prev = cur;
+        i -= 1;
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from 'a'..'c' (a small
+// alphabet, so palindromes actually occur).
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    String.from_utf8(
+        (0..n).map(|_| b'a' + (next_random(mut seed) % 3) as u8).collect(),
+    ).unwrap()
+}
+
+fn main() {
+    let cases: Vec[(String, String)] = [
+        ("a", "a"),
+        ("abc", "def"),
+        ("b", "aaaa"),
+        ("abcde", "ecdba"),
+        ("a", "b"),
+        ("ab", "ba"),
+        ("ab", "ab"),
+        ("aa", "aa"),
+        ("abc", "cba"),
+        ("abcd", "dcba"),
+        ("xyz", "abc"),
+        ("aab", "baa"),
+        ("aaaa", "b"),
+        ("race", "car"),
+        ("ab", "a"),
+        ("ba", "ab"),
+        ("", ""),
+        ("", "aa"),
+        ("ab", ""),
+    ];
+    let mut shown: Vec[i64] = [];
+    for (s, t) in cases.iter() {
+        shown.push(longest_palindrome(s, t));
+    }
+    let parts: Vec[String] = shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big cases: both strings at the
+    // constraint maximum length 1000, structured
+    // so the brute arm's longest-first pruning
+    // settles them at once. "a" * 1000 against
+    // "a" * 999 + "b" answers 1999 (the b can
+    // never join), and "ab" * 500 against
+    // "ba" * 500 concatenates whole into a
+    // palindrome of length 2000. The checksum
+    // folds in both answers.
+    let big_s = "a".repeat(1000);
+    let big_t = "a".repeat(999) + "b";
+    let big_s2 = "ab".repeat(500);
+    let big_t2 = "ba".repeat(500);
+    let mut check = fold_check(0, longest_palindrome(big_s, big_t));
+    check = fold_check(check, longest_palindrome(big_s2, big_t2));
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed 3504):
+    // lengths in 1..=9 drawn first (s then t),
+    // then the letters of s, then of t, each in
+    // 'a'..'c'. Small enough for the brute arm.
+    let mut seed = 3504;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % 9;
+        let s = random_string(mut seed, n);
+        let t = random_string(mut seed, m);
+        check = fold_check(check, longest_palindrome(s, t));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
