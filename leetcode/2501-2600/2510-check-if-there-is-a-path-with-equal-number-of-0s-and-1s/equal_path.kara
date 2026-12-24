@@ -1,0 +1,172 @@
+// LeetCode #2510: Check if There is a Path With Equal Number
+// of 0's And 1's -- the star arm: a bitset DP over balances.
+// Every right/down path from (0, 0) to (m - 1, n - 1) visits
+// exactly m + n - 1 cells, so equal numbers of 0s and 1s need
+// that length even and exactly (m + n - 1) / 2 ones on the
+// path; an odd length answers false at once. For each cell
+// keep a bitmask whose bit k is set exactly when some path
+// from the start to that cell has collected k ones: the mask
+// is the union of the masks above and to the left, shifted
+// left by one when the cell itself holds a 1, and masked
+// down to k <= target since more ones can never come back.
+// One row of masks suffices -- the cell above is last row's
+// mask in the same column, the cell to the left is this
+// row's previous mask. The answer is bit `target` of the
+// bottom-right mask. The target reaches 99 under the
+// constraints (m, n <= 100), wider than one i64, so each
+// mask is carried as two words, lo for bits 0..63 and hi
+// for bits 64..127, the shift carrying lo's top bit into
+// hi. A single row or column, outside the stated
+// constraints, is handled by the same DP; the empty grid
+// answers false.
+// O(m * n) time, O(n) extra space.
+
+fn equal_path(grid: Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    if m == 0 { return false; }
+    let n = grid[0].len();
+    let cells = m + n - 1;
+    if cells % 2 != 0 { return false; }
+    let target = cells / 2;
+    let mut keep_lo = -1;
+    if target < 63 { keep_lo = (1 << (target + 1)) - 1; }
+    let mut keep_hi = 0;
+    if target >= 64 { keep_hi = (1 << (target - 63)) - 1; }
+    let mut dp_lo: Vec[i64] = Vec.filled(n, 0);
+    let mut dp_hi: Vec[i64] = Vec.filled(n, 0);
+    for r in 0..m {
+        let mut left_lo = 0;
+        let mut left_hi = 0;
+        for c in 0..n {
+            let mut src_lo = dp_lo[c] | left_lo;
+            let mut src_hi = dp_hi[c] | left_hi;
+            if r == 0 and c == 0 { src_lo = 1; src_hi = 0; }
+            let mut mask_lo = src_lo;
+            let mut mask_hi = src_hi;
+            if grid[r][c] == 1 {
+                mask_lo = src_lo << 1;
+                mask_hi = (src_hi << 1) | ((src_lo >> 63) & 1);
+            }
+            mask_lo = mask_lo & keep_lo;
+            mask_hi = mask_hi & keep_hi;
+            dp_lo[c] = mask_lo;
+            dp_hi[c] = mask_hi;
+            left_lo = mask_lo;
+            left_hi = mask_hi;
+        }
+    }
+    if target < 64 {
+        (dp_lo[n - 1] >> target) & 1 == 1
+    } else {
+        (dp_hi[n - 1] >> (target - 64)) & 1 == 1
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random grid: 2..6 rows and columns, each cell 0 or 1 --
+// path lengths 3..11, so odd lengths (always false) and even
+// lengths with both answers all occur
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = 2 + next_random(mut seed) % 5;
+    let n = 2 + next_random(mut seed) % 5;
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            row.push(next_random(mut seed) % 2);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+// a constructed grid: kind 0 checkerboard (alternates along
+// any path), kind 1 all zeros -- a single row or column of
+// 128 or 198 cells has one path but a target of 64 or 99,
+// past one i64 word, so the star arm's hi word is exercised
+// without asking the brute arm to enumerate a big grid
+fn patterned(m: i64, n: i64, kind: i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for r in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..n {
+            if kind == 0 { row.push((r + c) % 2); } else { row.push(0); }
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let shown: Vec[bool] = [
+        equal_path([[0, 1, 0, 0], [0, 1, 0, 0], [1, 0, 1, 0]]),
+        equal_path([[1, 1, 0], [0, 0, 1], [1, 0, 0]]),
+        equal_path([[0, 1], [1, 0]]),
+        equal_path([[0, 0], [0, 0]]),
+        equal_path([[1, 1], [1, 1]]),
+        equal_path([[0, 1], [0, 1]]),
+        equal_path([[0, 0, 1], [1, 1, 0]]),
+        equal_path([[0, 1, 0], [1, 0, 1], [0, 1, 0]]),
+        equal_path([[0, 1, 1], [0, 0, 1]]),
+        equal_path([[1, 0, 0], [0, 1, 1], [1, 1, 0]]),
+        equal_path([[0, 1]]),
+        equal_path([[1, 0]]),
+        equal_path([[0, 0]]),
+        equal_path([[0], [1]]),
+        equal_path([[0]]),
+        equal_path([[1]]),
+        equal_path([[0, 1, 0, 1], [1, 0, 1, 0], [0, 1, 0, 1]]),
+        equal_path([[0, 0, 0, 1], [1, 1, 0, 0], [0, 1, 1, 1]]),
+        equal_path(patterned(1, 128, 0)),
+        equal_path(patterned(1, 198, 0)),
+        equal_path(patterned(198, 1, 0)),
+        equal_path(patterned(1, 198, 1)),
+    ];
+    let shown_str: Vec[String] = shown.iter()
+        .map(|v| if v { "1" } else { "0" }).collect();
+    println(shown_str.join(" "));
+    // the big line: every binary grid of shapes 2x2, 2x3, 3x2,
+    // 3x3, 2x5, 5x2 and 3x4 (base-2 codes, row-major) -- 6800
+    // grids covering odd and even path lengths alike
+    let shapes: Vec[Vec[i64]] = [[2, 2], [2, 3], [3, 2], [3, 3],
+                                 [2, 5], [5, 2], [3, 4]];
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for shape in shapes.iter() {
+        let m = shape[0];
+        let n = shape[1];
+        let mut combos = 1;
+        for _ in 0..(m * n) { combos = combos * 2; }
+        for code in 0..combos {
+            let mut grid: Vec[Vec[i64]] = Vec.new();
+            let mut rest = code;
+            for _ in 0..m {
+                let mut row: Vec[i64] = Vec.new();
+                for _ in 0..n {
+                    row.push(rest % 2);
+                    rest = rest / 2;
+                }
+                grid.push(row);
+            }
+            let got = equal_path(grid);
+            total += got as i64;
+            check = (check * 131 + got as i64) % 1000000007;
+        }
+    }
+    println(f"big sweep: 6800 combos, {total} true in all, checksum {check}");
+    let mut seed = 2510;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = equal_path(random_case(mut seed));
+        total += got as i64;
+        check = (check * 131 + got as i64) % 1000000007;
+    }
+    println(f"2000 random cases: {total} true in all, checksum {check}");
+}
