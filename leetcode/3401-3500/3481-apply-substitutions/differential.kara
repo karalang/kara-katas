@@ -1,0 +1,432 @@
+// LeetCode #3481: Apply Substitutions --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties. Cases
+// are random DAG instances from the LCG, generated
+// exactly as the harness generates them (n = 1..10
+// keys 'A'.., each value 1..3 tokens referencing only
+// higher-index keys or lowercase literals, at most 8
+// chars, text every placeholder joined by '_' in a
+// shuffled order), so shared references, diamonds and
+// chains up to depth 9 are all common. Generated
+// values never contain '_' or a stray '%', which is
+// what makes the separator properties below exact.
+
+// ---- apply_substitutions.kara ----
+
+fn a0_expand_key(
+    key: String,
+    raw: Map[String, String],
+    cache: mut ref Map[String, String],
+) -> String {
+    if cache.contains_key(key) {
+        return cache.get(key).unwrap().clone();
+    }
+    let value = raw.get(key).unwrap().clone();
+    let chars: Vec[char] = value.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut dep = String.new();
+            dep.push(chars[i + 1]);
+            out.push_str(a0_expand_key(dep, raw, mut cache));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    cache.insert(key.clone(), out.clone());
+    out
+}
+
+fn a0_apply_substitutions(
+    replacements: Vec[Vec[String]],
+    text: String,
+) -> String {
+    let mut raw: Map[String, String] = Map.new();
+    for r in replacements.iter() {
+        raw.insert(r[0].clone(), r[1].clone());
+    }
+    let mut cache: Map[String, String] = Map.new();
+    let chars: Vec[char] = text.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut key = String.new();
+            key.push(chars[i + 1]);
+            out.push_str(a0_expand_key(key, raw, mut cache));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+// ---- apply_substitutions_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn apply_substitutions(
+        replacements: Vec[Vec[String]],
+        text: String,
+    ) -> String {
+        let n = replacements.len();
+        let mut index_of: Map[String, i64] = Map.new();
+        for i in 0..n {
+            index_of.insert(replacements[i][0].clone(), i);
+        }
+        let mut dependents: Vec[Vec[i64]] = [];
+        for _i in 0..n {
+            dependents.push([]);
+        }
+        let mut pending: Vec[i64] = Vec.filled(n, 0);
+        for i in 0..n {
+            let chars: Vec[char] =
+                replacements[i][1].chars().collect();
+            let mut j = 0;
+            while j < chars.len() {
+                if chars[j] == '%' {
+                    let mut key = String.new();
+                    key.push(chars[j + 1]);
+                    let dep = index_of.get(key).unwrap();
+                    dependents[dep].push(i);
+                    pending[i] += 1;
+                    j += 3;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        let mut resolved: Vec[String] = Vec.filled(n, "");
+        let mut queue: Vec[i64] = [];
+        for i in 0..n {
+            if pending[i] == 0 {
+                queue.push(i);
+            }
+        }
+        let mut head = 0;
+        while head < queue.len() {
+            let i = queue[head];
+            head += 1;
+            let chars: Vec[char] =
+                replacements[i][1].chars().collect();
+            let mut out = String.new();
+            let mut j = 0;
+            while j < chars.len() {
+                if chars[j] == '%' {
+                    let mut key = String.new();
+                    key.push(chars[j + 1]);
+                    let dep = index_of.get(key).unwrap();
+                    out.push_str(resolved[dep]);
+                    j += 3;
+                } else {
+                    out.push(chars[j]);
+                    j += 1;
+                }
+            }
+            resolved[i] = out;
+            for nxt in dependents[i].iter() {
+                pending[nxt] -= 1;
+                if pending[nxt] == 0 {
+                    queue.push(nxt);
+                }
+            }
+        }
+        let chars: Vec[char] = text.chars().collect();
+        let mut out = String.new();
+        let mut j = 0;
+        while j < chars.len() {
+            if chars[j] == '%' {
+                let mut key = String.new();
+                key.push(chars[j + 1]);
+                let dep = index_of.get(key).unwrap();
+                out.push_str(resolved[dep]);
+                j += 3;
+            } else {
+                out.push(chars[j]);
+                j += 1;
+            }
+        }
+        out
+    }
+}
+
+// ---- apply_substitutions_brute.kara ----
+
+fn a2_apply_substitutions(
+    replacements: Vec[Vec[String]],
+    text: String,
+) -> String {
+    let mut cur = text.clone();
+    while cur.contains("%") {
+        for r in replacements.iter() {
+            cur = cur.replace(f"%{r[0]}%", r[1].clone());
+        }
+    }
+    cur
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: expand a key by finding its
+// value with a linear search and recursively
+// expanding every placeholder in it, with no memo
+// table -- a shared key is re-expanded at every
+// reference, exactly as the statement reads.
+fn oracle_key(
+    key: String,
+    replacements: Vec[Vec[String]],
+) -> String {
+    let mut value = String.new();
+    for r in replacements.iter() {
+        if r[0] == key {
+            value = r[1].clone();
+        }
+    }
+    let chars: Vec[char] = value.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut dep = String.new();
+            dep.push(chars[i + 1]);
+            out.push_str(oracle_key(dep, replacements));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn oracle(
+    replacements: Vec[Vec[String]],
+    text: String,
+) -> String {
+    let chars: Vec[char] = text.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut key = String.new();
+            key.push(chars[i + 1]);
+            out.push_str(oracle_key(key, replacements));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_str(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+// fold a result string into the checksum: its length
+// first, then each byte, as
+// check = (check * 131 + code) % 1000000007.
+fn fold_result(check: i64, s: String) -> i64 {
+    let mut c = fold_check(check, s.len());
+    for b in s.bytes().iter() {
+        c = fold_check(c, b);
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// one random DAG case from the LCG: n = 1 + r % 10
+// keys 'A'.., each value 1..3 tokens -- with
+// probability 1/3 a placeholder for a strictly
+// higher-index key (so no cycle can form) when it
+// still fits in 8 chars, else a run of 1..3 lowercase
+// letters, truncated at 8 chars -- and the text every
+// key's placeholder joined by '_' in a shuffled
+// (Fisher-Yates) order. Draws happen in exactly this
+// order in every mirror, discarded draws included.
+fn gen_case(seed: mut ref i64) -> (Vec[Vec[String]], String) {
+    let n = 1 + next_random(mut seed) % 10;
+    let keys: Vec[char] = "ABCDEFGHIJ".chars().collect();
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut replacements: Vec[Vec[String]] = [];
+    for i in 0..n {
+        let tokens = 1 + next_random(mut seed) % 3;
+        let mut value = String.new();
+        for _t in 0..tokens {
+            let choice = next_random(mut seed) % 3;
+            if choice == 0 and i + 1 < n and value.len() + 3 <= 8 {
+                let j = i + 1
+                    + next_random(mut seed) % (n - i - 1);
+                value.push('%');
+                value.push(keys[j]);
+                value.push('%');
+            } else {
+                let run = 1 + next_random(mut seed) % 3;
+                for _k in 0..run {
+                    let c = letters[next_random(mut seed) % 26];
+                    if value.len() < 8 {
+                        value.push(c);
+                    }
+                }
+            }
+        }
+        let mut key = String.new();
+        key.push(keys[i]);
+        replacements.push([key, value]);
+    }
+    let mut order: Vec[i64] = [];
+    for i in 0..n {
+        order.push(i);
+    }
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+    }
+    let mut parts: Vec[String] = [];
+    for idx in order.iter() {
+        parts.push(f"%{keys[idx]}%");
+    }
+    (replacements, parts.join("_"))
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3481;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (replacements, text) = gen_case(mut seed);
+        let n = replacements.len();
+        let want = oracle(replacements, text);
+        let a0 = a0_apply_substitutions(replacements, text);
+        let a1 = Solution1.apply_substitutions(replacements, text);
+        let a2 = a2_apply_substitutions(replacements, text);
+        t.eq_str(a0, want);  // P1 arms = literal oracle
+        t.eq_str(a1, want);
+        t.eq_str(a2, want);
+        // P2 no placeholder survives full substitution.
+        t.yes(not want.contains("%"));
+        // P3 the only '_' in the result are the n - 1
+        // text separators (generated values hold none).
+        let mut underscores = 0;
+        for c in want.chars() {
+            if c == '_' {
+                underscores += 1;
+            }
+        }
+        t.eq(underscores, n - 1);
+        // P4 every segment expands a nonempty value to
+        // at least one char, plus the separators.
+        t.yes(want.len() >= 2 * n - 1);
+        // P5 splitting on '_' recovers exactly the n
+        // segments, one per key in the text.
+        let parts: Vec[Str] = want.split("_").collect();
+        t.eq(parts.len(), n);
+        // P6 the order replacements are listed in
+        // cannot matter.
+        let reversed: Vec[Vec[String]] =
+            replacements.iter().rev().cloned().collect();
+        t.eq_str(
+            a0_apply_substitutions(reversed, text),
+            want,
+        );
+        // P7 reversing the text's placeholder order
+        // reverses the result's segments.
+        let text_parts: Vec[Str] = text.split("_").collect();
+        let rev_text_parts: Vec[String] = text_parts
+            .iter()
+            .rev()
+            .map(|p| f"{p}")
+            .collect();
+        let rev_want_parts: Vec[String] =
+            parts.iter().rev().map(|p| f"{p}").collect();
+        t.eq_str(
+            Solution1.apply_substitutions(
+                replacements,
+                rev_text_parts.join("_"),
+            ),
+            rev_want_parts.join("_"),
+        );
+        // P8 the highest-index key references nothing
+        // (only higher keys may be referenced), so
+        // alone it expands to its raw value.
+        let last = replacements[n - 1][0].clone();
+        t.eq_str(
+            a0_apply_substitutions(
+                [[last.clone(), replacements[n - 1][1].clone()]],
+                f"%{last}%",
+            ),
+            replacements[n - 1][1].clone(),
+        );
+        // P9 idempotence: re-applying the substitutions
+        // to the finished result changes nothing, since
+        // no placeholder remains.
+        t.eq_str(
+            a2_apply_substitutions(replacements, want),
+            want,
+        );
+        // P10 with every value replaced by the literal
+        // "x", the result is n copies of "x" joined by
+        // '_', whatever the text order.
+        let mut literal: Vec[Vec[String]] = [];
+        for r in replacements.iter() {
+            literal.push([r[0].clone(), "x".clone()]);
+        }
+        let xs: Vec[String] = Vec.filled(n, "x");
+        t.eq_str(
+            a0_apply_substitutions(literal, text),
+            xs.join("_"),
+        );
+        // P11 every segment is nonempty.
+        let mut all_nonempty = true;
+        for p in parts.iter() {
+            if p.len() == 0 {
+                all_nonempty = false;
+            }
+        }
+        t.yes(all_nonempty);
+        // P12 the first segment is the literal expansion
+        // of the text's first key.
+        let text_chars: Vec[char] = text.chars().collect();
+        let mut first_key = String.new();
+        first_key.push(text_chars[1]);
+        t.eq_str(
+            f"{parts[0]}",
+            oracle_key(first_key, replacements),
+        );
+        t.eq_str(a0, a1);  // P13 arms agree
+        t.eq_str(a0, a2);
+        check = fold_result(check, want);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
