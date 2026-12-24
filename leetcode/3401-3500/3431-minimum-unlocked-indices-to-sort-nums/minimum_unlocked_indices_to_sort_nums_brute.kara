@@ -1,0 +1,168 @@
+// LeetCode #3431: Minimum Unlocked Indices to Sort
+// Nums -- the brute arm: try every subset of the
+// locked indices to unlock, smallest first (masks
+// over the locked positions, grouped by popcount),
+// and test each candidate by literally performing
+// allowed swaps -- passes over the array swapping
+// any (2, 1) or (3, 2) pair at an unlocked gate --
+// until no swap applies, then checking the result
+// is sorted. The greedy pass order cannot strand a
+// sortable array: the only overlapping pair of
+// swaps is on (3, 2, 1), and both orders leave a
+// (3, 1) pair that can never cross, so a maximal
+// swap sequence sorts exactly when some sequence
+// does (the differential's BFS oracle, which
+// explores every sequence, confirms this on its
+// cases). The first subset size that sorts is the
+// minimum; if even unlocking everything fails, the
+// answer is -1. O(2^m * n^2) time for m locked
+// indices, O(n) extra space, so the harness keeps
+// the random cases at n <= 10 and the big case at
+// ten locked indices.
+
+fn sortable_brute(nums: Vec[i64], locked: Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 2 {
+        return true;
+    }
+    let mut a = nums.clone();
+    let mut swapped = true;
+    while swapped {
+        swapped = false;
+        for i in 0..n - 1 {
+            if a[i] - a[i + 1] == 1 and locked[i] == 0 {
+                let tmp = a[i];
+                a[i] = a[i + 1];
+                a[i + 1] = tmp;
+                swapped = true;
+            }
+        }
+    }
+    for i in 0..n - 1 {
+        if a[i] > a[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn min_unlocked_indices_brute(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut locked_idx: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if locked[i] == 1 {
+            locked_idx.push(i);
+        }
+    }
+    let m = locked_idx.len();
+    for k in 0..m + 1 {
+        for mask in 0..(1 << m) {
+            let mut bits = 0;
+            for j in 0..m {
+                bits += (mask >> j) & 1;
+            }
+            if bits != k {
+                continue;
+            }
+            let mut effective = locked.clone();
+            for j in 0..m {
+                if (mask >> j) & 1 == 1 {
+                    effective[locked_idx[j]] = 0;
+                }
+            }
+            if sortable_brute(nums, effective) {
+                return k;
+            }
+        }
+    }
+    -1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // got can be -1, and Kara's % keeps the sign of
+    // the dividend (-1 % 1000000007 is -1, probed), so
+    // fold got + 1 to keep the checksum nonnegative
+    // and identical to the Python mirror.
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_unlocked_indices_brute([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]),
+        min_unlocked_indices_brute([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]),
+        min_unlocked_indices_brute([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]),
+        min_unlocked_indices_brute([], []),
+        min_unlocked_indices_brute([1], [1]),
+        min_unlocked_indices_brute([2, 1], [1, 0]),
+        min_unlocked_indices_brute([2, 1], [0, 1]),
+        min_unlocked_indices_brute([3, 2], [1, 1]),
+        min_unlocked_indices_brute([3, 1], [0, 0]),
+        min_unlocked_indices_brute([1, 1, 2, 2, 3, 3], [1, 1, 1, 1, 1, 1]),
+        min_unlocked_indices_brute([2, 2, 1, 1], [1, 1, 1, 1]),
+        min_unlocked_indices_brute([1, 3, 2], [1, 1, 1]),
+        min_unlocked_indices_brute([2, 1, 2, 1], [1, 1, 1, 1]),
+        min_unlocked_indices_brute([1, 2, 2, 1], [1, 1, 1, 1]),
+        min_unlocked_indices_brute([3, 2, 2], [1, 1, 1]),
+        min_unlocked_indices_brute([2, 3, 2], [1, 1, 1]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 10000 values, sorted blocks of
+    // 1s, 2s and 3s with one inverted pair at each
+    // block boundary -- a 2 at index 3999 before a 1
+    // at 4000, and a 3 at 7000 before a 2 at 7001 --
+    // so exactly the gates 3999 and 7000 must be
+    // unlocked. Only ten indices are locked (the two
+    // required gates and eight irrelevant ones), which
+    // is what lets the brute arm enumerate unlock
+    // subsets of a 10000-long array at all.
+    let mut big_nums: Vec[i64] = Vec.new();
+    let mut big_locked: Vec[i64] = Vec.new();
+    for i in 0..10000 {
+        if i < 3999 {
+            big_nums.push(1);
+        } else if i == 3999 {
+            big_nums.push(2);
+        } else if i == 4000 {
+            big_nums.push(1);
+        } else if i < 7000 {
+            big_nums.push(2);
+        } else if i == 7000 {
+            big_nums.push(3);
+        } else if i == 7001 {
+            big_nums.push(2);
+        } else {
+            big_nums.push(3);
+        }
+        if i == 0 or i == 2000 or i == 3999 or i == 4000 or i == 5000 or i == 6000 or i == 7000 or i == 7001 or i == 8000 or i == 9999 {
+            big_locked.push(1);
+        } else {
+            big_locked.push(0);
+        }
+    }
+    println(f"big case: {min_unlocked_indices_brute(big_nums, big_locked)}");
+    // 2000 random cases: n in 1..10, values in 1..3,
+    // locked bits in 0..1, drawn value-then-locked
+    // per index. Small enough for the brute arm to
+    // enumerate unlock subsets.
+    let mut seed = 3431;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = Vec.new();
+        let mut locked: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 3);
+            locked.push(next_random(mut seed) % 2);
+        }
+        check = fold_check(check, min_unlocked_indices_brute(nums, locked));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

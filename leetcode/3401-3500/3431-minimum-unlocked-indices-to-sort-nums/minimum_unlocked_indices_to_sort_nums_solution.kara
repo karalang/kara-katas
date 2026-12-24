@@ -1,0 +1,132 @@
+// LeetCode #3431: Minimum Unlocked Indices to Sort
+// Nums -- the Solution arm: one sweep carrying the
+// running maximum and the locked gates seen since
+// the last event. cnt counts locked indices since
+// the sweep last rose to a new maximum (the first 2
+// or the first 3) or last dropped one below the
+// maximum (a 1 under a max of 2, a 2 under a max of
+// 3). A drop of exactly one charges cnt into the
+// answer: the gates since the rise -- or since the
+// previous such drop -- are precisely the next
+// slice of [first2, last1) or [first3, last2), so
+// the charges telescope into the locked count over
+// those intervals. A rise discards cnt, since gates
+// before the first 2 / first 3 are never crossed.
+// A drop of two (a 1 under a max of 3) means a 3
+// sits before a 1, and no unlock can let them
+// cross, so the answer is -1. O(n) time, O(1)
+// extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn min_unlocked_indices(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut result = 0;
+        let mut mx = 0;
+        let mut cnt = 0;
+        for i in 0..n {
+            if mx < nums[i] {
+                mx = nums[i];
+                cnt = 0;
+            } else if mx > nums[i] {
+                if mx != nums[i] + 1 {
+                    return -1;
+                }
+                result += cnt;
+                cnt = 0;
+            }
+            cnt += locked[i];
+        }
+        result
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // got can be -1, and Kara's % keeps the sign of
+    // the dividend (-1 % 1000000007 is -1, probed), so
+    // fold got + 1 to keep the checksum nonnegative
+    // and identical to the Python mirror.
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.min_unlocked_indices([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]),
+        Solution.min_unlocked_indices([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]),
+        Solution.min_unlocked_indices([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]),
+        Solution.min_unlocked_indices([], []),
+        Solution.min_unlocked_indices([1], [1]),
+        Solution.min_unlocked_indices([2, 1], [1, 0]),
+        Solution.min_unlocked_indices([2, 1], [0, 1]),
+        Solution.min_unlocked_indices([3, 2], [1, 1]),
+        Solution.min_unlocked_indices([3, 1], [0, 0]),
+        Solution.min_unlocked_indices([1, 1, 2, 2, 3, 3], [1, 1, 1, 1, 1, 1]),
+        Solution.min_unlocked_indices([2, 2, 1, 1], [1, 1, 1, 1]),
+        Solution.min_unlocked_indices([1, 3, 2], [1, 1, 1]),
+        Solution.min_unlocked_indices([2, 1, 2, 1], [1, 1, 1, 1]),
+        Solution.min_unlocked_indices([1, 2, 2, 1], [1, 1, 1, 1]),
+        Solution.min_unlocked_indices([3, 2, 2], [1, 1, 1]),
+        Solution.min_unlocked_indices([2, 3, 2], [1, 1, 1]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 10000 values, sorted blocks of
+    // 1s, 2s and 3s with one inverted pair at each
+    // block boundary -- a 2 at index 3999 before a 1
+    // at 4000, and a 3 at 7000 before a 2 at 7001 --
+    // so exactly the gates 3999 and 7000 must be
+    // unlocked. Only ten indices are locked (the two
+    // required gates and eight irrelevant ones), which
+    // is what lets the brute arm enumerate unlock
+    // subsets of a 10000-long array at all.
+    let mut big_nums: Vec[i64] = Vec.new();
+    let mut big_locked: Vec[i64] = Vec.new();
+    for i in 0..10000 {
+        if i < 3999 {
+            big_nums.push(1);
+        } else if i == 3999 {
+            big_nums.push(2);
+        } else if i == 4000 {
+            big_nums.push(1);
+        } else if i < 7000 {
+            big_nums.push(2);
+        } else if i == 7000 {
+            big_nums.push(3);
+        } else if i == 7001 {
+            big_nums.push(2);
+        } else {
+            big_nums.push(3);
+        }
+        if i == 0 or i == 2000 or i == 3999 or i == 4000 or i == 5000 or i == 6000 or i == 7000 or i == 7001 or i == 8000 or i == 9999 {
+            big_locked.push(1);
+        } else {
+            big_locked.push(0);
+        }
+    }
+    println(f"big case: {Solution.min_unlocked_indices(big_nums, big_locked)}");
+    // 2000 random cases: n in 1..10, values in 1..3,
+    // locked bits in 0..1, drawn value-then-locked
+    // per index. Small enough for the brute arm to
+    // enumerate unlock subsets.
+    let mut seed = 3431;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = Vec.new();
+        let mut locked: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 3);
+            locked.push(next_random(mut seed) % 2);
+        }
+        check = fold_check(check, Solution.min_unlocked_indices(nums, locked));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

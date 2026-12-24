@@ -1,0 +1,401 @@
+// LeetCode #3431: Minimum Unlocked Indices to Sort
+// Nums -- differential test of the three arms
+// against a BFS oracle, with fifteen more
+// properties. Cases are random arrays from the LCG
+// (0..8 values in 1..3 with locked bits in 0..1,
+// so the empty array, missing values, impossible
+// 3-before-1 orders and irrelevant locked gates
+// all occur), plus fixed example and edge cases up
+// front.
+
+// ---- minimum_unlocked_indices_to_sort_nums.kara ----
+
+fn a0_min_unlocked(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let first2 = nums.iter().position(|x| x == 2).unwrap_or(n);
+    let last1 = nums.iter().rposition(|x| x == 1).unwrap_or(-1);
+    let first3 = nums.iter().position(|x| x == 3).unwrap_or(n);
+    let last2 = nums.iter().rposition(|x| x == 2).unwrap_or(-1);
+    if first3 < last1 {
+        return -1;
+    }
+    locked.iter().enumerate().filter(|(i, s)| s == 1 and ((i >= first2 and i < last1) or (i >= first3 and i < last2))).count()
+}
+
+// ---- minimum_unlocked_indices_to_sort_nums_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_unlocked(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut result = 0;
+        let mut mx = 0;
+        let mut cnt = 0;
+        for i in 0..n {
+            if mx < nums[i] {
+                mx = nums[i];
+                cnt = 0;
+            } else if mx > nums[i] {
+                if mx != nums[i] + 1 {
+                    return -1;
+                }
+                result += cnt;
+                cnt = 0;
+            }
+            cnt += locked[i];
+        }
+        result
+    }
+}
+
+// ---- minimum_unlocked_indices_to_sort_nums_brute.kara ----
+
+fn sortable_brute(nums: Vec[i64], locked: Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 2 {
+        return true;
+    }
+    let mut a = nums.clone();
+    let mut swapped = true;
+    while swapped {
+        swapped = false;
+        for i in 0..n - 1 {
+            if a[i] - a[i + 1] == 1 and locked[i] == 0 {
+                let tmp = a[i];
+                a[i] = a[i + 1];
+                a[i + 1] = tmp;
+                swapped = true;
+            }
+        }
+    }
+    for i in 0..n - 1 {
+        if a[i] > a[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn a2_min_unlocked(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut locked_idx: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if locked[i] == 1 {
+            locked_idx.push(i);
+        }
+    }
+    let m = locked_idx.len();
+    for k in 0..m + 1 {
+        for mask in 0..(1 << m) {
+            let mut bits = 0;
+            for j in 0..m {
+                bits += (mask >> j) & 1;
+            }
+            if bits != k {
+                continue;
+            }
+            let mut effective = locked.clone();
+            for j in 0..m {
+                if (mask >> j) & 1 == 1 {
+                    effective[locked_idx[j]] = 0;
+                }
+            }
+            if sortable_brute(nums, effective) {
+                return k;
+            }
+        }
+    }
+    -1
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the same unlock subsets as the brute
+// arm, smallest first, but sortability is decided
+// by breadth-first search over every reachable
+// arrangement -- every sequence of allowed swaps
+// is explored, with visited arrangements encoded in
+// base 4 -- rather than by one greedy pass order.
+// No arm searches the arrangement space: the star
+// counts locked gates in two intervals, the
+// solution charges them in one sweep, and the brute
+// performs a single maximal swap sequence per
+// subset.
+fn reachable_bfs(nums: Vec[i64], locked: Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 2 {
+        return true;
+    }
+    let mut target = nums.clone();
+    target.sort();
+    let mut queue: Vec[Vec[i64]] = Vec.new();
+    let mut visited: Vec[i64] = Vec.new();
+    queue.push(nums.clone());
+    let mut head = 0;
+    while head < queue.len() {
+        let a = queue[head].clone();
+        head += 1;
+        if a == target {
+            return true;
+        }
+        for i in 0..n - 1 {
+            if a[i] - a[i + 1] == 1 and locked[i] == 0 {
+                let mut b = a.clone();
+                let tmp = b[i];
+                b[i] = b[i + 1];
+                b[i + 1] = tmp;
+                let mut key = 0;
+                let mut place = 1;
+                for j in 0..n {
+                    key += b[j] * place;
+                    place *= 4;
+                }
+                let mut seen = false;
+                for v in visited.iter() {
+                    if v == key {
+                        seen = true;
+                    }
+                }
+                if not seen {
+                    visited.push(key);
+                    queue.push(b);
+                }
+            }
+        }
+    }
+    false
+}
+
+fn oracle(nums: Vec[i64], locked: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut locked_idx: Vec[i64] = Vec.new();
+    for i in 0..n {
+        if locked[i] == 1 {
+            locked_idx.push(i);
+        }
+    }
+    let m = locked_idx.len();
+    for k in 0..m + 1 {
+        for mask in 0..(1 << m) {
+            let mut bits = 0;
+            for j in 0..m {
+                bits += (mask >> j) & 1;
+            }
+            if bits != k {
+                continue;
+            }
+            let mut effective = locked.clone();
+            for j in 0..m {
+                if (mask >> j) & 1 == 1 {
+                    effective[locked_idx[j]] = 0;
+                }
+            }
+            if reachable_bfs(nums, effective) {
+                return k;
+            }
+        }
+    }
+    -1
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, the
+    // empty array, a locked single element, the
+    // irrelevant locked last gate, and the
+    // uncrossable (3, 1) pair, on all three arms
+    // and the oracle.
+    t.eq(a0_min_unlocked([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]), 0);
+    t.eq(Solution1.min_unlocked([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]), 0);
+    t.eq(a2_min_unlocked([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]), 0);
+    t.eq(oracle([1, 2, 1, 2, 3, 2], [1, 0, 1, 1, 0, 1]), 0);
+    t.eq(a0_min_unlocked([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]), 2);
+    t.eq(Solution1.min_unlocked([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]), 2);
+    t.eq(a2_min_unlocked([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]), 2);
+    t.eq(oracle([1, 2, 1, 1, 3, 2, 2], [1, 0, 1, 1, 0, 1, 0]), 2);
+    t.eq(a0_min_unlocked([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]), -1);
+    t.eq(Solution1.min_unlocked([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]), -1);
+    t.eq(a2_min_unlocked([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]), -1);
+    t.eq(oracle([1, 2, 1, 2, 3, 2, 1], [0, 0, 0, 0, 0, 0, 0]), -1);
+    t.eq(a0_min_unlocked([], []), 0);
+    t.eq(Solution1.min_unlocked([], []), 0);
+    t.eq(a2_min_unlocked([], []), 0);
+    t.eq(oracle([], []), 0);
+    t.eq(a0_min_unlocked([2, 1], [0, 1]), 0);
+    t.eq(Solution1.min_unlocked([2, 1], [0, 1]), 0);
+    t.eq(a2_min_unlocked([2, 1], [0, 1]), 0);
+    t.eq(oracle([2, 1], [0, 1]), 0);
+    t.eq(a0_min_unlocked([3, 1], [0, 0]), -1);
+    t.eq(Solution1.min_unlocked([3, 1], [0, 0]), -1);
+    t.eq(a2_min_unlocked([3, 1], [0, 0]), -1);
+    t.eq(oracle([3, 1], [0, 0]), -1);
+    let mut seed = 3431;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 9;
+        let mut nums: Vec[i64] = Vec.new();
+        let mut locked: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 3);
+            locked.push(next_random(mut seed) % 2);
+        }
+        let want = oracle(nums, locked);
+        let a0 = a0_min_unlocked(nums, locked);
+        let a1 = Solution1.min_unlocked(nums, locked);
+        let a2 = a2_min_unlocked(nums, locked);
+        t.eq(a0, want);  // P1 arms = BFS oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut locked_count = 0;
+        let mut has1 = false;
+        let mut has3 = false;
+        for i in 0..n {
+            locked_count += locked[i];
+            if nums[i] == 1 { has1 = true; }
+            if nums[i] == 3 { has3 = true; }
+        }
+        // P2 bounds: impossible, or between 0 and the
+        // number of locked indices.
+        t.yes(want == -1 or (want >= 0 and want <= locked_count));
+        // P3 unlocking everything up front: the answer
+        // collapses to 0 exactly when sorting was
+        // possible at all.
+        let zeros: Vec[i64] = Vec.filled(n, 0);
+        t.eq(a0_min_unlocked(nums, zeros), if want == -1 { -1 } else { 0 });
+        // P4 locking everything is monotone: it cannot
+        // make an impossible array possible, and it
+        // cannot lower the unlock count.
+        let ones: Vec[i64] = Vec.filled(n, 1);
+        let all_locked = Solution1.min_unlocked(nums, ones);
+        t.yes(if want == -1 { all_locked == -1 } else { all_locked >= want });
+        // P5 unlocking one locked index for free moves
+        // the answer by at most one, and never rescues
+        // an impossible array.
+        let mut flipped = locked.clone();
+        for i in 0..n {
+            if flipped[i] == 1 {
+                flipped[i] = 0;
+                break;
+            }
+        }
+        let flipped_ans = a2_min_unlocked(nums, flipped);
+        t.yes(if want == -1 { flipped_ans == -1 } else { flipped_ans >= want - 1 and flipped_ans <= want });
+        // P6 appending locked 3s changes nothing: they
+        // sit after every 1 and 2, so neither interval
+        // grows and no 3 moves before a 1.
+        let mut app3 = nums.clone();
+        let mut app3_locked = locked.clone();
+        app3.push(3);
+        app3.push(3);
+        app3_locked.push(1);
+        app3_locked.push(1);
+        t.eq(a0_min_unlocked(app3, app3_locked), want);
+        // P7 prepending a locked 1 changes nothing:
+        // every endpoint shifts by one, the intervals
+        // shift with them, and the new gate 0 lies
+        // before both.
+        let mut pre1: Vec[i64] = [1];
+        let mut pre1_locked: Vec[i64] = [1];
+        for i in 0..n {
+            pre1.push(nums[i]);
+            pre1_locked.push(locked[i]);
+        }
+        t.eq(Solution1.min_unlocked(pre1, pre1_locked), want);
+        // P8 an already sorted array needs no unlocks,
+        // whatever is locked.
+        let mut sorted_nums = nums.clone();
+        sorted_nums.sort();
+        t.eq(a2_min_unlocked(sorted_nums, locked), 0);
+        // P9 removing every 3 leaves a 1/2 array, which
+        // is always sortable, and its answer is the
+        // [first2, last1) part of the original, so it
+        // never exceeds a possible original answer.
+        let mut no3: Vec[i64] = Vec.new();
+        let mut no3_locked: Vec[i64] = Vec.new();
+        for i in 0..n {
+            if nums[i] != 3 {
+                no3.push(nums[i]);
+                no3_locked.push(locked[i]);
+            }
+        }
+        let no3_ans = a0_min_unlocked(no3, no3_locked);
+        t.yes(no3_ans >= 0 and (want == -1 or no3_ans <= want));
+        // P10 removing every 1 likewise: a 2/3 array is
+        // always sortable, at the [first3, last2) part
+        // of the original answer.
+        let mut no1: Vec[i64] = Vec.new();
+        let mut no1_locked: Vec[i64] = Vec.new();
+        for i in 0..n {
+            if nums[i] != 1 {
+                no1.push(nums[i]);
+                no1_locked.push(locked[i]);
+            }
+        }
+        let no1_ans = Solution1.min_unlocked(no1, no1_locked);
+        t.yes(no1_ans >= 0 and (want == -1 or no1_ans <= want));
+        // P11 appending a 1: if any 3 is present it now
+        // sits before a 1 and the array is impossible;
+        // otherwise the [first2, last1) interval only
+        // grows, so the answer cannot drop.
+        let mut app1 = nums.clone();
+        let mut app1_locked = locked.clone();
+        app1.push(1);
+        app1_locked.push(1);
+        let app1_ans = a0_min_unlocked(app1, app1_locked);
+        t.yes(if has3 { app1_ans == -1 } else { app1_ans >= want });
+        // P12 the last gate is never used -- a swap at
+        // i needs i + 1 to exist -- so locking it
+        // changes nothing.
+        if n > 0 {
+            let mut last_locked = locked.clone();
+            last_locked[n - 1] = 1;
+            t.eq(a2_min_unlocked(nums, last_locked), want);
+        }
+        // P13 unlocking exactly the two intervals'
+        // gates (recomputed here from the endpoints)
+        // makes a possible array need no further
+        // unlocks, checked on the solution arm.
+        if want >= 0 {
+            let first2 = nums.iter().position(|x| x == 2).unwrap_or(n);
+            let last1 = nums.iter().rposition(|x| x == 1).unwrap_or(-1);
+            let first3 = nums.iter().position(|x| x == 3).unwrap_or(n);
+            let last2 = nums.iter().rposition(|x| x == 2).unwrap_or(-1);
+            let mut opened = locked.clone();
+            for i in 0..n {
+                if (i >= first2 and i < last1) or (i >= first3 and i < last2) {
+                    opened[i] = 0;
+                }
+            }
+            t.eq(Solution1.min_unlocked(nums, opened), 0);
+        }
+        // P14 with no 3 present the array is always
+        // sortable, and with no 1 present likewise;
+        // impossibility needs both values present.
+        t.yes(has1 and has3 or want >= 0);
+        t.eq(a0, a1);  // P15 arms agree
+        t.eq(a0, a2);
+        // want can be -1 here, so fold it with a +1
+        // offset that keeps the checksum positive.
+        check = (check * 131 + want + 1) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
