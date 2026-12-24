@@ -1,0 +1,120 @@
+// LeetCode #1924: Erect the Fence II --
+// the brute arm: enumerate every candidate circle determined by
+// one point (radius 0), two points (diameter), or three points
+// (circumcircle), and keep the smallest one containing every
+// tree. O(n^4); the harness keeps it to the examples and small
+// random cases.
+
+fn dist(px: f64, py: f64, cx: f64, cy: f64) -> f64 {
+    let dx = px - cx;
+    let dy = py - cy;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn pair_circle(ax: f64, ay: f64, bx: f64, by: f64) -> Vec[f64] {
+    let cx = (ax + bx) / 2.0;
+    let cy = (ay + by) / 2.0;
+    let r = dist(ax, ay, bx, by) / 2.0;
+    [cx, cy, r]
+}
+
+// the circumcircle of three points, or radius -1 when they are
+// collinear (no finite circle passes through all three)
+fn circum_circle(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64) -> Vec[f64] {
+    let d = 2.0 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
+    if d.abs() < 0.000000000001 {
+        return [0.0, 0.0, -1.0];
+    }
+    let a2 = ax * ax + ay * ay;
+    let b2 = bx * bx + by * by;
+    let p2 = px * px + py * py;
+    let cx = (a2 * (by - py) + b2 * (py - ay) + p2 * (ay - by)) / d;
+    let cy = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / d;
+    let r = dist(ax, ay, cx, cy);
+    [cx, cy, r]
+}
+
+fn contains_all(cand: Vec[f64], trees: Vec[(f64, f64)]) -> bool {
+    for q in 0..trees.len() {
+        if dist(trees[q].0, trees[q].1, cand[0], cand[1]) > cand[2] + 0.000000001 {
+            return false;
+        }
+    }
+    true
+}
+
+// candidate circles: every single point (radius 0), every pair as
+// diameter, and every triple's circumcircle; the minimum enclosing
+// circle is the smallest candidate containing every point
+fn erect_fence_ii_brute(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    if trees.len() == 0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let mut best: Vec[f64] = [trees[0].0, trees[0].1, 1000000000.0];
+    for i in 0..trees.len() {
+        let single: Vec[f64] = [trees[i].0, trees[i].1, 0.0];
+        if single[2] < best[2] - 0.000000000001 and contains_all(single, trees) {
+            best = single;
+        }
+        for j in i + 1..trees.len() {
+            let pair = pair_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1);
+            if pair[2] < best[2] - 0.000000000001 and contains_all(pair, trees) {
+                best = pair;
+            }
+            for k in j + 1..trees.len() {
+                let circ = circum_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1,
+                                             trees[k].0, trees[k].1);
+                if circ[2] >= 0.0 and circ[2] < best[2] - 0.000000000001
+                    and contains_all(circ, trees) {
+                    best = circ;
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(v: Vec[f64]) -> String {
+    f"[{v[0]:.5} {v[1]:.5} {v[2]:.5}]"
+}
+
+// round to thousandths; centres and radii here are non-negative
+fn scaled(v: f64) -> i64 {
+    (v * 1000.0 + 0.5) as i64
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(erect_fence_ii_brute([(1.0, 1.0), (2.0, 2.0), (2.0, 0.0), (2.0, 4.0), (3.0, 3.0), (4.0, 2.0)])),
+        show(erect_fence_ii_brute([(1.0, 2.0), (2.0, 2.0), (4.0, 2.0)])),
+        show(erect_fence_ii_brute([(5.0, 5.0)])),
+        show(erect_fence_ii_brute([(0.0, 0.0), (2.0, 0.0)])),
+        show(erect_fence_ii_brute([(0.0, 0.0), (2.0, 0.0), (0.0, 2.0)])),
+        show(erect_fence_ii_brute([(0.0, 0.0), (0.0, 2.0), (2.0, 0.0), (2.0, 2.0)])),
+        show(erect_fence_ii_brute([(3.0, 3.0), (3.0, 3.0)])),
+    ];
+    println(shown.join("; "));
+
+    let mut seed = 1924;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut trees: Vec[(f64, f64)] = Vec.new();
+        for _ in 0..n {
+            let x = (next_random(mut seed) % 21) as f64;
+            let y = (next_random(mut seed) % 21) as f64;
+            trees.push((x, y));
+        }
+        for v in erect_fence_ii_brute(trees) {
+            check = (check * 131 + scaled(v) + 100000) % 1000000007;
+        }
+    }
+    println(f"2000 small random cases: checksum {check}");
+}

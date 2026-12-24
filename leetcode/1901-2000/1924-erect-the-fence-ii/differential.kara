@@ -1,0 +1,485 @@
+// LeetCode #1924: Erect the Fence II --
+// differential test of the three arms against the brute-candidate
+// oracle (smallest single/pair/triple candidate circle containing
+// every point), plus containment, minimality, boundary,
+// translation, and scaling properties.
+
+// ---- erect_fence_ii.kara ----
+
+fn a0_dist(px: f64, py: f64, cx: f64, cy: f64) -> f64 {
+    let dx = px - cx;
+    let dy = py - cy;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn a0_pair_circle(ax: f64, ay: f64, bx: f64, by: f64) -> Vec[f64] {
+    let cx = (ax + bx) / 2.0;
+    let cy = (ay + by) / 2.0;
+    let r = a0_dist(ax, ay, bx, by) / 2.0;
+    [cx, cy, r]
+}
+
+// the circumcircle of three points, or radius -1 when they are
+// collinear (no finite circle passes through all three)
+fn a0_circum_circle(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64) -> Vec[f64] {
+    let d = 2.0 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
+    if d.abs() < 0.000000000001 {
+        return [0.0, 0.0, -1.0];
+    }
+    let a2 = ax * ax + ay * ay;
+    let b2 = bx * bx + by * by;
+    let p2 = px * px + py * py;
+    let cx = (a2 * (by - py) + b2 * (py - ay) + p2 * (ay - by)) / d;
+    let cy = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / d;
+    let r = a0_dist(ax, ay, cx, cy);
+    [cx, cy, r]
+}
+
+// the circle forced by three boundary points a, b, p: their
+// circumcircle, except that an obtuse or collinear triple falls
+// back to the smallest pair-diameter circle containing the third
+// point (the minimum enclosing circle of the three alone). The
+// obtuse fallback is taken only when it also contains every point
+// trees[0..upto] already settled in this round; otherwise the
+// circumcircle stands, since shrinking to the pair circle would
+// strand a settled point outside.
+fn a0_circle3(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64,
+              trees: Vec[(f64, f64)], upto: i64) -> Vec[f64] {
+    let circ = a0_circum_circle(ax, ay, bx, by, px, py);
+    let ab2 = (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
+    let ap2 = (ax - px) * (ax - px) + (ay - py) * (ay - py);
+    let bp2 = (bx - px) * (bx - px) + (by - py) * (by - py);
+    let obtuse = bp2 > ab2 + ap2 + 0.000000000001
+        or ap2 > ab2 + bp2 + 0.000000000001
+        or ab2 > ap2 + bp2 + 0.000000000001;
+    if circ[2] >= 0.0 and not obtuse {
+        return circ;
+    }
+    let mut best: Vec[f64] = [0.0, 0.0, -1.0];
+    let cand1 = a0_pair_circle(ax, ay, bx, by);
+    if a0_dist(px, py, cand1[0], cand1[1]) <= cand1[2] + 0.000000001
+        and (best[2] < 0.0 or cand1[2] < best[2]) {
+        best = cand1;
+    }
+    let cand2 = a0_pair_circle(ax, ay, px, py);
+    if a0_dist(bx, by, cand2[0], cand2[1]) <= cand2[2] + 0.000000001
+        and (best[2] < 0.0 or cand2[2] < best[2]) {
+        best = cand2;
+    }
+    let cand3 = a0_pair_circle(bx, by, px, py);
+    if a0_dist(ax, ay, cand3[0], cand3[1]) <= cand3[2] + 0.000000001
+        and (best[2] < 0.0 or cand3[2] < best[2]) {
+        best = cand3;
+    }
+    if circ[2] < 0.0 {
+        return best;
+    }
+    for q in 0..upto {
+        if a0_dist(trees[q].0, trees[q].1, best[0], best[1]) > best[2] + 0.000000001 {
+            return circ;
+        }
+    }
+    best
+}
+
+// deterministic incremental (Welzl-style) minimum enclosing circle:
+// scan the points; a point outside the current circle must lie on
+// the new boundary, so restart from it (radius 0), then a second
+// outside point forces their diameter circle, then a third forces
+// the circle through all three. The 1e-9 slack keeps boundary
+// points from re-triggering a restart on rounding error alone.
+fn a0_incremental(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    if trees.len() == 0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let mut cx = 0.0;
+    let mut cy = 0.0;
+    let mut r = 0.0;
+    for i in 0..trees.len() {
+        let pi = trees[i];
+        if a0_dist(pi.0, pi.1, cx, cy) <= r + 0.000000001 {
+            continue;
+        }
+        cx = pi.0;
+        cy = pi.1;
+        r = 0.0;
+        for j in 0..i {
+            let pj = trees[j];
+            if a0_dist(pj.0, pj.1, cx, cy) <= r + 0.000000001 {
+                continue;
+            }
+            let pair = a0_pair_circle(pi.0, pi.1, pj.0, pj.1);
+            cx = pair[0];
+            cy = pair[1];
+            r = pair[2];
+            for k in 0..j {
+                let pk = trees[k];
+                if a0_dist(pk.0, pk.1, cx, cy) <= r + 0.000000001 {
+                    continue;
+                }
+                let c = a0_circle3(pi.0, pi.1, pj.0, pj.1, pk.0, pk.1, trees, j);
+                cx = c[0];
+                cy = c[1];
+                r = c[2];
+            }
+        }
+    }
+    [cx, cy, r]
+}
+
+fn a0_erect_fence_ii(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    a0_incremental(trees)
+}
+
+// ---- erect_fence_ii_solution.kara ----
+
+fn a1_dist(px: f64, py: f64, cx: f64, cy: f64) -> f64 {
+    let dx = px - cx;
+    let dy = py - cy;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn a1_pair_circle(ax: f64, ay: f64, bx: f64, by: f64) -> Vec[f64] {
+    let cx = (ax + bx) / 2.0;
+    let cy = (ay + by) / 2.0;
+    let r = a1_dist(ax, ay, bx, by) / 2.0;
+    [cx, cy, r]
+}
+
+// the circumcircle of three points, or radius -1 when they are
+// collinear (no finite circle passes through all three)
+fn a1_circum_circle(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64) -> Vec[f64] {
+    let d = 2.0 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
+    if d.abs() < 0.000000000001 {
+        return [0.0, 0.0, -1.0];
+    }
+    let a2 = ax * ax + ay * ay;
+    let b2 = bx * bx + by * by;
+    let p2 = px * px + py * py;
+    let cx = (a2 * (by - py) + b2 * (py - ay) + p2 * (ay - by)) / d;
+    let cy = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / d;
+    let r = a1_dist(ax, ay, cx, cy);
+    [cx, cy, r]
+}
+
+// the circle forced by three boundary points a, b, p: their
+// circumcircle, except that an obtuse or collinear triple falls
+// back to the smallest pair-diameter circle containing the third
+// point (the minimum enclosing circle of the three alone). The
+// obtuse fallback is taken only when it also contains every point
+// trees[0..upto] already settled in this round; otherwise the
+// circumcircle stands, since shrinking to the pair circle would
+// strand a settled point outside.
+fn a1_circle3(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64,
+              trees: Vec[(f64, f64)], upto: i64) -> Vec[f64] {
+    let circ = a1_circum_circle(ax, ay, bx, by, px, py);
+    let ab2 = (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
+    let ap2 = (ax - px) * (ax - px) + (ay - py) * (ay - py);
+    let bp2 = (bx - px) * (bx - px) + (by - py) * (by - py);
+    let obtuse = bp2 > ab2 + ap2 + 0.000000000001
+        or ap2 > ab2 + bp2 + 0.000000000001
+        or ab2 > ap2 + bp2 + 0.000000000001;
+    if circ[2] >= 0.0 and not obtuse {
+        return circ;
+    }
+    let mut best: Vec[f64] = [0.0, 0.0, -1.0];
+    let cand1 = a1_pair_circle(ax, ay, bx, by);
+    if a1_dist(px, py, cand1[0], cand1[1]) <= cand1[2] + 0.000000001
+        and (best[2] < 0.0 or cand1[2] < best[2]) {
+        best = cand1;
+    }
+    let cand2 = a1_pair_circle(ax, ay, px, py);
+    if a1_dist(bx, by, cand2[0], cand2[1]) <= cand2[2] + 0.000000001
+        and (best[2] < 0.0 or cand2[2] < best[2]) {
+        best = cand2;
+    }
+    let cand3 = a1_pair_circle(bx, by, px, py);
+    if a1_dist(ax, ay, cand3[0], cand3[1]) <= cand3[2] + 0.000000001
+        and (best[2] < 0.0 or cand3[2] < best[2]) {
+        best = cand3;
+    }
+    if circ[2] < 0.0 {
+        return best;
+    }
+    for q in 0..upto {
+        if a1_dist(trees[q].0, trees[q].1, best[0], best[1]) > best[2] + 0.000000001 {
+            return circ;
+        }
+    }
+    best
+}
+
+// deterministic incremental (Welzl-style) minimum enclosing circle:
+// scan the points; a point outside the current circle must lie on
+// the new boundary, so restart from it (radius 0), then a second
+// outside point forces their diameter circle, then a third forces
+// the circle through all three. The 1e-9 slack keeps boundary
+// points from re-triggering a restart on rounding error alone.
+fn a1_incremental(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    if trees.len() == 0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let mut cx = 0.0;
+    let mut cy = 0.0;
+    let mut r = 0.0;
+    for i in 0..trees.len() {
+        let pi = trees[i];
+        if a1_dist(pi.0, pi.1, cx, cy) <= r + 0.000000001 {
+            continue;
+        }
+        cx = pi.0;
+        cy = pi.1;
+        r = 0.0;
+        for j in 0..i {
+            let pj = trees[j];
+            if a1_dist(pj.0, pj.1, cx, cy) <= r + 0.000000001 {
+                continue;
+            }
+            let pair = a1_pair_circle(pi.0, pi.1, pj.0, pj.1);
+            cx = pair[0];
+            cy = pair[1];
+            r = pair[2];
+            for k in 0..j {
+                let pk = trees[k];
+                if a1_dist(pk.0, pk.1, cx, cy) <= r + 0.000000001 {
+                    continue;
+                }
+                let c = a1_circle3(pi.0, pi.1, pj.0, pj.1, pk.0, pk.1, trees, j);
+                cx = c[0];
+                cy = c[1];
+                r = c[2];
+            }
+        }
+    }
+    [cx, cy, r]
+}
+
+fn a1_shuffle_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn erect_fence_ii(trees: own Vec[(f64, f64)]) -> Vec[f64] {
+        let mut pts = trees.clone();
+        let mut seed = 1924;
+        let mut i = pts.len() - 1;
+        while i > 0 {
+            let j = a1_shuffle_random(mut seed) % (i + 1);
+            let tmp = pts[i];
+            pts[i] = pts[j];
+            pts[j] = tmp;
+            i -= 1;
+        }
+        a1_incremental(pts)
+    }
+}
+
+// ---- erect_fence_ii_brute.kara ----
+
+fn a2_dist(px: f64, py: f64, cx: f64, cy: f64) -> f64 {
+    let dx = px - cx;
+    let dy = py - cy;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn a2_pair_circle(ax: f64, ay: f64, bx: f64, by: f64) -> Vec[f64] {
+    let cx = (ax + bx) / 2.0;
+    let cy = (ay + by) / 2.0;
+    let r = a2_dist(ax, ay, bx, by) / 2.0;
+    [cx, cy, r]
+}
+
+// the circumcircle of three points, or radius -1 when they are
+// collinear (no finite circle passes through all three)
+fn a2_circum_circle(ax: f64, ay: f64, bx: f64, by: f64, px: f64, py: f64) -> Vec[f64] {
+    let d = 2.0 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
+    if d.abs() < 0.000000000001 {
+        return [0.0, 0.0, -1.0];
+    }
+    let a2 = ax * ax + ay * ay;
+    let b2 = bx * bx + by * by;
+    let p2 = px * px + py * py;
+    let cx = (a2 * (by - py) + b2 * (py - ay) + p2 * (ay - by)) / d;
+    let cy = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / d;
+    let r = a2_dist(ax, ay, cx, cy);
+    [cx, cy, r]
+}
+
+fn a2_contains_all(cand: Vec[f64], trees: Vec[(f64, f64)]) -> bool {
+    for q in 0..trees.len() {
+        if a2_dist(trees[q].0, trees[q].1, cand[0], cand[1]) > cand[2] + 0.000000001 {
+            return false;
+        }
+    }
+    true
+}
+
+// candidate circles: every single point (radius 0), every pair as
+// diameter, and every triple's circumcircle; the minimum enclosing
+// circle is the smallest candidate containing every point
+fn a2_erect_fence_ii(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    if trees.len() == 0 {
+        return [0.0, 0.0, 0.0];
+    }
+    let mut best: Vec[f64] = [trees[0].0, trees[0].1, 1000000000.0];
+    for i in 0..trees.len() {
+        let single: Vec[f64] = [trees[i].0, trees[i].1, 0.0];
+        if single[2] < best[2] - 0.000000000001 and a2_contains_all(single, trees) {
+            best = single;
+        }
+        for j in i + 1..trees.len() {
+            let pair = a2_pair_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1);
+            if pair[2] < best[2] - 0.000000000001 and a2_contains_all(pair, trees) {
+                best = pair;
+            }
+            for k in j + 1..trees.len() {
+                let circ = a2_circum_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1,
+                                             trees[k].0, trees[k].1);
+                if circ[2] >= 0.0 and circ[2] < best[2] - 0.000000000001
+                    and a2_contains_all(circ, trees) {
+                    best = circ;
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle collects every candidate circle (singles, pair
+// diameters, triple circumcircles) first, then keeps the smallest
+// one containing every point
+fn oracle_mec(trees: Vec[(f64, f64)]) -> Vec[f64] {
+    let mut cands: Vec[Vec[f64]] = Vec.new();
+    for i in 0..trees.len() {
+        cands.push([trees[i].0, trees[i].1, 0.0]);
+        for j in i + 1..trees.len() {
+            cands.push(a2_pair_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1));
+            for k in j + 1..trees.len() {
+                let circ = a2_circum_circle(trees[i].0, trees[i].1, trees[j].0, trees[j].1,
+                                             trees[k].0, trees[k].1);
+                if circ[2] >= 0.0 {
+                    cands.push(circ);
+                }
+            }
+        }
+    }
+    let mut best: Vec[f64] = [trees[0].0, trees[0].1, 1000000000.0];
+    for c in 0..cands.len() {
+        if cands[c][2] < best[2] - 0.000000000001 and a2_contains_all(cands[c], trees) {
+            best = cands[c].clone();
+        }
+    }
+    best
+}
+
+// agreement to 1e-6, compared as integers scaled by 1e6
+fn scaled6(v: f64) -> i64 {
+    if v >= 0.0 {
+        (v * 1000000.0 + 0.5) as i64
+    } else {
+        (v * 1000000.0 - 0.5) as i64
+    }
+}
+
+fn close(a: f64, b: f64) -> bool {
+    (scaled6(a) - scaled6(b)).abs() <= 1
+}
+
+fn close3(a: Vec[f64], b: Vec[f64]) -> bool {
+    close(a[0], b[0]) and close(a[1], b[1]) and close(a[2], b[2])
+}
+
+fn inside_all(circ: Vec[f64], trees: Vec[(f64, f64)]) -> bool {
+    for q in 0..trees.len() {
+        if a0_dist(trees[q].0, trees[q].1, circ[0], circ[1]) > circ[2] + 0.000001 {
+            return false;
+        }
+    }
+    true
+}
+
+fn boundary_ok(circ: Vec[f64], trees: Vec[(f64, f64)]) -> bool {
+    if circ[2] <= 0.000001 {
+        return true;
+    }
+    let mut count: i64 = 0;
+    for q in 0..trees.len() {
+        let d = a0_dist(trees[q].0, trees[q].1, circ[0], circ[1]);
+        if (d - circ[2]).abs() <= 0.000001 {
+            count += 1;
+        }
+    }
+    count >= 2
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn scaled(v: f64) -> i64 {
+    (v * 1000.0 + 0.5) as i64
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1924;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut trees: Vec[(f64, f64)] = Vec.new();
+        for _ in 0..n {
+            let x = (next_random(mut seed) % 21) as f64;
+            let y = (next_random(mut seed) % 21) as f64;
+            trees.push((x, y));
+        }
+        let want = oracle_mec(trees);
+        let a0 = a0_erect_fence_ii(trees);
+        let a1 = Solution1.erect_fence_ii(trees.clone());
+        let a2 = a2_erect_fence_ii(trees);
+        t.yes(close3(a0, want));  // P1 arms agree with the oracle to 1e-6
+        t.yes(close3(a1, want));
+        t.yes(close3(a2, want));
+        t.yes(inside_all(a0, trees));  // P2 every point inside, 1e-6 slack
+        t.yes(inside_all(a1, trees));
+        t.yes(inside_all(a2, trees));
+        t.yes(a0[2] <= want[2] + 0.000001);  // P3 no arm beats the oracle radius
+        t.yes(a1[2] <= want[2] + 0.000001);
+        t.yes(a2[2] <= want[2] + 0.000001);
+        t.yes(boundary_ok(a0, trees));  // P4 two boundary points, or radius ~0
+        t.yes(boundary_ok(a1, trees));
+        t.yes(boundary_ok(a2, trees));
+        let mut moved: Vec[(f64, f64)] = Vec.new();
+        for q in 0..trees.len() {
+            moved.push((trees[q].0 + 3.0, trees[q].1 - 2.0));
+        }
+        let mv = a0_erect_fence_ii(moved);
+        t.yes(close3(mv, [a0[0] + 3.0, a0[1] - 2.0, a0[2]]));  // P5 translation shifts centre only
+        let mut doubled: Vec[(f64, f64)] = Vec.new();
+        for q in 0..trees.len() {
+            doubled.push((trees[q].0 * 2.0, trees[q].1 * 2.0));
+        }
+        let db = a0_erect_fence_ii(doubled);
+        t.yes(close3(db, [a0[0] * 2.0, a0[1] * 2.0, a0[2] * 2.0]));  // P6 scaling by 2 doubles centre and radius
+        t.yes(close3(a0, a1));  // P7 arms agree with each other
+        t.yes(close3(a0, a2));
+        for v in want {
+            check = (check * 131 + scaled(v) + 100000) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
