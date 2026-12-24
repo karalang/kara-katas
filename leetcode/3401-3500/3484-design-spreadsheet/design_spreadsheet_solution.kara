@@ -1,0 +1,264 @@
+// LeetCode #3484: Design Spreadsheet --
+// the Solution arm: a dense grid, `Vec[Vec[i64]]`
+// with one column vector per letter A..Z, each
+// `Vec.filled(rows, 0)`, so every cell exists from
+// the start and unset reads as the stored 0. Cell
+// names are parsed to `(column, row)` indices --
+// the letter byte minus 65, the rest of the name
+// parsed as the 1-based row -- and set, reset and
+// lookup are direct indexing, `grid[col][row - 1]`.
+// `get_value` splits the formula body on `+` and
+// evaluates each operand the same way: a leading
+// capital letter is a cell reference, anything else
+// a nonnegative constant. The struct is named
+// `SolutionSpreadsheet` so the differential can hold
+// all three arms at once. set/reset/get all O(1),
+// space O(26 * rows) paid up front in `new`.
+
+struct SolutionSpreadsheet {
+    grid: Vec[Vec[i64]],
+    rows: i64,
+}
+
+impl SolutionSpreadsheet {
+    fn new(rows: i64) -> SolutionSpreadsheet {
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..26 {
+            grid.push(Vec.filled(rows, 0));
+        }
+        SolutionSpreadsheet { grid: grid, rows: rows }
+    }
+
+    fn indices(self, cell: String) -> (i64, i64) {
+        ((cell.bytes()[0] - 65) as i64,
+         i64.parse(cell[1..cell.len()]).unwrap())
+    }
+
+    fn set_cell(mut ref self, cell: String,
+                value: i64) {
+        let (col, row) = self.indices(cell);
+        self.grid[col][row - 1] = value;
+    }
+
+    fn reset_cell(mut ref self, cell: String) {
+        let (col, row) = self.indices(cell);
+        self.grid[col][row - 1] = 0;
+    }
+
+    fn operand(self, part: Str) -> i64 {
+        let b = part.bytes();
+        if b[0] >= 65 and b[0] <= 90 {
+            let col = (b[0] - 65) as i64;
+            let row =
+                i64.parse(part[1..part.len()]).unwrap();
+            self.grid[col][row - 1]
+        } else {
+            i64.parse(part).unwrap()
+        }
+    }
+
+    fn get_value(self, formula: String) -> i64 {
+        let parts: Vec[Str] =
+            formula[1..formula.len()].split("+").collect();
+        let mut total: i64 = 0;
+        for part in parts.iter() {
+            total += self.operand(part);
+        }
+        total
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// The harness encodes a call sequence as ops
+// (kind, x1, x2, x3, y1, y2, y3): kind 0 is
+// set_cell(cell(x1, x2), x3) and kind 1 is
+// reset_cell(cell(x1, x2)), where cell(col, row) is
+// the name built from a 0-based column and a 1-based
+// row; kind 2 is get_value("=X+Y") with operands
+// X = (x1, x2, x3) and Y = (y1, y2, y3), each
+// operand being cell(x2, x3) when its first field is
+// 0 and the constant x2 when it is 1. Every
+// get_value result folds into a checksum by
+// (check * 131 + got) % 1000000007, threaded through
+// the sequences so the fold covers every result in
+// order. Cell names are built by slicing the
+// alphabet string -- there is no `char.from_u32`
+// (error[E0236]; `char.try_from(n)` and
+// `(65 + col) as u8 as char` both work, but the
+// slice needs no cast or unwrap).
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn cell_name(col: i64, row: i64) -> String {
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    letters[col..col + 1].to_string() + f"{row}"
+}
+
+fn operand_name(kind: i64, a: i64, b: i64) -> String {
+    if kind == 0 {
+        cell_name(a, b)
+    } else {
+        f"{a}"
+    }
+}
+
+// run one encoded sequence on a fresh sheet of the
+// given height, folding every get_value result into
+// the checksum
+fn drive(ops: Vec[(i64, i64, i64, i64, i64, i64, i64)],
+         rows: i64, check: i64) -> i64 {
+    let mut sheet = SolutionSpreadsheet.new(rows);
+    let mut check = check;
+    for (kind, x1, x2, x3, y1, y2, y3) in ops.iter() {
+        if kind == 0 {
+            sheet.set_cell(cell_name(x1, x2), x3);
+        } else if kind == 1 {
+            sheet.reset_cell(cell_name(x1, x2));
+        } else {
+            let formula =
+                f"={operand_name(x1, x2, x3)}+{operand_name(y1, y2, y3)}";
+            check = fold(check, sheet.get_value(formula));
+        }
+    }
+    check
+}
+
+// a random sequence of 50 calls on a sheet of the
+// given height: seven draws per call whatever the
+// kind, so every mirror generates the same sequence.
+// The kind is uniform over set/reset/get; set and
+// reset name a uniform column and a row in 1..rows,
+// so on a short sheet overwrites, resets of set
+// cells and resets of unset cells are all common;
+// get operands are independently a cell or a
+// constant. Values and constants are drawn modulo
+// 100001 (the draw itself is below 32768, so they
+// land in 0..32767; the 100000 bound is exercised in
+// the fixed cases above).
+fn random_ops(seed: mut ref i64, rows: i64)
+    -> Vec[(i64, i64, i64, i64, i64, i64, i64)] {
+    let mut ops: Vec[(i64, i64, i64, i64, i64, i64, i64)] =
+        Vec.new();
+    for _ in 0..50 {
+        let rk = next_random(mut seed);
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        let rd = next_random(mut seed);
+        let re = next_random(mut seed);
+        let rf = next_random(mut seed);
+        if rk % 3 == 0 {
+            ops.push((0, ra % 26, 1 + rb % rows,
+                      rc % 100001, 0, 0, 0));
+        } else if rk % 3 == 1 {
+            ops.push((1, ra % 26, 1 + rb % rows,
+                      0, 0, 0, 0));
+        } else {
+            let (x1, x2, x3) = if ra % 2 == 0 {
+                (0, rb % 26, 1 + rc % rows)
+            } else {
+                (1, rb % 100001, 0)
+            };
+            let (y1, y2, y3) = if rd % 2 == 0 {
+                (0, re % 26, 1 + rf % rows)
+            } else {
+                (1, re % 100001, 0)
+            };
+            ops.push((2, x1, x2, x3, y1, y2, y3));
+        }
+    }
+    ops
+}
+
+// the big case: 10000 formula-generated calls on a
+// sheet of 1000 rows -- kind by i % 7 (four sets, one
+// reset, two gets), cells striding through columns
+// A..Z and rows 1..50 so the same cells are set,
+// reset and read again and again, values and
+// constants up to 100000
+fn big_ops() -> Vec[(i64, i64, i64, i64, i64, i64, i64)] {
+    let mut ops: Vec[(i64, i64, i64, i64, i64, i64, i64)] =
+        Vec.new();
+    for i in 0..10000 {
+        if i % 7 < 4 {
+            ops.push((0, (i * 7) % 26, 1 + (i * 37) % 50,
+                      (i * 12345) % 100001, 0, 0, 0));
+        } else if i % 7 == 4 {
+            ops.push((1, (i * 11) % 26, 1 + (i * 53) % 50,
+                      0, 0, 0, 0));
+        } else if i % 2 == 0 {
+            ops.push((2, 0, (i * 7) % 26, 1 + (i * 37) % 50,
+                      1, (i * 97) % 100001, 0));
+        } else {
+            ops.push((2, 0, (i * 7) % 26, 1 + (i * 37) % 50,
+                      0, (i * 13) % 26, 1 + (i * 29) % 50));
+        }
+    }
+    ops
+}
+
+fn main() {
+    // the public example on a sheet of 3 rows, then
+    // the edges: unset cells on both sides, constants
+    // on both sides at the 100000 bound, a cell added
+    // to itself, overwrite, reset, resetting an unset
+    // cell, the last row; then a sheet of 1000 rows
+    // for Z1000 set, read beside an unset cell, added
+    // to A1 at the bound, and reset; then a sheet of
+    // 1 row, constant-first and cell-first
+    let mut parts: Vec[String] = Vec.new();
+    let mut sheet = SolutionSpreadsheet.new(3);
+    parts.push(f"{sheet.get_value("=5+7")}");
+    sheet.set_cell("A1", 10);
+    parts.push(f"{sheet.get_value("=A1+6")}");
+    sheet.set_cell("B2", 15);
+    parts.push(f"{sheet.get_value("=A1+B2")}");
+    sheet.reset_cell("A1");
+    parts.push(f"{sheet.get_value("=A1+B2")}");
+    let mut sheet = SolutionSpreadsheet.new(3);
+    parts.push(f"{sheet.get_value("=C3+D3")}");
+    parts.push(f"{sheet.get_value("=0+0")}");
+    parts.push(f"{sheet.get_value("=100000+100000")}");
+    sheet.set_cell("C3", 100000);
+    parts.push(f"{sheet.get_value("=C3+C3")}");
+    sheet.set_cell("C3", 7);
+    parts.push(f"{sheet.get_value("=C3+0")}");
+    sheet.reset_cell("C3");
+    parts.push(f"{sheet.get_value("=0+C3")}");
+    sheet.reset_cell("C3");
+    parts.push(f"{sheet.get_value("=C3+5")}");
+    sheet.set_cell("A3", 1);
+    parts.push(f"{sheet.get_value("=A3+A3")}");
+    let mut sheet = SolutionSpreadsheet.new(1000);
+    sheet.set_cell("Z1000", 99999);
+    parts.push(f"{sheet.get_value("=Z1000+1")}");
+    parts.push(f"{sheet.get_value("=A1000+Z1000")}");
+    sheet.set_cell("A1", 100000);
+    parts.push(f"{sheet.get_value("=A1+Z1000")}");
+    sheet.reset_cell("Z1000");
+    parts.push(f"{sheet.get_value("=Z1000+Z1000")}");
+    let mut sheet = SolutionSpreadsheet.new(1);
+    parts.push(f"{sheet.get_value("=Z1+A1")}");
+    sheet.set_cell("Z1", 3);
+    parts.push(f"{sheet.get_value("=3+Z1")}");
+    parts.push(f"{sheet.get_value("=Z1+3")}");
+    println(parts.join(" "));
+    let check = drive(big_ops(), 1000, 0);
+    println(f"big: 10000 ops, checksum {check}");
+    let mut seed = 3484;
+    let mut check: i64 = 0;
+    for _ in 0..200 {
+        let rows = 1 + next_random(mut seed) % 50;
+        check = drive(random_ops(mut seed, rows), rows,
+                      check);
+    }
+    println(f"200 random sequences: checksum {check}");
+}
