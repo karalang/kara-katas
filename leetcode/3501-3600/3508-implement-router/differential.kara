@@ -1,0 +1,669 @@
+// LeetCode #3508 differential: the three arms
+// (VecDeque + triple Set + per-destination
+// timestamp Vec with head index and binary
+// search, fixed ring buffer + triple-count Map
+// with linear count, plain Vec with remove-oldest
+// and linear scans) against a literal oracle --
+// one Vec of stored packets in arrival order,
+// read and rebuilt literally: a duplicate is
+// found by scanning, dropping the oldest rebuilds
+// the vector from its tail slice, and a count is
+// a filter over the whole vector. It shares no
+// queue, set, map, ring or in-place removal with
+// any arm. Sequences use the harness recipe
+// (limit 2..9, 60 calls, add 6/10, forward 2/10,
+// get_count 2/10, source pool 6, destination
+// pool 4, non-decreasing clock), every result is
+// compared across all three arms and the oracle,
+// and each sequence also runs a fixed property
+// suite on a fresh router of one arm, rotating
+// through the arms by sequence number.
+
+// LeetCode #3508: Implement Router -- the star
+// arm: a FIFO `VecDeque` of stored packets, a
+// `Set` of the same triples for the duplicate
+// check, and per destination a `Vec` of stored
+// timestamps with a head index marking how many
+// of its front entries have left. Add timestamps
+// are non-decreasing, so each destination's
+// timestamps arrive sorted and its departures
+// (eviction or forward, both oldest-first) leave
+// in the order they arrived: dropping the oldest
+// packet is a `pop_front`, a set removal and one
+// head increment, and `get_count` is two
+// `partition_point` binary searches over the
+// destination's timestamps, the lower one raised
+// to the head index so departed timestamps never
+// count. A destination's vector is compacted
+// (rebuilt from its head) once the head passes
+// 1024 and half the vector, so it stays within a
+// constant factor of the live entries. add and
+// forward O(1) expected/amortized, get_count
+// O(log n), space O(memory limit).
+
+struct DestTimes {
+    times: Vec[i64],
+    head: i64,
+}
+
+struct Router {
+    limit: i64,
+    queue: VecDeque[(i64, i64, i64)],
+    present: Set[(i64, i64, i64)],
+    by_dest: Map[i64, DestTimes],
+}
+
+impl Router {
+    fn new(memory_limit: i64) -> Router {
+        Router {
+            limit: memory_limit,
+            queue: VecDeque.with_capacity(
+                memory_limit.max(0)),
+            present: Set.new(),
+            by_dest: Map.new(),
+        }
+    }
+
+    // remove and return the oldest stored packet,
+    // updating the set and its destination's head
+    fn drop_oldest(mut ref self) -> (i64, i64, i64) {
+        let packet = self.queue.pop_front().unwrap();
+        self.present.remove(packet);
+        let entry =
+            self.by_dest.get_mut(packet.1).unwrap();
+        entry.head += 1;
+        if entry.head >= 1024
+            and entry.head * 2 >= entry.times.len()
+        {
+            entry.times =
+                entry.times[entry.head..entry.times.len()]
+                    .to_vec();
+            entry.head = 0;
+        }
+        packet
+    }
+
+    fn add_packet(mut ref self, source: i64,
+                  destination: i64,
+                  timestamp: i64) -> bool {
+        if self.limit <= 0 {
+            return false;
+        }
+        let packet = (source, destination, timestamp);
+        if self.present.contains(packet) {
+            return false;
+        }
+        if self.queue.len() >= self.limit {
+            self.drop_oldest();
+        }
+        self.queue.push_back(packet);
+        self.present.insert(packet);
+        self.by_dest.entry(destination)
+            .or_insert(DestTimes {
+                times: Vec.new(), head: 0 })
+            .times.push(timestamp);
+        true
+    }
+
+    fn forward_packet(mut ref self) -> Vec[i64] {
+        if self.queue.is_empty() {
+            return [];
+        }
+        let packet = self.drop_oldest();
+        [packet.0, packet.1, packet.2]
+    }
+
+    fn get_count(self, destination: i64,
+                 start_time: i64,
+                 end_time: i64) -> i64 {
+        if not self.by_dest.contains_key(destination) {
+            return 0;
+        }
+        let entry = self.by_dest.get(destination).unwrap();
+        let lo = entry.times
+            .partition_point(|t| *t < start_time)
+            .max(entry.head);
+        let hi = entry.times
+            .partition_point(|t| *t <= end_time);
+        if hi <= lo { 0 } else { hi - lo }
+    }
+}
+
+// LeetCode #3508: Implement Router -- the
+// Solution arm: a fixed ring buffer of exactly
+// `memory_limit` slots, allocated once in `new`,
+// with a head index and a live size, plus a
+// `Map` from triple to count for the duplicate
+// check. The oldest packet is always at the
+// head: forwarding reads it and advances the
+// head, and adding to a full router overwrites
+// the head slot with the new packet and advances
+// the head past it, so eviction and insertion
+// are the same write. There is no per-destination
+// index at all -- `get_count` walks the live
+// ring slots in FIFO order and counts matches,
+// trading the star arm's binary search for a
+// structure that never allocates after `new`.
+// add and forward O(1) expected, get_count
+// O(memory limit), space O(memory limit).
+
+struct SolutionRouter {
+    limit: i64,
+    ring: Vec[(i64, i64, i64)],
+    head: i64,
+    size: i64,
+    counts: Map[(i64, i64, i64), i64],
+}
+
+impl SolutionRouter {
+    fn new(memory_limit: i64) -> SolutionRouter {
+        SolutionRouter {
+            limit: memory_limit,
+            ring: Vec.filled(memory_limit.max(0),
+                             (0, 0, 0)),
+            head: 0,
+            size: 0,
+            counts: Map.new(),
+        }
+    }
+
+    // one stored copy of the triple leaves: drop
+    // its count, removing the entry at zero
+    fn forget(mut ref self, packet: (i64, i64, i64)) {
+        let n = self.counts.get(packet).unwrap_or(0);
+        if n <= 1 {
+            self.counts.remove(packet);
+        } else {
+            self.counts.insert(packet, n - 1);
+        }
+    }
+
+    fn add_packet(mut ref self, source: i64,
+                  destination: i64,
+                  timestamp: i64) -> bool {
+        if self.limit <= 0 {
+            return false;
+        }
+        let packet = (source, destination, timestamp);
+        if self.counts.get(packet).unwrap_or(0) > 0 {
+            return false;
+        }
+        if self.size >= self.limit {
+            let oldest = self.ring[self.head];
+            self.forget(oldest);
+            self.ring[self.head] = packet;
+            self.head = (self.head + 1) % self.limit;
+        } else {
+            self.ring[(self.head + self.size)
+                % self.limit] = packet;
+            self.size += 1;
+        }
+        *self.counts.entry(packet).or_insert(0) += 1;
+        true
+    }
+
+    fn forward_packet(mut ref self) -> Vec[i64] {
+        if self.size == 0 {
+            return [];
+        }
+        let packet = self.ring[self.head];
+        self.head = (self.head + 1) % self.limit;
+        self.size -= 1;
+        self.forget(packet);
+        [packet.0, packet.1, packet.2]
+    }
+
+    fn get_count(self, destination: i64,
+                 start_time: i64,
+                 end_time: i64) -> i64 {
+        let mut found: i64 = 0;
+        for i in 0..self.size {
+            let packet =
+                self.ring[(self.head + i) % self.limit];
+            if packet.1 == destination
+                and packet.2 >= start_time
+                and packet.2 <= end_time
+            {
+                found += 1;
+            }
+        }
+        found
+    }
+}
+
+// LeetCode #3508: Implement Router -- the brute
+// arm: the statement taken literally with one
+// plain `Vec` of stored packets in arrival
+// order. Adding scans the vector for the exact
+// triple and rejects a duplicate; a full router
+// removes index 0, shifting every survivor down
+// one slot, before pushing the new packet.
+// Forwarding removes and returns index 0 the
+// same way, and `get_count` scans the whole
+// vector counting destination and timestamp
+// matches. No set, no map, no index of any
+// kind -- the vector is the whole truth, read
+// front to back every time. add, forward and
+// get_count all O(memory limit), space
+// O(memory limit).
+
+struct RouterBrute {
+    limit: i64,
+    packets: Vec[(i64, i64, i64)],
+}
+
+impl RouterBrute {
+    fn new(memory_limit: i64) -> RouterBrute {
+        RouterBrute {
+            limit: memory_limit,
+            packets: Vec.new(),
+        }
+    }
+
+    fn add_packet(mut ref self, source: i64,
+                  destination: i64,
+                  timestamp: i64) -> bool {
+        if self.limit <= 0 {
+            return false;
+        }
+        let packet = (source, destination, timestamp);
+        for stored in self.packets.iter() {
+            if *stored == packet {
+                return false;
+            }
+        }
+        if self.packets.len() >= self.limit {
+            self.packets.remove(0);
+        }
+        self.packets.push(packet);
+        true
+    }
+
+    fn forward_packet(mut ref self) -> Vec[i64] {
+        if self.packets.is_empty() {
+            return [];
+        }
+        let packet = self.packets.remove(0);
+        [packet.0, packet.1, packet.2]
+    }
+
+    fn get_count(self, destination: i64,
+                 start_time: i64,
+                 end_time: i64) -> i64 {
+        let mut found: i64 = 0;
+        for packet in self.packets.iter() {
+            if packet.1 == destination
+                and packet.2 >= start_time
+                and packet.2 <= end_time
+            {
+                found += 1;
+            }
+        }
+        found
+    }
+}
+
+// ---- oracle and checks ----------------------------------------------------
+
+// the oracle: stored packets in arrival order in
+// one Vec; add scans for the exact triple, and
+// dropping the oldest (eviction or forward)
+// rebuilds the vector from the tail slice rather
+// than removing in place
+struct OracleRouter {
+    limit: i64,
+    packets: Vec[(i64, i64, i64)],
+}
+
+impl OracleRouter {
+    fn new(memory_limit: i64) -> OracleRouter {
+        OracleRouter {
+            limit: memory_limit,
+            packets: Vec.new(),
+        }
+    }
+
+    fn add_packet(mut ref self, source: i64,
+                  destination: i64,
+                  timestamp: i64) -> bool {
+        if self.limit <= 0 {
+            return false;
+        }
+        let packet = (source, destination, timestamp);
+        if self.packets.contains(packet) {
+            return false;
+        }
+        if self.packets.len() >= self.limit {
+            self.packets =
+                self.packets[1..self.packets.len()]
+                    .to_vec();
+        }
+        self.packets.push(packet);
+        true
+    }
+
+    fn forward_packet(mut ref self) -> Vec[i64] {
+        if self.packets.is_empty() {
+            return [];
+        }
+        let packet = self.packets[0];
+        self.packets =
+            self.packets[1..self.packets.len()].to_vec();
+        [packet.0, packet.1, packet.2]
+    }
+
+    fn get_count(self, destination: i64,
+                 start_time: i64,
+                 end_time: i64) -> i64 {
+        self.packets.iter()
+            .filter(|p| p.1 == destination
+                and p.2 >= start_time
+                and p.2 <= end_time)
+            .count()
+    }
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, ok: bool) {
+        self.checks += 1;
+        if not ok {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007) % 1000000007
+}
+
+// the harness recipe, identical generation
+fn random_ops(seed: mut ref i64)
+    -> (i64, Vec[(i64, i64, i64, i64)]) {
+    let limit = 2 + next_random(mut seed) % 8;
+    let mut ops: Vec[(i64, i64, i64, i64)] = Vec.new();
+    let mut clock: i64 = 1;
+    for _ in 0..60 {
+        let rk = next_random(mut seed);
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        clock += rc % 3;
+        if rk % 10 < 6 {
+            ops.push((0, 1 + ra % 6, 1 + rb % 4, clock));
+        } else if rk % 10 < 8 {
+            ops.push((1, 0, 0, 0));
+        } else {
+            let start = (clock - ra % 20).max(1);
+            ops.push((2, 1 + rb % 4, start, clock));
+        }
+    }
+    (limit, ops)
+}
+
+fn same_result(a: Vec[i64], b: Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn encode_add(ok: bool) -> Vec[i64] {
+    [if ok { 11 } else { 10 }]
+}
+
+fn encode_forward(p: Vec[i64]) -> Vec[i64] {
+    if p.is_empty() {
+        [20]
+    } else {
+        [21, p[0], p[1], p[2]]
+    }
+}
+
+fn encode_count(n: i64) -> Vec[i64] {
+    [30, n]
+}
+
+// the fixed property suite, run on a fresh router
+// of limit 3: forward and get_count on empty, a
+// duplicate rejected, eviction of the oldest at
+// the limit and the evicted triple re-added at
+// the same timestamp (evicting the next oldest),
+// counts at, outside and for an unknown
+// destination, FIFO forwards with the forwarded
+// destination's count dropping to zero, draining
+// to empty, and adding again afterwards. The
+// expected outputs are [0, 0, 1, 0, 1, 1, 1, 1,
+// 2, 0, 1, 0, 3, 6, 10, 0, 4, 5, 10, 1, 5, 10,
+// 0, 1, 7, 4, 90, 0].
+fn suite_star() -> Vec[i64] {
+    let mut router = Router.new(3);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(router.forward_packet().len());
+    out.push(router.get_count(5, 1, 100));
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(2, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(3, 6, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(4, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(router.get_count(5, 10, 10));
+    out.push(router.get_count(5, 11, 20));
+    out.push(router.get_count(6, 1, 10));
+    out.push(router.get_count(9, 1, 100));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(6, 10, 10));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.forward_packet().len());
+    out.push(if router.add_packet(7, 4, 90) { 1 } else { 0 });
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(4, 90, 90));
+    out
+}
+
+fn suite_solution() -> Vec[i64] {
+    let mut router = SolutionRouter.new(3);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(router.forward_packet().len());
+    out.push(router.get_count(5, 1, 100));
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(2, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(3, 6, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(4, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(router.get_count(5, 10, 10));
+    out.push(router.get_count(5, 11, 20));
+    out.push(router.get_count(6, 1, 10));
+    out.push(router.get_count(9, 1, 100));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(6, 10, 10));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.forward_packet().len());
+    out.push(if router.add_packet(7, 4, 90) { 1 } else { 0 });
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(4, 90, 90));
+    out
+}
+
+fn suite_brute() -> Vec[i64] {
+    let mut router = RouterBrute.new(3);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(router.forward_packet().len());
+    out.push(router.get_count(5, 1, 100));
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(2, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(3, 6, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(4, 5, 10) { 1 } else { 0 });
+    out.push(if router.add_packet(1, 5, 10) { 1 } else { 0 });
+    out.push(router.get_count(5, 10, 10));
+    out.push(router.get_count(5, 11, 20));
+    out.push(router.get_count(6, 1, 10));
+    out.push(router.get_count(9, 1, 100));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(6, 10, 10));
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.forward_packet().len());
+    out.push(if router.add_packet(7, 4, 90) { 1 } else { 0 });
+    let p = router.forward_packet();
+    out.push(p[0]);
+    out.push(p[1]);
+    out.push(p[2]);
+    out.push(router.get_count(4, 90, 90));
+    out
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3508;
+    let mut check: i64 = 0;
+    for seq in 0..1000 {
+        let (limit, ops) = random_ops(mut seed);
+        let mut arm0 = Router.new(limit);
+        let mut arm1 = SolutionRouter.new(limit);
+        let mut arm2 = RouterBrute.new(limit);
+        let mut oracle = OracleRouter.new(limit);
+        for (kind, a, b, c) in ops.iter() {
+            let want: Vec[i64] = if kind == 0 {
+                encode_add(oracle.add_packet(a, b, c))
+            } else if kind == 1 {
+                encode_forward(oracle.forward_packet())
+            } else {
+                encode_count(oracle.get_count(a, b, c))
+            };
+            let got0: Vec[i64] = if kind == 0 {
+                encode_add(arm0.add_packet(a, b, c))
+            } else if kind == 1 {
+                encode_forward(arm0.forward_packet())
+            } else {
+                encode_count(arm0.get_count(a, b, c))
+            };
+            let got1: Vec[i64] = if kind == 0 {
+                encode_add(arm1.add_packet(a, b, c))
+            } else if kind == 1 {
+                encode_forward(arm1.forward_packet())
+            } else {
+                encode_count(arm1.get_count(a, b, c))
+            };
+            let got2: Vec[i64] = if kind == 0 {
+                encode_add(arm2.add_packet(a, b, c))
+            } else if kind == 1 {
+                encode_forward(arm2.forward_packet())
+            } else {
+                encode_count(arm2.get_count(a, b, c))
+            };
+            // P1 every arm equals the oracle;
+            // P2 the arms agree with each other
+            t.yes(same_result(got0, want));
+            t.yes(same_result(got1, want));
+            t.yes(same_result(got2, want));
+            t.yes(same_result(got0, got1)
+                and same_result(got1, got2));
+            if kind == 0 {
+                // P6 after an add, accepted or
+                // rejected as a duplicate, that
+                // destination and timestamp are
+                // stored at least once
+                t.yes(arm0.get_count(b, c, c) >= 1);
+            } else if kind == 2 {
+                // P3 the count is within the limit;
+                // P4 get_count does not mutate -- a
+                // repeated call answers the same;
+                // P5 widening the window never
+                // lowers the count, and the oracle
+                // agrees on the widened window
+                t.yes(want[1] >= 0 and want[1] <= limit);
+                t.yes(arm0.get_count(a, b, c) == want[1]);
+                let wide = arm0.get_count(a, 1, c + 1000);
+                t.yes(wide >= want[1]);
+                t.yes(oracle.get_count(a, 1, c + 1000)
+                    == wide);
+            }
+            for v in want.iter() {
+                check = fold_check(check, *v);
+            }
+        }
+        // P14 the per-destination counts over the
+        // whole destination pool and all timestamps
+        // sum to the number of stored packets, which
+        // never exceeds the limit
+        let mut total0: i64 = 0;
+        let mut total2: i64 = 0;
+        for d in 1..5 {
+            total0 += arm0.get_count(d, 1, 1000000000);
+            total2 += arm2.get_count(d, 1, 1000000000);
+        }
+        t.yes(total0 == oracle.packets.len());
+        t.yes(total2 == oracle.packets.len());
+        t.yes(oracle.packets.len() <= limit);
+        // P7-P13 on a fresh router of one arm,
+        // rotating by sequence number
+        let out = if seq % 3 == 0 {
+            suite_star()
+        } else if seq % 3 == 1 {
+            suite_solution()
+        } else {
+            suite_brute()
+        };
+        let expected: Vec[i64] = [
+            0, 0, 1, 0, 1, 1, 1, 1, 2, 0, 1, 0,
+            3, 6, 10, 0, 4, 5, 10, 1, 5, 10, 0, 1,
+            7, 4, 90, 0,
+        ].to_vec();
+        for i in 0..expected.len() {
+            t.yes(out[i] == expected[i]);
+        }
+    }
+    println(f"1000 sequences: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
