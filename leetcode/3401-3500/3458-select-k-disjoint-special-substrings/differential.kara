@@ -1,0 +1,282 @@
+// LeetCode #3458: Select K Disjoint Special Substrings --
+// differential test of the three arms against a literal
+// suffix-DP oracle, with nine more properties. Cases are
+// random strings from the LCG (2..60 letters over the first
+// 1..6 letters of the alphabet, k in 0..6), the same
+// generation as each arm's harness.
+
+// ---- select_k_disjoint_special_substrings.kara ----
+
+fn a0_max_substring_length(s: String, k: i64) -> bool {
+    let b: Vec[u8] = s.bytes().iter().collect();
+    let n = b.len();
+    let mut first: Vec[i64] = (0..26).map(|_| n).collect();
+    let mut last: Vec[i64] = (0..26).map(|_| -1).collect();
+    for i in 0..n {
+        let c = (b[i] - b'a');
+        if i < first[c] {
+            first[c] = i;
+        }
+        last[c] = i;
+    }
+    // candidates as (right end, left end), so the plain tuple
+    // sort orders by right end first, as greedy wants.
+    let mut candidates: Vec[(i64, i64)] = [];
+    for c in 0..26 {
+        if last[c] < 0 {
+            continue;
+        }
+        let i = first[c];
+        let mut r = last[c];
+        let mut j = i;
+        let mut ok = true;
+        while j <= r {
+            let d = (b[j] - b'a') as i64;
+            if first[d] < i {
+                ok = false;
+                break;
+            }
+            if last[d] > r {
+                r = last[d];
+            }
+            j += 1;
+        }
+        if ok and not (i == 0 and r == n - 1) {
+            candidates.push((r, i));
+        }
+    }
+    candidates.sort();
+    let mut count: i64 = 0;
+    let mut prev_end: i64 = -1;
+    for (r, i) in candidates {
+        if i > prev_end {
+            count += 1;
+            prev_end = r;
+        }
+    }
+    count >= k
+}
+
+// ---- select_k_disjoint_special_substrings_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_substring_length(s: String, k: i64) -> bool {
+        let b: Vec[u8] = s.bytes().iter().collect();
+        let n = b.len();
+        let mut first: Vec[i64] = (0..26).map(|_| n).collect();
+        let mut last: Vec[i64] = (0..26).map(|_| -1).collect();
+        for i in 0..n {
+            let c = (b[i] - b'a');
+            if i < first[c] {
+                first[c] = i;
+            }
+            last[c] = i;
+        }
+        // pref[i * 26 + c] = occurrences of letter c in s[0..i].
+        let mut pref: Vec[i64] = (0..(n + 1) * 26).map(|_| 0).collect();
+        for i in 0..n {
+            for c in 0..26 {
+                pref[(i + 1) * 26 + c] = pref[i * 26 + c];
+            }
+            pref[(i + 1) * 26 + (b[i] - b'a')] += 1;
+        }
+        let mut dp: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+        for i in 1..n + 1 {
+            dp[i] = dp[i - 1];
+            if last[(b[i - 1] - b'a')] != i - 1 {
+                continue;
+            }
+            for c in 0..26 {
+                let j = first[c];
+                if j >= i or (j == 0 and i == n) {
+                    continue;
+                }
+                let mut special = true;
+                for d in 0..26 {
+                    if pref[i * 26 + d] > pref[j * 26 + d]
+                        and (first[d] < j or last[d] >= i) {
+                        special = false;
+                    }
+                }
+                if special and dp[j] + 1 > dp[i] {
+                    dp[i] = dp[j] + 1;
+                }
+            }
+        }
+        dp[n] >= k
+    }
+}
+
+// ---- select_k_disjoint_special_substrings_brute.kara ----
+
+fn a2_search(iv: ref Vec[(i64, i64)], idx: i64, earliest: i64) -> i64 {
+    if idx >= iv.len() {
+        return 0;
+    }
+    let skip = a2_search(iv, idx + 1, earliest);
+    let (i, j) = iv[idx];
+    if i >= earliest {
+        let take = 1 + a2_search(iv, idx + 1, j + 1);
+        if take > skip {
+            return take;
+        }
+    }
+    skip
+}
+
+fn a2_max_substring_length(s: String, k: i64) -> bool {
+    let b: Vec[u8] = s.bytes().iter().collect();
+    let n = b.len();
+    let mut first: Vec[i64] = (0..26).map(|_| n).collect();
+    let mut last: Vec[i64] = (0..26).map(|_| -1).collect();
+    for i in 0..n {
+        let c = (b[i] - b'a');
+        if i < first[c] {
+            first[c] = i;
+        }
+        last[c] = i;
+    }
+    let mut iv: Vec[(i64, i64)] = [];
+    for i in 0..n {
+        let mut furthest: i64 = -1;
+        for j in i..n {
+            let d = (b[j] - b'a') as i64;
+            if first[d] < i {
+                break;
+            }
+            if last[d] > furthest {
+                furthest = last[d];
+            }
+            if furthest <= j and not (i == 0 and j == n - 1) {
+                iv.push((i, j));
+            }
+        }
+    }
+    a2_search(iv, 0, 0) >= k
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: best[i] is the most disjoint special
+// substrings in the suffix s[i..], trying every substring
+// s[i..j] and testing it against the statement as written
+// -- every letter inside it is scanned for in the part of
+// the string outside it. No first/last tables, no candidate
+// shrinking, no greedy choice.
+fn oracle(s: String, k: i64) -> bool {
+    let b: Vec[u8] = s.bytes().iter().collect();
+    let n = b.len();
+    let mut best: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    let mut i = n - 1;
+    while i >= 0 {
+        best[i] = best[i + 1];
+        for j in i..n {
+            if i == 0 and j == n - 1 {
+                continue;
+            }
+            let mut special = true;
+            for t in i..j + 1 {
+                for u in 0..n {
+                    if (u < i or u > j) and b[u] == b[t] {
+                        special = false;
+                    }
+                }
+            }
+            if special and 1 + best[j + 1] > best[i] {
+                best[i] = 1 + best[j + 1];
+            }
+        }
+        i -= 1;
+    }
+    best[0] >= k
+}
+
+fn reversed(s: String) -> String {
+    String.from_utf8(s.bytes().iter().rev().collect()).unwrap()
+}
+
+// every letter shifted one place up the alphabet: the
+// generated strings use only a..f, so nothing wraps, and
+// which letters coincide is preserved.
+fn shifted(s: String) -> String {
+    String.from_utf8(s.bytes().iter().map(|c| c + 1).collect()).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3458;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 59;
+        let m = 1 + next_random(mut seed) % 6;
+        let k = next_random(mut seed) % 7;
+        let s = random_string(mut seed, n, m);
+        let want = oracle(s, k);
+        let a0 = a0_max_substring_length(s, k);
+        let a1 = Solution1.max_substring_length(s, k);
+        let a2 = a2_max_substring_length(s, k);
+        t.eq(a0, want);  // P1 arms = literal suffix-DP oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the string mirrors every substring and
+        // its outside, so the answer is preserved.
+        t.eq(a0_max_substring_length(reversed(s), k), want);
+        // P3 shifting every letter up the alphabet preserves
+        // which letters coincide.
+        t.eq(Solution1.max_substring_length(shifted(s), k), want);
+        // P4 selecting zero substrings is always possible.
+        t.eq(a0_max_substring_length(s, 0), true);
+        t.eq(Solution1.max_substring_length(s, 0), true);
+        t.eq(a2_max_substring_length(s, 0), true);
+        // P5 disjoint special substrings use disjoint letter
+        // sets, so 27 of them never fit in a 26-letter
+        // alphabet.
+        t.eq(a0_max_substring_length(s, 27), false);
+        // P6 monotonicity: a true answer at k stays true at
+        // k - 1.
+        t.yes(k == 0 or not want or a0_max_substring_length(s, k - 1));
+        // P7 doubling the string destroys every special
+        // substring: a letter inside any proper substring of
+        // s + s also occurs in the other copy, outside it.
+        t.eq(a2_max_substring_length(s + s, k), k == 0);
+        // P8 a constant string has no special substring (the
+        // only candidate covering its letter is the whole
+        // string), so it answers true exactly at k = 0.
+        t.eq(Solution1.max_substring_length("a".repeat(n), k), k == 0);
+        // P9 a string of distinct letters (the first d of
+        // the alphabet) has every singleton special, so it
+        // answers true exactly when k <= d.
+        let d = if n < 26 { n } else { 26 };
+        let distinct = String.from_utf8(
+            (0..d).map(|i| b'a' + i as u8).collect()).unwrap();
+        t.eq(a0_max_substring_length(distinct, k), k <= d);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + if want { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
