@@ -1,0 +1,268 @@
+// LeetCode #2613: Beautiful Pairs --
+// the Solution arm: sort by x and sweep, keeping the
+// points that can still pair with the current one in a
+// window ordered by y. Index i is the point
+// (nums1[i], nums2[i]); the answer is the pair i < j
+// minimising the Manhattan distance, ties broken by the
+// lexicographically smallest [i, j]. In x order, a
+// point whose x is more than the best distance behind
+// the current point can never match or beat that
+// distance again, so it leaves the window for good; of
+// the points still in the window, only those within the
+// best distance in y can tie or beat it, and those are
+// read off the window's y order with `range_inclusive`.
+// Both tests are <= against the current best, never <,
+// so a tying pair with smaller indices is still
+// examined wherever it sits; `consider` compares the
+// whole (distance, i, j) key. Duplicated points
+// (distance 0) are settled by a scan of the sorted
+// order first, which also keeps the window's y range
+// from degenerating onto a pile of identical points.
+// The window points are pairwise at least the best
+// distance apart, so the y range holds only a constant
+// number of them: O(n log n).
+
+#[derive(Clone, Copy)]
+struct Point {
+    x: i64,
+    y: i64,
+    idx: i64,
+}
+
+#[derive(Clone, Copy)]
+struct Best {
+    dist: i64,
+    i: i64,
+    j: i64,
+}
+
+// Offer the pair (p, q) to the running answer. The
+// comparison is on the whole key (distance, smaller
+// index, larger index), so a pair that merely ties the
+// best distance still replaces it when its indices are
+// lexicographically smaller -- whichever order the
+// mechanism happens to visit pairs in.
+fn consider(best: mut ref Best, p: Point,
+                 q: Point) {
+    let d = (p.x - q.x).abs() + (p.y - q.y).abs();
+    let a = if p.idx < q.idx { p.idx } else { q.idx };
+    let b = if p.idx < q.idx { q.idx } else { p.idx };
+    if d < best.dist
+        or (d == best.dist
+            and (a < best.i
+                 or (a == best.i and b < best.j))) {
+        best.dist = d;
+        best.i = a;
+        best.j = b;
+    }
+}
+
+fn points_of(nums1: Slice[i64],
+                  nums2: Slice[i64]) -> Vec[Point] {
+    let mut points: Vec[Point] = Vec.new();
+    for i in 0..nums1.len() {
+        points.push(Point { x: nums1[i], y: nums2[i],
+                                 idx: i });
+    }
+    points
+}
+
+// The lexicographically smallest duplicated point, if
+// any: `points` is sorted so that equal points are
+// adjacent with indices ascending inside a group, so a
+// group's first two indices are its smallest pair, and
+// the answer is the smallest of those across groups.
+// Distance 0 cannot be beaten, so a hit ends the search
+// -- and settling duplicates here is what lets the main
+// search assume a positive best distance when it bounds
+// its candidate window.
+fn duplicate_pair(points: Vec[Point])
+    -> Option[Best] {
+    let mut found: Option[Best] = None;
+    let mut start = 0;
+    while start < points.len() {
+        let mut end = start + 1;
+        while end < points.len()
+            and points[end].x == points[start].x
+            and points[end].y == points[start].y {
+            end += 1;
+        }
+        if end - start >= 2 {
+            let cand = Best {
+                dist: 0, i: points[start].idx,
+                j: points[start + 1].idx };
+            match found {
+                Some(prev) => {
+                    if cand.i < prev.i
+                        or (cand.i == prev.i
+                            and cand.j < prev.j) {
+                        found = Some(cand);
+                    }
+                }
+                None => { found = Some(cand); }
+            }
+        }
+        start = end;
+    }
+    found
+}
+
+fn beautiful_pair(nums1: Slice[i64],
+                       nums2: Slice[i64]) -> Vec[i64] {
+    let mut points = points_of(nums1, nums2);
+    points.sort_by(|a, b| {
+        if a.x != b.x { a.x.cmp(b.x) }
+        else if a.y != b.y { a.y.cmp(b.y) }
+        else { a.idx.cmp(b.idx) }
+    });
+    match duplicate_pair(points) {
+        Some(dup) => [dup.i, dup.j].to_vec(),
+        None => {
+            let mut best = Best {
+                dist: i64.MAX / 4, i: 0, j: 0 };
+            let mut window: SortedMap[(i64, i64), Point] =
+                SortedMap.new();
+            let mut left = 0;
+            for pos in 0..points.len() {
+                let p = points[pos];
+                // Cap the reach while no pair has been
+                // seen yet, so y +- reach cannot overflow.
+                let reach = if best.dist > 4000000000 {
+                    4000000000
+                } else {
+                    best.dist
+                };
+                while left < pos
+                    and p.x - points[left].x > reach {
+                    window.remove((points[left].y,
+                                   points[left].idx));
+                    left += 1;
+                }
+                let near: Vec[Point] = window
+                    .range_inclusive((p.y - reach, -1),
+                                     (p.y + reach, i64.MAX))
+                    .map(|(_, q)| q).collect();
+                for q in near.iter() {
+                    consider(mut best, p, q);
+                }
+                window[(p.y, p.idx)] = p;
+            }
+            [best.i, best.j].to_vec()
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// Outputs fold into a checksum by
+// (check * 131 + value + 1) % 1000000007.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, value: i64) -> i64 {
+    (check * 131 + value + 1) % 1000000007
+}
+
+fn answer_dist(nums1: Vec[i64], nums2: Vec[i64],
+               ans: Vec[i64]) -> i64 {
+    (nums1[ans[0]] - nums1[ans[1]]).abs()
+        + (nums2[ans[0]] - nums2[ans[1]]).abs()
+}
+
+fn main() {
+    // The two public examples, then fixed cases chosen
+    // for the tie-breaking: duplicated points in two
+    // groups (the smaller first index wins), a square
+    // whose four sides tie, a tying pair with the
+    // smaller indices sitting at the far end of the
+    // sweep, a tie on the same first index, two points,
+    // a collinear run with every neighbour tied, one
+    // point repeated three times, and the closest pair
+    // at the very end.
+    let fixed: Vec[(Vec[i64], Vec[i64])] = [
+        ([1, 2, 3, 2, 4].to_vec(), [2, 3, 1, 2, 3].to_vec()),
+        ([1, 2, 4, 3, 2, 5].to_vec(),
+         [1, 4, 2, 3, 5, 1].to_vec()),
+        ([0, 5, 0, 5, 0].to_vec(), [0, 5, 0, 5, 0].to_vec()),
+        ([5, 0, 5, 0].to_vec(), [5, 0, 5, 0].to_vec()),
+        ([0, 0, 2, 2].to_vec(), [0, 2, 0, 2].to_vec()),
+        ([3, 0, 0, 3].to_vec(), [3, 0, 1, 4].to_vec()),
+        ([2, 2, 4, 0].to_vec(), [2, 4, 2, 0].to_vec()),
+        ([2, 0].to_vec(), [0, 2].to_vec()),
+        ([0, 1, 2, 3].to_vec(), [0, 0, 0, 0].to_vec()),
+        ([1, 1, 1].to_vec(), [2, 2, 2].to_vec()),
+        ([0, 4, 4, 4].to_vec(), [0, 0, 4, 3].to_vec()),
+    ].to_vec();
+    let mut parts: Vec[String] = Vec.new();
+    for (nums1, nums2) in fixed.iter() {
+        let ans = beautiful_pair(nums1, nums2);
+        parts.push(f"[{ans[0]},{ans[1]}]");
+    }
+    println(parts.join(" "));
+    // The big sweep: every sequence of 5 points over
+    // the 3x3 grid -- 59049 cases, dense with duplicates
+    // and tied distances.
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for code in 0..59049 {
+        let mut nums1: Vec[i64] = Vec.new();
+        let mut nums2: Vec[i64] = Vec.new();
+        let mut rest = code;
+        for _ in 0..5 {
+            let d = rest % 9;
+            nums1.push(d % 3);
+            nums2.push(d / 3);
+            rest = rest / 9;
+        }
+        let ans = beautiful_pair(nums1, nums2);
+        check = fold(check, ans[0]);
+        check = fold(check, ans[1]);
+        total += ans[0] + ans[1];
+    }
+    println(f"big sweep: 59049 cases, {total} in all, checksum {check}");
+    // 2000 random cases from the LCG, 2..40 points with
+    // coordinates in 0..n as the constraints promise, so
+    // duplicates and ties are common; then 100 larger
+    // cases of 160 points.
+    let mut seed = 2613;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 39;
+        let mut nums1: Vec[i64] = Vec.new();
+        let mut nums2: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums1.push(next_random(mut seed) % (n + 1));
+            nums2.push(next_random(mut seed) % (n + 1));
+        }
+        let ans = beautiful_pair(nums1, nums2);
+        let d = answer_dist(nums1, nums2, ans);
+        check = fold(check, n);
+        check = fold(check, ans[0]);
+        check = fold(check, ans[1]);
+        check = fold(check, d);
+        total += ans[0] + ans[1] + d;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+    check = 0;
+    total = 0;
+    for _ in 0..100 {
+        let n = 160;
+        let mut nums1: Vec[i64] = Vec.new();
+        let mut nums2: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums1.push(next_random(mut seed) % (n + 1));
+            nums2.push(next_random(mut seed) % (n + 1));
+        }
+        let ans = beautiful_pair(nums1, nums2);
+        let d = answer_dist(nums1, nums2, ans);
+        check = fold(check, ans[0]);
+        check = fold(check, ans[1]);
+        check = fold(check, d);
+        total += ans[0] + ans[1] + d;
+    }
+    println(f"100 larger cases: {total} in all, checksum {check}");
+}
