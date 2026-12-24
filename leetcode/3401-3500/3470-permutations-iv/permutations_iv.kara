@@ -1,0 +1,162 @@
+// LeetCode #3470: Permutations IV --
+// the star arm: lexicographic construction with a
+// capped factorial table. At each position the
+// candidates are tried in increasing order; fixing a
+// candidate v forces the parity of every later
+// position, so the completions behind v are either
+// zero (the remaining odd/even counts cannot fill the
+// forced pattern -- this is what kills an even first
+// pick when n is odd) or (remaining odds)! times
+// (remaining evens)!. Whole blocks are skipped by
+// subtracting them from the rank k until the block
+// containing k is found. Counts are capped at
+// 10^15 + 1, one past the largest k: a capped block is
+// still larger than any rank that reaches it, and the
+// cap keeps 50! -- let alone 2 * 50! * 50! at n = 100
+// -- from overflowing i64. The factorial table and
+// the block product are both built with a
+// divide-before-multiply cap test, so no intermediate
+// ever exceeds the cap. O(n^2) time (n positions, each
+// scanning up to n candidates), O(n) space.
+
+fn permute(n: i64, k: i64) -> Vec[i64] {
+    if n < 1 or k < 1 {
+        return [];
+    }
+    let cap = 1000000000000001;
+    let mut fact: Vec[i64] = [1];
+    for i in 1..51 {
+        let prev = fact[i - 1];
+        fact.push(if prev > cap / i {
+            cap
+        } else {
+            prev * i
+        });
+    }
+    let mut used: Vec[bool] = Vec.filled(n + 1, false);
+    let mut odds = (n + 1) / 2;
+    let mut evens = n / 2;
+    let mut rank = k;
+    // The parity the previous pick forbids; 2 forbids
+    // nothing, which is the first position.
+    let mut prev_parity = 2;
+    let mut out: Vec[i64] = [];
+    for _pos in 0..n {
+        let mut picked = 0;
+        for v in 1..n + 1 {
+            if used[v] or v % 2 == prev_parity {
+                continue;
+            }
+            let rest_odds = odds - v % 2;
+            let rest_evens = evens - (1 - v % 2);
+            let rest = rest_odds + rest_evens;
+            let block = if rest == 0 {
+                1
+            } else {
+                // The next position needs the parity
+                // opposite v, and that parity fills
+                // ceil(rest / 2) of the remaining slots.
+                let need = (rest + 1) / 2;
+                let feasible = if v % 2 == 1 {
+                    rest_evens == need and rest_odds == rest - need
+                } else {
+                    rest_odds == need and rest_evens == rest - need
+                };
+                if not feasible {
+                    0
+                } else if fact[rest_odds] > cap / fact[rest_evens] {
+                    cap
+                } else {
+                    fact[rest_odds] * fact[rest_evens]
+                }
+            };
+            if rank > block {
+                rank -= block;
+            } else {
+                picked = v;
+                break;
+            }
+        }
+        if picked == 0 {
+            return [];
+        }
+        used[picked] = true;
+        odds -= picked % 2;
+        evens -= 1 - picked % 2;
+        prev_parity = picked % 2;
+        out.push(picked);
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(nums: ref Vec[i64]) -> String {
+    if nums.len() == 0 {
+        return "[]";
+    }
+    let parts: Vec[String] = nums.iter().map(|x| f"{x}").collect();
+    parts.join(" ")
+}
+
+// A random case within the constraints: n in 1..100,
+// and k drawn at one of four scales (up to 20, 10^6,
+// 10^12 or 10^15) so small n often has a valid answer
+// and large n exercises the capped counts. The four
+// draws a..d (each below 32768) combine into a raw
+// value below 2^60, inside i64.
+fn random_case(seed: mut ref i64) -> (i64, i64) {
+    let n = 1 + next_random(mut seed) % 100;
+    let mode = next_random(mut seed) % 4;
+    let a = next_random(mut seed);
+    let b = next_random(mut seed);
+    let c = next_random(mut seed);
+    let d = next_random(mut seed);
+    let raw = ((a * 32768 + b) * 32768 + c) * 32768 + d;
+    let limit = if mode == 0 {
+        20
+    } else if mode == 1 {
+        1000000
+    } else if mode == 2 {
+        1000000000000
+    } else {
+        1000000000000000
+    };
+    (n, 1 + raw % limit)
+}
+
+fn main() {
+    let shown: Vec[Vec[i64]] = [permute(4, 6), permute(3, 2), permute(2, 3), permute(1, 1), permute(1, 2), permute(2, 1), permute(2, 2), permute(3, 1), permute(3, 3), permute(4, 1), permute(4, 8), permute(4, 9), permute(5, 6), permute(5, 12), permute(6, 36), permute(6, 72), permute(10, 28800), permute(10, 28801), permute(21, 1000000000000000)];
+    let lines: Vec[String] = shown.iter().map(|result| show(result)).collect();
+    println(lines.join(" | "));
+    // the big case: n = 100 (the constraint maximum)
+    // at k = 10^15 (the k maximum). The total number of
+    // alternating permutations is 2 * 50! * 50!, far
+    // beyond i64, so every count on the way is capped.
+    let big = permute(100, 1000000000000000);
+    println(f"big case: {show(big)}");
+    // 2000 random cases from the LCG, as random_case
+    // above; the checksum folds in each result's length
+    // (so an empty answer still moves it) and then each
+    // element.
+    let mut seed = 3470;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let (n, k) = random_case(mut seed);
+        let result = permute(n, k);
+        check = fold_check(check, result.len());
+        for v in result {
+            check = fold_check(check, v);
+        }
+    }
+    println(f"2000 random cases: checksum {check}");
+}
