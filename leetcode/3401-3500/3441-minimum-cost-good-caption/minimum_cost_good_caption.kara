@@ -1,0 +1,174 @@
+// LeetCode #3441: Minimum Cost Good Caption -- the
+// star arm: a suffix DP over (position, last letter,
+// run length capped at 3), then a greedy
+// reconstruction. A caption is good when every maximal
+// run of one letter has length at least 3, and
+// changing a letter costs the alphabet distance, so
+// the whole problem is choosing the output letter at
+// each position subject to the run constraint. The DP
+// state before position pos is the previous letter c
+// and how long its run is so far, capped at 3: run 1
+// or 2 must continue with c, run 3 may continue or
+// switch. Three rows of 26 (one per run length) per
+// position, filled backwards; the switch option needs
+// only the smallest and second smallest "start a block
+// with c here" values, so each position is O(26), not
+// O(26^2). Reconstruction walks left to right always
+// taking the smallest letter that still achieves the
+// optimal remaining cost, which gives the
+// lexicographically smallest caption among the
+// minimum-cost ones. O(n * 26) time, O(n * 26) space
+// for the table the reconstruction reads.
+
+fn minimum_cost_good_caption(caption: String) -> String {
+    let n = caption.bytes().len();
+    if n < 3 {
+        return "";
+    }
+    let a: Vec[i64] = caption.bytes().iter().map(|b| (b - 97) as i64).collect();
+    let inf = 1000000000;
+    // dp[(pos * 3 + kind) * 26 + c], kind 0/1/2 for a
+    // current run of c of length 1 / 2 / at least 3.
+    let mut dp: Vec[i64] = Vec.new();
+    for _i in 0..(n + 1) * 78 {
+        dp.push(inf);
+    }
+    for c in 0..26 {
+        dp[n * 78 + 52 + c] = 0;
+    }
+    for pos in (0..n).rev() {
+        let av = a[pos];
+        // Starting a new block with letter c at pos
+        // costs |c - av| plus the run-of-1 state at
+        // pos + 1. Only the smallest and second
+        // smallest of these 26 values are ever needed:
+        // a run that may switch switches to the best
+        // letter other than its own.
+        let mut best1 = inf * 2;
+        let mut best2 = inf * 2;
+        let mut argbest = -1;
+        for c in 0..26 {
+            let v = (c - av).abs() + dp[(pos + 1) * 78 + c];
+            if v < best1 {
+                best2 = best1;
+                best1 = v;
+                argbest = c;
+            } else if v < best2 {
+                best2 = v;
+            }
+        }
+        for c in 0..26 {
+            let stay = (c - av).abs();
+            dp[pos * 78 + c] = stay + dp[(pos + 1) * 78 + 26 + c];
+            dp[pos * 78 + 26 + c] = stay + dp[(pos + 1) * 78 + 52 + c];
+            let switch = if c == argbest {
+                best2
+            } else {
+                best1
+            };
+            dp[pos * 78 + 52 + c] = (stay + dp[(pos + 1) * 78 + 52 + c]).min(switch);
+        }
+    }
+    // Greedy reconstruction: at each position take
+    // the smallest letter that can still achieve the
+    // remaining budget. That is exactly the
+    // lexicographically smallest minimum-cost caption.
+    let mut budget = inf * 2;
+    for c in 0..26 {
+        budget = budget.min((c - a[0]).abs() + dp[78 + c]);
+    }
+    let mut out: Vec[u8] = Vec.new();
+    let mut prev = 26;
+    let mut run = 0;
+    for pos in 0..n {
+        for c in 0..26 {
+            if prev != 26 and c != prev and run < 3 {
+                continue;
+            }
+            let next_cost = if c == prev {
+                dp[(pos + 1) * 78 + if run == 1 {
+                    26
+                } else {
+                    52
+                } + c]
+            } else {
+                dp[(pos + 1) * 78 + c]
+            };
+            if (c - a[pos]).abs() + next_cost == budget {
+                out.push(b'a' + c as u8);
+                budget = next_cost;
+                run = if c == prev {
+                    (run + 1).min(3)
+                } else {
+                    1
+                };
+                prev = c;
+                break;
+            }
+        }
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(ans: own String) -> String {
+    if ans == "" {
+        "[]"
+    } else {
+        ans
+    }
+}
+
+// Fold an answer into the checksum character by
+// character (letter value 1..26); the empty answer
+// folds in a single 0.
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let bytes = ans.bytes();
+    if bytes.len() == 0 {
+        return check * 131 % 1000000007;
+    }
+    let mut out = check;
+    for i in 0..bytes.len() {
+        out = (out * 131 + bytes[i] - 96) % 1000000007;
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m` -- a small
+// alphabet, so equal-cost captions and the
+// lexicographic tie-break occur often.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [show(minimum_cost_good_caption("cdcd")), show(minimum_cost_good_caption("aca")), show(minimum_cost_good_caption("bc")), show(minimum_cost_good_caption("")), show(minimum_cost_good_caption("a")), show(minimum_cost_good_caption("ab")), show(minimum_cost_good_caption("aaa")), show(minimum_cost_good_caption("abc")), show(minimum_cost_good_caption("zyx")), show(minimum_cost_good_caption("aaabbb")), show(minimum_cost_good_caption("abca")), show(minimum_cost_good_caption("aabbaa")), show(minimum_cost_good_caption("abcd")), show(minimum_cost_good_caption("dcba")), show(minimum_cost_good_caption("aaab")), show(minimum_cost_good_caption("abbb")), show(minimum_cost_good_caption("aabbcc")), show(minimum_cost_good_caption("zzz"))];
+    println(shown.join(" | "));
+    // the big case: "aaabbbcccddd" repeated 25 times,
+    // length 300 and already good, so it is its own
+    // answer at cost 0 -- chosen so all three arms
+    // run the same harness (the brute arm's seeded
+    // cost-0 incumbent prunes every deviation, and
+    // the segment arm's O(n^2) table stays small).
+    // The answer is folded into a checksum rather
+    // than printed at length 300.
+    let big = "aaabbbcccddd".repeat(25);
+    println(f"big case: length 300, answer checksum {fold_answer(0, minimum_cost_good_caption(big))}");
+    // 2000 random cases: 1..12 letters over the first
+    // 2..5 letters of the alphabet.
+    let mut seed = 3441;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 2 + next_random(mut seed) % 4;
+        let s = random_string(mut seed, n, m);
+        check = fold_answer(check, minimum_cost_good_caption(s));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

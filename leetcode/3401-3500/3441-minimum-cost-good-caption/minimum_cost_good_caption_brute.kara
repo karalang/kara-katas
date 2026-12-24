@@ -1,0 +1,212 @@
+// LeetCode #3441: Minimum Cost Good Caption -- the
+// brute arm: enumerate candidate captions literally,
+// character by character over the whole alphabet,
+// keeping the cheapest and, among those, the
+// lexicographically smallest. The only structure used
+// is the run rule itself (a run of 1 or 2 must
+// continue with the same letter) and incumbent
+// pruning: a partial caption whose cost already
+// exceeds the incumbent's, or equals it with a
+// lexicographically greater prefix, cannot lead to a
+// better answer. The incumbent is seeded with literal
+// candidates -- every whole-caption single letter, and
+// the caption itself when it is already good -- which
+// is what keeps the structured big case linear: at
+// cost 0 every deviation is pruned on the spot.
+// Exponential in n in general, so the harness keeps
+// its random captions at 12 letters over a small
+// alphabet, where the incumbent cost is low and the
+// pruning bites.
+
+// Is the letter sequence good -- every maximal run
+// at least 3 long?
+fn is_good(a: Vec[i64]) -> bool {
+    let n = a.len();
+    if n < 3 {
+        return false;
+    }
+    let mut run = 1;
+    for i in 1..n {
+        if a[i] == a[i - 1] {
+            run += 1;
+        } else {
+            if run < 3 {
+                return false;
+            }
+            run = 1;
+        }
+    }
+    run >= 3
+}
+
+// Lexicographic comparison of two letter sequences:
+// -1, 0 or 1. A proper prefix is smaller.
+fn lex_cmp(x: Vec[i64], y: Vec[i64]) -> i64 {
+    let m = x.len().min(y.len());
+    for i in 0..m {
+        if x[i] != y[i] {
+            return if x[i] < y[i] {
+                -1
+            } else {
+                1
+            };
+        }
+    }
+    if x.len() == y.len() {
+        0
+    } else if x.len() < y.len() {
+        -1
+    } else {
+        1
+    }
+}
+
+// Is the prefix built so far already lexicographically
+// greater than the incumbent's prefix of the same
+// length? Then no completion can beat the incumbent
+// at equal cost.
+fn prefix_greater(cur: Vec[i64], best: Vec[i64]) -> bool {
+    for i in 0..cur.len() {
+        if cur[i] != best[i] {
+            return cur[i] > best[i];
+        }
+    }
+    false
+}
+
+// Enumerate candidate captions character by
+// character: at each position try every letter a..z
+// that keeps the run rule satisfiable (a run of 1 or
+// 2 must continue). A branch is pruned when its cost
+// already exceeds the incumbent's, or equals it with
+// a lexicographically greater prefix.
+fn search_caption(a: Vec[i64], pos: i64, prev: i64, run: i64, cost: i64, cur: mut ref Vec[i64], best: mut ref Vec[i64], best_cost: mut ref i64) {
+    if cost > *best_cost {
+        return;
+    }
+    if cost == *best_cost and prefix_greater(cur, best) {
+        return;
+    }
+    if pos == a.len() {
+        if run >= 3 and (cost < *best_cost or cost == *best_cost and lex_cmp(cur, best) < 0) {
+            *best = cur.clone();
+            *best_cost = cost;
+        }
+        return;
+    }
+    for c in 0..26 {
+        if prev != 26 and c != prev and run < 3 {
+            continue;
+        }
+        let next_cost = cost + (c - a[pos]).abs();
+        if next_cost > *best_cost {
+            continue;
+        }
+        cur.push(c);
+        search_caption(a, pos + 1, c, if c == prev {
+            (run + 1).min(3)
+        } else {
+            1
+        }, next_cost, mut cur, mut best, mut best_cost);
+        cur.pop();
+    }
+}
+
+fn minimum_cost_good_caption_brute(caption: String) -> String {
+    let n = caption.bytes().len();
+    if n < 3 {
+        return "";
+    }
+    let a: Vec[i64] = caption.bytes().iter().map(|b| (b - 97) as i64).collect();
+    // Seed the incumbent with literal candidates: each
+    // whole-caption single letter, and the caption
+    // itself when it is already good. The enumeration
+    // then only has to find something strictly better.
+    let mut best: Vec[i64] = Vec.new();
+    let mut best_cost = 1000000000;
+    for c in 0..26 {
+        let mut cand: Vec[i64] = Vec.new();
+        let mut cost = 0;
+        for i in 0..n {
+            cand.push(c);
+            cost += (c - a[i]).abs();
+        }
+        if cost < best_cost or cost == best_cost and lex_cmp(cand, best) < 0 {
+            best = cand;
+            best_cost = cost;
+        }
+    }
+    if is_good(a) {
+        let cost = 0;
+        if cost < best_cost or cost == best_cost and lex_cmp(a, best) < 0 {
+            best = a.clone();
+            best_cost = cost;
+        }
+    }
+    let mut cur: Vec[i64] = Vec.new();
+    search_caption(a, 0, 26, 0, 0, mut cur, mut best, mut best_cost);
+    String.from_utf8(best.iter().map(|c| b'a' + *c as u8).collect()).unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(ans: own String) -> String {
+    if ans == "" {
+        "[]"
+    } else {
+        ans
+    }
+}
+
+// Fold an answer into the checksum character by
+// character (letter value 1..26); the empty answer
+// folds in a single 0.
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let bytes = ans.bytes();
+    if bytes.len() == 0 {
+        return check * 131 % 1000000007;
+    }
+    let mut out = check;
+    for i in 0..bytes.len() {
+        out = (out * 131 + bytes[i] - 96) % 1000000007;
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m` -- a small
+// alphabet, so equal-cost captions and the
+// lexicographic tie-break occur often.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [show(minimum_cost_good_caption_brute("cdcd")), show(minimum_cost_good_caption_brute("aca")), show(minimum_cost_good_caption_brute("bc")), show(minimum_cost_good_caption_brute("")), show(minimum_cost_good_caption_brute("a")), show(minimum_cost_good_caption_brute("ab")), show(minimum_cost_good_caption_brute("aaa")), show(minimum_cost_good_caption_brute("abc")), show(minimum_cost_good_caption_brute("zyx")), show(minimum_cost_good_caption_brute("aaabbb")), show(minimum_cost_good_caption_brute("abca")), show(minimum_cost_good_caption_brute("aabbaa")), show(minimum_cost_good_caption_brute("abcd")), show(minimum_cost_good_caption_brute("dcba")), show(minimum_cost_good_caption_brute("aaab")), show(minimum_cost_good_caption_brute("abbb")), show(minimum_cost_good_caption_brute("aabbcc")), show(minimum_cost_good_caption_brute("zzz"))];
+    println(shown.join(" | "));
+    // the big case: "aaabbbcccddd" repeated 25 times,
+    // length 300 and already good, so it is its own
+    // answer at cost 0 -- chosen so all three arms
+    // run the same harness (the brute arm's seeded
+    // cost-0 incumbent prunes every deviation, and
+    // the segment arm's O(n^2) table stays small).
+    // The answer is folded into a checksum rather
+    // than printed at length 300.
+    let big = "aaabbbcccddd".repeat(25);
+    println(f"big case: length 300, answer checksum {fold_answer(0, minimum_cost_good_caption_brute(big))}");
+    // 2000 random cases: 1..12 letters over the first
+    // 2..5 letters of the alphabet.
+    let mut seed = 3441;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 2 + next_random(mut seed) % 4;
+        let s = random_string(mut seed, n, m);
+        check = fold_answer(check, minimum_cost_good_caption_brute(s));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
