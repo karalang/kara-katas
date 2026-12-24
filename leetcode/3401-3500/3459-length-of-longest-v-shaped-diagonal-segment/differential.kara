@@ -1,0 +1,392 @@
+// LeetCode #3459: Length of Longest V-Shaped Diagonal
+// Segment -- differential test of the three arms against a
+// literal enumeration oracle, with nine more properties.
+// Cases are random grids from the LCG (1..8 rows and
+// columns, values 1 with probability 1/5 and 2/0 with
+// probability 2/5 each), the same generation as each arm's
+// harness.
+
+// ---- longest_v_shaped_diagonal_segment.kara ----
+
+fn a0_len_of_v_diagonal(grid: Vec[Vec[i64]]) -> i64 {
+    if grid.len() == 0 or grid[0].len() == 0 {
+        return 0;
+    }
+    let n = grid.len();
+    let m = grid[0].len();
+    let cells = n * m;
+    let dr: Vec[i64] = [1, 1, -1, -1];
+    let dc: Vec[i64] = [1, -1, -1, 1];
+    // dp[((turned * 4 + dir) * 2 + phase) * cells + r * m + c]
+    let mut dp: Vec[i64] = (0..16 * cells).map(|_| 0).collect();
+    for turned in 0..2 {
+        // turned = 1 states first: they depend only on
+        // themselves, one step further along dir.
+        let t = 1 - turned;
+        for dir in 0..4 {
+            let cw = (dir + 1) % 4;
+            let mut ri = 0;
+            while ri < n {
+                let r = if dr[dir] > 0 { n - 1 - ri } else { ri };
+                let mut ci = 0;
+                while ci < m {
+                    let c = if dc[dir] > 0 { m - 1 - ci } else { ci };
+                    for phase in 0..2 {
+                        let expected = if phase == 0 { 2 } else { 0 };
+                        if grid[r][c] == expected {
+                            let mut best: i64 = 0;
+                            let nr = r + dr[dir];
+                            let nc = c + dc[dir];
+                            if nr >= 0 and nr < n and nc >= 0 and nc < m {
+                                let v = dp[((t * 4 + dir) * 2 + (1 - phase)) * cells
+                                    + nr * m + nc];
+                                if v > best { best = v; }
+                            }
+                            if t == 0 {
+                                let tr = r + dr[cw];
+                                let tc = c + dc[cw];
+                                if tr >= 0 and tr < n and tc >= 0 and tc < m {
+                                    let v = dp[((1 * 4 + cw) * 2 + (1 - phase)) * cells
+                                        + tr * m + tc];
+                                    if v > best { best = v; }
+                                }
+                            }
+                            dp[((t * 4 + dir) * 2 + phase) * cells + r * m + c]
+                                = 1 + best;
+                        }
+                    }
+                    ci += 1;
+                }
+                ri += 1;
+            }
+        }
+    }
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        for c in 0..m {
+            if grid[r][c] == 1 {
+                if ans < 1 { ans = 1; }
+                for dir in 0..4 {
+                    let nr = r + dr[dir];
+                    let nc = c + dc[dir];
+                    if nr >= 0 and nr < n and nc >= 0 and nc < m {
+                        let v = 1 + dp[((0 * 4 + dir) * 2 + 0) * cells + nr * m + nc];
+                        if v > ans { ans = v; }
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- longest_v_shaped_diagonal_segment_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn len_of_v_diagonal(grid: Vec[Vec[i64]]) -> i64 {
+        if grid.len() == 0 or grid[0].len() == 0 {
+            return 0;
+        }
+        let n = grid.len();
+        let m = grid[0].len();
+        let cells = n * m;
+        let dr: Vec[i64] = [1, 1, -1, -1];
+        let dc: Vec[i64] = [1, -1, -1, 1];
+        // run[(dir * 2 + phase) * cells + r * m + c]
+        let mut run: Vec[i64] = (0..8 * cells).map(|_| 0).collect();
+        for dir in 0..4 {
+            let mut ri = 0;
+            while ri < n {
+                let r = if dr[dir] > 0 { n - 1 - ri } else { ri };
+                let mut ci = 0;
+                while ci < m {
+                    let c = if dc[dir] > 0 { m - 1 - ci } else { ci };
+                    for phase in 0..2 {
+                        let expected = if phase == 0 { 2 } else { 0 };
+                        if grid[r][c] == expected {
+                            let nr = r + dr[dir];
+                            let nc = c + dc[dir];
+                            let mut nxt: i64 = 0;
+                            if nr >= 0 and nr < n and nc >= 0 and nc < m {
+                                nxt = run[(dir * 2 + (1 - phase)) * cells
+                                    + nr * m + nc];
+                            }
+                            run[(dir * 2 + phase) * cells + r * m + c] = 1 + nxt;
+                        }
+                    }
+                    ci += 1;
+                }
+                ri += 1;
+            }
+        }
+        let mut ans: i64 = 0;
+        for r in 0..n {
+            for c in 0..m {
+                if grid[r][c] != 1 {
+                    continue;
+                }
+                if ans < 1 { ans = 1; }
+                for dir in 0..4 {
+                    let cw = (dir + 1) % 4;
+                    let mut cr = r;
+                    let mut cc = c;
+                    let mut leg: i64 = 1;
+                    let mut walking = true;
+                    while walking {
+                        // turn at (cr, cc): the next cell must
+                        // hold 2 when leg is odd, 0 when even.
+                        let phase = if leg % 2 == 1 { 0 } else { 1 };
+                        let tr = cr + dr[cw];
+                        let tc = cc + dc[cw];
+                        if tr >= 0 and tr < n and tc >= 0 and tc < m {
+                            let v = leg + run[(cw * 2 + phase) * cells + tr * m + tc];
+                            if v > ans { ans = v; }
+                        }
+                        let expected = if leg % 2 == 1 { 2 } else { 0 };
+                        let nr = cr + dr[dir];
+                        let nc = cc + dc[dir];
+                        if nr >= 0 and nr < n and nc >= 0 and nc < m
+                            and grid[nr][nc] == expected {
+                            cr = nr;
+                            cc = nc;
+                            leg += 1;
+                            if leg > ans { ans = leg; }
+                        } else {
+                            walking = false;
+                        }
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- longest_v_shaped_diagonal_segment_brute.kara ----
+
+fn a2_dfs(grid: ref Vec[Vec[i64]], n: i64, m: i64, r: i64, c: i64,
+       dir: i64, turned: bool, length: i64) -> i64 {
+    let dr: Vec[i64] = [1, 1, -1, -1];
+    let dc: Vec[i64] = [1, -1, -1, 1];
+    let expected = if length % 2 == 1 { 2 } else { 0 };
+    let mut best = length;
+    // continue straight
+    let nr = r + dr[dir];
+    let nc = c + dc[dir];
+    if nr >= 0 and nr < n and nc >= 0 and nc < m and grid[nr][nc] == expected {
+        let v = a2_dfs(grid, n, m, nr, nc, dir, turned, length + 1);
+        if v > best { best = v; }
+    }
+    // or take the one clockwise turn here
+    if not turned {
+        let cw = (dir + 1) % 4;
+        let tr = r + dr[cw];
+        let tc = c + dc[cw];
+        if tr >= 0 and tr < n and tc >= 0 and tc < m and grid[tr][tc] == expected {
+            let v = a2_dfs(grid, n, m, tr, tc, cw, true, length + 1);
+            if v > best { best = v; }
+        }
+    }
+    best
+}
+
+fn a2_len_of_v_diagonal(grid: Vec[Vec[i64]]) -> i64 {
+    if grid.len() == 0 or grid[0].len() == 0 {
+        return 0;
+    }
+    let n = grid.len();
+    let m = grid[0].len();
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        for c in 0..m {
+            if grid[r][c] == 1 {
+                for dir in 0..4 {
+                    let v = a2_dfs(grid, n, m, r, c, dir, false, 1);
+                    if v > ans { ans = v; }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every V shape explicitly -- a
+// starting 1, a starting direction, and a choice of how
+// many steps the first leg takes before the clockwise
+// turn (n + m steps or more means the turn never comes
+// inside the grid) -- then simulate that exact shape cell
+// by cell against the statement, checking 1, then
+// 2, 0, 2, 0, ..., and record the longest prefix that
+// fits. No DP table, no run table, no recursion.
+fn oracle(grid: Vec[Vec[i64]]) -> i64 {
+    if grid.len() == 0 or grid[0].len() == 0 {
+        return 0;
+    }
+    let n = grid.len();
+    let m = grid[0].len();
+    let dr: Vec[i64] = [1, 1, -1, -1];
+    let dc: Vec[i64] = [1, -1, -1, 1];
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        for c in 0..m {
+            if grid[r][c] != 1 {
+                continue;
+            }
+            for dir in 0..4 {
+                let cw = (dir + 1) % 4;
+                for first_leg in 1..n + m + 1 {
+                    let mut cr = r;
+                    let mut cc = c;
+                    let mut length: i64 = 1;
+                    let mut step: i64 = 0;
+                    let mut walking = true;
+                    while walking {
+                        let d = if step < first_leg { dir } else { cw };
+                        let expected = if length % 2 == 1 { 2 } else { 0 };
+                        let nr = cr + dr[d];
+                        let nc = cc + dc[d];
+                        if nr >= 0 and nr < n and nc >= 0 and nc < m
+                            and grid[nr][nc] == expected {
+                            cr = nr;
+                            cc = nc;
+                            length += 1;
+                            step += 1;
+                        } else {
+                            walking = false;
+                        }
+                    }
+                    if length > ans { ans = length; }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// rotate the grid k quarter-turns clockwise.
+fn rotated(grid: Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    let m = grid[0].len();
+    let rn = if k % 2 == 1 { m } else { n };
+    let rm = if k % 2 == 1 { n } else { m };
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for i in 0..rn {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..rm {
+            let v = if k == 1 {
+                grid[n - 1 - j][i]
+            } else if k == 2 {
+                grid[n - 1 - i][m - 1 - j]
+            } else {
+                grid[j][m - 1 - i]
+            };
+            row.push(v);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// the same grid with every `a` replaced by `b`.
+fn replaced(grid: Vec[Vec[i64]], a: i64, b: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for r in 0..grid.len() {
+        let mut row: Vec[i64] = Vec.new();
+        for c in 0..grid[0].len() {
+            row.push(if grid[r][c] == a { b } else { grid[r][c] });
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn all_ones(n: i64, m: i64) -> Vec[Vec[i64]] {
+    (0..n).map(|_| (0..m).map(|_| 1).collect()).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_value(seed: mut ref i64) -> i64 {
+    let v = next_random(mut seed) % 5;
+    if v == 0 { 1 } else if v % 2 == 1 { 2 } else { 0 }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3459;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 8;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        let mut any_one = false;
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..m {
+                let v = random_value(mut seed);
+                if v == 1 { any_one = true; }
+                row.push(v);
+            }
+            grid.push(row);
+        }
+        let want = oracle(grid);
+        let a0 = a0_len_of_v_diagonal(grid);
+        let a1 = Solution1.len_of_v_diagonal(grid);
+        let a2 = a2_len_of_v_diagonal(grid);
+        t.eq(a0, want);  // P1 arms = literal enumeration oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2/P3/P4 rotating the grid clockwise rotates
+        // every diagonal direction and the clockwise turn
+        // with it, so the answer is preserved at 90, 180
+        // and 270 degrees. (A reflection would not do:
+        // it turns clockwise turns into counterclockwise
+        // ones.)
+        t.eq(a0_len_of_v_diagonal(rotated(grid, 1)), want);
+        t.eq(Solution1.len_of_v_diagonal(rotated(grid, 2)), want);
+        t.eq(a2_len_of_v_diagonal(rotated(grid, 3)), want);
+        // P5 with no 1 anywhere no segment can start.
+        t.eq(a0_len_of_v_diagonal(replaced(grid, 1, 2)), 0);
+        // P6 an all-1 grid: every start is stuck at
+        // length 1, since the next value must be 2.
+        t.eq(Solution1.len_of_v_diagonal(all_ones(n, m)), 1);
+        // P7 bounds: one coordinate moves monotonically
+        // along the whole segment (the row for a turn
+        // between the two downward or two upward
+        // directions, the column otherwise), so the
+        // length is at most max(n, m); and it is at
+        // least 1 exactly when a 1 exists.
+        let bound = if n > m { n } else { m };
+        t.yes(want <= bound and (want >= 1) == any_one);
+        // P8 with every 2 replaced by 0, no segment can
+        // take even its first step (the value after the
+        // starting 1 must be 2), so the answer is 1
+        // exactly when a 1 exists, else 0.
+        t.eq(a2_len_of_v_diagonal(replaced(grid, 2, 0)),
+             if any_one { 1 } else { 0 });
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
