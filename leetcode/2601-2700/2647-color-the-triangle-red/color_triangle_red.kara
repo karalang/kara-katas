@@ -1,0 +1,96 @@
+// LeetCode #2647: Color the Triangle Red -- the star
+// arm. The minimum initial red set is built by a
+// four-row cycle anchored at the bottom row, plus the
+// apex (1, 1), which has only one neighbor
+// and so can never turn red by the rule. The phases
+// are, counting up from the bottom row: every odd
+// position of the row; only position 2; every odd
+// position from 3 on; only position 1; then repeat.
+// Rows are emitted top to bottom, so the answer comes
+// out in row order with no sort. A white triangle with two red side-neighbors
+// turns red, and this pattern seeds each block of four
+// rows so the coloring propagates through the whole
+// triangle; no smaller set does (the differential
+// checks minimality exhaustively for n <= 5 and the
+// size against the cycle's count for larger n).
+// O(n^2) coordinates out, O(1) extra space besides them.
+
+fn color_red(n: i64) -> Vec[Vec[i64]] {
+    let mut ans: Vec[Vec[i64]] = Vec.new();
+    ans.push([1, 1]);
+    let mut i = 2;
+    while i <= n {
+        let phase = (n - i) % 4;
+        if phase == 0 {
+            let mut j = 1;
+            while j <= 2 * i - 1 {
+                ans.push([i, j]);
+                j += 2;
+            }
+        } else if phase == 1 {
+            ans.push([i, 2]);
+        } else if phase == 2 {
+            let mut j = 3;
+            while j <= 2 * i - 1 {
+                ans.push([i, j]);
+                j += 2;
+            }
+        } else {
+            ans.push([i, 1]);
+        }
+        i += 1;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_answer(check: i64, n: i64, ans: Slice[Vec[i64]]) -> i64 {
+    let mut c = fold(fold(check, n), ans.len());
+    for cell in ans.iter() {
+        c = fold(fold(c, cell[0]), cell[1]);
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's examples are n = 3 and n = 2 (any
+    // minimum set is accepted; ours for n = 3 differs
+    // from the statement's), then n = 1, 4, 5
+    for n in [1, 2, 3, 4, 5] {
+        println(f"n={n} -> {color_red(n)}");
+    }
+    // One LCG stream from seed 2647 for both sweeps: 12
+    // big triangles of side 200..1000, then 2000 random
+    // triangles of side 1..40. Each case folds its side,
+    // the answer's length and every coordinate into the
+    // checksum in that order.
+    let mut seed = 2647;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..12 {
+        let n = next_random(mut seed) % 801 + 200;
+        let ans = color_red(n);
+        total += ans.len();
+        check = fold_answer(check, n, ans);
+    }
+    println(f"big sweep: 12 triangles of side 200..1000: total {total}, checksum {check}");
+    total = 0;
+    check = 0;
+    for _ in 0..2000 {
+        let n = next_random(mut seed) % 40 + 1;
+        let ans = color_red(n);
+        total += ans.len();
+        check = fold_answer(check, n, ans);
+    }
+    println(f"2000 random triangles: total {total}, checksum {check}");
+}

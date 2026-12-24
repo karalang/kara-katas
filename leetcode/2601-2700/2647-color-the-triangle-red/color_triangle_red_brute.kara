@@ -1,0 +1,168 @@
+// LeetCode #2647: Color the Triangle Red -- the brute
+// arm: exhaustive set search over bitmasks, for n <= 5
+// (25 unit triangles, one bit each; cell (i, j) is bit
+// (i - 1)^2 + j - 1, since the rows above hold
+// (i - 1)^2 triangles). The three corners each have a
+// single neighbor, so they can never gain two red
+// neighbors and every valid initial set contains them;
+// they are seeded for free and combinations of the
+// remaining cells are tried in increasing total size,
+// each tested by bitmask propagation of the
+// two-red-neighbors rule. The first size that fills
+// the triangle is the minimum, and the search itself
+// is the proof for these n. Larger n is out of this
+// arm's reach -- combinations explode -- so its
+// harness sweeps are scaled to n <= 4 with the n = 5
+// case in the fixed list.
+
+fn neighbor_masks(n: i64) -> Vec[i64] {
+    let mut masks: Vec[i64] = Vec.new();
+    for i in 1..n + 1 {
+        for j in 1..2 * i {
+            let mut mask = 0;
+            if j > 1 { mask |= 1 << ((i - 1) * (i - 1) + j - 2); }
+            if j < 2 * i - 1 { mask |= 1 << ((i - 1) * (i - 1) + j); }
+            if j % 2 == 1 {
+                if i < n { mask |= 1 << (i * i + j); }
+            } else {
+                mask |= 1 << ((i - 2) * (i - 2) + j - 2);
+            }
+            masks.push(mask);
+        }
+    }
+    masks
+}
+
+fn fills(n: i64, masks: Slice[i64], seed: i64) -> bool {
+    let full = (1 << (n * n)) - 1;
+    let mut red = seed;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for cell in 0..n * n {
+            if red & (1 << cell) == 0 {
+                let mut near = red & masks[cell];
+                let mut count = 0;
+                while near != 0 {
+                    near &= near - 1;
+                    count += 1;
+                }
+                if count >= 2 {
+                    red |= 1 << cell;
+                    changed = true;
+                }
+            }
+        }
+    }
+    red == full
+}
+
+fn search_masks(n: i64, masks: Slice[i64],
+                rest: Slice[i64], start: i64, want: i64,
+                seed: i64, found: mut ref i64) -> bool {
+    if want == 0 {
+        if fills(n, masks, seed) {
+            *found = seed;
+            return true;
+        }
+        return false;
+    }
+    let mut idx = start;
+    while idx < rest.len() {
+        if search_masks(n, masks, rest, idx + 1, want - 1,
+                        seed | (1 << rest[idx]), mut found) {
+            return true;
+        }
+        idx += 1;
+    }
+    false
+}
+
+fn color_red(n: i64) -> Vec[Vec[i64]] {
+    let masks = neighbor_masks(n);
+    // the three corners, forced into every valid set
+    let mut seed = 1 << 0;
+    seed |= 1 << ((n - 1) * (n - 1));
+    seed |= 1 << (n * n - 1);
+    let mut forced = 0;
+    let mut bits = seed;
+    while bits != 0 {
+        bits &= bits - 1;
+        forced += 1;
+    }
+    let mut rest: Vec[i64] = Vec.new();
+    for cell in 0..n * n {
+        if seed & (1 << cell) == 0 {
+            rest.push(cell);
+        }
+    }
+    let mut found = seed;
+    let mut extra = 0;
+    let mut done = false;
+    while not done {
+        done = search_masks(n, masks, rest, 0, extra, seed,
+                            mut found);
+        extra += 1;
+    }
+    let mut ans: Vec[Vec[i64]] = Vec.new();
+    for i in 1..n + 1 {
+        for j in 1..2 * i {
+            if found & (1 << ((i - 1) * (i - 1) + j - 1)) != 0 {
+                ans.push([i, j]);
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_answer(check: i64, n: i64, ans: Slice[Vec[i64]]) -> i64 {
+    let mut c = fold(fold(check, n), ans.len());
+    for cell in ans.iter() {
+        c = fold(fold(c, cell[0]), cell[1]);
+    }
+    c
+}
+
+fn main() {
+    // LeetCode's examples are n = 3 and n = 2, then
+    // n = 1, 4, 5; the exhaustive search is the proof
+    // that these sizes are minimum
+    for n in [1, 2, 3, 4, 5] {
+        println(f"n={n} -> {color_red(n)}");
+    }
+    // Scaled sweeps, since the search is exponential:
+    // one LCG stream from seed 2647, 12 triangles of
+    // side 1..4, then 2000 more of side 1..4. Each case
+    // folds its side, the answer's length and every
+    // coordinate into the checksum in that order.
+    let mut seed = 2647;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..12 {
+        let n = next_random(mut seed) % 4 + 1;
+        let ans = color_red(n);
+        total += ans.len();
+        check = fold_answer(check, n, ans);
+    }
+    println(f"big sweep: 12 triangles of side 1..4: total {total}, checksum {check}");
+    total = 0;
+    check = 0;
+    for _ in 0..2000 {
+        let n = next_random(mut seed) % 4 + 1;
+        let ans = color_red(n);
+        total += ans.len();
+        check = fold_answer(check, n, ans);
+    }
+    println(f"2000 random triangles: total {total}, checksum {check}");
+}
