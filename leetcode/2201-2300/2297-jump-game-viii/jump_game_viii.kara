@@ -1,0 +1,106 @@
+// LeetCode #2297: Jump Game VIII -- the star arm: monotonic stacks
+// build the jump graph, then Dijkstra over it with a PriorityQueue.
+// From i an ascending jump (nums[i] <= nums[j], everything between
+// below nums[i]) can only land on the first index to the right whose
+// value is at least nums[i] -- any farther landing would have that
+// index between, not below nums[i] -- and a descending jump
+// (nums[i] > nums[j], everything between at least nums[i]) can only
+// land on the first index whose value is below nums[i]. So each
+// index has at most two outgoing edges, both found in one
+// right-to-left pass: one stack popped while its top is below
+// nums[i] leaves the next greater-or-equal on top, the other popped
+// while its top is at least nums[i] leaves the next smaller. Edge
+// i -> j costs costs[j], paid on landing; Dijkstra from index 0
+// stops when n - 1 leaves the queue. O(n log n).
+
+fn min_cost(nums: Vec[i64], costs: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let mut next_ge = Vec.filled(n, -1);
+    let mut next_lt = Vec.filled(n, -1);
+    let mut ge_stack: Vec[i64] = Vec.new();
+    let mut lt_stack: Vec[i64] = Vec.new();
+    let mut i = n - 1;
+    while i >= 0 {
+        while ge_stack.len() > 0 and nums[ge_stack[ge_stack.len() - 1]] < nums[i] {
+            ge_stack.pop();
+        }
+        if ge_stack.len() > 0 { next_ge[i] = ge_stack[ge_stack.len() - 1]; }
+        ge_stack.push(i);
+        while lt_stack.len() > 0 and nums[lt_stack[lt_stack.len() - 1]] >= nums[i] {
+            lt_stack.pop();
+        }
+        if lt_stack.len() > 0 { next_lt[i] = lt_stack[lt_stack.len() - 1]; }
+        lt_stack.push(i);
+        i -= 1;
+    }
+    let mut dist = Vec.filled(n, 100000000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d != dist[u] { continue; }
+        if u == n - 1 { return d; }
+        for v in [next_ge[u], next_lt[u]] {
+            if v >= 0 {
+                let nd = d + costs[v];
+                if nd < dist[v] {
+                    dist[v] = nd;
+                    queue.push((nd, v));
+                }
+            }
+        }
+    }
+    dist[n - 1]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        min_cost([3, 2, 4, 4, 1], [3, 7, 6, 4, 2]),
+        min_cost([0, 1, 2], [1, 1, 1]),
+        min_cost([5], [9]),
+        min_cost([2, 1], [5, 7]),
+        min_cost([3, 4, 2], [0, 100, 5]),
+        min_cost([3, 2, 4], [0, 100, 5]),
+        min_cost([4, 4, 4], [0, 10, 3]),
+        min_cost([1, 3, 2, 4], [0, 5, 1, 6]),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // the big line: one case at the constraints' largest n, values
+    // and costs up to 100000 from the LCG (wide draws, interleaved)
+    let mut seed = 2297;
+    let mut nums: Vec[i64] = Vec.new();
+    let mut costs: Vec[i64] = Vec.new();
+    for _ in 0..100000 {
+        nums.push(wide_random(mut seed) % 100001);
+        costs.push(wide_random(mut seed) % 100001);
+    }
+    println(f"big n=100000: {min_cost(nums, costs)}");
+    // reset the seed so the random line is the same one the brute
+    // arm prints (it cannot take the big case)
+    seed = 2297;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        let mut costs: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(next_random(mut seed) % 6);
+            costs.push(next_random(mut seed) % 21);
+        }
+        let got = min_cost(nums, costs);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
