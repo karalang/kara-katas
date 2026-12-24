@@ -1,0 +1,165 @@
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// the Solution arm: the constraints as a graph. In each row the
+// cells in increasing original order form a chain of edges, and
+// likewise in each column (consecutive edges suffice; the rest
+// follow by transitivity). A rank assignment is valid exactly
+// when every edge goes from a smaller rank to a larger one, so
+// the pointwise smallest assignment is the longest-path labelling
+// of this DAG: rank 1 for sources, otherwise one more than the
+// largest predecessor rank. Kahn's algorithm walks it in
+// topological order, relaxing each edge as its tail is taken; a
+// cell is only released once every predecessor has relaxed into
+// it, so its rank is final when it leaves the queue.
+// O(m n log(max(m, n))).
+
+struct Solution {}
+
+impl Solution {
+    fn minimize_maximum(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+        let m = grid.len();
+        if m == 0 { return Vec.new(); }
+        let n = grid[0].len();
+        let mut next: Vec[Vec[i64]] = Vec.filled(m * n, Vec.new());
+        let mut into: Vec[i64] = Vec.filled(m * n, 0);
+        for r in 0..m {
+            let mut cols: Vec[i64] = (0..n).collect();
+            cols.sort_by_key(|c| grid[r][c]);
+            for i in 1..n {
+                next[r * n + cols[i - 1]].push(r * n + cols[i]);
+                into[r * n + cols[i]] += 1;
+            }
+        }
+        for c in 0..n {
+            let mut rows: Vec[i64] = (0..m).collect();
+            rows.sort_by_key(|r| grid[r][c]);
+            for i in 1..m {
+                next[rows[i - 1] * n + c].push(rows[i] * n + c);
+                into[rows[i] * n + c] += 1;
+            }
+        }
+        let mut rank: Vec[i64] = Vec.filled(m * n, 1);
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        for v in 0..m * n {
+            if into[v] == 0 { queue.push_back(v); }
+        }
+        while let Some(v) = queue.pop_front() {
+            for w in next[v].iter() {
+                rank[w] = rank[w].max(rank[v] + 1);
+                into[w] -= 1;
+                if into[w] == 0 { queue.push_back(w); }
+            }
+        }
+        let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+        for r in 0..m {
+            for c in 0..n { ans[r][c] = rank[r * n + c]; }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(grid: Vec[Vec[i64]]) -> String {
+    if grid.len() == 0 { return "empty"; }
+    let mut rows: Vec[String] = Vec.new();
+    for row in grid.iter() {
+        let parts: Vec[String] = row.iter().map(|v| f"{v}").collect();
+        rows.push(parts.join(","));
+    }
+    rows.join(";")
+}
+
+fn fold(grid: Vec[Vec[i64]], check: mut ref i64, total: mut ref i64) {
+    for row in grid.iter() {
+        for got in row.iter() {
+            *total += got;
+            *check = (*check * 131 + got) % 1000000007;
+        }
+    }
+}
+
+// the grid holding 1..m*n in the permutation numbered `code` in
+// factorial (Lehmer-code) order, filled row by row
+fn perm_grid(code: i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    let k = m * n;
+    let mut pool: Vec[i64] = (1..k + 1).collect();
+    let mut vals: Vec[i64] = Vec.new();
+    let mut rest = code;
+    let mut size = k;
+    while size > 0 {
+        let mut fact = 1;
+        for i in 2..size { fact = fact * i; }
+        let idx = rest / fact;
+        rest = rest % fact;
+        vals.push(pool[idx]);
+        pool.remove(idx);
+        size -= 1;
+    }
+    let mut grid: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { grid[r][c] = vals[r * n + c]; }
+    }
+    grid
+}
+
+// a random grid of distinct values: 1..m*n shuffled by Fisher-Yates
+fn random_grid(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    let k = m * n;
+    let mut vals: Vec[i64] = (1..k + 1).collect();
+    let mut i = k - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        vals.swap(i, j);
+        i -= 1;
+    }
+    let mut grid: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { grid[r][c] = vals[r * n + c]; }
+    }
+    grid
+}
+
+fn main() {
+    let shown = [
+        Solution.minimize_maximum([[3, 1], [2, 5]]),
+        Solution.minimize_maximum([[10]]),
+        Solution.minimize_maximum([[1, 2, 3]]),
+        Solution.minimize_maximum([[3, 2, 1]]),
+        Solution.minimize_maximum([[1], [2], [3]]),
+        Solution.minimize_maximum([[2, 1], [4, 3]]),
+        Solution.minimize_maximum([[5, 4], [3, 2]]),
+        Solution.minimize_maximum([[1, 2, 3], [4, 5, 6], [7, 8, 9]]),
+        Solution.minimize_maximum([[9, 8, 7], [6, 5, 4], [3, 2, 1]]),
+        Solution.minimize_maximum([[1, 2, 6], [4, 3, 5]]),
+        Solution.minimize_maximum(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|g| show(g)).collect();
+    println(shown_str.join(" "));
+    // the big line: every permutation of 1..m*n for the shapes
+    // 1x5, 5x1, 2x2, 2x3 and 3x2 -- 1704 grids, every relative
+    // order those shapes can take
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for (m, n) in [(1, 5), (5, 1), (2, 2), (2, 3), (3, 2)].iter() {
+        let mut combos = 1;
+        for i in 2..m * n + 1 { combos = combos * i; }
+        for code in 0..combos {
+            fold(Solution.minimize_maximum(perm_grid(code, m, n)), mut check, mut total);
+        }
+    }
+    println(f"big sweep: 1704 combos, {total} rank in all, checksum {check}");
+    let mut seed = 2371;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        fold(Solution.minimize_maximum(random_grid(mut seed, m, n)), mut check, mut total);
+    }
+    println(f"2000 random cases: {total} rank in all, checksum {check}");
+}
