@@ -1,0 +1,111 @@
+// LeetCode #2445: Number of Nodes With Value One -- the star
+// arm: parity to the root. A query on node q flips exactly
+// the subtree of q, so node v ends at 1 exactly when an odd
+// number of queries sit on ancestors of v (v itself counts).
+// Fold the queries into a difference array on the tree --
+// `flip[q]` toggled once per query on q, so a cancelling
+// pair vanishes before any walking -- then one DFS from the
+// root carrying the parity accumulated so far: entering v
+// xors in `flip[v]`, and that running parity is v's final
+// value. The heap labelling does the child arithmetic: the
+// children of v are 2v and 2v + 1 when they are at most n.
+// O(n + queries) time, O(n) extra space.
+
+fn count_from(v: i64, parity: i64, n: i64, flip: ref Vec[i64]) -> i64 {
+    let here = parity ^ flip[v];
+    let mut total = here;
+    if 2 * v <= n {
+        total += count_from(2 * v, here, n, flip);
+    }
+    if 2 * v + 1 <= n {
+        total += count_from(2 * v + 1, here, n, flip);
+    }
+    total
+}
+
+fn number_of_nodes(n: i64, queries: Vec[i64]) -> i64 {
+    let mut flip: Vec[i64] = Vec.filled(n + 1, 0);
+    for q in queries.iter() {
+        flip[q] ^= 1;
+    }
+    count_from(1, 0, n, flip)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Case { n: i64, queries: Vec[i64] }
+
+// a random case: 1..30 nodes, 0..30 queries on nodes 1..n --
+// the empty query list is outside the stated constraints
+// (queries.length >= 1) on purpose, so that extension is
+// exercised too, and repeated queries are frequent at these
+// sizes, so cancelling pairs abound
+fn random_case(seed: mut ref i64) -> Case {
+    let n = 1 + next_random(mut seed) % 30;
+    let qlen = next_random(mut seed) % 31;
+    let mut queries: Vec[i64] = Vec.new();
+    for _ in 0..qlen {
+        queries.push(1 + next_random(mut seed) % n);
+    }
+    Case { n: n, queries: queries }
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        number_of_nodes(5, [1, 2, 5]),
+        number_of_nodes(3, [2, 3, 3]),
+        number_of_nodes(1, [1]),
+        number_of_nodes(1, Vec.new()),
+        number_of_nodes(7, [2, 3]),
+        number_of_nodes(7, [1]),
+        number_of_nodes(7, [1, 1]),
+        number_of_nodes(6, [2, 4, 2]),
+        number_of_nodes(1, [1, 1, 1]),
+        number_of_nodes(7, [4, 5, 6, 7]),
+        number_of_nodes(7, [2, 2, 3]),
+        number_of_nodes(10, [3]),
+        number_of_nodes(10, [2]),
+        number_of_nodes(100000, [1]),
+        number_of_nodes(100000, [100000]),
+        number_of_nodes(15, [2, 3, 6]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: for n = 1..10, every subset of nodes
+    // queried exactly once (bitmask codes) -- 2046 combos
+    // covering roots, leaves, whole levels and empty query
+    // sets at every small tree shape
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..11 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 2; }
+        for mask in 0..combos {
+            let mut queries: Vec[i64] = Vec.new();
+            let mut bit = 1;
+            for v in 1..(n + 1) {
+                if (mask / bit) % 2 == 1 { queries.push(v); }
+                bit = bit * 2;
+            }
+            let got = number_of_nodes(n, queries);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 2046 combos, {total} ones in all, checksum {check}");
+    let mut seed = 2445;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let c = random_case(mut seed);
+        let got = number_of_nodes(c.n, c.queries);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} ones in all, checksum {check}");
+}
