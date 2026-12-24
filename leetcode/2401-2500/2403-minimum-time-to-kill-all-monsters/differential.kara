@@ -1,0 +1,272 @@
+// LeetCode #2403: Minimum Time to Kill All Monsters --
+// differential test of the three arms against a literal
+// day-by-day oracle, with seven more properties. Cases use the
+// harness recipe (1..7 monsters, powers 1..20), small enough for
+// the permutation brute arm and the oracle's (alive, mana) state
+// space, with exact-multiple and one-past waits throughout. The
+// oracle assumes no ceiling formula and no kill-as-soon-as-
+// possible rule: each day it branches on killing any affordable
+// monster or waiting with the mana banked.
+
+// ---- minimum_time.kara ----
+
+// LeetCode #2403: Minimum Time to Kill All Monsters --
+// the star arm: bottom-up DP over the set of monsters already
+// killed. Killing a monster resets mana to 0 and raises the
+// daily gain by 1, so at a decision point the mana is always 0
+// and the gain is 1 + (monsters killed): the killed set alone
+// determines everything. `dp[mask]` is the fewest days to kill
+// exactly the monsters in `mask`; from there, killing monster i
+// next waits ceil(power[i] / gain) days -- waiting longer only
+// banks mana the kill throws away. Masks grow by one bit, so
+// increasing mask order relaxes every state after its
+// predecessors. O(2^n * n) time, O(2^n) space; n <= 17.
+
+fn a0_minimum_time(power: Vec[i64]) -> i64 {
+    let n = power.len();
+    let mut dp: Vec[i64] = Vec.filled(1 << n, i64.MAX);
+    dp[0] = 0;
+    for mask in 0..dp.len() {
+        let gain = mask.count_ones() + 1;
+        for i in 0..n {
+            if mask & (1 << i) == 0 {
+                let wait = (power[i] + gain - 1) / gain;
+                let next = mask | (1 << i);
+                dp[next] = dp[next].min(dp[mask] + wait);
+            }
+        }
+    }
+    dp[dp.len() - 1]
+}
+
+// ---- minimum_time_solution.kara ----
+
+// LeetCode #2403: Minimum Time to Kill All Monsters --
+// the Solution arm: the same killed-set state as the star arm,
+// reached top-down over the set still alive, as the editorial
+// frames it. `dfs(alive)` is the fewest days to finish off the
+// monsters in `alive`; n - popcount(alive) are already dead, so
+// the daily gain is 1 + that count, and killing monster i next
+// costs ceil(power[i] / gain) days of waiting (mana resets on
+// the kill, so waiting past the threshold never helps). Memoized
+// on the alive mask with -1 for unknown -- every real answer is
+// at least 1 for a nonempty set. O(2^n * n); n <= 17, so the
+// recursion is at most 17 deep.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn dfs(power: Vec[i64], alive: i64, memo: mut ref Vec[i64]) -> i64 {
+        if alive == 0 { return 0; }
+        if memo[alive] >= 0 { return memo[alive]; }
+        let gain = 1 + power.len() - alive.count_ones();
+        let mut best = i64.MAX;
+        for i in 0..power.len() {
+            if alive & (1 << i) != 0 {
+                let wait = (power[i] + gain - 1) / gain;
+                let rest = Solution1.dfs(power, alive ^ (1 << i), mut memo);
+                best = best.min(wait + rest);
+            }
+        }
+        memo[alive] = best;
+        best
+    }
+
+    fn minimum_time(power: Vec[i64]) -> i64 {
+        let mut memo: Vec[i64] = Vec.filled(1 << power.len(), -1);
+        Solution1.dfs(power, (1 << power.len()) - 1, mut memo)
+    }
+}
+
+// ---- minimum_time_brute.kara ----
+
+// LeetCode #2403: Minimum Time to Kill All Monsters --
+// the brute arm: try every kill order and simulate it literally,
+// day by day -- each day add the current gain to the mana, and
+// the day the mana reaches the target monster's power, kill it,
+// reset the mana to 0 and raise the gain by 1. No ceiling
+// formula and no DP recurrence is assumed; this is the problem
+// statement executed once per permutation. Exponential in the
+// number of orders and linear in the days waited, so the harness
+// keeps n <= 7 and powers small (one shown case waits out a
+// 10^6-power monster, still only ~1.5M simulated days).
+
+fn a2_simulate(power: Vec[i64], order: Vec[i64]) -> i64 {
+    let mut days = 0;
+    let mut gain = 1;
+    for i in order.iter() {
+        let mut mana = 0;
+        while mana < power[i] {
+            mana += gain;
+            days += 1;
+        }
+        gain += 1;
+    }
+    days
+}
+
+fn a2_best_order(power: Vec[i64], used: mut ref Vec[bool],
+              order: mut ref Vec[i64]) -> i64 {
+    if order.len() == power.len() { return a2_simulate(power, order); }
+    let mut best = i64.MAX;
+    for i in 0..power.len() {
+        if not used[i] {
+            used[i] = true;
+            order.push(i);
+            best = best.min(a2_best_order(power, mut used, mut order));
+            order.pop();
+            used[i] = false;
+        }
+    }
+    best
+}
+
+fn a2_minimum_time(power: Vec[i64]) -> i64 {
+    if power.len() == 0 { return 0; }
+    let mut used: Vec[bool] = Vec.filled(power.len(), false);
+    let mut order: Vec[i64] = Vec.new();
+    a2_best_order(power, mut used, mut order)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: literal day-by-day play from a state (alive set,
+// mana banked at the start of the day). Each day the mana grows
+// by the current gain -- 1 + monsters already dead -- and then
+// the player may kill any affordable monster (mana resets to 0)
+// or wait another day. No ceiling formula: waiting is an explicit
+// choice, so the oracle also covers the possibility that banking
+// mana past a kill threshold could help (it cannot, and the
+// oracle finds that out by search). Waiting is only offered while
+// the banked mana is below the largest power, since past that
+// every monster is affordable and more mana is discarded by any
+// kill. Memoized on (alive, mana), -1 for unknown.
+fn oracle_from(power: Vec[i64], alive: i64, mana: i64, cap: i64,
+               memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if alive == 0 { return 0; }
+    if memo[alive][mana] >= 0 { return memo[alive][mana]; }
+    let gain = 1 + power.len() - alive.count_ones();
+    let banked = mana + gain;
+    let mut best = i64.MAX;
+    for i in 0..power.len() {
+        if alive & (1 << i) != 0 and power[i] <= banked {
+            let rest = oracle_from(power, alive ^ (1 << i), 0, cap, mut memo);
+            best = best.min(1 + rest);
+        }
+    }
+    if banked < cap {
+        let rest = oracle_from(power, alive, banked, cap, mut memo);
+        best = best.min(1 + rest);
+    }
+    memo[alive][mana] = best;
+    best
+}
+
+fn oracle(power: Vec[i64]) -> i64 {
+    if power.len() == 0 { return 0; }
+    let mut cap = 0;
+    for p in power.iter() { cap = cap.max(p); }
+    let mut memo: Vec[Vec[i64]] = Vec.filled(1 << power.len(),
+                                             Vec.filled(cap + 1, -1));
+    oracle_from(power, (1 << power.len()) - 1, 0, cap, mut memo)
+}
+
+// days to kill in exactly this order, waiting just long enough
+// for each monster in turn
+fn order_cost(order: Vec[i64]) -> i64 {
+    let mut days = 0;
+    for k in 0..order.len() {
+        let gain = k + 1;
+        days += (order[k] + gain - 1) / gain;
+    }
+    days
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..7 monsters, powers 1..20
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut power: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        power.push(1 + next_random(mut seed) % 20);
+    }
+    power
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2403;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let power = random_case(mut seed);
+        let n = power.len();
+        let want = oracle(power);
+        let a0 = a0_minimum_time(power);
+        let a1 = Solution1.minimum_time(power);
+        let a2 = a2_minimum_time(power);
+        t.eq(a0, want);  // P1 arms = day-by-day oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: at least one day per monster (a kill spends
+        // the day's mana, so at most one kill a day), at most the
+        // sum of the powers (each monster waited out at gain 1 or
+        // better), and the strongest monster alone needs
+        // ceil(max / n) days even at the best possible gain
+        let mut sum = 0;
+        let mut strongest = 0;
+        for p in power.iter() {
+            sum += p;
+            strongest = strongest.max(p);
+        }
+        t.yes(a0 >= n and a0 <= sum and a0 * n >= strongest);
+        // P3 reversing the array changes nothing -- only the
+        // multiset of powers matters
+        let mut reversed = power.clone();
+        reversed.reverse();
+        t.eq(a0_minimum_time(reversed), a0);
+        // P4 raising the last monster's power by 5 cannot lower
+        // the answer, and can raise it by at most 5 (the same kill
+        // order waits at most 5 extra days for that one monster)
+        let mut bumped = power.clone();
+        bumped[n - 1] = bumped[n - 1] + 5;
+        let raised = a0_minimum_time(bumped);
+        t.yes(raised >= a0 and raised <= a0 + 5);
+        // P5 all powers 1: one kill a day from day one
+        t.eq(a0_minimum_time(Vec.filled(n, 1)), n);
+        // P6 one kill a day (answer n) exactly when the sorted
+        // powers fit the gains 1..n one apiece
+        let mut sorted = power.clone();
+        sorted.sort();
+        let mut fits = true;
+        for k in 0..n {
+            if sorted[k] > k + 1 { fits = false; }
+        }
+        t.yes((a0 == n) == fits);
+        // P7 the optimum beats both fixed orders, weakest-first
+        // and strongest-first
+        let mut descending = sorted.clone();
+        descending.reverse();
+        t.yes(a0 <= order_cost(sorted) and a0 <= order_cost(descending));
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
