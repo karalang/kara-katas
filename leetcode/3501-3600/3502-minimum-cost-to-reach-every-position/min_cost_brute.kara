@@ -1,0 +1,107 @@
+// LeetCode #3502: Minimum Cost to Reach Every
+// Position -- the brute arm: the statement taken
+// literally as a graph. Positions are 0..=n and
+// we start at n. From position p, swapping to a
+// position i in front (i < p) pays cost[i];
+// swapping to a position behind (i > p) is
+// free. No prefix-minimum insight is used: a
+// Bellman-Ford relaxation over all ordered pairs
+// of positions, repeated n + 1 rounds, finds the
+// cheapest total payment to every position, and
+// the answers are dist[0..n]. O(n^3) time, O(n)
+// space.
+
+fn min_cost_brute(cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut dist = Vec.filled(n + 1, i64.MAX / 4);
+    dist[n] = 0;
+    for _round in 0..n + 1 {
+        for p in 0..n + 1 {
+            for i in 0..n + 1 {
+                if i != p {
+                    // i < p <= n, so i < n and
+                    // cost[i] is the person in
+                    // front; behind is free.
+                    let w = if i < p { cost[i] } else { 0 };
+                    if dist[p] + w < dist[i] {
+                        dist[i] = dist[p] + w;
+                    }
+                }
+            }
+        }
+    }
+    dist.iter().take(n).collect()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_vec(check: i64, ans: ref Vec[i64]) -> i64 {
+    let mut check = check;
+    for x in ans.iter() {
+        check = fold_check(check, *x);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` costs drawn from 1..=100.
+fn random_cost(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut cost: Vec[i64] = [];
+    for _i in 0..n {
+        cost.push(1 + next_random(mut seed) % 100);
+    }
+    cost
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [5, 3, 4, 1, 3, 2],
+        [1, 2, 4, 6, 7],
+        [],
+        [1],
+        [100],
+        [100, 1],
+        [1, 100],
+        [3, 3, 3],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4],
+        [2, 1, 2, 1],
+        [10, 9, 11, 8, 12],
+        [7, 7, 6, 6, 5],
+        [100, 99, 100, 99],
+    ];
+    let mut shown: Vec[i64] = [];
+    for cost in cases.iter() {
+        for x in min_cost_brute(cost).iter() {
+            shown.push(*x);
+        }
+    }
+    let parts: Vec[String] = shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big line: a cost array of length 100
+    // (the constraint maximum) with values in
+    // 1..=100 from the LCG (seed 1234567). The
+    // checksum folds in every answer element.
+    let mut seed = 1234567;
+    let big = random_cost(mut seed, 100);
+    println(f"big case: checksum {fold_vec(0, min_cost_brute(big))}");
+    // 1000 random cases from the LCG (seed 3502),
+    // within the constraints: length in 1..=20
+    // drawn first, then costs in 1..=100.
+    let mut seed = 3502;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let cost = random_cost(mut seed, n);
+        check = fold_vec(check, min_cost_brute(cost));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

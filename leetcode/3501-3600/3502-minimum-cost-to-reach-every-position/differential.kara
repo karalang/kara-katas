@@ -1,0 +1,205 @@
+// LeetCode #3502: Minimum Cost to Reach Every
+// Position -- differential test of the three
+// arms against a per-position prefix-minimum
+// oracle, with thirteen more properties. Cases
+// are random cost arrays from the LCG (seed
+// 3502: length in 1..=20 drawn first, then costs
+// in 1..=100).
+
+// ---- min_cost.kara ----
+
+fn a0_min_cost(cost: ref Vec[i64]) -> Vec[i64] {
+    cost.iter()
+        .scan(i64.MAX, |best, c| {
+            let best = best.min(*c);
+            Some((best, best))
+        })
+        .collect()
+}
+
+// ---- min_cost_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cost(cost: ref Vec[i64]) -> Vec[i64] {
+        let mut ans: Vec[i64] = [];
+        let mut best = i64.MAX;
+        for c in cost.iter() {
+            if *c < best {
+                best = *c;
+            }
+            ans.push(best);
+        }
+        ans
+    }
+}
+
+// ---- min_cost_brute.kara ----
+
+fn a2_min_cost(cost: ref Vec[i64]) -> Vec[i64] {
+    let n = cost.len();
+    let mut dist = Vec.filled(n + 1, i64.MAX / 4);
+    dist[n] = 0;
+    for _round in 0..n + 1 {
+        for p in 0..n + 1 {
+            for i in 0..n + 1 {
+                if i != p {
+                    let w = if i < p { cost[i] } else { 0 };
+                    if dist[p] + w < dist[i] {
+                        dist[i] = dist[p] + w;
+                    }
+                }
+            }
+        }
+    }
+    dist.iter().take(n).collect()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: for each position i, recompute the
+// minimum of the whole prefix cost[0..=i] from
+// scratch with take/min. No running state, no
+// graph relaxation.
+fn oracle(cost: ref Vec[i64]) -> Vec[i64] {
+    (0..cost.len())
+        .map(|i| cost.iter().take(i + 1).min().unwrap())
+        .collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: ref Vec[i64], b: ref Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_cost(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut cost: Vec[i64] = [];
+    for _i in 0..n {
+        cost.push(1 + next_random(mut seed) % 100);
+    }
+    cost
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3502;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let cost = random_cost(mut seed, n);
+        let want = oracle(cost);
+        let a0 = a0_min_cost(cost);
+        let a1 = Solution1.min_cost(cost);
+        let a2 = a2_min_cost(cost);
+        t.eq(a0, want);  // P1 arms = prefix oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 shape: one answer per position, the
+        // first is cost[0], answers never rise,
+        // never exceed the person at that
+        // position, and stay within 1..=100.
+        let mut shape = want.len() == n and want[0] == cost[0];
+        for i in 0..n {
+            if want[i] < 1 or want[i] > 100 or want[i] > cost[i] {
+                shape = false;
+            }
+            if i > 0 and want[i] > want[i - 1] {
+                shape = false;
+            }
+        }
+        t.yes(shape);
+        // P3 idempotent: the answer is already
+        // nonincreasing, so it is its own answer.
+        t.eq(a0_min_cost(want), want);
+        // P4 appending a person at 42 appends
+        // min(last answer, 42) and changes
+        // nothing before it.
+        let mut appended = cost.clone();
+        appended.push(42);
+        let mut appended_want = want.clone();
+        appended_want.push(want[n - 1].min(42));
+        t.eq(a0_min_cost(appended), appended_want);
+        // P5 dropping the last person drops
+        // exactly the last answer.
+        let prefix: Vec[i64] = cost.iter().take(n - 1).collect();
+        let want_prefix: Vec[i64] = want.iter().take(n - 1).collect();
+        t.eq(Solution1.min_cost(prefix), want_prefix);
+        // P6 n people all charging 7 answer 7
+        // everywhere.
+        t.eq(a2_min_cost(Vec.filled(n, 7)), Vec.filled(n, 7));
+        // P7 strictly decreasing costs n..1 are
+        // their own answer; strictly increasing
+        // costs 1..n answer 1 everywhere.
+        let decreasing: Vec[i64] = (0..n).map(|i| n - i).collect();
+        t.eq(Solution1.min_cost(decreasing), decreasing);
+        let increasing: Vec[i64] = (0..n).map(|i| i + 1).collect();
+        t.eq(a0_min_cost(increasing), Vec.filled(n, 1));
+        // P8 scaling every cost by 3 scales every
+        // answer by 3.
+        let scaled: Vec[i64] = cost.iter().map(|c| *c * 3).collect();
+        let scaled_want: Vec[i64] = want.iter().map(|x| *x * 3).collect();
+        t.eq(a0_min_cost(scaled), scaled_want);
+        // P9 shifting every cost up by 10 shifts
+        // every answer up by 10.
+        let shifted: Vec[i64] = cost.iter().map(|c| *c + 10).collect();
+        let shifted_want: Vec[i64] = want.iter().map(|x| *x + 10).collect();
+        t.eq(a0_min_cost(shifted), shifted_want);
+        // P10 capping every cost at 50 caps every
+        // answer at 50.
+        let capped: Vec[i64] = cost.iter().map(|c| (*c).min(50)).collect();
+        let capped_want: Vec[i64] = want.iter().map(|x| (*x).min(50)).collect();
+        t.eq(a0_min_cost(capped), capped_want);
+        // P11 the last answer is the global
+        // minimum cost, and every answer is the
+        // cost of some person at or before that
+        // position.
+        t.eqi(want[n - 1], cost.iter().min().unwrap());
+        let mut attained = true;
+        for i in 0..n {
+            if not cost.iter().take(i + 1).any(|c| *c == want[i]) {
+                attained = false;
+            }
+        }
+        t.yes(attained);
+        // P12 doubling the line: the second copy
+        // answers the global minimum throughout.
+        let mut doubled = cost.clone();
+        for c in cost.iter() {
+            doubled.push(*c);
+        }
+        let mut doubled_want = want.clone();
+        for _i in 0..n {
+            doubled_want.push(want[n - 1]);
+        }
+        t.eq(a0_min_cost(doubled), doubled_want);
+        // P13 the empty line (out of constraint)
+        // answers empty.
+        let empty: Vec[i64] = [];
+        t.eq(a0_min_cost(empty), empty);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + *x) % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
