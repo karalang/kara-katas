@@ -1,0 +1,117 @@
+// LeetCode #3437: Permutations III -- the Solution
+// arm: walk every permutation of 1..n in
+// lexicographic order with the classic
+// next-permutation step, keeping the ones whose
+// adjacent elements all differ in parity. Starting
+// from [1, 2, ..., n] and repeatedly applying
+// next-permutation visits the n! permutations in
+// lexicographic order, so the kept ones are already
+// sorted. Unlike the star arm nothing is pruned:
+// every permutation is materialised and tested, so
+// the work is O(n * n!) even though only
+// o! * e! (odd n) or 2 * o! * e! (even n) survive.
+
+fn next_permutation(cur: mut ref Vec[i64]) -> bool {
+    // Find the longest non-increasing suffix; the
+    // element before it (the pivot) is swapped with
+    // the smallest suffix element larger than it, then
+    // the suffix is reversed into increasing order.
+    // Returns false when the whole array is
+    // non-increasing (the last permutation).
+    let n = cur.len();
+    let mut i = n - 2;
+    while i >= 0 and cur[i] >= cur[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while cur[j] <= cur[i] {
+        j -= 1;
+    }
+    let tmp = cur[i];
+    cur[i] = cur[j];
+    cur[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let t = cur[lo];
+        cur[lo] = cur[hi];
+        cur[hi] = t;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn permute(n: i64) -> Vec[Vec[i64]] {
+        let mut cur: Vec[i64] = (1..n + 1).map(|v| v).collect();
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        loop {
+            let alternating = (0..n - 1).all(|i| cur[i] % 2 != cur[i + 1] % 2);
+            if alternating {
+                results.push(cur.clone());
+            }
+            if not next_permutation(mut cur) {
+                break;
+            }
+        }
+        results
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show_one(perm: Vec[i64]) -> String {
+    let parts: Vec[String] = perm.iter().map(|x| f"{x}").collect();
+    parts.join(",")
+}
+
+fn show(ans: Vec[Vec[i64]]) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for v in ans.iter() {
+        parts.push(show_one(v));
+    }
+    parts.join(";")
+}
+
+fn fold_ans(check: i64, ans: Vec[Vec[i64]]) -> i64 {
+    // Fold the permutation count, then every entry of
+    // every permutation in lexicographic order.
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for v in ans.iter() {
+        for x in v.iter() {
+            c = (c * 131 + x) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [show(Solution.permute(4)), show(Solution.permute(2)), show(Solution.permute(3)), show(Solution.permute(1)), show(Solution.permute(5))];
+    println(shown.join(" | "));
+    // the big case: n = 10, the constraint maximum.
+    // Five odds and five evens, either starting parity,
+    // so 2 * 5! * 5! = 28800 permutations; only the
+    // count and the first and last are printed.
+    let big_ans = Solution.permute(10);
+    println(f"big case: {big_ans.len()} permutations, first {show_one(big_ans[0].clone())}, last {show_one(big_ans[big_ans.len() - 1].clone())}");
+    // 2000 random cases: n in 1..7, small enough for
+    // the brute arm's generate-everything enumeration.
+    let mut seed = 3437;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 7;
+        check = fold_ans(check, Solution.permute(n));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
