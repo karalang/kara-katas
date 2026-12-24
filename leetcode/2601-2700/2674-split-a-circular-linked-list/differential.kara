@@ -1,0 +1,273 @@
+// LeetCode #2674: Split a Circular Linked List --
+// differential test of the three arms against a literal oracle,
+// with eight more properties. Cases are random cycles from the
+// LCG (2..21 nodes, values in 0..999999), the same generation
+// as each arm's harness.
+
+// ---- split_circular_linked_list.kara ----
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn a0_build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn a0_nxt(node: Node) -> Node {
+    match node.next {
+        Some(next) => next,
+        None => node,
+    }
+}
+
+fn a0_collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        current = a0_nxt(current);
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+fn a0_split_circular_linked_list(values: Vec[i64]) -> Vec[Vec[i64]] {
+    let head = a0_build_cycle(values);
+    // slow ends on the first half's tail: fast laps the cycle two
+    // steps at a time and stops when its next step (or the one
+    // after) would land back on the head, which leaves slow
+    // ceil(n / 2) - 1 steps from the head for both parities.
+    let mut slow = head;
+    let mut fast = head;
+    while not a0_nxt(fast).ref_eq(head) and not a0_nxt(a0_nxt(fast)).ref_eq(head) {
+        slow = a0_nxt(slow);
+        fast = a0_nxt(a0_nxt(fast));
+    }
+    let second = a0_nxt(slow);
+    let mut last = second;
+    while not a0_nxt(last).ref_eq(head) {
+        last = a0_nxt(last);
+    }
+    slow.next = Some(head);
+    last.next = Some(second);
+    [a0_collect_cycle(head), a0_collect_cycle(second)]
+}
+
+// ---- split_circular_linked_list_solution.kara ----
+
+fn a1_build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn a1_nxt(node: Node) -> Node {
+    match node.next {
+        Some(next) => next,
+        None => node,
+    }
+}
+
+fn a1_collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        current = a1_nxt(current);
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn split_circular_linked_list(values: Vec[i64]) -> Vec[Vec[i64]] {
+        let head = a1_build_cycle(values);
+        let mut n: i64 = 1;
+        let mut current = a1_nxt(head);
+        while not current.ref_eq(head) {
+            n += 1;
+            current = a1_nxt(current);
+        }
+        let half = (n + 1) / 2;
+        let mut tail = head;
+        for _ in 1..half {
+            tail = a1_nxt(tail);
+        }
+        let second = a1_nxt(tail);
+        let mut last = second;
+        while not a1_nxt(last).ref_eq(head) {
+            last = a1_nxt(last);
+        }
+        tail.next = Some(head);
+        last.next = Some(second);
+        [a1_collect_cycle(head), a1_collect_cycle(second)]
+    }
+}
+
+// ---- split_circular_linked_list_brute.kara ----
+
+fn a2_build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn a2_collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        match current.next {
+            Some(next) => { current = next; }
+            None => { break; }
+        }
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+fn a2_split_circular_linked_list(values: Vec[i64]) -> Vec[Vec[i64]] {
+    let n = values.len();
+    let half = (n + 1) / 2;
+    let first: Vec[i64] = values[0..half].to_vec();
+    let second: Vec[i64] = values[half..n].to_vec();
+    [a2_collect_cycle(a2_build_cycle(first)), a2_collect_cycle(a2_build_cycle(second))]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: take/skip over the values, read off the statement.
+// The first half is exactly the first ceil(n / 2) values; no arm
+// computes it with iterators (the brute slices, the other two
+// walk nodes).
+fn oracle(values: Vec[i64]) -> Vec[Vec[i64]] {
+    let half = (values.len() + 1) / 2;
+    [values.iter().take(half).collect(),
+     values.iter().skip(half).collect()]
+}
+
+fn concat(parts: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    for v in parts[0].iter() { result.push(v); }
+    for v in parts[1].iter() { result.push(v); }
+    result
+}
+
+fn scaled(values: Vec[i64], factor: i64) -> Vec[i64] {
+    values.iter().map(|v| v * factor).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_split(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2674;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 20;
+        let mut values: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            values.push(next_random(mut seed) % 1000000);
+        }
+        let want = oracle(values);
+        let a0 = a0_split_circular_linked_list(values);
+        let a1 = Solution1.split_circular_linked_list(values);
+        let a2 = a2_split_circular_linked_list(values);
+        t.eq_split(a0, want);  // P1 arms = literal oracle
+        t.eq_split(a1, want);
+        t.eq_split(a2, want);
+        t.eq(want[0].len(), (n + 1) / 2);  // P2 first half is ceil(n / 2), second the rest
+        t.eq(want[1].len(), n / 2);
+        t.eq_vec(concat(want), values);  // P3 concatenating the halves restores the cycle
+        t.eq(want[0].iter().sum() + want[1].iter().sum(),
+             values.iter().sum());  // P4 the total is preserved
+        // P5 appending two values moves the boundary one node
+        // later: the new first half gains the old second half's
+        // head, the new second half is the old second half
+        // shifted, ending in the appended pair.
+        let mut appended = values.clone();
+        appended.push(7);
+        appended.push(11);
+        let mut want_first = want[0].clone();
+        want_first.push(want[1][0]);
+        let mut want_second: Vec[i64] =
+            want[1].iter().skip(1).collect();
+        want_second.push(7);
+        want_second.push(11);
+        t.eq_split(a1_appended(appended), [want_first, want_second]);
+        // P6 scaling the values scales both halves.
+        t.eq_split(a2_split_circular_linked_list(scaled(values, 3)),
+                   [scaled(want[0], 3), scaled(want[1], 3)]);
+        // P7 splitting the doubled cycle returns the cycle twice:
+        // 2n nodes split at n.
+        let mut doubled = values.clone();
+        for v in values.iter() { doubled.push(v); }
+        t.eq_split(a0_split_circular_linked_list(doubled),
+                   [values.clone(), values.clone()]);
+        t.yes(want[0].len() >= want[1].len()
+              and want[1].len() >= 1);  // P8 neither half is empty, first never shorter
+        t.eq_split(a0, a1);  // P9 arms agree
+        t.eq_split(a0, a2);
+        for part in want.iter() {
+            check = (check * 131 + part.len()) % 1000000007;
+            for got in part.iter() {
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+// P5 goes through the Solution arm under a plain name, so the
+// property reads as a statement about cycles, not about arms.
+fn a1_appended(values: Vec[i64]) -> Vec[Vec[i64]] {
+    Solution1.split_circular_linked_list(values)
+}

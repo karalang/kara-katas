@@ -1,0 +1,88 @@
+// LeetCode #2674 bench -- Kara: the star arm (rebuild the cycle
+// as shared struct Node values, slow/fast pointers to the first
+// half's tail, rewire two next fields, collect both cycles) on
+// 2000 random cycles from the LCG: 800..1200 nodes, values in
+// 0..999. The checksum folds in each half's length and then
+// each value, first half then second.
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn nxt(node: Node) -> Node {
+    match node.next {
+        Some(next) => next,
+        None => node,
+    }
+}
+
+fn collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        current = nxt(current);
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+fn split_circular_linked_list(values: Vec[i64]) -> Vec[Vec[i64]] {
+    let head = build_cycle(values);
+    // slow ends on the first half's tail: fast laps the cycle two
+    // steps at a time and stops when its next step (or the one
+    // after) would land back on the head, which leaves slow
+    // ceil(n / 2) - 1 steps from the head for both parities.
+    let mut slow = head;
+    let mut fast = head;
+    while not nxt(fast).ref_eq(head) and not nxt(nxt(fast)).ref_eq(head) {
+        slow = nxt(slow);
+        fast = nxt(nxt(fast));
+    }
+    let second = nxt(slow);
+    let mut last = second;
+    while not nxt(last).ref_eq(head) {
+        last = nxt(last);
+    }
+    slow.next = Some(head);
+    last.next = Some(second);
+    [collect_cycle(head), collect_cycle(second)]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 2674;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 800 + next_random(mut seed) % 401;
+        let mut values: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            values.push(next_random(mut seed) % 1000);
+        }
+        let parts = split_circular_linked_list(values);
+        for part in parts.iter() {
+            check = (check * 131 + part.len()) % 1000000007;
+            for got in part.iter() {
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"2000 random cases: checksum {check}");
+}
