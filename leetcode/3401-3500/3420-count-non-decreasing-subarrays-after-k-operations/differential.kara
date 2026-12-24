@@ -1,0 +1,428 @@
+// LeetCode #3420: Count Non-Decreasing Subarrays
+// After K Operations -- differential test of the
+// three arms against a literal oracle, with ten
+// more properties. Cases are random small arrays
+// from the LCG (n in 1..12, k in 0..10, values in
+// 0..6), small enough for the brute arm to
+// enumerate every subarray and for the oracle to
+// simulate the increments on a copy of each one.
+
+// ---- count_non_decreasing_subarrays_after_k_operations.kara ----
+
+fn a0_count_non_decreasing_subarrays_after_k_operations(nums: Vec[i64], k: i64) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut blocks: VecDeque[(i64, i64)] = VecDeque.new();
+    let mut cost: i64 = 0;
+    let mut r = n - 1;
+    let mut ans: i64 = 0;
+    for l in (0..n).rev() {
+        let x = nums[l];
+        // prepend x: merge every front block whose
+        // level it reaches or passes into one block
+        // at level x, charging the raise per element
+        let mut merged: i64 = 1;
+        while blocks.len() > 0 and blocks[0].0 <= x {
+            cost += (x - blocks[0].0) * blocks[0].1;
+            merged += blocks[0].1;
+            blocks.pop_front();
+        }
+        blocks.push_front((x, merged));
+        // shrink from the right until the window
+        // [l, r] is affordable again
+        while cost > k and r >= l {
+            let back = blocks.len() - 1;
+            let (value, count) = blocks[back];
+            cost -= value - nums[r];
+            if count == 1 {
+                blocks.pop_back();
+            } else {
+                blocks[back] = (value, count - 1);
+            }
+            r -= 1;
+        }
+        if r >= l {
+            ans += r - l + 1;
+        }
+    }
+    ans
+}
+
+// ---- count_non_decreasing_subarrays_after_k_operations_solution.kara ----
+
+struct Seg1 {
+    mn: Vec[i64],
+    mx: Vec[i64],
+    mn_m: Vec[i64],
+    mx_m: Vec[i64],
+    lz_a: Vec[i64],
+    lz_b: Vec[i64],
+    asg: Vec[i64],
+    has: Vec[i64],
+}
+
+impl Seg1 {
+    // add da * M + db to every cost in the node,
+    // where M is each position's current subarray
+    // maximum. Costs and maxima are both
+    // non-increasing in l, so the node's minimum
+    // cost sits with its minimum M and its maximum
+    // cost with its maximum M. When an assignment
+    // tag is pending every M in the node already
+    // equals it, so the da part folds into the
+    // uniform tag instead of the M-multiplier tag
+    // (which still refers to the pre-assignment
+    // maxima the children hold).
+    fn apply_alpha(mut ref self, node: i64, da: i64, db: i64) {
+        self.mn[node] += da * self.mn_m[node] + db;
+        self.mx[node] += da * self.mx_m[node] + db;
+        if self.has[node] == 1 {
+            self.lz_b[node] += da * self.asg[node] + db;
+        } else {
+            self.lz_a[node] += da;
+            self.lz_b[node] += db;
+        }
+    }
+
+    fn apply_assign(mut ref self, node: i64, value: i64) {
+        self.mn_m[node] = value;
+        self.mx_m[node] = value;
+        self.asg[node] = value;
+        self.has[node] = 1;
+    }
+
+    fn push(mut ref self, node: i64) {
+        if self.lz_a[node] != 0 or self.lz_b[node] != 0 {
+            let da = self.lz_a[node];
+            let db = self.lz_b[node];
+            self.apply_alpha(node * 2, da, db);
+            self.apply_alpha(node * 2 + 1, da, db);
+            self.lz_a[node] = 0;
+            self.lz_b[node] = 0;
+        }
+        if self.has[node] == 1 {
+            let value = self.asg[node];
+            self.apply_assign(node * 2, value);
+            self.apply_assign(node * 2 + 1, value);
+            self.has[node] = 0;
+        }
+    }
+
+    fn pull(mut ref self, node: i64) {
+        self.mn[node] = self.mn[node * 2].min(self.mn[node * 2 + 1]);
+        self.mx[node] = self.mx[node * 2].max(self.mx[node * 2 + 1]);
+        self.mn_m[node] = self.mn_m[node * 2].min(self.mn_m[node * 2 + 1]);
+        self.mx_m[node] = self.mx_m[node * 2].max(self.mx_m[node * 2 + 1]);
+    }
+
+    fn range_alpha(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        ql: i64,
+        qr: i64,
+        da: i64,
+        db: i64,
+    ) {
+        if qr <= lo or hi <= ql {
+            return;
+        }
+        if ql <= lo and hi <= qr {
+            self.apply_alpha(node, da, db);
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.range_alpha(node * 2, lo, mid, ql, qr, da, db);
+        self.range_alpha(node * 2 + 1, mid, hi, ql, qr, da, db);
+        self.pull(node);
+    }
+
+    fn range_assign(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        ql: i64,
+        qr: i64,
+        value: i64,
+    ) {
+        if qr <= lo or hi <= ql {
+            return;
+        }
+        if ql <= lo and hi <= qr {
+            self.apply_assign(node, value);
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.range_assign(node * 2, lo, mid, ql, qr, value);
+        self.range_assign(node * 2 + 1, mid, hi, ql, qr, value);
+        self.pull(node);
+    }
+
+    fn point_set(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        idx: i64,
+        value: i64,
+    ) {
+        if hi - lo == 1 {
+            self.mn[node] = 0;
+            self.mx[node] = 0;
+            self.mn_m[node] = value;
+            self.mx_m[node] = value;
+            self.lz_a[node] = 0;
+            self.lz_b[node] = 0;
+            self.has[node] = 0;
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        if idx < mid {
+            self.point_set(node * 2, lo, mid, idx, value);
+        } else {
+            self.point_set(node * 2 + 1, mid, hi, idx, value);
+        }
+        self.pull(node);
+    }
+
+    // how many positions in [0, qr) have cost <= k;
+    // a node entirely affordable contributes its
+    // whole length, one entirely over budget none
+    fn count_le(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        qr: i64,
+        k: i64,
+    ) -> i64 {
+        if lo >= qr or self.mn[node] > k {
+            return 0;
+        }
+        if hi <= qr and self.mx[node] <= k {
+            return hi - lo;
+        }
+        if hi - lo == 1 {
+            return 1;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.count_le(node * 2, lo, mid, qr, k)
+            + self.count_le(node * 2 + 1, mid, hi, qr, k)
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_non_decreasing_subarrays_after_k_operations(nums: Vec[i64], k: i64) -> i64 {
+        if nums.len() == 0 {
+            return 0;
+        }
+        let n = nums.len();
+        let size = 4 * n + 5;
+        let inf = 1000000000000000;
+        let mut seg = Seg1 {
+            mn: Vec.filled(size, inf),
+            mx: Vec.filled(size, -inf),
+            mn_m: Vec.filled(size, inf),
+            mx_m: Vec.filled(size, -inf),
+            lz_a: Vec.filled(size, 0),
+            lz_b: Vec.filled(size, 0),
+            asg: Vec.filled(size, 0),
+            has: Vec.filled(size, 0),
+        };
+        // monotonic stack of (value, count) blocks of
+        // equal subarray maximum over the starts
+        // l = 0..r, values strictly decreasing
+        let mut stack: Vec[(i64, i64)] = Vec.new();
+        let mut ans: i64 = 0;
+        for r in 0..n {
+            let x = nums[r];
+            let mut popped: i64 = 0;
+            while stack.len() > 0 and stack[stack.len() - 1].0 <= x {
+                popped += stack[stack.len() - 1].1;
+                stack.pop();
+            }
+            let boundary = r - popped;
+            // starts whose maximum exceeds x pay the
+            // new element's deficit M - x; starts the
+            // stack popped have their maximum raised
+            // to x and pay nothing for it
+            if boundary > 0 {
+                seg.range_alpha(1, 0, n, 0, boundary, 1, -x);
+            }
+            if popped > 0 {
+                seg.range_assign(1, 0, n, boundary, r, x);
+            }
+            seg.point_set(1, 0, n, r, x);
+            stack.push((x, popped + 1));
+            ans += seg.count_le(1, 0, n, r + 1, k);
+        }
+        ans
+    }
+}
+
+// ---- count_non_decreasing_subarrays_after_k_operations_brute.kara ----
+
+fn a2_count_non_decreasing_subarrays_after_k_operations(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        let mut running_max = nums[l];
+        let mut cost: i64 = 0;
+        for r in l..n {
+            running_max = running_max.max(nums[r]);
+            cost += running_max - nums[r];
+            if cost <= k {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: for every subarray, copy it and
+// simulate the operations literally -- walk the
+// copy left to right, incrementing each element
+// up to its predecessor whenever it falls below,
+// and count the increments spent. No arm does
+// this: the star sweeps a block deque from the
+// right, the solution arm maintains per-start
+// costs in a lazy segment tree, and the brute
+// sums prefix-maximum deficits without ever
+// materializing the raised array.
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut a: Vec[i64] = Vec.new();
+            for i in l..r + 1 {
+                a.push(nums[i]);
+            }
+            let mut ops: i64 = 0;
+            for i in 1..a.len() {
+                if a[i] < a[i - 1] {
+                    ops += a[i - 1] - a[i];
+                    a[i] = a[i - 1];
+                }
+            }
+            if ops <= k {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the long corridors: 100000 strictly decreasing
+    // values at k = 0 afford only the singletons,
+    // and 100000 increasing values afford every
+    // subarray. The brute arm is not asked -- its
+    // subarray enumeration is quadratic -- while
+    // the star's deque holds 100000 blocks on the
+    // increasing corridor and the solution arm's
+    // stack does on the decreasing one.
+    let decreasing: Vec[i64] = (0..100000).map(|i| 100000 - i).collect();
+    let increasing: Vec[i64] = (0..100000).map(|i| i).collect();
+    t.eq(a0_count_non_decreasing_subarrays_after_k_operations(decreasing, 0), 100000);
+    t.eq(Solution1.count_non_decreasing_subarrays_after_k_operations(decreasing, 0), 100000);
+    t.eq(a0_count_non_decreasing_subarrays_after_k_operations(increasing, 0), 5000050000);
+    t.eq(Solution1.count_non_decreasing_subarrays_after_k_operations(increasing, 0), 5000050000);
+    let mut seed = 3420;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = next_random(mut seed) % 11;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 7);
+        }
+        let want = oracle(nums, k);
+        let a0 = a0_count_non_decreasing_subarrays_after_k_operations(nums, k);
+        let a1 = Solution1.count_non_decreasing_subarrays_after_k_operations(nums, k);
+        let a2 = a2_count_non_decreasing_subarrays_after_k_operations(nums, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let total = n * (n + 1) / 2;
+        // P2 bounds: every singleton is affordable at
+        // k >= 0, and no count exceeds all subarrays.
+        t.yes(want >= n and want <= total);
+        // P3 a larger budget never counts fewer
+        // subarrays, and never more than all of them.
+        let more = a0_count_non_decreasing_subarrays_after_k_operations(nums, k + 3);
+        t.yes(more >= want and more <= total);
+        // P4 a huge budget affords every subarray:
+        // costs here stay under 6 * 11 = 66.
+        t.eq(a0_count_non_decreasing_subarrays_after_k_operations(nums, 1000000), total);
+        // P5 at k = 0 exactly the subarrays inside
+        // maximal non-decreasing runs count.
+        let mut runs: i64 = 0;
+        let mut run: i64 = 1;
+        for i in 1..n {
+            if nums[i] >= nums[i - 1] {
+                run += 1;
+            } else {
+                runs += run * (run + 1) / 2;
+                run = 1;
+            }
+        }
+        runs += run * (run + 1) / 2;
+        t.eq(a0_count_non_decreasing_subarrays_after_k_operations(nums, 0), runs);
+        // P6 scaling every value and the budget by 3
+        // scales every deficit by 3 and changes
+        // nothing.
+        let scaled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        t.eq(Solution1.count_non_decreasing_subarrays_after_k_operations(scaled, 3 * k), want);
+        // P7 shifting every value up by 5 leaves
+        // every deficit unchanged.
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 5).collect();
+        t.eq(a2_count_non_decreasing_subarrays_after_k_operations(shifted, k), want);
+        // P8 the same values sorted ascending are
+        // already non-decreasing: every subarray
+        // counts at any k >= 0.
+        let mut sorted = nums.clone();
+        sorted.sort();
+        t.eq(a0_count_non_decreasing_subarrays_after_k_operations(sorted, k), total);
+        // P9 a constant array likewise counts every
+        // subarray.
+        t.eq(a0_count_non_decreasing_subarrays_after_k_operations(Vec.filled(n, nums[0]), k), total);
+        // P10 a smaller budget never counts more.
+        t.yes(a0_count_non_decreasing_subarrays_after_k_operations(nums, (k - 1).max(0)) <= want);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

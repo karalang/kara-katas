@@ -1,0 +1,298 @@
+// LeetCode #3420: Count Non-Decreasing Subarrays
+// After K Operations -- the Solution arm: sweep the
+// right end and maintain, for every start l, the
+// cost of the subarray [l, r] ending here. Extending
+// r by x = nums[r] charges each start the new
+// element's deficit below its subarray maximum M:
+// max(0, M - x), and raises M to max(M, x). The
+// starts split by M into monotonic-stack blocks
+// (value, count), values strictly decreasing in l;
+// the blocks at value <= x are popped and merged
+// into the new start's block, which locates the
+// boundary between the two kinds of update.
+//
+// A lazy segment tree over starts holds each cost
+// and maximum. Starts before the boundary get
+// cost += M - x, an add of the form da * M + db
+// with da = 1, db = -x; starts from the boundary
+// get M assigned to x at no cost; the new start
+// enters at cost 0, M = x. Counting the starts
+// with cost <= k is a walk that prunes nodes whose
+// minimum cost is over budget and takes whole
+// nodes whose maximum cost is within it. Each step
+// is a constant number of O(log n) range updates
+// and one count, so O(n log n) time, O(n) space.
+// Costs reach about 10^5 * 10^9 = 10^14, inside
+// i64; inactive starts sit at a 10^15 sentinel.
+
+struct Seg {
+    mn: Vec[i64],
+    mx: Vec[i64],
+    mn_m: Vec[i64],
+    mx_m: Vec[i64],
+    lz_a: Vec[i64],
+    lz_b: Vec[i64],
+    asg: Vec[i64],
+    has: Vec[i64],
+}
+
+impl Seg {
+    // add da * M + db to every cost in the node,
+    // where M is each position's current subarray
+    // maximum. Costs and maxima are both
+    // non-increasing in l, so the node's minimum
+    // cost sits with its minimum M and its maximum
+    // cost with its maximum M. When an assignment
+    // tag is pending every M in the node already
+    // equals it, so the da part folds into the
+    // uniform tag instead of the M-multiplier tag
+    // (which still refers to the pre-assignment
+    // maxima the children hold).
+    fn apply_alpha(mut ref self, node: i64, da: i64, db: i64) {
+        self.mn[node] += da * self.mn_m[node] + db;
+        self.mx[node] += da * self.mx_m[node] + db;
+        if self.has[node] == 1 {
+            self.lz_b[node] += da * self.asg[node] + db;
+        } else {
+            self.lz_a[node] += da;
+            self.lz_b[node] += db;
+        }
+    }
+
+    fn apply_assign(mut ref self, node: i64, value: i64) {
+        self.mn_m[node] = value;
+        self.mx_m[node] = value;
+        self.asg[node] = value;
+        self.has[node] = 1;
+    }
+
+    fn push(mut ref self, node: i64) {
+        if self.lz_a[node] != 0 or self.lz_b[node] != 0 {
+            let da = self.lz_a[node];
+            let db = self.lz_b[node];
+            self.apply_alpha(node * 2, da, db);
+            self.apply_alpha(node * 2 + 1, da, db);
+            self.lz_a[node] = 0;
+            self.lz_b[node] = 0;
+        }
+        if self.has[node] == 1 {
+            let value = self.asg[node];
+            self.apply_assign(node * 2, value);
+            self.apply_assign(node * 2 + 1, value);
+            self.has[node] = 0;
+        }
+    }
+
+    fn pull(mut ref self, node: i64) {
+        self.mn[node] = self.mn[node * 2].min(self.mn[node * 2 + 1]);
+        self.mx[node] = self.mx[node * 2].max(self.mx[node * 2 + 1]);
+        self.mn_m[node] = self.mn_m[node * 2].min(self.mn_m[node * 2 + 1]);
+        self.mx_m[node] = self.mx_m[node * 2].max(self.mx_m[node * 2 + 1]);
+    }
+
+    fn range_alpha(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        ql: i64,
+        qr: i64,
+        da: i64,
+        db: i64,
+    ) {
+        if qr <= lo or hi <= ql {
+            return;
+        }
+        if ql <= lo and hi <= qr {
+            self.apply_alpha(node, da, db);
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.range_alpha(node * 2, lo, mid, ql, qr, da, db);
+        self.range_alpha(node * 2 + 1, mid, hi, ql, qr, da, db);
+        self.pull(node);
+    }
+
+    fn range_assign(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        ql: i64,
+        qr: i64,
+        value: i64,
+    ) {
+        if qr <= lo or hi <= ql {
+            return;
+        }
+        if ql <= lo and hi <= qr {
+            self.apply_assign(node, value);
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.range_assign(node * 2, lo, mid, ql, qr, value);
+        self.range_assign(node * 2 + 1, mid, hi, ql, qr, value);
+        self.pull(node);
+    }
+
+    fn point_set(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        idx: i64,
+        value: i64,
+    ) {
+        if hi - lo == 1 {
+            self.mn[node] = 0;
+            self.mx[node] = 0;
+            self.mn_m[node] = value;
+            self.mx_m[node] = value;
+            self.lz_a[node] = 0;
+            self.lz_b[node] = 0;
+            self.has[node] = 0;
+            return;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        if idx < mid {
+            self.point_set(node * 2, lo, mid, idx, value);
+        } else {
+            self.point_set(node * 2 + 1, mid, hi, idx, value);
+        }
+        self.pull(node);
+    }
+
+    // how many positions in [0, qr) have cost <= k;
+    // a node entirely affordable contributes its
+    // whole length, one entirely over budget none
+    fn count_le(
+        mut ref self,
+        node: i64,
+        lo: i64,
+        hi: i64,
+        qr: i64,
+        k: i64,
+    ) -> i64 {
+        if lo >= qr or self.mn[node] > k {
+            return 0;
+        }
+        if hi <= qr and self.mx[node] <= k {
+            return hi - lo;
+        }
+        if hi - lo == 1 {
+            return 1;
+        }
+        self.push(node);
+        let mid = (lo + hi) / 2;
+        self.count_le(node * 2, lo, mid, qr, k)
+            + self.count_le(node * 2 + 1, mid, hi, qr, k)
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_non_decreasing_subarrays_after_k_operations(nums: Vec[i64], k: i64) -> i64 {
+        if nums.len() == 0 {
+            return 0;
+        }
+        let n = nums.len();
+        let size = 4 * n + 5;
+        let inf = 1000000000000000;
+        let mut seg = Seg {
+            mn: Vec.filled(size, inf),
+            mx: Vec.filled(size, -inf),
+            mn_m: Vec.filled(size, inf),
+            mx_m: Vec.filled(size, -inf),
+            lz_a: Vec.filled(size, 0),
+            lz_b: Vec.filled(size, 0),
+            asg: Vec.filled(size, 0),
+            has: Vec.filled(size, 0),
+        };
+        // monotonic stack of (value, count) blocks of
+        // equal subarray maximum over the starts
+        // l = 0..r, values strictly decreasing
+        let mut stack: Vec[(i64, i64)] = Vec.new();
+        let mut ans: i64 = 0;
+        for r in 0..n {
+            let x = nums[r];
+            let mut popped: i64 = 0;
+            while stack.len() > 0 and stack[stack.len() - 1].0 <= x {
+                popped += stack[stack.len() - 1].1;
+                stack.pop();
+            }
+            let boundary = r - popped;
+            // starts whose maximum exceeds x pay the
+            // new element's deficit M - x; starts the
+            // stack popped have their maximum raised
+            // to x and pay nothing for it
+            if boundary > 0 {
+                seg.range_alpha(1, 0, n, 0, boundary, 1, -x);
+            }
+            if popped > 0 {
+                seg.range_assign(1, 0, n, boundary, r, x);
+            }
+            seg.point_set(1, 0, n, r, x);
+            stack.push((x, popped + 1));
+            ans += seg.count_le(1, 0, n, r + 1, k);
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.count_non_decreasing_subarrays_after_k_operations([6, 3, 1, 2, 4, 4], 7),
+        Solution.count_non_decreasing_subarrays_after_k_operations([6, 3, 1, 3, 6], 4),
+        Solution.count_non_decreasing_subarrays_after_k_operations([], 0),
+        Solution.count_non_decreasing_subarrays_after_k_operations([5], 0),
+        Solution.count_non_decreasing_subarrays_after_k_operations([5, 5, 5], 0),
+        Solution.count_non_decreasing_subarrays_after_k_operations([1, 2, 3, 4], 0),
+        Solution.count_non_decreasing_subarrays_after_k_operations([4, 3, 2, 1], 0),
+        Solution.count_non_decreasing_subarrays_after_k_operations([4, 3, 2, 1], 10),
+        Solution.count_non_decreasing_subarrays_after_k_operations([2, 1], 1),
+        Solution.count_non_decreasing_subarrays_after_k_operations([3, 1, 2], 1),
+        Solution.count_non_decreasing_subarrays_after_k_operations([1, 3, 2], 1),
+        Solution.count_non_decreasing_subarrays_after_k_operations([10, 1, 1, 1], 9),
+        Solution.count_non_decreasing_subarrays_after_k_operations([1000000000, 1], 999999998),
+        Solution.count_non_decreasing_subarrays_after_k_operations([2, 2, 1, 2], 1),
+        Solution.count_non_decreasing_subarrays_after_k_operations([5, 4, 3, 2, 1], 3),
+        Solution.count_non_decreasing_subarrays_after_k_operations([1, 1, 2, 1, 2], 0),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 500 values v = (37i + 11) % 100
+    // with k = 500, large enough that the brute arm's
+    // 125250 subarrays stay feasible.
+    let big: Vec[i64] = (0..500).map(|i| (37 * i + 11) % 100).collect();
+    println(f"big case: {Solution.count_non_decreasing_subarrays_after_k_operations(big, 500)}");
+    // 2000 random cases: n in 1..12, k in 0..10,
+    // values in 0..6, small enough for the brute arm
+    // to enumerate every subarray.
+    let mut seed = 3420;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = next_random(mut seed) % 11;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 7);
+        }
+        check = fold_check(check, Solution.count_non_decreasing_subarrays_after_k_operations(nums, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

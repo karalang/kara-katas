@@ -1,0 +1,3 @@
+module count_non_decreasing_subarrays_after_k_operations_bench
+
+go 1.24

@@ -1,0 +1,66 @@
+// LeetCode #3420 bench -- Kara: the star arm
+// (right-to-left sliding window over monotonic
+// blocks) on 20 arrays from the LCG, each 100000
+// long (the constraint maximum) with values in
+// 0..999 and k = 5000. The checksum folds in each
+// answer. Generation is inside the timed region.
+
+fn count_non_decreasing_subarrays_after_k_operations(nums: Vec[i64], k: i64) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut blocks: VecDeque[(i64, i64)] = VecDeque.new();
+    let mut cost: i64 = 0;
+    let mut r = n - 1;
+    let mut ans: i64 = 0;
+    for l in (0..n).rev() {
+        let x = nums[l];
+        // prepend x: merge every front block whose
+        // level it reaches or passes into one block
+        // at level x, charging the raise per element
+        let mut merged: i64 = 1;
+        while blocks.len() > 0 and blocks[0].0 <= x {
+            cost += (x - blocks[0].0) * blocks[0].1;
+            merged += blocks[0].1;
+            blocks.pop_front();
+        }
+        blocks.push_front((x, merged));
+        // shrink from the right until the window
+        // [l, r] is affordable again
+        while cost > k and r >= l {
+            let back = blocks.len() - 1;
+            let (value, count) = blocks[back];
+            cost -= value - nums[r];
+            if count == 1 {
+                blocks.pop_back();
+            } else {
+                blocks[back] = (value, count - 1);
+            }
+            r -= 1;
+        }
+        if r >= l {
+            ans += r - l + 1;
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3420;
+    let mut check: i64 = 0;
+    for _q in 0..20 {
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..100000 {
+            nums.push(next_random(mut seed) % 1000);
+        }
+        let got = count_non_decreasing_subarrays_after_k_operations(nums, 5000);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"20 queries: checksum {check}");
+}
