@@ -1,0 +1,129 @@
+// LeetCode #1910: Remove All Occurrences of a Substring --
+// differential test of the three arms against the literal
+// find-and-splice oracle, with five more properties.
+
+// ---- remove_occurrences.kara ----
+
+fn a0_remove_occurrences(s: String, part: String) -> String {
+    let p: Vec[char] = part.chars().collect();
+    let mut stack: Vec[char] = Vec.new();
+    for c in s.chars() {
+        stack.push(c);
+        if stack.len() >= p.len() {
+            let mut matches = true;
+            for i in 0..p.len() {
+                if stack[stack.len() - p.len() + i] != p[i] { matches = false; }
+            }
+            if matches { stack.truncate(stack.len() - p.len()); }
+        }
+    }
+    let out: String = stack.iter().collect();
+    out
+}
+
+// ---- remove_occurrences_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn remove_occurrences(s: own String, part: own String) -> String {
+        let mut s = s;
+        let plen = part.len();
+        while true {
+            match s.find(part) {
+                Some(i) => { s = f"{s[..i]}{s[i + plen..]}"; }
+                None => { break; }
+            }
+        }
+        s
+    }
+}
+
+// ---- remove_occurrences_brute.kara ----
+
+fn a2_remove_occurrences(s: own String, part: own String) -> String {
+    match s.find(part) {
+        Some(i) => a2_remove_occurrences(f"{s[..i]}{s[i + part.len()..]}", part),
+        None => s,
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the problem statement literally -- find the leftmost
+// occurrence of `part`, splice it out, repeat until none is left
+fn oracle(s: String, part: String) -> String {
+    let mut s = s.clone();
+    while true {
+        match s.find(part) {
+            Some(i) => { s = f"{s[..i]}{s[i + part.len()..]}"; }
+            None => { break; }
+        }
+    }
+    s
+}
+
+// is `sub` a subsequence of `s`? (removals only delete, never reorder)
+fn is_subsequence(sub: String, s: String) -> bool {
+    let want: Vec[char] = sub.chars().collect();
+    let mut i = 0;
+    for c in s.chars() {
+        if i < want.len() and c == want[i] { i += 1; }
+    }
+    i == want.len()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % 3) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1910;
+    let mut check: i64 = 0;
+    let parts: Vec[String] = ["abc", "ab", "aa", "bc", "aab"].iter().map(|x| x.to_string()).collect();
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 30;
+        let s = random_string(mut seed, n);
+        let part = parts[next_random(mut seed) % 5].clone();
+        let want = oracle(s, part);
+        let a0 = a0_remove_occurrences(s, part);
+        let a1 = Solution1.remove_occurrences(s.clone(), part.clone());
+        let a2 = a2_remove_occurrences(s.clone(), part.clone());
+        t.yes(a0 == want);  // P1 arms = find-and-splice oracle
+        t.yes(a1 == want);
+        t.yes(a2 == want);
+        t.yes(not a0.contains(part));  // P2 the result contains no `part`
+        t.yes(a0_remove_occurrences(a0, part) == a0);  // P3 idempotent
+        t.eq((s.len() - a0.len()) % part.len(), 0);  // P4 whole copies removed
+        t.yes(is_subsequence(a0, s));  // P5 the result is a subsequence
+        t.yes(a0 == a1);  // P6 arms agree
+        t.yes(a0 == a2);
+        for c in want.chars() {
+            check = (check * 131 + (c as i64)) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
