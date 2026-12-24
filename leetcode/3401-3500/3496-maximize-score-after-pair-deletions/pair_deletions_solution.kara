@@ -1,0 +1,127 @@
+// LeetCode #3496: Maximize Score After Pair
+// Deletions -- the Solution arm: one explicit
+// left-to-right pass. The same reverse-thinking
+// identity as the star (score = total minus the
+// surviving block, one element for odd n and one
+// adjacent pair for even n), but computed with a
+// hand-written loop that carries the previous
+// element and tracks the total, the minimum single
+// element and the minimum adjacent-pair sum in
+// three scalars -- no iterators, no pair-sum
+// vector. O(n) time, O(1) space.
+
+struct Solution {}
+
+impl Solution {
+    fn max_score(nums: Vec[i64]) -> i64 {
+        let mut total = 0;
+        let mut min_single = nums[0];
+        let mut min_pair = 0;
+        let mut prev = 0;
+        for i in 0..nums.len() {
+            total += nums[i];
+            if nums[i] < min_single {
+                min_single = nums[i];
+            }
+            if i > 0 {
+                let pair = prev + nums[i];
+                if i == 1 or pair < min_pair {
+                    min_pair = pair;
+                }
+            }
+            prev = nums[i];
+        }
+        if nums.len() % 2 == 1 {
+            return total - min_single;
+        }
+        total - min_pair
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // answers can be negative, so fold the residue
+    // back into 0..1000000007
+    ((check * 131 + got) % 1000000007 + 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// one array of length n from the LCG stream, values
+// in -bound..=bound.
+fn random_nums(
+    seed: mut ref i64,
+    n: i64,
+    bound: i64,
+) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % (2 * bound + 1) - bound);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_score([2, 4, 1]),
+        Solution.max_score([5, -1, 4, 2]),
+        Solution.max_score([7]),
+        Solution.max_score([-5]),
+        Solution.max_score([7, 8]),
+        Solution.max_score([-3, -4]),
+        Solution.max_score([1, 2, 3]),
+        Solution.max_score([3, 2, 1]),
+        Solution.max_score([-1, -2, -3]),
+        Solution.max_score([10, -100, 10]),
+        Solution.max_score([4, 1, 3, 2, 6]),
+        Solution.max_score([5, 2, 8, 1, 7, 3]),
+        Solution.max_score([0, 0, 0]),
+        Solution.max_score([0, 0, 0, 0]),
+        Solution.max_score([-5, -1, -4, -2]),
+        Solution.max_score([10000, 10000, 10000]),
+        Solution.max_score([-10000, -10000, -10000, -10000]),
+        Solution.max_score([2, -1, 2, -1, 2]),
+        Solution.max_score([8, 3, 5, 1]),
+        Solution.max_score([1, 100, 2, 100, 3]),
+        Solution.max_score([6, 6, 6, 6, 6, 6]),
+        Solution.max_score([-2, 5, -2, 5, -2]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 500 (even, so an adjacent
+    // pair survives), values in -10000..=10000 from
+    // the LCG (seed 1234567). 500 is as large as the
+    // brute arm's O(n^2) interval table comfortably
+    // allows in the harness; the star and Solution
+    // arms are linear and handle the constraint
+    // maximum in the bench. The checksum folds in
+    // the answer.
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..500 {
+        // scale the 0..32767 draw onto
+        // -10000..=10000; a bare % 20001 would
+        // double-weight the low residues and skew
+        // every value negative
+        nums.push(next_random(mut seed) * 20001 / 32768 - 10000);
+    }
+    println(f"big case: checksum {fold_check(0, Solution.max_score(nums))}");
+    // 1000 random cases from the LCG (seed 3496),
+    // within the constraints: n in 1..=12 drawn
+    // first, then values in -10..=10 -- both
+    // parities, singletons, pairs, all-negative
+    // arrays and negative answers are all common.
+    let mut seed = 3496;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums = random_nums(mut seed, n, 10);
+        check = fold_check(check, Solution.max_score(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
