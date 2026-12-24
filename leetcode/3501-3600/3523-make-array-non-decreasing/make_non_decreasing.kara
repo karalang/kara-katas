@@ -1,0 +1,110 @@
+// LeetCode #3523: Make Array
+// Non-decreasing -- the star arm: one
+// iterator fold carrying the running
+// maximum. Replacing a subarray by its
+// maximum partitions the array into
+// segments whose maxima must be
+// non-decreasing. The maximum element of
+// each segment is at least everything
+// before it (earlier elements are at most
+// their own segment's maximum, which is at
+// most this segment's), so every segment
+// owns a distinct prefix-record position:
+// an element at least the maximum of all
+// elements before it. That bounds the
+// answer by the number of records, and
+// cutting just after each record (the
+// tail after the last record joins its
+// segment) achieves it, since record
+// values are non-decreasing. So the
+// answer is exactly the record count,
+// which a fold over (running maximum,
+// count) computes in one pass. O(n) time,
+// O(1) space.
+
+fn make_non_decreasing(nums: ref Vec[i64]) -> i64 {
+    let (_best, count) = nums.iter()
+        .fold((0, 0), |(best, count), x| {
+            if *x >= best {
+                (*x, count + 1)
+            } else {
+                (best, count)
+            }
+        });
+    count
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: length in 1..=12 drawn
+// first, then that many values in 1..=5.
+// The small length keeps the brute arm's
+// partition enumeration feasible on the
+// identical generation, and the small
+// values force plenty of ties.
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+// The big case: 20 values in 1..=20 from
+// the LCG (seed 1234567). Long enough to
+// be interesting, short enough that the
+// brute arm's 2^19 partitions stay
+// feasible on the identical generation.
+fn big_case() -> Vec[i64] {
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..20 {
+        nums.push(1 + next_random(mut seed) % 20);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [4, 2, 5, 3, 5],
+        [1, 2, 3],
+        [1],
+        [5, 4, 3, 2, 1],
+        [3, 3, 3],
+        [2, 1, 2],
+        [2, 3, 1, 3],
+        [10, 1, 2, 3],
+        [1, 3, 2, 3, 2, 4],
+        [5, 1, 4, 2, 3],
+        [1, 2, 2, 1, 2],
+        [200000, 1, 200000],
+        [],
+        [7, 7, 6, 7, 6, 7],
+    ];
+    let mut shown: Vec[i64] = [];
+    for nums in cases.iter() {
+        shown.push(make_non_decreasing(nums));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    println(f"big case: checksum {(0 * 131 + make_non_decreasing(big_case())) % 1000000007}");
+    // 1000 random cases from the LCG (seed
+    // 3523), generated as in random_case.
+    // The checksum folds in each answer as
+    // check = (check * 131 + got) % 1000000007.
+    let mut seed = 3523;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = (check * 131 + make_non_decreasing(nums))
+            % 1000000007;
+    }
+    println(f"1000 random cases: checksum {check}");
+}

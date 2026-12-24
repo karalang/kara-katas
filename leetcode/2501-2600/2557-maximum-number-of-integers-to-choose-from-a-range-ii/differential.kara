@@ -1,0 +1,328 @@
+// LeetCode #2557: Maximum Number of Integers to Choose
+// From a Range II -- differential test of the three arms
+// against the statement read literally, with six more
+// properties and a fixed set of extreme cases. The
+// oracle enumerates every subset of [1, n] as a bitmask,
+// keeps those holding no banned value and summing to at
+// most max_sum, and answers the largest size -- it
+// assumes neither that the smallest allowed integers are
+// optimal nor any arithmetic series. Random cases keep
+// n <= 11 so the enumeration is at most 2048 subsets:
+// 0..9 banned values in 1..n + 3 (duplicates and values
+// past n occur) and a max_sum under 80, or a wide one up
+// to about 10^9 every eighth case. The extreme cases at
+// the end (n = 10^9, max_sum = 10^15 and past it) check
+// the star and Solution arms against values computed
+// independently; the brute arm is not asked there, since
+// its walk would be tens of millions of steps.
+
+// ---- max_count.kara ----
+// LeetCode #2557: Maximum Number of Integers to Choose
+// From a Range II -- the star arm: binary search on the
+// threshold. Taking the smallest allowed integers is
+// optimal (any chosen integer can be swapped for a smaller
+// unchosen allowed one without raising the sum), so the
+// chosen set is always every allowed integer up to some
+// threshold t, and the question is the largest t in
+// [0, n] whose allowed sum fits max_sum. That sum is the
+// arithmetic series t(t + 1) / 2 minus the banned values
+// up to t, read off a sorted, deduplicated copy of the
+// banned list and its prefix sums with partition_point,
+// so each probe costs O(log b) and the search O(log n)
+// probes -- n up to 10^9 is never walked. At the stated
+// constraints t(t + 1) / 2 stays under 5 * 10^17, well
+// inside i64, and the banned prefix sums under 10^14.
+// Banned values outside [1, n] and duplicates are dropped
+// first; an empty banned list, n <= 0 and max_sum <= 0
+// (all outside the stated constraints) answer as the
+// rules read, so the harnesses can exercise them.
+// O(b log b + log n log b) time, O(b) extra space.
+
+fn a0_max_count(banned: Vec[i64], n: i64, max_sum: i64) -> i64 {
+    if n <= 0 or max_sum <= 0 { return 0; }
+    let mut barred: Vec[i64] = banned.iter()
+        .filter(|b| b >= 1 and b <= n).collect();
+    barred.sort();
+    barred.dedup();
+    let prefix: Vec[i64] = barred.iter()
+        .scan(0, |s, b| Some((s + b, s + b))).collect();
+    let mut lo = 0;
+    let mut hi = n;
+    while lo < hi {
+        let mid = lo + (hi - lo + 1) / 2;
+        let k = barred.partition_point(|b| b <= mid);
+        let banned_sum = if k == 0 { 0 } else { prefix[k - 1] };
+        if mid * (mid + 1) / 2 - banned_sum <= max_sum {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo - barred.partition_point(|b| b <= lo)
+}
+
+// ---- max_count_solution.kara ----
+// LeetCode #2557: Maximum Number of Integers to Choose
+// From a Range II -- the Solution arm: greedy over the
+// gaps between banned values, the way a first solution
+// is usually written. The banned values in [1, n] are
+// sorted and deduplicated, and the allowed integers are
+// the gaps between consecutive ones (with 0 and n + 1 as
+// sentinels). Gaps are taken smallest first: a gap
+// [first, last] is taken whole when its arithmetic-series
+// sum fits the remaining budget, and otherwise a binary
+// search inside the gap finds how many of its smallest
+// integers fit, which ends the walk -- every later
+// integer is larger than one that already did not fit.
+// Where the star arm searches one global threshold
+// against banned prefix sums, this arm spends the budget
+// gap by gap and never forms a prefix sum. Gap sums stay
+// under 10^18 at the stated constraints (a gap of at
+// most 10^9 integers each at most 10^9, halved), inside
+// i64. Banned values outside [1, n] and duplicates are
+// dropped first; n <= 0 and max_sum <= 0 answer 0,
+// outside the stated constraints.
+// O(b log b + b) time, O(b) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_count(banned: Vec[i64], n: i64, max_sum: i64) -> i64 {
+        if n <= 0 or max_sum <= 0 { return 0; }
+        let mut barred: Vec[i64] = banned.iter()
+            .filter(|b| b >= 1 and b <= n).collect();
+        barred.sort();
+        barred.dedup();
+        let mut remaining = max_sum;
+        let mut ans = 0;
+        let mut prev = 0;
+        for i in 0..(barred.len() + 1) {
+            let next = if i < barred.len() { barred[i] } else { n + 1 };
+            let first = prev + 1;
+            let last = next - 1;
+            if first <= last {
+                let gap = last - first + 1;
+                let whole = gap * (first + last) / 2;
+                if whole <= remaining {
+                    ans += gap;
+                    remaining -= whole;
+                } else {
+                    let mut lo = 0;
+                    let mut hi = gap;
+                    while lo < hi {
+                        let mid = lo + (hi - lo + 1) / 2;
+                        if mid * (2 * first + mid - 1) / 2 <= remaining {
+                            lo = mid;
+                        } else {
+                            hi = mid - 1;
+                        }
+                    }
+                    return ans + lo;
+                }
+            }
+            prev = next;
+        }
+        ans
+    }
+}
+
+// ---- max_count_brute.kara ----
+// LeetCode #2557: Maximum Number of Integers to Choose
+// From a Range II -- the brute arm: the statement read
+// literally, one integer at a time. Walk i from 1 to n,
+// skip it when the banned list contains it (a linear
+// scan of the list as given, duplicates and values past
+// n included), and take it while the sum allows. The
+// walk stops at the first i past the remaining budget:
+// every later integer is at least i, so none of them
+// can fit either, which is also what keeps the harness's
+// n = 10^9 cases with a small max_sum cheap. With a
+// large max_sum the walk is as long as the answer, so
+// the harness keeps those cases' n small. n <= 0 and
+// max_sum <= 0 answer 0, outside the stated constraints.
+// O(min(n, answer) * b) time, O(1) extra space.
+
+fn a2_max_count(banned: Vec[i64], n: i64, max_sum: i64) -> i64 {
+    if n <= 0 or max_sum <= 0 { return 0; }
+    let mut remaining = max_sum;
+    let mut ans = 0;
+    let mut i = 1;
+    while i <= n and i <= remaining {
+        if not banned.contains(i) {
+            remaining -= i;
+            ans += 1;
+        }
+        i += 1;
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the statement read literally: the largest subset of
+// [1, n] holding no banned value and summing to at most
+// max_sum, by enumeration of all 2^n subsets
+fn oracle(banned: Vec[i64], n: i64, max_sum: i64) -> i64 {
+    if n <= 0 or max_sum <= 0 { return 0; }
+    let mut combos = 1;
+    for _ in 0..n { combos = combos * 2; }
+    let mut best = 0;
+    for mask in 0..combos {
+        let mut sum = 0;
+        let mut count = 0;
+        let mut ok = true;
+        let mut bit = 1;
+        for i in 1..(n + 1) {
+            if (mask / bit) % 2 == 1 {
+                if banned.contains(i) { ok = false; }
+                sum += i;
+                count += 1;
+            }
+            bit = bit * 2;
+        }
+        if ok and sum <= max_sum and count > best { best = count; }
+    }
+    best
+}
+
+// the sum of the first `count` allowed integers, and the
+// smallest allowed integer (0 when there is none)
+fn first_allowed(banned: Vec[i64], n: i64, count: i64) -> (i64, i64) {
+    let mut sum = 0;
+    let mut taken = 0;
+    let mut smallest = 0;
+    let mut i = 1;
+    while i <= n and taken < count {
+        if not banned.contains(i) {
+            if smallest == 0 { smallest = i; }
+            sum += i;
+            taken += 1;
+        }
+        i += 1;
+    }
+    if smallest == 0 {
+        let mut j = 1;
+        while j <= n and smallest == 0 {
+            if not banned.contains(j) { smallest = j; }
+            j += 1;
+        }
+    }
+    (sum, smallest)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768 + next_random(mut seed)
+}
+
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64, i64) {
+    let n = 1 + next_random(mut seed) % 11;
+    let blen = next_random(mut seed) % 10;
+    let mut banned: Vec[i64] = Vec.new();
+    for _ in 0..blen {
+        banned.push(1 + next_random(mut seed) % (n + 3));
+    }
+    let max_sum = if next_random(mut seed) % 8 == 0 {
+        wide_random(mut seed)
+    } else {
+        next_random(mut seed) % 80
+    };
+    (banned, n, max_sum)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2557;
+    let mut check: i64 = 0;
+    for _case in 0..600 {
+        let (banned, n, max_sum) = random_case(mut seed);
+        let want = oracle(banned, n, max_sum);
+        let a0 = a0_max_count(banned, n, max_sum);
+        let a1 = Solution1.max_count(banned, n, max_sum);
+        let a2 = a2_max_count(banned, n, max_sum);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the banned list changes nothing
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = banned.len();
+        while i > 0 {
+            i -= 1;
+            reversed.push(banned[i]);
+        }
+        t.eq(a0_max_count(reversed, n, max_sum), a0);
+        // P3 duplicates and banned values outside [1, n]
+        // change nothing
+        let mut padded = banned.clone();
+        padded.push(n + 1);
+        padded.push(n + 100);
+        padded.push(0);
+        padded.push(-3);
+        if banned.len() > 0 { padded.push(banned[0]); }
+        t.eq(a0_max_count(padded, n, max_sum), a0);
+        // P4 the budget edge, pinned from both sides: at
+        // the sum of the first `a0` allowed integers the
+        // answer is a0, and one below it a0 - 1
+        let (edge, smallest) = first_allowed(banned, n, a0);
+        if a0 > 0 {
+            t.eq(a0_max_count(banned, n, edge), a0);
+            t.eq(a0_max_count(banned, n, edge - 1), a0 - 1);
+        } else {
+            t.eq(a0_max_count(banned, n, 0), 0);
+            t.yes(smallest == 0 or smallest > max_sum);
+        }
+        // P5 a larger budget or a larger range never
+        // lowers the answer
+        t.yes(a0_max_count(banned, n, max_sum + n) >= a0);
+        t.yes(a0_max_count(banned, n + 5, max_sum) >= a0);
+        // P6 banning the smallest allowed integer drops
+        // the answer by at most one: an optimal set loses
+        // at most that one member
+        if smallest > 0 {
+            let mut banned_more = banned.clone();
+            banned_more.push(smallest);
+            let dropped = a0_max_count(banned_more, n, max_sum);
+            t.yes(dropped <= a0 and dropped >= a0 - 1);
+        } else {
+            t.yes(true);
+        }
+        t.eq(a0, a1);  // P7 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    // extreme cases, star and Solution arms only (see the
+    // header): n = 10^9 at max_sum = 10^15, with the
+    // threshold integer itself banned, and budgets past
+    // the constraints that take (nearly) the whole range
+    let extremes: Vec[(Vec[i64], i64, i64, i64)] = [
+        (Vec.new(), 1000000000, 1000000000000000, 44721359),
+        ([1].to_vec(), 1000000000, 1000000000000000, 44721358),
+        ([44721359].to_vec(), 1000000000, 1000000000000000, 44721359),
+        ([1, 2, 3, 4, 5].to_vec(), 1000000000, 1000000000000000, 44721354),
+        (Vec.new(), 1000000000, 500000000500000000, 1000000000),
+        ([1000000000].to_vec(), 1000000000, 500000000500000000, 999999999),
+    ];
+    for (banned, n, max_sum, want) in extremes.iter() {
+        t.eq(a0_max_count(banned, n, max_sum), want);
+        t.eq(Solution1.max_count(banned, n, max_sum), want);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"600 cases + 6 extreme cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

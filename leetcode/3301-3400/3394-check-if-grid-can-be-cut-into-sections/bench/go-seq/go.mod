@@ -1,0 +1,3 @@
+module check_if_grid_can_be_cut_into_sections_bench
+
+go 1.24

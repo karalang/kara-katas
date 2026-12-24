@@ -1,0 +1,200 @@
+// LeetCode #2393: Count Strictly Increasing Subarrays --
+// differential test of the three arms against a break-prefix
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..12 elements, values 1..5), small enough for the
+// triple-loop brute arm and collision-heavy, so equal
+// neighbours resetting the run decide most cases. The oracle
+// assumes no run accounting: it marks every break position k
+// (nums[k] <= nums[k - 1]), prefix-sums the marks, and counts
+// a subarray nums[l..=r] exactly when the prefix sum over the
+// interior positions l + 1..=r is zero -- no break inside.
+
+// ---- count_subarrays.kara ----
+// LeetCode #2393: Count Strictly Increasing Subarrays --
+// the star arm: one scan counting subarrays by where they end.
+// `run` is the length of the strictly increasing run ending at
+// the current element, which is also exactly how many strictly
+// increasing subarrays end there (choose any start inside the
+// run). An element greater than its predecessor extends the
+// run by one; anything else -- a drop or an equal neighbour,
+// since the increase must be strict -- starts a fresh run of
+// length 1, the singleton. Adding `run` at every position
+// counts each subarray once, at its right end. O(n) time,
+// O(1) extra space; the count needs i64 (n = 10^5 all
+// increasing gives ~5 * 10^9).
+
+fn a0_count_subarrays(nums: Vec[i64]) -> i64 {
+    let mut total = 0;
+    let mut run = 0;
+    let mut prev: Option[i64] = None;
+    for x in nums.iter() {
+        run = match prev {
+            Some(p) if x > p => run + 1,
+            _ => 1,
+        };
+        total += run;
+        prev = Some(x);
+    }
+    total
+}
+
+// ---- count_subarrays_solution.kara ----
+// LeetCode #2393: Count Strictly Increasing Subarrays --
+// the Solution arm: split the array into maximal strictly
+// increasing runs and count each run whole. A run of length L
+// contains L * (L + 1) / 2 subarrays and every one of them is
+// strictly increasing, while no strictly increasing subarray
+// can cross a break (a drop or an equal neighbour), so the
+// answer is the sum of that triangular number over the runs.
+// The scan closes a run at each break and flushes the last
+// run after the loop. Where the star arm adds a running count
+// at every position, this arm only adds at run boundaries.
+// O(n) time, O(1) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_subarrays(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n == 0 { return 0; }
+        let mut total = 0;
+        let mut run = 1;
+        for i in 1..n {
+            if nums[i] > nums[i - 1] {
+                run += 1;
+            } else {
+                total += run * (run + 1) / 2;
+                run = 1;
+            }
+        }
+        total + run * (run + 1) / 2
+    }
+}
+
+// ---- count_subarrays_brute.kara ----
+// LeetCode #2393: Count Strictly Increasing Subarrays --
+// the brute arm: enumerate every subarray nums[l..=r] and
+// check it literally, pair by adjacent pair, counting it
+// only if every element exceeds the one before it. Singletons
+// have no pairs to fail, so they always count. No run
+// structure is assumed -- this is the definition, checked
+// subarray by subarray. O(n^3), so the harness keeps n <= 12.
+
+fn a2_count_subarrays(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut total = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut increasing = true;
+            for k in (l + 1)..(r + 1) {
+                if nums[k] <= nums[k - 1] {
+                    increasing = false;
+                    break;
+                }
+            }
+            if increasing { total += 1; }
+        }
+    }
+    total
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: prefix[t] counts breaks at positions < t, so
+// nums[l..=r] is strictly increasing iff
+// prefix[r + 1] - prefix[l + 1] == 0
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        let is_break = if i > 0 and nums[i] <= nums[i - 1] { 1 } else { 0 };
+        prefix[i + 1] = prefix[i] + is_break;
+    }
+    let mut total = 0;
+    for l in 0..n {
+        for r in l..n {
+            if prefix[r + 1] - prefix[l + 1] == 0 { total += 1; }
+        }
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 elements, values 1..5
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2393;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_count_subarrays(nums);
+        let a1 = Solution1.count_subarrays(nums);
+        let a2 = a2_count_subarrays(nums);
+        t.eq(a0, want);  // P1 arms = break-prefix oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: at least the n singletons, at most every
+        // subarray there is
+        t.yes(a0 >= n and a0 <= n * (n + 1) / 2);
+        // P3 an order-preserving affine map (x -> 3x + 7)
+        // changes nothing -- only comparisons matter
+        let mut mapped: Vec[i64] = Vec.new();
+        for x in nums.iter() { mapped.push(x * 3 + 7); }
+        t.eq(a0_count_subarrays(mapped), a0);
+        // P4 appending an equal neighbour adds exactly the new
+        // singleton: it extends no run across the equal pair
+        let mut appended = nums.clone();
+        appended.push(nums[n - 1]);
+        t.eq(a0_count_subarrays(appended), a0 + 1);
+        // P5 prepending an equal neighbour likewise adds
+        // exactly one
+        let mut prepended: Vec[i64] = [nums[0]];
+        for x in nums.iter() { prepended.push(x); }
+        t.eq(a0_count_subarrays(prepended), a0 + 1);
+        // P6 a fully increasing array of this length counts
+        // every subarray
+        let mut ascending: Vec[i64] = Vec.new();
+        for i in 0..n { ascending.push(i + 1); }
+        t.eq(a0_count_subarrays(ascending), n * (n + 1) / 2);
+        // P7 raising the last element far above everything
+        // cannot lower the count, and can raise it by at most
+        // n - 1 (only subarrays ending at the last position,
+        // other than its singleton, can newly qualify)
+        let mut raised_nums = nums.clone();
+        raised_nums[n - 1] = nums[n - 1] + 1000;
+        let raised = a0_count_subarrays(raised_nums);
+        t.yes(raised >= a0 and raised <= a0 + n - 1);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

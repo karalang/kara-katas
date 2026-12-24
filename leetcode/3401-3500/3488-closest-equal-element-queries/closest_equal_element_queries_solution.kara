@@ -1,0 +1,142 @@
+// LeetCode #3488: Closest Equal Element Queries --
+// the Solution arm: precompute the answer for every
+// index with two sweeps over the doubled array, then
+// each query is a table lookup. Walking i over two
+// laps, the last-seen map gives the previous occurrence
+// of nums[i mod n]; its distance i - prev is a candidate
+// for that index, and the same sweep backwards gives
+// the next occurrence. The nearer of the two candidates
+// is the closest equal element on the circle. A value
+// occurring once only ever meets itself one full lap
+// away, at distance exactly n, so a best distance of n
+// (the initial value) reads back as -1. No grouping and
+// no binary search: O(n + q) expected time, O(n) space.
+
+struct Solution {}
+
+impl Solution {
+    fn solve_queries(nums: Vec[i64], queries: Vec[i64]) -> Vec[i64] {
+        let n = nums.len();
+        let mut dist: Vec[i64] = Vec.filled(n, n);
+        let mut last: Map[i64, i64] = Map.new();
+        for i in 0..2 * n {
+            let v = nums[i % n];
+            match last.get(v) {
+                Some(prev) => {
+                    if i - prev < dist[i % n] {
+                        dist[i % n] = i - prev;
+                    }
+                }
+                None => {}
+            }
+            last.insert(v, i);
+        }
+        let mut next_seen: Map[i64, i64] = Map.new();
+        for i in (0..2 * n).rev() {
+            let v = nums[i % n];
+            match next_seen.get(v) {
+                Some(nxt) => {
+                    if nxt - i < dist[i % n] {
+                        dist[i % n] = nxt - i;
+                    }
+                }
+                None => {}
+            }
+            next_seen.insert(v, i);
+        }
+        let mut ans: Vec[i64] = [];
+        for qi in 0..queries.len() {
+            let d = dist[queries[qi]];
+            if d >= n {
+                ans.push(-1);
+            } else {
+                ans.push(d);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(shown: mut ref Vec[i64], ans: Vec[i64]) {
+    for x in ans.iter() {
+        shown.push(x);
+    }
+}
+
+fn main() {
+    let mut shown: Vec[i64] = [];
+    show(mut shown, Solution.solve_queries([1, 3, 1, 4, 1, 3, 2], [0, 3, 5]));
+    show(mut shown, Solution.solve_queries([1, 2, 3, 4], [0, 1, 2, 3]));
+    show(mut shown, Solution.solve_queries([5], [0]));
+    show(mut shown, Solution.solve_queries([5, 5], [0, 1]));
+    show(mut shown, Solution.solve_queries([5, 6], [0, 1]));
+    show(mut shown, Solution.solve_queries([7, 7, 7], [0, 1, 2]));
+    show(mut shown, Solution.solve_queries([1, 2, 1], [0, 1, 2]));
+    show(mut shown, Solution.solve_queries([1, 2, 3, 1], [0, 3]));
+    show(mut shown, Solution.solve_queries([1, 2, 3, 4, 1], [0, 4, 2]));
+    show(mut shown, Solution.solve_queries([2, 1, 2, 1, 2], [0, 1, 2, 3, 4]));
+    show(mut shown, Solution.solve_queries([10, 20, 30, 20, 10, 40], [0, 1, 2, 3, 4, 5]));
+    show(mut shown, Solution.solve_queries([3, 1, 3], [0, 0, 2, 1]));
+    show(mut shown, Solution.solve_queries([1000000, 1, 1000000], [0, 2]));
+    show(mut shown, Solution.solve_queries([1, 1, 2, 2, 3, 3], [0, 1, 2, 3, 4, 5]));
+    show(mut shown, Solution.solve_queries([9, 1, 9, 2], [0, 2]));
+    show(mut shown, Solution.solve_queries([4, 5, 6, 7, 4, 8, 9, 10], [0, 4]));
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 2000 values in 1..50 from the LCG
+    // (seed 1234567), querying every index in order, sized
+    // so the brute arm's per-query scan of the whole array
+    // still finishes; the star and solution arms are
+    // near-linear at the constraint maximum. The checksum
+    // folds in each answer element.
+    let mut seed = 1234567;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..2000 {
+        nums.push(1 + next_random(mut seed) % 50);
+    }
+    let mut queries: Vec[i64] = [];
+    for i in 0..2000 {
+        queries.push(i);
+    }
+    let mut check: i64 = 0;
+    for x in Solution.solve_queries(nums, queries).iter() {
+        check = fold_check(check, x);
+    }
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed 3488), within
+    // the constraints: n in 1..12 drawn first, then the n
+    // values in 1..4, then the query count in 1..n, then
+    // that many query indices in 0..n -- a small value
+    // pool so duplicates, wrap-around neighbours and
+    // singletons are all common. The checksum folds in
+    // each answer element.
+    let mut seed = 3488;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 4);
+        }
+        let qn = 1 + next_random(mut seed) % n;
+        let mut queries: Vec[i64] = [];
+        for _i in 0..qn {
+            queries.push(next_random(mut seed) % n);
+        }
+        for x in Solution.solve_queries(nums, queries).iter() {
+            check = fold_check(check, x);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,243 @@
+// LeetCode #3462: Maximum Sum With at Most K Elements --
+// differential test of the three arms against a literal
+// take-or-skip enumeration oracle, with nine more
+// properties. Cases are random small grids from the LCG
+// (n in 1..4, m in 1..3, values in 0..9 so zeros and
+// duplicates are common, each limit in 0..m, k in
+// 0..sum(limits)) -- small enough for the oracle to try
+// every subset of cells.
+
+// ---- maximum_sum_at_most_k_elements.kara ----
+
+fn a0_max_sum(grid: Vec[Vec[i64]], limits: Vec[i64], k: i64) -> i64 {
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    for (row, limit) in grid.iter().zip(limits.iter()) {
+        let mut sorted = row.clone();
+        sorted.sort_by(|a, b| b.cmp(a));
+        for j in 0..*limit {
+            heap.push(sorted[j]);
+            if heap.len() > k {
+                heap.pop();
+            }
+        }
+    }
+    heap.iter().sum()
+}
+
+// ---- maximum_sum_at_most_k_elements_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_sum(grid: Vec[Vec[i64]], limits: Vec[i64], k: i64) -> i64 {
+        let mut cells: Vec[(i64, i64)] = grid
+            .iter()
+            .enumerate()
+            .flat_map(|(i, row)| row.iter().map(|v| (*v, i)))
+            .collect();
+        cells.sort_by(|a, b| b.0.cmp(a.0));
+        let mut counts: Vec[i64] = (0..grid.len()).map(|_| 0).collect();
+        let mut taken: i64 = 0;
+        let mut total: i64 = 0;
+        for (v, i) in cells {
+            if taken >= k {
+                break;
+            }
+            if counts[i] < limits[i] {
+                counts[i] += 1;
+                taken += 1;
+                total += v;
+            }
+        }
+        total
+    }
+}
+
+// ---- maximum_sum_at_most_k_elements_brute.kara ----
+
+fn a2_max_sum(grid: Vec[Vec[i64]], limits: Vec[i64], k: i64) -> i64 {
+    let mut dp: Vec[i64] = (0..k + 1).map(|_| -1).collect();
+    dp[0] = 0;
+    for i in 0..grid.len() {
+        let limit = limits[i];
+        let mut best: Vec[i64] = (0..limit + 1).map(|_| -1).collect();
+        best[0] = 0;
+        for v in grid[i].iter() {
+            for s in (0..limit).rev() {
+                if best[s] >= 0 and best[s] + *v > best[s + 1] {
+                    best[s + 1] = best[s] + *v;
+                }
+            }
+        }
+        let mut next: Vec[i64] = (0..k + 1).map(|_| -1).collect();
+        for t in 0..k + 1 {
+            if dp[t] < 0 {
+                continue;
+            }
+            for s in 0..limit + 1 {
+                if t + s <= k and best[s] >= 0
+                    and dp[t] + best[s] > next[t + s] {
+                    next[t + s] = dp[t] + best[s];
+                }
+            }
+        }
+        dp = next;
+    }
+    let mut answer: i64 = 0;
+    for t in 0..k + 1 {
+        if dp[t] > answer {
+            answer = dp[t];
+        }
+    }
+    answer
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: plain take-or-skip recursion over every cell,
+// exactly as the statement reads -- a cell may be taken
+// only while its row is under its limit and fewer than k
+// cells are taken. No sorting, no heap, no DP table.
+fn search(cells: ref Vec[(i64, i64)], limits: ref Vec[i64], k: i64,
+          idx: i64, counts: mut ref Vec[i64], taken: i64) -> i64 {
+    if idx >= cells.len() or taken >= k {
+        return 0;
+    }
+    let skip = search(cells, limits, k, idx + 1, mut counts, taken);
+    let (v, i) = cells[idx];
+    if counts[i] < limits[i] {
+        counts[i] += 1;
+        let take = v + search(cells, limits, k, idx + 1, mut counts, taken + 1);
+        counts[i] -= 1;
+        if take > skip {
+            return take;
+        }
+    }
+    skip
+}
+
+fn oracle(grid: Vec[Vec[i64]], limits: Vec[i64], k: i64) -> i64 {
+    let mut cells: Vec[(i64, i64)] = [];
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            cells.push((grid[i][j], i));
+        }
+    }
+    let mut counts: Vec[i64] = (0..grid.len()).map(|_| 0).collect();
+    search(cells, limits, k, 0, mut counts, 0)
+}
+
+// sum of each row's limits[i] largest values: the answer
+// when k reaches sum(limits) and only the row caps bind.
+fn top_sum(grid: Vec[Vec[i64]], limits: Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for (row, limit) in grid.iter().zip(limits.iter()) {
+        let mut sorted = row.clone();
+        sorted.sort_by(|a, b| b.cmp(a));
+        for j in 0..*limit {
+            total += sorted[j];
+        }
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3462;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 4;
+        let m = 1 + next_random(mut seed) % 3;
+        let mut grid: Vec[Vec[i64]] = [];
+        let mut max_cell: i64 = 0;
+        for _i in 0..n {
+            let mut row: Vec[i64] = [];
+            for _j in 0..m {
+                let v = next_random(mut seed) % 10;
+                if v > max_cell {
+                    max_cell = v;
+                }
+                row.push(v);
+            }
+            grid.push(row);
+        }
+        let mut limits: Vec[i64] = [];
+        let mut total: i64 = 0;
+        for _i in 0..n {
+            let limit = next_random(mut seed) % (m + 1);
+            limits.push(limit);
+            total += limit;
+        }
+        let k = next_random(mut seed) % (total + 1);
+        let want = oracle(grid, limits, k);
+        let a0 = a0_max_sum(grid, limits, k);
+        let a1 = Solution1.max_sum(grid, limits, k);
+        let a2 = a2_max_sum(grid, limits, k);
+        t.eq(a0, want);  // P1 arms = literal enumeration oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the row order (limits travelling with
+        // their rows) changes nothing.
+        let rev_grid: Vec[Vec[i64]] = grid.iter().rev().cloned().collect();
+        let rev_limits: Vec[i64] = limits.iter().rev().collect();
+        t.eq(a0_max_sum(rev_grid, rev_limits, k), want);
+        // P3 reversing each row changes nothing either --
+        // only each row's multiset of values matters.
+        let flip_grid: Vec[Vec[i64]] = grid
+            .iter()
+            .map(|row| row.iter().rev().collect())
+            .collect();
+        t.eq(Solution1.max_sum(flip_grid, limits, k), want);
+        // P4 at k = 0 nothing may be taken, so every arm
+        // answers 0.
+        t.eq(a0_max_sum(grid, limits, 0), 0);
+        t.eq(Solution1.max_sum(grid, limits, 0), 0);
+        t.eq(a2_max_sum(grid, limits, 0), 0);
+        // P5 with every limit 0 nothing may be taken either.
+        let zero_limits: Vec[i64] = (0..n).map(|_| 0).collect();
+        t.eq(a0_max_sum(grid, zero_limits, k), 0);
+        // P6 one more allowed element never lowers the
+        // answer and raises it by at most the largest cell.
+        let prev = if k > 0 { a0_max_sum(grid, limits, k - 1) } else { 0 };
+        t.yes(k == 0 or prev <= want);
+        t.yes(k == 0 or want - prev <= max_cell);
+        // P7 scaling every value by 3 scales the answer by 3.
+        let scaled: Vec[Vec[i64]] = grid
+            .iter()
+            .map(|row| row.iter().map(|v| *v * 3).collect())
+            .collect();
+        t.eq(Solution1.max_sum(scaled, limits, k), 3 * want);
+        // P8 raising the first row's limit by one (when it
+        // is below m) can only help.
+        let mut raised = limits.clone();
+        if raised[0] < m {
+            raised[0] += 1;
+        }
+        t.yes(a2_max_sum(grid, raised, k) >= want);
+        // P9 at k = sum(limits) only the row caps bind, so
+        // the answer is each row's top-limits[i] sum.
+        t.eq(a0_max_sum(grid, limits, total), top_sum(grid, limits));
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

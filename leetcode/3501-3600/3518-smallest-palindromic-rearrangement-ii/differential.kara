@@ -1,0 +1,741 @@
+// LeetCode #3518: Smallest Palindromic
+// Rearrangement II -- differential test of
+// the three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random palindromes from the
+// LCG (seed 3518), generated exactly as in
+// the arms' harness: half length in 0..=7,
+// half letters in a..c, a middle draw, and
+// k in 1..=12.
+
+// ---- smallest_palindrome.kara ----
+
+// Number of distinct permutations of the
+// multiset `half` (26 letter counts summing
+// to `rem`), capped at `cap`: the exact
+// count when it is below `cap`, and `cap`
+// itself for anything at or above it. The
+// count is the multinomial product over
+// letters of C(left, count) as letters are
+// placed group by group. Each binomial is
+// built multiplicatively --
+// C(left, take) step by step, every partial
+// product an exact binomial C(left, step)
+// -- and stops as soon as it reaches `cap`,
+// which is safe because the partial
+// binomials only grow while
+// step <= left / 2. With cap = k + 1 <=
+// 1000001 and left <= 5000, no intermediate
+// exceeds about 5 * 10^9, well inside i64.
+fn a0_count_permutations(half: ref Vec[i64],
+        rem: i64, cap: i64) -> i64 {
+    let mut ways: i64 = 1;
+    let mut left = rem;
+    for c in 0..26 {
+        let cnt = half[c];
+        if cnt > 0 {
+            let mut take = cnt;
+            if left - cnt < take {
+                take = left - cnt;
+            }
+            let mut comb: i64 = 1;
+            for step in 1..take + 1 {
+                comb = comb * (left - step + 1)
+                    / step;
+                if comb >= cap {
+                    return cap;
+                }
+            }
+            ways = ways * comb;
+            if ways >= cap {
+                return cap;
+            }
+            left -= cnt;
+        }
+    }
+    ways
+}
+
+fn a0_smallest_palindrome(s: ref String, k: i64) -> String {
+    if k < 1 {
+        return "";
+    }
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let mut half = Vec.filled(26, 0);
+    let mut half_len: i64 = 0;
+    let mut mid: i64 = -1;
+    let mut odd: i64 = 0;
+    for c in 0..26 {
+        half[c] = freq[c] / 2;
+        half_len += half[c];
+        if freq[c] % 2 == 1 {
+            odd += 1;
+            mid = c;
+        }
+    }
+    if odd > 1 {
+        return "";
+    }
+    // Cap every count at k + 1: a capped
+    // count is only ever compared against a
+    // rank of at most k, and a count is only
+    // subtracted from the rank when it is
+    // below the rank, hence exact.
+    let cap = k + 1;
+    if a0_count_permutations(half, half_len, cap)
+            < k {
+        return "";
+    }
+    let mut rank = k;
+    let mut rem = half_len;
+    let mut chosen: Vec[i64] = [];
+    for _pos in 0..half_len {
+        for c in 0..26 {
+            if half[c] > 0 {
+                half[c] -= 1;
+                let ways = a0_count_permutations(
+                    half, rem - 1, cap);
+                if ways >= rank {
+                    chosen.push(c);
+                    break;
+                }
+                rank -= ways;
+                half[c] += 1;
+            }
+        }
+        rem -= 1;
+    }
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut out = String.new();
+    for c in chosen.iter() {
+        out.push(letters[*c]);
+    }
+    if mid >= 0 {
+        out.push(letters[mid]);
+    }
+    let mut i = chosen.len() - 1;
+    while i >= 0 {
+        out.push(letters[chosen[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// ---- smallest_palindrome_solution.kara ----
+
+// Binomials C[n][j] for n up to the half
+// length and j up to 20, capped at `cap`,
+// by Pascal's rule. Width 20 is enough
+// under the constraints: a count call only
+// ever needs C(left, take) with
+// take <= left / 2, and take >= 21 would
+// give C(left, take) >= C(42, 21), far
+// above cap = k + 1 <= 1000001, so those
+// entries are the cap by definition and
+// never looked up.
+fn a1_pascal_table(half_len: i64,
+        cap: i64) -> Vec[Vec[i64]] {
+    let mut table: Vec[Vec[i64]] =
+        Vec.filled(half_len + 1,
+            Vec.filled(21, 0));
+    table[0][0] = 1;
+    for n in 1..half_len + 1 {
+        table[n][0] = 1;
+        let mut top = n;
+        if top > 20 {
+            top = 20;
+        }
+        for j in 1..top + 1 {
+            let mut v = table[n - 1][j - 1]
+                + table[n - 1][j];
+            if v > cap {
+                v = cap;
+            }
+            table[n][j] = v;
+        }
+    }
+    table
+}
+
+// Distinct permutations of the multiset
+// `half` (counts summing to `rem`), capped
+// at `cap`, as the multinomial product of
+// table binomials C(left, count).
+fn a1_count_permutations_table(
+        half: ref Vec[i64], rem: i64,
+        cap: i64,
+        table: ref Vec[Vec[i64]]) -> i64 {
+    let mut ways: i64 = 1;
+    let mut left = rem;
+    for c in 0..26 {
+        let cnt = half[c];
+        if cnt > 0 {
+            let mut take = cnt;
+            if left - cnt < take {
+                take = left - cnt;
+            }
+            if take > 20 {
+                return cap;
+            }
+            ways = ways * table[left][take];
+            if ways >= cap {
+                return cap;
+            }
+            left -= cnt;
+        }
+    }
+    ways
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn smallest_palindrome(s: ref String,
+            k: i64) -> String {
+        if k < 1 {
+            return "";
+        }
+        let b = s.bytes();
+        let mut freq = Vec.filled(26, 0);
+        for i in 0..b.len() {
+            freq[b[i] as i64 - 97] += 1;
+        }
+        let mut half = Vec.filled(26, 0);
+        let mut half_len: i64 = 0;
+        let mut mid: i64 = -1;
+        let mut odd: i64 = 0;
+        for c in 0..26 {
+            half[c] = freq[c] / 2;
+            half_len += half[c];
+            if freq[c] % 2 == 1 {
+                odd += 1;
+                mid = c;
+            }
+        }
+        if odd > 1 {
+            return "";
+        }
+        let cap = k + 1;
+        let table = a1_pascal_table(
+            half_len, cap);
+        if a1_count_permutations_table(
+                half, half_len, cap, table)
+                < k {
+            return "";
+        }
+        let mut rank = k;
+        let mut rem = half_len;
+        let mut chosen: Vec[i64] = [];
+        for _pos in 0..half_len {
+            for c in 0..26 {
+                if half[c] > 0 {
+                    half[c] -= 1;
+                    let ways =
+                        a1_count_permutations_table(
+                            half, rem - 1,
+                            cap, table);
+                    if ways >= rank {
+                        chosen.push(c);
+                        break;
+                    }
+                    rank -= ways;
+                    half[c] += 1;
+                }
+            }
+            rem -= 1;
+        }
+        let letters: Vec[char] =
+            "abcdefghijklmnopqrstuvwxyz"
+                .chars().collect();
+        let mut out = String.new();
+        for c in chosen.iter() {
+            out.push(letters[*c]);
+        }
+        if mid >= 0 {
+            out.push(letters[mid]);
+        }
+        let mut i = chosen.len() - 1;
+        while i >= 0 {
+            out.push(letters[chosen[i]]);
+            i -= 1;
+        }
+        out
+    }
+}
+
+// ---- smallest_palindrome_brute.kara ----
+
+// Advance `a` to the next distinct
+// permutation of its multiset in
+// lexicographic order; false when `a` was
+// already the last one.
+fn a2_next_permutation(
+        a: mut ref Vec[i64]) -> bool {
+    let n = a.len();
+    let mut i = n - 2;
+    while i >= 0 and a[i] >= a[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while a[j] <= a[i] {
+        j -= 1;
+    }
+    let tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let t = a[lo];
+        a[lo] = a[hi];
+        a[hi] = t;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn a2_smallest_palindrome(s: ref String, k: i64) -> String {
+    if k < 1 {
+        return "";
+    }
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let mut half_list: Vec[i64] = [];
+    let mut mid: i64 = -1;
+    let mut odd: i64 = 0;
+    for c in 0..26 {
+        for _i in 0..freq[c] / 2 {
+            half_list.push(c);
+        }
+        if freq[c] % 2 == 1 {
+            odd += 1;
+            mid = c;
+        }
+    }
+    if odd > 1 {
+        return "";
+    }
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut pals: Vec[String] = [];
+    while true {
+        let mut pal = String.new();
+        for c in half_list.iter() {
+            pal.push(letters[*c]);
+        }
+        if mid >= 0 {
+            pal.push(letters[mid]);
+        }
+        let mut i = half_list.len() - 1;
+        while i >= 0 {
+            pal.push(letters[half_list[i]]);
+            i -= 1;
+        }
+        pals.push(pal);
+        if not a2_next_permutation(
+                mut half_list) {
+            break;
+        }
+    }
+    pals.sort();
+    if k > pals.len() {
+        return "";
+    }
+    pals[k - 1].clone()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// Enumerate every distinct permutation of
+// the half counts by backtracking --
+// choose a letter with count left, recurse
+// -- collecting the mirrored palindrome
+// for each. No next-permutation stepping
+// (the brute arm) and no counting (the
+// fast arms).
+fn enumerate_palindromes(
+        half: mut ref Vec[i64],
+        cur: mut ref Vec[i64], mid: i64,
+        out: mut ref Vec[String],
+        left: i64) {
+    if left == 0 {
+        out.push(build_palindrome(cur, mid));
+        return;
+    }
+    for c in 0..26 {
+        if half[c] > 0 {
+            half[c] -= 1;
+            cur.push(c);
+            enumerate_palindromes(mut half,
+                mut cur, mid, mut out,
+                left - 1);
+            cur.pop();
+            half[c] += 1;
+        }
+    }
+}
+
+// Every distinct palindromic permutation
+// of s, sorted.
+fn oracle_list(s: ref String) -> Vec[String] {
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let mut half = Vec.filled(26, 0);
+    let mut half_len: i64 = 0;
+    let mut mid: i64 = -1;
+    let mut odd: i64 = 0;
+    for c in 0..26 {
+        half[c] = freq[c] / 2;
+        half_len += half[c];
+        if freq[c] % 2 == 1 {
+            odd += 1;
+            mid = c;
+        }
+    }
+    let mut out: Vec[String] = [];
+    if odd > 1 {
+        return out;
+    }
+    let mut cur: Vec[i64] = [];
+    enumerate_palindromes(mut half, mut cur,
+        mid, mut out, half_len);
+    out.sort();
+    out
+}
+
+fn is_palindrome(s: ref String) -> bool {
+    let b = s.bytes();
+    let n = b.len();
+    for i in 0..n / 2 {
+        if b[i] != b[n - 1 - i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn same_counts(a: ref String,
+        b: ref String) -> bool {
+    let ab = a.bytes();
+    let bb = b.bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..ab.len() {
+        freq[ab[i] as i64 - 97] += 1;
+        freq[bb[i] as i64 - 97] -= 1;
+    }
+    for c in 0..26 {
+        if freq[c] != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+// The first (largest = false) or last
+// distinct palindromic permutation,
+// built directly: half letters sorted
+// ascending or descending, mirrored.
+fn extreme_palindrome(s: ref String,
+        largest: bool) -> String {
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let mut half: Vec[i64] = [];
+    let mut mid: i64 = -1;
+    for step in 0..26 {
+        let mut c = step;
+        if largest {
+            c = 25 - step;
+        }
+        for _i in 0..freq[c] / 2 {
+            half.push(c);
+        }
+        if freq[c] % 2 == 1 {
+            mid = c;
+        }
+    }
+    build_palindrome(half, mid)
+}
+
+// Every letter shifted up by one (the
+// generated cases use a..c, so this stays
+// inside a..d and preserves order).
+fn shifted(s: ref String) -> String {
+    s.bytes()
+        .iter()
+        .map(|x| char.try_from(*x as i64 + 1)
+            .unwrap())
+        .collect()
+}
+
+// Letters mirrored inside a..c
+// (a <-> c, b fixed), reversing
+// lexicographic order on the generated
+// cases.
+fn mirrored(s: ref String) -> String {
+    s.bytes()
+        .iter()
+        .map(|x| char.try_from(
+            97 + 99 - *x as i64).unwrap())
+        .collect()
+}
+
+// The letters of s in sorted order -- the
+// same multiset, usually not a palindrome.
+fn sorted_letters(s: ref String) -> String {
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut out = String.new();
+    for c in 0..26 {
+        for _i in 0..freq[c] {
+            out.push(letters[c]);
+        }
+    }
+    out
+}
+
+// s with its middle character removed
+// when the length is odd, s itself when
+// even (and the empty string stays empty).
+fn remove_mid(s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    if n % 2 == 0 {
+        return s.clone();
+    }
+    let mut out = String.new();
+    for i in 0..n {
+        if i != n / 2 {
+            out.push(
+                char.try_from(b[i] as i64)
+                    .unwrap());
+        }
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqs(mut ref self, a: ref String,
+            b: ref String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+// ---- case generation (as in the harness) ----------------------------------
+
+fn fold_answer(check: i64, ans: ref String) -> i64 {
+    let b = ans.bytes();
+    let mut folded =
+        (check * 131 + b.len() + 1) % 1000000007;
+    for i in 0..b.len() {
+        folded = (folded * 131 + b[i])
+            % 1000000007;
+    }
+    folded
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The palindrome with the given first half
+// (letter indices) and middle letter
+// (-1 for none).
+fn build_palindrome(half: ref Vec[i64],
+        mid: i64) -> String {
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut out = String.new();
+    for c in half.iter() {
+        out.push(letters[*c]);
+    }
+    if mid >= 0 {
+        out.push(letters[mid]);
+    }
+    let mut i = half.len() - 1;
+    while i >= 0 {
+        out.push(letters[half[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// One random case: half length in 0..=7
+// drawn first, then that many half letters
+// in a..c, then a middle draw in 0..=3
+// (0..=2 is a middle letter a..c, 3 is no
+// middle; an empty half forces a middle so
+// s is never empty), then k in 1..=12. The
+// small half keeps the brute arm's
+// enumeration feasible on the identical
+// generation.
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let half_len = next_random(mut seed) % 8;
+    let mut half: Vec[i64] = [];
+    for _i in 0..half_len {
+        half.push(next_random(mut seed) % 3);
+    }
+    let mid_draw = next_random(mut seed) % 4;
+    let mut mid: i64 = -1;
+    if mid_draw < 3 {
+        mid = mid_draw;
+    } else if half_len == 0 {
+        mid = 0;
+    }
+    let k = 1 + next_random(mut seed) % 12;
+    (build_palindrome(half, mid), k)
+}
+
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3518;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (s, k) = random_case(mut seed);
+        let pals = oracle_list(s);
+        let total = pals.len();
+        let mut want = "";
+        if k <= total {
+            want = pals[k - 1].clone();
+        }
+        let a0 = a0_smallest_palindrome(s, k);
+        let a1 = Solution1.smallest_palindrome(s, k);
+        let a2 = a2_smallest_palindrome(s, k);
+        t.eqs(a0, want);  // P1 arms = oracle
+        t.eqs(a1, want);
+        t.eqs(a2, want);
+        // P2 the answer is empty exactly when
+        // k exceeds the number of distinct
+        // palindromic permutations.
+        t.yes((want == "") == (k > total));
+        // P3 a non-empty answer is a
+        // palindrome using exactly the
+        // letters of s.
+        t.yes(want == ""
+            or (is_palindrome(want)
+                and same_counts(s, want)));
+        // P4 k = 1 is the sorted-half
+        // palindrome.
+        t.eqs(a0_smallest_palindrome(s, 1),
+            extreme_palindrome(s, false));
+        // P5 k = total is the
+        // reverse-sorted-half palindrome.
+        t.eqs(Solution1.smallest_palindrome(
+                s, total),
+            extreme_palindrome(s, true));
+        // P6 one past the end is empty.
+        t.eqs(a2_smallest_palindrome(
+            s, total + 1), "");
+        // P7 only the letter counts matter:
+        // feeding the sorted letters (not a
+        // palindrome in general) changes
+        // nothing.
+        t.eqs(a0_smallest_palindrome(
+            sorted_letters(s), k), want);
+        // P8 shifting every letter up by one
+        // preserves the order, so the answer
+        // shifts with the input.
+        t.eqs(Solution1.smallest_palindrome(
+                shifted(s), k),
+            shifted(want));
+        // P9 mirroring the alphabet inside
+        // a..c reverses the order: rank k
+        // becomes rank total - k + 1.
+        if k <= total {
+            t.eqs(a2_smallest_palindrome(
+                    mirrored(s),
+                    total - k + 1),
+                mirrored(want));
+        } else {
+            t.eqs(a2_smallest_palindrome(
+                mirrored(s), k), "");
+        }
+        // P10 removing the middle character
+        // (odd length) leaves the same half
+        // problem: the answer loses its
+        // middle too.
+        t.eqs(a0_smallest_palindrome(
+                remove_mid(s), k),
+            remove_mid(want));
+        // P11 the answer, fed back as the
+        // input, has the same counts and so
+        // the same k-th permutation.
+        if want != "" {
+            t.eqs(Solution1.smallest_palindrome(
+                want, k), want);
+        } else {
+            t.eqs(Solution1.smallest_palindrome(
+                s, k), want);
+        }
+        // P12 the next rank is the next
+        // oracle palindrome, strictly larger;
+        // at or past the end it is empty.
+        if k < total {
+            let nxt = a2_smallest_palindrome(
+                s, k + 1);
+            t.yes(nxt == pals[k]
+                and want < nxt);
+        } else {
+            t.yes(a2_smallest_palindrome(
+                s, k + 1) == "");
+        }
+        // P13 a single repeated letter has
+        // exactly one palindromic
+        // permutation, at any length.
+        let all_a = String.from_utf8(
+            Vec.filled(s.len(), b'a'))
+            .unwrap();
+        t.yes(a0_smallest_palindrome(
+                all_a, 1) == all_a
+            and a0_smallest_palindrome(
+                all_a, 2) == ""
+            and a0_smallest_palindrome(
+                "a", 1) == "a"
+            and a0_smallest_palindrome(
+                "a", 2) == "");
+        // P14 arms agree
+        t.eqs(a0, a1);
+        t.eqs(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

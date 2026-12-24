@@ -1,0 +1,242 @@
+// LeetCode #3397: Maximum Number of Distinct Elements
+// After Operations -- differential test of the three arms
+// against a maximum-matching oracle, with eight more
+// properties. Cases are random arrays from the LCG (1..12
+// values drawn from 1..=m for m in 1..8, k in 0..3), the
+// same generation as each arm's harness.
+
+// ---- maximum_number_of_distinct_elements_after_operations.kara ----
+
+fn a0_max_distinct_elements(nums: Vec[i64], k: i64) -> i64 {
+    let mut a = nums.clone();
+    a.sort();
+    let mut prev: Option[i64] = None;
+    let mut count = 0;
+    for v in a.iter() {
+        let lo = match prev {
+            Some(p) => (v - k).max(p + 1),
+            None => v - k,
+        };
+        if lo <= v + k {
+            count += 1;
+            prev = Some(lo);
+        }
+    }
+    count
+}
+
+// ---- maximum_number_of_distinct_elements_after_operations_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_distinct_elements(nums: Vec[i64], k: i64) -> i64 {
+        let mut freq: Map[i64, i64] = Map.new();
+        let mut values: SortedSet[i64] = SortedSet.new();
+        for v in nums.iter() {
+            freq.insert(v, freq.get(v).unwrap_or(0) + 1);
+            values.insert(v);
+        }
+        let mut prev: Option[i64] = None;
+        let mut count = 0;
+        for v in values.iter() {
+            let lo = match prev {
+                Some(p) => (v - k).max(p + 1),
+                None => v - k,
+            };
+            let capacity = v + k - lo + 1;
+            if capacity > 0 {
+                let take = freq.get(v).unwrap_or(0).min(capacity);
+                count += take;
+                prev = Some(lo + take - 1);
+            }
+        }
+        count
+    }
+}
+
+// ---- maximum_number_of_distinct_elements_after_operations_brute.kara ----
+
+fn a2_search(i: i64, prev: i64, a: Vec[i64], k: i64,
+          memo: mut ref Map[(i64, i64), i64]) -> i64 {
+    if i >= a.len() {
+        return 0;
+    }
+    match memo.get((i, prev)) {
+        Some(v) => { return v; },
+        None => {},
+    }
+    // leave this element unused (a duplicate of an already
+    // taken value), or assign it any free value in its
+    // interval. Assigning above lo + (remaining - 1) can
+    // never help -- the remaining elements need at most one
+    // slot each above it -- so the literal search stops
+    // there, which keeps huge k finite.
+    let mut best = a2_search(i + 1, prev, a, k, mut memo);
+    let lo = (a[i] - k).max(prev + 1);
+    let hi = (a[i] + k).min(lo + (a.len() - i) - 1);
+    let mut x = lo;
+    while x <= hi {
+        let cand = 1 + a2_search(i + 1, x, a, k, mut memo);
+        if cand > best {
+            best = cand;
+        }
+        x += 1;
+    }
+    memo.insert((i, prev), best);
+    best
+}
+
+fn a2_max_distinct_elements(nums: Vec[i64], k: i64) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut a = nums.clone();
+    a.sort();
+    let mut memo: Map[(i64, i64), i64] = Map.new();
+    a2_search(0, a[0] - k - 1, a, k, mut memo)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: maximum bipartite matching, literally --
+// elements on the left, every candidate integer from
+// min - k to max + k on the right, an edge when the
+// candidate lies in the element's interval. Kuhn's
+// augmenting-path search finds the largest matching; no
+// arm matches or augments (the star and solution assign
+// greedily, the brute searches assignments depth-first).
+fn augment(u: i64, nums: Vec[i64], k: i64, lo: i64,
+           owner: mut ref Vec[i64], seen: mut ref Vec[bool]) -> bool {
+    let mut x = nums[u] - k;
+    while x <= nums[u] + k {
+        let j = x - lo;
+        if not seen[j] {
+            seen[j] = true;
+            if owner[j] < 0 or augment(owner[j], nums, k, lo, mut owner, mut seen) {
+                owner[j] = u;
+                return true;
+            }
+        }
+        x += 1;
+    }
+    false
+}
+
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut mn = nums[0];
+    let mut mx = nums[0];
+    for v in nums.iter() {
+        mn = mn.min(v);
+        mx = mx.max(v);
+    }
+    let width = mx - mn + 2 * k + 1;
+    let mut owner: Vec[i64] = (0..width).map(|_| 0 - 1).collect();
+    let mut matched = 0;
+    for u in 0..nums.len() {
+        let mut seen: Vec[bool] = (0..width).map(|_| false).collect();
+        if augment(u, nums, k, mn - k, mut owner, mut seen) {
+            matched += 1;
+        }
+    }
+    matched
+}
+
+fn distinct_count(nums: Vec[i64]) -> i64 {
+    let mut seen: Set[i64] = Set.new();
+    for v in nums.iter() {
+        seen.insert(v);
+    }
+    seen.len()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3397;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 8;
+        let k = next_random(mut seed) % 4;
+        let nums = random_nums(mut seed, n, m);
+        let want = oracle(nums, k);
+        let a0 = a0_max_distinct_elements(nums, k);
+        let a1 = Solution1.max_distinct_elements(nums, k);
+        let a2 = a2_max_distinct_elements(nums, k);
+        t.eq(a0, want);  // P1 arms = maximum-matching oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 shifting every value up by 1000 shifts every
+        // interval with it, so the answer is unchanged.
+        let shifted: Vec[i64] = nums.iter().map(|v| v + 1000).collect();
+        t.eq(a0_max_distinct_elements(shifted, k), want);
+        // P3 the order of the elements does not matter:
+        // reversing the array preserves the answer.
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        t.eq(Solution1.max_distinct_elements(reversed, k), want);
+        // P4 a wider interval can only help: k + 1 never
+        // lowers the answer, and a huge k lets every
+        // element take a distinct value.
+        t.yes(a0_max_distinct_elements(nums, k + 1) >= want);
+        t.eq(a2_max_distinct_elements(nums, 1000000), n);
+        // P5 with k = 0 nothing can move, so the answer is
+        // exactly the number of distinct values present.
+        t.eq(a0_max_distinct_elements(nums, 0), distinct_count(nums));
+        // P6 appending one more copy of an existing element
+        // adds at most one distinct value, and never loses
+        // one.
+        let mut appended = nums.clone();
+        appended.push(nums[0]);
+        let grown = a0_max_distinct_elements(appended, k);
+        t.yes(grown == want or grown == want + 1);
+        // P7 bounds: at most one distinct value per element
+        // and per integer in [min - k, max + k], and at
+        // least the distinct values already present (each
+        // can simply stay put).
+        let mut mn = nums[0];
+        let mut mx = nums[0];
+        for v in nums.iter() {
+            mn = mn.min(v);
+            mx = mx.max(v);
+        }
+        t.yes(want <= n and want <= mx - mn + 2 * k + 1);
+        t.yes(want >= distinct_count(nums));
+        // P8 a constant array of length n can spread over
+        // exactly the 2k + 1 integers of its one interval;
+        // values spaced more than 2k apart have disjoint
+        // intervals, so all n survive.
+        let constant: Vec[i64] = (0..n).map(|_| 7).collect();
+        t.eq(a0_max_distinct_elements(constant, k), n.min(2 * k + 1));
+        let spaced: Vec[i64] = (0..n).map(|i| i * (2 * k + 2) + 1).collect();
+        t.eq(Solution1.max_distinct_elements(spaced, k), n);
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

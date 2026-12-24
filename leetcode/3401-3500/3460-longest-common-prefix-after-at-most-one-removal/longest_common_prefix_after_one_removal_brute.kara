@@ -1,0 +1,98 @@
+// LeetCode #3460: Longest Common Prefix After at Most One
+// Removal -- the brute arm: try every choice literally.
+// For skip = -1 (remove nothing) and for each index of s,
+// walk the two strings counting the common prefix of t
+// with s-minus-that-letter, and keep the largest count.
+// No observation about where the removal has to sit.
+
+fn lcp_skipping(a: ref Vec[u8], b: ref Vec[u8], skip: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i < a.len() and j < b.len() {
+        if i == skip {
+            i += 1;
+            continue;
+        }
+        if a[i] != b[j] {
+            break;
+        }
+        i += 1;
+        j += 1;
+    }
+    j
+}
+
+fn longest_common_prefix_brute(s: String, t: String) -> i64 {
+    let a: Vec[u8] = s.bytes().iter().collect();
+    let b: Vec[u8] = t.bytes().iter().collect();
+    let mut best: i64 = 0;
+    for skip in -1..a.len() {
+        let got = lcp_skipping(a, b, skip);
+        if got > best {
+            best = got;
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m`.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        longest_common_prefix_brute("madxa", "madam"),
+        longest_common_prefix_brute("leetcode", "eetcode"),
+        longest_common_prefix_brute("one", "one"),
+        longest_common_prefix_brute("a", "b"),
+        longest_common_prefix_brute("a", "a"),
+        longest_common_prefix_brute("ab", "b"),
+        longest_common_prefix_brute("ab", "a"),
+        longest_common_prefix_brute("ba", "a"),
+        longest_common_prefix_brute("abc", "bc"),
+        longest_common_prefix_brute("abc", "ac"),
+        longest_common_prefix_brute("abc", "adc"),
+        longest_common_prefix_brute("aaaa", "aaa"),
+        longest_common_prefix_brute("aaaa", "aaaa"),
+        longest_common_prefix_brute("zyx", "xyz"),
+        longest_common_prefix_brute("aab", "aaab"),
+        longest_common_prefix_brute("aaab", "aab"),
+        longest_common_prefix_brute("abcd", "abxd"),
+        longest_common_prefix_brute("abxcd", "abcd"),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: s is "b" followed by 99999 copies of "a"
+    // and t is 100000 copies of "a" (both at the constraint
+    // maximum), so removing s[0] matches 99999 letters. The
+    // removal sits at the front so the brute arm's every-
+    // removal scan also finishes: every other removal leaves
+    // the leading "b" facing an "a" and stops at once.
+    println(f"big case: {longest_common_prefix_brute("b" + "a".repeat(99999), "a".repeat(100000))}");
+    // 2000 random cases: s and t of 1..40 letters over the
+    // first 1..4 letters of the alphabet -- a small alphabet
+    // so that matches, and the one removal, actually matter.
+    let mut seed = 3460;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let m = 1 + next_random(mut seed) % 40;
+        let alpha = 1 + next_random(mut seed) % 4;
+        let s = random_string(mut seed, n, alpha);
+        let t = random_string(mut seed, m, alpha);
+        check = fold_check(check, longest_common_prefix_brute(s, t));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

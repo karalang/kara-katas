@@ -1,0 +1,132 @@
+// LeetCode #2539: Count the Number of Good Subsequences --
+// the brute arm: the definition, read literally. Every
+// non-empty subsequence is visited by its bitmask over the
+// positions of s (the mask's bits read off by repeated
+// halving), its letter frequencies are counted from
+// scratch, and it is good exactly when every letter that
+// occurs in it occurs the same number of times. No
+// combinatorics, no tables, no state carried between
+// subsequences -- the count is the statement's words
+// applied to each subsequence in turn, reduced mod 1e9+7.
+// The empty string has no non-empty subsequences and
+// answers 0, as in the other arms.
+// O(2^n * (n + 26)) time, O(n) extra space; the harness
+// keeps n <= 9 in its random cases, and the shown cases
+// are short too (the longest, "mississippi" at 11 letters,
+// is 2048 masks).
+
+fn count_good_subsequences_brute(s: Str) -> i64 {
+    let mut codes: Vec[i64] = Vec.new();
+    for b in s.bytes() {
+        codes.push(b - b'a');
+    }
+    let n = codes.len();
+    let mut masks = 1;
+    for _ in 0..n {
+        masks = masks * 2;
+    }
+    let mut ans = 0;
+    for mask in 1..masks {
+        let mut freq = [0; 26];
+        let mut rest = mask;
+        for i in 0..n {
+            if rest % 2 == 1 {
+                freq[codes[i]] += 1;
+            }
+            rest = rest / 2;
+        }
+        let mut target = 0;
+        let mut good = true;
+        for f in freq.iter() {
+            if f > 0 {
+                if target == 0 {
+                    target = f;
+                } else if f != target {
+                    good = false;
+                }
+            }
+        }
+        if good {
+            ans = (ans + 1) % 1000000007;
+        }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..9 letters drawn from the first 1..4
+// letters, so repeats -- and with them a spread of letter
+// frequencies -- are common, and the brute arm's 2^n
+// subsequence enumeration stays cheap
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 9;
+    let letters = 1 + next_random(mut seed) % 4;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        count_good_subsequences_brute("aabb"),
+        count_good_subsequences_brute("leet"),
+        count_good_subsequences_brute("abcd"),
+        count_good_subsequences_brute("a"),
+        count_good_subsequences_brute(""),
+        count_good_subsequences_brute("aa"),
+        count_good_subsequences_brute("aaa"),
+        count_good_subsequences_brute("ab"),
+        count_good_subsequences_brute("aab"),
+        count_good_subsequences_brute("abc"),
+        count_good_subsequences_brute("aabbcc"),
+        count_good_subsequences_brute("aaabbb"),
+        count_good_subsequences_brute("z"),
+        count_good_subsequences_brute("abcdefghij"),
+        count_good_subsequences_brute("aaaaaaaaaa"),
+        count_good_subsequences_brute("abca"),
+        count_good_subsequences_brute("mississippi"),
+        count_good_subsequences_brute("banana"),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every string of length 1..7 over
+    // {a, b, c} (base-3 codes) -- 3279 cases covering every
+    // frequency pattern a short string over three letters
+    // can hold, single-letter and all-distinct included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..8 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut s = String.new();
+            let mut rest = code;
+            for _ in 0..n {
+                s.push((b'a' + (rest % 3) as u8) as char);
+                rest = rest / 3;
+            }
+            let got = count_good_subsequences_brute(s);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3279 combos, {total} good in all, checksum {check}");
+    let mut seed = 2539;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let s = random_case(mut seed);
+        let got = count_good_subsequences_brute(s);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} good in all, checksum {check}");
+}

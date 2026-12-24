@@ -1,0 +1,184 @@
+// LeetCode #3459: Length of Longest V-Shaped Diagonal
+// Segment -- the Solution arm: precomputed straight diagonal
+// runs, then an explicit walk along each first leg. The
+// directions are listed clockwise (down-right, down-left,
+// up-left, up-right), so the turn from d is (d + 1) % 4.
+// run[dir][phase][cell] is the length of the straight
+// alternating run starting at that cell in direction dir,
+// the cell itself holding 2 for phase 0 and 0 for phase 1;
+// sweeping cells opposite to dir computes each run from the
+// run one step further along. Then, from every 1 and every
+// starting direction, the first leg is walked cell by cell
+// (checking the 2, 0, 2, 0 sequence as it goes) and at
+// every cell of the leg the clockwise turn is priced in
+// O(1) from the precomputed run in the turned direction at
+// the phase the sequence has reached. Turning at the
+// starting cell itself is priced too; it can never beat
+// simply starting in the turned direction, so it is
+// harmless. No state carries a "turned" flag and nothing
+// is memoised across starting cells: the walk is the
+// search, the table only answers straight runs.
+
+struct Solution {}
+
+impl Solution {
+    fn len_of_v_diagonal(grid: Vec[Vec[i64]]) -> i64 {
+        if grid.len() == 0 or grid[0].len() == 0 {
+            return 0;
+        }
+        let n = grid.len();
+        let m = grid[0].len();
+        let cells = n * m;
+        let dr: Vec[i64] = [1, 1, -1, -1];
+        let dc: Vec[i64] = [1, -1, -1, 1];
+        // run[(dir * 2 + phase) * cells + r * m + c]
+        let mut run: Vec[i64] = (0..8 * cells).map(|_| 0).collect();
+        for dir in 0..4 {
+            let mut ri = 0;
+            while ri < n {
+                let r = if dr[dir] > 0 { n - 1 - ri } else { ri };
+                let mut ci = 0;
+                while ci < m {
+                    let c = if dc[dir] > 0 { m - 1 - ci } else { ci };
+                    for phase in 0..2 {
+                        let expected = if phase == 0 { 2 } else { 0 };
+                        if grid[r][c] == expected {
+                            let nr = r + dr[dir];
+                            let nc = c + dc[dir];
+                            let mut nxt: i64 = 0;
+                            if nr >= 0 and nr < n and nc >= 0 and nc < m {
+                                nxt = run[(dir * 2 + (1 - phase)) * cells
+                                    + nr * m + nc];
+                            }
+                            run[(dir * 2 + phase) * cells + r * m + c] = 1 + nxt;
+                        }
+                    }
+                    ci += 1;
+                }
+                ri += 1;
+            }
+        }
+        let mut ans: i64 = 0;
+        for r in 0..n {
+            for c in 0..m {
+                if grid[r][c] != 1 {
+                    continue;
+                }
+                if ans < 1 { ans = 1; }
+                for dir in 0..4 {
+                    let cw = (dir + 1) % 4;
+                    let mut cr = r;
+                    let mut cc = c;
+                    let mut leg: i64 = 1;
+                    let mut walking = true;
+                    while walking {
+                        // turn at (cr, cc): the next cell must
+                        // hold 2 when leg is odd, 0 when even.
+                        let phase = if leg % 2 == 1 { 0 } else { 1 };
+                        let tr = cr + dr[cw];
+                        let tc = cc + dc[cw];
+                        if tr >= 0 and tr < n and tc >= 0 and tc < m {
+                            let v = leg + run[(cw * 2 + phase) * cells + tr * m + tc];
+                            if v > ans { ans = v; }
+                        }
+                        let expected = if leg % 2 == 1 { 2 } else { 0 };
+                        let nr = cr + dr[dir];
+                        let nc = cc + dc[dir];
+                        if nr >= 0 and nr < n and nc >= 0 and nc < m
+                            and grid[nr][nc] == expected {
+                            cr = nr;
+                            cc = nc;
+                            leg += 1;
+                            if leg > ans { ans = leg; }
+                        } else {
+                            walking = false;
+                        }
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a draw in 0..4 mapped to a cell value: 1 with
+// probability 1/5, 2 and 0 with probability 2/5 each, so
+// alternating 2, 0 runs actually occur.
+fn random_value(seed: mut ref i64) -> i64 {
+    let v = next_random(mut seed) % 5;
+    if v == 0 { 1 } else if v % 2 == 1 { 2 } else { 0 }
+}
+
+// the big case: a 500x500 grid (the constraint maximum)
+// of 2s carrying one long V: a 1 at (0, 0), the sequence
+// 2, 0, 2, 0, ... down the main diagonal to (249, 249),
+// then a clockwise turn and the sequence continuing
+// down-left to (498, 0) -- 499 cells in all. Turning
+// early into the surrounding 2s gains at most one cell
+// (the next expected value after a 2 is 0), so 499 is
+// the answer.
+fn big_grid() -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] =
+        (0..500).map(|_| (0..500).map(|_| 2).collect()).collect();
+    for i in 0..250 {
+        grid[i][i] = if i == 0 { 1 } else if i % 2 == 1 { 2 } else { 0 };
+    }
+    for k in 1..250 {
+        let pos = 249 + k;
+        grid[249 + k][249 - k] = if pos % 2 == 1 { 2 } else { 0 };
+    }
+    grid
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.len_of_v_diagonal([[2, 2, 1, 2, 2], [2, 0, 2, 2, 0], [2, 0, 1, 1, 0], [1, 0, 2, 2, 2], [2, 0, 0, 2, 2]]),
+        Solution.len_of_v_diagonal([[2, 2, 2, 2, 2], [2, 0, 2, 2, 0], [2, 0, 1, 1, 0], [1, 0, 2, 2, 2], [2, 0, 0, 2, 2]]),
+        Solution.len_of_v_diagonal([[1, 2, 2, 2, 2], [2, 2, 2, 2, 0], [2, 0, 0, 0, 0], [0, 0, 2, 2, 2], [2, 0, 0, 2, 0]]),
+        Solution.len_of_v_diagonal([[1]]),
+        Solution.len_of_v_diagonal([[0]]),
+        Solution.len_of_v_diagonal([[2]]),
+        Solution.len_of_v_diagonal([[1, 2], [2, 0]]),
+        Solution.len_of_v_diagonal([[1, 0], [0, 2]]),
+        Solution.len_of_v_diagonal([[2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [1, 2, 2, 2, 0], [2, 2, 2, 2, 2], [2, 2, 0, 2, 2]]),
+        Solution.len_of_v_diagonal([[1, 2, 2, 2], [2, 2, 2, 2], [2, 2, 0, 2], [2, 2, 2, 2]]),
+        Solution.len_of_v_diagonal([[2, 0, 2], [2, 1, 2], [2, 2, 0]]),
+        Solution.len_of_v_diagonal([[1, 2, 0], [2, 2, 2], [0, 2, 2]]),
+        Solution.len_of_v_diagonal([[2, 2, 1], [2, 2, 2], [2, 0, 2]]),
+        Solution.len_of_v_diagonal([[1, 1], [1, 1]]),
+        Solution.len_of_v_diagonal([[0, 0, 0], [0, 1, 0], [0, 0, 0]]),
+        Solution.len_of_v_diagonal([[2, 0, 2, 0], [0, 2, 0, 2], [2, 0, 1, 0], [0, 2, 0, 2]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    println(f"big case: {Solution.len_of_v_diagonal(big_grid())}");
+    // 2000 random cases: 1..8 rows and columns, values
+    // drawn as in random_value.
+    let mut seed = 3459;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 8;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..m {
+                row.push(random_value(mut seed));
+            }
+            grid.push(row);
+        }
+        check = fold_check(check, Solution.len_of_v_diagonal(grid));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,143 @@
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero -- the brute
+// arm: the statement literally, simulated
+// on a copy. Repeatedly take m, the smallest
+// positive value still present. In each
+// maximal segment with no zeroes, if the
+// segment contains m, one operation on that
+// segment with x = m zeroes every m in it
+// (every element there is >= m, since m is
+// the smallest positive value anywhere);
+// count one operation per such segment and
+// apply it. Zeroing m can split segments,
+// which the next round sees. Continue until
+// no positive value remains. No stack, no
+// recursion, no counting shortcut -- the
+// array is actually converted, round by
+// round. O(d * n) time for d distinct
+// positive values, O(n) space for the copy.
+
+fn min_operations_brute(nums: Vec[i64]) -> i64 {
+    let mut a = nums.clone();
+    let mut ops: i64 = 0;
+    while true {
+        let mut m: i64 = 0;
+        for x in a.iter() {
+            if *x > 0 and (m == 0 or *x < m) {
+                m = *x;
+            }
+        }
+        if m == 0 {
+            break;
+        }
+        let mut i: i64 = 0;
+        while i < a.len() {
+            if a[i] == 0 {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            let mut has_m = false;
+            while i < a.len() and a[i] != 0 {
+                if a[i] == m {
+                    has_m = true;
+                }
+                i += 1;
+            }
+            if has_m {
+                ops += 1;
+                for j in start..i {
+                    if a[j] == m {
+                        a[j] = 0;
+                    }
+                }
+            }
+        }
+    }
+    ops
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The examples [0,2], [3,1,2,1] and
+// [1,2,1,2,1,2], then edges: [] and [0] and
+// [0,0,0] (nothing to do), [5] and [5,5,5]
+// (one operation covers every equal value),
+// [1,2,3,4] and [4,3,2,1] (strictly monotone:
+// every value needs its own operation),
+// [2,1,2] (the two 2s are separated by a
+// smaller value, so each needs its own
+// operation), [2,2,1,2,2] (equal neighbours
+// share), [0,1,0,1,0] (zeroes separate),
+// [100000] (the constraint maximum value),
+// [100000,1,100000], [3,3,2,2,1,1],
+// [1,3,2,3,1] and [2,3,1,3,2]. Then a big
+// case, one array of length 5000 with values
+// in 0..=50 from the LCG (seed 987654321;
+// sized so the brute arm's literal
+// round-by-round simulation stays fast), and
+// 1000 random cases from the LCG (seed 3542:
+// length in 1..=30 drawn first, then values
+// in 0..=6, so zeroes and repeats are
+// common). The LCG advances as seed =
+// (seed * 1103515245 + 12345) % 2147483648
+// and each draw is seed / 65536. Every
+// checksum folds as check = (check * 131 +
+// got) % 1000000007.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64,
+        bound: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % bound);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [0, 2],
+        [3, 1, 2, 1],
+        [1, 2, 1, 2, 1, 2],
+        [],
+        [0],
+        [0, 0, 0],
+        [5],
+        [5, 5, 5],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1],
+        [2, 1, 2],
+        [2, 2, 1, 2, 2],
+        [0, 1, 0, 1, 0],
+        [100000],
+        [100000, 1, 100000],
+        [3, 3, 2, 2, 1, 1],
+        [1, 3, 2, 3, 1],
+        [2, 3, 1, 3, 2],
+    ];
+    let mut shown: Vec[String] = [];
+    for nums in cases.iter() {
+        shown.push(f"{min_operations_brute(nums)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 987654321;
+    let big = random_nums(mut seed, 5000, 51);
+    let big_check = (0 * 131 + min_operations_brute(big))
+        % 1000000007;
+    println(f"big case: checksum {big_check}");
+    let mut seed = 3542;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let nums = random_nums(mut seed, n, 7);
+        check = (check * 131 + min_operations_brute(nums))
+            % 1000000007;
+    }
+    println(f"1000 random cases: checksum {check}");
+}

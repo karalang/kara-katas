@@ -1,0 +1,331 @@
+// LeetCode #3488: Closest Equal Element Queries --
+// differential test of the three arms against a literal
+// oracle, with twelve more properties. Cases are random
+// small instances from the LCG (seed 3488: n in 1..10
+// drawn first, then the n values in 1..4, then the query
+// count in 1..n, then that many query indices in 0..n, so
+// duplicates, wrap-around neighbours, singletons and
+// repeated queries are all common).
+
+// ---- closest_equal_element_queries.kara ----
+
+fn a0_solve_queries(nums: Vec[i64], queries: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut positions: Map[i64, Vec[i64]] = Map.new();
+    for i in 0..n {
+        positions.entry(nums[i]).or_insert(Vec.new()).push(i);
+    }
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let q = queries[qi];
+        let group = positions.get(nums[q]).unwrap();
+        if group.len() == 1 {
+            ans.push(-1);
+        } else {
+            let at = group.partition_point(|p| p < q);
+            let prev = group[(at + group.len() - 1) % group.len()];
+            let next = group[(at + 1) % group.len()];
+            let left = (q - prev + n) % n;
+            let right = (next - q + n) % n;
+            ans.push(left.min(right));
+        }
+    }
+    ans
+}
+
+// ---- closest_equal_element_queries_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn solve_queries(nums: Vec[i64], queries: Vec[i64]) -> Vec[i64] {
+        let n = nums.len();
+        let mut dist: Vec[i64] = Vec.filled(n, n);
+        let mut last: Map[i64, i64] = Map.new();
+        for i in 0..2 * n {
+            let v = nums[i % n];
+            match last.get(v) {
+                Some(prev) => {
+                    if i - prev < dist[i % n] {
+                        dist[i % n] = i - prev;
+                    }
+                }
+                None => {}
+            }
+            last.insert(v, i);
+        }
+        let mut next_seen: Map[i64, i64] = Map.new();
+        for i in (0..2 * n).rev() {
+            let v = nums[i % n];
+            match next_seen.get(v) {
+                Some(nxt) => {
+                    if nxt - i < dist[i % n] {
+                        dist[i % n] = nxt - i;
+                    }
+                }
+                None => {}
+            }
+            next_seen.insert(v, i);
+        }
+        let mut ans: Vec[i64] = [];
+        for qi in 0..queries.len() {
+            let d = dist[queries[qi]];
+            if d >= n {
+                ans.push(-1);
+            } else {
+                ans.push(d);
+            }
+        }
+        ans
+    }
+}
+
+// ---- closest_equal_element_queries_brute.kara ----
+
+fn a2_solve_queries(nums: Vec[i64], queries: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let q = queries[qi];
+        let mut best = -1;
+        for j in 0..n {
+            if j != q and nums[j] == nums[q] {
+                let straight = (q - j).abs();
+                let d = straight.min(n - straight);
+                if best < 0 or d < best {
+                    best = d;
+                }
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: for each query, expand the
+// distance d = 1, 2, ... and check the two indices d
+// steps away on the circle, (q + d) mod n and
+// (q - d) mod n, exactly as the statement reads; the
+// first d reaching an equal value is the answer, and
+// no d up to n / 2 reaching one means -1. No grouping,
+// no sweeps, no distance formula.
+fn oracle(nums: ref Vec[i64], queries: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let q = queries[qi];
+        let mut here = -1;
+        for d in 1..n / 2 + 1 {
+            if here < 0
+                and (nums[(q + d) % n] == nums[q]
+                    or nums[(q - d + n) % n] == nums[q])
+            {
+                here = d;
+            }
+        }
+        ans.push(here);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        let mut same = a.len() == b.len();
+        if same {
+            for i in 0..a.len() {
+                if a[i] != b[i] {
+                    same = false;
+                }
+            }
+        }
+        if not same { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3488;
+    let mut check: i64 = 0;
+    for _case in 0..1200 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 4);
+        }
+        let qn = 1 + next_random(mut seed) % n;
+        let mut queries: Vec[i64] = [];
+        for _i in 0..qn {
+            queries.push(next_random(mut seed) % n);
+        }
+        let want = oracle(nums, queries);
+        let a0 = a0_solve_queries(nums, queries);
+        let a1 = Solution1.solve_queries(nums, queries);
+        let a2 = a2_solve_queries(nums, queries);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 every answer is -1 or a circular distance,
+        // so between 1 and n / 2.
+        let mut bounded = true;
+        for i in 0..qn {
+            if want[i] != -1 and (want[i] < 1 or want[i] > n / 2) {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P3 the answer is -1 exactly when the queried
+        // value occurs only once in the whole array.
+        let mut singleton_iff = true;
+        for i in 0..qn {
+            let mut count = 0;
+            for j in 0..n {
+                if nums[j] == nums[queries[i]] {
+                    count += 1;
+                }
+            }
+            if (want[i] == -1) != (count == 1) {
+                singleton_iff = false;
+            }
+        }
+        t.yes(singleton_iff);
+        // P4 the answer is 1 exactly when a circular
+        // neighbour holds the same value.
+        let mut neighbour_iff = true;
+        for i in 0..qn {
+            let q = queries[i];
+            let adjacent = n > 1
+                and (nums[(q + 1) % n] == nums[q]
+                    or nums[(q - 1 + n) % n] == nums[q]);
+            if (want[i] == 1) != adjacent {
+                neighbour_iff = false;
+            }
+        }
+        t.yes(neighbour_iff);
+        // P5 rotating the array by one and shifting every
+        // query with it changes nothing.
+        let mut rotated: Vec[i64] = [];
+        for i in 0..n {
+            rotated.push(nums[(i + n - 1) % n]);
+        }
+        let mut shifted: Vec[i64] = [];
+        for i in 0..qn {
+            shifted.push((queries[i] + 1) % n);
+        }
+        t.eq_vec(a0_solve_queries(rotated, shifted), want);
+        // P6 reflecting the circle (index i goes to
+        // (n - i) mod n) changes nothing.
+        let mut reflected: Vec[i64] = [];
+        for i in 0..n {
+            reflected.push(nums[(n - i) % n]);
+        }
+        let mut mirrored: Vec[i64] = [];
+        for i in 0..qn {
+            mirrored.push((n - queries[i]) % n);
+        }
+        t.eq_vec(a0_solve_queries(reflected, mirrored), want);
+        // P7 asking the same query twice gives the same
+        // answer twice.
+        let mut twice = queries.clone();
+        twice.push(queries[0]);
+        let twice_ans = a0_solve_queries(nums, twice);
+        t.eq(twice_ans[qn], want[0]);
+        // P8 relabelling every value by the same offset
+        // changes nothing: only equality matters.
+        let mut relabelled: Vec[i64] = [];
+        for i in 0..n {
+            relabelled.push(nums[i] + 1000);
+        }
+        t.eq_vec(a0_solve_queries(relabelled, queries), want);
+        // P9 an array of one repeated value answers 1
+        // everywhere (or -1 for the single element).
+        let mut all_same: Vec[i64] = [];
+        let mut every: Vec[i64] = [];
+        for i in 0..n {
+            all_same.push(nums[0]);
+            every.push(i);
+        }
+        if n > 1 {
+            t.eq_vec(
+                a0_solve_queries(all_same, every),
+                Vec.filled(n, 1),
+            );
+        } else {
+            t.eq_vec(a0_solve_queries(all_same, every), [-1]);
+        }
+        // P10 an array of distinct values answers -1
+        // everywhere.
+        let mut distinct: Vec[i64] = [];
+        for i in 0..n {
+            distinct.push(i + 1);
+        }
+        t.eq_vec(
+            a0_solve_queries(distinct, every),
+            Vec.filled(n, -1),
+        );
+        // P11 slipping a unique filler between every pair
+        // of neighbours doubles every distance and keeps
+        // every -1.
+        let mut stretched: Vec[i64] = [];
+        for i in 0..n {
+            stretched.push(nums[i]);
+            stretched.push(100000 + i);
+        }
+        let mut doubled_q: Vec[i64] = [];
+        for i in 0..qn {
+            doubled_q.push(2 * queries[i]);
+        }
+        let mut doubled_want: Vec[i64] = [];
+        for i in 0..qn {
+            if want[i] < 0 {
+                doubled_want.push(-1);
+            } else {
+                doubled_want.push(2 * want[i]);
+            }
+        }
+        t.eq_vec(a0_solve_queries(stretched, doubled_q), doubled_want);
+        // P12 querying every index, the number of -1
+        // answers is the number of values occurring once.
+        let all_ans = a0_solve_queries(nums, every);
+        let mut minus_ones = 0;
+        let mut singletons = 0;
+        for i in 0..n {
+            if all_ans[i] == -1 {
+                minus_ones += 1;
+            }
+            let mut count = 0;
+            for j in 0..n {
+                if nums[j] == nums[i] {
+                    count += 1;
+                }
+            }
+            if count == 1 {
+                singletons += 1;
+            }
+        }
+        t.eq(minus_ones, singletons);
+        t.eq_vec(a0, a1);  // P13 arms agree
+        t.eq_vec(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + x) % 1000000007;
+        }
+    }
+    println(f"1200 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

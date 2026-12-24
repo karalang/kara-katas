@@ -1,0 +1,428 @@
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are 1000
+// random arrays from the LCG (seed 3542),
+// generated exactly as in the arms' harness:
+// length in 1..=30 drawn first, then values
+// in 0..=6. The oracle counts, for each
+// distinct positive value v, the components
+// of indices with nums[i] >= v (separated by
+// indices with nums[i] < v) that contain at
+// least one occurrence of v, and sums over
+// v: each such component needs its own
+// operation at level v, and one operation
+// per component suffices. No stack (the star
+// arm), no segment recursion (the Solution
+// arm), no literal simulation (the brute
+// arm) -- the answer comes from level-set
+// components alone.
+
+// ---- min_operations.kara ----
+
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero -- the star
+// arm: one pass with a monotonic increasing
+// stack. The stack holds the increasing
+// chain of positive values still open in the
+// current zero-free stretch. A zero closes
+// the stretch and clears the stack. A
+// positive x pops every larger open value
+// (those chains cannot cross x), and if x
+// is not already the open top it starts a
+// new chain, which is exactly one more
+// operation: the operation at level x for
+// this component of elements >= x. Equal
+// values share the open chain, so they cost
+// nothing extra. O(n) time, O(n) space in
+// the worst case (a strictly increasing
+// array keeps every value open).
+
+fn a0_min_operations(nums: Vec[i64]) -> i64 {
+    let mut stack: Vec[i64] = [];
+    let mut ops: i64 = 0;
+    for x in nums.iter() {
+        if *x == 0 {
+            stack.clear();
+            continue;
+        }
+        while let Some(top) = stack.last() {
+            if *top > *x {
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        if stack.is_empty()
+            or stack[stack.len() - 1] < *x {
+            stack.push(*x);
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- min_operations_solution.kara ----
+
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero -- the
+// Solution arm: recursive segment-minimum
+// divide. On a segment, let m be its
+// minimum. If m > 0, one operation with
+// x = m on the whole segment zeroes every
+// occurrence of m at once (every element is
+// >= m), and no operation can do better for
+// those positions; if m == 0 the zeroes are
+// already done and cost nothing. Either
+// way the occurrences of m split the
+// segment into independent pieces, solved
+// recursively. The recursion takes a
+// Slice[i64] (probed: assigning nums[lo..hi]
+// to a Vec[i64] is error[E0200], expected
+// 'Vec[i64]', found 'Slice[i64]', so the
+// segment is passed as a slice rather than
+// copied). Each level's minimum strictly
+// increases down a recursion path, so the
+// depth is at most the number of distinct
+// values; the scanning costs O(n * d) for d
+// distinct values in the worst case, O(d)
+// stack space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_operations(nums: Vec[i64]) -> i64 {
+        segment_ops(nums[0..nums.len()])
+    }
+}
+
+fn segment_ops(nums: Slice[i64]) -> i64 {
+    if nums.is_empty() {
+        return 0;
+    }
+    let m = nums.iter().min().unwrap();
+    let mut ops = if m > 0 { 1 } else { 0 };
+    let mut start: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] == m {
+            ops += segment_ops(nums[start..i]);
+            start = i + 1;
+        }
+    }
+    ops + segment_ops(nums[start..nums.len()])
+}
+
+// ---- min_operations_brute.kara ----
+
+// LeetCode #3542: Minimum Operations to
+// Convert All Elements to Zero -- the brute
+// arm: the statement literally, simulated
+// on a copy. Repeatedly take m, the smallest
+// positive value still present. In each
+// maximal segment with no zeroes, if the
+// segment contains m, one operation on that
+// segment with x = m zeroes every m in it
+// (every element there is >= m, since m is
+// the smallest positive value anywhere);
+// count one operation per such segment and
+// apply it. Zeroing m can split segments,
+// which the next round sees. Continue until
+// no positive value remains. No stack, no
+// recursion, no counting shortcut -- the
+// array is actually converted, round by
+// round. O(d * n) time for d distinct
+// positive values, O(n) space for the copy.
+
+fn a2_min_operations_brute(nums: Vec[i64]) -> i64 {
+    let mut a = nums.clone();
+    let mut ops: i64 = 0;
+    while true {
+        let mut m: i64 = 0;
+        for x in a.iter() {
+            if *x > 0 and (m == 0 or *x < m) {
+                m = *x;
+            }
+        }
+        if m == 0 {
+            break;
+        }
+        let mut i: i64 = 0;
+        while i < a.len() {
+            if a[i] == 0 {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            let mut has_m = false;
+            while i < a.len() and a[i] != 0 {
+                if a[i] == m {
+                    has_m = true;
+                }
+                i += 1;
+            }
+            if has_m {
+                ops += 1;
+                for j in start..i {
+                    if a[j] == m {
+                        a[j] = 0;
+                    }
+                }
+            }
+        }
+    }
+    ops
+}
+
+// ---- oracle and helpers ----
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut distinct = nums.clone();
+    distinct.sort();
+    distinct.dedup();
+    let mut total: i64 = 0;
+    for v in distinct.iter() {
+        if *v == 0 {
+            continue;
+        }
+        let mut in_component = false;
+        let mut has_v = false;
+        for x in nums.iter() {
+            if *x >= *v {
+                if not in_component {
+                    in_component = true;
+                    has_v = false;
+                }
+                if *x == *v {
+                    has_v = true;
+                }
+            } else {
+                if in_component and has_v {
+                    total += 1;
+                }
+                in_component = false;
+                has_v = false;
+            }
+        }
+        if in_component and has_v {
+            total += 1;
+        }
+    }
+    total
+}
+
+fn distinct_positive(nums: ref Vec[i64]) -> i64 {
+    let mut distinct = nums.clone();
+    distinct.sort();
+    distinct.dedup();
+    let mut count: i64 = 0;
+    for v in distinct.iter() {
+        if *v > 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn nonzero_count(nums: ref Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for x in nums.iter() {
+        if *x > 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn reversed_nums(nums: ref Vec[i64]) -> Vec[i64] {
+    nums.iter().rev().map(|x| *x).collect()
+}
+
+fn appended(nums: ref Vec[i64], x: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(nums: ref Vec[i64], x: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.insert(0, x);
+    out
+}
+
+fn scaled(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    nums.iter().map(|x| *x * k).collect()
+}
+
+fn shifted(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    nums.iter().map(|x| *x + k).collect()
+}
+
+fn joined_with_zero(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(0);
+    out.extend(nums.clone());
+    out
+}
+
+fn doubled_each(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x);
+        out.push(*x);
+    }
+    out
+}
+
+fn increasing(n: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..n + 1 {
+        out.push(i);
+    }
+    out
+}
+
+fn decreasing(n: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = n;
+    while i >= 1 {
+        out.push(i);
+        i -= 1;
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64,
+        bound: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % bound);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3542;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let nums = random_nums(mut seed, n, 7);
+        let want = oracle(nums);
+        let a0 = a0_min_operations(nums);
+        let a1 = Solution1.min_operations(nums);
+        let a2 = a2_min_operations_brute(nums);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 every distinct positive value
+        // needs at least one operation, every
+        // operation zeroes at least one
+        // element, and the answer is 0 exactly
+        // when nothing is positive.
+        t.yes(want >= distinct_positive(nums)
+            and want <= nonzero_count(nums));
+        t.yes((want == 0)
+            == (nonzero_count(nums) == 0));
+        // P3 reversing the array changes
+        // nothing: components reverse too.
+        t.eq(a0_min_operations(reversed_nums(nums)),
+            want);
+        // P4 a zero at either end separates
+        // nothing and needs no operation.
+        t.eq(a0_min_operations(appended(nums, 0)),
+            want);
+        t.eq(Solution1.min_operations(
+            prepended(nums, 0)), want);
+        // P5 scaling every value by 3 preserves
+        // every comparison and every equality,
+        // so the operation count is unchanged.
+        t.eq(Solution1.min_operations(scaled(nums, 3)),
+            want);
+        // P6 shifting every value up by 5: the
+        // old positive levels keep their
+        // components, and the old zeroes become
+        // a new smallest level spanning the
+        // whole array, costing one extra
+        // operation exactly when a zero was
+        // present.
+        let mut shifted_want = want;
+        if nums.iter().any(|x| *x == 0) {
+            shifted_want += 1;
+        }
+        t.eq(a2_min_operations_brute(shifted(nums, 5)),
+            shifted_want);
+        // P7 two copies separated by a zero are
+        // independent: twice the answer.
+        t.eq(a0_min_operations(joined_with_zero(nums)),
+            2 * want);
+        // P8 duplicating every element in place
+        // merges into the same components:
+        // unchanged.
+        t.eq(Solution1.min_operations(
+            doubled_each(nums)), want);
+        // P9 appending or prepending a value
+        // larger than everything present (the
+        // random values are at most 6) adds
+        // exactly its own operation and leaves
+        // every old level's components intact.
+        t.eq(a2_min_operations_brute(
+            appended(nums, 100000)), want + 1);
+        t.eq(a0_min_operations(
+            prepended(nums, 100000)), want + 1);
+        // P10 a constant positive array needs
+        // one operation; a constant zero array
+        // needs none.
+        t.eq(a0_min_operations(Vec.filled(n, 7)), 1);
+        t.eq(Solution1.min_operations(
+            Vec.filled(n, 0)), 0);
+        // P11 strictly monotone positive arrays
+        // need one operation per element, in
+        // either direction.
+        t.eq(a2_min_operations_brute(increasing(n)), n);
+        t.eq(a0_min_operations(decreasing(n)), n);
+        // P12 the three examples, on every arm.
+        t.eq(a0_min_operations([0, 2]), 1);
+        t.eq(Solution1.min_operations([0, 2]), 1);
+        t.eq(a2_min_operations_brute([0, 2]), 1);
+        t.eq(a0_min_operations([3, 1, 2, 1]), 3);
+        t.eq(Solution1.min_operations([3, 1, 2, 1]), 3);
+        t.eq(a2_min_operations_brute([3, 1, 2, 1]), 3);
+        t.eq(a0_min_operations(
+            [1, 2, 1, 2, 1, 2]), 4);
+        t.eq(Solution1.min_operations(
+            [1, 2, 1, 2, 1, 2]), 4);
+        t.eq(a2_min_operations_brute(
+            [1, 2, 1, 2, 1, 2]), 4);
+        // P13 a prefix never needs more
+        // operations than the whole array: its
+        // level components are separated in the
+        // whole array too, so they inject into
+        // the whole array's components.
+        let prefix: Vec[i64] = nums.iter()
+            .take(n / 2).map(|x| *x).collect();
+        t.yes(a0_min_operations(prefix) <= want);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,108 @@
+// LeetCode #2445: Number of Nodes With Value One -- the
+// brute arm: the definition, node by node. Node v is flipped
+// by a query on q exactly when q is an ancestor of v (v
+// itself counts), and the parent of x is floor(x / 2), so
+// for every node, scan every query and climb from v towards
+// the root checking whether q is met on the way; v ends at
+// 1 exactly when an odd number of queries are met. No
+// subtree is ever walked and no parity is shared between
+// nodes -- each node's fate is settled from scratch.
+// O(n * queries * depth) time, O(1) extra space.
+
+fn number_of_nodes_brute(n: i64, queries: Vec[i64]) -> i64 {
+    let mut total = 0;
+    for v in 1..(n + 1) {
+        let mut parity = 0;
+        for q in queries.iter() {
+            let mut x = v;
+            while x >= q {
+                if x == q {
+                    parity ^= 1;
+                    break;
+                }
+                x = x / 2;
+            }
+        }
+        total += parity;
+    }
+    total
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Case { n: i64, queries: Vec[i64] }
+
+// a random case: 1..30 nodes, 0..30 queries on nodes 1..n --
+// the empty query list is outside the stated constraints
+// (queries.length >= 1) on purpose, so that extension is
+// exercised too, and repeated queries are frequent at these
+// sizes, so cancelling pairs abound
+fn random_case(seed: mut ref i64) -> Case {
+    let n = 1 + next_random(mut seed) % 30;
+    let qlen = next_random(mut seed) % 31;
+    let mut queries: Vec[i64] = Vec.new();
+    for _ in 0..qlen {
+        queries.push(1 + next_random(mut seed) % n);
+    }
+    Case { n: n, queries: queries }
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        number_of_nodes_brute(5, [1, 2, 5]),
+        number_of_nodes_brute(3, [2, 3, 3]),
+        number_of_nodes_brute(1, [1]),
+        number_of_nodes_brute(1, Vec.new()),
+        number_of_nodes_brute(7, [2, 3]),
+        number_of_nodes_brute(7, [1]),
+        number_of_nodes_brute(7, [1, 1]),
+        number_of_nodes_brute(6, [2, 4, 2]),
+        number_of_nodes_brute(1, [1, 1, 1]),
+        number_of_nodes_brute(7, [4, 5, 6, 7]),
+        number_of_nodes_brute(7, [2, 2, 3]),
+        number_of_nodes_brute(10, [3]),
+        number_of_nodes_brute(10, [2]),
+        number_of_nodes_brute(100000, [1]),
+        number_of_nodes_brute(100000, [100000]),
+        number_of_nodes_brute(15, [2, 3, 6]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: for n = 1..10, every subset of nodes
+    // queried exactly once (bitmask codes) -- 2046 combos
+    // covering roots, leaves, whole levels and empty query
+    // sets at every small tree shape
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..11 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 2; }
+        for mask in 0..combos {
+            let mut queries: Vec[i64] = Vec.new();
+            let mut bit = 1;
+            for v in 1..(n + 1) {
+                if (mask / bit) % 2 == 1 { queries.push(v); }
+                bit = bit * 2;
+            }
+            let got = number_of_nodes_brute(n, queries);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 2046 combos, {total} ones in all, checksum {check}");
+    let mut seed = 2445;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let c = random_case(mut seed);
+        let got = number_of_nodes_brute(c.n, c.queries);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} ones in all, checksum {check}");
+}

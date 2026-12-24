@@ -1,0 +1,120 @@
+// LeetCode #2174: Remove All Ones With Row and Column Flips II --
+// the Solution arm: depth-first search branching on the first one
+// still standing. Encode the ones as a bitmask (bit r * cols + c)
+// with a clear mask per cell, as in the star arm, but search
+// top-down instead of breadth-first: to remove the first set bit
+// at (r, c), the next operation must choose a cell that currently
+// holds a 1 somewhere in row r or column c -- any other choice
+// leaves that one standing and can be postponed until after it is
+// gone -- so branch over exactly those cells, clear, and recurse.
+// A memo table over the 2^(rows * cols) masks keeps each state
+// solved once. The empty mask costs 0.
+
+struct Solution {}
+
+impl Solution {
+    fn remove_ones(grid: Vec[Vec[i64]]) -> i64 {
+        let rows = grid.len();
+        let cols = grid[0].len();
+        let cells = rows * cols;
+        let mut start: i64 = 0;
+        let mut clear: Vec[i64] = Vec.new();
+        for r in 0..rows {
+            for c in 0..cols {
+                if grid[r][c] == 1 { start |= 1 << (r * cols + c); }
+                let mut mask: i64 = 0;
+                for cc in 0..cols { mask |= 1 << (r * cols + cc); }
+                for rr in 0..rows { mask |= 1 << (rr * cols + c); }
+                clear.push(mask);
+            }
+        }
+        let mut memo = Vec.filled(1 << cells, -1);
+        solve_mask(start, clear, cols, cells, mut memo)
+    }
+}
+
+fn solve_mask(state: i64, clear: Vec[i64], cols: i64, cells: i64, memo: mut ref Vec[i64]) -> i64 {
+    if state == 0 { return 0; }
+    if memo[state] >= 0 { return memo[state]; }
+    let mut first: i64 = 0;
+    while state & (1 << first) == 0 { first += 1; }
+    let mut best = cells;
+    for cell in 0..cells {
+        if state & (1 << cell) != 0
+            and (cell / cols == first / cols or cell % cols == first % cols) {
+            let rest = solve_mask(state & ~clear[cell], clear, cols, cells, mut memo);
+            if rest + 1 < best { best = rest + 1; }
+        }
+    }
+    memo[state] = best;
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random grid within the constraints: 1..4 rows and 1..4 columns,
+// trimmed so rows * cols <= 15, each cell a one with chance one half
+fn random_grid(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let rows = 1 + next_random(mut seed) % 4;
+    let mut cols = 1 + next_random(mut seed) % 4;
+    if rows * cols > 15 { cols = 15 / rows; }
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..rows {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..cols {
+            row.push(next_random(mut seed) % 2);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.remove_ones([[1, 1].to_vec(), [1, 0].to_vec()].to_vec()),
+        Solution.remove_ones([[1, 0].to_vec(), [0, 1].to_vec()].to_vec()),
+        Solution.remove_ones([[0, 0, 0].to_vec()].to_vec()),
+        Solution.remove_ones([[1, 1, 1].to_vec(), [1, 0, 1].to_vec(), [0, 1, 0].to_vec()].to_vec()),
+        Solution.remove_ones([[0, 1, 1, 0].to_vec(), [0, 0, 0, 0].to_vec(), [0, 0, 1, 0].to_vec()].to_vec()),
+        Solution.remove_ones([[0].to_vec()].to_vec()),
+        Solution.remove_ones([[1].to_vec()].to_vec()),
+        Solution.remove_ones([[0, 1, 0].to_vec(), [1, 1, 1].to_vec(), [0, 1, 0].to_vec()].to_vec()),
+        Solution.remove_ones([[1, 1, 1].to_vec(), [1, 1, 1].to_vec(), [1, 1, 1].to_vec()].to_vec()),
+        Solution.remove_ones([[1, 0, 0].to_vec(), [0, 1, 0].to_vec(), [0, 0, 1].to_vec()].to_vec()),
+        Solution.remove_ones((0..3).map(|_| Vec.filled(5, 1)).collect()),
+        Solution.remove_ones([Vec.filled(15, 1)].to_vec()),
+        Solution.remove_ones((0..15).map(|_| [1].to_vec()).collect()),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // the big line: every one of the 512 binary 3 by 3 grids
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for mask in 0..512 {
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for r in 0..3 {
+            let mut row: Vec[i64] = Vec.new();
+            for c in 0..3 {
+                row.push((mask >> (r * 3 + c)) & 1);
+            }
+            grid.push(row);
+        }
+        let got = Solution.remove_ones(grid);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"all 512 3x3 grids: {total} operations, checksum {check}");
+    let mut seed = 2174;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.remove_ones(random_grid(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random grids: {total} operations, checksum {check}");
+}

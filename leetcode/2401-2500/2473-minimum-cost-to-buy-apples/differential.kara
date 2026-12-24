@@ -1,0 +1,308 @@
+// LeetCode #2473: Minimum Cost to Buy Apples --
+// differential test of the three arms against a
+// Bellman-Ford oracle, with seven more properties. Cases
+// use the harness recipe (2..8 cities, up to 2n road
+// attempts with repeats allowed and some cities left
+// disconnected, road costs 1..20, apple prices 1..50,
+// k 1..5). The oracle assumes neither a heap nor
+// all-pairs distances: it starts from the apple prices
+// and relaxes every road in both directions, pricing it
+// (k + 1) times its cost, for n rounds -- enough for a
+// cheapest label to cross any simple path.
+
+// ---- min_cost.kara ----
+// LeetCode #2473: Minimum Cost to Buy Apples --
+// the star arm: one multi-source Dijkstra for every start
+// at once. Buying at city `j` from start `i` costs
+// `apple_cost[j] + (k + 1) * dist(i, j)`: the road prices
+// once on the way out and `k` times on the way back, and
+// the cheapest round trip reuses a shortest path both
+// ways. So `answer[i]` is the minimum of that quantity
+// over `j`, which is exactly a shortest-path problem with
+// every city seeded at its own apple price and every road
+// priced `(k + 1)` times its cost: seed a heap with
+// `(apple_cost[i], i)` for all `i`, then relax roads as
+// usual. The first time a city is settled its label is
+// the cheapest apple reachable from it, itself included,
+// so disconnected cities simply keep their own price and
+// no per-start search is ever run. One city with no roads
+// (outside the stated constraints) answers its own price.
+// O((n + m) log n) time, O(n + m) extra space.
+
+fn a0_min_cost(n: i64, roads: Vec[Vec[i64]], apple_cost: Vec[i64], k: i64) -> Vec[i64] {
+    let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for r in roads.iter() {
+        adj[r[0] - 1].push((r[1] - 1, r[2]));
+        adj[r[1] - 1].push((r[0] - 1, r[2]));
+    }
+    let mut answer = apple_cost.clone();
+    let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    for i in 0..n {
+        heap.push((answer[i], i));
+    }
+    while heap.len() > 0 {
+        let (d, u) = heap.pop().unwrap();
+        if d == answer[u] {
+            for (v, w) in adj[u].iter() {
+                let nd = d + (k + 1) * w;
+                if nd < answer[v] {
+                    answer[v] = nd;
+                    heap.push((nd, v));
+                }
+            }
+        }
+    }
+    answer
+}
+
+// ---- min_cost_solution.kara ----
+// LeetCode #2473: Minimum Cost to Buy Apples --
+// the Solution arm: Dijkstra from every start in turn, the
+// template's approach. Buying at city `j` from start `i`
+// costs `apple_cost[j] + (k + 1) * dist(i, j)` -- the road
+// prices once on the way out and `k` times on the way
+// back -- so from each start a plain Dijkstra over road
+// costs prices every city it settles, and the answer for
+// that start is the smallest price seen. Cities the search
+// never reaches are simply never priced, and the start
+// itself is priced at distance 0, so a disconnected city
+// keeps its own apple price; one city with no roads
+// (outside the stated constraints) likewise. The star arm
+// folds all of these searches into one by seeding every
+// city at its apple price; here each start pays for its
+// own heap. O(n (n + m) log n) time, O(n + m) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cost(n: i64, roads: Vec[Vec[i64]], apple_cost: Vec[i64], k: i64) -> Vec[i64] {
+        let mut adj: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        for r in roads.iter() {
+            adj[r[0] - 1].push((r[1] - 1, r[2]));
+            adj[r[1] - 1].push((r[0] - 1, r[2]));
+        }
+        let mut answer: Vec[i64] = Vec.new();
+        for start in 0..n {
+            let mut dist: Vec[i64] = Vec.filled(n, -1);
+            dist[start] = 0;
+            let mut heap: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+            heap.push((0, start));
+            let mut best = apple_cost[start];
+            while heap.len() > 0 {
+                let (d, u) = heap.pop().unwrap();
+                if d == dist[u] {
+                    let priced = apple_cost[u] + (k + 1) * d;
+                    if priced < best { best = priced; }
+                    for (v, w) in adj[u].iter() {
+                        let nd = d + w;
+                        if dist[v] < 0 or nd < dist[v] {
+                            dist[v] = nd;
+                            heap.push((nd, v));
+                        }
+                    }
+                }
+            }
+            answer.push(best);
+        }
+        answer
+    }
+}
+
+// ---- min_cost_brute.kara ----
+// LeetCode #2473: Minimum Cost to Buy Apples --
+// the brute arm: Floyd-Warshall all-pairs distances, then
+// the definition priced literally. Buying at city `j` from
+// start `i` costs `apple_cost[j] + (k + 1) * dist(i, j)`
+// -- the road prices once on the way out and `k` times on
+// the way back -- so with every pair's shortest distance
+// tabulated, each answer is a scan over every city that
+// could sell the apple. No heap and no seeding trick: the
+// table starts as the roads themselves (the cheapest copy
+// where a road repeats), the diagonal is 0, unreachable
+// pairs stay at the sentinel and are skipped by the scan,
+// and a disconnected city is left with its own price; one
+// city with no roads (outside the stated constraints)
+// likewise. Cubic, so the harness keeps its big line at
+// 150 cities. O(n^3) time, O(n^2) extra space.
+
+fn a2_min_cost(n: i64, roads: Vec[Vec[i64]], apple_cost: Vec[i64], k: i64) -> Vec[i64] {
+    let inf = 4000000000000;
+    // dist, flat: dist[i * n + j]
+    let mut dist: Vec[i64] = Vec.filled(n * n, inf);
+    for i in 0..n { dist[i * n + i] = 0; }
+    for r in roads.iter() {
+        let a = r[0] - 1;
+        let b = r[1] - 1;
+        if r[2] < dist[a * n + b] {
+            dist[a * n + b] = r[2];
+            dist[b * n + a] = r[2];
+        }
+    }
+    for mid in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                let via = dist[i * n + mid] + dist[mid * n + j];
+                if via < dist[i * n + j] { dist[i * n + j] = via; }
+            }
+        }
+    }
+    let mut answer: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let mut best = apple_cost[i];
+        for j in 0..n {
+            if dist[i * n + j] < inf {
+                let priced = apple_cost[j] + (k + 1) * dist[i * n + j];
+                if priced < best { best = priced; }
+            }
+        }
+        answer.push(best);
+    }
+    answer
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// Bellman-Ford on the answer labels directly: relax every
+// road both ways at (k + 1) times its cost, n rounds
+fn oracle(n: i64, roads: Vec[Vec[i64]], apple_cost: Vec[i64], k: i64) -> Vec[i64] {
+    let mut answer = apple_cost.clone();
+    for _ in 0..n {
+        for r in roads.iter() {
+            let priced = (k + 1) * r[2];
+            if answer[r[0] - 1] + priced < answer[r[1] - 1] {
+                answer[r[1] - 1] = answer[r[0] - 1] + priced;
+            }
+            if answer[r[1] - 1] + priced < answer[r[0] - 1] {
+                answer[r[0] - 1] = answer[r[1] - 1] + priced;
+            }
+        }
+    }
+    answer
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a.len() != b.len() {
+            self.failures += 1;
+        } else {
+            for i in 0..a.len() {
+                if a[i] != b[i] { self.failures += 1; break; }
+            }
+        }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 2..8 cities, up to 2n
+// road attempts (self-loops skipped, repeats allowed),
+// road costs 1..20, apple prices 1..50, k 1..5
+fn random_case(seed: mut ref i64) -> (i64, Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 2 + next_random(mut seed) % 7;
+    let attempts = next_random(mut seed) % (2 * n + 1);
+    let mut roads: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..attempts {
+        let a = 1 + next_random(mut seed) % n;
+        let b = 1 + next_random(mut seed) % n;
+        let w = 1 + next_random(mut seed) % 20;
+        if a != b { roads.push([a, b, w].to_vec()); }
+    }
+    let mut apple_cost: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        apple_cost.push(1 + next_random(mut seed) % 50);
+    }
+    let k = 1 + next_random(mut seed) % 5;
+    (n, roads, apple_cost, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2473;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (n, roads, apple_cost, k) = random_case(mut seed);
+        let want = oracle(n, roads, apple_cost, k);
+        let a0 = a0_min_cost(n, roads, apple_cost, k);
+        let a1 = Solution1.min_cost(n, roads, apple_cost, k);
+        let a2 = a2_min_cost(n, roads, apple_cost, k);
+        t.eq_vec(a0, want);  // P1 arms = Bellman-Ford oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 bounds: buying at home caps every answer, and
+        // no answer beats the cheapest apple anywhere
+        let mut cheapest = apple_cost[0];
+        for p in apple_cost.iter() { if p < cheapest { cheapest = p; } }
+        let mut bounded = true;
+        for i in 0..n {
+            if a0[i] > apple_cost[i] or a0[i] < cheapest { bounded = false; }
+        }
+        t.yes(bounded);
+        // P3 reversing the road list and flipping every
+        // road's endpoints changes nothing -- roads are
+        // bidirectional
+        let mut flipped: Vec[Vec[i64]] = Vec.new();
+        let mut i = roads.len();
+        while i > 0 {
+            i -= 1;
+            flipped.push([roads[i][1], roads[i][0], roads[i][2]].to_vec());
+        }
+        t.eq_vec(a0_min_cost(n, flipped, apple_cost, k), a0);
+        // P4 relabelling city i as n + 1 - i reverses the
+        // answers
+        let mut relabelled: Vec[Vec[i64]] = Vec.new();
+        for r in roads.iter() {
+            relabelled.push([n + 1 - r[0], n + 1 - r[1], r[2]].to_vec());
+        }
+        let mut reversed_apples: Vec[i64] = Vec.new();
+        let mut reversed_want: Vec[i64] = Vec.new();
+        i = n;
+        while i > 0 {
+            i -= 1;
+            reversed_apples.push(apple_cost[i]);
+            reversed_want.push(a0[i]);
+        }
+        t.eq_vec(a0_min_cost(n, relabelled, reversed_apples, k), reversed_want);
+        // P5 tripling every apple price and road cost
+        // triples every answer, k unchanged
+        let mut dearer_roads: Vec[Vec[i64]] = Vec.new();
+        for r in roads.iter() {
+            dearer_roads.push([r[0], r[1], r[2] * 3].to_vec());
+        }
+        let mut dearer_apples: Vec[i64] = Vec.new();
+        let mut tripled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            dearer_apples.push(apple_cost[i] * 3);
+            tripled.push(a0[i] * 3);
+        }
+        t.eq_vec(a0_min_cost(n, dearer_roads, dearer_apples, k), tripled);
+        // P6 a larger k never lowers any answer -- the
+        // return leg only gets dearer
+        let dearer_k = a0_min_cost(n, roads, apple_cost, k + 3);
+        let mut monotone = true;
+        for i in 0..n {
+            if dearer_k[i] < a0[i] { monotone = false; }
+        }
+        t.yes(monotone);
+        // P7 adding a road priced far beyond any apple
+        // here (answers are at most 50) changes nothing
+        let mut extra = roads.clone();
+        extra.push([1, n, 100000].to_vec());
+        t.eq_vec(a0_min_cost(n, extra, apple_cost, k), a0);
+        t.eq_vec(a0, a1);  // P8 arms agree
+        t.eq_vec(a0, a2);
+        for got in want.iter() {
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

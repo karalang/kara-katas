@@ -1,0 +1,162 @@
+// LeetCode #3505 bench -- Kara: the star arm
+// (sliding SortedMap lo/hi window costs plus the
+// two-row DP) on 10 arrays from the LCG (seed
+// 3505), each 10000 values in -1000000..1000000
+// (two draws combined per value, since one draw
+// only reaches 32767), x = 250, k = 15. The
+// checksum folds in each answer. Generation is
+// inside the timed region.
+
+fn bump_count(map: mut ref SortedMap[i64, i64], x: i64, delta: i64) {
+    *map.entry(x).or_insert(0) += delta;
+    if map.get(x).cloned().unwrap_or(0) == 0 {
+        map.remove(x);
+    }
+}
+
+struct Window {
+    lo: SortedMap[i64, i64],
+    hi: SortedMap[i64, i64],
+    lo_n: i64,
+    hi_n: i64,
+    lo_sum: i64,
+    hi_sum: i64,
+}
+
+impl Window {
+    fn median(self) -> i64 {
+        match self.lo.last() {
+            Some((v, _c)) => v,
+            None => 0,
+        }
+    }
+
+    fn rebalance(mut ref self) {
+        let target = (self.lo_n + self.hi_n + 1) / 2;
+        while self.lo_n > target {
+            let v = self.median();
+            bump_count(mut self.lo, v, -1);
+            bump_count(mut self.hi, v, 1);
+            self.lo_n -= 1;
+            self.hi_n += 1;
+            self.lo_sum -= v;
+            self.hi_sum += v;
+        }
+        while self.lo_n < target and self.hi_n > 0 {
+            let v = match self.hi.first() {
+                Some((v, _c)) => v,
+                None => 0,
+            };
+            bump_count(mut self.hi, v, -1);
+            bump_count(mut self.lo, v, 1);
+            self.hi_n -= 1;
+            self.lo_n += 1;
+            self.hi_sum -= v;
+            self.lo_sum += v;
+        }
+    }
+
+    fn add(mut ref self, x: i64) {
+        // equal to the median goes to lo: copies of
+        // one value may sit on both sides, and the
+        // split only has to keep every lo value <=
+        // every hi value as a multiset
+        if self.lo_n == 0 or x <= self.median() {
+            bump_count(mut self.lo, x, 1);
+            self.lo_n += 1;
+            self.lo_sum += x;
+        } else {
+            bump_count(mut self.hi, x, 1);
+            self.hi_n += 1;
+            self.hi_sum += x;
+        }
+        self.rebalance();
+    }
+
+    fn remove(mut ref self, x: i64) {
+        // x below the median can only be in lo, x
+        // above it only in hi, and x equal to it is
+        // removed from lo, which is the same
+        // multiset either way
+        if x <= self.median() {
+            bump_count(mut self.lo, x, -1);
+            self.lo_n -= 1;
+            self.lo_sum -= x;
+        } else {
+            bump_count(mut self.hi, x, -1);
+            self.hi_n -= 1;
+            self.hi_sum -= x;
+        }
+        self.rebalance();
+    }
+
+    fn cost(self) -> i64 {
+        let med = self.median();
+        med * self.lo_n - self.lo_sum
+            + self.hi_sum - med * self.hi_n
+    }
+}
+
+fn min_operations(nums: ref Vec[i64], x: i64, k: i64) -> i64 {
+    if k <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut w = Window {
+        lo: SortedMap.new(),
+        hi: SortedMap.new(),
+        lo_n: 0,
+        hi_n: 0,
+        lo_sum: 0,
+        hi_sum: 0,
+    };
+    // costs[s] = cheapest way to make nums[s..s+x]
+    // all equal, for every start s
+    let mut costs: Vec[i64] = [];
+    for i in 0..n {
+        if i >= x {
+            w.remove(nums[i - x]);
+        }
+        w.add(nums[i]);
+        if i + 1 >= x {
+            costs.push(w.cost());
+        }
+    }
+    let inf = i64.MAX / 4;
+    let mut prev = Vec.filled(n + 1, 0);
+    for _t in 1..k + 1 {
+        let mut cur = Vec.filled(n + 1, inf);
+        for i in 1..n + 1 {
+            cur[i] = cur[i - 1];
+            if i >= x and prev[i - x] != inf {
+                let cand = prev[i - x] + costs[i - x];
+                if cand < cur[i] {
+                    cur[i] = cand;
+                }
+            }
+        }
+        prev = cur;
+    }
+    prev[n]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3505;
+    let mut check: i64 = 0;
+    for _case in 0..10 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..10000 {
+            let hi = next_random(mut seed);
+            let lo = next_random(mut seed);
+            nums.push((hi * 32768 + lo) % 2000001 - 1000000);
+        }
+        let got = min_operations(nums, 250, 15);
+        check = (check * 131 + got % 1000000007) % 1000000007;
+    }
+    println(f"10 random cases: checksum {check}");
+}

@@ -1,0 +1,113 @@
+// LeetCode #3441 bench -- Kara: the star arm (suffix
+// DP over position, last letter and run capped at 3,
+// then greedy reconstruction) on 60 random captions
+// from the LCG, each 3000..5000 letters over the full
+// alphabet. The checksum folds in each answer
+// character by character. Generation is inside the
+// timed region.
+
+fn minimum_cost_good_caption(caption: String) -> String {
+    let n = caption.bytes().len();
+    if n < 3 {
+        return "";
+    }
+    let a: Vec[i64] = caption.bytes().iter().map(|b| (b - 97) as i64).collect();
+    let inf = 1000000000;
+    let mut dp: Vec[i64] = Vec.new();
+    for _i in 0..(n + 1) * 78 {
+        dp.push(inf);
+    }
+    for c in 0..26 {
+        dp[n * 78 + 52 + c] = 0;
+    }
+    for pos in (0..n).rev() {
+        let av = a[pos];
+        let mut best1 = inf * 2;
+        let mut best2 = inf * 2;
+        let mut argbest = -1;
+        for c in 0..26 {
+            let v = (c - av).abs() + dp[(pos + 1) * 78 + c];
+            if v < best1 {
+                best2 = best1;
+                best1 = v;
+                argbest = c;
+            } else if v < best2 {
+                best2 = v;
+            }
+        }
+        for c in 0..26 {
+            let stay = (c - av).abs();
+            dp[pos * 78 + c] = stay + dp[(pos + 1) * 78 + 26 + c];
+            dp[pos * 78 + 26 + c] = stay + dp[(pos + 1) * 78 + 52 + c];
+            let switch = if c == argbest {
+                best2
+            } else {
+                best1
+            };
+            dp[pos * 78 + 52 + c] = (stay + dp[(pos + 1) * 78 + 52 + c]).min(switch);
+        }
+    }
+    let mut budget = inf * 2;
+    for c in 0..26 {
+        budget = budget.min((c - a[0]).abs() + dp[78 + c]);
+    }
+    let mut out: Vec[u8] = Vec.new();
+    let mut prev = 26;
+    let mut run = 0;
+    for pos in 0..n {
+        for c in 0..26 {
+            if prev != 26 and c != prev and run < 3 {
+                continue;
+            }
+            let next_cost = if c == prev {
+                dp[(pos + 1) * 78 + if run == 1 {
+                    26
+                } else {
+                    52
+                } + c]
+            } else {
+                dp[(pos + 1) * 78 + c]
+            };
+            if (c - a[pos]).abs() + next_cost == budget {
+                out.push(b'a' + c as u8);
+                budget = next_cost;
+                run = if c == prev {
+                    (run + 1).min(3)
+                } else {
+                    1
+                };
+                prev = c;
+                break;
+            }
+        }
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let bytes = ans.bytes();
+    if bytes.len() == 0 {
+        return check * 131 % 1000000007;
+    }
+    let mut out = check;
+    for i in 0..bytes.len() {
+        out = (out * 131 + bytes[i] - 96) % 1000000007;
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3441;
+    let mut check: i64 = 0;
+    for _case in 0..60 {
+        let n = 3000 + next_random(mut seed) % 2001;
+        let s = String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % 26) as u8).collect()).unwrap();
+        check = fold_answer(check, minimum_cost_good_caption(s));
+    }
+    println(f"60 queries: checksum {check}");
+}

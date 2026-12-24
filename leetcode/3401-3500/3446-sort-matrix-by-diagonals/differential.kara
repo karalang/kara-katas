@@ -1,0 +1,419 @@
+// LeetCode #3446: Sort Matrix by Diagonals --
+// differential test of the three arms against an
+// insertion-built oracle, with nine more
+// properties. Cases are random small matrices
+// from the LCG (n = 1..8, values -9..9, so
+// duplicates are common), plus fixed example,
+// edge, already-sorted, extreme-value, empty and
+// non-square cases up front. The oracle builds
+// each sorted diagonal by inserting values one at
+// a time into a fresh list at their ordered
+// position, sharing no mechanism with the star's
+// library sort, the Solution arm's in-place
+// selection, or the brute arm's adjacent swaps.
+
+// ---- sort_matrix_by_diagonals.kara ----
+
+fn a0_sort_matrix_by_diagonals(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    for i in 0..n {
+        if grid[i].len() != n {
+            // outside the constraints: not square
+            return grid.clone();
+        }
+    }
+    let mut out = grid.clone();
+    let mut d = 1 - n;
+    while d < n {
+        // first cell of diagonal d, then step (+1, +1)
+        let mut i = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let mut j = i - d;
+        let mut diag: Vec[i64] = Vec.new();
+        while i < n and j < n {
+            diag.push(out[i][j]);
+            i += 1;
+            j += 1;
+        }
+        if d >= 0 {
+            diag.sort_by(|a, b| b.cmp(a));
+        } else {
+            diag.sort();
+        }
+        let mut i2 = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let mut j2 = i2 - d;
+        let mut k: i64 = 0;
+        while i2 < n and j2 < n {
+            out[i2][j2] = diag[k];
+            i2 += 1;
+            j2 += 1;
+            k += 1;
+        }
+        d += 1;
+    }
+    out
+}
+
+// ---- sort_matrix_by_diagonals_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn sort_matrix_by_diagonals(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+        let n = grid.len();
+        for i in 0..n {
+            if grid[i].len() != n {
+                // outside the constraints: not square
+                return grid.clone();
+            }
+        }
+        let mut out = grid.clone();
+        let mut d = 1 - n;
+        while d < n {
+            let i0 = if d > 0 {
+                d
+            } else {
+                0
+            };
+            let j0 = i0 - d;
+            let len = n - i0.max(j0);
+            for placed in 0..len {
+                let mut best = placed;
+                for k in placed + 1..len {
+                    let cand = out[i0 + k][j0 + k];
+                    let cur = out[i0 + best][j0 + best];
+                    if d >= 0 and cand > cur or d < 0 and cand < cur {
+                        best = k;
+                    }
+                }
+                if best != placed {
+                    let tmp = out[i0 + placed][j0 + placed];
+                    out[i0 + placed][j0 + placed] = out[i0 + best][j0 + best];
+                    out[i0 + best][j0 + best] = tmp;
+                }
+            }
+            d += 1;
+        }
+        out
+    }
+}
+
+// ---- sort_matrix_by_diagonals_brute.kara ----
+
+fn a2_sort_matrix_by_diagonals(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    for i in 0..n {
+        if grid[i].len() != n {
+            // outside the constraints: not square
+            return grid.clone();
+        }
+    }
+    let mut out = grid.clone();
+    let mut swapped = true;
+    while swapped {
+        swapped = false;
+        for i in 0..n - 1 {
+            for j in 0..n - 1 {
+                let bad = if i >= j {
+                    out[i][j] < out[i + 1][j + 1]
+                } else {
+                    out[i][j] > out[i + 1][j + 1]
+                };
+                if bad {
+                    let tmp = out[i][j];
+                    out[i][j] = out[i + 1][j + 1];
+                    out[i + 1][j + 1] = tmp;
+                    swapped = true;
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The literal oracle: for each diagonal, insert
+// its values one at a time into a new list, each
+// at the first position that keeps the list in
+// the diagonal's required order, then write the
+// list back along the diagonal.
+fn oracle(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    for i in 0..n {
+        if grid[i].len() != n {
+            return grid.clone();
+        }
+    }
+    let mut out = grid.clone();
+    let mut d = 1 - n;
+    while d < n {
+        let i0 = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let j0 = i0 - d;
+        let len = n - i0.max(j0);
+        let mut sorted: Vec[i64] = Vec.new();
+        for k in 0..len {
+            let v = out[i0 + k][j0 + k];
+            let mut pos = sorted.len();
+            let mut p: i64 = 0;
+            while p < sorted.len() {
+                let before = if d >= 0 {
+                    v > sorted[p]
+                } else {
+                    v < sorted[p]
+                };
+                if before and pos == sorted.len() {
+                    pos = p;
+                }
+                p += 1;
+            }
+            sorted.insert(pos, v);
+        }
+        for k in 0..len {
+            out[i0 + k][j0 + k] = sorted[k];
+        }
+        d += 1;
+    }
+    out
+}
+
+fn mapped(grid: Vec[Vec[i64]], mul: i64, add: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..grid[i].len() {
+            row.push(grid[i][j] * mul + add);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// Each diagonal reversed in place (values stay on
+// their own diagonal, order along it flips).
+fn diagonals_reversed(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let n = grid.len();
+    let mut out = grid.clone();
+    let mut d = 1 - n;
+    while d < n {
+        let i0 = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let j0 = i0 - d;
+        let len = n - i0.max(j0);
+        for k in 0..len {
+            out[i0 + k][j0 + k] = grid[i0 + len - 1 - k][j0 + len - 1 - k];
+        }
+        d += 1;
+    }
+    out
+}
+
+fn constant_grid(n: i64, v: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for _i in 0..n {
+        out.push(Vec.filled(n, v));
+    }
+    out
+}
+
+// Every adjacent diagonal pair in its triangle's
+// order: non-increasing where i >= j,
+// non-decreasing where i < j.
+fn diagonals_sorted(grid: Vec[Vec[i64]]) -> bool {
+    let n = grid.len();
+    for i in 0..n - 1 {
+        for j in 0..n - 1 {
+            if i >= j and grid[i][j] < grid[i + 1][j + 1] {
+                return false;
+            }
+            if i < j and grid[i][j] > grid[i + 1][j + 1] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+// Per diagonal, the sum and the sum of squares of
+// the output match the input's: no value left its
+// diagonal (the oracle check makes this exact;
+// this is the cheap invariant on its own).
+fn diagonal_moments_preserved(grid: Vec[Vec[i64]], out: Vec[Vec[i64]]) -> bool {
+    let n = grid.len();
+    let mut d = 1 - n;
+    while d < n {
+        let i0 = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let j0 = i0 - d;
+        let len = n - i0.max(j0);
+        let mut sum_in: i64 = 0;
+        let mut sq_in: i64 = 0;
+        let mut sum_out: i64 = 0;
+        let mut sq_out: i64 = 0;
+        for k in 0..len {
+            sum_in += grid[i0 + k][j0 + k];
+            sq_in += grid[i0 + k][j0 + k] * grid[i0 + k][j0 + k];
+            sum_out += out[i0 + k][j0 + k];
+            sq_out += out[i0 + k][j0 + k] * out[i0 + k][j0 + k];
+        }
+        if sum_in != sum_out or sq_in != sq_out {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+// Each diagonal starts and ends at its extrema:
+// maximum first / minimum last on bottom-left
+// diagonals, minimum first / maximum last on
+// top-right ones.
+fn diagonal_extrema_ok(grid: Vec[Vec[i64]], out: Vec[Vec[i64]]) -> bool {
+    let n = grid.len();
+    let mut d = 1 - n;
+    while d < n {
+        let i0 = if d > 0 {
+            d
+        } else {
+            0
+        };
+        let j0 = i0 - d;
+        let len = n - i0.max(j0);
+        let mut lo = grid[i0][j0];
+        let mut hi = grid[i0][j0];
+        for k in 0..len {
+            let v = grid[i0 + k][j0 + k];
+            if v < lo {
+                lo = v;
+            }
+            if v > hi {
+                hi = v;
+            }
+        }
+        let first = out[i0][j0];
+        let last = out[i0 + len - 1][j0 + len - 1];
+        if d >= 0 and (first != hi or last != lo) {
+            return false;
+        }
+        if d < 0 and (first != lo or last != hi) {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq_grid(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the three examples, an
+    // already-sorted matrix, a reverse-ordered one,
+    // duplicates, negatives, a 4x4, the extreme
+    // values, the empty matrix and a non-square
+    // one -- on all three arms and the oracle.
+    let fixed: Vec[(Vec[Vec[i64]], Vec[Vec[i64]])] = [([[1, 7, 3], [9, 8, 2], [4, 5, 6]], [[8, 2, 3], [9, 6, 7], [4, 5, 1]]), ([[0, 1], [1, 2]], [[2, 1], [1, 0]]), ([[1]], [[1]]), ([[-1, -5], [3, -2]], [[-1, -5], [3, -2]]), ([[9, 1, 2], [8, 5, 3], [7, 6, 1]], [[9, 1, 2], [8, 5, 3], [7, 6, 1]]), ([[1, 9, 8], [2, 3, 7], [4, 5, 6]], [[6, 7, 8], [5, 3, 9], [4, 2, 1]]), ([[2, 2, 1], [2, 2, 2], [1, 2, 2]], [[2, 2, 1], [2, 2, 2], [1, 2, 2]]), ([[5, 4, 3], [2, 1, 0], [-1, -2, -3]], [[5, 0, 3], [2, 1, 4], [-1, -2, -3]]), ([[3, -2, 7, 0], [9, 4, -5, 6], [1, 8, 2, -3], [0, -7, 5, 4]], [[4, -5, 6, 0], [9, 4, -3, 7], [1, 8, 3, -2], [0, -7, 5, 2]]), ([[-100000, 100000], [100000, -100000]], [[-100000, 100000], [100000, -100000]]), ([], []), ([[1, 2, 3], [4, 5]], [[1, 2, 3], [4, 5]])];
+    for (grid, want) in fixed.iter() {
+        t.eq_grid(a0_sort_matrix_by_diagonals(grid), want);
+        t.eq_grid(Solution.sort_matrix_by_diagonals(grid), want);
+        t.eq_grid(a2_sort_matrix_by_diagonals(grid), want);
+        t.eq_grid(oracle(grid), want);
+    }
+    let mut seed = 3446;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..n {
+                row.push(next_random(mut seed) % 19 - 9);
+            }
+            grid.push(row);
+        }
+        let want = oracle(grid);
+        let a0 = a0_sort_matrix_by_diagonals(grid);
+        let a1 = Solution.sort_matrix_by_diagonals(grid);
+        let a2 = a2_sort_matrix_by_diagonals(grid);
+        t.eq_grid(a0, want); // P1 arms = insertion oracle
+        t.eq_grid(a1, want);
+        t.eq_grid(a2, want);
+        // P2 every diagonal in its required order.
+        t.yes(diagonals_sorted(a0));
+        // P3 no value left its diagonal (per-diagonal
+        // sum and sum of squares preserved).
+        t.yes(diagonal_moments_preserved(grid, a0));
+        // P4 idempotent: sorting a sorted matrix
+        // changes nothing.
+        t.eq_grid(a0_sort_matrix_by_diagonals(a0), a0);
+        // P5 shifting every value by a constant
+        // shifts the output by the same constant.
+        t.eq_grid(a0_sort_matrix_by_diagonals(mapped(grid, 1, 7)), mapped(a0, 1, 7));
+        // P6 scaling by a positive factor scales the
+        // output (order is preserved).
+        t.eq_grid(Solution.sort_matrix_by_diagonals(mapped(grid, 3, 0)), mapped(a1, 3, 0));
+        // P7 negating reverses each diagonal's
+        // order, so the sorted negation is the
+        // diagonal-wise reversal of the negated
+        // sorted output.
+        t.eq_grid(a2_sort_matrix_by_diagonals(mapped(grid, -1, 0)), diagonals_reversed(mapped(a2, -1, 0)));
+        // P8 each diagonal starts/ends at its
+        // extrema, in its triangle's direction.
+        t.yes(diagonal_extrema_ok(grid, a0));
+        t.eq_grid(a0, a1); // P9 arms agree
+        t.eq_grid(a0, a2);
+        // P10 a constant matrix is already sorted.
+        let flat = constant_grid(n, 7);
+        t.eq_grid(a0_sort_matrix_by_diagonals(flat), flat);
+        for i in 0..n {
+            for j in 0..n {
+                check = (check * 131 + want[i][j] + 100000) % 1000000007;
+            }
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

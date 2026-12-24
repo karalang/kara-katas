@@ -1,0 +1,100 @@
+// LeetCode #2330: Valid Palindrome IV -- the star arm: two
+// pointers over the bytes, counting mismatched mirror pairs and
+// stopping at the third. Each mismatched pair costs exactly one
+// changed character (rewrite either side to match the other) and
+// matched pairs cost none, so the string can be made a palindrome
+// in at most two changes exactly when at most two pairs mismatch.
+// That is also exactly one or two changes, as the statement asks:
+// with zero mismatches a wasteful change still works (the centre
+// character of an odd length, or both sides of one pair), and one
+// or two mismatches are fixed directly. O(n) time, O(1) extra
+// beyond the byte copy.
+
+fn make_palindrome(s: Str) -> bool {
+    let b = s.bytes();
+    let mut bad = 0;
+    let mut i = 0;
+    let mut j = b.len() - 1;
+    while i < j {
+        if b[i] != b[j] {
+            bad += 1;
+            if bad > 2 { return false; }
+        }
+        i += 1;
+        j -= 1;
+    }
+    true
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn bit(b: bool) -> i64 { if b { 1 } else { 0 } }
+
+// one random case: length 1..16 over `abcd`, a small enough
+// alphabet that both answers occur often
+fn random_case(seed: mut ref i64) -> String {
+    let letters: Vec[char] = "abcd".chars().collect();
+    let n = 1 + next_random(mut seed) % 16;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push(letters[next_random(mut seed) % 4]);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        bit(make_palindrome("abcdeca")),
+        bit(make_palindrome("abbab")),
+        bit(make_palindrome("abca")),
+        bit(make_palindrome("a")),
+        bit(make_palindrome("aa")),
+        bit(make_palindrome("ab")),
+        bit(make_palindrome("abc")),
+        bit(make_palindrome("abcd")),
+        bit(make_palindrome("abcde")),
+        bit(make_palindrome("abcdef")),
+        bit(make_palindrome("racecar")),
+        bit(make_palindrome("xyzabc")),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every string over `abc` of length 1..7,
+    // enumerated by base-3 code, least significant digit first
+    let letters: Vec[char] = "abc".chars().collect();
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    let mut combos: i64 = 0;
+    for n in 1..8 {
+        let mut total = 1;
+        for _ in 0..n { total *= 3; }
+        for code in 0..total {
+            let mut s = String.new();
+            let mut x = code;
+            for _ in 0..n {
+                s.push(letters[x % 3]);
+                x /= 3;
+            }
+            let got = bit(make_palindrome(s));
+            combos += 1;
+            found += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: {combos} combos, {found} palindromable, checksum {check}");
+    let mut seed = 2330;
+    check = 0;
+    found = 0;
+    for _ in 0..2000 {
+        let s = random_case(mut seed);
+        let got = bit(make_palindrome(s));
+        found += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {found} palindromable, checksum {check}");
+}

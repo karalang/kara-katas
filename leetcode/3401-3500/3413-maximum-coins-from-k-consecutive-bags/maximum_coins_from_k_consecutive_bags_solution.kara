@@ -1,0 +1,142 @@
+// LeetCode #3413: Maximum Coins From K Consecutive
+// Bags -- the Solution arm: two-pointer sliding over
+// the sorted segments, once for each alignment an
+// optimal window can be slid into. The first pass
+// scores windows starting at a segment's l: a right
+// pointer j only moves forward, cur holds the full
+// total of the segments i..j that end inside the
+// window, and segment j itself contributes the part
+// of it the window covers. Dropping segment i before
+// the next start keeps cur exact, because every
+// segment it still holds also ends inside the next,
+// later-ending window. The second pass scores windows
+// ending at a segment's r symmetrically: cur holds
+// the full total of segments p..=i, p advances past
+// segments ending before the window starts, and the
+// part of segment p hanging off the left edge is
+// trimmed. O(n log n) for the sort, O(n) after it,
+// O(n) space for the sorted copy. All arithmetic is
+// i64: a window can hold k * c coins with k up to
+// 10^9, far past i32.
+
+struct Solution {}
+
+impl Solution {
+    fn maximum_coins(coins: Vec[(i64, i64, i64)], k: i64) -> i64 {
+        if coins.len() == 0 or k <= 0 {
+            return 0;
+        }
+        let mut seg = coins.clone();
+        seg.sort();
+        let n = seg.len();
+        let mut ans = 0;
+        // windows starting at seg[i].0
+        let mut j = 0;
+        let mut cur = 0;
+        for i in 0..n {
+            if j < i {
+                j = i;
+                cur = 0;
+            }
+            let e = seg[i].0 + k - 1;
+            while j < n and seg[j].1 <= e {
+                cur += (seg[j].1 - seg[j].0 + 1) * seg[j].2;
+                j += 1;
+            }
+            let mut cand = cur;
+            if j < n and seg[j].0 <= e {
+                cand += (e - seg[j].0 + 1) * seg[j].2;
+            }
+            ans = ans.max(cand);
+            if j > i {
+                cur -= (seg[i].1 - seg[i].0 + 1) * seg[i].2;
+            }
+        }
+        // windows ending at seg[i].1
+        let mut p = 0;
+        cur = 0;
+        for i in 0..n {
+            cur += (seg[i].1 - seg[i].0 + 1) * seg[i].2;
+            let s = seg[i].1 - k + 1;
+            while p < i and seg[p].1 < s {
+                cur -= (seg[p].1 - seg[p].0 + 1) * seg[p].2;
+                p += 1;
+            }
+            let mut cand = cur;
+            if seg[p].0 < s {
+                cand -= (s - seg[p].0) * seg[p].2;
+            }
+            ans = ans.max(cand);
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.maximum_coins([(8, 10, 1), (1, 3, 2), (5, 6, 4)], 4),
+        Solution.maximum_coins([(1, 10, 3)], 2),
+        Solution.maximum_coins([], 5),
+        Solution.maximum_coins([(5, 5, 7)], 1),
+        Solution.maximum_coins([(5, 5, 7)], 10),
+        Solution.maximum_coins([(1, 3, 2), (5, 6, 4)], 3),
+        Solution.maximum_coins([(1, 2, 5), (4, 5, 5)], 4),
+        Solution.maximum_coins([(1, 2, 5), (4, 5, 5)], 3),
+        Solution.maximum_coins([(10, 12, 3), (1, 2, 9)], 2),
+        Solution.maximum_coins([(1, 5, 1), (7, 11, 2)], 6),
+        Solution.maximum_coins([(1, 5, 1), (7, 11, 2)], 5),
+        Solution.maximum_coins([(3, 3, 9), (7, 8, 1)], 6),
+        Solution.maximum_coins([(1, 1, 1), (3, 3, 100), (5, 5, 1)], 3),
+        Solution.maximum_coins([(1, 10, 1), (12, 13, 50)], 3),
+        Solution.maximum_coins([(2, 4, 3), (7, 7, 5), (10, 12, 1)], 3),
+        Solution.maximum_coins([(1, 4, 2), (6, 6, 5), (7, 7, 7), (9, 10, 1)], 5),
+        Solution.maximum_coins([(50, 60, 2)], 100),
+        Solution.maximum_coins([(1, 3, 4), (4, 6, 4)], 6),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 5000 segments [4j + 1, 4j + 2] with
+    // c = j % 9 + 1 for j in 0..5000, handed over in
+    // reverse order so the sort has work to do, with
+    // k = 40 spanning ten segments. The brute arm can
+    // still expand the 20000-position span.
+    let big: Vec[(i64, i64, i64)] = (0..5000).map(|i| {
+        let j = 4999 - i;
+        (4 * j + 1, 4 * j + 2, j % 9 + 1)
+    }).collect();
+    println(f"big case: {Solution.maximum_coins(big, 40)}");
+    // 2000 random cases: 1..8 non-overlapping segments
+    // built left to right (length 1..6, c 1..9, gap
+    // 0..4 after each), then reversed so the input is
+    // unsorted, with k in 1..14. Small enough for the
+    // brute arm to expand every position.
+    let mut seed = 3413;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut x = 1 + next_random(mut seed) % 3;
+        let mut segs: Vec[(i64, i64, i64)] = Vec.new();
+        for _j in 0..n {
+            let len = 1 + next_random(mut seed) % 6;
+            let c = 1 + next_random(mut seed) % 9;
+            let gap = next_random(mut seed) % 5;
+            segs.push((x, x + len - 1, c));
+            x += len + gap;
+        }
+        let k = 1 + next_random(mut seed) % 14;
+        segs.reverse();
+        check = fold_check(check, Solution.maximum_coins(segs, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

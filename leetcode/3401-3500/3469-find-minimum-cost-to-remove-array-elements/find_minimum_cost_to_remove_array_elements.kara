@@ -1,0 +1,114 @@
+// LeetCode #3469: Find Minimum Cost to Remove Array
+// Elements -- the star arm: bottom-up DP over the
+// compressed state. After each operation the remaining
+// array is one leftover element nums[first] followed by
+// the untouched suffix nums[i..], so a state is the pair
+// (first, i) with first < i and i odd. Removing two of
+// nums[first], nums[i], nums[i + 1] advances i by 2 and
+// leaves first' = i + 1, i or first respectively. Only
+// the layer for i + 2 is needed to build the layer for
+// i, so two rolling rows indexed by first suffice.
+// O(n^2) time, O(n) space.
+
+fn min_cost(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 2 {
+        return nums.iter().max().unwrap_or(0);
+    }
+    // dp_next[first] is the answer for state (first, i + 2)
+    // for the i about to be processed. Seed it with the
+    // terminal layer: for odd n that is i + 2 = n, where
+    // only the leftover remains; for even n it is
+    // i + 2 = n - 1, where the leftover and nums[n - 1]
+    // are removed together.
+    let mut dp_next: Vec[i64] = Vec.filled(n, 0);
+    let top = if n % 2 == 1 {
+        for first in 0..n {
+            dp_next[first] = nums[first];
+        }
+        n - 2
+    } else {
+        for first in 0..n - 1 {
+            dp_next[first] = nums[first].max(nums[n - 1]);
+        }
+        n - 3
+    };
+    for i in (1..top + 1).rev().step_by(2) {
+        let mut dp_cur: Vec[i64] = Vec.filled(n, 0);
+        for first in 0..i {
+            let a = nums[first];
+            let b = nums[i];
+            let c = nums[i + 1];
+            // remove (a, b), (a, c) or (b, c); the
+            // survivor becomes the new leftover.
+            let cand1 = a.max(b) + dp_next[i + 1];
+            let cand2 = a.max(c) + dp_next[i];
+            let cand3 = b.max(c) + dp_next[first];
+            dp_cur[first] = cand1.min(cand2).min(cand3);
+        }
+        dp_next = dp_cur;
+    }
+    dp_next[0]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A random case with n in 1..14 (small enough for the
+// brute arm's enumeration) and values in 1..1000000,
+// within the constraints.
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 14;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 1000000);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_cost([6, 2, 8, 4]),
+        min_cost([2, 1, 3, 3]),
+        min_cost([5]),
+        min_cost([5, 9]),
+        min_cost([9, 5]),
+        min_cost([1, 2, 3]),
+        min_cost([3, 2, 1]),
+        min_cost([1, 100, 2, 3]),
+        min_cost([100, 1, 1, 1]),
+        min_cost([7, 7, 7, 7]),
+        min_cost([1, 2, 3, 4, 5]),
+        min_cost([5, 4, 3, 2, 1]),
+        min_cost([1000000, 1, 1000000]),
+        min_cost([2, 1, 3, 3, 2, 1]),
+        min_cost([10, 9, 8, 7, 6, 5]),
+        min_cost([1, 1000000]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" | "));
+    // the big case: n = 18 with
+    // nums[i] = ((i * 2654435761) % 1000000) + 1; 18
+    // keeps the brute arm's enumeration feasible.
+    let mut nums: Vec[i64] = [];
+    for i in 0..18 {
+        nums.push((i * 2654435761) % 1000000 + 1);
+    }
+    println(f"big case: {min_cost(nums)}");
+    // 2000 random cases from the LCG, as random_case
+    // above; the checksum folds in each answer.
+    let mut seed = 3469;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        check = fold_check(check, min_cost(random_case(mut seed)));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

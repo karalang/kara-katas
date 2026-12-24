@@ -1,0 +1,283 @@
+// LeetCode #3523: Make Array
+// Non-decreasing -- differential test of
+// the three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random arrays from the LCG
+// (seed 3523), generated exactly as in
+// the arms' harness: length in 1..=12
+// drawn first, then values in 1..=5.
+
+// ---- make_non_decreasing.kara ----
+
+fn a0_make_non_decreasing(nums: ref Vec[i64]) -> i64 {
+    let (_best, count) = nums.iter()
+        .fold((0, 0), |(best, count), x| {
+            if *x >= best {
+                (*x, count + 1)
+            } else {
+                (best, count)
+            }
+        });
+    count
+}
+
+// ---- make_non_decreasing_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn make_non_decreasing(nums: ref Vec[i64]) -> i64 {
+        let mut stack: Vec[i64] = [];
+        for x in nums.iter() {
+            stack.push(*x);
+            while stack.len() >= 2
+                    and stack[stack.len() - 2]
+                        > stack[stack.len() - 1] {
+                let b = stack.pop().unwrap();
+                let a = stack.pop().unwrap();
+                stack.push(a.max(b));
+            }
+        }
+        stack.len()
+    }
+}
+
+// ---- make_non_decreasing_brute.kara ----
+
+fn a2_make_non_decreasing(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut best: i64 = 1;
+    let mut mask: i64 = 0;
+    while mask < (1 << (n - 1)) {
+        let mut maxima: Vec[i64] = [];
+        let mut seg_max = nums[0];
+        for i in 1..n {
+            if (mask >> (i - 1)) & 1 == 1 {
+                maxima.push(seg_max);
+                seg_max = nums[i];
+            } else if nums[i] > seg_max {
+                seg_max = nums[i];
+            }
+        }
+        maxima.push(seg_max);
+        let mut ok = true;
+        for i in 1..maxima.len() {
+            if maxima[i] < maxima[i - 1] {
+                ok = false;
+            }
+        }
+        if ok and maxima.len() > best {
+            best = maxima.len();
+        }
+        mask += 1;
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: memoized recursion over
+// (index, previous segment maximum).
+// From index i, try every end j for the
+// next segment, extending its maximum as
+// j grows; a segment may be taken only
+// when its maximum is at least the
+// previous segment's, and then the rest
+// of the array must itself be partitionable
+// above that maximum. A suffix that cannot
+// be partitioned above `prev` answers a
+// large negative sentinel, so dead ends
+// never count. No record counting, no
+// stack merging, no cut masks. The memo
+// is a flat list of (index, prev, answer)
+// triples searched linearly -- the cases
+// are tiny.
+fn oracle_from(nums: ref Vec[i64], i: i64,
+        prev: i64,
+        memo: mut ref Vec[(i64, i64, i64)]) -> i64 {
+    if i >= nums.len() {
+        return 0;
+    }
+    for e in memo.iter() {
+        if e.0 == i and e.1 == prev {
+            return e.2;
+        }
+    }
+    let mut best: i64 = -1000000;
+    let mut seg_max = nums[i];
+    for j in i..nums.len() {
+        if nums[j] > seg_max {
+            seg_max = nums[j];
+        }
+        if seg_max >= prev {
+            let rest = oracle_from(
+                nums, j + 1, seg_max, mut memo);
+            if rest >= 0 and rest + 1 > best {
+                best = rest + 1;
+            }
+        }
+    }
+    memo.push((i, prev, best));
+    best
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut memo: Vec[(i64, i64, i64)] = [];
+    oracle_from(nums, 0, 0, mut memo)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 5);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3523;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_make_non_decreasing(nums);
+        let a1 = Solution1.make_non_decreasing(nums);
+        let a2 = a2_make_non_decreasing(nums);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: at least the one-segment
+        // partition, at most one segment per
+        // element.
+        t.yes(want >= 1 and want <= n);
+        // P3 the answer is n exactly when the
+        // array is already non-decreasing.
+        let mut nondecreasing = true;
+        for i in 1..n {
+            if nums[i] < nums[i - 1] {
+                nondecreasing = false;
+            }
+        }
+        t.yes((want == n) == nondecreasing);
+        // P4 the answer is 1 exactly when the
+        // first element is the unique global
+        // maximum: a later equal maximum
+        // would itself be a record.
+        let top = nums.iter().max().unwrap();
+        let mut top_freq: i64 = 0;
+        for x in nums.iter() {
+            if *x == top {
+                top_freq += 1;
+            }
+        }
+        t.yes((want == 1)
+            == (nums[0] == top and top_freq == 1));
+        // P5 sorting ascending answers n;
+        // sorting descending answers the
+        // frequency of the maximum (the
+        // leading run of maxima, and nothing
+        // after it can be a record).
+        let mut ascending = nums.clone();
+        ascending.sort();
+        t.eqi(a0_make_non_decreasing(ascending), n);
+        let descending: Vec[i64] =
+            ascending.iter().rev().collect();
+        t.eqi(a0_make_non_decreasing(descending),
+            top_freq);
+        // P6 shifting every value up, or
+        // scaling by a positive factor,
+        // changes no comparison.
+        let shifted: Vec[i64] =
+            nums.iter().map(|x| *x + 10).collect();
+        t.eqi(a0_make_non_decreasing(shifted), want);
+        let scaled: Vec[i64] =
+            nums.iter().map(|x| *x * 3).collect();
+        t.eqi(Solution1.make_non_decreasing(scaled),
+            want);
+        // P7 appending a global maximum adds
+        // exactly one segment; appending 0
+        // (below every value, out of
+        // constraint) adds none.
+        let mut appended_top = nums.clone();
+        appended_top.push(top);
+        t.eqi(a0_make_non_decreasing(appended_top),
+            want + 1);
+        let mut appended_zero = nums.clone();
+        appended_zero.push(0);
+        t.eqi(a2_make_non_decreasing(appended_zero),
+            want);
+        // P8 doubling the array: in the second
+        // copy only the occurrences of the
+        // global maximum can still be records.
+        let mut doubled = nums.clone();
+        for x in nums.iter() {
+            doubled.push(*x);
+        }
+        t.eqi(a0_make_non_decreasing(doubled),
+            want + top_freq);
+        // P9 dropping the last element drops
+        // the answer by at most one.
+        let prefix: Vec[i64] =
+            nums.iter().take(n - 1).collect();
+        let prefix_ans =
+            a0_make_non_decreasing(prefix);
+        t.yes(prefix_ans == want
+            or prefix_ans == want - 1);
+        // P10 a constant array answers n, a
+        // strictly decreasing one answers 1.
+        t.eqi(a2_make_non_decreasing(
+            Vec.filled(n, 7)), n);
+        let decreasing: Vec[i64] =
+            (0..n).map(|i| n - i).collect();
+        t.eqi(Solution1.make_non_decreasing(
+            decreasing), 1);
+        // P11 prepending 0 (below every value,
+        // out of constraint) adds exactly one
+        // segment at the front.
+        let mut prepended: Vec[i64] = [0];
+        for x in nums.iter() {
+            prepended.push(*x);
+        }
+        t.eqi(a0_make_non_decreasing(prepended),
+            want + 1);
+        // P12 squaring every value (values are
+        // positive) preserves every comparison.
+        let squared: Vec[i64] =
+            nums.iter().map(|x| *x * *x).collect();
+        t.eqi(a0_make_non_decreasing(squared), want);
+        // P13 the empty array (out of
+        // constraint) answers 0 on every arm.
+        let empty: Vec[i64] = [];
+        t.eqi(a0_make_non_decreasing(empty), 0);
+        t.eqi(Solution1.make_non_decreasing(empty), 0);
+        t.eqi(a2_make_non_decreasing(empty), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

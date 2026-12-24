@@ -1,0 +1,226 @@
+// LeetCode #2445: Number of Nodes With Value One --
+// differential test of the three arms against a literal
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..30 nodes, 0..30 queries, the empty query list
+// deliberately outside the stated constraints so that
+// extension is checked as well). The oracle assumes neither
+// parity-to-root nor subtree walking: it keeps the value
+// array and, for each query, scans every node and flips it
+// exactly when climbing from that node to the root meets the
+// queried node -- the statement, read literally.
+
+// ---- number_of_nodes.kara ----
+// LeetCode #2445: Number of Nodes With Value One -- the star
+// arm: parity to the root. A query on node q flips exactly
+// the subtree of q, so node v ends at 1 exactly when an odd
+// number of queries sit on ancestors of v (v itself counts).
+// Fold the queries into a difference array on the tree --
+// `flip[q]` toggled once per query on q, so a cancelling
+// pair vanishes before any walking -- then one DFS from the
+// root carrying the parity accumulated so far: entering v
+// xors in `flip[v]`, and that running parity is v's final
+// value. The heap labelling does the child arithmetic: the
+// children of v are 2v and 2v + 1 when they are at most n.
+// O(n + queries) time, O(n) extra space.
+
+fn a0_count_from(v: i64, parity: i64, n: i64, flip: ref Vec[i64]) -> i64 {
+    let here = parity ^ flip[v];
+    let mut total = here;
+    if 2 * v <= n {
+        total += a0_count_from(2 * v, here, n, flip);
+    }
+    if 2 * v + 1 <= n {
+        total += a0_count_from(2 * v + 1, here, n, flip);
+    }
+    total
+}
+
+fn a0_number_of_nodes(n: i64, queries: Vec[i64]) -> i64 {
+    let mut flip: Vec[i64] = Vec.filled(n + 1, 0);
+    for q in queries.iter() {
+        flip[q] ^= 1;
+    }
+    a0_count_from(1, 0, n, flip)
+}
+
+
+// ---- number_of_nodes_solution.kara ----
+// LeetCode #2445: Number of Nodes With Value One -- the
+// Solution arm: explicit simulation. Keep every node's
+// current value in an array, and for each query walk its
+// whole subtree with an explicit stack -- children of v are
+// 2v and 2v + 1 when they are at most n -- flipping each
+// node visited, exactly as the statement says. No parity
+// shortcut is taken: a node queried twice is flipped twice,
+// and overlapping subtrees are re-walked in full. The answer
+// is the sum of the final values. O(n + total subtree sizes
+// over all queries) time, O(n) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn number_of_nodes(n: i64, queries: Vec[i64]) -> i64 {
+        let mut values: Vec[i64] = Vec.filled(n + 1, 0);
+        for q in queries.iter() {
+            let mut stack: Vec[i64] = [q];
+            while stack.len() > 0 {
+                let v = stack.pop().unwrap();
+                values[v] ^= 1;
+                if 2 * v <= n { stack.push(2 * v); }
+                if 2 * v + 1 <= n { stack.push(2 * v + 1); }
+            }
+        }
+        let mut total = 0;
+        for v in 1..(n + 1) {
+            total += values[v];
+        }
+        total
+    }
+}
+
+
+// ---- number_of_nodes_brute.kara ----
+// LeetCode #2445: Number of Nodes With Value One -- the
+// brute arm: the definition, node by node. Node v is flipped
+// by a query on q exactly when q is an ancestor of v (v
+// itself counts), and the parent of x is floor(x / 2), so
+// for every node, scan every query and climb from v towards
+// the root checking whether q is met on the way; v ends at
+// 1 exactly when an odd number of queries are met. No
+// subtree is ever walked and no parity is shared between
+// nodes -- each node's fate is settled from scratch.
+// O(n * queries * depth) time, O(1) extra space.
+
+fn a2_number_of_nodes(n: i64, queries: Vec[i64]) -> i64 {
+    let mut total = 0;
+    for v in 1..(n + 1) {
+        let mut parity = 0;
+        for q in queries.iter() {
+            let mut x = v;
+            while x >= q {
+                if x == q {
+                    parity ^= 1;
+                    break;
+                }
+                x = x / 2;
+            }
+        }
+        total += parity;
+    }
+    total
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// flip by the definition: a query on q flips node v exactly
+// when q lies on the climb from v to the root
+fn oracle(n: i64, queries: Vec[i64]) -> i64 {
+    let mut values: Vec[i64] = Vec.filled(n + 1, 0);
+    for q in queries.iter() {
+        for v in 1..(n + 1) {
+            let mut x = v;
+            while x >= q {
+                if x == q {
+                    values[v] ^= 1;
+                    break;
+                }
+                x = x / 2;
+            }
+        }
+    }
+    let mut total = 0;
+    for v in 1..(n + 1) {
+        total += values[v];
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Case { n: i64, queries: Vec[i64] }
+
+// same recipe as the arm harnesses: 1..30 nodes, 0..30 queries
+fn random_case(seed: mut ref i64) -> Case {
+    let n = 1 + next_random(mut seed) % 30;
+    let qlen = next_random(mut seed) % 31;
+    let mut queries: Vec[i64] = Vec.new();
+    for _ in 0..qlen {
+        queries.push(1 + next_random(mut seed) % n);
+    }
+    Case { n: n, queries: queries }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2445;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let c = random_case(mut seed);
+        let n = c.n;
+        let queries = c.queries;
+        let want = oracle(n, queries);
+        let a0 = a0_number_of_nodes(n, queries);
+        let a1 = Solution1.number_of_nodes(n, queries);
+        let a2 = a2_number_of_nodes(n, queries);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer counts ones among n nodes
+        t.yes(a0 >= 0 and a0 <= n);
+        // P3 reversing the queries changes nothing -- flips
+        // commute, only the parity per node survives
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = queries.len();
+        while i > 0 {
+            i -= 1;
+            reversed.push(queries[i]);
+        }
+        t.eq(a0_number_of_nodes(n, reversed), a0);
+        // P4 appending the same query twice changes nothing:
+        // the pair cancels on its whole subtree
+        let x = if queries.len() > 0 { queries[0] } else { 1 };
+        let mut paired = queries.clone();
+        paired.push(x);
+        paired.push(x);
+        t.eq(a0_number_of_nodes(n, paired), a0);
+        // P5 appending a root query complements the answer:
+        // every node flips once more
+        let mut rooted = queries.clone();
+        rooted.push(1);
+        t.eq(a0_number_of_nodes(n, rooted), n - a0);
+        // P6 running every query twice over answers 0 --
+        // each subtree is flipped an even number of times
+        let mut doubled = queries.clone();
+        for q in queries.iter() { doubled.push(q); }
+        t.eq(a0_number_of_nodes(n, doubled), 0);
+        // P7 rotating the queries changes nothing, like P3
+        // but a different permutation of the same flips
+        let mut rotated: Vec[i64] = Vec.new();
+        if queries.len() > 0 {
+            for j in 1..queries.len() { rotated.push(queries[j]); }
+            rotated.push(queries[0]);
+        }
+        t.eq(a0_number_of_nodes(n, rotated), a0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

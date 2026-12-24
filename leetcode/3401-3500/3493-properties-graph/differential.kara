@@ -1,0 +1,448 @@
+// LeetCode #3493: Properties Graph --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties.
+// Cases are random small instances from the LCG
+// (seed 3493: n in 1..=8, m in 1..=6 and k in
+// 1..=m drawn first, then values in 1..=5, so
+// duplicates within a row, exact-threshold pairs
+// and isolated rows are all common).
+
+// ---- properties_graph.kara ----
+
+fn find_root(parent: mut ref Vec[i64], x: i64) -> i64 {
+    if parent[x] == x {
+        return x;
+    }
+    let root = find_root(mut parent, parent[x]);
+    parent[x] = root;
+    root
+}
+
+// true when rows i and j share at least k distinct
+// values, counted by iterating the smaller set.
+fn shares_at_least(
+    sets: Vec[Set[i64]],
+    i: i64,
+    j: i64,
+    k: i64,
+) -> bool {
+    let mut count = 0;
+    if sets[i].len() <= sets[j].len() {
+        for v in sets[i].iter() {
+            if sets[j].contains(v) {
+                count += 1;
+                if count >= k {
+                    return true;
+                }
+            }
+        }
+    } else {
+        for v in sets[j].iter() {
+            if sets[i].contains(v) {
+                count += 1;
+                if count >= k {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn a0_number_of_components(
+    properties: Vec[Vec[i64]],
+    k: i64,
+) -> i64 {
+    let n = properties.len();
+    let mut sets: Vec[Set[i64]] = [];
+    for i in 0..n {
+        sets.push(properties[i].iter().collect());
+    }
+    let mut parent: Vec[i64] = (0..n).collect();
+    let mut components = n;
+    for i in 0..n {
+        for j in i + 1..n {
+            if shares_at_least(sets, i, j, k) {
+                let ri = find_root(mut parent, i);
+                let rj = find_root(mut parent, j);
+                if ri != rj {
+                    parent[ri] = rj;
+                    components -= 1;
+                }
+            }
+        }
+    }
+    components
+}
+
+// ---- properties_graph_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn number_of_components(
+        properties: Vec[Vec[i64]],
+        k: i64,
+    ) -> i64 {
+        let n = properties.len();
+        let mut present: Vec[Vec[bool]] = [];
+        for i in 0..n {
+            let mut row: Vec[bool] = Vec.filled(101, false);
+            for j in 0..properties[i].len() {
+                row[properties[i][j]] = true;
+            }
+            present.push(row);
+        }
+        let mut adj: Vec[Vec[i64]] = [];
+        for _i in 0..n {
+            adj.push([]);
+        }
+        for i in 0..n {
+            for j in i + 1..n {
+                let mut common = 0;
+                for v in 1..101 {
+                    if present[i][v] and present[j][v] {
+                        common += 1;
+                        if common >= k {
+                            break;
+                        }
+                    }
+                }
+                if common >= k {
+                    adj[i].push(j);
+                    adj[j].push(i);
+                }
+            }
+        }
+        let mut visited: Vec[bool] = Vec.filled(n, false);
+        let mut components = 0;
+        for start in 0..n {
+            if visited[start] {
+                continue;
+            }
+            components += 1;
+            visited[start] = true;
+            let mut queue: Vec[i64] = [start];
+            let mut head = 0;
+            while head < queue.len() {
+                let u = queue[head];
+                head += 1;
+                for t in 0..adj[u].len() {
+                    let w = adj[u][t];
+                    if not visited[w] {
+                        visited[w] = true;
+                        queue.push(w);
+                    }
+                }
+            }
+        }
+        components
+    }
+}
+
+// ---- properties_graph_brute.kara ----
+
+fn shares_at_least_brute(
+    a: Vec[i64],
+    b: Vec[i64],
+    k: i64,
+) -> bool {
+    let mut count = 0;
+    for x in 0..a.len() {
+        // count each distinct value of a once
+        let mut duplicate = false;
+        for y in 0..x {
+            if a[y] == a[x] {
+                duplicate = true;
+            }
+        }
+        if duplicate {
+            continue;
+        }
+        let mut found = false;
+        for y in 0..b.len() {
+            if b[y] == a[x] {
+                found = true;
+            }
+        }
+        if found {
+            count += 1;
+            if count >= k {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn a2_number_of_components(
+    properties: Vec[Vec[i64]],
+    k: i64,
+) -> i64 {
+    let n = properties.len();
+    let mut label: Vec[i64] = (0..n).collect();
+    for i in 0..n {
+        for j in i + 1..n {
+            if label[i] != label[j]
+                and shares_at_least_brute(
+                    properties[i], properties[j], k,
+                )
+            {
+                // merge j's component into i's by
+                // relabelling every row that bears it
+                let from = label[j];
+                let into = label[i];
+                for t in 0..n {
+                    if label[t] == from {
+                        label[t] = into;
+                    }
+                }
+            }
+        }
+    }
+    let mut components = 0;
+    for i in 0..n {
+        let mut first = true;
+        for j in 0..i {
+            if label[j] == label[i] {
+                first = false;
+            }
+        }
+        if first {
+            components += 1;
+        }
+    }
+    components
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: adjacency straight from the
+// definition -- rows i and j are adjacent when at
+// least k values of the domain 1..=100 occur in
+// both rows, occurrence decided by scanning the
+// raw entries -- and components from the
+// reachability closure of that adjacency matrix
+// (Warshall's algorithm), counted as the rows no
+// earlier row can reach. No sets, no presence
+// rows, no union-find, no BFS.
+fn oracle(properties: Vec[Vec[i64]], k: i64) -> i64 {
+    let n = properties.len();
+    let mut reach: Vec[Vec[bool]] = [];
+    for i in 0..n {
+        let mut row: Vec[bool] = Vec.filled(n, false);
+        row[i] = true;
+        reach.push(row);
+    }
+    for i in 0..n {
+        for j in i + 1..n {
+            let mut common = 0;
+            for v in 1..101 {
+                let mut in_i = false;
+                for t in 0..properties[i].len() {
+                    if properties[i][t] == v {
+                        in_i = true;
+                    }
+                }
+                let mut in_j = false;
+                for t in 0..properties[j].len() {
+                    if properties[j][t] == v {
+                        in_j = true;
+                    }
+                }
+                if in_i and in_j {
+                    common += 1;
+                }
+            }
+            if common >= k {
+                reach[i][j] = true;
+                reach[j][i] = true;
+            }
+        }
+    }
+    for mid in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if reach[i][mid] and reach[mid][j] {
+                    reach[i][j] = true;
+                }
+            }
+        }
+    }
+    let mut components = 0;
+    for i in 0..n {
+        let mut first = true;
+        for j in 0..i {
+            if reach[j][i] {
+                first = false;
+            }
+        }
+        if first {
+            components += 1;
+        }
+    }
+    components
+}
+
+// distinct values in one row, by scanning the
+// domain for occurrences in the raw entries.
+fn distinct_count(row: Vec[i64]) -> i64 {
+    let mut count = 0;
+    for v in 1..101 {
+        let mut present = false;
+        for t in 0..row.len() {
+            if row[t] == v {
+                present = true;
+            }
+        }
+        if present {
+            count += 1;
+        }
+    }
+    count
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_properties(
+    seed: mut ref i64,
+    n: i64,
+    m: i64,
+    val_mod: i64,
+) -> Vec[Vec[i64]] {
+    let mut properties: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let mut row: Vec[i64] = [];
+        for _j in 0..m {
+            row.push(1 + next_random(mut seed) % val_mod);
+        }
+        properties.push(row);
+    }
+    properties
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3493;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let m = 1 + next_random(mut seed) % 6;
+        let k = 1 + next_random(mut seed) % m;
+        let properties = random_properties(mut seed, n, m, 5);
+        let want = oracle(properties, k);
+        let a0 = a0_number_of_components(properties, k);
+        let a1 = Solution1.number_of_components(properties, k);
+        let a2 = a2_number_of_components(properties, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is between 1 and n.
+        t.yes(1 <= want and want <= n);
+        // P3 lowering the threshold to k = 1 can only
+        // add edges, never components.
+        t.yes(a0_number_of_components(properties, 1) <= want);
+        // P4 raising the threshold by one can only
+        // remove edges, never components.
+        t.yes(a0_number_of_components(properties, k + 1) >= want);
+        // P5 reversing the row order changes nothing.
+        let mut reversed: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            reversed.push(properties[n - 1 - i].clone());
+        }
+        t.eq(a0_number_of_components(reversed, k), want);
+        // P6 duplicating the first row: the copy joins
+        // the original's component when the row has at
+        // least k distinct values (they are adjacent),
+        // and is a new isolated component otherwise
+        // (then the original itself has no edges).
+        let mut duplicated = properties.clone();
+        duplicated.push(properties[0].clone());
+        if distinct_count(properties[0]) >= k {
+            t.eq(a0_number_of_components(duplicated, k), want);
+        } else {
+            t.eq(a0_number_of_components(duplicated, k), want + 1);
+        }
+        // P7 appending a row of a fresh value (99,
+        // absent from values in 1..=5) adds exactly
+        // one isolated component.
+        let mut grown = properties.clone();
+        grown.push(Vec.filled(m, 99));
+        t.eq(a0_number_of_components(grown, k), want + 1);
+        // P8 relabelling every value by +10 changes
+        // no common counts.
+        let mut shifted: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            let mut row: Vec[i64] = [];
+            for j in 0..m {
+                row.push(properties[i][j] + 10);
+            }
+            shifted.push(row);
+        }
+        t.eq(a0_number_of_components(shifted, k), want);
+        // P9 reversing the entries within each row
+        // changes nothing.
+        let mut flipped: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            let mut row: Vec[i64] = [];
+            for j in 0..m {
+                row.push(properties[i][m - 1 - j]);
+            }
+            flipped.push(row);
+        }
+        t.eq(a0_number_of_components(flipped, k), want);
+        // P10 a threshold above m exceeds every row's
+        // distinct count, so no pair is adjacent.
+        t.eq(a0_number_of_components(properties, m + 1), n);
+        // P11 when every row equals the first, either
+        // all are pairwise adjacent (one component)
+        // or none is (n components).
+        let mut same: Vec[Vec[i64]] = [];
+        for _i in 0..n {
+            same.push(properties[0].clone());
+        }
+        if distinct_count(properties[0]) >= k {
+            t.eq(a0_number_of_components(same, k), 1);
+        } else {
+            t.eq(a0_number_of_components(same, k), n);
+        }
+        // P12 dropping the last row: the other
+        // components survive intact, so at least
+        // want - 1 remain (its own component may
+        // split, never merge).
+        if n == 1 {
+            t.eq(want, 1);
+        } else {
+            let mut dropped: Vec[Vec[i64]] = [];
+            for i in 0..n - 1 {
+                dropped.push(properties[i].clone());
+            }
+            let dropped_ans = a0_number_of_components(dropped, k);
+            t.yes(want - 1 <= dropped_ans and dropped_ans <= n - 1);
+        }
+        // P13 a single row is one component.
+        let mut single: Vec[Vec[i64]] = [];
+        single.push(properties[0].clone());
+        t.eq(a0_number_of_components(single, k), 1);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,302 @@
+// LeetCode #2361: Minimum Costs Using the Train Line --
+// differential test of the three arms against a route-mask
+// oracle, with seven more properties. Cases use the harness
+// recipe (length 1..10, segment costs and boarding fee 1..10),
+// small enough for the recursive brute arm. The oracle assumes
+// no recurrence: it enumerates every route mask (bit i set
+// means segment i is ridden on the express route), simulates
+// the journey stop by stop paying the boarding fee whenever
+// the mask switches from regular to express, and keeps the
+// cheapest arrival at each stop over all masks.
+
+// ---- minimum_costs.kara ----
+
+// LeetCode #2361: Minimum Costs Using the Train Line --
+// the star arm: two-state dynamic programming as an iterator
+// scan. The state threaded through the scan is (reg, exp), the
+// cheapest cost of reaching the current stop on the regular and
+// on the express route. You start on the regular route at stop
+// 0, so reg starts at 0 and exp at infinity (1 << 60, far above
+// any total the constraints allow: at most 10^5 segments of at
+// most 10^5, plus a boarding fee per segment). For each segment
+// the regular state can be reached from either route -- leaving
+// the express route is free -- while the express state is
+// reached either by staying on it or by boarding from the
+// regular route and paying express_cost again. The answer for
+// the stop is the cheaper of the two states, since a stop
+// counts as reached from either route. O(n) time, O(1) state
+// beyond the output.
+
+fn a0_minimum_costs(regular: Vec[i64], express: Vec[i64], express_cost: i64) -> Vec[i64] {
+    let inf = 1 << 60;
+    regular.iter().zip(express.iter()).scan((0, inf), |(reg, exp), (r, e)| {
+        let next_reg = reg.min(exp) + r;
+        let next_exp = (reg + express_cost).min(exp) + e;
+        Some(((next_reg, next_exp), next_reg.min(next_exp)))
+    }).collect()
+}
+
+// ---- minimum_costs_solution.kara ----
+
+// LeetCode #2361: Minimum Costs Using the Train Line --
+// the Solution arm: Dijkstra over the graph whose nodes are
+// (stop, route), encoded as stop * 2 + route with route 0 for
+// regular and 1 for express. Edges: ride one segment on the
+// regular route for regular[i], ride one on the express route
+// for express[i], board the express route at a stop for
+// express_cost, and leave it for the regular route for free.
+// Every edge cost is non-negative, so Dijkstra applies even
+// with the zero-cost transfer. The start node is (0, regular);
+// the answer for stop i is the cheaper of its two route nodes.
+// O(n log n) -- the scan arm is the linear version of the same
+// graph, since every riding edge goes one stop forward.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_costs(regular: Vec[i64], express: Vec[i64], express_cost: i64) -> Vec[i64] {
+        let n = regular.len();
+        let inf = 1 << 60;
+        let mut dist: Vec[i64] = Vec.filled(2 * (n + 1), inf);
+        let mut done: Vec[bool] = Vec.filled(2 * (n + 1), false);
+        let mut queue = PriorityQueue.new();
+        dist[0] = 0;
+        queue.push((0, 0));
+        while let Some((cost, node)) = queue.pop() {
+            if done[node] {
+                continue;
+            }
+            done[node] = true;
+            if cost > dist[node] {
+                continue;
+            }
+            let stop = node / 2;
+            let route = node % 2;
+            // transfer at this stop: boarding costs express_cost,
+            // leaving the express route is free
+            let other = stop * 2 + (1 - route);
+            let transfer = if route == 0 { express_cost } else { 0 };
+            if not done[other] and cost + transfer < dist[other] {
+                dist[other] = cost + transfer;
+                queue.push((dist[other], other));
+            }
+            // ride one segment on the current route
+            if stop < n {
+                let ride = if route == 0 { regular[stop] } else { express[stop] };
+                let next = (stop + 1) * 2 + route;
+                if not done[next] and cost + ride < dist[next] {
+                    dist[next] = cost + ride;
+                    queue.push((dist[next], next));
+                }
+            }
+        }
+        let mut costs: Vec[i64] = Vec.new();
+        for stop in 1..n + 1 {
+            costs.push(dist[stop * 2].min(dist[stop * 2 + 1]));
+        }
+        costs
+    }
+}
+
+// ---- minimum_costs_brute.kara ----
+
+// LeetCode #2361: Minimum Costs Using the Train Line --
+// the brute arm: recursion over the choice of route for every
+// segment. At each stop it tries riding the next segment on the
+// regular route (free to leave the express route) and on the
+// express route (paying express_cost when boarding from the
+// regular route, nothing when already on it), carrying the
+// cost spent so far and recording the cheapest arrival seen at
+// every stop. No state is ever merged, so this is 2^n leaves
+// and the harness keeps n <= 10 -- which is exactly where it
+// earns its keep as a check on the two-state recurrence.
+
+fn a2_explore(regular: Vec[i64], express: Vec[i64], express_cost: i64,
+           stop: i64, on_express: bool, spent: i64, best: mut ref Vec[i64]) {
+    if stop == regular.len() {
+        return;
+    }
+    // ride the next segment on the regular route
+    let reg_spent = spent + regular[stop];
+    if reg_spent < best[stop] {
+        best[stop] = reg_spent;
+    }
+    a2_explore(regular, express, express_cost, stop + 1, false, reg_spent, mut best);
+    // ride it on the express route, paying to board if needed
+    let boarding = if on_express { 0 } else { express_cost };
+    let exp_spent = spent + boarding + express[stop];
+    if exp_spent < best[stop] {
+        best[stop] = exp_spent;
+    }
+    a2_explore(regular, express, express_cost, stop + 1, true, exp_spent, mut best);
+}
+
+fn a2_minimum_costs(regular: Vec[i64], express: Vec[i64], express_cost: i64) -> Vec[i64] {
+    let inf = 1 << 60;
+    let mut best: Vec[i64] = Vec.filled(regular.len(), inf);
+    a2_explore(regular, express, express_cost, 0, false, 0, mut best);
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every route mask simulated literally
+fn oracle(regular: Vec[i64], express: Vec[i64], express_cost: i64) -> Vec[i64] {
+    let n = regular.len();
+    let inf = 1 << 60;
+    let mut best: Vec[i64] = Vec.filled(n, inf);
+    let mut masks = 1;
+    for _ in 0..n {
+        masks = masks * 2;
+    }
+    for mask in 0..masks {
+        let mut spent = 0;
+        let mut on_express = false;
+        for i in 0..n {
+            if ((mask >> i) & 1) == 1 {
+                if not on_express {
+                    spent += express_cost;
+                }
+                spent += express[i];
+                on_express = true;
+            } else {
+                spent += regular[i];
+                on_express = false;
+            }
+            if spent < best[i] {
+                best[i] = spent;
+            }
+        }
+    }
+    best
+}
+
+// P2: one answer per stop, and each stop costs at least the
+// previous answer plus the cheaper segment into it
+fn shape_ok(costs: Vec[i64], regular: Vec[i64], express: Vec[i64]) -> bool {
+    if costs.len() != regular.len() {
+        return false;
+    }
+    let mut prev = 0;
+    for i in 0..costs.len() {
+        if costs[i] < prev + regular[i].min(express[i]) {
+            return false;
+        }
+        prev = costs[i];
+    }
+    true
+}
+
+// P3: never dearer than staying regular all the way, nor than
+// boarding at stop 0 and staying on the express route
+fn bounds_ok(costs: Vec[i64], regular: Vec[i64], express: Vec[i64], fee: i64) -> bool {
+    let mut reg_total = 0;
+    let mut exp_total = fee;
+    for i in 0..costs.len() {
+        reg_total += regular[i];
+        exp_total += express[i];
+        if costs[i] > reg_total.min(exp_total) {
+            return false;
+        }
+    }
+    true
+}
+
+// every entry of a is at most the matching entry of b
+fn le_all(a: Vec[i64], b: Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] > b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: length 1..10, costs and
+// boarding fee 1..10, regular and express drawn per segment
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 10;
+    let fee = 1 + next_random(mut seed) % 10;
+    let mut regular: Vec[i64] = Vec.new();
+    let mut express: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        regular.push(1 + next_random(mut seed) % 10);
+        express.push(1 + next_random(mut seed) % 10);
+    }
+    (regular, express, fee)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2361;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (regular, express, fee) = random_case(mut seed);
+        let want = oracle(regular, express, fee);
+        let a0 = a0_minimum_costs(regular, express, fee);
+        let a1 = Solution1.minimum_costs(regular, express, fee);
+        let a2 = a2_minimum_costs(regular, express, fee);
+        t.yes(a0 == want);  // P1 arms = route-mask oracle
+        t.yes(a1 == want);
+        t.yes(a2 == want);
+        // P2 length and the cheapest-segment step bound
+        t.yes(shape_ok(a0, regular, express));
+        // P3 all-regular and board-at-once upper bounds
+        t.yes(bounds_ok(a0, regular, express, fee));
+        // P4 a dearer boarding fee never helps, and a fee no
+        // saving here can repay leaves the all-regular journey
+        let dearer = a0_minimum_costs(regular, express, fee + 5);
+        t.yes(le_all(a0, dearer));
+        let mut reg_prefix: Vec[i64] = Vec.new();
+        let mut running = 0;
+        for r in regular.iter() {
+            running += r;
+            reg_prefix.push(running);
+        }
+        t.yes(a0_minimum_costs(regular, express, fee + 1000) == reg_prefix);
+        // P5 a free boarding fee makes every segment independent:
+        // the prefix sums of the cheaper segment each time
+        let mut cheap_prefix: Vec[i64] = Vec.new();
+        running = 0;
+        for i in 0..regular.len() {
+            running += regular[i].min(express[i]);
+            cheap_prefix.push(running);
+        }
+        t.yes(a0_minimum_costs(regular, express, 0) == cheap_prefix);
+        // P6 scaling every cost and the fee scales the answers
+        let reg3: Vec[i64] = regular.iter().map(|x| x * 3).collect();
+        let exp3: Vec[i64] = express.iter().map(|x| x * 3).collect();
+        let scaled: Vec[i64] = a0.iter().map(|x| x * 3).collect();
+        t.yes(a0_minimum_costs(reg3, exp3, fee * 3) == scaled);
+        // P7 the first stop is the cheaper of riding regular and
+        // boarding at stop 0
+        t.eq(a0[0], regular[0].min(fee + express[0]));
+        t.yes(a0 == a1);  // P8 arms agree
+        t.yes(a0 == a2);
+        for got in want.iter() {
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

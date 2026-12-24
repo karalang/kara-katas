@@ -1,0 +1,151 @@
+// LeetCode #3515 bench -- Kara: the star
+// arm (Euler tour plus a Fenwick tree:
+// subtree range-add of each update's delta,
+// point query at tin[x] added to the
+// initial root distance) on 30 random cases
+// of n = 10000, q = 10000 from the LCG
+// (seed 3515): a random recursive tree with
+// weights in 1..=10000, then queries drawn
+// half updates of a uniform edge, half
+// distance queries. Generation is inside
+// the timed region. The checksum folds in
+// every answer.
+
+fn fenwick_add(
+    bit: mut ref Vec[i64],
+    n: i64,
+    idx: i64,
+    delta: i64,
+) {
+    let mut i = idx;
+    while i <= n + 1 {
+        bit[i] += delta;
+        i += i & -i;
+    }
+}
+
+fn fenwick_sum(bit: ref Vec[i64], idx: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut i = idx;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+fn tree_queries(
+    n: i64,
+    edges: ref Vec[Vec[i64]],
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    if n == 0 {
+        return [];
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut parent = Vec.filled(n + 1, 0);
+    let mut edge_w = Vec.filled(n + 1, 0);
+    let mut dist = Vec.filled(n + 1, 0);
+    let mut tin = Vec.filled(n + 1, 0);
+    let mut tout = Vec.filled(n + 1, 0);
+    let mut timer: i64 = 1;
+    // (node, parent, root distance, is-exit)
+    let mut stack: Vec[(i64, i64, i64, bool)] =
+        [(1, 0, 0, false)];
+    while stack.len() > 0 {
+        let (u, p, d, exit) = stack.pop().unwrap();
+        if exit {
+            tout[u] = timer - 1;
+        } else {
+            tin[u] = timer;
+            timer += 1;
+            dist[u] = d;
+            stack.push((u, p, d, true));
+            for e in adj[u].iter() {
+                if e.0 != p {
+                    parent[e.0] = u;
+                    edge_w[e.0] = e.1;
+                    stack.push(
+                        (e.0, u, d + e.1, false));
+                }
+            }
+        }
+    }
+    let mut bit = Vec.filled(n + 3, 0);
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let child = if parent[q[1]] == q[2] {
+                q[1]
+            } else {
+                q[2]
+            };
+            let delta = q[3] - edge_w[child];
+            edge_w[child] = q[3];
+            fenwick_add(mut bit, n, tin[child], delta);
+            fenwick_add(
+                mut bit, n, tout[child] + 1, -delta);
+        } else {
+            ans.push(dist[q[1]]
+                + fenwick_sum(bit, tin[q[1]]));
+        }
+    }
+    ans
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(
+    seed: mut ref i64,
+    n: i64,
+    q: i64,
+    wmax: i64,
+) -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut edges: Vec[Vec[i64]] = [];
+    for node in 2..n + 1 {
+        let parent = 1 + next_random(mut seed) % (node - 1);
+        let w = 1 + next_random(mut seed) % wmax;
+        edges.push([parent, node, w]);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let t = next_random(mut seed) % 2;
+        if t == 0 and n > 1 {
+            let e = ref edges[next_random(mut seed) % (n - 1)];
+            let flip = next_random(mut seed) % 2;
+            let w = 1 + next_random(mut seed) % wmax;
+            if flip == 0 {
+                queries.push([1, e[0], e[1], w]);
+            } else {
+                queries.push([1, e[1], e[0], w]);
+            }
+        } else {
+            queries.push([2, 1 + next_random(mut seed) % n]);
+        }
+    }
+    (edges, queries)
+}
+
+fn main() {
+    let mut seed = 3515;
+    let mut check: i64 = 0;
+    for _case in 0..30 {
+        let (edges, queries) =
+            random_case(mut seed, 10000, 10000, 10000);
+        for x in tree_queries(10000, edges, queries)
+            .iter() {
+            check = (check * 131 + *x % 1000000007)
+                % 1000000007;
+        }
+    }
+    println(f"30 random cases: checksum {check}");
+}

@@ -1,0 +1,324 @@
+// LeetCode #2464: Minimum Subarrays in a Valid Split --
+// differential test of the three arms against a cut-mask
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..9 elements, values 1..12, so impossible cases
+// and shared prime factors are both frequent). The oracle
+// assumes neither DP nor factoring: it enumerates every
+// subset of the n - 1 cut positions and keeps the fewest
+// subarrays among the splits where every subarray has a
+// common divisor above 1 at its two ends, found by trying
+// candidate divisors directly.
+
+// ---- valid_subarray_split.kara ----
+// LeetCode #2464: Minimum Subarrays in a Valid Split --
+// the star arm: DP from the right, with a prime-factor
+// last-occurrence table. `f[i]` is the fewest subarrays
+// covering the suffix starting at `i` (`f[n] = 0`). A first
+// subarray `i..j` is valid exactly when some prime divides
+// both endpoints, so for each prime `p` the table keeps, over
+// every end `j` already swept past (to the right of the
+// current start) with `p` dividing `nums[j]`, the smallest
+// remainder `f[j + 1]`. Sweeping `i` leftwards, the best
+// continuation through a longer first subarray is then a
+// lookup per distinct prime factor of `nums[i]`, plus the
+// singleton `i..i` itself when `nums[i] > 1` (its gcd with
+// itself is itself); after pricing `f[i]`, position `i`
+// becomes a candidate end for earlier starts and updates the
+// table entry of each of its prime factors. Only the best
+// remainder per prime is kept, never every end, so the
+// quadratic endpoint scan collapses to factoring. A `1` can
+// sit inside a subarray but never at an end, so a `1` at
+// either end of the whole array makes the answer -1, and an
+// interior `1` can too, by blocking every cut around it
+// (`[3, 11, 1, 5]`); with no `1`s the singletons always
+// work. The DP discovers all of this as `f[0]` staying
+// unreachable; the empty array answers 0, an extension
+// outside the stated constraints.
+// O(n sqrt V + V) time -- trial division per element and a
+// table indexed by prime up to the largest value -- and
+// O(n + V) extra space. No gcd is needed here; where one is
+// (the solution arm) it is hand-rolled, as Kara has no
+// standard-library `gcd`.
+
+fn a0_prime_factors(x: i64) -> Vec[i64] {
+    let mut factors: Vec[i64] = Vec.new();
+    let mut rest = x;
+    let mut d = 2;
+    while d * d <= rest {
+        if rest % d == 0 {
+            factors.push(d);
+            while rest % d == 0 { rest = rest / d; }
+        }
+        if d == 2 { d = 3; } else { d += 2; }
+    }
+    if rest > 1 { factors.push(rest); }
+    factors
+}
+
+fn a0_valid_subarray_split(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut max_v = 0;
+    for x in nums.iter() {
+        if x > max_v { max_v = x; }
+    }
+    let inf = n + 1;
+    // best_for_prime[p]: smallest f[j + 1] over swept ends j
+    // (to the right of the current start) divisible by p
+    let mut best_for_prime: Vec[i64] = Vec.filled(max_v + 1, inf);
+    let mut f: Vec[i64] = Vec.filled(n + 1, inf);
+    f[n] = 0;
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let factors = a0_prime_factors(nums[i]);
+        let mut rest_best = inf;
+        if nums[i] > 1 { rest_best = f[i + 1]; }
+        for p in factors.iter() {
+            if best_for_prime[p] < rest_best {
+                rest_best = best_for_prime[p];
+            }
+        }
+        if rest_best <= n { f[i] = rest_best + 1; }
+        for p in factors.iter() {
+            if f[i + 1] < best_for_prime[p] {
+                best_for_prime[p] = f[i + 1];
+            }
+        }
+    }
+    if f[0] > n { -1 } else { f[0] }
+}
+
+
+// ---- valid_subarray_split_solution.kara ----
+// LeetCode #2464: Minimum Subarrays in a Valid Split --
+// the Solution arm: dynamic programming over prefixes with
+// direct gcd checks. `dp[i]` is the fewest subarrays
+// covering the first `i` elements; from every reachable
+// start `i`, every end `j >= i` whose value shares a gcd
+// above 1 with `nums[i]` offers `dp[i] + 1` to `dp[j + 1]`.
+// No factoring and no table of prime occurrences -- every
+// pair of endpoints is priced, which is the quadratic scan
+// the star arm's table exists to avoid. A `1` can never be
+// an endpoint of a valid subarray, so a `1` at either end
+// of the whole array -- or an interior `1` blocking every
+// cut around it, as in `[3, 11, 1, 5]` -- leaves `dp[n]`
+// unreachable and the answer is -1; with no `1`s the
+// singletons always work. The empty array answers 0, an
+// extension outside the stated constraints. Kara has no standard-library `gcd`,
+// so Euclid's algorithm is hand-rolled (recursively, at top
+// level above the `impl`, since Kara has no nested items).
+// O(n^2 log V) time, O(n) extra space.
+
+fn a1_gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { a1_gcd(b, a % b) }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn valid_subarray_split(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut dp: Vec[i64] = Vec.filled(n + 1, n + 1);
+        dp[0] = 0;
+        for i in 0..n {
+            if dp[i] <= n {
+                for j in i..n {
+                    if a1_gcd(nums[i], nums[j]) > 1 and dp[i] + 1 < dp[j + 1] {
+                        dp[j + 1] = dp[i] + 1;
+                    }
+                }
+            }
+        }
+        if dp[n] > n { -1 } else { dp[n] }
+    }
+}
+
+
+// ---- valid_subarray_split_brute.kara ----
+// LeetCode #2464: Minimum Subarrays in a Valid Split --
+// the brute arm: the definition, read literally. From each
+// position, try every possible end for the next subarray; a
+// subarray is valid exactly when some integer above 1
+// divides both its first and its last element, checked by
+// trying every candidate divisor up to the smaller endpoint
+// -- no Euclid, no factoring, no DP table. The answer is one
+// plus the best answer for the remainder, minimised over the
+// valid ends, or -1 when no end works (a 1 can sit inside
+// a subarray but never at an end, so an end 1 -- or an
+// interior 1 blocking every cut around it -- can make the
+// whole array impossible); the empty
+// remainder answers 0. Exponential, so the harness keeps
+// n <= 9, and the divisor scan is why the large-prime shown
+// case is a pair of equal primes: the scan runs to the
+// smaller endpoint before it finds the divisor.
+
+fn a2_segment_valid(nums: Vec[i64], l: i64, r: i64) -> bool {
+    let smallest = if nums[l] < nums[r] { nums[l] } else { nums[r] };
+    let mut d = 2;
+    while d <= smallest {
+        if nums[l] % d == 0 and nums[r] % d == 0 { return true; }
+        d += 1;
+    }
+    false
+}
+
+fn a2_best_from(nums: Vec[i64], pos: i64) -> i64 {
+    let n = nums.len();
+    if pos == n { return 0; }
+    let mut best = n + 1;
+    for end in pos..n {
+        if a2_segment_valid(nums, pos, end) {
+            let rest = a2_best_from(nums, end + 1);
+            if rest >= 0 and rest + 1 < best { best = rest + 1; }
+        }
+    }
+    if best == n + 1 { -1 } else { best }
+}
+
+fn a2_valid_subarray_split(nums: Vec[i64]) -> i64 {
+    a2_best_from(nums, 0)
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// a subarray is valid exactly when some d above 1 divides
+// both its first and its last element
+fn oracle_segment_valid(nums: Vec[i64], l: i64, r: i64) -> bool {
+    let smallest = if nums[l] < nums[r] { nums[l] } else { nums[r] };
+    let mut d = 2;
+    while d <= smallest {
+        if nums[l] % d == 0 and nums[r] % d == 0 { return true; }
+        d += 1;
+    }
+    false
+}
+
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    // segment validity, by candidate divisors, tabulated once
+    // (flat, index l * n + r) so the mask walk is lookups
+    let mut seg_ok: Vec[bool] = Vec.filled(n * n, false);
+    for l in 0..n {
+        for r in l..n {
+            seg_ok[l * n + r] = oracle_segment_valid(nums, l, r);
+        }
+    }
+    let mut combos = 1;
+    for _ in 1..n { combos = combos * 2; }
+    let mut best = n + 1;
+    for mask in 0..combos {
+        let mut parts = 1;
+        let mut start = 0;
+        let mut valid = true;
+        let mut rest = mask;
+        for i in 0..(n - 1) {
+            if rest % 2 == 1 {
+                if not seg_ok[start * n + i] {
+                    valid = false;
+                    break;
+                }
+                parts += 1;
+                start = i + 1;
+            }
+            rest = rest / 2;
+        }
+        if valid and not seg_ok[start * n + (n - 1)] { valid = false; }
+        if valid and parts < best { best = parts; }
+    }
+    if best == n + 1 { -1 } else { best }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 elements, values 1..12
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2464;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_valid_subarray_split(nums);
+        let a1 = Solution1.valid_subarray_split(nums);
+        let a2 = a2_valid_subarray_split(nums);
+        t.eq(a0, want);  // P1 arms = cut-mask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the shape of -1: an end 1 always makes it -1,
+        // -1 only happens when a 1 is present somewhere (with
+        // no 1s the singletons always work), and a reachable
+        // answer lies between 1 and n. An interior 1 can
+        // still block every cut around it, so presence of a
+        // 1 does not decide the answer by itself
+        let mut has_one = false;
+        for x in nums.iter() { if x == 1 { has_one = true; } }
+        t.yes((nums[0] != 1 and nums[n - 1] != 1 or a0 == -1)
+            and (a0 != -1 or has_one)
+            and (a0 == -1 or a0 >= 1 and a0 <= n));
+        // P3 reversing the array changes nothing -- a split
+        // reversed is a split with the same endpoint gcds
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_valid_subarray_split(reversed), a0);
+        // P4 squaring every element changes nothing:
+        // gcd(x^2, y^2) = gcd(x, y)^2, above 1 exactly when
+        // gcd(x, y) is, and 1 stays 1
+        let mut squared: Vec[i64] = Vec.new();
+        for x in nums.iter() { squared.push(x * x); }
+        t.eq(a0_valid_subarray_split(squared), a0);
+        // P5 appending a copy of the last element changes
+        // nothing -- it can always join the last subarray,
+        // whose endpoint gcd it does not move, and no split
+        // of the longer array beats the shorter one's optimum
+        let mut appended = nums.clone();
+        appended.push(nums[n - 1]);
+        t.eq(a0_valid_subarray_split(appended), a0);
+        // P6 prepending a copy of the first element likewise
+        let mut prepended: Vec[i64] = [nums[0]];
+        for x in nums.iter() { prepended.push(x); }
+        t.eq(a0_valid_subarray_split(prepended), a0);
+        // P7 every element multiplied by 6: the whole array
+        // is one subarray (6 divides both endpoints), even
+        // where an end 1 made the original impossible
+        let mut scaled: Vec[i64] = Vec.new();
+        for x in nums.iter() { scaled.push(x * 6); }
+        t.eq(a0_valid_subarray_split(scaled), 1);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want + 2) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

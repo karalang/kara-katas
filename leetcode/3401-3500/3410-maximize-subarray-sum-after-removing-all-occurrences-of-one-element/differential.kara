@@ -1,0 +1,262 @@
+// LeetCode #3410: Maximize Subarray Sum After Removing
+// All Occurrences of One Element -- differential test of
+// the three arms against an interval-first oracle, with
+// nine more properties. Cases are random small arrays
+// from the LCG (length 1..12, values from -m..=m for m
+// in 1..5), small enough for the brute arm and the
+// oracle to enumerate.
+
+// ---- maximize_subarray_sum_after_removing_all_occurrences_of_one_element.kara ----
+
+fn a0_max_subarray_sum(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut ans = nums.iter().max().unwrap_or(0);
+    let mut prefix = 0;
+    let mut min_prefix = 0;
+    let mut modified_min = 0;
+    let mut seen: Map[i64, (i64, i64)] = Map.new();
+    for num in nums {
+        prefix += num;
+        ans = ans.max(prefix - modified_min);
+        if num < 0 {
+            let (count, stored) = seen.get(num).unwrap_or((0, 0));
+            let count = count + 1;
+            let stored = stored.min(min_prefix) + num;
+            modified_min = modified_min.min(count * num).min(stored);
+            seen.insert(num, (count, stored));
+        }
+        min_prefix = min_prefix.min(prefix);
+    }
+    ans
+}
+
+// ---- maximize_subarray_sum_after_removing_all_occurrences_of_one_element_solution.kara ----
+
+fn a1_kadane(nums: ref Vec[i64]) -> i64 {
+    let mut best = -400000000000000;
+    let mut cur = 0;
+    let mut started = false;
+    for i in 0..nums.len() {
+        let v = nums[i];
+        cur = if started { v.max(cur + v) } else { v };
+        started = true;
+        best = best.max(cur);
+    }
+    best
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_subarray_sum(nums: Vec[i64]) -> i64 {
+        if nums.len() == 0 {
+            return 0;
+        }
+        let mut seen: Set[i64] = Set.new();
+        let mut distinct: Vec[i64] = Vec.new();
+        for i in 0..nums.len() {
+            let v = nums[i];
+            if not seen.contains(v) {
+                seen.insert(v);
+                distinct.push(v);
+            }
+        }
+        let mut ans = a1_kadane(nums);
+        for x in distinct {
+            let filtered: Vec[i64] =
+                nums.iter().filter(|v| *v != x).collect();
+            if filtered.len() > 0 {
+                ans = ans.max(a1_kadane(filtered));
+            }
+        }
+        ans
+    }
+}
+
+// ---- maximize_subarray_sum_after_removing_all_occurrences_of_one_element_brute.kara ----
+
+fn a2_best_subarray(nums: ref Vec[i64]) -> i64 {
+    let mut best = -400000000000000;
+    for i in 0..nums.len() {
+        let mut sum = 0;
+        for j in i..nums.len() {
+            sum += nums[j];
+            best = best.max(sum);
+        }
+    }
+    best
+}
+
+fn a2_max_subarray_sum(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut distinct: Vec[i64] = Vec.new();
+    for i in 0..nums.len() {
+        let v = nums[i];
+        if not distinct.contains(v) {
+            distinct.push(v);
+        }
+    }
+    let mut ans = a2_best_subarray(nums);
+    for x in distinct {
+        let mut filtered: Vec[i64] = Vec.new();
+        for i in 0..nums.len() {
+            if nums[i] != x {
+                filtered.push(nums[i]);
+            }
+        }
+        if filtered.len() > 0 {
+            ans = ans.max(a2_best_subarray(filtered));
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: interval first. For every choice (delete
+// nothing, or delete one distinct value x) and every
+// interval [l, r] of the original array, sum the
+// interval with the x's left out and keep it when at
+// least one element survives. No arm enumerates
+// intervals of the original array: the star folds
+// prefix minima, the solution arm filters then runs
+// Kadane, and the brute enumerates subarrays of each
+// filtered array.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut distinct: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let v = nums[i];
+        if not distinct.contains(v) {
+            distinct.push(v);
+        }
+    }
+    let mut ans = -400000000000000;
+    for choice in 0..distinct.len() + 1 {
+        let skipping = choice > 0;
+        let x = if skipping { distinct[choice - 1] } else { 0 };
+        for l in 0..n {
+            let mut sum = 0;
+            let mut kept = 0;
+            for r in l..n {
+                if not skipping or nums[r] != x {
+                    sum += nums[r];
+                    kept += 1;
+                }
+                if kept > 0 {
+                    ans = ans.max(sum);
+                }
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from `-m..=m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| -m + next_random(mut seed) % (2 * m + 1)).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3410;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 5;
+        let nums = random_nums(mut seed, n, m);
+        let want = oracle(nums);
+        let a0 = a0_max_subarray_sum(nums);
+        let a1 = Solution1.max_subarray_sum(nums);
+        let a2 = a2_max_subarray_sum(nums);
+        t.eq(a0, want);  // P1 arms = interval oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: at least the largest element (the
+        // no-deletion singleton), at most the sum of the
+        // positive elements -- or that largest element
+        // when there are no positives.
+        let mut largest = nums[0];
+        let mut positive_sum = 0;
+        for i in 0..n {
+            largest = largest.max(nums[i]);
+            if nums[i] > 0 {
+                positive_sum += nums[i];
+            }
+        }
+        t.yes(want >= largest);
+        t.yes(want <= largest.max(positive_sum));
+        // P3 reversal invariance: deleting a value and
+        // taking a subarray both commute with reversing.
+        let reversed: Vec[i64] =
+            (0..n).map(|i| nums[n - 1 - i]).collect();
+        t.eq(a0_max_subarray_sum(reversed), want);
+        // P4 scaling by three scales the answer by three.
+        let scaled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        t.eq(Solution1.max_subarray_sum(scaled), 3 * want);
+        // P5 appending a zero: the answer becomes
+        // max(answer, 0), since [0] is a new subarray and
+        // deleting the zero restores the original array.
+        let mut with_zero = nums.clone();
+        with_zero.push(0);
+        t.eq(a0_max_subarray_sum(with_zero), want.max(0));
+        // P6 constant arrays: all -3 answers -3 (the sole
+        // distinct value cannot be deleted), all 4
+        // answers the whole sum.
+        t.eq(a2_max_subarray_sum(Vec.filled(n, -3)), -3);
+        t.eq(a0_max_subarray_sum(Vec.filled(n, 4)), 4 * n);
+        // P7 at least the plain Kadane answer, and on the
+        // all-non-negative absolute values the answer is
+        // the whole sum (deleting nothing).
+        t.yes(want >= a1_kadane(nums));
+        let absolute: Vec[i64] =
+            nums.iter().map(|x| if x < 0 { -x } else { x }).collect();
+        let mut absolute_sum = 0;
+        for i in 0..n {
+            absolute_sum += absolute[i];
+        }
+        t.eq(a0_max_subarray_sum(absolute), absolute_sum);
+        // P8 appending a fresh negative (-7 is below
+        // every generated value) changes nothing: delete
+        // it to restore the array, and any subarray using
+        // it only loses 7.
+        let mut appended = nums.clone();
+        appended.push(-7);
+        t.eq(a0_max_subarray_sum(appended), want);
+        // P9 prepending the same fresh negative likewise.
+        let mut prepended: Vec[i64] = [-7];
+        for i in 0..n {
+            prepended.push(nums[i]);
+        }
+        t.eq(Solution1.max_subarray_sum(prepended), want);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want).rem_euclid(1000000007);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

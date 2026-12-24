@@ -1,0 +1,140 @@
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// the Solution arm: every window scored from scratch by
+// iterator folds. `nums.windows(k)` hands over each length-k
+// subarray in turn; a fold over the window builds its
+// frequency Map entry by entry, and a second fold over that
+// Map sums x^f mod 1e9+7 over the distinct values, the
+// power taken by binary exponentiation with every
+// multiplication reduced at once -- both factors below the
+// modulus, so each product stays under about 1e18, inside
+// i64. Nothing is carried from one window to the next: no
+// leaving/entering bookkeeping and no power cache, at the
+// price of recounting k elements per window where the star
+// arm touches two frequencies. The maximum is over the
+// scores after the modulo, as the statement says. A k
+// outside 1..=n, outside the stated constraints, answers 0.
+// O(n * k * log k) time, O(k) extra space per window.
+
+// x^f mod 1e9+7 by squaring; the base is reduced first so
+// no factor in any multiplication reaches the modulus
+fn powmod(x: i64, f: i64) -> i64 {
+    let mut base = x % 1000000007;
+    let mut exp = f;
+    let mut result = 1;
+    while exp > 0 {
+        if exp % 2 == 1 {
+            result = result * base % 1000000007;
+        }
+        base = base * base % 1000000007;
+        exp = exp / 2;
+    }
+    result
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+        let n = nums.len();
+        if k <= 0 or k > n { return 0; }
+        let mut ans = 0;
+        for window in nums.windows(k) {
+            let freq = window.iter().fold(Map.new(), |m, x| {
+                let mut m = m;
+                *m.entry(x).or_insert(0) += 1;
+                m
+            });
+            let score = freq.iter().fold(0, |acc, (x, f)|
+                (acc + powmod(x, f)) % 1000000007);
+            ans = ans.max(score);
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..9 elements, k anywhere in 1..=n, values
+// mostly 1..6 so frequencies above 1 are common, with the
+// constraint extreme 1000000 and the third example's 498999
+// mixed in so powers wrap past the modulus regularly
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let r = next_random(mut seed);
+        if r % 16 == 0 {
+            nums.push(1000000);
+        } else if r % 16 == 8 {
+            nums.push(498999);
+        } else {
+            nums.push(1 + r % 6);
+        }
+    }
+    (nums, k)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_frequency_score([1, 1, 1, 2, 1, 2], 3),
+        Solution.max_frequency_score([1, 1, 1, 1, 1, 1], 4),
+        Solution.max_frequency_score([498999, 498999, 1], 2),
+        Solution.max_frequency_score([2, 5, 2, 2, 5], 5),
+        Solution.max_frequency_score([1], 1),
+        Solution.max_frequency_score([1000000], 1),
+        Solution.max_frequency_score([1000000, 1000000], 2),
+        Solution.max_frequency_score([2, 2, 2], 3),
+        Solution.max_frequency_score([3, 1, 3], 3),
+        Solution.max_frequency_score([5, 4, 5, 7, 4, 4], 6),
+        Solution.max_frequency_score(Vec.new(), 1),
+        Solution.max_frequency_score([1, 2], 3),
+        Solution.max_frequency_score([1, 2], 0),
+        Solution.max_frequency_score([1000000, 1, 1000000], 2),
+        Solution.max_frequency_score([999999, 999999], 2),
+        Solution.max_frequency_score([2, 3], 1),
+        Solution.max_frequency_score([2, 3], 2),
+        Solution.max_frequency_score([10, 10, 10, 1], 3),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 1..6 over {1, 2, 3}
+    // (base-3 codes) at every k in 1..=n -- 6015 cases
+    // covering every frequency pattern a short window can
+    // hold, k = 1 and k = n included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            for k in 1..(n + 1) {
+                let got = Solution.max_frequency_score(nums, k);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 6015 combos, {total} score in all, checksum {check}");
+    let mut seed = 2524;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (nums, k) = random_case(mut seed);
+        let got = Solution.max_frequency_score(nums, k);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} score in all, checksum {check}");
+}

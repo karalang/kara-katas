@@ -1,0 +1,474 @@
+// LeetCode #3484 differential: the three arms
+// (sparse Map keyed by cell name, dense 26-by-rows
+// grid, append-only event log with reverse scan)
+// against a literal oracle -- an append-only list of
+// (cell, value) events read by a forward scan that
+// keeps the last match, with the formula split by
+// scanning its bytes for `+` by hand, sharing no
+// lookup direction or parsing route with any arm.
+// Sequences use the harness recipe (rows 1..50, 50
+// calls, kind uniform over set/reset/get), every
+// get_value is compared across all three arms and
+// the oracle, and each sequence also runs a fixed
+// property suite on a fresh sheet of one arm,
+// rotating through the arms by sequence number.
+
+// LeetCode #3484: Design Spreadsheet --
+// the star arm: a sparse `Map[String, i64]` keyed by
+// cell name, holding only the cells that have been
+// set. An unset cell is simply absent, so it reads
+// as 0 through `get(...).unwrap_or(0)`, and
+// `reset_cell` removes the entry outright, which
+// makes reset idempotent and resetting an unset cell
+// a no-op for free. `get_value` splits the formula
+// body on `+` and evaluates each operand: a leading
+// capital letter means a cell reference looked up by
+// name, anything else is a nonnegative constant
+// parsed as an integer. The `rows` bound is kept for
+// API parity but never consulted -- the map does not
+// care how tall the sheet is. set/reset/get all
+// O(1) expected (hashing a name of at most five
+// bytes), space O(number of set cells).
+//
+// The signature keeps LeetCode's shape,
+// `set_cell(mut ref self, cell: String, value: i64)`,
+// and a bare `String` parameter borrows, so storing
+// the key takes `cell.clone()` -- handing the
+// parameter itself to `insert` is error[E0200]
+// "cannot give away parameter `cell`". Likewise
+// `get_value(self, ...)` borrows the sheet: repeated
+// calls, and mutation between them, work as written.
+
+struct Spreadsheet {
+    cells: Map[String, i64],
+    rows: i64,
+}
+
+impl Spreadsheet {
+    fn new(rows: i64) -> Spreadsheet {
+        Spreadsheet { cells: Map.new(), rows: rows }
+    }
+
+    fn set_cell(mut ref self, cell: String,
+                value: i64) {
+        self.cells.insert(cell.clone(), value);
+    }
+
+    fn reset_cell(mut ref self, cell: String) {
+        self.cells.remove(cell);
+    }
+
+    fn operand(self, part: Str) -> i64 {
+        let b = part.bytes();
+        if b[0] >= 65 and b[0] <= 90 {
+            self.cells.get(part.to_string()).unwrap_or(0)
+        } else {
+            i64.parse(part).unwrap()
+        }
+    }
+
+    fn get_value(self, formula: String) -> i64 {
+        let parts: Vec[Str] =
+            formula[1..formula.len()].split("+").collect();
+        let mut total: i64 = 0;
+        for part in parts.iter() {
+            total += self.operand(part);
+        }
+        total
+    }
+}
+
+
+struct SolutionSpreadsheet {
+    grid: Vec[Vec[i64]],
+    rows: i64,
+}
+
+impl SolutionSpreadsheet {
+    fn new(rows: i64) -> SolutionSpreadsheet {
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..26 {
+            grid.push(Vec.filled(rows, 0));
+        }
+        SolutionSpreadsheet { grid: grid, rows: rows }
+    }
+
+    fn indices(self, cell: String) -> (i64, i64) {
+        ((cell.bytes()[0] - 65) as i64,
+         i64.parse(cell[1..cell.len()]).unwrap())
+    }
+
+    fn set_cell(mut ref self, cell: String,
+                value: i64) {
+        let (col, row) = self.indices(cell);
+        self.grid[col][row - 1] = value;
+    }
+
+    fn reset_cell(mut ref self, cell: String) {
+        let (col, row) = self.indices(cell);
+        self.grid[col][row - 1] = 0;
+    }
+
+    fn operand(self, part: Str) -> i64 {
+        let b = part.bytes();
+        if b[0] >= 65 and b[0] <= 90 {
+            let col = (b[0] - 65) as i64;
+            let row =
+                i64.parse(part[1..part.len()]).unwrap();
+            self.grid[col][row - 1]
+        } else {
+            i64.parse(part).unwrap()
+        }
+    }
+
+    fn get_value(self, formula: String) -> i64 {
+        let parts: Vec[Str] =
+            formula[1..formula.len()].split("+").collect();
+        let mut total: i64 = 0;
+        for part in parts.iter() {
+            total += self.operand(part);
+        }
+        total
+    }
+}
+
+
+struct SpreadsheetBrute {
+    events: Vec[(String, i64)],
+    rows: i64,
+}
+
+impl SpreadsheetBrute {
+    fn new(rows: i64) -> SpreadsheetBrute {
+        SpreadsheetBrute { events: Vec.new(), rows: rows }
+    }
+
+    fn set_cell(mut ref self, cell: String,
+                value: i64) {
+        self.events.push((cell.clone(), value));
+    }
+
+    fn reset_cell(mut ref self, cell: String) {
+        self.events.push((cell.clone(), 0));
+    }
+
+    fn lookup(self, cell: String) -> i64 {
+        for i in (0..self.events.len()).rev() {
+            if self.events[i].0 == cell {
+                return self.events[i].1;
+            }
+        }
+        0
+    }
+
+    fn operand(self, part: Str) -> i64 {
+        let b = part.bytes();
+        if b[0] >= 65 and b[0] <= 90 {
+            self.lookup(part.to_string())
+        } else {
+            i64.parse(part).unwrap()
+        }
+    }
+
+    fn get_value(self, formula: String) -> i64 {
+        let parts: Vec[Str] =
+            formula[1..formula.len()].split("+").collect();
+        let mut total: i64 = 0;
+        for part in parts.iter() {
+            total += self.operand(part);
+        }
+        total
+    }
+}
+
+
+// ---- oracle and checks ----------------------------------------------------
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, ok: bool) {
+        self.checks += 1;
+        if not ok {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn cell_name(col: i64, row: i64) -> String {
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    letters[col..col + 1].to_string() + f"{row}"
+}
+
+fn operand_name(kind: i64, a: i64, b: i64) -> String {
+    if kind == 0 {
+        cell_name(a, b)
+    } else {
+        f"{a}"
+    }
+}
+
+fn random_ops(seed: mut ref i64, rows: i64)
+    -> Vec[(i64, i64, i64, i64, i64, i64, i64)] {
+    let mut ops: Vec[(i64, i64, i64, i64, i64, i64, i64)] =
+        Vec.new();
+    for _ in 0..50 {
+        let rk = next_random(mut seed);
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        let rd = next_random(mut seed);
+        let re = next_random(mut seed);
+        let rf = next_random(mut seed);
+        if rk % 3 == 0 {
+            ops.push((0, ra % 26, 1 + rb % rows,
+                      rc % 100001, 0, 0, 0));
+        } else if rk % 3 == 1 {
+            ops.push((1, ra % 26, 1 + rb % rows,
+                      0, 0, 0, 0));
+        } else {
+            let (x1, x2, x3) = if ra % 2 == 0 {
+                (0, rb % 26, 1 + rc % rows)
+            } else {
+                (1, rb % 100001, 0)
+            };
+            let (y1, y2, y3) = if rd % 2 == 0 {
+                (0, re % 26, 1 + rf % rows)
+            } else {
+                (1, re % 100001, 0)
+            };
+            ops.push((2, x1, x2, x3, y1, y2, y3));
+        }
+    }
+    ops
+}
+
+// the oracle: every set and reset is an event on the
+// list (reset records 0), and a cell's value is the
+// last event naming it, found by scanning forwards
+// and keeping every match, or 0 when none does
+fn oracle_set(records: mut ref Vec[(String, i64)],
+              cell: String, value: i64) {
+    records.push((cell.clone(), value));
+}
+
+fn oracle_cell(records: Vec[(String, i64)],
+               cell: String) -> i64 {
+    let mut found: i64 = 0;
+    for i in 0..records.len() {
+        if records[i].0 == cell {
+            found = records[i].1;
+        }
+    }
+    found
+}
+
+fn oracle_operand(records: Vec[(String, i64)],
+                  part: Str) -> i64 {
+    let b = part.bytes();
+    if b[0] >= 65 and b[0] <= 90 {
+        oracle_cell(records, part.to_string())
+    } else {
+        i64.parse(part).unwrap()
+    }
+}
+
+// split the formula by scanning for the `+` byte by
+// hand, then evaluate both sides literally
+fn oracle_get(records: Vec[(String, i64)],
+              formula: String) -> i64 {
+    let b = formula.bytes();
+    let mut plus: i64 = 0;
+    for i in 0..b.len() {
+        if b[i] == 43 {
+            plus = i;
+        }
+    }
+    let left = formula[1..plus];
+    let right = formula[plus + 1..formula.len()];
+    oracle_operand(records, left)
+        + oracle_operand(records, right)
+}
+
+// the fixed property suite, run on a fresh sheet:
+// unset cells, a constant formula, set then get on
+// both sides, overwrite, reset twice, reset of an
+// unset cell, reset leaving the neighbouring cell,
+// a cell added to itself, set-to-zero, and the
+// bottom-right cell at the 100000 bound. The
+// expected outputs are
+// [0, 12, v, v, w, 9, 0, w, 2v, 3, 200000].
+fn suite_star(rows: i64, v: i64, w: i64) -> Vec[i64] {
+    let mut sheet = Spreadsheet.new(rows);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(sheet.get_value("=A1+B1"));
+    out.push(sheet.get_value("=5+7"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+0"));
+    out.push(sheet.get_value("=0+A1"));
+    sheet.set_cell("A1", w);
+    out.push(sheet.get_value("=A1+0"));
+    sheet.reset_cell("A1");
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+9"));
+    sheet.reset_cell("B1");
+    out.push(sheet.get_value("=B1+0"));
+    sheet.set_cell("A1", v);
+    sheet.set_cell("B1", w);
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+B1"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+A1"));
+    sheet.set_cell("A1", 0);
+    out.push(sheet.get_value("=A1+3"));
+    sheet.set_cell(cell_name(25, rows), 100000);
+    out.push(sheet.get_value(
+        f"={cell_name(25, rows)}+100000"));
+    out
+}
+
+fn suite_solution(rows: i64, v: i64, w: i64) -> Vec[i64] {
+    let mut sheet = SolutionSpreadsheet.new(rows);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(sheet.get_value("=A1+B1"));
+    out.push(sheet.get_value("=5+7"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+0"));
+    out.push(sheet.get_value("=0+A1"));
+    sheet.set_cell("A1", w);
+    out.push(sheet.get_value("=A1+0"));
+    sheet.reset_cell("A1");
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+9"));
+    sheet.reset_cell("B1");
+    out.push(sheet.get_value("=B1+0"));
+    sheet.set_cell("A1", v);
+    sheet.set_cell("B1", w);
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+B1"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+A1"));
+    sheet.set_cell("A1", 0);
+    out.push(sheet.get_value("=A1+3"));
+    sheet.set_cell(cell_name(25, rows), 100000);
+    out.push(sheet.get_value(
+        f"={cell_name(25, rows)}+100000"));
+    out
+}
+
+fn suite_brute(rows: i64, v: i64, w: i64) -> Vec[i64] {
+    let mut sheet = SpreadsheetBrute.new(rows);
+    let mut out: Vec[i64] = Vec.new();
+    out.push(sheet.get_value("=A1+B1"));
+    out.push(sheet.get_value("=5+7"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+0"));
+    out.push(sheet.get_value("=0+A1"));
+    sheet.set_cell("A1", w);
+    out.push(sheet.get_value("=A1+0"));
+    sheet.reset_cell("A1");
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+9"));
+    sheet.reset_cell("B1");
+    out.push(sheet.get_value("=B1+0"));
+    sheet.set_cell("A1", v);
+    sheet.set_cell("B1", w);
+    sheet.reset_cell("A1");
+    out.push(sheet.get_value("=A1+B1"));
+    sheet.set_cell("A1", v);
+    out.push(sheet.get_value("=A1+A1"));
+    sheet.set_cell("A1", 0);
+    out.push(sheet.get_value("=A1+3"));
+    sheet.set_cell(cell_name(25, rows), 100000);
+    out.push(sheet.get_value(
+        f"={cell_name(25, rows)}+100000"));
+    out
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3484;
+    let mut check: i64 = 0;
+    for seq in 0..1000 {
+        let rows = 1 + next_random(mut seed) % 50;
+        let ops = random_ops(mut seed, rows);
+        let mut arm0 = Spreadsheet.new(rows);
+        let mut arm1 = SolutionSpreadsheet.new(rows);
+        let mut arm2 = SpreadsheetBrute.new(rows);
+        let mut records: Vec[(String, i64)] = Vec.new();
+        for (kind, x1, x2, x3, y1, y2, y3) in ops.iter() {
+            if kind == 0 {
+                let cell = cell_name(x1, x2);
+                arm0.set_cell(cell, x3);
+                arm1.set_cell(cell, x3);
+                arm2.set_cell(cell, x3);
+                oracle_set(mut records, cell, x3);
+            } else if kind == 1 {
+                let cell = cell_name(x1, x2);
+                arm0.reset_cell(cell);
+                arm1.reset_cell(cell);
+                arm2.reset_cell(cell);
+                oracle_set(mut records, cell, 0);
+            } else {
+                let formula =
+                    f"={operand_name(x1, x2, x3)}+{operand_name(y1, y2, y3)}";
+                let swapped =
+                    f"={operand_name(y1, y2, y3)}+{operand_name(x1, x2, x3)}";
+                let before = records.len();
+                let want = oracle_get(records, formula);
+                let got0 = arm0.get_value(formula);
+                let got1 = arm1.get_value(formula);
+                let got2 = arm2.get_value(formula);
+                // P1 every arm equals the oracle;
+                // P2 the arms agree; P3 the result is
+                // within 0..200000; P4 the swapped
+                // formula answers the same on the star
+                // arm and the oracle; P12 get_value
+                // does not mutate -- a repeated call
+                // answers the same and the oracle log
+                // has not grown
+                t.yes(got0 == want);
+                t.yes(got1 == want);
+                t.yes(got2 == want);
+                t.yes(got0 == got1 and got1 == got2);
+                t.yes(want >= 0 and want <= 200000);
+                t.yes(arm0.get_value(swapped) == got0);
+                t.yes(oracle_get(records, swapped)
+                      == want);
+                t.yes(arm1.get_value(formula) == got1);
+                t.yes(records.len() == before);
+                check = fold(check, want);
+            }
+        }
+        // P5-P11, P13, P14 on a fresh sheet of one
+        // arm, rotating by sequence number
+        let v = (seq * 37) % 100001;
+        let w = (v + 12345) % 100001;
+        let out = if seq % 3 == 0 {
+            suite_star(rows, v, w)
+        } else if seq % 3 == 1 {
+            suite_solution(rows, v, w)
+        } else {
+            suite_brute(rows, v, w)
+        };
+        let expected: Vec[i64] =
+            [0, 12, v, v, w, 9, 0, w, 2 * v, 3,
+             200000].to_vec();
+        for i in 0..expected.len() {
+            t.yes(out[i] == expected[i]);
+        }
+    }
+    println(f"1000 sequences: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

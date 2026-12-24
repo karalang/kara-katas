@@ -1,0 +1,3 @@
+module check_digits_equal_after_operations_i_bench
+
+go 1.24

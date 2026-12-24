@@ -1,0 +1,134 @@
+// LeetCode #2674: Split a Circular Linked List --
+// the Solution arm: count, then walk. The same shared struct
+// Node cycle as the star arm, but the midpoint comes from
+// arithmetic instead of slow/fast pointers: one lap counts the
+// nodes (walking until ref_eq lands back on the head), the
+// first half is (n + 1) / 2 nodes, and a second walk of
+// half - 1 steps stands on its tail. The rewiring and the
+// collection are the star arm's: first tail back to the head,
+// old last node to the second head, each cycle collected by
+// walking until ref_eq closes it. Two laps where slow/fast
+// needs one, but the half length is a number the code can
+// state, which is what the differential's size property checks.
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn nxt(node: Node) -> Node {
+    match node.next {
+        Some(next) => next,
+        None => node,
+    }
+}
+
+fn collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        current = nxt(current);
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+struct Solution {}
+
+impl Solution {
+    fn split_circular_linked_list(values: Vec[i64]) -> Vec[Vec[i64]] {
+        let head = build_cycle(values);
+        let mut n: i64 = 1;
+        let mut current = nxt(head);
+        while not current.ref_eq(head) {
+            n += 1;
+            current = nxt(current);
+        }
+        let half = (n + 1) / 2;
+        let mut tail = head;
+        for _ in 1..half {
+            tail = nxt(tail);
+        }
+        let second = nxt(tail);
+        let mut last = second;
+        while not nxt(last).ref_eq(head) {
+            last = nxt(last);
+        }
+        tail.next = Some(head);
+        last.next = Some(second);
+        [collect_cycle(head), collect_cycle(second)]
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(v: Vec[i64]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn show_split(parts: Vec[Vec[i64]]) -> String {
+    f"[{show(parts[0])}, {show(parts[1])}]"
+}
+
+fn fold_check(check: i64, parts: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for part in parts.iter() {
+        c = (c * 131 + part.len()) % 1000000007;
+        for got in part.iter() {
+            c = (c * 131 + got) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show_split(Solution.split_circular_linked_list([1, 5, 7])),
+        show_split(Solution.split_circular_linked_list([2, 6, 1, 5])),
+        show_split(Solution.split_circular_linked_list([1, 2])),
+        show_split(Solution.split_circular_linked_list([0, 0, 0])),
+        show_split(Solution.split_circular_linked_list([10, 20, 30, 40, 50])),
+        show_split(Solution.split_circular_linked_list([1000000000, 0])),
+    ];
+    println(shown.join(" "));
+    // the big line: one cycle of 10000 values (i % 1000) + 1 for
+    // i in 1..10000, split into two halves of 5000.
+    let mut big: Vec[i64] = Vec.new();
+    for i in 1..10001 {
+        big.push(i % 1000 + 1);
+    }
+    let parts = Solution.split_circular_linked_list(big);
+    let total = parts[0].iter().sum() + parts[1].iter().sum();
+    println(f"big case: {parts[0].len()} + {parts[1].len()} nodes, sum {total}, checksum {fold_check(0, parts)}");
+    // 2000 random cycles: 2..21 nodes, values in 0..999999.
+    let mut seed = 2674;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 20;
+        let mut values: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            values.push(next_random(mut seed) % 1000000);
+        }
+        check = fold_check(check, Solution.split_circular_linked_list(values));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

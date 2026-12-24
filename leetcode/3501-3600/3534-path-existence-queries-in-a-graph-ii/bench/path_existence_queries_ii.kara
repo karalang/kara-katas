@@ -1,0 +1,148 @@
+// LeetCode #3534 bench -- Kara: the
+// star arm (sort by value, farthest-
+// reach binary lifting) on 10 rounds of
+// n = 50000 nodes whose values are the
+// even numbers 0..99998 in permuted
+// order -- nums[i] = ((start + i *
+// 49999) % 50000) * 2, with start drawn
+// per round from the LCG (seed 3534);
+// 49999 is coprime to 50000, so the
+// values are a permutation. With
+// max_diff = 7 one edge advances at
+// most 3 sorted positions, so distant
+// queries need up to ~16666 edges and
+// the lifting table does real work.
+// Each round then draws 50000 query
+// endpoint pairs from the same LCG.
+// Generation is inside the timed
+// region. The checksum folds in every
+// answer.
+
+fn path_existence_queries_ii(n: i64,
+        nums: ref Vec[i64], max_diff: i64,
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..n {
+        pairs.push((nums[i], i));
+    }
+    pairs.sort();
+    let mut vals: Vec[i64] = [];
+    let mut pos: Vec[i64] = [];
+    for _i in 0..n {
+        pos.push(0);
+    }
+    for p in 0..n {
+        vals.push(pairs[p].0);
+        pos[pairs[p].1] = p;
+    }
+    // Components: a new one starts
+    // wherever the sorted gap exceeds
+    // max_diff, since no edge crosses it.
+    let mut comp: Vec[i64] = [];
+    let mut reach: Vec[i64] = [];
+    let mut r: i64 = 0;
+    for p in 0..n {
+        if p == 0 {
+            comp.push(0);
+        } else if vals[p] - vals[p - 1]
+                > max_diff {
+            comp.push(comp[p - 1] + 1);
+        } else {
+            comp.push(comp[p - 1]);
+        }
+        if r < p { r = p; }
+        while r + 1 < n
+                and vals[r + 1] - vals[p]
+                    <= max_diff {
+            r += 1;
+        }
+        reach.push(r);
+    }
+    // Binary lifting table over reach.
+    let mut levels: i64 = 1;
+    let mut power: i64 = 2;
+    while power <= n {
+        levels += 1;
+        power *= 2;
+    }
+    let mut pow2: Vec[i64] = [1];
+    for _k in 1..levels {
+        pow2.push(pow2[pow2.len() - 1] * 2);
+    }
+    let mut up: Vec[Vec[i64]] = [reach];
+    for k in 1..levels {
+        let mut row: Vec[i64] = [];
+        for p in 0..n {
+            row.push(up[k - 1][up[k - 1][p]]);
+        }
+        up.push(row);
+    }
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        let mut lo = pos[q[0]];
+        let mut hi = pos[q[1]];
+        if lo > hi {
+            let tmp = lo;
+            lo = hi;
+            hi = tmp;
+        }
+        if lo == hi {
+            answers.push(0);
+        } else if comp[lo] != comp[hi] {
+            answers.push(-1);
+        } else {
+            // Lift while the jump still
+            // lands short of hi, then one
+            // last edge covers the rest.
+            let mut cur = lo;
+            let mut steps: i64 = 0;
+            for kk in 0..levels {
+                let k = levels - 1 - kk;
+                if up[k][cur] < hi {
+                    cur = up[k][cur];
+                    steps += pow2[k];
+                }
+            }
+            answers.push(steps + 1);
+        }
+    }
+    answers
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_answer(check: i64, answer: i64)
+        -> i64 {
+    (check * 131 + answer + 2) % 1000000007
+}
+
+fn main() {
+    let mut seed = 3534;
+    let mut check: i64 = 0;
+    for _round in 0..10 {
+        let start =
+            next_random(mut seed) % 50000;
+        let mut nums: Vec[i64] = [];
+        for i in 0..50000 {
+            nums.push(
+                ((start + i * 49999) % 50000)
+                    * 2);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for _i in 0..50000 {
+            queries.push(
+                [next_random(mut seed) % 50000,
+                 next_random(mut seed) % 50000]);
+        }
+        let answers = path_existence_queries_ii(
+            50000, nums, 7, queries);
+        for answer in answers.iter() {
+            check = fold_answer(check, *answer);
+        }
+    }
+    println(f"10 rounds: checksum {check}");
+}

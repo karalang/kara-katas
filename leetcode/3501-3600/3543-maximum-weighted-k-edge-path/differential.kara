@@ -1,0 +1,489 @@
+// LeetCode #3543: Maximum Weighted K-Edge
+// Path -- differential test of the three
+// arms against an independent oracle, with
+// fourteen more properties. Cases are
+// 1000 random DAGs from the LCG (seed
+// 3543), generated exactly as in the
+// arms' harness: n in 2..=10, an edge
+// i -> j for i < j whenever the draw is
+// even, weight 1..=10 from the next draw,
+// then k in 0..=5 and t in 1..=60. The
+// oracle works from an adjacency matrix
+// instead of the edge list: exact-step
+// reachable (node, sum) sets are advanced
+// by a triple loop over (from, to, sum),
+// reading the weight out of the matrix
+// (0 means no edge, since weights are at
+// least 1). No edge-list scan (the star
+// arm), no budgeted recursion (the
+// Solution arm), no walk enumeration (the
+// brute arm).
+
+// ---- max_weight.kara ----
+
+// LeetCode #3543: Maximum Weighted K-Edge
+// Path -- the star arm: boolean DP over
+// (node, sum), iterated exactly k steps.
+// cur[node * width + s] says some path of
+// the steps taken so far ends at node with
+// total weight s. Every node starts
+// reachable at sum 0 (a path may start
+// anywhere), and each step extends every
+// reachable (u, s) along every edge
+// u -> v of weight w into (v, s + w) in a
+// fresh table, so a step can never chain
+// two edges. Only sums below t can ever
+// count, and k edges of weight at most 10
+// sum to at most 10k, so the table keeps
+// width = min(t, 10k + 1) columns; a
+// transition landing at or past width is
+// dropped, which is exactly the strict
+// "total < t" rule. After k steps the
+// answer is the largest reachable sum, or
+// -1 when no column is reachable. k = 0
+// is the empty path, answer 0 (t >= 1).
+// O(k * E * width) time, O(n * width)
+// space; the DAG assumption is not even
+// needed, since the step count bounds the
+// walk.
+
+fn a0_max_weight(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, t: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let width = t.min(10 * k + 1);
+    let mut cur = Vec.filled(n * width, false);
+    for node in 0..n {
+        cur[node * width] = true;
+    }
+    for _step in 0..k {
+        let mut next =
+            Vec.filled(n * width, false);
+        for e in edges.iter() {
+            let u = e[0];
+            let v = e[1];
+            let w = e[2];
+            for s in 0..width - w {
+                if cur[u * width + s] {
+                    next[v * width + s + w] = true;
+                }
+            }
+        }
+        cur = next;
+    }
+    let mut s = width - 1;
+    while s >= 0 {
+        for node in 0..n {
+            if cur[node * width + s] {
+                return s;
+            }
+        }
+        s -= 1;
+    }
+    0 - 1
+}
+
+// ---- max_weight_solution.kara ----
+
+// LeetCode #3543: Maximum Weighted K-Edge
+// Path -- the Solution arm: memoized DFS
+// over (node, edges_left, budget), where
+// budget is the largest further total
+// still allowed, inclusive: the walk may
+// spend at most t - 1 overall, so the
+// strict "total < t" rule becomes
+// "spent <= t - 1" and the first call at
+// every start node gets budget t - 1.
+// best_from returns the largest total a
+// walk of exactly edges_left edges from
+// node can add without exceeding budget,
+// or -1 when no such walk fits; taking an
+// edge of weight w needs w <= budget and
+// leaves budget - w for the rest. With no
+// edges left the empty continuation adds
+// 0, which is also why k = 0 answers 0.
+// Results are memoized in a Map keyed by
+// ((node * (k + 1) + edges_left) * t +
+// budget); a Map rather than a flat table
+// because the full n * (k + 1) * t grid
+// is 54 million cells at the constraint
+// maxima while a search only visits the
+// budgets its own paths produce. The DAG
+// assumption is not needed: edges_left
+// bounds the recursion.
+
+fn a1_best_from(node: i64, left: i64,
+        budget: i64,
+        adj: ref Vec[Vec[(i64, i64)]],
+        memo: mut ref Map[i64, i64],
+        k1: i64, t: i64) -> i64 {
+    if left == 0 {
+        return 0;
+    }
+    let key = (node * k1 + left) * t + budget;
+    if let Some(v) = memo.get(key) {
+        return v;
+    }
+    let mut best: i64 = 0 - 1;
+    for e in adj[node].iter() {
+        if e.1 <= budget {
+            let rest = a1_best_from(e.0, left - 1,
+                budget - e.1, adj, mut memo,
+                k1, t);
+            if rest >= 0 and e.1 + rest > best {
+                best = e.1 + rest;
+            }
+        }
+    }
+    memo.insert(key, best);
+    best
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_weight(n: i64,
+            edges: ref Vec[Vec[i64]],
+            k: i64, t: i64) -> i64 {
+        if k == 0 {
+            return 0;
+        }
+        let mut adj: Vec[Vec[(i64, i64)]] =
+            Vec.filled(n, []);
+        for e in edges.iter() {
+            adj[e[0]].push((e[1], e[2]));
+        }
+        let mut memo: Map[i64, i64] = Map.new();
+        let mut best: i64 = 0 - 1;
+        for node in 0..n {
+            let cand = a1_best_from(node, k, t - 1,
+                adj, mut memo, k + 1, t);
+            if cand > best {
+                best = cand;
+            }
+        }
+        best
+    }
+}
+
+// ---- max_weight_brute.kara ----
+
+// LeetCode #3543: Maximum Weighted K-Edge
+// Path -- the brute arm: the statement
+// literally. Every walk of exactly k
+// edges from every start node is
+// enumerated by plain recursion, with no
+// memo and no sharing between walks that
+// reach the same node; a walk that has
+// taken k edges records its total, and
+// the answer is the largest total
+// recorded, or -1 when none was. The one
+// shortcut is forced by the statement
+// itself: weights are positive, so a
+// partial total already at or past t can
+// never come back below t, and such a
+// prefix is not extended. k = 0 is the
+// empty walk at any node, answer 0. The
+// cost is the number of walks of length
+// up to k, which is why the harness keeps
+// its graphs small; the DAG assumption is
+// not needed, since the edge count bounds
+// the recursion.
+
+fn a2_walk(node: i64, left: i64, sum: i64,
+        t: i64,
+        adj: ref Vec[Vec[(i64, i64)]],
+        best: mut ref i64) {
+    if left == 0 {
+        if sum > *best {
+            *best = sum;
+        }
+        return;
+    }
+    for e in adj[node].iter() {
+        if sum + e.1 < t {
+            a2_walk(e.0, left - 1, sum + e.1, t,
+                adj, mut best);
+        }
+    }
+}
+
+fn a2_max_weight_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, t: i64) -> i64 {
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push((e[1], e[2]));
+    }
+    let mut best: i64 = 0 - 1;
+    if k == 0 {
+        best = 0;
+    }
+    for node in 0..n {
+        a2_walk(node, k, 0, t, adj, mut best);
+    }
+    best
+}
+
+// ---- oracle and helpers ----
+
+// Adjacency-matrix oracle: wgt[u * n + v]
+// is the weight of u -> v, or 0 for no
+// edge. cur[node * t + s] is exact-step
+// reachability at sum s; each step is a
+// triple loop over (u, v, s). Sums are
+// kept below t throughout, which is the
+// strict rule.
+fn oracle(n: i64, edges: ref Vec[Vec[i64]],
+        k: i64, t: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let mut wgt = Vec.filled(n * n, 0);
+    for e in edges.iter() {
+        wgt[e[0] * n + e[1]] = e[2];
+    }
+    let mut cur = Vec.filled(n * t, false);
+    for node in 0..n {
+        cur[node * t] = true;
+    }
+    for _step in 0..k {
+        let mut next = Vec.filled(n * t, false);
+        for u in 0..n {
+            for v in 0..n {
+                let w = wgt[u * n + v];
+                if w > 0 {
+                    for s in 0..t - w {
+                        if cur[u * t + s] {
+                            next[v * t + s + w] =
+                                true;
+                        }
+                    }
+                }
+            }
+        }
+        cur = next;
+    }
+    let mut s = t - 1;
+    while s >= 0 {
+        for node in 0..n {
+            if cur[node * t + s] {
+                return s;
+            }
+        }
+        s -= 1;
+    }
+    0 - 1
+}
+
+// The same walks read backwards: node i
+// becomes n - 1 - i and every edge flips
+// direction, so a k-edge walk maps to a
+// k-edge walk of the same total. Edges
+// still go from smaller to larger labels.
+fn reversed_edges(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out.push([n - 1 - e[1], n - 1 - e[0],
+            e[2]]);
+    }
+    out
+}
+
+// Every weight doubled.
+fn scaled_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out.push([e[0], e[1], 2 * e[2]]);
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64, i64) {
+    let n = 2 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 2 == 0 {
+                let w =
+                    1 + next_random(mut seed) % 10;
+                edges.push([i, j, w]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % 6;
+    let t = 1 + next_random(mut seed) % 60;
+    (n, edges, k, t)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3543;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges, k, bound) =
+            random_case(mut seed);
+        let want = oracle(n, edges, k, bound);
+        let a0 = a0_max_weight(n, edges, k, bound);
+        let a1 = Solution1.max_weight(n, edges,
+            k, bound);
+        let a2 = a2_max_weight_brute(n, edges,
+            k, bound);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is -1, or a total of
+        // k edges each at most 10 that is
+        // strictly below the bound.
+        t.yes(want == 0 - 1
+            or (want >= 0 and want < bound
+                and want <= 10 * k));
+        // P3 k = 0 is the empty path: 0
+        // whatever the graph and bound.
+        t.eq(a0_max_weight(n, edges, 0, bound),
+            0);
+        // P4 at bound 1 no positive total is
+        // strictly below 1, so only k = 0
+        // answers anything but -1.
+        let mut at_one: i64 = 0 - 1;
+        if k == 0 {
+            at_one = 0;
+        }
+        t.eq(oracle(n, edges, k, 1), at_one);
+        // P5 loosening the bound can only
+        // admit more walks, never fewer, so
+        // the answer does not drop (with -1
+        // as "nothing admitted yet").
+        t.yes(a0_max_weight(n, edges, k,
+            bound + 5) >= want);
+        // P6 at bound 10k + 1 every k-edge
+        // total fits, so the answer there is
+        // the heaviest k-edge walk outright:
+        // it is -1 exactly when no k-edge
+        // walk exists, and tightening that
+        // bound to one past the answer keeps
+        // the answer.
+        let huge = a0_max_weight(n, edges, k,
+            10 * k + 1);
+        t.yes(huge == 0 - 1
+            or a0_max_weight(n, edges, k,
+                huge + 1) == huge);
+        // P7 reading every walk backwards
+        // (relabel i to n - 1 - i, flip each
+        // edge) changes nothing.
+        let rev = reversed_edges(n, edges);
+        t.eq(Solution1.max_weight(n, rev, k,
+            bound), want);
+        // P8 an extra isolated node starts
+        // no walk of length k >= 1 and is
+        // irrelevant at k = 0.
+        t.eq(a2_max_weight_brute(n + 1, edges,
+            k, bound), want);
+        // P9 doubling every weight and
+        // taking bound 2t - 1 doubles the
+        // answer: 2s < 2t - 1 exactly when
+        // s < t, and -1 stays -1. Asked of
+        // the Solution arm, whose budgeted
+        // search has no weight cap; the star
+        // arm's table width assumes the
+        // constraint w <= 10.
+        let scaled = scaled_edges(edges);
+        let mut doubled: i64 = 0 - 1;
+        if want >= 0 {
+            doubled = 2 * want;
+        }
+        t.eq(Solution1.max_weight(n, scaled, k,
+            2 * bound - 1), doubled);
+        // P10 with no edges at all, only the
+        // empty walk exists.
+        let no_edges: Vec[Vec[i64]] = [];
+        t.eq(Solution1.max_weight(n, no_edges,
+            k, bound), at_one);
+        // P11 a DAG on n nodes has no walk
+        // longer than n - 1 edges (labels
+        // strictly increase along a walk
+        // here), so k > n - 1 with k >= 1
+        // answers -1.
+        t.yes(k <= n - 1 or want == 0 - 1);
+        // P12 the three examples, on every
+        // arm.
+        let ex1: Vec[Vec[i64]] =
+            [[0, 1, 1], [1, 2, 2]];
+        let ex2: Vec[Vec[i64]] =
+            [[0, 1, 2], [0, 2, 3]];
+        let ex3: Vec[Vec[i64]] =
+            [[0, 1, 6], [1, 2, 8]];
+        t.eq(a0_max_weight(3, ex1, 2, 4), 3);
+        t.eq(Solution1.max_weight(3, ex1, 2, 4),
+            3);
+        t.eq(a2_max_weight_brute(3, ex1, 2, 4),
+            3);
+        t.eq(a0_max_weight(3, ex2, 1, 3), 2);
+        t.eq(Solution1.max_weight(3, ex2, 1, 3),
+            2);
+        t.eq(a2_max_weight_brute(3, ex2, 1, 3),
+            2);
+        t.eq(a0_max_weight(3, ex3, 1, 6), 0 - 1);
+        t.eq(Solution1.max_weight(3, ex3, 1, 6),
+            0 - 1);
+        t.eq(a2_max_weight_brute(3, ex3, 1, 6),
+            0 - 1);
+        // P13 at k = 1 the answer is read
+        // straight off the edge list: the
+        // heaviest single edge below the
+        // bound, or -1.
+        let mut direct = want;
+        if k == 1 {
+            direct = 0 - 1;
+            for e in edges.iter() {
+                if e[2] < bound
+                        and e[2] > direct {
+                    direct = e[2];
+                }
+            }
+        }
+        t.eq(want, direct);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        // P15 the bound one past the answer
+        // still admits the walk that made
+        // it, and no heavier walk below that
+        // bound exists by maximality, so the
+        // answer is unchanged. (At want = -1
+        // the bound is left as it is.)
+        let mut tight = bound;
+        if want >= 0 {
+            tight = want + 1;
+        }
+        t.eq(a0_max_weight(n, edges, k, tight),
+            want);
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

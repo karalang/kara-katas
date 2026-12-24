@@ -1,0 +1,99 @@
+// LeetCode #3404: Count Special Subsequences -- the
+// Solution arm: the same left-to-right sweep of r as the
+// star arm, but ratios are keyed by their f64 value
+// instead of a reduced fraction. A bare f64 cannot key a
+// Map (it implements neither Hash nor Eq, since
+// NaN != NaN -- the checker says so and points at F64), so
+// the key is F64.from(ratio), the total-order float from
+// std.cmp. That is exact here, not approximate: equal
+// rationals divide to the same correctly rounded f64, and
+// distinct ratios of values in 1..=1000 differ by at
+// least 1 / (1000 * 999), far above f64 spacing, so no
+// two distinct ratios collide. O(n^2) map operations.
+
+import std.cmp.{F64};
+
+struct Solution {}
+
+impl Solution {
+    fn number_of_subsequences(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut ratios: Map[F64, i64] = Map.new();
+        let mut ans = 0;
+        for r in 0..n {
+            let q = r - 2;
+            if q >= 2 {
+                for p in 0..q - 1 {
+                    let key = F64.from(
+                        (nums[p] as f64) / (nums[q] as f64));
+                    ratios.insert(
+                        key, ratios.get(key).unwrap_or(0) + 1);
+                }
+            }
+            for s in r + 2..n {
+                let key = F64.from(
+                    (nums[s] as f64) / (nums[r] as f64));
+                ans += ratios.get(key).unwrap_or(0);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from 1..=`m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.number_of_subsequences([1, 2, 3, 4, 3, 6, 1]),
+        Solution.number_of_subsequences([3, 4, 3, 4, 3, 4, 3, 4]),
+        Solution.number_of_subsequences([]),
+        Solution.number_of_subsequences([5]),
+        Solution.number_of_subsequences([1, 1, 1, 1, 1, 1]),
+        Solution.number_of_subsequences([1, 1, 1, 1, 1, 1, 1]),
+        Solution.number_of_subsequences([1, 1, 1, 1, 1, 1, 1, 1]),
+        Solution.number_of_subsequences([2, 9, 3, 9, 6, 9, 4]),
+        Solution.number_of_subsequences([1, 2, 1, 2, 1, 2, 1]),
+        Solution.number_of_subsequences([3, 4, 3, 4, 3, 4, 3, 4, 3]),
+        Solution.number_of_subsequences([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
+        Solution.number_of_subsequences([1, 2, 3, 4, 5, 6, 7]),
+        Solution.number_of_subsequences([6, 9, 2, 9, 3, 9, 9]),
+        Solution.number_of_subsequences([1000, 1, 500, 1, 2, 1, 1]),
+        Solution.number_of_subsequences([4, 4, 4, 4, 4, 4, 4, 4]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 60 copies of 7, so every spaced
+    // quadruple counts. Substituting p, q - 1, r - 2, s - 3
+    // turns the gap conditions into a plain 4-subset of
+    // 0..57, so the answer is C(57, 4) = 395010. Length 60
+    // keeps the brute arm's quadruple loop at that same
+    // ~395k iterations, where length 1000 would be ~4e10.
+    let big: Vec[i64] = (0..60).map(|_| 7).collect();
+    println(f"big case: {Solution.number_of_subsequences(big)}");
+    // 2000 random cases: length 1..14 (small enough for the
+    // brute arm), values from 1..=m for m in 1..6, so equal
+    // ratios are frequent.
+    let mut seed = 3404;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let m = 1 + next_random(mut seed) % 6;
+        let nums = random_nums(mut seed, n, m);
+        check = fold_check(check, Solution.number_of_subsequences(nums));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

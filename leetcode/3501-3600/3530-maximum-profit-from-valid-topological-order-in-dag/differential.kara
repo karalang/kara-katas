@@ -1,0 +1,533 @@
+// LeetCode #3530: Maximum Profit from
+// Valid Topological Order in DAG --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are
+// random DAGs from the LCG (seed 3530),
+// generated exactly as in the arms'
+// harness: n in 1..=8, scores in 1..=20,
+// an edge i -> j for i < j whenever the
+// draw is 0 mod 3, so the graph is a DAG
+// by construction and the identity order
+// is always valid.
+
+// ---- max_profit.kara ----
+
+// LeetCode #3530: Maximum Profit from
+// Valid Topological Order in DAG -- the
+// star arm: forward bitmask DP over
+// subsets. dp[mask] is the best profit
+// from placing exactly the nodes of mask
+// in the first popcount(mask) positions,
+// in some valid order. pre[v] is the mask
+// of v's immediate predecessors; v may go
+// next exactly when v is not in mask and
+// every predecessor already is, i.e.
+// (pre[v] & mask) == pre[v], and then it
+// earns score[v] * (popcount(mask) + 1),
+// the next 1-based position. Masks are
+// visited in increasing order, which is
+// safe because setting one more bit
+// always raises the mask's value, so every
+// dp[mask] is final before it is extended.
+// Unreachable masks keep the sentinel -1
+// (profits are never negative). The
+// answer is dp[(1 << n) - 1]. Only order
+// ideals of the DAG are reachable, but
+// the table is scanned whole:
+// O(n * 2^n) time, O(2^n) space, which at
+// n = 22 is about 92 million transitions
+// over a 4-million-entry table. The
+// out-of-constraint n = 0 answers 0.
+
+fn a0_max_profit(n: i64,
+        edges: ref Vec[Vec[i64]],
+        score: ref Vec[i64]) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let mut pre = Vec.filled(n, 0);
+    for e in edges.iter() {
+        pre[e[1]] = pre[e[1]] | (1 << e[0]);
+    }
+    let size = 1 << n;
+    let mut dp = Vec.filled(size, -1);
+    dp[0] = 0;
+    for mask in 0..size {
+        let cur = dp[mask];
+        if cur < 0 {
+            continue;
+        }
+        let pos = mask.count_ones() + 1;
+        for v in 0..n {
+            let bit = 1 << v;
+            if mask & bit == 0
+                    and pre[v] & mask == pre[v] {
+                let next = mask | bit;
+                let cand = cur + score[v] * pos;
+                if cand > dp[next] {
+                    dp[next] = cand;
+                }
+            }
+        }
+    }
+    dp[size - 1]
+}
+
+// ---- max_profit_solution.kara ----
+
+// LeetCode #3530: Maximum Profit from
+// Valid Topological Order in DAG -- the
+// Solution arm: memoized recursion that
+// chooses the last node instead of the
+// next one. last_profit(mask) is the best
+// profit from placing exactly the nodes
+// of mask in the first popcount(mask)
+// positions. The node in the last of
+// those positions, position
+// popcount(mask), must have no successor
+// inside mask -- anything it points to
+// would have to come after it, outside
+// the placed set -- so with succ[v] the
+// mask of v's immediate successors, the
+// candidates are the v in mask with
+// (succ[v] & mask) == 0, and each earns
+// score[v] * popcount(mask) on top of
+// last_profit(mask without v). The empty
+// mask earns 0; results are memoized in a
+// table indexed by mask with sentinel -1
+// for "not computed yet" (profits are
+// never negative). No forward scan and
+// no predecessor masks: the recursion
+// only ever visits order ideals, reached
+// from the full mask downward.
+// O(n * 2^n) time in the worst case,
+// O(2^n) space for the memo table. The
+// out-of-constraint n = 0 answers 0.
+
+fn last_profit(mask: i64,
+        succ: ref Vec[i64],
+        score: ref Vec[i64],
+        memo: mut ref Vec[i64]) -> i64 {
+    if mask == 0 {
+        return 0;
+    }
+    if memo[mask] >= 0 {
+        return memo[mask];
+    }
+    let pos = mask.count_ones();
+    let mut best: i64 = -1;
+    for v in 0..score.len() {
+        let bit = 1 << v;
+        if mask & bit != 0
+                and succ[v] & mask == 0 {
+            let cand = last_profit(mask ^ bit,
+                    succ, score, mut memo)
+                + score[v] * pos;
+            if cand > best {
+                best = cand;
+            }
+        }
+    }
+    memo[mask] = best;
+    best
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_profit(n: i64,
+            edges: ref Vec[Vec[i64]],
+            score: ref Vec[i64]) -> i64 {
+        if n == 0 {
+            return 0;
+        }
+        let mut succ = Vec.filled(n, 0);
+        for e in edges.iter() {
+            succ[e[0]] = succ[e[0]] | (1 << e[1]);
+        }
+        let mut memo = Vec.filled(1 << n, -1);
+        last_profit((1 << n) - 1, succ, score,
+            mut memo)
+    }
+}
+
+// ---- max_profit_brute.kara ----
+
+// LeetCode #3530: Maximum Profit from
+// Valid Topological Order in DAG -- the
+// brute arm: the statement literally.
+// Backtracking builds a topological order
+// one position at a time: at each step
+// every unused node whose predecessors
+// have all been placed is tried in the
+// next position, earning score[v] times
+// that 1-based position, and the best
+// total over every complete valid order
+// is kept. Predecessors are kept as plain
+// lists (preds[v] is every u with an edge
+// u -> v) and checked by scanning them;
+// there is no DP table, no memoization
+// and no bitmask anywhere, so shared
+// suffixes of different orders are
+// re-explored from scratch. The number
+// of valid orders is the running time,
+// which is why this arm only ever sees
+// the harness's small cases.
+// O(valid orders * n * edges) time,
+// O(n + edges) space. The
+// out-of-constraint n = 0 answers 0 (the
+// empty order, profit 0).
+
+fn extend_order(n: i64,
+        preds: ref Vec[Vec[i64]],
+        score: ref Vec[i64],
+        used: mut ref Vec[bool],
+        placed: i64,
+        profit: i64,
+        best: mut ref i64) {
+    if placed == n {
+        if profit > *best {
+            *best = profit;
+        }
+        return;
+    }
+    for v in 0..n {
+        if used[v] {
+            continue;
+        }
+        let mut ready = true;
+        for u in preds[v].iter() {
+            if not used[*u] {
+                ready = false;
+            }
+        }
+        if ready {
+            used[v] = true;
+            extend_order(n, preds, score,
+                mut used, placed + 1,
+                profit + score[v] * (placed + 1),
+                mut best);
+            used[v] = false;
+        }
+    }
+}
+
+fn a2_max_profit(n: i64,
+        edges: ref Vec[Vec[i64]],
+        score: ref Vec[i64]) -> i64 {
+    let mut preds: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        preds.push([]);
+    }
+    for e in edges.iter() {
+        preds[e[1]].push(e[0]);
+    }
+    let mut used = Vec.filled(n, false);
+    let mut best: i64 = 0;
+    extend_order(n, preds, score, mut used,
+        0, 0, mut best);
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: enumerate every permutation
+// of the nodes in lexicographic order
+// (iterative next-permutation), keep the
+// ones that respect every edge -- checked
+// against a position array built from
+// scratch -- and take the largest profit
+// computed directly from the definition.
+// No DP table (the star arm), no memoized
+// recursion (the solution arm), and no
+// pruning of invalid prefixes (the brute
+// arm): invalid orders are generated in
+// full and only then rejected.
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]],
+        score: ref Vec[i64]) -> i64 {
+    let mut perm: Vec[i64] = [];
+    for i in 0..n {
+        perm.push(i);
+    }
+    let mut best: i64 = 0;
+    let mut more = true;
+    while more {
+        let mut pos = Vec.filled(n, 0);
+        for k in 0..n {
+            pos[perm[k]] = k;
+        }
+        let mut valid = true;
+        for e in edges.iter() {
+            if pos[e[0]] >= pos[e[1]] {
+                valid = false;
+            }
+        }
+        if valid {
+            let mut profit: i64 = 0;
+            for k in 0..n {
+                profit += score[perm[k]] * (k + 1);
+            }
+            if profit > best {
+                best = profit;
+            }
+        }
+        // Advance perm to the next
+        // lexicographic permutation, or
+        // stop when it is fully descending.
+        let mut i = n - 2;
+        while i >= 0 and perm[i] >= perm[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            more = false;
+        } else {
+            let mut j = n - 1;
+            while perm[j] <= perm[i] {
+                j -= 1;
+            }
+            let tmp = perm[i];
+            perm[i] = perm[j];
+            perm[j] = tmp;
+            let mut lo = i + 1;
+            let mut hi = n - 1;
+            while lo < hi {
+                let t = perm[lo];
+                perm[lo] = perm[hi];
+                perm[hi] = t;
+                lo += 1;
+                hi -= 1;
+            }
+        }
+    }
+    best
+}
+
+// The profit of the identity order
+// 0, 1, ..., n - 1, always valid for the
+// generated cases (edges go from smaller
+// to larger labels).
+fn identity_profit(score: ref Vec[i64])
+        -> i64 {
+    let mut profit: i64 = 0;
+    for i in 0..score.len() {
+        profit += score[i] * (i + 1);
+    }
+    profit
+}
+
+// The unconstrained optimum: scores in
+// ascending order against positions
+// 1..=n (rearrangement inequality), an
+// upper bound for any constrained order.
+fn sorted_bound(score: ref Vec[i64])
+        -> i64 {
+    let mut sorted = score.clone();
+    sorted.sort();
+    identity_profit(sorted)
+}
+
+fn sum_scores(score: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for s in score.iter() {
+        total += *s;
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut score: Vec[i64] = [];
+    for _i in 0..n {
+        score.push(1 + next_random(mut seed) % 20);
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 3 == 0 {
+                edges.push([i, j]);
+            }
+        }
+    }
+    (n, edges, score)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3530;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges, score) =
+            random_case(mut seed);
+        let want = oracle(n, edges, score);
+        let a0 = a0_max_profit(n, edges, score);
+        let a1 = Solution1.max_profit(
+            n, edges, score);
+        let a2 = a2_max_profit(n, edges, score);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is at least the
+        // identity order's profit (always
+        // valid here) and at most the
+        // unconstrained sorted optimum.
+        t.yes(want >= identity_profit(score));
+        t.yes(want <= sorted_bound(score));
+        // P3 reversing the node labels
+        // (i -> n - 1 - i, scores and edges
+        // carried along) changes nothing:
+        // the DAG is the same up to naming,
+        // and now its edges point from
+        // larger to smaller labels.
+        let mut relabeled_score =
+            Vec.filled(n, 0);
+        for i in 0..n {
+            relabeled_score[n - 1 - i] = score[i];
+        }
+        let mut relabeled_edges:
+            Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            relabeled_edges.push(
+                [n - 1 - e[0], n - 1 - e[1]]);
+        }
+        t.eq(a0_max_profit(n, relabeled_edges,
+            relabeled_score), want);
+        // P4 listing the edges in reverse
+        // order changes nothing.
+        let mut reversed_edges:
+            Vec[Vec[i64]] = [];
+        for i in 0..edges.len() {
+            reversed_edges.push(
+                edges[edges.len() - 1 - i].clone());
+        }
+        t.eq(Solution1.max_profit(
+            n, reversed_edges, score), want);
+        // P5 duplicating every edge changes
+        // nothing: a constraint stated twice
+        // constrains no more.
+        let mut doubled_edges = edges.clone();
+        for e in edges.iter() {
+            doubled_edges.push(e.clone());
+        }
+        t.eq(a2_max_profit(n, doubled_edges,
+            score), want);
+        // P6 with no edges at all the answer
+        // is the unconstrained optimum,
+        // scores ascending.
+        let no_edges: Vec[Vec[i64]] = [];
+        t.eq(a0_max_profit(n, no_edges, score),
+            sorted_bound(score));
+        // P7 with only the chain edges
+        // 0 -> 1 -> ... -> n - 1 the identity
+        // order is the only valid one.
+        let mut chain: Vec[Vec[i64]] = [];
+        for i in 0..n - 1 {
+            chain.push([i, i + 1]);
+        }
+        t.eq(Solution1.max_profit(
+            n, chain, score),
+            identity_profit(score));
+        // P8 tripling every score triples
+        // the answer.
+        let mut tripled: Vec[i64] = [];
+        for s in score.iter() {
+            tripled.push(*s * 3);
+        }
+        t.eq(a2_max_profit(n, edges, tripled),
+            want * 3);
+        // P9 adding 7 to every score adds
+        // 7 * (1 + ... + n) to every order's
+        // profit, so to the maximum too.
+        let mut shifted: Vec[i64] = [];
+        for s in score.iter() {
+            shifted.push(*s + 7);
+        }
+        t.eq(a0_max_profit(n, edges, shifted),
+            want + 7 * n * (n + 1) / 2);
+        // P10 appending a node of score 11
+        // forced last (every old node points
+        // to it) adds exactly 11 * (n + 1):
+        // the old order is untouched.
+        let mut last_edges = edges.clone();
+        for i in 0..n {
+            last_edges.push([i, n]);
+        }
+        let mut last_score = score.clone();
+        last_score.push(11);
+        t.eq(Solution1.max_profit(
+            n + 1, last_edges, last_score),
+            want + 11 * (n + 1));
+        // P11 appending a node of score 11
+        // forced first (it points to every
+        // old node) adds 11 for itself and
+        // shifts every old node one position
+        // later, adding the sum of the old
+        // scores.
+        let mut first_edges = edges.clone();
+        for i in 0..n {
+            first_edges.push([n, i]);
+        }
+        let mut first_score = score.clone();
+        first_score.push(11);
+        t.eq(a2_max_profit(
+            n + 1, first_edges, first_score),
+            11 + want + sum_scores(score));
+        // P12 adding the edge 0 -> n - 1 (a
+        // no-op when n == 1, or when the edge
+        // is already present) can only shrink
+        // the set of valid orders, so the
+        // answer cannot rise; the identity
+        // order stays valid, so it cannot
+        // fall below its profit either.
+        let mut extra_edges = edges.clone();
+        if n > 1 {
+            extra_edges.push([0, n - 1]);
+        }
+        let with_extra = a0_max_profit(
+            n, extra_edges, score);
+        t.yes(with_extra <= want);
+        t.yes(with_extra >= identity_profit(score));
+        // P13 the empty graph (out of
+        // constraint) answers 0 on every
+        // arm, and a single node answers its
+        // own score.
+        let empty_score: Vec[i64] = [];
+        t.eq(a0_max_profit(0, no_edges,
+            empty_score), 0);
+        t.eq(Solution1.max_profit(0, no_edges,
+            empty_score), 0);
+        t.eq(a2_max_profit(0, no_edges,
+            empty_score), 0);
+        t.eq(a0_max_profit(1, no_edges,
+            [score[0]]), score[0]);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = fold_check(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

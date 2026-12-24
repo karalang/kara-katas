@@ -1,0 +1,113 @@
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the star arm: count the set bits, then let pairs carry.
+// counts[b] starts as the number of elements with bit b set.
+// Scanning b upward, every pair of tokens at bit b is worth
+// one token at bit b + 1 (two copies of 2^b make 2^(b+1)),
+// so counts[b + 1] gains counts[b] / 2; bit b belongs in the
+// answer exactly when counts[b] is positive at its turn.
+// Why: after the carries, counts[b] equals
+// floor((sum over x of (x mod 2^(b+1))) / 2^b). If some
+// subsequence sum has bit b, its elements' truncated values
+// already add to at least 2^b, so the count is positive.
+// Conversely, if the truncated values of all elements add
+// to at least 2^b, take elements until their truncated sum
+// first reaches 2^b: either it stays below 2^(b+1) and that
+// subsequence's sum has bit b, or the last element alone
+// jumps over 2^(b+1), which puts its own truncated value
+// strictly between 2^b and 2^(b+1), so the singleton has
+// bit b. The empty array, outside the stated constraints,
+// answers 0. Values are assumed nonnegative, as stated;
+// the largest total, 10^5 * 10^9 = 10^14 < 2^47, leaves the
+// 64 counters ample headroom.
+// O(n * set bits + 64) time, O(64) extra space.
+
+fn subsequence_sum_or(nums: Vec[i64]) -> i64 {
+    let mut counts: Vec[i64] = Vec.filled(64, 0);
+    for x in nums.iter() {
+        let mut v = x;
+        while v != 0 {
+            counts[v.trailing_zeros()] += 1;
+            v &= v - 1;
+        }
+    }
+    let mut ans = 0;
+    for bit in 0..63 {
+        if counts[bit] > 0 { ans |= 1 << bit; }
+        counts[bit + 1] += counts[bit] / 2;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 0..15 -- zeros included,
+// and small enough that carries between neighbouring bits are
+// common, which is where the three arms could disagree
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        subsequence_sum_or([2, 1, 0, 3]),
+        subsequence_sum_or([0, 0, 0]),
+        subsequence_sum_or([0]),
+        subsequence_sum_or([1]),
+        subsequence_sum_or([5]),
+        subsequence_sum_or(Vec.new()),
+        subsequence_sum_or([1, 1]),
+        subsequence_sum_or([2, 2]),
+        subsequence_sum_or([3, 3]),
+        subsequence_sum_or([1, 2, 4]),
+        subsequence_sum_or([8, 8, 8]),
+        subsequence_sum_or([1000000000]),
+        subsequence_sum_or([999999999]),
+        subsequence_sum_or([1000000000, 1000000000]),
+        subsequence_sum_or([536870912, 536870912]),
+        subsequence_sum_or([1, 2, 3, 4, 5, 6, 7, 8]),
+        subsequence_sum_or([10, 20, 30, 40]),
+        subsequence_sum_or([7, 7, 7, 7]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {0, 1, 2, 3}
+    // (base-4 codes) -- 5461 combos covering zeros, singletons,
+    // and every carry pattern the low two bits can make
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(rest % 4);
+                rest = rest / 4;
+            }
+            let got = subsequence_sum_or(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, answer-sum {total}, checksum {check}");
+    let mut seed = 2505;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = subsequence_sum_or(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: answer-sum {total}, checksum {check}");
+}

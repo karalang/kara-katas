@@ -1,0 +1,3 @@
+module minimum_operations_to_make_subarray_elements_equal_bench
+
+go 1.24

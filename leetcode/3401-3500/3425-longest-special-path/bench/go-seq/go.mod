@@ -1,0 +1,3 @@
+module longest_special_path_bench
+
+go 1.24

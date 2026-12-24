@@ -1,0 +1,280 @@
+// LeetCode #3506: Find Time Required to
+// Eliminate Bacterial Strains -- differential
+// test of the three arms against a bottom-up
+// subset-DP oracle, with thirteen more
+// properties. Cases are random strain sets
+// from the LCG (seed 3506: length in 2..=8
+// drawn first, then times in 1..=20, then a
+// split time in 1..=20).
+
+// ---- min_time.kara ----
+
+fn a0_min_time(time_req: ref Vec[i64], split_time: i64) -> i64 {
+    if time_req.is_empty() {
+        return 0;
+    }
+    let mut heap: PriorityQueue[i64] =
+        PriorityQueue.from(time_req.clone());
+    while heap.len() > 1 {
+        let _a = heap.pop().unwrap();
+        let b = heap.pop().unwrap();
+        heap.push(split_time + b);
+    }
+    heap.pop().unwrap()
+}
+
+// ---- min_time_solution.kara ----
+
+struct Solution1 {}
+
+fn take_smallest1(
+    sorted: ref Vec[i64],
+    merged: ref Vec[i64],
+    i: mut ref i64,
+    j: mut ref i64,
+) -> i64 {
+    if *j >= merged.len()
+        or (*i < sorted.len() and sorted[*i] <= merged[*j])
+    {
+        let v = sorted[*i];
+        *i += 1;
+        v
+    } else {
+        let v = merged[*j];
+        *j += 1;
+        v
+    }
+}
+
+impl Solution1 {
+    fn min_time(time_req: ref Vec[i64], split_time: i64) -> i64 {
+        if time_req.is_empty() {
+            return 0;
+        }
+        let mut sorted = time_req.clone();
+        sorted.sort();
+        let mut merged: Vec[i64] = [];
+        let mut i: i64 = 0;
+        let mut j: i64 = 0;
+        let mut remaining = sorted.len();
+        while remaining > 1 {
+            let _a = take_smallest1(sorted, merged, mut i, mut j);
+            let b = take_smallest1(sorted, merged, mut i, mut j);
+            merged.push(split_time + b);
+            remaining -= 1;
+        }
+        take_smallest1(sorted, merged, mut i, mut j)
+    }
+}
+
+// ---- min_time_brute.kara ----
+
+fn solve_set2(
+    time_req: ref Vec[i64],
+    split_time: i64,
+    mask: i64,
+    memo: mut ref Vec[i64],
+) -> i64 {
+    if mask & (mask - 1) == 0 {
+        return time_req[mask.trailing_zeros()];
+    }
+    if memo[mask] >= 0 {
+        return memo[mask];
+    }
+    let low = mask & (0 - mask);
+    let mut best = i64.MAX / 4;
+    let mut sub = (mask - 1) & mask;
+    while sub > 0 {
+        if sub & low != 0 and sub != mask {
+            let left = solve_set2(
+                time_req, split_time, sub, mut memo);
+            let right = solve_set2(
+                time_req, split_time, mask ^ sub, mut memo);
+            let cand = split_time + left.max(right);
+            if cand < best {
+                best = cand;
+            }
+        }
+        sub = (sub - 1) & mask;
+    }
+    memo[mask] = best;
+    best
+}
+
+fn a2_min_time(time_req: ref Vec[i64], split_time: i64) -> i64 {
+    if time_req.is_empty() {
+        return 0;
+    }
+    let mut memo = Vec.filled(1 << time_req.len(), 0 - 1);
+    solve_set2(
+        time_req, split_time,
+        (1 << time_req.len()) - 1, mut memo)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: bottom-up subset DP. dp[mask] is
+// the least time for one WBC facing exactly
+// the strains in mask; singletons are their
+// own time, and every larger mask splits into
+// a proper submask holding the lowest strain
+// and its complement. Masks are filled in
+// increasing numeric order, and a proper
+// submask is numerically smaller, so both
+// sides are already known. No heap, no greedy
+// merge, no recursion.
+fn oracle(time_req: ref Vec[i64], split_time: i64) -> i64 {
+    let n = time_req.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut dp = Vec.filled(1 << n, 0);
+    for mask in 1..(1 << n) {
+        if mask & (mask - 1) == 0 {
+            dp[mask] = time_req[mask.trailing_zeros()];
+        } else {
+            let low = mask & (0 - mask);
+            let mut best = i64.MAX / 4;
+            let mut sub = (mask - 1) & mask;
+            while sub > 0 {
+                if sub & low != 0 and sub != mask {
+                    let cand = split_time
+                        + dp[sub].max(dp[mask ^ sub]);
+                    if cand < best {
+                        best = cand;
+                    }
+                }
+                sub = (sub - 1) & mask;
+            }
+            dp[mask] = best;
+        }
+    }
+    dp[(1 << n) - 1]
+}
+
+fn ceil_log2(n: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut p: i64 = 1;
+    while p < n {
+        p *= 2;
+        k += 1;
+    }
+    k
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3506;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 2 + next_random(mut seed) % 7;
+        let mut times: Vec[i64] = [];
+        for _i in 0..n {
+            times.push(1 + next_random(mut seed) % 20);
+        }
+        let split = 1 + next_random(mut seed) % 20;
+        let want = oracle(times, split);
+        let a0 = a0_min_time(times, split);
+        let a1 = Solution1.min_time(times, split);
+        let a2 = a2_min_time(times, split);
+        t.eqi(a0, want);  // P1 arms = subset-DP oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: at least the slowest strain,
+        // at most that plus a split per extra
+        // strain on its path.
+        let slowest = times.iter().max().unwrap();
+        t.yes(want >= slowest
+            and want <= slowest + (n - 1) * split);
+        // P3 order does not matter: reversed
+        // times answer the same.
+        let reversed: Vec[i64] =
+            (0..n).map(|i| times[n - 1 - i]).collect();
+        t.eqi(a0_min_time(reversed, split), want);
+        // P4 scaling every time and the split by
+        // 3 scales the answer by 3.
+        let scaled: Vec[i64] =
+            times.iter().map(|x| *x * 3).collect();
+        t.eqi(a0_min_time(scaled, split * 3), want * 3);
+        // P5 a slower split never helps, and
+        // costs at most 5 per split on the
+        // critical path.
+        let slower = a0_min_time(times, split + 5);
+        t.yes(slower >= want
+            and slower <= want + (n - 1) * 5);
+        // P6 a free split (out of constraint)
+        // leaves just the slowest strain.
+        t.eqi(a0_min_time(times, 0), slowest);
+        // P7 one strain needs no split, and no
+        // strains (out of constraint) need no
+        // time.
+        t.eqi(a0_min_time([times[0]], split), times[0]);
+        let empty: Vec[i64] = [];
+        t.eqi(a0_min_time(empty, split), 0);
+        // P8 two strains: split once, then the
+        // slower of the two.
+        t.eqi(a0_min_time([times[0], times[1]], split),
+            split + times[0].max(times[1]));
+        // P9 an extra strain never makes the
+        // whole set faster.
+        let mut appended = times.clone();
+        appended.push(1);
+        t.yes(a0_min_time(appended, split) >= want);
+        // P10 making one strain 7 slower raises
+        // the answer by at most 7, never lowers
+        // it.
+        let mut bumped = times.clone();
+        bumped[0] += 7;
+        let bumped_ans = a0_min_time(bumped, split);
+        t.yes(bumped_ans >= want
+            and bumped_ans <= want + 7);
+        // P11 n equal strains: a balanced split
+        // tree of depth ceil(log2 n) is optimal.
+        t.eqi(a1_min_time_const(n, split),
+            7 + ceil_log2(n) * split);
+        // P12 doubling the set: one split plus
+        // the original answer always suffices,
+        // and the original is a lower bound.
+        let mut doubled = times.clone();
+        for x in times.iter() {
+            doubled.push(*x);
+        }
+        let doubled_ans = a0_min_time(doubled, split);
+        t.yes(doubled_ans >= want
+            and doubled_ans <= want + split);
+        // P13 shifting every strain up by 10
+        // shifts the answer up by exactly 10.
+        let shifted: Vec[i64] =
+            times.iter().map(|x| *x + 10).collect();
+        t.eqi(a0_min_time(shifted, split), want + 10);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want % 1000000007)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+// P11's input: n strains all taking 7, through
+// the Solution arm.
+fn a1_min_time_const(n: i64, split: i64) -> i64 {
+    Solution1.min_time(Vec.filled(n, 7), split)
+}

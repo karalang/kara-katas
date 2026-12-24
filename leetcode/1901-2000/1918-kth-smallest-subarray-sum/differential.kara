@@ -1,0 +1,153 @@
+// LeetCode #1918: Kth Smallest Subarray Sum --
+// differential test of the three arms against the all-sums-sorted
+// oracle, with seven more properties.
+
+// ---- kth_smallest_subarray_sum.kara ----
+
+fn a0_count_leq(nums: Vec[i64], limit: i64) -> i64 {
+    let mut left: i64 = 0;
+    let mut sum: i64 = 0;
+    let mut count: i64 = 0;
+    for right in 0..nums.len() {
+        sum += nums[right];
+        while sum > limit {
+            sum -= nums[left];
+            left += 1;
+        }
+        count += right - left + 1;
+    }
+    count
+}
+
+fn a0_kth_smallest_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+    let mut lo: i64 = 1;
+    let mut hi: i64 = 0;
+    for x in nums.iter() { hi += x; }
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a0_count_leq(nums, mid) >= k {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- kth_smallest_subarray_sum_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn kth_smallest_subarray_sum(nums: own Vec[i64], k: i64) -> i64 {
+        let n = nums.len();
+        let mut heap: PriorityQueue[(i64, i64, i64)] = PriorityQueue.new();
+        for start in 0..n {
+            heap.push((nums[start], start, start));
+        }
+        let mut answer: i64 = 0;
+        for _ in 0..k {
+            let (sum, start, end) = heap.pop().unwrap();
+            answer = sum;
+            if end + 1 < n {
+                heap.push((sum + nums[end + 1], start, end + 1));
+            }
+        }
+        answer
+    }
+}
+
+// ---- kth_smallest_subarray_sum_brute.kara ----
+
+fn a2_kth_smallest_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+    let mut sums: Vec[i64] = Vec.new();
+    for start in 0..nums.len() {
+        let mut sum: i64 = 0;
+        for end in start..nums.len() {
+            sum += nums[end];
+            sums.push(sum);
+        }
+    }
+    sums.sort();
+    sums[k - 1]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// every subarray sum, enumerated and sorted by hand (duplicates
+// counted); the oracle answer is the kth of them
+fn all_sums(nums: Vec[i64]) -> Vec[i64] {
+    let mut sums: Vec[i64] = Vec.new();
+    for start in 0..nums.len() {
+        let mut sum: i64 = 0;
+        for end in start..nums.len() {
+            sum += nums[end];
+            sums.push(sum);
+        }
+    }
+    sums.sort();
+    sums
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1918;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let total = n * (n + 1) / 2;
+        let k = 1 + next_random(mut seed) % total;
+        let sums = all_sums(nums);
+        let want = sums[k - 1];
+        let a0 = a0_kth_smallest_subarray_sum(nums, k);
+        let a1 = Solution1.kth_smallest_subarray_sum(nums.clone(), k);
+        let a2 = a2_kth_smallest_subarray_sum(nums, k);
+        t.eq(a0, want);  // P1 arms = all-sums-sorted oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut smallest = nums[0];
+        let mut whole: i64 = 0;
+        for x in nums.iter() {
+            if x < smallest { smallest = x; }
+            whole += x;
+        }
+        t.eq(a0_kth_smallest_subarray_sum(nums, 1), smallest);  // P2 k=1 is the minimum element
+        t.eq(a0_kth_smallest_subarray_sum(nums, total), whole);  // P3 k=total is the whole sum
+        let mut le: i64 = 0;
+        let mut lt: i64 = 0;
+        for s in sums.iter() {
+            if s <= a0 { le += 1; }
+            if s < a0 { lt += 1; }
+        }
+        t.yes(le >= k);  // P4 the answer straddles k: count <= ans reaches k,
+        t.yes(lt < k);   //    count < ans falls short
+        let mut reversed: Vec[i64] = Vec.new();
+        for i in 0..nums.len() { reversed.push(nums[nums.len() - 1 - i]); }
+        t.eq(a0_kth_smallest_subarray_sum(reversed, k), a0);  // P5 reversing changes nothing
+        let k_next = if k + 1 <= total { k + 1 } else { total };
+        t.yes(a0 <= a0_kth_smallest_subarray_sum(nums, k_next));  // P6 monotone in k (clamped)
+        t.eq(a0, a1);  // P7 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

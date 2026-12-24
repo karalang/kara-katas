@@ -1,0 +1,364 @@
+// LeetCode #2539: Count the Number of Good Subsequences --
+// differential test of the three arms against a take-count
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..9 letters from the first 1..4 letters). The
+// oracle assumes neither factorials nor the binomial
+// recurrence nor subsequence masks: it recurses over the
+// distinct letters present, choosing how many copies of
+// each to take (0..count), keeps only choices where every
+// positive take is the same number, and weights each by
+// the product of the exact small binomials C(count, take),
+// computed one exact division at a time.
+
+// ---- good_subsequences.kara ----
+// LeetCode #2539: Count the Number of Good Subsequences --
+// the star arm: count by letter frequency, with factorials.
+// A good subsequence uses every letter it contains the same
+// number of times, say k >= 1, so fix k: a letter occurring
+// cnt >= k times in s may be skipped (1 way) or contribute
+// exactly k of its copies (C(cnt, k) ways), independently
+// of the other letters, giving prod over letters of
+// (1 + C(cnt, k)) choices, minus the 1 choice that skips
+// every letter. Summing that over k = 1..max frequency
+// counts every good subsequence exactly once, by its common
+// frequency. The binomials come from factorials and inverse
+// factorials modulo 1e9+7 (a prime, so the top inverse
+// factorial is one Fermat power, powmod by squaring -- Kara
+// has no pow_mod, see the README), precomputed up to the
+// largest letter frequency, at most s.length. Every product
+// is reduced at once: both factors are below the modulus
+// (1 + C(cnt, k) is at most the modulus itself), so each
+// product stays under about 1e18, inside i64. The empty
+// string, outside the stated constraints, answers 0.
+// O(n + 26 * max frequency) time, O(max frequency) space.
+
+// base^exp mod 1e9+7 by squaring; the base is reduced
+// first so no factor in any multiplication reaches the
+// modulus
+fn a0_powmod(base: i64, exp: i64) -> i64 {
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    let mut result = 1;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn a0_count_good_subsequences(s: Str) -> i64 {
+    let mut counts = [0; 26];
+    for b in s.bytes() {
+        counts[b - b'a'] += 1;
+    }
+    let max_freq = counts.iter().max().unwrap_or(0);
+    if max_freq == 0 { return 0; }
+    let mut fact: Vec[i64] = [1];
+    for i in 1..(max_freq + 1) {
+        fact.push(fact[i - 1] * i % 1000000007);
+    }
+    let mut inv_fact: Vec[i64] = Vec.new();
+    for _ in 0..(max_freq + 1) {
+        inv_fact.push(0);
+    }
+    inv_fact[max_freq] = a0_powmod(fact[max_freq], 1000000005);
+    let mut i = max_freq;
+    while i > 0 {
+        inv_fact[i - 1] = inv_fact[i] * i % 1000000007;
+        i -= 1;
+    }
+    let mut ans = 0;
+    for k in 1..(max_freq + 1) {
+        let mut prod = 1;
+        for cnt in counts.iter() {
+            if cnt >= k {
+                let comb = fact[cnt] * inv_fact[k] % 1000000007
+                    * inv_fact[cnt - k] % 1000000007;
+                prod = prod * (1 + comb) % 1000000007;
+            }
+        }
+        ans = (ans + prod - 1 + 1000000007) % 1000000007;
+    }
+    ans
+}
+
+// ---- good_subsequences_solution.kara ----
+// LeetCode #2539: Count the Number of Good Subsequences --
+// the Solution1 arm: the same fix-the-common-frequency sum
+// as the star arm -- for each k >= 1, prod over letters of
+// (1 + C(cnt, k)), minus the empty choice -- but no
+// factorial tables. Instead each letter's binomial is
+// carried from k - 1 to k by the recurrence
+// C(cnt, k) = C(cnt, k - 1) * (cnt - k + 1) / k, the
+// division done with modular inverses of 1..max frequency
+// built by the linear recurrence inv[i] = MOD -
+// (MOD / i) * inv[MOD % i] mod MOD, which needs no Fermat
+// power at all. The current binomials live in a 26-entry
+// array beside the counts, updated in place as k sweeps
+// upward; a letter drops out of the product once k passes
+// its count. Every product is reduced at once, both
+// factors below the modulus (1 + C(cnt, k) at most the
+// modulus), so each stays under about 1e18, inside i64.
+// The empty string, outside the stated constraints,
+// answers 0.
+// O(n + 26 * max frequency) time, O(max frequency) space
+// for the inverses.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_good_subsequences(s: Str) -> i64 {
+        let mut counts = [0; 26];
+        for b in s.bytes() {
+            counts[b - b'a'] += 1;
+        }
+        let max_freq = counts.iter().max().unwrap_or(0);
+        if max_freq == 0 { return 0; }
+        let mut inv: Vec[i64] = Vec.new();
+        for _ in 0..(max_freq + 1) {
+            inv.push(0);
+        }
+        inv[1] = 1;
+        for i in 2..(max_freq + 1) {
+            inv[i] = 1000000007 - (1000000007 / i) * inv[1000000007 % i] % 1000000007;
+        }
+        // cur[c] is C(counts[c], k - 1) as k sweeps up,
+        // starting from C(cnt, 0) = 1 for every letter
+        let mut cur = [1; 26];
+        let mut ans = 0;
+        for k in 1..(max_freq + 1) {
+            let mut prod = 1;
+            for c in 0..26 {
+                if counts[c] >= k {
+                    cur[c] = cur[c] * (counts[c] - k + 1) % 1000000007
+                        * inv[k] % 1000000007;
+                    prod = prod * (1 + cur[c]) % 1000000007;
+                }
+            }
+            ans = (ans + prod - 1 + 1000000007) % 1000000007;
+        }
+        ans
+    }
+}
+
+// ---- good_subsequences_brute.kara ----
+// LeetCode #2539: Count the Number of Good Subsequences --
+// the brute arm: the definition, read literally. Every
+// non-empty subsequence is visited by its bitmask over the
+// positions of s (the mask's bits read off by repeated
+// halving), its letter frequencies are counted from
+// scratch, and it is good exactly when every letter that
+// occurs in it occurs the same number of times. No
+// combinatorics, no tables, no state carried between
+// subsequences -- the count is the statement's words
+// applied to each subsequence in turn, reduced mod 1e9+7.
+// The empty string has no non-empty subsequences and
+// answers 0, as in the other arms.
+// O(2^n * (n + 26)) time, O(n) extra space; the harness
+// keeps n <= 9 in its random cases, and the shown cases
+// are short too (the longest, "mississippi" at 11 letters,
+// is 2048 masks).
+
+fn a2_count_good_subsequences(s: Str) -> i64 {
+    let mut codes: Vec[i64] = Vec.new();
+    for b in s.bytes() {
+        codes.push(b - b'a');
+    }
+    let n = codes.len();
+    let mut masks = 1;
+    for _ in 0..n {
+        masks = masks * 2;
+    }
+    let mut ans = 0;
+    for mask in 1..masks {
+        let mut freq = [0; 26];
+        let mut rest = mask;
+        for i in 0..n {
+            if rest % 2 == 1 {
+                freq[codes[i]] += 1;
+            }
+            rest = rest / 2;
+        }
+        let mut target = 0;
+        let mut good = true;
+        for f in freq.iter() {
+            if f > 0 {
+                if target == 0 {
+                    target = f;
+                } else if f != target {
+                    good = false;
+                }
+            }
+        }
+        if good {
+            ans = (ans + 1) % 1000000007;
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// C(n, k) exactly, for the small counts here; each step
+// divides exactly, so no modular inverse is needed
+fn comb_small(n: i64, k: i64) -> i64 {
+    let mut result = 1;
+    for i in 1..(k + 1) {
+        result = result * (n - k + i) / i;
+    }
+    result
+}
+
+// recurse over the distinct letters' counts, choosing a
+// take for each; `common` is the shared positive take so
+// far (0 while nothing has been taken), `ways` the product
+// of binomials for the takes chosen so far
+fn oracle_rec(counts: Vec[i64], idx: i64, common: i64, ways: i64) -> i64 {
+    if idx == counts.len() {
+        if common > 0 { return ways % 1000000007; }
+        return 0;
+    }
+    let mut total = oracle_rec(counts, idx + 1, common, ways);
+    for take in 1..(counts[idx] + 1) {
+        if common == 0 or take == common {
+            total = (total + oracle_rec(counts, idx + 1, take,
+                ways * comb_small(counts[idx], take))) % 1000000007;
+        }
+    }
+    total
+}
+
+fn oracle(s: Str) -> i64 {
+    let mut freq = [0; 26];
+    for b in s.bytes() {
+        freq[b - b'a'] += 1;
+    }
+    let mut counts: Vec[i64] = Vec.new();
+    for f in freq.iter() {
+        if f > 0 {
+            counts.push(f);
+        }
+    }
+    oracle_rec(counts, 0, 0, 1)
+}
+
+// 2^n mod 1e9+7, one multiplication at a time
+fn pow2(n: i64) -> i64 {
+    let mut result = 1;
+    for _ in 0..n {
+        result = result * 2 % 1000000007;
+    }
+    result
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 letters from the
+// first 1..4 letters
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 9;
+    let letters = 1 + next_random(mut seed) % 4;
+    let mut s = String.new();
+    for _ in 0..n {
+        s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2539;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let s = random_case(mut seed);
+        let mut codes: Vec[i64] = Vec.new();
+        for b in s.bytes() {
+            codes.push(b - b'a');
+        }
+        let n = codes.len();
+        let want = oracle(s);
+        let a0 = a0_count_good_subsequences(s);
+        let a1 = Solution1.count_good_subsequences(s);
+        let a2 = a2_count_good_subsequences(s);
+        t.eq(a0, want);  // P1 arms = take-count oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is taken modulo 1e9+7, so it always
+        // lands in 0..1e9+7
+        t.yes(a0 >= 0 and a0 < 1000000007);
+        // P3 reversing the string changes nothing -- only
+        // the letter frequencies matter, not their order
+        let mut reversed = String.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push((b'a' + codes[i] as u8) as char);
+        }
+        t.eq(a0_count_good_subsequences(reversed), a0);
+        // P4 a single repeated letter: every non-empty
+        // subsequence is good, 2^n - 1 of them
+        t.eq(a0_count_good_subsequences("a".repeat(n)), pow2(n) - 1);
+        // P5 all-distinct letters: again every non-empty
+        // subsequence is good (each letter occurs once in
+        // it), 2^n - 1
+        let mut distinct = String.new();
+        for j in 0..n {
+            distinct.push((b'a' + j as u8) as char);
+        }
+        t.eq(a0_count_good_subsequences(distinct), pow2(n) - 1);
+        // P6 appending a letter that does not occur ('z' --
+        // the random cases use only a..d) adds exactly
+        // prod over old letters of (1 + count): the new
+        // letter alone, plus it together with any choice
+        // of one copy of each of a subset of the old
+        // letters (count choices for a letter taken once),
+        // which is prod (1 + count) - 1 more
+        let mut freq = [0; 26];
+        for code in codes.iter() {
+            freq[code] += 1;
+        }
+        let mut prod = 1;
+        for f in freq.iter() {
+            if f > 0 { prod = prod * (1 + f) % 1000000007; }
+        }
+        let mut appended_z = String.new();
+        for code in codes.iter() {
+            appended_z.push((b'a' + code as u8) as char);
+        }
+        appended_z.push('z');
+        t.eq(a0_count_good_subsequences(appended_z),
+             (a0 + prod) % 1000000007);
+        // P7 appending any letter never lowers the count
+        // (old good subsequences stay good; at these
+        // lengths nothing wraps the modulus)
+        let mut appended_a = String.new();
+        for code in codes.iter() {
+            appended_a.push((b'a' + code as u8) as char);
+        }
+        appended_a.push('a');
+        t.yes(a0_count_good_subsequences(appended_a) >= a0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

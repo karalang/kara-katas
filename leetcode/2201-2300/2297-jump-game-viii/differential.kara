@@ -1,0 +1,208 @@
+// LeetCode #2297: Jump Game VIII -- differential test of the three
+// arms against a literal oracle, with eight more properties. Cases
+// are small (n up to 12) with values in 0..5 so equal values -- the
+// boundary between the ascending and descending rules -- come up
+// constantly, and costs in 0..20 so zero-cost landings do too.
+
+// ---- jump_game_viii.kara ----
+
+fn a0_min_cost(nums: Vec[i64], costs: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 1 { return 0; }
+    let mut next_ge = Vec.filled(n, -1);
+    let mut next_lt = Vec.filled(n, -1);
+    let mut ge_stack: Vec[i64] = Vec.new();
+    let mut lt_stack: Vec[i64] = Vec.new();
+    let mut i = n - 1;
+    while i >= 0 {
+        while ge_stack.len() > 0 and nums[ge_stack[ge_stack.len() - 1]] < nums[i] {
+            ge_stack.pop();
+        }
+        if ge_stack.len() > 0 { next_ge[i] = ge_stack[ge_stack.len() - 1]; }
+        ge_stack.push(i);
+        while lt_stack.len() > 0 and nums[lt_stack[lt_stack.len() - 1]] >= nums[i] {
+            lt_stack.pop();
+        }
+        if lt_stack.len() > 0 { next_lt[i] = lt_stack[lt_stack.len() - 1]; }
+        lt_stack.push(i);
+        i -= 1;
+    }
+    let mut dist = Vec.filled(n, 100000000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d != dist[u] { continue; }
+        if u == n - 1 { return d; }
+        for v in [next_ge[u], next_lt[u]] {
+            if v >= 0 {
+                let nd = d + costs[v];
+                if nd < dist[v] {
+                    dist[v] = nd;
+                    queue.push((nd, v));
+                }
+            }
+        }
+    }
+    dist[n - 1]
+}
+
+// ---- jump_game_viii_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cost(nums: Vec[i64], costs: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut dp = Vec.filled(n, 100000000000000);
+        dp[0] = 0;
+        let mut max_stack: Vec[i64] = Vec.new();
+        let mut min_stack: Vec[i64] = Vec.new();
+        for i in 0..n {
+            while max_stack.len() > 0 and nums[i] >= nums[max_stack[max_stack.len() - 1]] {
+                let p = max_stack.pop().unwrap();
+                if dp[p] + costs[i] < dp[i] { dp[i] = dp[p] + costs[i]; }
+            }
+            while min_stack.len() > 0 and nums[i] < nums[min_stack[min_stack.len() - 1]] {
+                let p = min_stack.pop().unwrap();
+                if dp[p] + costs[i] < dp[i] { dp[i] = dp[p] + costs[i]; }
+            }
+            max_stack.push(i);
+            min_stack.push(i);
+        }
+        dp[n - 1]
+    }
+}
+
+// ---- jump_game_viii_brute.kara ----
+
+fn a2_can_jump(nums: Vec[i64], i: i64, j: i64) -> bool {
+    for k in i + 1..j {
+        if nums[i] <= nums[j] {
+            if nums[k] >= nums[i] { return false; }
+        } else {
+            if nums[k] < nums[i] { return false; }
+        }
+    }
+    true
+}
+
+fn a2_min_cost(nums: Vec[i64], costs: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut dp = Vec.filled(n, 100000000000000);
+    dp[0] = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            if a2_can_jump(nums, i, j) and dp[i] + costs[j] < dp[j] {
+                dp[j] = dp[i] + costs[j];
+            }
+        }
+    }
+    dp[n - 1]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition literally, relaxed Bellman-Ford style
+// -- n rounds over every pair (i, j), each pair checked against
+// the jump condition by scanning everything between them, landing
+// on j paying costs[j]. No index-order DP and no stack insight, so
+// it shares no mechanism with any arm.
+fn oracle_can_jump(nums: Vec[i64], i: i64, j: i64) -> bool {
+    for k in i + 1..j {
+        if nums[i] <= nums[j] {
+            if nums[k] >= nums[i] { return false; }
+        } else {
+            if nums[k] < nums[i] { return false; }
+        }
+    }
+    true
+}
+
+fn oracle(nums: Vec[i64], costs: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut dist = Vec.filled(n, 100000000000000);
+    dist[0] = 0;
+    for _round in 0..n {
+        for i in 0..n {
+            for j in i + 1..n {
+                if oracle_can_jump(nums, i, j) and dist[i] + costs[j] < dist[j] {
+                    dist[j] = dist[i] + costs[j];
+                }
+            }
+        }
+    }
+    dist[n - 1]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2297;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        let mut costs: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(next_random(mut seed) % 6);
+            costs.push(next_random(mut seed) % 21);
+        }
+        let want = oracle(nums, costs);
+        let a0 = a0_min_cost(nums, costs);
+        let a1 = Solution1.min_cost(nums, costs);
+        let a2 = a2_min_cost(nums, costs);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 between 0 and the step-by-step walk (adjacent jumps are
+        // always legal, and costs[0] is never paid)
+        let mut walk: i64 = 0;
+        for i in 1..n { walk += costs[i]; }
+        t.yes(want >= 0 and want <= walk);
+        // P3 a legal direct jump 0 -> n - 1 caps the answer at its cost
+        if n > 1 and oracle_can_jump(nums, 0, n - 1) {
+            t.yes(want <= costs[n - 1]);
+        }
+        // P4 tripling every cost triples the answer
+        let mut scaled: Vec[i64] = Vec.new();
+        for c in costs.iter() { scaled.push(c * 3); }
+        t.eq(a0_min_cost(nums, scaled), want * 3);
+        // P5 costs[0] is never paid: changing it changes nothing
+        let mut dear_start = costs.clone();
+        dear_start[0] = 99999;
+        t.eq(Solution1.min_cost(nums, dear_start), want);
+        // P6 all-zero costs: the answer is 0
+        t.eq(a2_min_cost(nums, Vec.filled(n, 0)), 0);
+        // P7 a single index is already the destination
+        t.eq(a0_min_cost([nums[0]], [12345]), 0);
+        // P8 every route lands on n - 1 exactly once, so raising its
+        // cost by 10 raises the answer by exactly 10
+        if n > 1 {
+            let mut dear_end = costs.clone();
+            dear_end[n - 1] = dear_end[n - 1] + 10;
+            t.eq(Solution1.min_cost(nums, dear_end), want + 10);
+        }
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

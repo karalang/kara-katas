@@ -1,0 +1,299 @@
+// LeetCode #3426: Manhattan Distances of All
+// Arrangements of Pieces -- differential test of the
+// three arms against a literal bitmask-enumeration
+// oracle, with ten more properties. Cases are random
+// small grids from the LCG (m and n in 1..3, k in
+// 1..mn, so single rows, single columns and k = 1 all
+// occur), plus fixed examples, edge shapes and two
+// constraint-maximum line cases for the closed-form
+// arms up front.
+
+const MOD: i64 = 1000000007;
+
+// ---- manhattan_distances_of_all_arrangements_of_pieces.kara ----
+
+fn a0_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e = e / 2;
+    }
+    result
+}
+
+fn a0_distance_sum(m: i64, n: i64, k: i64) -> i64 {
+    if k < 2 or k > m * n {
+        return 0;
+    }
+    let cells = m * n;
+    let mut fact: Vec[i64] = Vec.filled(cells + 1, 1);
+    for i in 1..cells + 1 {
+        fact[i] = fact[i - 1] * i % MOD;
+    }
+    let mut inv_fact: Vec[i64] = Vec.filled(cells + 1, 1);
+    inv_fact[cells] = a0_pow_mod(fact[cells], MOD - 2);
+    for i in (1..cells + 1).rev() {
+        inv_fact[i - 1] = inv_fact[i] * i % MOD;
+    }
+    let comb = fact[cells - 2] * inv_fact[k - 2] % MOD
+        * inv_fact[cells - k] % MOD;
+    let row_tri = (m + 1) * m * (m - 1) / 6;
+    let col_tri = (n + 1) * n * (n - 1) / 6;
+    let pair = (n % MOD) * (n % MOD) % MOD * (row_tri % MOD) % MOD
+        + (m % MOD) * (m % MOD) % MOD * (col_tri % MOD) % MOD;
+    comb * (pair % MOD) % MOD
+}
+
+// ---- manhattan_distances_of_all_arrangements_of_pieces_solution.kara ----
+
+fn a1_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result = 1;
+    let mut b = base % MOD;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % MOD;
+        }
+        b = b * b % MOD;
+        e = e / 2;
+    }
+    result
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn distance_sum(m: i64, n: i64, k: i64) -> i64 {
+        if k < 2 or k > m * n {
+            return 0;
+        }
+        let mut row_gap: i64 = 0;
+        for d in 1..m {
+            row_gap = (row_gap + d * (m - d) % MOD) % MOD;
+        }
+        let mut col_gap: i64 = 0;
+        for d in 1..n {
+            col_gap = (col_gap + d * (n - d) % MOD) % MOD;
+        }
+        let pair = (n % MOD) * (n % MOD) % MOD * row_gap % MOD
+            + (m % MOD) * (m % MOD) % MOD * col_gap % MOD;
+        let big_n = m * n - 2;
+        let big_k = k - 2;
+        let r = big_k.min(big_n - big_k);
+        let mut comb: i64 = 1;
+        for i in 1..r + 1 {
+            comb = comb * (big_n - r + i) % MOD
+                * a1_pow_mod(i, MOD - 2) % MOD;
+        }
+        comb * (pair % MOD) % MOD
+    }
+}
+
+// ---- manhattan_distances_of_all_arrangements_of_pieces_brute.kara ----
+
+fn a2_brute_rec(m: i64, n: i64, k: i64, start: i64,
+                chosen: mut ref Vec[i64], sum_so_far: i64,
+                total: mut ref i64) {
+    if chosen.len() == k {
+        *total = (*total + sum_so_far) % MOD;
+        return;
+    }
+    let cells = m * n;
+    let need = k - chosen.len();
+    for cell in start..cells - need + 1 {
+        let mut added: i64 = 0;
+        for i in 0..chosen.len() {
+            let other = chosen[i];
+            added += (cell / n - other / n).abs()
+                + (cell % n - other % n).abs();
+        }
+        chosen.push(cell);
+        a2_brute_rec(m, n, k, cell + 1, mut chosen,
+                     sum_so_far + added, mut total);
+        chosen.pop();
+    }
+}
+
+fn a2_distance_sum(m: i64, n: i64, k: i64) -> i64 {
+    if k < 2 or k > m * n {
+        return 0;
+    }
+    let mut chosen: Vec[i64] = Vec.new();
+    let mut total: i64 = 0;
+    a2_brute_rec(m, n, k, 0, mut chosen, 0, mut total);
+    total
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every subset of cells is enumerated by
+// bitmask, kept only when it holds exactly k pieces,
+// and scored by a literal double loop over its cells.
+// No arm enumerates subsets this way: the star and the
+// solution use the C(mn - 2, k - 2) factorisation, and
+// the brute recurses over combinations accumulating
+// distances as cells are chosen.
+fn oracle(m: i64, n: i64, k: i64) -> i64 {
+    let cells = m * n;
+    let mut total: i64 = 0;
+    for mask in 0..(2).pow(cells as u32) {
+        let mut chosen: Vec[i64] = Vec.new();
+        for cell in 0..cells {
+            if (mask / (2).pow(cell as u32)) % 2 == 1 {
+                chosen.push(cell);
+            }
+        }
+        if chosen.len() == k {
+            for i in 0..k {
+                for j in i + 1..k {
+                    let a = chosen[i];
+                    let b = chosen[j];
+                    total += (a / n - b / n).abs()
+                        + (a % n - b % n).abs();
+                }
+            }
+        }
+    }
+    total % MOD
+}
+
+// S, the all-pairs Manhattan sum, by a literal double
+// loop over unordered cell pairs -- the k = 2 and
+// k = mn answers, and the scale for the sum over k.
+fn pair_sum(m: i64, n: i64) -> i64 {
+    let cells = m * n;
+    let mut total: i64 = 0;
+    for a in 0..cells {
+        for b in a + 1..cells {
+            total += (a / n - b / n).abs()
+                + (a % n - b % n).abs();
+        }
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the two examples, k = 1, the
+    // single cell, and a full 2x3 grid, on all three
+    // arms and the oracle.
+    t.eq(a0_distance_sum(2, 2, 2), 8);
+    t.eq(Solution1.distance_sum(2, 2, 2), 8);
+    t.eq(a2_distance_sum(2, 2, 2), 8);
+    t.eq(oracle(2, 2, 2), 8);
+    t.eq(a0_distance_sum(1, 4, 3), 20);
+    t.eq(Solution1.distance_sum(1, 4, 3), 20);
+    t.eq(a2_distance_sum(1, 4, 3), 20);
+    t.eq(oracle(1, 4, 3), 20);
+    t.eq(a0_distance_sum(3, 3, 1), 0);
+    t.eq(Solution1.distance_sum(3, 3, 1), 0);
+    t.eq(a2_distance_sum(3, 3, 1), 0);
+    t.eq(oracle(3, 3, 1), 0);
+    t.eq(a0_distance_sum(1, 1, 1), 0);
+    t.eq(Solution1.distance_sum(1, 1, 1), 0);
+    t.eq(a2_distance_sum(1, 1, 1), 0);
+    t.eq(oracle(1, 1, 1), 0);
+    t.eq(a0_distance_sum(2, 3, 6), 25);
+    t.eq(Solution1.distance_sum(2, 3, 6), 25);
+    t.eq(a2_distance_sum(2, 3, 6), 25);
+    t.eq(oracle(2, 3, 6), 25);
+    // constraint-maximum lines for the closed-form arms
+    // only (the oracle and the brute cannot enumerate
+    // them): a full 100000x1 column and k = 2 on a
+    // 1x100000 row are both C(100001, 3) mod MOD, the
+    // star rebuilding its 100001-entry tables and the
+    // solution summing 99999 gaps.
+    t.eq(a0_distance_sum(100000, 1, 100000), 665483338);
+    t.eq(Solution1.distance_sum(100000, 1, 100000), 665483338);
+    t.eq(a0_distance_sum(1, 100000, 2), 665483338);
+    t.eq(Solution1.distance_sum(1, 100000, 2), 665483338);
+    let mut seed = 3426;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let m = 1 + next_random(mut seed) % 3;
+        let n = 1 + next_random(mut seed) % 3;
+        let cells = m * n;
+        let k = 1 + next_random(mut seed) % cells;
+        let want = oracle(m, n, k);
+        let a0 = a0_distance_sum(m, n, k);
+        let a1 = Solution1.distance_sum(m, n, k);
+        let a2 = a2_distance_sum(m, n, k);
+        let s = pair_sum(m, n);
+        t.eq(a0, want);  // P1 arms = bitmask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 transposing the grid changes nothing.
+        t.eq(a0_distance_sum(n, m, k), want);
+        // P3 fewer than two pieces have no pair to score.
+        t.eq(a0_distance_sum(m, n, 1), 0);
+        // P4 k = 2 is the single arrangement per pair of
+        // cells: exactly S (0 when there is one cell,
+        // where k = 2 is out of range and S is 0 too).
+        t.eq(Solution1.distance_sum(m, n, 2), s % MOD);
+        // P5 k = mn is the one full arrangement: exactly
+        // S again (0 for the single cell).
+        t.eq(a2_distance_sum(m, n, cells), s % MOD);
+        // P6 k = mn - 1: the factor is C(mn - 2, mn - 3)
+        // = mn - 2 (for mn >= 3; below that the formula
+        // still lands on the right side of the guard).
+        if cells >= 3 {
+            t.eq(a0_distance_sum(m, n, cells - 1),
+                 (cells - 2) * s % MOD);
+        }
+        // P7 consecutive-k ratio, cross-multiplied:
+        // a(k + 1) / a(k) = (mn - k) / (k - 1), the ratio
+        // of successive binomials C(mn - 2, k - 1) and
+        // C(mn - 2, k - 2).
+        if k >= 2 and k < cells {
+            t.eq(a0_distance_sum(m, n, k + 1) * (k - 1) % MOD,
+                 want * (cells - k) % MOD);
+        }
+        // P8 a single row with k = 2 is C(n + 1, 3)
+        // exactly (0 when n = 1).
+        t.eq(a0_distance_sum(1, n, 2), (n + 1) * n * (n - 1) / 6);
+        // P9 the answer is a residue, and at these sizes
+        // (exact values under MOD) positive exactly when
+        // a pair of pieces exists.
+        t.yes(want >= 0 and want < MOD
+              and (want > 0) == (k >= 2 and cells >= 2));
+        // P10 summing over every k counts each pair of
+        // cells in 2^(mn - 2) arrangements: S * 2^(mn - 2)
+        // (0 for the single cell, where S is 0).
+        let mut over_k: i64 = 0;
+        for kk in 2..cells + 1 {
+            over_k = (over_k + a0_distance_sum(m, n, kk)) % MOD;
+        }
+        let mut pow2: i64 = 1;
+        for _i in 0..cells - 2 {
+            pow2 = pow2 * 2 % MOD;
+        }
+        t.eq(over_k, s % MOD * pow2 % MOD);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % MOD;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

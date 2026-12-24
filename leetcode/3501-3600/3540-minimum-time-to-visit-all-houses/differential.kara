@@ -1,0 +1,504 @@
+// LeetCode #3540: Minimum Time to Visit
+// All Houses -- differential test of the
+// three arms against an independent
+// oracle, with fourteen more properties.
+// Cases are 1000 random circles from the
+// LCG (seed 3540), generated exactly as in
+// the arms' harness: n in 2..=10, edges in
+// 1..=20, 1..=12 queries, each different
+// from the previous house. The oracle runs
+// Dijkstra's algorithm (the O(n^2) form,
+// no heap) on the cycle graph for every
+// leg: houses are nodes, house x has an
+// edge to (x + 1) % n costing forward[x]
+// and an edge to (x - 1 + n) % n costing
+// backward[x], and the leg costs the
+// shortest-path distance. No prefix sums
+// (the star and Solution arms), no walking
+// both arcs (the brute arm) -- the answer
+// comes from graph search alone.
+
+// ---- min_time.kara ----
+
+// LeetCode #3540: Minimum Time to Visit
+// All Houses -- the star arm: prefix sums
+// in both directions, O(1) per leg. The
+// houses sit on a circle; forward[i] is the
+// time from house i to house (i + 1) % n
+// and backward[i] the time from house i to
+// house (i - 1 + n) % n. Starting at house
+// 0, each query is the next house to visit,
+// and each leg may go either way around
+// the circle, so a leg costs the cheaper
+// of its clockwise and counterclockwise
+// arcs. pref_f[k] sums forward[0..k], so a
+// clockwise leg cur -> t is a difference of
+// two prefix entries, wrapping through the
+// total when t < cur. A counterclockwise
+// leg cur -> t spends backward[cur],
+// backward[cur - 1], ..., backward[t + 1]
+// (indices modulo n), which is likewise a
+// difference of pref_b entries shifted by
+// one. Building both prefixes is O(n);
+// each of the q legs is then O(1), for
+// O(n + q) time and O(n) space.
+
+fn a0_min_time(forward: Vec[i64],
+               backward: Vec[i64],
+               queries: Vec[i64]) -> i64 {
+    let n = forward.len();
+    let mut pref_f = Vec.filled(n + 1, 0);
+    let mut pref_b = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pref_f[i + 1] = pref_f[i] + forward[i];
+        pref_b[i + 1] = pref_b[i] + backward[i];
+    }
+    let total_f = pref_f[n];
+    let total_b = pref_b[n];
+    let mut cur: i64 = 0;
+    let mut total: i64 = 0;
+    for target in queries.iter() {
+        let t = *target;
+        let cost_f = if t >= cur {
+            pref_f[t] - pref_f[cur]
+        } else {
+            pref_f[t] + total_f - pref_f[cur]
+        };
+        let cost_b = if cur >= t {
+            pref_b[cur + 1] - pref_b[t + 1]
+        } else {
+            pref_b[cur + 1] + total_b
+                - pref_b[t + 1]
+        };
+        total += cost_f.min(cost_b);
+        cur = t;
+    }
+    total
+}
+
+// ---- min_time_solution.kara ----
+
+// LeetCode #3540: Minimum Time to Visit
+// All Houses -- the Solution arm: doubled-
+// array prefix sums. The circle is unrolled
+// twice in each direction. pref_f runs over
+// forward repeated, so a clockwise leg is
+// found by its step count alone: from cur
+// the target t is (t - cur + n) % n steps
+// ahead, and the leg costs pref_f[cur +
+// steps] - pref_f[cur], wherever cur sits
+// in the first copy. The counterclockwise
+// direction is unrolled as its own array:
+// pref_r runs over backward reflected,
+// pref_r[k + 1] - pref_r[k] being
+// backward[(n - k % n) % n], so position
+// (n - cur) % n in the reflected array is
+// house cur and walking forward there walks
+// backward around the original circle; the
+// leg is (cur - t + n) % n reflected steps.
+// No case split on which of cur and t is
+// larger and no wrap-through-the-total
+// arithmetic -- the doubled arrays absorb
+// the wrap. O(n + q) time, O(n) space for
+// the two doubled prefixes.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_time(forward: Vec[i64],
+                backward: Vec[i64],
+                queries: Vec[i64]) -> i64 {
+        let n = forward.len();
+        let mut pref_f = Vec.filled(2 * n + 1, 0);
+        let mut pref_r = Vec.filled(2 * n + 1, 0);
+        for i in 0..2 * n {
+            pref_f[i + 1] = pref_f[i]
+                + forward[i % n];
+            pref_r[i + 1] = pref_r[i]
+                + backward[(n - i % n) % n];
+        }
+        let mut cur: i64 = 0;
+        let mut total: i64 = 0;
+        for target in queries.iter() {
+            let t = *target;
+            let steps_f = (t - cur + n) % n;
+            let cost_f = pref_f[cur + steps_f]
+                - pref_f[cur];
+            let steps_b = (cur - t + n) % n;
+            let start_r = (n - cur) % n;
+            let cost_b = pref_r[start_r + steps_b]
+                - pref_r[start_r];
+            total += cost_f.min(cost_b);
+            cur = t;
+        }
+        total
+    }
+}
+
+// ---- min_time_brute.kara ----
+
+// LeetCode #3540: Minimum Time to Visit
+// All Houses -- the brute arm: the
+// statement literally. For each query, walk
+// from the current house to the target one
+// house at a time in both directions,
+// summing the edge times stepped over --
+// forward[x] for the clockwise step out of
+// house x, backward[x] for the
+// counterclockwise step -- and pay the
+// cheaper of the two walks. No prefix sums
+// and no step-count arithmetic: every edge
+// of both arcs is visited even when the
+// cheaper direction is obvious from the
+// first step. A leg costs O(n) steps, so
+// the whole route is O(n * q) time and
+// O(1) extra space.
+
+fn a2_min_time_brute(forward: Vec[i64],
+                     backward: Vec[i64],
+                     queries: Vec[i64]) -> i64 {
+    let n = forward.len();
+    let mut cur: i64 = 0;
+    let mut total: i64 = 0;
+    for target in queries.iter() {
+        let t = *target;
+        let mut cost_f: i64 = 0;
+        let mut x = cur;
+        while x != t {
+            cost_f += forward[x];
+            x = (x + 1) % n;
+        }
+        let mut cost_b: i64 = 0;
+        x = cur;
+        while x != t {
+            cost_b += backward[x];
+            x = (x - 1 + n) % n;
+        }
+        total += cost_f.min(cost_b);
+        cur = t;
+    }
+    total
+}
+
+// ---- oracle and helpers ----
+
+fn oracle_leg(forward: Vec[i64],
+              backward: Vec[i64],
+              from: i64, to: i64) -> i64 {
+    let n = forward.len();
+    let inf: i64 = 1000000000000000;
+    let mut dist = Vec.filled(n, inf);
+    let mut seen = Vec.filled(n, false);
+    dist[from] = 0;
+    for _step in 0..n {
+        let mut u: i64 = -1;
+        let mut best = inf;
+        for i in 0..n {
+            if not seen[i] and dist[i] < best {
+                best = dist[i];
+                u = i;
+            }
+        }
+        seen[u] = true;
+        let vf = (u + 1) % n;
+        if dist[u] + forward[u] < dist[vf] {
+            dist[vf] = dist[u] + forward[u];
+        }
+        let vb = (u - 1 + n) % n;
+        if dist[u] + backward[u] < dist[vb] {
+            dist[vb] = dist[u] + backward[u];
+        }
+    }
+    dist[to]
+}
+
+fn oracle(forward: Vec[i64],
+          backward: Vec[i64],
+          queries: Vec[i64]) -> i64 {
+    let mut cur: i64 = 0;
+    let mut total: i64 = 0;
+    for target in queries.iter() {
+        total += oracle_leg(forward, backward,
+            cur, *target);
+        cur = *target;
+    }
+    total
+}
+
+fn total_of(values: Vec[i64]) -> i64 {
+    let mut sum: i64 = 0;
+    for v in values.iter() {
+        sum += *v;
+    }
+    sum
+}
+
+fn min_edge(forward: Vec[i64],
+            backward: Vec[i64]) -> i64 {
+    let mut best = forward[0];
+    for v in forward.iter() {
+        best = best.min(*v);
+    }
+    for v in backward.iter() {
+        best = best.min(*v);
+    }
+    best
+}
+
+// The cost of serving every query walking
+// in one direction only: clockwise when
+// forward_only, counterclockwise otherwise.
+fn walk_cost(forward: Vec[i64],
+             backward: Vec[i64],
+             queries: Vec[i64],
+             forward_only: bool) -> i64 {
+    let n = forward.len();
+    let mut cur: i64 = 0;
+    let mut total: i64 = 0;
+    for target in queries.iter() {
+        let t = *target;
+        let mut x = cur;
+        while x != t {
+            if forward_only {
+                total += forward[x];
+                x = (x + 1) % n;
+            } else {
+                total += backward[x];
+                x = (x - 1 + n) % n;
+            }
+        }
+        cur = t;
+    }
+    total
+}
+
+struct Case {
+    forward: Vec[i64],
+    backward: Vec[i64],
+    queries: Vec[i64],
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> Case {
+    let n = 2 + next_random(mut seed) % 9;
+    let mut forward: Vec[i64] = [];
+    let mut backward: Vec[i64] = [];
+    let mut queries: Vec[i64] = [];
+    for _i in 0..n {
+        forward.push(1 + next_random(mut seed)
+            % 20);
+    }
+    for _i in 0..n {
+        backward.push(1 + next_random(mut seed)
+            % 20);
+    }
+    let qlen = 1 + next_random(mut seed) % 12;
+    let mut prev: i64 = 0;
+    for _i in 0..qlen {
+        let mut q = next_random(mut seed) % n;
+        if q == prev {
+            q = (q + 1) % n;
+        }
+        queries.push(q);
+        prev = q;
+    }
+    Case {
+        forward: forward,
+        backward: backward,
+        queries: queries,
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3540;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let forward = c.forward;
+        let backward = c.backward;
+        let queries = c.queries;
+        let n = forward.len();
+        let qlen = queries.len();
+        let last = queries[qlen - 1];
+        let want = oracle(forward, backward,
+            queries);
+        let a0 = a0_min_time(forward, backward,
+            queries);
+        let a1 = Solution1.min_time(forward,
+            backward, queries);
+        let a2 = a2_min_time_brute(forward,
+            backward, queries);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: every leg takes at least
+        // one step, so it costs at least the
+        // cheapest edge on the circle; and no
+        // leg costs more than the cheaper full
+        // lap, since each arc is part of one.
+        t.yes(want >= qlen
+            * min_edge(forward, backward));
+        t.yes(want <= qlen
+            * total_of(forward).min(
+                total_of(backward)));
+        // P3 scaling every edge time by 3
+        // scales the answer by 3.
+        let mut forward3: Vec[i64] = [];
+        let mut backward3: Vec[i64] = [];
+        for v in forward.iter() {
+            forward3.push(*v * 3);
+        }
+        for v in backward.iter() {
+            backward3.push(*v * 3);
+        }
+        t.eq(a0_min_time(forward3, backward3,
+            queries), want * 3);
+        // P4 appending one more query adds
+        // exactly that leg's oracle distance.
+        let extra = (last + 1) % n;
+        let mut appended = queries.clone();
+        appended.push(extra);
+        t.eq(Solution1.min_time(forward,
+            backward, appended),
+            want + oracle_leg(forward, backward,
+                last, extra));
+        // P5 dropping the last query subtracts
+        // exactly the last leg (the empty
+        // prefix of a one-query route costs 0).
+        let mut prefix: Vec[i64] = [];
+        for i in 0..qlen - 1 {
+            prefix.push(queries[i]);
+        }
+        let before_last = if qlen >= 2 {
+            queries[qlen - 2]
+        } else {
+            0
+        };
+        t.eq(a0_min_time(forward, backward,
+            prefix),
+            want - oracle_leg(forward, backward,
+                before_last, last));
+        // P6 serving the queries, returning to
+        // house 0, then serving them again
+        // costs twice the answer plus the
+        // return leg (a zero leg when the
+        // route already ends at house 0).
+        let mut doubled = queries.clone();
+        doubled.push(0);
+        for q in queries.iter() {
+            doubled.push(*q);
+        }
+        t.eq(a2_min_time_brute(forward,
+            backward, doubled),
+            2 * want + oracle_leg(forward,
+                backward, last, 0));
+        // P7 on a two-house circle both arcs
+        // of a leg are single edges, so the
+        // route 1, 0, 1 pays the cheaper edge
+        // out, the cheaper edge back, and the
+        // cheaper edge out again.
+        let f2: Vec[i64] = [forward[0],
+            backward[0]];
+        let b2: Vec[i64] = [backward[1],
+            forward[1]];
+        t.eq(a0_min_time(f2, b2, [1, 0, 1]),
+            2 * f2[0].min(b2[0])
+                + f2[1].min(b2[1]));
+        // P8 a single query costs exactly the
+        // oracle distance from house 0.
+        t.eq(Solution1.min_time(forward,
+            backward, [queries[0]]),
+            oracle_leg(forward, backward, 0,
+                queries[0]));
+        // P9 the two examples, on every arm.
+        t.eq(a0_min_time([1, 4, 4], [4, 1, 2],
+            [1, 2, 0, 2]), 12);
+        t.eq(Solution1.min_time([1, 4, 4],
+            [4, 1, 2], [1, 2, 0, 2]), 12);
+        t.eq(a2_min_time_brute([1, 4, 4],
+            [4, 1, 2], [1, 2, 0, 2]), 12);
+        t.eq(a0_min_time([1, 1, 1, 1],
+            [2, 2, 2, 2], [1, 2, 3, 0]), 4);
+        t.eq(Solution1.min_time([1, 1, 1, 1],
+            [2, 2, 2, 2], [1, 2, 3, 0]), 4);
+        t.eq(a2_min_time_brute([1, 1, 1, 1],
+            [2, 2, 2, 2], [1, 2, 3, 0]), 4);
+        // P10 choosing per leg never loses to
+        // walking every leg in one fixed
+        // direction.
+        t.yes(want <= walk_cost(forward,
+            backward, queries, true));
+        t.yes(want <= walk_cost(forward,
+            backward, queries, false));
+        // P11 each leg's first step costs at
+        // least the cheaper of the two edges
+        // out of its starting house, and the
+        // rest of the leg is positive.
+        let mut first_steps: i64 = 0;
+        let mut cur: i64 = 0;
+        for target in queries.iter() {
+            first_steps += forward[cur].min(
+                backward[cur]);
+            cur = *target;
+        }
+        t.yes(want >= first_steps);
+        // P12 reflecting the circle (house i
+        // becomes house (-i) % n, directions
+        // swapped) changes nothing.
+        let mut forward_r: Vec[i64] = [];
+        let mut backward_r: Vec[i64] = [];
+        let mut queries_r: Vec[i64] = [];
+        for i in 0..n {
+            forward_r.push(backward[(n - i) % n]);
+            backward_r.push(forward[(n - i) % n]);
+        }
+        for q in queries.iter() {
+            queries_r.push((n - *q) % n);
+        }
+        t.eq(a0_min_time(forward_r, backward_r,
+            queries_r), want);
+        // P13 the full tour 1, 2, ..., n - 1,
+        // 0 agrees with the oracle.
+        let mut tour: Vec[i64] = [];
+        for i in 1..n {
+            tour.push(i);
+        }
+        tour.push(0);
+        t.eq(a2_min_time_brute(forward,
+            backward, tour),
+            oracle(forward, backward, tour));
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        // P15 making forward[0] dearer by 10
+        // cannot help, and cannot hurt by more
+        // than 10 per leg (each leg uses that
+        // edge at most once).
+        let mut forward_up = forward.clone();
+        forward_up[0] += 10;
+        let raised = a0_min_time(forward_up,
+            backward, queries);
+        t.yes(raised >= want
+            and raised <= want + 10 * qlen);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

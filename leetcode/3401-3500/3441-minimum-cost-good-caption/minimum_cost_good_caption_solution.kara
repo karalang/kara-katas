@@ -1,0 +1,208 @@
+// LeetCode #3441: Minimum Cost Good Caption -- the
+// Solution arm: segment DP. A good caption is a
+// partition of the positions into blocks of length at
+// least 3, each block a single letter (adjacent blocks
+// may share a letter; that only merges them). So
+// best[pos], the minimum cost of the suffix starting
+// at pos, is the minimum over block ends e >= pos + 3
+// and block letters c of block_cost(pos, e, c) +
+// best[e]. Block costs are O(1) from cumulative prefix
+// counts and sums over the alphabet: how many letters
+// below c (and their sum) sit in the block, and how
+// many above. Reconstruction is greedy per character
+// against the same table -- forced while a block still
+// owes copies, otherwise the smallest letter whose
+// cheapest completion meets the remaining budget --
+// which yields the lexicographically smallest
+// minimum-cost caption. O(n^2 * 26) time for the table
+// (every start, end and letter), O(n * 26) space for
+// the prefix tables.
+
+// The cost of turning caption[lo..hi] into a block
+// of letter c, from the cumulative prefix counts and
+// sums: pc[i * 27 + k] counts letters < k among the
+// first i, ps[i * 27 + k] sums them. Letters below c
+// contribute c - letter each, letters above c
+// contribute letter - c each, letters equal to c
+// contribute nothing.
+fn block_cost(pc: Vec[i64], ps: Vec[i64], lo: i64, hi: i64, c: i64) -> i64 {
+    let cnt_lt = pc[hi * 27 + c] - pc[lo * 27 + c];
+    let sum_lt = ps[hi * 27 + c] - ps[lo * 27 + c];
+    let cnt_le = pc[hi * 27 + c + 1] - pc[lo * 27 + c + 1];
+    let sum_le = ps[hi * 27 + c + 1] - ps[lo * 27 + c + 1];
+    let sum_all = ps[hi * 27 + 26] - ps[lo * 27 + 26];
+    c * cnt_lt - sum_lt + (sum_all - sum_le) - c * (hi - lo - cnt_le)
+}
+
+// The cheapest completion from pos when the open
+// block has letter c and still needs `need` more
+// copies of c before it may end (need is 0, 1 or 2):
+// end the block at some e >= pos + need and pay the
+// segment optimum for the rest.
+fn completion_cost(pc: Vec[i64], ps: Vec[i64], best: Vec[i64], n: i64, pos: i64, c: i64, need: i64) -> i64 {
+    let mut out = 1000000000;
+    for e in pos + need..n + 1 {
+        if best[e] < 1000000000 {
+            out = out.min(block_cost(pc, ps, pos, e, c) + best[e]);
+        }
+    }
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn minimum_cost_good_caption(caption: String) -> String {
+        let n = caption.bytes().len();
+        if n < 3 {
+            return "";
+        }
+        let a: Vec[i64] = caption.bytes().iter().map(|b| (b - 97) as i64).collect();
+        let inf = 1000000000;
+        let mut pc: Vec[i64] = Vec.new();
+        let mut ps: Vec[i64] = Vec.new();
+        for _i in 0..27 {
+            pc.push(0);
+            ps.push(0);
+        }
+        for i in 0..n {
+            for k in 0..27 {
+                pc.push(pc[i * 27 + k] + if a[i] < k {
+                    1
+                } else {
+                    0
+                });
+                ps.push(ps[i * 27 + k] + if a[i] < k {
+                    a[i]
+                } else {
+                    0
+                });
+            }
+        }
+        // best[pos]: the minimum cost of caption[pos..]
+        // cut into blocks of length at least 3, each
+        // block one letter. best[n] = 0; a remainder of
+        // 1 or 2 letters cannot be cut, so it stays inf.
+        let mut best: Vec[i64] = Vec.new();
+        for _i in 0..n + 1 {
+            best.push(inf);
+        }
+        best[n] = 0;
+        for pos in (0..n).rev() {
+            for e in pos + 3..n + 1 {
+                if best[e] < inf {
+                    for c in 0..26 {
+                        let v = block_cost(pc, ps, pos, e, c) + best[e];
+                        if v < best[pos] {
+                            best[pos] = v;
+                        }
+                    }
+                }
+            }
+        }
+        // Greedy reconstruction one character at a
+        // time: inside a block that still owes copies
+        // the letter is forced; otherwise take the
+        // smallest letter whose cheapest completion
+        // (continue the open block, or start a new one
+        // that must reach length 3) meets the budget.
+        let mut out: Vec[u8] = Vec.new();
+        let mut budget = best[0];
+        let mut cur = 26;
+        let mut run = 0;
+        let mut pos = 0;
+        while pos < n {
+            if run >= 1 and run < 3 {
+                let next_cost = completion_cost(pc, ps, best, n, pos + 1, cur, 2 - run);
+                out.push(b'a' + cur as u8);
+                budget = next_cost;
+                run += 1;
+                pos += 1;
+            } else {
+                for c in 0..26 {
+                    let next_cost = if c == cur {
+                        completion_cost(pc, ps, best, n, pos + 1, c, 0)
+                    } else {
+                        completion_cost(pc, ps, best, n, pos + 1, c, 2)
+                    };
+                    if (c - a[pos]).abs() + next_cost == budget {
+                        out.push(b'a' + c as u8);
+                        budget = next_cost;
+                        run = if c == cur {
+                            3
+                        } else {
+                            1
+                        };
+                        cur = c;
+                        pos += 1;
+                        break;
+                    }
+                }
+            }
+        }
+        String.from_utf8(out).unwrap()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(ans: own String) -> String {
+    if ans == "" {
+        "[]"
+    } else {
+        ans
+    }
+}
+
+// Fold an answer into the checksum character by
+// character (letter value 1..26); the empty answer
+// folds in a single 0.
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let bytes = ans.bytes();
+    if bytes.len() == 0 {
+        return check * 131 % 1000000007;
+    }
+    let mut out = check;
+    for i in 0..bytes.len() {
+        out = (out * 131 + bytes[i] - 96) % 1000000007;
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m` -- a small
+// alphabet, so equal-cost captions and the
+// lexicographic tie-break occur often.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [show(Solution.minimum_cost_good_caption("cdcd")), show(Solution.minimum_cost_good_caption("aca")), show(Solution.minimum_cost_good_caption("bc")), show(Solution.minimum_cost_good_caption("")), show(Solution.minimum_cost_good_caption("a")), show(Solution.minimum_cost_good_caption("ab")), show(Solution.minimum_cost_good_caption("aaa")), show(Solution.minimum_cost_good_caption("abc")), show(Solution.minimum_cost_good_caption("zyx")), show(Solution.minimum_cost_good_caption("aaabbb")), show(Solution.minimum_cost_good_caption("abca")), show(Solution.minimum_cost_good_caption("aabbaa")), show(Solution.minimum_cost_good_caption("abcd")), show(Solution.minimum_cost_good_caption("dcba")), show(Solution.minimum_cost_good_caption("aaab")), show(Solution.minimum_cost_good_caption("abbb")), show(Solution.minimum_cost_good_caption("aabbcc")), show(Solution.minimum_cost_good_caption("zzz"))];
+    println(shown.join(" | "));
+    // the big case: "aaabbbcccddd" repeated 25 times,
+    // length 300 and already good, so it is its own
+    // answer at cost 0 -- chosen so all three arms
+    // run the same harness (the brute arm's seeded
+    // cost-0 incumbent prunes every deviation, and
+    // the segment arm's O(n^2) table stays small).
+    // The answer is folded into a checksum rather
+    // than printed at length 300.
+    let big = "aaabbbcccddd".repeat(25);
+    println(f"big case: length 300, answer checksum {fold_answer(0, Solution.minimum_cost_good_caption(big))}");
+    // 2000 random cases: 1..12 letters over the first
+    // 2..5 letters of the alphabet.
+    let mut seed = 3441;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 2 + next_random(mut seed) % 4;
+        let s = random_string(mut seed, n, m);
+        check = fold_answer(check, Solution.minimum_cost_good_caption(s));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

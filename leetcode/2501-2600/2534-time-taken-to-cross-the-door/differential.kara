@@ -1,0 +1,338 @@
+// LeetCode #2534: Time Taken to Cross the Door --
+// differential test of the three arms against a waiting-list
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..12 persons, arrival non-decreasing with steps
+// of 0..2 seconds, state a coin flip). The oracle keeps one
+// waiting list in index order: each second it adds whoever
+// has arrived, picks the first waiter going the preferred
+// way (exit after an idle second, else the previous
+// direction) or the first waiter if none goes that way, and
+// rebuilds the list without them -- no per-direction queues,
+// no head indices, no idle jump, no full-array rescan.
+
+// ---- time_taken.kara ----
+// LeetCode #2534: Time Taken to Cross the Door --
+// the star arm: event-driven two-queue simulation. Waiting
+// enterers and exiters each keep their own queue (a Vec read
+// through a head index, so popping the front is O(1) and no
+// element ever shifts); `pref` is the direction the door
+// favours next -- the direction used in the previous second,
+// or exit (1) after an idle second. Unlike a plain
+// second-by-second loop, when both queues are empty the
+// clock jumps straight to the next arrival and `pref`
+// resets to exit, so idle stretches cost nothing and the
+// loop body runs once per person. Arrivals are
+// non-decreasing, so a single pointer enqueues everyone who
+// has arrived by the current second, in index order, which
+// is what makes each queue's front the smallest waiting
+// index in that direction. When both directions wait, the
+// preferred queue's front crosses; when only one waits, it
+// crosses and becomes the new preference. An empty input,
+// outside the stated constraints, answers an empty array.
+// O(n) time, O(n) extra space for the queues and answer.
+
+fn a0_time_taken(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+    let n = arrival.len();
+    let mut ans: Vec[i64] = Vec.filled(n, 0);
+    let mut enter: Vec[i64] = Vec.new();
+    let mut exit: Vec[i64] = Vec.new();
+    let mut enter_head = 0;
+    let mut exit_head = 0;
+    let mut i = 0;
+    let mut t = 0;
+    let mut pref = 1;
+    while i < n or enter_head < enter.len() or exit_head < exit.len() {
+        if enter_head >= enter.len() and exit_head >= exit.len()
+                and i < n and arrival[i] > t {
+            // idle until the next arrival: jump, and the
+            // door's preference resets to exit
+            t = arrival[i];
+            pref = 1;
+        }
+        while i < n and arrival[i] <= t {
+            if state[i] == 0 { enter.push(i); } else { exit.push(i); }
+            i += 1;
+        }
+        let choose_enter = enter_head < enter.len()
+            and (pref == 0 or exit_head >= exit.len());
+        if choose_enter {
+            ans[enter[enter_head]] = t;
+            enter_head += 1;
+            pref = 0;
+        } else {
+            ans[exit[exit_head]] = t;
+            exit_head += 1;
+            pref = 1;
+        }
+        t += 1;
+    }
+    ans
+}
+
+// ---- time_taken_solution.kara ----
+// LeetCode #2534: Time Taken to Cross the Door --
+// the Solution1 arm: the classic second-by-second simulation
+// with two VecDeque queues indexed by direction, q[0] for
+// enterers and q[1] for exiters. `st` is the direction the
+// door favours: 1 (exit) initially and after any idle
+// second, otherwise the direction that crossed in the
+// previous second. Each second first enqueues everyone who
+// has arrived by then -- arrivals are non-decreasing, so a
+// single pointer does it, in index order, making each
+// queue's front the smallest waiting index in that
+// direction. If both queues wait, q[st]'s front crosses; if
+// only one waits, it crosses and st follows it; if neither
+// waits, the second is idle and st resets to 1. The clock
+// ticks through idle seconds one at a time where the star
+// arm jumps over them, which the constraints keep cheap:
+// arrival[i] <= n, so the whole run is O(n) seconds. An
+// empty input, outside the stated constraints, answers an
+// empty array.
+// O(n + max arrival) time, O(n) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn time_taken(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+        let n = arrival.len();
+        let mut ans: Vec[i64] = Vec.filled(n, 0);
+        let mut q: Vec[VecDeque[i64]] = [VecDeque.new(), VecDeque.new()];
+        let mut t = 0;
+        let mut i = 0;
+        let mut st = 1;
+        while i < n or not q[0].is_empty() or not q[1].is_empty() {
+            while i < n and arrival[i] <= t {
+                q[state[i]].push_back(i);
+                i += 1;
+            }
+            if not q[0].is_empty() and not q[1].is_empty() {
+                ans[q[st].pop_front().unwrap()] = t;
+            } else if not q[0].is_empty() or not q[1].is_empty() {
+                st = if q[0].is_empty() { 1 } else { 0 };
+                ans[q[st].pop_front().unwrap()] = t;
+            } else {
+                st = 1;
+            }
+            t += 1;
+        }
+        ans
+    }
+}
+
+// ---- time_taken_brute.kara ----
+// LeetCode #2534: Time Taken to Cross the Door --
+// the brute arm: the rules read literally, with no queues at
+// all. `ans` starts at -1 (not yet crossed) and `prev` is
+// the direction that crossed in the previous second, or -1
+// if the door was idle then. Every second, the whole array
+// is rescanned for who may cross: first in the preferred
+// direction -- prev itself, or exit (1) when prev is -1 or
+// 1 -- taking the smallest index among those who have
+// arrived and not yet crossed; failing that, the other
+// direction, again smallest index first; failing that, the
+// second is idle and prev resets to -1. Nothing is
+// remembered between seconds beyond ans and prev, so each
+// of the O(n + max arrival) seconds costs a full scan. An
+// empty input, outside the stated constraints, answers an
+// empty array.
+// O(n * (n + max arrival)) time, O(n) for the answer; the
+// harness keeps n <= 12 in its random cases.
+
+fn a2_time_taken(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+    let n = arrival.len();
+    let mut ans: Vec[i64] = Vec.filled(n, -1);
+    let mut remaining = n;
+    let mut t = 0;
+    let mut prev = -1;
+    while remaining > 0 {
+        let pref = if prev == 0 { 0 } else { 1 };
+        let mut pick = -1;
+        for pass in 0..2 {
+            let dir = if pass == 0 { pref } else { 1 - pref };
+            for i in 0..n {
+                if ans[i] == -1 and arrival[i] <= t and state[i] == dir {
+                    pick = i;
+                    break;
+                }
+            }
+            if pick != -1 { break; }
+        }
+        if pick == -1 {
+            prev = -1;
+        } else {
+            ans[pick] = t;
+            prev = state[pick];
+            remaining -= 1;
+        }
+        t += 1;
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// one waiting list, rebuilt without the crosser each second
+fn oracle(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+    let n = arrival.len();
+    let mut ans: Vec[i64] = Vec.filled(n, 0);
+    let mut waiting: Vec[i64] = Vec.new();
+    let mut i = 0;
+    let mut t = 0;
+    let mut pref = 1;
+    let mut done = 0;
+    while done < n {
+        while i < n and arrival[i] <= t {
+            waiting.push(i);
+            i += 1;
+        }
+        if waiting.len() == 0 {
+            pref = 1;
+        } else {
+            let mut pick = waiting[0];
+            for p in waiting.iter() {
+                if state[p] == pref { pick = p; break; }
+            }
+            ans[pick] = t;
+            pref = state[pick];
+            done += 1;
+            let mut rest: Vec[i64] = Vec.new();
+            for p in waiting.iter() {
+                if p != pick { rest.push(p); }
+            }
+            waiting = rest;
+        }
+        t += 1;
+    }
+    ans
+}
+
+fn vec_eq(a: Vec[i64], b: Vec[i64]) -> bool {
+    if a.len() != b.len() { return false; }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false; }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 persons, arrival
+// non-decreasing with steps of 0..2, state a coin flip
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut arrival: Vec[i64] = Vec.new();
+    let mut state: Vec[i64] = Vec.new();
+    let mut t = 0;
+    for i in 0..n {
+        let step = next_random(mut seed) % 3;
+        if i > 0 { t += step; }
+        arrival.push(t);
+        state.push(next_random(mut seed) % 2);
+    }
+    (arrival, state)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2534;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (arrival, state) = random_case(mut seed);
+        let n = arrival.len();
+        let want = oracle(arrival, state);
+        let a0 = a0_time_taken(arrival, state);
+        let a1 = Solution1.time_taken(arrival, state);
+        let a2 = a2_time_taken(arrival, state);
+        t.yes(vec_eq(a0, want));  // P1 arms = waiting-list oracle
+        t.yes(vec_eq(a1, want));
+        t.yes(vec_eq(a2, want));
+        // P2 nobody crosses before arriving, and no two
+        // persons share a second
+        let mut sane = true;
+        for i in 0..n {
+            if a0[i] < arrival[i] { sane = false; }
+            for j in (i + 1)..n {
+                if a0[i] == a0[j] { sane = false; }
+            }
+        }
+        t.yes(sane);
+        // P3 shifting every arrival by the same amount shifts
+        // every crossing by that amount -- the door starts
+        // idle either way
+        let mut shifted_arrival: Vec[i64] = Vec.new();
+        let mut shifted_want: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted_arrival.push(arrival[i] + 7);
+            shifted_want.push(a0[i] + 7);
+        }
+        t.yes(vec_eq(a0_time_taken(shifted_arrival, state), shifted_want));
+        // P4 if everyone enters, index order is crossing
+        // order and each crossing is the later of arriving
+        // and the second after the previous crossing
+        let zeros: Vec[i64] = Vec.filled(n, 0);
+        let mut enter_want: Vec[i64] = Vec.new();
+        let mut clock = -1;
+        for i in 0..n {
+            clock = arrival[i].max(clock + 1);
+            enter_want.push(clock);
+        }
+        t.yes(vec_eq(a0_time_taken(arrival, zeros), enter_want));
+        // P5 if everyone arrives at 0, the exit preference
+        // never lapses: all exiters cross first in index
+        // order, then all enterers in index order
+        let mut burst_want: Vec[i64] = Vec.filled(n, 0);
+        let mut slot = 0;
+        for dir in [1, 0] {
+            for i in 0..n {
+                if state[i] == dir {
+                    burst_want[i] = slot;
+                    slot += 1;
+                }
+            }
+        }
+        t.yes(vec_eq(a0_time_taken(zeros, state), burst_want));
+        // P6 appending a person who arrives long after
+        // everyone has crossed changes nothing for the rest,
+        // and they cross on arrival
+        let mut max_ans = 0;
+        let mut max_arrival = 0;
+        let mut min_ans = a0[0];
+        for i in 0..n {
+            if a0[i] > max_ans { max_ans = a0[i]; }
+            if a0[i] < min_ans { min_ans = a0[i]; }
+            if arrival[i] > max_arrival { max_arrival = arrival[i]; }
+        }
+        let mut late_arrival = arrival.clone();
+        let mut late_state = state.clone();
+        late_arrival.push(max_ans + 10);
+        late_state.push(n % 2);
+        let late = a0_time_taken(late_arrival, late_state);
+        let mut late_ok = late[n] == max_ans + 10;
+        for i in 0..n {
+            if late[i] != a0[i] { late_ok = false; }
+        }
+        t.yes(late_ok);
+        // P7 the first crossing is at the earliest arrival,
+        // and the last is no later than the last arrival
+        // plus a full queue of n - 1 ahead of them
+        t.yes(min_ans == arrival[0] and max_ans <= max_arrival + n - 1);
+        t.yes(vec_eq(a0, a1));  // P8 arms agree
+        t.yes(vec_eq(a0, a2));
+        for v in want.iter() {
+            check = (check * 131 + v) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

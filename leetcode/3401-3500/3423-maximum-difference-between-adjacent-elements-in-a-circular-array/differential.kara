@@ -1,0 +1,198 @@
+// LeetCode #3423: Maximum Difference Between
+// Adjacent Elements in a Circular Array --
+// differential test of the three arms against a
+// literal all-pairs oracle, with ten more properties.
+// Cases are random arrays from the LCG (0..12 values
+// in -100..100, so the out-of-constraint empty and
+// single-element shapes occur too), plus fixed empty,
+// single-element and large-value cases up front.
+
+// ---- maximum_difference_between_adjacent_elements_in_a_circular_array.kara ----
+
+fn a0_max_adjacent_distance(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 2 {
+        return 0;
+    }
+    let inner = nums.windows(2).iter()
+        .map(|w| (w[1] - w[0]).abs())
+        .max().unwrap_or(0);
+    inner.max((nums[0] - nums[n - 1]).abs())
+}
+
+// ---- maximum_difference_between_adjacent_elements_in_a_circular_array_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_adjacent_distance(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n == 0 {
+            return 0;
+        }
+        (0..n).fold(0, |best, i|
+            best.max((nums[(i + 1) % n] - nums[i]).abs()))
+    }
+}
+
+// ---- maximum_difference_between_adjacent_elements_in_a_circular_array_brute.kara ----
+
+fn a2_max_adjacent_distance(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut diffs: Vec[i64] = Vec.new();
+    for i in 0..n {
+        diffs.push((nums[(i + 1) % n] - nums[i]).abs());
+    }
+    diffs.sort();
+    diffs.last().unwrap_or(0)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every ordered pair (i, j) is examined
+// and kept only when j is literally the circular
+// successor of i -- j = i + 1, or i is the last index
+// and j = 0 -- and the largest absolute difference
+// among the kept pairs is the answer. No arm searches
+// the pair space this way: the star reads windows,
+// the solution folds a modulo index scan, and the
+// brute collects the differences and sorts them.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for i in 0..n {
+        for j in 0..n {
+            if j == i + 1 or (i == n - 1 and j == 0) {
+                ans = ans.max((nums[j] - nums[i]).abs());
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the empty array, a single
+    // element, and values far beyond +-100, on all
+    // three arms and the oracle.
+    t.eq(a0_max_adjacent_distance([]), 0);
+    t.eq(Solution1.max_adjacent_distance([]), 0);
+    t.eq(a2_max_adjacent_distance([]), 0);
+    t.eq(oracle([]), 0);
+    t.eq(a0_max_adjacent_distance([7]), 0);
+    t.eq(Solution1.max_adjacent_distance([7]), 0);
+    t.eq(a2_max_adjacent_distance([7]), 0);
+    t.eq(oracle([7]), 0);
+    t.eq(a0_max_adjacent_distance([1000000, -1000000, 0]), 2000000);
+    t.eq(Solution1.max_adjacent_distance([1000000, -1000000, 0]), 2000000);
+    t.eq(a2_max_adjacent_distance([1000000, -1000000, 0]), 2000000);
+    t.eq(oracle([1000000, -1000000, 0]), 2000000);
+    let mut seed = 3423;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 13;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 201 - 100);
+        }
+        let want = oracle(nums);
+        let a0 = a0_max_adjacent_distance(nums);
+        let a1 = Solution1.max_adjacent_distance(nums);
+        let a2 = a2_max_adjacent_distance(nums);
+        t.eq(a0, want);  // P1 arms = all-pairs oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut lo = 0;
+        let mut hi = 0;
+        if n > 0 {
+            lo = nums[0];
+            hi = nums[0];
+            for i in 0..n {
+                lo = lo.min(nums[i]);
+                hi = hi.max(nums[i]);
+            }
+        }
+        // P2 bounds: a difference is never negative and
+        // never exceeds the whole value range.
+        t.yes(want >= 0 and want <= hi - lo);
+        // P3 rotation invariance: the circle has no
+        // starting point, so rotating left by one
+        // changes nothing.
+        let mut rotated: Vec[i64] = Vec.new();
+        for i in 0..n {
+            rotated.push(nums[(i + 1) % n]);
+        }
+        t.eq(a0_max_adjacent_distance(rotated), want);
+        // P4 reversal invariance: reading the circle
+        // the other way round pairs the same neighbours.
+        let mut reversed: Vec[i64] = Vec.new();
+        for i in 0..n {
+            reversed.push(nums[n - 1 - i]);
+        }
+        t.eq(Solution1.max_adjacent_distance(reversed), want);
+        // P5 scaling every value by 3 scales every
+        // difference, and so the answer, by 3.
+        let mut scaled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            scaled.push(nums[i] * 3);
+        }
+        t.eq(a0_max_adjacent_distance(scaled), 3 * want);
+        // P6 negation invariance: flipping every sign
+        // flips every signed difference, not its size.
+        let mut negated: Vec[i64] = Vec.new();
+        for i in 0..n {
+            negated.push(-nums[i]);
+        }
+        t.eq(a2_max_adjacent_distance(negated), want);
+        // P7 translation invariance: adding 7 to every
+        // value cancels in every difference.
+        let mut shifted: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted.push(nums[i] + 7);
+        }
+        t.eq(a0_max_adjacent_distance(shifted), want);
+        // P8 sorted ascending, the wrap pair is the
+        // whole range and no inner gap can beat it, so
+        // the answer is exactly hi - lo (0 when the
+        // array is empty or a single element).
+        let mut sorted = nums.clone();
+        sorted.sort();
+        t.eq(a0_max_adjacent_distance(sorted), hi - lo);
+        // P9 doubling every element inserts a 0
+        // difference beside each original one and keeps
+        // the wrap difference, so the answer is the same.
+        let mut doubled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            doubled.push(nums[i]);
+            doubled.push(nums[i]);
+        }
+        t.eq(Solution1.max_adjacent_distance(doubled), want);
+        // P10 a two-element array answers the pair's
+        // difference, scored twice around the circle.
+        let a = if n > 0 { nums[0] } else { 3 };
+        let b = if n > 1 { nums[n - 1] } else { -4 };
+        t.eq(a2_max_adjacent_distance([a, b]), (b - a).abs());
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

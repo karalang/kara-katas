@@ -1,0 +1,87 @@
+// LeetCode #2181: Merge Nodes in Between Zeros --
+// the Solution arm: the iterator reading. There is no
+// split-by-predicate on a Vec iterator (split is a string method),
+// so the segment sums come from scan: the state is the running
+// segment sum, each zero emits the sum it closes and resets the
+// state, and every non-zero emits a -1 placeholder that filter
+// drops. The leading zero closes an empty segment and emits 0,
+// which the same filter drops (segment values are positive, so a
+// real segment sum is never 0). Kara's scan closure takes the
+// state by value and returns Some((next_state, item)) -- unlike
+// Rust's scan, which lends the state to be written in place; the
+// compiler's diagnostic spells out the translation. A fold
+// carrying (Vec, sum) also works, but scan keeps the pipeline a
+// single expression with no accumulator Vec threaded by hand.
+
+struct Solution {}
+
+impl Solution {
+    fn merge_nodes_between_zeros(head: Vec[i64]) -> Vec[i64] {
+        head.iter().scan(0, |sum, x| {
+            let next = if x == 0 { 0 } else { sum + x };
+            Some((next, if x == 0 { sum } else { -1 }))
+        }).filter(|s| s > 0).collect()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(v: Vec[i64]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn fold_check(check: i64, out: Vec[i64]) -> i64 {
+    let mut c = (check * 131 + out.len()) % 1000000007;
+    for got in out.iter() {
+        c = (c * 131 + got) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(Solution.merge_nodes_between_zeros([0, 3, 1, 0, 4, 5, 2, 0])),
+        show(Solution.merge_nodes_between_zeros([0, 1, 0, 3, 0, 2, 2, 0])),
+        show(Solution.merge_nodes_between_zeros([0, 1, 0])),
+        show(Solution.merge_nodes_between_zeros([0, 1000, 1000, 0])),
+        show(Solution.merge_nodes_between_zeros([0, 5, 0, 5, 0, 5, 0])),
+        show(Solution.merge_nodes_between_zeros([0, 1, 2, 3, 4, 0])),
+    ];
+    println(shown.join(" "));
+    // the big line: one long list, 10000 values (i % 1000) + 1 for
+    // i in 1..10000, a zero after every 97th value and at both ends.
+    let mut big: Vec[i64] = Vec.new();
+    big.push(0);
+    for i in 1..10001 {
+        big.push(i % 1000 + 1);
+        if i % 97 == 0 { big.push(0); }
+    }
+    big.push(0);
+    let out = Solution.merge_nodes_between_zeros(big);
+    let total = out.iter().sum();
+    println(f"big case: {out.len()} segments, sum {total}, checksum {fold_check(0, out)}");
+    // 2000 random lists: 1..8 segments of 1..10 values in 1..1000,
+    // zeros at both ends and between segments.
+    let mut seed = 2181;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let mut head: Vec[i64] = Vec.new();
+        head.push(0);
+        let segments = 1 + next_random(mut seed) % 8;
+        for _seg in 0..segments {
+            let len = 1 + next_random(mut seed) % 10;
+            for _v in 0..len {
+                head.push(1 + next_random(mut seed) % 1000);
+            }
+            head.push(0);
+        }
+        check = fold_check(check, Solution.merge_nodes_between_zeros(head));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

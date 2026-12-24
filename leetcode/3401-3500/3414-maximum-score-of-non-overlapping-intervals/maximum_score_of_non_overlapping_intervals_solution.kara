@@ -1,0 +1,162 @@
+// LeetCode #3414: Maximum Score of Non-overlapping
+// Intervals -- the Solution arm: sort by end, then
+// the classic weighted-interval-scheduling DP over
+// prefixes. Intervals are [l, r, weight] with both
+// ends inclusive, so two are non-overlapping only
+// when one ends strictly before the other starts
+// (r1 < l2); sharing an endpoint is overlapping.
+// Choose up to four pairwise non-overlapping
+// intervals of maximum total weight and return their
+// original indices, sorted ascending, lexicographically
+// smallest among the optima.
+//
+// The intervals are tagged with their original index
+// and sorted by (r, l, index). dp[i][k] is the best
+// (score, index list) using exactly k intervals among
+// the first i in that order -- exactly k, not at most
+// k, so both candidates at every state have the same
+// length and inserting this interval's index into a
+// sub-list preserves the sub-lists' lexicographic
+// order. The transition skips interval i - 1
+// (dp[i - 1][k]) or takes it on top of the best
+// k - 1 among its predecessors, the intervals ending
+// strictly before it starts, counted by partition_point
+// on the ends (dp[p][k - 1] plus this weight). Ties on
+// score keep the lexicographically smaller list, which
+// the Vec comparison spells directly. The answer is
+// the best dp[n][k] over k = 0..4, score first, then
+// lexicographic. Infeasible states carry score -1;
+// weights are at least 1 by the constraints, so no
+// feasible score is negative, and four weights of up
+// to 10^9 sum past i32, hence i64 throughout.
+// O(n log n) time, O(n) space.
+
+fn insert_sorted(list: Vec[i64], x: i64) -> Vec[i64] {
+    let mut out = list.clone();
+    let pos = out.partition_point(|y| y < x);
+    out.insert(pos, x);
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn maximum_weight(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+        let n = intervals.len();
+        let mut seg: Vec[(i64, i64, i64, i64)] = intervals.iter().enumerate()
+            .map(|(i, s)| (s.1, s.0, i, s.2)).collect();
+        seg.sort();
+        let ends: Vec[i64] = seg.iter().map(|s| s.0).collect();
+        // flat states: index i * 5 + k
+        let mut score: Vec[i64] = Vec.filled((n + 1) * 5, -1);
+        let mut pick: Vec[Vec[i64]] = Vec.filled((n + 1) * 5, Vec.new());
+        for i in 0..=n {
+            score[i * 5] = 0;
+        }
+        for i in 1..=n {
+            let (_r, l, idx, w) = seg[i - 1];
+            let p = ends.partition_point(|e| e < l);
+            for k in 1..=4 {
+                // skip interval i - 1
+                let mut best = score[(i - 1) * 5 + k];
+                let mut best_pick = pick[(i - 1) * 5 + k].clone();
+                // take it, on top of k - 1 predecessors
+                let sub = score[p * 5 + k - 1];
+                if sub >= 0 {
+                    let cand = sub + w;
+                    let cand_pick = insert_sorted(pick[p * 5 + k - 1], idx);
+                    if cand > best or (cand == best and cand_pick < best_pick) {
+                        best = cand;
+                        best_pick = cand_pick;
+                    }
+                }
+                score[i * 5 + k] = best;
+                pick[i * 5 + k] = best_pick;
+            }
+        }
+        let mut ans: Vec[i64] = Vec.new();
+        let mut ans_score = -1;
+        for k in 0..=4 {
+            let s = score[n * 5 + k];
+            if s > ans_score or (s == ans_score and pick[n * 5 + k] < ans) {
+                ans_score = s;
+                ans = pick[n * 5 + k].clone();
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: Vec[i64]) -> i64 {
+    let mut c = (check * 131 + got.len() + 1) % 1000000007;
+    for x in got.iter() {
+        c = (c * 131 + x + 1) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[Vec[i64]] = [
+        Solution.maximum_weight([(1, 3, 2), (4, 5, 2), (1, 5, 5), (6, 9, 3), (6, 7, 1), (8, 9, 1)]),
+        Solution.maximum_weight([(5, 8, 1), (6, 7, 7), (4, 7, 3), (9, 10, 6), (7, 8, 2), (11, 14, 3), (3, 5, 5)]),
+        Solution.maximum_weight([]),
+        Solution.maximum_weight([(5, 5, 7)]),
+        Solution.maximum_weight([(1, 3, 5), (3, 5, 5), (4, 6, 5)]),
+        Solution.maximum_weight([(1, 3, 5), (4, 6, 5)]),
+        Solution.maximum_weight([(1, 10, 5), (2, 3, 5), (4, 5, 5)]),
+        Solution.maximum_weight([(1, 2, 5), (1, 2, 5), (3, 4, 5)]),
+        Solution.maximum_weight([(1, 100, 100), (1, 2, 1), (3, 4, 1), (5, 6, 1), (7, 8, 1)]),
+        Solution.maximum_weight([(1, 1, 1), (2, 2, 2), (3, 3, 3), (4, 4, 4), (5, 5, 5), (6, 6, 6)]),
+        Solution.maximum_weight([(1, 4, 10), (1, 2, 5), (3, 4, 5)]),
+        Solution.maximum_weight([(1, 2, 5), (3, 4, 5), (1, 4, 10)]),
+        Solution.maximum_weight([(1, 10, 3), (2, 9, 7), (3, 8, 7)]),
+        Solution.maximum_weight([(10, 11, 5), (1, 2, 5), (5, 6, 5)]),
+        Solution.maximum_weight([(1, 3, 4), (2, 5, 6), (4, 6, 4)]),
+        Solution.maximum_weight([(1, 2, 1000000000), (3, 4, 1000000000), (5, 6, 1000000000), (7, 8, 1000000000), (9, 10, 1000000000)]),
+        Solution.maximum_weight([(1, 100, 50), (2, 3, 20), (4, 5, 20), (6, 7, 20)]),
+        Solution.maximum_weight([(1, 2, 5), (1, 2, 5), (1, 2, 5)]),
+        Solution.maximum_weight([(1, 4, 3), (3, 6, 3), (5, 8, 3), (7, 10, 3)]),
+        Solution.maximum_weight([(2, 2, 1), (1, 1, 100), (3, 3, 1), (4, 4, 1), (5, 5, 1)]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(parts.join(" "));
+    // the big line: 120 intervals [3j + 1, 3j + 7] with
+    // weight (37j mod 89) + 1 for j in 0..120, handed
+    // over in reverse order so the sort has work to do.
+    // Each interval overlaps its next two neighbours
+    // (the second only at the shared endpoint), so a
+    // choice spaces its picks at least three apart.
+    // 120 is sized so the brute arm can still enumerate
+    // its C(120, 4) ~ 8.2M four-subsets.
+    let big: Vec[(i64, i64, i64)] = (0..120).map(|i| {
+        let j = 119 - i;
+        (3 * j + 1, 3 * j + 7, (j * 37) % 89 + 1)
+    }).collect();
+    println(f"big case: {Solution.maximum_weight(big)}");
+    // 2000 random cases: 1..12 intervals with l in
+    // 1..12, length 0..6 and weight 1..9, so overlaps
+    // and score ties (the lexicographic tie-break) are
+    // both common. Small enough for the brute arm to
+    // enumerate every subset of up to four.
+    let mut seed = 3414;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut intervals: Vec[(i64, i64, i64)] = Vec.new();
+        for _j in 0..n {
+            let l = 1 + next_random(mut seed) % 12;
+            let len = next_random(mut seed) % 7;
+            let w = 1 + next_random(mut seed) % 9;
+            intervals.push((l, l + len, w));
+        }
+        check = fold_check(check, Solution.maximum_weight(intervals));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

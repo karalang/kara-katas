@@ -1,0 +1,146 @@
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// the brute arm: literal constraint propagation. Start every cell
+// at 1 and repeatedly scan every pair of cells sharing a row or a
+// column; whenever the originally smaller cell's rank is not
+// strictly below the larger cell's, raise the larger cell to one
+// above it. Ranks only rise, each rise is forced by a constraint
+// any valid assignment must meet, and the scan stops exactly when
+// every constraint holds -- so the fixed point is the pointwise
+// smallest valid assignment, with no sorting or graph assumed.
+// Each pass costs O(m n (m + n)) and ranks rise at most m n times,
+// so the harness keeps grids small.
+
+fn minimize_maximum_brute(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    if m == 0 { return Vec.new(); }
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 1));
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in 0..m {
+            for c in 0..n {
+                for cc in 0..n {
+                    if grid[r][c] < grid[r][cc] and ans[r][c] >= ans[r][cc] {
+                        ans[r][cc] = ans[r][c] + 1;
+                        changed = true;
+                    }
+                }
+                for rr in 0..m {
+                    if grid[r][c] < grid[rr][c] and ans[r][c] >= ans[rr][c] {
+                        ans[rr][c] = ans[r][c] + 1;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn show(grid: Vec[Vec[i64]]) -> String {
+    if grid.len() == 0 { return "empty"; }
+    let mut rows: Vec[String] = Vec.new();
+    for row in grid.iter() {
+        let parts: Vec[String] = row.iter().map(|v| f"{v}").collect();
+        rows.push(parts.join(","));
+    }
+    rows.join(";")
+}
+
+fn fold(grid: Vec[Vec[i64]], check: mut ref i64, total: mut ref i64) {
+    for row in grid.iter() {
+        for got in row.iter() {
+            *total += got;
+            *check = (*check * 131 + got) % 1000000007;
+        }
+    }
+}
+
+// the grid holding 1..m*n in the permutation numbered `code` in
+// factorial (Lehmer-code) order, filled row by row
+fn perm_grid(code: i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    let k = m * n;
+    let mut pool: Vec[i64] = (1..k + 1).collect();
+    let mut vals: Vec[i64] = Vec.new();
+    let mut rest = code;
+    let mut size = k;
+    while size > 0 {
+        let mut fact = 1;
+        for i in 2..size { fact = fact * i; }
+        let idx = rest / fact;
+        rest = rest % fact;
+        vals.push(pool[idx]);
+        pool.remove(idx);
+        size -= 1;
+    }
+    let mut grid: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { grid[r][c] = vals[r * n + c]; }
+    }
+    grid
+}
+
+// a random grid of distinct values: 1..m*n shuffled by Fisher-Yates
+fn random_grid(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    let k = m * n;
+    let mut vals: Vec[i64] = (1..k + 1).collect();
+    let mut i = k - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        vals.swap(i, j);
+        i -= 1;
+    }
+    let mut grid: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { grid[r][c] = vals[r * n + c]; }
+    }
+    grid
+}
+
+fn main() {
+    let shown = [
+        minimize_maximum_brute([[3, 1], [2, 5]]),
+        minimize_maximum_brute([[10]]),
+        minimize_maximum_brute([[1, 2, 3]]),
+        minimize_maximum_brute([[3, 2, 1]]),
+        minimize_maximum_brute([[1], [2], [3]]),
+        minimize_maximum_brute([[2, 1], [4, 3]]),
+        minimize_maximum_brute([[5, 4], [3, 2]]),
+        minimize_maximum_brute([[1, 2, 3], [4, 5, 6], [7, 8, 9]]),
+        minimize_maximum_brute([[9, 8, 7], [6, 5, 4], [3, 2, 1]]),
+        minimize_maximum_brute([[1, 2, 6], [4, 3, 5]]),
+        minimize_maximum_brute(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|g| show(g)).collect();
+    println(shown_str.join(" "));
+    // the big line: every permutation of 1..m*n for the shapes
+    // 1x5, 5x1, 2x2, 2x3 and 3x2 -- 1704 grids, every relative
+    // order those shapes can take
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for (m, n) in [(1, 5), (5, 1), (2, 2), (2, 3), (3, 2)].iter() {
+        let mut combos = 1;
+        for i in 2..m * n + 1 { combos = combos * i; }
+        for code in 0..combos {
+            fold(minimize_maximum_brute(perm_grid(code, m, n)), mut check, mut total);
+        }
+    }
+    println(f"big sweep: 1704 combos, {total} rank in all, checksum {check}");
+    let mut seed = 2371;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        fold(minimize_maximum_brute(random_grid(mut seed, m, n)), mut check, mut total);
+    }
+    println(f"2000 random cases: {total} rank in all, checksum {check}");
+}

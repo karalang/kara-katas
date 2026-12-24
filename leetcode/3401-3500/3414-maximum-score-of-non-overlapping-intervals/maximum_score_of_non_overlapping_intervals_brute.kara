@@ -1,0 +1,153 @@
+// LeetCode #3414: Maximum Score of Non-overlapping
+// Intervals -- the brute arm: enumerate every subset
+// of up to four intervals by nested loops over
+// increasing original indices, so each candidate list
+// is already sorted ascending. Intervals are
+// [l, r, weight] with both ends inclusive, so two are
+// non-overlapping only when one ends strictly before
+// the other starts; sharing an endpoint is
+// overlapping, and a subset is scored only when every
+// pair in it is non-overlapping (a branch whose pair
+// overlaps is not extended, since no superset of it
+// can become valid). The best subset is kept by score
+// first, then by the lexicographically smaller list,
+// which the Vec comparison spells directly; the empty
+// subset, score 0, is the starting point. This is
+// O(n^4) subsets, hopeless at the constraint maximum
+// of 5 * 10^4 intervals, so the random cases keep n
+// at most 12 and the big case at 120. Weights sum in
+// i64: four weights of up to 10^9 pass i32.
+
+fn compatible(
+    intervals: ref Vec[(i64, i64, i64)],
+    a: i64,
+    b: i64,
+) -> bool {
+    intervals[a].1 < intervals[b].0 or intervals[b].1 < intervals[a].0
+}
+
+fn consider(
+    cand: own Vec[i64],
+    cand_score: i64,
+    best_score: mut ref i64,
+    best: mut ref Vec[i64],
+) {
+    if cand_score > *best_score
+        or (cand_score == *best_score and cand < *best)
+    {
+        *best_score = cand_score;
+        *best = cand;
+    }
+}
+
+fn maximum_weight_brute(intervals: Vec[(i64, i64, i64)]) -> Vec[i64] {
+    let n = intervals.len();
+    let mut best_score = 0;
+    let mut best: Vec[i64] = Vec.new();
+    for i in 0..n {
+        let wi = intervals[i].2;
+        consider([i], wi, mut best_score, mut best);
+        for j in i + 1..n {
+            if not compatible(intervals, i, j) {
+                continue;
+            }
+            let wij = wi + intervals[j].2;
+            consider([i, j], wij, mut best_score, mut best);
+            for k in j + 1..n {
+                if not compatible(intervals, i, k)
+                    or not compatible(intervals, j, k)
+                {
+                    continue;
+                }
+                let wijk = wij + intervals[k].2;
+                consider([i, j, k], wijk, mut best_score, mut best);
+                for m in k + 1..n {
+                    if not compatible(intervals, i, m)
+                        or not compatible(intervals, j, m)
+                        or not compatible(intervals, k, m)
+                    {
+                        continue;
+                    }
+                    consider(
+                        [i, j, k, m],
+                        wijk + intervals[m].2,
+                        mut best_score,
+                        mut best,
+                    );
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: Vec[i64]) -> i64 {
+    let mut c = (check * 131 + got.len() + 1) % 1000000007;
+    for x in got.iter() {
+        c = (c * 131 + x + 1) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[Vec[i64]] = [
+        maximum_weight_brute([(1, 3, 2), (4, 5, 2), (1, 5, 5), (6, 9, 3), (6, 7, 1), (8, 9, 1)]),
+        maximum_weight_brute([(5, 8, 1), (6, 7, 7), (4, 7, 3), (9, 10, 6), (7, 8, 2), (11, 14, 3), (3, 5, 5)]),
+        maximum_weight_brute([]),
+        maximum_weight_brute([(5, 5, 7)]),
+        maximum_weight_brute([(1, 3, 5), (3, 5, 5), (4, 6, 5)]),
+        maximum_weight_brute([(1, 3, 5), (4, 6, 5)]),
+        maximum_weight_brute([(1, 10, 5), (2, 3, 5), (4, 5, 5)]),
+        maximum_weight_brute([(1, 2, 5), (1, 2, 5), (3, 4, 5)]),
+        maximum_weight_brute([(1, 100, 100), (1, 2, 1), (3, 4, 1), (5, 6, 1), (7, 8, 1)]),
+        maximum_weight_brute([(1, 1, 1), (2, 2, 2), (3, 3, 3), (4, 4, 4), (5, 5, 5), (6, 6, 6)]),
+        maximum_weight_brute([(1, 4, 10), (1, 2, 5), (3, 4, 5)]),
+        maximum_weight_brute([(1, 2, 5), (3, 4, 5), (1, 4, 10)]),
+        maximum_weight_brute([(1, 10, 3), (2, 9, 7), (3, 8, 7)]),
+        maximum_weight_brute([(10, 11, 5), (1, 2, 5), (5, 6, 5)]),
+        maximum_weight_brute([(1, 3, 4), (2, 5, 6), (4, 6, 4)]),
+        maximum_weight_brute([(1, 2, 1000000000), (3, 4, 1000000000), (5, 6, 1000000000), (7, 8, 1000000000), (9, 10, 1000000000)]),
+        maximum_weight_brute([(1, 100, 50), (2, 3, 20), (4, 5, 20), (6, 7, 20)]),
+        maximum_weight_brute([(1, 2, 5), (1, 2, 5), (1, 2, 5)]),
+        maximum_weight_brute([(1, 4, 3), (3, 6, 3), (5, 8, 3), (7, 10, 3)]),
+        maximum_weight_brute([(2, 2, 1), (1, 1, 100), (3, 3, 1), (4, 4, 1), (5, 5, 1)]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(parts.join(" "));
+    // the big line: 120 intervals [3j + 1, 3j + 7] with
+    // weight (37j mod 89) + 1 for j in 0..120, handed
+    // over in reverse order. Enumerating its
+    // C(120, 4) ~ 8.2M four-subsets is this arm's whole
+    // cost here, which is what sizes the case.
+    let big: Vec[(i64, i64, i64)] = (0..120).map(|i| {
+        let j = 119 - i;
+        (3 * j + 1, 3 * j + 7, (j * 37) % 89 + 1)
+    }).collect();
+    println(f"big case: {maximum_weight_brute(big)}");
+    // 2000 random cases: 1..12 intervals with l in
+    // 1..12, length 0..6 and weight 1..9, so overlaps
+    // and score ties (the lexicographic tie-break) are
+    // both common. Small enough for the brute arm to
+    // enumerate every subset of up to four.
+    let mut seed = 3414;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut intervals: Vec[(i64, i64, i64)] = Vec.new();
+        for _j in 0..n {
+            let l = 1 + next_random(mut seed) % 12;
+            let len = next_random(mut seed) % 7;
+            let w = 1 + next_random(mut seed) % 9;
+            intervals.push((l, l + len, w));
+        }
+        check = fold_check(check, maximum_weight_brute(intervals));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

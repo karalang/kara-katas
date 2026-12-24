@@ -1,0 +1,129 @@
+// LeetCode #2548: Maximum Price to Fill a Bag --
+// the Solution arm: the same greedy fill, but the items
+// are decorated with their unit price as an f64 and sorted
+// by that float key, the way a first solution is usually
+// written. Each item becomes a (unit price, price, weight)
+// triple, the triples sort by unit price descending
+// through partial_cmp, and a fold over them threads the
+// (remaining capacity, total price) pair, taking
+// min(weight, remaining) of each. Where the star arm
+// compares ratios exactly by cross-multiplication, this
+// arm trusts the float ratio for the ordering; two ratios
+// that differ by less than f64 resolution at these
+// magnitudes (price and weight up to 10^4, so distinct
+// ratios differ by at least 10^-8) cannot occur. A
+// capacity of 0 answers 0 and a negative capacity -1,
+// outside the stated constraints.
+// O(n log n) time, O(n) extra space for the triples.
+
+struct Solution {}
+
+impl Solution {
+    fn max_price(items: Vec[Vec[i64]], capacity: i64) -> f64 {
+        if capacity < 0 { return -1.0; }
+        if capacity == 0 { return 0.0; }
+        let mut decorated: Vec[(f64, i64, i64)] = items.iter()
+            .map(|item| (item[0] as f64 / item[1] as f64, item[0], item[1]))
+            .collect();
+        decorated.sort_by(|a, b| b.0.partial_cmp(a.0).unwrap());
+        let (remaining, ans) = decorated.iter().fold(
+            (capacity, 0.0),
+            |(remaining, ans), (unit, price, weight)| {
+                let take = weight.min(remaining);
+                (remaining - take, ans + take as f64 * unit)
+            });
+        if remaining > 0 { -1.0 } else { ans }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the answer scaled to the statement's 10^-5 tolerance, as
+// an integer the checksum can fold in; -1 stays -1
+fn scaled(ans: f64) -> i64 {
+    if ans < 0.0 { -1 } else { (ans * 100000.0 + 0.5).floor() as i64 }
+}
+
+// a random case: 1..9 items, price and weight mostly 1..20
+// (so unit prices collide and tie often), with the
+// constraint extremes 10000 and 1 mixed in, and a capacity
+// of 1..60 -- sometimes past the total weight, so the -1
+// answer is exercised too
+fn random_case(seed: mut ref i64) -> (Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut items: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n {
+        let rp = next_random(mut seed);
+        let rw = next_random(mut seed);
+        let price = if rp % 16 == 0 { 10000 } else { 1 + rp % 20 };
+        let weight = if rw % 16 == 8 { 1 } else { 1 + rw % 20 };
+        items.push([price, weight]);
+    }
+    let capacity = 1 + next_random(mut seed) % 60;
+    (items, capacity)
+}
+
+fn main() {
+    let shown: Vec[f64] = [
+        Solution.max_price([[50, 1], [10, 8]], 5),
+        Solution.max_price([[100, 30]], 50),
+        Solution.max_price([[60, 10], [100, 20], [120, 30]], 50),
+        Solution.max_price([[10, 5]], 3),
+        Solution.max_price([[10, 5]], 5),
+        Solution.max_price([[10, 5]], 6),
+        Solution.max_price([[1, 10000]], 10000),
+        Solution.max_price([[10000, 1]], 1),
+        Solution.max_price([[10000, 1], [1, 10000]], 10001),
+        Solution.max_price([[3, 2], [5, 3], [7, 4]], 6),
+        Solution.max_price(Vec.new(), 1),
+        Solution.max_price([[5, 5]], 0),
+        Solution.max_price([[5, 5]], -1),
+        Solution.max_price([[2, 3], [3, 2]], 3),
+        Solution.max_price([[7, 3], [7, 3]], 4),
+        Solution.max_price([[1, 3]], 1),
+        Solution.max_price([[1, 3]], 2),
+        Solution.max_price([[8, 2], [9, 3], [4, 4]], 5),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v:.5}").collect();
+    println(shown_str.join(" "));
+    // the big line: every list of 1..3 items with price and
+    // weight each in 1..3 (base-9 codes over the nine item
+    // kinds) at every capacity 1..6 -- 4914 cases, feasible
+    // and infeasible alike
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..4 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 9; }
+        for code in 0..combos {
+            let mut items: Vec[Vec[i64]] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let kind = rest % 9;
+                items.push([1 + kind % 3, 1 + kind / 3]);
+                rest = rest / 9;
+            }
+            for capacity in 1..7 {
+                let got = scaled(Solution.max_price(items, capacity));
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 4914 combos, {total} scaled in all, checksum {check}");
+    let mut seed = 2548;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (items, capacity) = random_case(mut seed);
+        let got = scaled(Solution.max_price(items, capacity));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} scaled in all, checksum {check}");
+}

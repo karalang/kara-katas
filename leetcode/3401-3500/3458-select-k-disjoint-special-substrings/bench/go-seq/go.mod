@@ -1,0 +1,3 @@
+module select_k_disjoint_special_substrings_bench
+
+go 1.24

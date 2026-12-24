@@ -1,0 +1,95 @@
+// LeetCode #3481 bench -- Kara: the star arm
+// (memoised depth-first expansion through a cache
+// Map) on 5000 copies of the doubling chain: ten
+// keys A..J with A = "ab" and each later value
+// "%prev%%prev%", text every key's placeholder joined
+// by '_', so each result is 2055 chars (segment
+// lengths 2, 4, ..., 1024 plus 9 separators). The
+// replacements and text are rebuilt inside the timed
+// region for every case; the checksum folds in each
+// result's length and then each byte.
+
+fn expand_key(
+    key: String,
+    raw: Map[String, String],
+    cache: mut ref Map[String, String],
+) -> String {
+    if cache.contains_key(key) {
+        return cache.get(key).unwrap().clone();
+    }
+    let value = raw.get(key).unwrap().clone();
+    let chars: Vec[char] = value.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut dep = String.new();
+            dep.push(chars[i + 1]);
+            out.push_str(expand_key(dep, raw, mut cache));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    cache.insert(key.clone(), out.clone());
+    out
+}
+
+fn apply_substitutions(
+    replacements: Vec[Vec[String]],
+    text: String,
+) -> String {
+    let mut raw: Map[String, String] = Map.new();
+    for r in replacements.iter() {
+        raw.insert(r[0].clone(), r[1].clone());
+    }
+    let mut cache: Map[String, String] = Map.new();
+    let chars: Vec[char] = text.chars().collect();
+    let mut out = String.new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            let mut key = String.new();
+            key.push(chars[i + 1]);
+            out.push_str(expand_key(key, raw, mut cache));
+            i += 3;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn build_case() -> (Vec[Vec[String]], String) {
+    let keys: Vec[char] = "ABCDEFGHIJ".chars().collect();
+    let mut replacements: Vec[Vec[String]] = [["A", "ab"]];
+    for i in 1..10 {
+        let mut key = String.new();
+        key.push(keys[i]);
+        replacements.push([key, f"%{keys[i - 1]}%%{keys[i - 1]}%"]);
+    }
+    let mut parts: Vec[String] = [];
+    for i in 0..10 {
+        parts.push(f"%{keys[i]}%");
+    }
+    (replacements, parts.join("_"))
+}
+
+fn main() {
+    let mut check: i64 = 0;
+    for _case in 0..5000 {
+        let (replacements, text) = build_case();
+        let got = apply_substitutions(replacements, text);
+        check = fold_check(check, got.len());
+        for b in got.bytes().iter() {
+            check = fold_check(check, b);
+        }
+    }
+    println(f"5000 cases: checksum {check}");
+}

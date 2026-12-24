@@ -1,0 +1,93 @@
+// LeetCode #3538 bench -- Kara: the
+// star arm (iterative DP over kept
+// signs, flat dp[a][sz][used] table)
+// on 2000 pre-generated cases of
+// n = 50, k = 10. Each case is drawn
+// from the LCG (seed 3538): 49 gaps in
+// 1..=2000, then 50 times in 1..=2
+// (so sum(time) <= 100). All 2000
+// cases are generated first, then
+// solved; generation is inside the
+// timed region. The checksum folds in
+// every answer as
+// check = (check * 131 + ans) % 1000000007.
+
+fn min_travel_time(l: i64, n: i64, k: i64,
+        position: ref Vec[i64],
+        time: ref Vec[i64]) -> i64 {
+    let inf: i64 = 1000000000000;
+    let mut pref = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pref[i + 1] = pref[i] + time[i];
+    }
+    let w = k + 1;
+    let mut dp = Vec.filled(n * w * w, inf);
+    dp[0] = 0;
+    for a in 0..n - 1 {
+        let mut sz_max = a;
+        if sz_max > k { sz_max = k; }
+        for sz in 0..sz_max + 1 {
+            let rate = pref[a + 1] - pref[a - sz];
+            for used in sz..k + 1 {
+                let cur = dp[(a * w + sz) * w + used];
+                if cur != inf {
+                    let mut b_max = a + 2 + (k - used);
+                    if b_max > n { b_max = n; }
+                    for b in a + 1..b_max {
+                        let gap = b - a - 1;
+                        let idx = (b * w + gap) * w
+                            + used + gap;
+                        let value = cur + rate
+                            * (position[b] - position[a]);
+                        if value < dp[idx] {
+                            dp[idx] = value;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut ans = inf;
+    for sz in 0..k + 1 {
+        let value = dp[((n - 1) * w + sz) * w + k];
+        if value < ans { ans = value; }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn make_case(seed: mut ref i64, n: i64,
+        k: i64, gap_mod: i64, time_mod: i64)
+        -> Vec[Vec[i64]] {
+    let mut position: Vec[i64] = [0];
+    for _sign in 1..n {
+        let gap = 1 + next_random(mut seed) % gap_mod;
+        position.push(
+            position[position.len() - 1] + gap);
+    }
+    let mut time: Vec[i64] = [];
+    for _sign in 0..n {
+        time.push(1 + next_random(mut seed) % time_mod);
+    }
+    [[position[n - 1], n, k], position, time]
+}
+
+fn main() {
+    let mut seed = 3538;
+    let mut cases: Vec[Vec[Vec[i64]]] = [];
+    for _case in 0..2000 {
+        cases.push(make_case(mut seed, 50, 10, 2000, 2));
+    }
+    let mut check: i64 = 0;
+    for case in cases.iter() {
+        let ans = min_travel_time(
+            case[0][0], case[0][1], case[0][2],
+            case[1], case[2]);
+        check = (check * 131 + ans) % 1000000007;
+    }
+    println(f"2000 cases: checksum {check}");
+}

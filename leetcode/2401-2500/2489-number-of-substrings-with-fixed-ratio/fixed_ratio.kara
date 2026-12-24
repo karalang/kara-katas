@@ -1,0 +1,112 @@
+// LeetCode #2489: Number of Substrings With Fixed Ratio --
+// the star arm: prefix balance counted in a Map. A substring
+// with z zeros and o ones is a ratio substring exactly when
+// z / o = num1 / num2, that is z * num2 = o * num1 -- note
+// the order: num1 counts zeros, num2 counts ones. Read each
+// character as a step, +num2 for a '0' and -num1 for a '1';
+// the balance of a substring is the difference of the prefix
+// balances at its two ends, so it is a ratio substring
+// exactly when those two prefix balances are equal. One
+// pass keeps, in a Map, how many times each prefix balance
+// has occurred -- seeded with the empty prefix at balance 0
+// -- and each new balance adds its earlier occurrences,
+// which are exactly the ratio substrings ending here. The
+// empty string answers 0, an extension outside the stated
+// constraints, and a non-coprime pair answers as its reduced
+// ratio does, since the steps merely scale. O(n) time,
+// O(n) extra space for the Map.
+
+fn fixed_ratio(s: String, num1: i64, num2: i64) -> i64 {
+    let mut seen: Map[i64, i64] = Map.new();
+    seen[0] = 1;
+    let mut balance = 0;
+    let mut count = 0;
+    for b in s.bytes().iter() {
+        balance += if b == b'0' { num2 } else { -num1 };
+        count += seen.get(balance).unwrap_or(0);
+        *seen.entry(balance).or_insert(0) += 1;
+    }
+    count
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// the five coprime ratios the harnesses draw from, by index
+fn ratio_of(idx: i64) -> (i64, i64) {
+    if idx == 0 { (1, 1) }
+    else if idx == 1 { (1, 2) }
+    else if idx == 2 { (2, 1) }
+    else if idx == 3 { (2, 3) }
+    else { (3, 2) }
+}
+
+// a random case: 1..12 bits, then a ratio from the table --
+// short enough for the brute arm's substring scan, with both
+// orders of each ratio occurring
+fn random_case(seed: mut ref i64) -> (String, i64, i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let bytes: Vec[u8] = (0..n).map(|_| b'0' + (next_random(mut seed) % 2) as u8).collect();
+    let (num1, num2) = ratio_of(next_random(mut seed) % 5);
+    (String.from_utf8(bytes).unwrap(), num1, num2)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        fixed_ratio("0110011", 1, 2),
+        fixed_ratio("10101", 3, 1),
+        fixed_ratio("", 1, 1),
+        fixed_ratio("0", 1, 1),
+        fixed_ratio("1", 1, 1),
+        fixed_ratio("01", 1, 1),
+        fixed_ratio("10", 1, 1),
+        fixed_ratio("0011", 1, 1),
+        fixed_ratio("0101", 1, 1),
+        fixed_ratio("011", 1, 2),
+        fixed_ratio("110", 2, 1),
+        fixed_ratio("001", 2, 1),
+        fixed_ratio("01011", 2, 3),
+        fixed_ratio("1110000111", 2, 3),
+        fixed_ratio("000111", 1, 1),
+        fixed_ratio("0101010101", 1, 1),
+        fixed_ratio("0110011", 2, 4),
+        fixed_ratio("00000000001", 10, 1),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every binary string of length 0..9 (bit i
+    // of the code is character i) under every ratio in the
+    // table -- 5115 combos covering the empty string, single
+    // bits, both ratio orders and multiples of the ratio
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..10 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 2; }
+        for code in 0..combos {
+            let bytes: Vec[u8] = (0..n).map(|i| if code / (1 << i) % 2 == 1 { b'1' } else { b'0' }).collect();
+            let s = String.from_utf8(bytes).unwrap();
+            for idx in 0..5 {
+                let (num1, num2) = ratio_of(idx);
+                let got = fixed_ratio(s, num1, num2);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 5115 combos, {total} substrings in all, checksum {check}");
+    let mut seed = 2489;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (s, num1, num2) = random_case(mut seed);
+        let got = fixed_ratio(s, num1, num2);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} substrings in all, checksum {check}");
+}

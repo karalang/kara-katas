@@ -1,0 +1,232 @@
+// LeetCode #3518: Smallest Palindromic
+// Rearrangement II -- the brute arm: the
+// statement taken literally. Enumerate
+// every distinct palindromic permutation
+// -- every distinct permutation of the
+// half multiset, mirrored around the
+// middle letter -- collect them all, sort
+// them, and answer the k-th, or the empty
+// string when there are fewer than k. No
+// counting, no rank arithmetic. The
+// enumeration is factorial in the half
+// length in the worst case, which is what
+// the other two arms exist to avoid at
+// half_len = 5000.
+
+// Advance `a` to the next distinct
+// permutation of its multiset in
+// lexicographic order; false when `a` was
+// already the last one.
+fn next_permutation(
+        a: mut ref Vec[i64]) -> bool {
+    let n = a.len();
+    let mut i = n - 2;
+    while i >= 0 and a[i] >= a[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while a[j] <= a[i] {
+        j -= 1;
+    }
+    let tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let t = a[lo];
+        a[lo] = a[hi];
+        a[hi] = t;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn smallest_palindrome_brute(s: ref String, k: i64) -> String {
+    if k < 1 {
+        return "";
+    }
+    let b = s.bytes();
+    let mut freq = Vec.filled(26, 0);
+    for i in 0..b.len() {
+        freq[b[i] as i64 - 97] += 1;
+    }
+    let mut half_list: Vec[i64] = [];
+    let mut mid: i64 = -1;
+    let mut odd: i64 = 0;
+    for c in 0..26 {
+        for _i in 0..freq[c] / 2 {
+            half_list.push(c);
+        }
+        if freq[c] % 2 == 1 {
+            odd += 1;
+            mid = c;
+        }
+    }
+    if odd > 1 {
+        return "";
+    }
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut pals: Vec[String] = [];
+    while true {
+        let mut pal = String.new();
+        for c in half_list.iter() {
+            pal.push(letters[*c]);
+        }
+        if mid >= 0 {
+            pal.push(letters[mid]);
+        }
+        let mut i = half_list.len() - 1;
+        while i >= 0 {
+            pal.push(letters[half_list[i]]);
+            i -= 1;
+        }
+        pals.push(pal);
+        if not next_permutation(
+                mut half_list) {
+            break;
+        }
+    }
+    pals.sort();
+    if k > pals.len() {
+        return "";
+    }
+    pals[k - 1].clone()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: ref String) -> i64 {
+    let b = ans.bytes();
+    let mut folded =
+        (check * 131 + b.len() + 1) % 1000000007;
+    for i in 0..b.len() {
+        folded = (folded * 131 + b[i])
+            % 1000000007;
+    }
+    folded
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The palindrome with the given first half
+// (letter indices) and middle letter
+// (-1 for none).
+fn build_palindrome(half: ref Vec[i64],
+        mid: i64) -> String {
+    let letters: Vec[char] =
+        "abcdefghijklmnopqrstuvwxyz"
+            .chars().collect();
+    let mut out = String.new();
+    for c in half.iter() {
+        out.push(letters[*c]);
+    }
+    if mid >= 0 {
+        out.push(letters[mid]);
+    }
+    let mut i = half.len() - 1;
+    while i >= 0 {
+        out.push(letters[half[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// One random case: half length in 0..=7
+// drawn first, then that many half letters
+// in a..c, then a middle draw in 0..=3
+// (0..=2 is a middle letter a..c, 3 is no
+// middle; an empty half forces a middle so
+// s is never empty), then k in 1..=12. The
+// small half keeps the brute arm's
+// enumeration feasible on the identical
+// generation.
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let half_len = next_random(mut seed) % 8;
+    let mut half: Vec[i64] = [];
+    for _i in 0..half_len {
+        half.push(next_random(mut seed) % 3);
+    }
+    let mid_draw = next_random(mut seed) % 4;
+    let mut mid: i64 = -1;
+    if mid_draw < 3 {
+        mid = mid_draw;
+    } else if half_len == 0 {
+        mid = 0;
+    }
+    let k = 1 + next_random(mut seed) % 12;
+    (build_palindrome(half, mid), k)
+}
+
+// The big case: a length-81 palindrome
+// whose half is 38 a's with one b and one
+// c at LCG-drawn positions (seed 1234567;
+// the c position redraws while it collides
+// with the b), middle letter d, k = 1000
+// of the 40 * 39 = 1560 distinct
+// palindromes. Long s, but few distinct
+// palindromes, so the brute arm's
+// enumeration stays feasible.
+fn big_case() -> (String, i64) {
+    let mut seed = 1234567;
+    let mut half = Vec.filled(40, 0);
+    let p = next_random(mut seed) % 40;
+    half[p] = 1;
+    let mut q = next_random(mut seed) % 40;
+    while q == p {
+        q = next_random(mut seed) % 40;
+    }
+    half[q] = 2;
+    (build_palindrome(half, 3), 1000)
+}
+
+fn main() {
+    let cases: Vec[(String, i64)] = [
+        ("abba", 2),
+        ("aa", 2),
+        ("bacab", 1),
+        ("a", 1),
+        ("a", 2),
+        ("aa", 1),
+        ("abba", 1),
+        ("abba", 3),
+        ("bacab", 2),
+        ("aabbaa", 2),
+        ("abcba", 2),
+        ("aaaa", 1),
+        ("zyz", 1),
+        ("abccba", 6),
+        ("abccba", 4),
+        ("racecar", 1),
+        ("racecar", 6),
+        ("ab", 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        shown.push(
+            f"[{smallest_palindrome_brute(c.0, c.1)}]");
+    }
+    println(shown.join(" "));
+    let (big_s, big_k) = big_case();
+    println(f"big case: checksum {fold_answer(0, smallest_palindrome_brute(big_s, big_k))}");
+    // 1000 random cases from the LCG (seed
+    // 3518), generated as in random_case.
+    let mut seed = 3518;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (s, k) = random_case(mut seed);
+        check = fold_answer(
+            check, smallest_palindrome_brute(s, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

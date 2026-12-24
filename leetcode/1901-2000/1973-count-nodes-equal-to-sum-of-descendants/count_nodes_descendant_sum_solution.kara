@@ -1,0 +1,95 @@
+// LeetCode #1973: Count Nodes Equal to Sum of Descendants --
+// the Solution arm: no tree is built at all. In heap indexing a
+// node's children (2i + 1, 2i + 2) always sit at larger slots,
+// so one reverse scan over the level-order array sees every
+// subtree sum before the node that needs it: sub[i] ends as the
+// sum of the subtree rooted at i, and i matches when its value
+// equals sub[left] + sub[right]. O(n), one extra array.
+//
+// Input adaptation: as in the star arm, -1 marks an absent node
+// and slots under an absent parent are absent too (their sub
+// entries stay 0 and contribute nothing).
+
+struct Solution {}
+
+impl Solution {
+    fn count_nodes_descendant_sum(level: own Vec[i64]) -> i64 {
+        let n = level.len();
+        let mut sub: Vec[i64] = Vec.filled(n, 0);
+        let mut count: i64 = 0;
+        for i in (0..n).rev() {
+            if level[i] != -1 {
+                let mut desc: i64 = 0;
+                if 2 * i + 1 < n { desc += sub[2 * i + 1]; }
+                if 2 * i + 2 < n { desc += sub[2 * i + 2]; }
+                if level[i] == desc { count += 1; }
+                sub[i] = level[i] + desc;
+            }
+        }
+        count
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random well-formed level-order tree of 1 to max_slots slots:
+// a slot under an absent parent stays absent (and draws nothing);
+// any other non-root slot is absent with probability 1/4, else it
+// holds a value in 0..5, so zero leaves and small descendant sums
+// make matches common
+fn random_case(seed: mut ref i64, max_slots: i64) -> Vec[i64] {
+    let slots = 1 + next_random(mut seed) % max_slots;
+    let mut a: Vec[i64] = Vec.filled(slots, -1);
+    for i in 0..slots {
+        if i > 0 and a[(i - 1) / 2] == -1 { continue; }
+        let r = next_random(mut seed);
+        if i > 0 and r % 4 == 0 {
+            a[i] = -1;
+        } else {
+            a[i] = next_random(mut seed) % 6;
+        }
+    }
+    a
+}
+
+// the big case: a complete tree of n slots, values in 0..5
+fn big_case(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { a[i] = next_random(mut seed) % 6; }
+    a
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.count_nodes_descendant_sum([10, 3, 4, 2, 1]),
+        Solution.count_nodes_descendant_sum([2, 3, -1, 2, -1]),
+        Solution.count_nodes_descendant_sum([0]),
+        Solution.count_nodes_descendant_sum([5]),
+        Solution.count_nodes_descendant_sum([0, 0, 0]),
+        Solution.count_nodes_descendant_sum([2, 1, 1]),
+        Solution.count_nodes_descendant_sum([3, 1, 2, 0, 0]),
+        Solution.count_nodes_descendant_sum([-1]),
+        Solution.count_nodes_descendant_sum([1, -1, 1, -1, -1, -1, 0]),
+        Solution.count_nodes_descendant_sum([4, 2, 2, 1, 1, 1, 1]),
+        Solution.count_nodes_descendant_sum([6, 3, 3, 1, 2, 1, 2]),
+        Solution.count_nodes_descendant_sum([0, -1, -1]),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    let mut seed = 1973;
+    let big = big_case(mut seed, 65535);
+    let big_len = big.len();
+    println(f"big tree: {big_len} slots, {Solution.count_nodes_descendant_sum(big)} matching");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let got = Solution.count_nodes_descendant_sum(random_case(mut seed, 31));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} matching, checksum {check}");
+}

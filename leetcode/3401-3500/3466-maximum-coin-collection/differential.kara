@@ -1,0 +1,288 @@
+// LeetCode #3466: Maximum Coin Collection --
+// differential test of the three arms against a literal
+// statement oracle, with nine more properties. Cases
+// are random small lanes from the LCG (n in 1..7,
+// values in -6..6 so negatives and zeros are common)
+// -- small enough for the oracle to walk every trip.
+
+// ---- maximum_coin_collection.kara ----
+
+fn a0_max_coins(lane1: Vec[i64], lane2: Vec[i64]) -> i64 {
+    let mut s0: i64 = -4000000000000000000;
+    let mut s1: i64 = -4000000000000000000;
+    let mut s2: i64 = -4000000000000000000;
+    let mut answer: i64 = -4000000000000000000;
+    for i in 0..lane1.len() {
+        let next0 = lane1[i] + s0.max(0);
+        let next1 = lane2[i] + s0.max(s1).max(0);
+        let next2 = lane1[i] + s1.max(s2);
+        s0 = next0;
+        s1 = next1;
+        s2 = next2;
+        answer = answer.max(s0).max(s1).max(s2);
+    }
+    answer
+}
+
+// ---- maximum_coin_collection_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_coins(lane1: Vec[i64], lane2: Vec[i64]) -> i64 {
+        let n = lane1.len();
+        let mut end1: Vec[i64] = (0..n).map(|_| 0).collect();
+        let mut end2: Vec[i64] = (0..n).map(|_| 0).collect();
+        let mut start1: Vec[i64] = (0..n).map(|_| 0).collect();
+        let mut start2: Vec[i64] = (0..n).map(|_| 0).collect();
+        for i in 0..n {
+            if i == 0 {
+                end1[i] = lane1[i];
+                end2[i] = lane2[i];
+            } else {
+                end1[i] = lane1[i] + end1[i - 1].max(0);
+                end2[i] = lane2[i] + end2[i - 1].max(0);
+            }
+        }
+        for i in (0..n).rev() {
+            if i == n - 1 {
+                start1[i] = lane1[i];
+                start2[i] = lane2[i];
+            } else {
+                start1[i] = lane1[i] + start1[i + 1].max(0);
+                start2[i] = lane2[i] + start2[i + 1].max(0);
+            }
+        }
+        // one segment, in either lane
+        let mut answer: i64 = -4000000000000000000;
+        for i in 0..n {
+            answer = answer.max(end1[i]).max(end2[i]);
+        }
+        // two segments meeting at a split point: lane1
+        // then lane2 (one switch), or lane2 then lane1
+        // (the entry switch plus this one)
+        for i in 1..n {
+            answer = answer.max(end1[i - 1] + start2[i]);
+            answer = answer.max(end2[i - 1] + start1[i]);
+        }
+        // three segments lane1, lane2, lane1: comb[j] is
+        // the best lane1-then-lane2 trip whose lane2
+        // segment ends exactly at j, built as a prefix
+        // combination over the first split point, then
+        // joined to a lane1 segment starting at j + 1
+        let mut comb: Vec[i64] =
+            (0..n).map(|_| -4000000000000000000).collect();
+        for j in 1..n {
+            comb[j] = lane2[j] + end1[j - 1].max(comb[j - 1]);
+        }
+        for j in 1..n - 1 {
+            answer = answer.max(comb[j] + start1[j + 1]);
+        }
+        answer
+    }
+}
+
+// ---- maximum_coin_collection_brute.kara ----
+
+fn a2_max_coins(lane1: Vec[i64], lane2: Vec[i64]) -> i64 {
+    let n = lane1.len();
+    let mut prefix1: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    let mut prefix2: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    for i in 0..n {
+        prefix1[i + 1] = prefix1[i] + lane1[i];
+        prefix2[i + 1] = prefix2[i] + lane2[i];
+    }
+    let mut suffix_pos: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    for i in (0..n).rev() {
+        suffix_pos[i] = suffix_pos[i + 1]
+            + lane1[i].max(lane2[i]).max(0);
+    }
+    let mut best: i64 = -4000000000000000000;
+    for s in 0..n {
+        if suffix_pos[s] <= best {
+            break;
+        }
+        for e in s..n {
+            let mut interval = prefix1[e + 1] - prefix1[s];
+            for i in s..e + 1 {
+                for j in i + 1..e + 2 {
+                    let cand = (prefix1[i] - prefix1[s])
+                        + (prefix2[j] - prefix2[i])
+                        + (prefix1[e + 1] - prefix1[j]);
+                    interval = interval.max(cand);
+                }
+            }
+            best = best.max(interval);
+            if interval + suffix_pos[e + 1] <= best {
+                break;
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: for every entry mile s and exit mile e, a
+// plain recursion over the miles between them exactly
+// as the statement reads -- the trip starts in lane1
+// before mile s, at each mile it either collects that
+// lane's coins or, while fewer than two switches are
+// used, switches first and collects the other lane's.
+// No DP state, no prefix sums, no segment algebra.
+fn walk(lane1: ref Vec[i64], lane2: ref Vec[i64], pos: i64,
+        end: i64, lane: i64, switches: i64) -> i64 {
+    if pos > end {
+        return 0;
+    }
+    let here = if lane == 0 { lane1[pos] } else { lane2[pos] };
+    let mut best = here
+        + walk(lane1, lane2, pos + 1, end, lane, switches);
+    if switches < 2 {
+        let other = if lane == 0 { lane2[pos] } else { lane1[pos] };
+        best = best.max(other
+            + walk(lane1, lane2, pos + 1, end, 1 - lane,
+                   switches + 1));
+    }
+    best
+}
+
+fn oracle(lane1: Vec[i64], lane2: Vec[i64]) -> i64 {
+    let mut best: i64 = -4000000000000000000;
+    for s in 0..lane1.len() {
+        for e in s..lane1.len() {
+            best = best.max(walk(lane1, lane2, s, e, 0, 0));
+        }
+    }
+    best
+}
+
+// best subarray sum of one lane, for P3
+fn kadane(lane: Vec[i64]) -> i64 {
+    let mut cur: i64 = -4000000000000000000;
+    let mut best: i64 = -4000000000000000000;
+    for i in 0..lane.len() {
+        cur = lane[i] + cur.max(0);
+        best = best.max(cur);
+    }
+    best
+}
+
+fn slice_of(v: ref Vec[i64], lo: i64, hi: i64) -> Vec[i64] {
+    (lo..hi).map(|i| v[i]).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3466;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 7;
+        let mut lane1: Vec[i64] = [];
+        let mut lane2: Vec[i64] = [];
+        let mut max_single: i64 = -4000000000000000000;
+        for _i in 0..n {
+            let v = next_random(mut seed) % 13 - 6;
+            max_single = max_single.max(v);
+            lane1.push(v);
+        }
+        for _i in 0..n {
+            let v = next_random(mut seed) % 13 - 6;
+            max_single = max_single.max(v);
+            lane2.push(v);
+        }
+        let mut pos_sum: i64 = 0;
+        for i in 0..n {
+            pos_sum += lane1[i].max(lane2[i]).max(0);
+        }
+        let want = oracle(lane1, lane2);
+        let a0 = a0_max_coins(lane1, lane2);
+        let a1 = Solution1.max_coins(lane1, lane2);
+        let a2 = a2_max_coins(lane1, lane2);
+        t.eq(a0, want);  // P1 arms = literal statement oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing both lanes preserves the answer:
+        // every allowed lane pattern reversed is allowed.
+        let rev1: Vec[i64] = lane1.iter().rev().collect();
+        let rev2: Vec[i64] = lane2.iter().rev().collect();
+        t.eq(a0_max_coins(rev1, rev2), want);
+        // P3 the answer is at least the best single mile
+        // and at least each lane's best subarray (a
+        // no-switch trip, or one entry switch for lane2).
+        t.yes(want >= max_single);
+        t.yes(want >= kadane(lane1));
+        t.yes(want >= kadane(lane2));
+        // P4 scaling every value by 3 scales the answer
+        // by 3, negatives included.
+        let scaled1: Vec[i64] =
+            lane1.iter().map(|v| *v * 3).collect();
+        let scaled2: Vec[i64] =
+            lane2.iter().map(|v| *v * 3).collect();
+        t.eq(Solution1.max_coins(scaled1, scaled2), 3 * want);
+        // P5 a -100 mile appended or prepended to both
+        // lanes changes nothing: including it only lowers
+        // a trip, and alone it loses to any answer here.
+        let mut app1 = lane1.clone();
+        app1.push(-100);
+        let mut app2 = lane2.clone();
+        app2.push(-100);
+        t.eq(a2_max_coins(app1, app2), want);
+        let mut pre1: Vec[i64] = [-100];
+        let mut pre2: Vec[i64] = [-100];
+        for i in 0..n {
+            pre1.push(lane1[i]);
+            pre2.push(lane2[i]);
+        }
+        t.eq(a0_max_coins(pre1, pre2), want);
+        // P6 no trip collects more than the positive part
+        // of the better lane at every mile.
+        t.yes(want <= pos_sum);
+        // P7 raising lane1[0] by 5 never lowers the answer
+        // and raises it by at most 5.
+        let mut raised = lane1.clone();
+        raised[0] += 5;
+        let raised_ans = a0_max_coins(raised, lane2);
+        t.yes(raised_ans >= want);
+        t.yes(raised_ans <= want + 5);
+        // P8 the first mile alone answers its better lane.
+        t.eq(Solution1.max_coins([lane1[0]], [lane2[0]]),
+             lane1[0].max(lane2[0]));
+        // P9 the whole road answers at least each half:
+        // a trip inside either half enters there too.
+        let split = if n / 2 == 0 { 1 } else { n / 2 };
+        let left = a2_max_coins(slice_of(lane1, 0, split),
+                                slice_of(lane2, 0, split));
+        t.yes(want >= left);
+        let right = if split < n {
+            a2_max_coins(slice_of(lane1, split, n),
+                         slice_of(lane2, split, n))
+        } else {
+            want
+        };
+        t.yes(want >= right);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = ((check * 131 + want) % 1000000007
+            + 1000000007) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

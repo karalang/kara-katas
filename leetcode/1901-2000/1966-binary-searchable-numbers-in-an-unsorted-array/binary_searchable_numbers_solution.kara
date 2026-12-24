@@ -1,0 +1,118 @@
+// LeetCode #1966: Binary Searchable Numbers in an Unsorted Array --
+// the Solution arm: the same prefix-max / suffix-min criterion as
+// the star arm, but built with iterator idioms -- `scan` carries the
+// running maximum (and, over the reversed array, the running
+// minimum), `zip` lines the three arrays up, and `filter`/`count`
+// finish. A value is searchable iff it equals both its prefix
+// maximum and its suffix minimum. O(n)
+//
+// Gap note: `scan`, `rev`, `zip`, `filter` and `count` all work as
+// written here, but chaining `.collect().iter()` to reverse the
+// suffix scan in one expression does not -- it is E0236, because
+// the intermediate `collect()` has an open type with nothing to
+// settle it. The reversed suffix therefore needs its own typed
+// binding (`suffix_rev`) before `.iter().rev()` can be called on
+// it. As in the 1933 kata, the `scan` closure returns
+// `Option[(state, out)]` per element.
+
+struct Solution {}
+
+impl Solution {
+    fn binary_searchable_numbers(nums: own Vec[i64]) -> i64 {
+        if nums.len() == 0 { return 0; }
+        let prefix_max: Vec[i64] = nums.iter().scan(nums[0], |best, v| {
+            let m = if v > best { v } else { best };
+            Some((m, m))
+        }).collect();
+        let suffix_rev: Vec[i64] = nums.iter().rev().scan(nums[nums.len() - 1], |best, v| {
+            let m = if v < best { v } else { best };
+            Some((m, m))
+        }).collect();
+        let suffix_min: Vec[i64] = suffix_rev.iter().rev().map(|v| v).collect();
+        nums.iter().zip(prefix_max.iter()).zip(suffix_min.iter())
+            .filter(|p| p.0.0 == p.0.1 and p.0.0 == p.1)
+            .count()
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a permutation of the n distinct values i - n / 2, Fisher-Yates
+// shuffled from the LCG
+fn shuffled(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { a[i] = i - n / 2; }
+    for i in (1..n).rev() {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+    }
+    a
+}
+
+// the big case: a block-shuffled permutation -- blocks of 16
+// consecutive values, each block Fisher-Yates shuffled within
+// itself, so the value ranges increase block by block. A purely
+// shuffled permutation of this size almost always has no searchable
+// number at all (the expected count is about 2 / n), which would
+// make the big line trivial; the block structure keeps a
+// substantial, varying count while every value stays unique.
+fn big_case(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { a[i] = i - n / 2; }
+    let mut start: i64 = 0;
+    while start < n {
+        let mut end = start + 16;
+        if end > n { end = n; }
+        for i in (start + 1..end).rev() {
+            let j = start + next_random(mut seed) % (i - start + 1);
+            let tmp = a[i];
+            a[i] = a[j];
+            a[j] = tmp;
+        }
+        start = end;
+    }
+    a
+}
+
+// a random case: a shuffled permutation of 1 to max_n distinct values
+fn random_case(seed: mut ref i64, max_n: i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % max_n;
+    shuffled(mut seed, n)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.binary_searchable_numbers([7]),
+        Solution.binary_searchable_numbers([-1, 5, 2]),
+        Solution.binary_searchable_numbers([1, 2, 3, 4, 5]),
+        Solution.binary_searchable_numbers([5, 4, 3, 2, 1]),
+        Solution.binary_searchable_numbers([1, 3, 2]),
+        Solution.binary_searchable_numbers([2, 1]),
+        Solution.binary_searchable_numbers([1, 2]),
+        Solution.binary_searchable_numbers([3, 1, 2]),
+        Solution.binary_searchable_numbers([2, 3, 1]),
+        Solution.binary_searchable_numbers([-5, -1, 0, 10]),
+        Solution.binary_searchable_numbers([10, -5, 0]),
+        Solution.binary_searchable_numbers([1, 4, 2, 3]),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    let mut seed = 1966;
+    let big = big_case(mut seed, 100000);
+    let big_len = big.len();
+    println(f"big array: {big_len} elements, {Solution.binary_searchable_numbers(big)} searchable");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let got = Solution.binary_searchable_numbers(random_case(mut seed, 12));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} searchable, checksum {check}");
+}

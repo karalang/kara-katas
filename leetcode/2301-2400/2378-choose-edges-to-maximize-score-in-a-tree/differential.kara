@@ -1,0 +1,252 @@
+// LeetCode #2378: Choose Edges to Maximize Score in a Tree --
+// differential test of the three arms against a literal
+// include/exclude oracle over the edge list, with seven more
+// properties. Cases use the harness recipe (1..9 nodes, each
+// node hanging off an earlier one, weights -10..10), small
+// enough for the subset brute arm and sign-mixed, so skipping
+// negative edges and pricing the gain of a child edge against
+// its free score decide most cases. The oracle assumes no DP
+// recurrence: it walks the edges in order, branching on taking
+// an edge (marking both endpoints used) or leaving it, and
+// returns the best total over all matchings.
+
+// ---- max_score.kara ----
+
+// LeetCode #2378: Choose Edges to Maximize Score in a Tree --
+// the star arm: a recursive tree DP returning two scores per
+// node. `blocked` is the best score in the subtree when the node
+// is already matched to its parent, so it may take no child edge
+// and every child is free. `free` is the best when it is not:
+// either take no child edge (the blocked total), or take the edge
+// to one child c, which gains w + blocked[c] - free[c] over that
+// total -- the child becomes blocked, the other children stay
+// free. Only the best positive gain is added, so negative edges
+// are simply never taken. The root has no parent, so the answer
+// is its free score. O(n).
+
+fn a0_dfs(node: i64, children: Vec[Vec[(i64, i64)]]) -> (i64, i64) {
+    let mut blocked = 0;
+    let mut gain = 0;
+    for (child, w) in children[node].iter() {
+        let (child_blocked, child_free) = a0_dfs(child, children);
+        blocked += child_free;
+        gain = gain.max(w + child_blocked - child_free);
+    }
+    (blocked, blocked + gain)
+}
+
+fn a0_max_score(edges: Vec[Vec[i64]]) -> i64 {
+    let n = edges.len();
+    if n == 0 { return 0; }
+    let mut children: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[edges[i][0]].push((i, edges[i][1]));
+    }
+    let (_, free) = a0_dfs(0, children);
+    free
+}
+
+// ---- max_score_solution.kara ----
+
+// LeetCode #2378: Choose Edges to Maximize Score in a Tree --
+// the Solution arm: the same blocked/free DP as the star arm, but
+// computed bottom-up with an explicit stack instead of recursion,
+// so a chain of 10^5 nodes cannot overflow a call stack. Each
+// node is pushed twice -- once to expand (pushing its children),
+// once to combine -- and the combine step reads the children's
+// finished blocked/free scores out of two arrays. Blocked takes
+// no child edge (children free); free adds the best positive
+// gain w + blocked[child] - free[child] for taking one child
+// edge. The answer is the root's free score. O(n).
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_score(edges: Vec[Vec[i64]]) -> i64 {
+        let n = edges.len();
+        if n == 0 { return 0; }
+        let mut children: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        for i in 1..n {
+            children[edges[i][0]].push((i, edges[i][1]));
+        }
+        let mut blocked: Vec[i64] = Vec.filled(n, 0);
+        let mut free: Vec[i64] = Vec.filled(n, 0);
+        let mut stack: Vec[(i64, bool)] = [(0, false)];
+        while stack.len() > 0 {
+            let (node, expanded) = stack.pop().unwrap();
+            if not expanded {
+                stack.push((node, true));
+                for (child, _) in children[node].iter() {
+                    stack.push((child, false));
+                }
+            } else {
+                let mut total = 0;
+                let mut gain = 0;
+                for (child, w) in children[node].iter() {
+                    total += free[child];
+                    gain = gain.max(w + blocked[child] - free[child]);
+                }
+                blocked[node] = total;
+                free[node] = total + gain;
+            }
+        }
+        free[0]
+    }
+}
+
+// ---- max_score_brute.kara ----
+
+// LeetCode #2378: Choose Edges to Maximize Score in a Tree --
+// the brute arm: enumerate every subset of the n - 1 edges (edge
+// k of the subset is the edge into node k + 1), reject a subset
+// as soon as two chosen edges share an endpoint, and keep the
+// best total weight seen. The empty subset scores 0, so negative
+// edges lose on their own. No DP recurrence is assumed -- this
+// is the definition of a maximum-weight matching, checked
+// subset by subset. Exponential, so the harness keeps n <= 9.
+
+fn a2_max_score(edges: Vec[Vec[i64]]) -> i64 {
+    let n = edges.len();
+    if n <= 1 { return 0; }
+    let m = n - 1;
+    let mut best = 0;
+    for mask in 0..(1 << m) {
+        let mut used: Vec[bool] = Vec.filled(n, false);
+        let mut total = 0;
+        let mut valid = true;
+        for k in 0..m {
+            if mask & (1 << k) != 0 {
+                let node = k + 1;
+                let parent = edges[node][0];
+                if used[parent] or used[node] {
+                    valid = false;
+                    break;
+                }
+                used[parent] = true;
+                used[node] = true;
+                total += edges[node][1];
+            }
+        }
+        if valid and total > best { best = total; }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: decide edge by edge (edge k is the edge into node
+// k, for k >= 1); taking it marks both endpoints, so no later
+// edge touching either can be taken
+fn oracle_from(k: i64, edges: Vec[Vec[i64]], used: mut ref Vec[bool]) -> i64 {
+    if k >= edges.len() { return 0; }
+    let skip = oracle_from(k + 1, edges, mut used);
+    let parent = edges[k][0];
+    if used[parent] or used[k] { return skip; }
+    used[parent] = true;
+    used[k] = true;
+    let take = edges[k][1] + oracle_from(k + 1, edges, mut used);
+    used[parent] = false;
+    used[k] = false;
+    skip.max(take)
+}
+
+fn oracle(edges: Vec[Vec[i64]]) -> i64 {
+    if edges.len() <= 1 { return 0; }
+    let mut used: Vec[bool] = Vec.filled(edges.len(), false);
+    oracle_from(1, edges, mut used)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 nodes, weights -10..10
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = [[-1, -1]];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        let weight = next_random(mut seed) % 21 - 10;
+        edges.push([parent, weight]);
+    }
+    edges
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2378;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let edges = random_case(mut seed);
+        let n = edges.len();
+        let want = oracle(edges);
+        let a0 = a0_max_score(edges);
+        let a1 = Solution1.max_score(edges);
+        let a2 = a2_max_score(edges);
+        t.eq(a0, want);  // P1 arms = include/exclude oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: never negative, never above the sum of the
+        // positive weights, and at least the best single edge
+        let mut positive_sum = 0;
+        let mut best_edge = 0;
+        let mut all_nonpositive = true;
+        for i in 1..n {
+            if edges[i][1] > 0 {
+                positive_sum += edges[i][1];
+                all_nonpositive = false;
+            }
+            best_edge = best_edge.max(edges[i][1]);
+        }
+        t.yes(a0 >= best_edge.max(0) and a0 <= positive_sum);
+        // P3 scaling every weight by 3 scales the answer by 3
+        let mut scaled: Vec[Vec[i64]] = [[-1, -1]];
+        for i in 1..n { scaled.push([edges[i][0], edges[i][1] * 3]); }
+        t.eq(a0_max_score(scaled), a0 * 3);
+        // P4 hanging a negative leaf off the root changes nothing
+        let mut grown = edges.clone();
+        grown.push([0, -7]);
+        t.eq(a0_max_score(grown), a0);
+        // P5 relabelling the non-root nodes (reversing their
+        // numbers, parents remapped) changes nothing -- the arms
+        // must not assume a parent precedes its child
+        let mut perm: Vec[i64] = Vec.filled(n, 0);
+        for i in 1..n { perm[i] = n - i; }
+        let mut relabelled: Vec[Vec[i64]] = Vec.filled(n, Vec.new());
+        relabelled[0] = [-1, -1];
+        for i in 1..n {
+            relabelled[perm[i]] = [perm[edges[i][0]], edges[i][1]];
+        }
+        t.eq(a0_max_score(relabelled), a0);
+        // P6 zero exactly when no edge has positive weight
+        t.yes((a0 == 0) == all_nonpositive);
+        // P7 raising the last edge's weight by 5 cannot lower the
+        // answer, and can raise it by at most 5
+        if n > 1 {
+            let mut bumped = edges.clone();
+            bumped[n - 1] = [edges[n - 1][0], edges[n - 1][1] + 5];
+            let raised = a0_max_score(bumped);
+            t.yes(raised >= a0 and raised <= a0 + 5);
+        } else {
+            t.yes(a0 == 0);
+        }
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,71 @@
+// LeetCode #2464 bench -- Kara: the star arm (DP from the
+// right with a prime-factor last-occurrence table) on 400
+// random cases from the LCG: 1..1000 elements each, values
+// 1..32768 (the LCG output range, shifted by one).
+
+fn prime_factors(x: i64) -> Vec[i64] {
+    let mut factors: Vec[i64] = Vec.new();
+    let mut rest = x;
+    let mut d = 2;
+    while d * d <= rest {
+        if rest % d == 0 {
+            factors.push(d);
+            while rest % d == 0 { rest = rest / d; }
+        }
+        if d == 2 { d = 3; } else { d += 2; }
+    }
+    if rest > 1 { factors.push(rest); }
+    factors
+}
+
+fn valid_subarray_split(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 { return 0; }
+    let mut max_v = 0;
+    for x in nums.iter() {
+        if x > max_v { max_v = x; }
+    }
+    let inf = n + 1;
+    let mut best_for_prime: Vec[i64] = Vec.filled(max_v + 1, inf);
+    let mut f: Vec[i64] = Vec.filled(n + 1, inf);
+    f[n] = 0;
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let factors = prime_factors(nums[i]);
+        let mut rest_best = inf;
+        if nums[i] > 1 { rest_best = f[i + 1]; }
+        for p in factors.iter() {
+            if best_for_prime[p] < rest_best {
+                rest_best = best_for_prime[p];
+            }
+        }
+        if rest_best <= n { f[i] = rest_best + 1; }
+        for p in factors.iter() {
+            if f[i + 1] < best_for_prime[p] {
+                best_for_prime[p] = f[i + 1];
+            }
+        }
+    }
+    if f[0] > n { -1 } else { f[0] }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 2464;
+    let mut check: i64 = 0;
+    for _ in 0..400 {
+        let n = 1 + next_random(mut seed) % 1000;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            nums.push(1 + next_random(mut seed));
+        }
+        let got = valid_subarray_split(nums);
+        check = (check * 131 + got + 2) % 1000000007;
+    }
+    println(f"400 random cases: checksum {check}");
+}

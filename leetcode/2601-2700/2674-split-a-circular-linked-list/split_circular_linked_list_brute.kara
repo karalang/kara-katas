@@ -1,0 +1,110 @@
+// LeetCode #2674: Split a Circular Linked List --
+// the brute arm: split the values, rebuild the cycles. No
+// midpoint is searched for at all -- the first half is the
+// slice values[0..half] copied out with to_vec (a bare slice
+// is Slice[i64], not Vec[i64]; the compiler's diagnostic names
+// to_vec as the copy), the second is values[half..n], and each
+// half is rebuilt as its own shared struct Node cycle and
+// collected back, so the answer still passes through real
+// circular lists whose last node points at their head. Every
+// node is allocated fresh where the other arms rewire two
+// next fields of the original cycle.
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn build_cycle(values: Vec[i64]) -> Node {
+    let head = Node { val: values[0], next: None };
+    let mut tail = head;
+    for i in 1..values.len() {
+        let node = Node { val: values[i], next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    tail.next = Some(head);
+    head
+}
+
+fn collect_cycle(head: Node) -> Vec[i64] {
+    let mut result: Vec[i64] = Vec.new();
+    let mut current = head;
+    loop {
+        result.push(current.val);
+        match current.next {
+            Some(next) => { current = next; }
+            None => { break; }
+        }
+        if current.ref_eq(head) { break; }
+    }
+    result
+}
+
+fn split_circular_linked_list_brute(values: Vec[i64]) -> Vec[Vec[i64]] {
+    let n = values.len();
+    let half = (n + 1) / 2;
+    let first: Vec[i64] = values[0..half].to_vec();
+    let second: Vec[i64] = values[half..n].to_vec();
+    [collect_cycle(build_cycle(first)), collect_cycle(build_cycle(second))]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(v: Vec[i64]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn show_split(parts: Vec[Vec[i64]]) -> String {
+    f"[{show(parts[0])}, {show(parts[1])}]"
+}
+
+fn fold_check(check: i64, parts: Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for part in parts.iter() {
+        c = (c * 131 + part.len()) % 1000000007;
+        for got in part.iter() {
+            c = (c * 131 + got) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show_split(split_circular_linked_list_brute([1, 5, 7])),
+        show_split(split_circular_linked_list_brute([2, 6, 1, 5])),
+        show_split(split_circular_linked_list_brute([1, 2])),
+        show_split(split_circular_linked_list_brute([0, 0, 0])),
+        show_split(split_circular_linked_list_brute([10, 20, 30, 40, 50])),
+        show_split(split_circular_linked_list_brute([1000000000, 0])),
+    ];
+    println(shown.join(" "));
+    // the big line: one cycle of 10000 values (i % 1000) + 1 for
+    // i in 1..10000, split into two halves of 5000.
+    let mut big: Vec[i64] = Vec.new();
+    for i in 1..10001 {
+        big.push(i % 1000 + 1);
+    }
+    let parts = split_circular_linked_list_brute(big);
+    let total = parts[0].iter().sum() + parts[1].iter().sum();
+    println(f"big case: {parts[0].len()} + {parts[1].len()} nodes, sum {total}, checksum {fold_check(0, parts)}");
+    // 2000 random cycles: 2..21 nodes, values in 0..999999.
+    let mut seed = 2674;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 20;
+        let mut values: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            values.push(next_random(mut seed) % 1000000);
+        }
+        check = fold_check(check, split_circular_linked_list_brute(values));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

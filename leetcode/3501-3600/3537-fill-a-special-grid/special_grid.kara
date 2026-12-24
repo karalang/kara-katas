@@ -1,0 +1,112 @@
+// LeetCode #3537: Fill a Special Grid --
+// the star arm: recursive quadrant fill
+// with a running value. A special grid
+// of order n is 2^n by 2^n, holds every
+// value from 0 to 2^(2n) - 1 exactly
+// once, and is built quadrant by
+// quadrant: the top-right quadrant holds
+// the smallest quarter of the values,
+// then the bottom-right, then the
+// bottom-left, then the top-left, and
+// each quadrant is itself special. So
+// the fill is a direct transcription of
+// the definition: recurse into the four
+// quadrants in that order, handing each
+// leaf cell the next running value.
+// Every cell is written once and the
+// recursion is n deep, so this is
+// O(4^n) time and O(4^n) space for the
+// grid itself. n = 0 is the 1x1 grid
+// [[0]]: the single quadrant is a leaf.
+
+fn fill_quadrant(
+        grid: mut ref Vec[Vec[i64]],
+        row: i64, col: i64, size: i64,
+        value: mut ref i64) {
+    if size == 1 {
+        grid[row][col] = *value;
+        *value += 1;
+    } else {
+        let half = size / 2;
+        // Top-right, bottom-right,
+        // bottom-left, top-left.
+        fill_quadrant(mut grid, row,
+            col + half, half, mut value);
+        fill_quadrant(mut grid, row + half,
+            col + half, half, mut value);
+        fill_quadrant(mut grid, row + half,
+            col, half, mut value);
+        fill_quadrant(mut grid, row, col,
+            half, mut value);
+    }
+}
+
+fn special_grid(n: i64) -> Vec[Vec[i64]] {
+    let size = 1 << n;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _row in 0..size {
+        grid.push(Vec.filled(size, 0));
+    }
+    let mut value: i64 = 0;
+    fill_quadrant(mut grid, 0, 0, size,
+        mut value);
+    grid
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// Fold a grid into a checksum: every
+// cell in row-major order, then the
+// side length, as
+// check = (check * 131 + x) % 1000000007.
+fn fold_grid(check: i64,
+        grid: Vec[Vec[i64]]) -> i64 {
+    let mut folded = check;
+    for row in grid.iter() {
+        for value in row.iter() {
+            folded = (folded * 131 + *value)
+                % 1000000007;
+        }
+    }
+    (folded * 131 + grid.len()) % 1000000007
+}
+
+fn show(grid: ref Vec[Vec[i64]]) -> String {
+    let mut rows: Vec[String] = [];
+    for row in grid.iter() {
+        let mut parts: Vec[String] = [];
+        for value in row.iter() {
+            parts.push(f"{*value}");
+        }
+        let joined = parts.join(",");
+        rows.push(f"[{joined}]");
+    }
+    let joined = rows.join(",");
+    f"[{joined}]"
+}
+
+fn main() {
+    let mut shown: Vec[String] = [];
+    for n in 0..4 {
+        shown.push(show(special_grid(n)));
+    }
+    println(shown.join(" "));
+    println(f"big case: checksum {fold_grid(0, special_grid(8))}");
+    // 200 random cases from the LCG (seed
+    // 3537), each n drawn modulo 7 so n
+    // ranges over 0..=6, each grid folded
+    // in by fold_grid.
+    let mut seed = 3537;
+    let mut check: i64 = 0;
+    for _case in 0..200 {
+        let n = next_random(mut seed) % 7;
+        check = fold_grid(check,
+            special_grid(n));
+    }
+    println(f"200 random cases: checksum {check}");
+}

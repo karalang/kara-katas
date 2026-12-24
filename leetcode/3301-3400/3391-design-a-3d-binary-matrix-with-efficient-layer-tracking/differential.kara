@@ -1,0 +1,456 @@
+// LeetCode #3391: Design a 3D Binary Matrix with
+// Efficient Layer Tracking -- differential test of the
+// three arms against a literal oracle, with eight more
+// properties. Cases are random call sequences from the
+// LCG (n in 1..6, 1..60 calls, kinds and coordinates
+// uniform), the same generation as each arm's harness.
+// The oracle keeps the set cells as a flat list of
+// (x, y, z) records and recounts a layer by scanning
+// the records; it shares no storage shape with any arm.
+
+// ---- matrix_3d.kara ----
+
+// LeetCode #3391: Design a 3D Binary Matrix with
+// Efficient Layer Tracking -- the star arm: the cells in
+// one flat Vec[bool] indexed (x * n + y) * n + z, a
+// per-layer count of ones, and the layers themselves
+// ranked in a SortedSet[(count, x)]. The pair order is
+// the whole tie rule: among layers with the most ones
+// the largest x sorts last, so largest_matrix reads the
+// ranked set's last pair and never scans. An update
+// that actually flips a cell moves its layer in the
+// ranked set (remove the old pair, insert the new one);
+// a repeated set or unset flips nothing and touches
+// neither the count nor the ranking, which is what
+// makes the operations idempotent. The ranked set is
+// seeded with (0, x) for every layer, so an all-zero
+// matrix answers n - 1 with no special case.
+// set/unset O(log n), largest reads the last pair,
+// space O(n^3).
+
+struct Matrix3D0 {
+    n: i64,
+    cells: Vec[bool],
+    counts: Vec[i64],
+    ranked: SortedSet[(i64, i64)],
+}
+
+impl Matrix3D0 {
+    fn new(n: i64) -> Matrix3D0 {
+        let mut ranked: SortedSet[(i64, i64)] = SortedSet.new();
+        for x in 0..n {
+            ranked.insert((0, x));
+        }
+        Matrix3D0 {
+            n: n,
+            cells: Vec.filled(n * n * n, false),
+            counts: Vec.filled(n, 0),
+            ranked: ranked,
+        }
+    }
+
+    fn set_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let at = (x * self.n + y) * self.n + z;
+        if not self.cells[at] {
+            self.cells[at] = true;
+            self.ranked.remove((self.counts[x], x));
+            self.counts[x] += 1;
+            self.ranked.insert((self.counts[x], x));
+        }
+    }
+
+    fn unset_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let at = (x * self.n + y) * self.n + z;
+        if self.cells[at] {
+            self.cells[at] = false;
+            self.ranked.remove((self.counts[x], x));
+            self.counts[x] -= 1;
+            self.ranked.insert((self.counts[x], x));
+        }
+    }
+
+    fn largest_matrix(ref self) -> i64 {
+        self.ranked.iter().last().unwrap().1
+    }
+}
+
+// ---- matrix_3d_solution.kara ----
+
+// LeetCode #3391: Design a 3D Binary Matrix with
+// Efficient Layer Tracking -- the Solution arm: only
+// the set cells are stored, encoded as (x * n + y) * n
+// + z in a Set[i64], beside a per-layer count of ones.
+// set_cell inserts the code and counts it only when
+// the insert actually added it (Set.insert reports
+// whether it did), and unset_cell counts down only
+// when the code was present, so repeated calls are
+// no-ops. largest_matrix scans the n counts keeping
+// the last maximum -- the >= is the tie rule, largest
+// index wins, and an all-zero matrix answers n - 1.
+// No ranking is maintained, so the query pays the
+// scan the star arm's SortedSet avoids.
+// set/unset O(1), largest O(n), space O(ones + n).
+
+struct Matrix3D1 {
+    n: i64,
+    set_cells: Set[i64],
+    counts: Vec[i64],
+}
+
+impl Matrix3D1 {
+    fn new(n: i64) -> Matrix3D1 {
+        Matrix3D1 {
+            n: n,
+            set_cells: Set.new(),
+            counts: Vec.filled(n, 0),
+        }
+    }
+
+    fn set_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let code = (x * self.n + y) * self.n + z;
+        if self.set_cells.insert(code) {
+            self.counts[x] += 1;
+        }
+    }
+
+    fn unset_cell(mut ref self, x: i64, y: i64, z: i64) {
+        let code = (x * self.n + y) * self.n + z;
+        if self.set_cells.contains(code) {
+            self.set_cells.remove(code);
+            self.counts[x] -= 1;
+        }
+    }
+
+    fn largest_matrix(ref self) -> i64 {
+        let mut best = 0;
+        for x in 1..self.n {
+            if self.counts[x] >= self.counts[best] {
+                best = x;
+            }
+        }
+        best
+    }
+}
+
+// ---- matrix_3d_brute.kara ----
+
+// LeetCode #3391: Design a 3D Binary Matrix with
+// Efficient Layer Tracking -- the brute arm: the
+// statement's matrix itself, a nested
+// Vec[Vec[Vec[bool]]] indexed [x][y][z], and no
+// bookkeeping at all. set_cell and unset_cell assign
+// the cell (assigning the same value again is the
+// idempotence, for free), and largest_matrix recounts
+// every layer from scratch on every call, keeping the
+// last layer with the most ones so ties go to the
+// largest index and an all-zero matrix answers n - 1.
+// set/unset O(1), largest O(n^3), space O(n^3); the
+// harness keeps n small.
+
+struct Matrix3D2 {
+    n: i64,
+    cells: Vec[Vec[Vec[bool]]],
+}
+
+impl Matrix3D2 {
+    fn new(n: i64) -> Matrix3D2 {
+        let mut cells: Vec[Vec[Vec[bool]]] = Vec.new();
+        for _x in 0..n {
+            let mut layer: Vec[Vec[bool]] = Vec.new();
+            for _y in 0..n {
+                layer.push(Vec.filled(n, false));
+            }
+            cells.push(layer);
+        }
+        Matrix3D2 { n: n, cells: cells }
+    }
+
+    fn set_cell(mut ref self, x: i64, y: i64, z: i64) {
+        self.cells[x][y][z] = true;
+    }
+
+    fn unset_cell(mut ref self, x: i64, y: i64, z: i64) {
+        self.cells[x][y][z] = false;
+    }
+
+    fn largest_matrix(ref self) -> i64 {
+        let mut best = 0;
+        let mut best_count = -1;
+        for x in 0..self.n {
+            let mut count = 0;
+            for y in 0..self.n {
+                for z in 0..self.n {
+                    if self.cells[x][y][z] {
+                        count += 1;
+                    }
+                }
+            }
+            if count >= best_count {
+                best_count = count;
+                best = x;
+            }
+        }
+        best
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: the set cells as records. set appends a
+// record only if absent, unset rebuilds the list
+// without it, and a layer's count is a scan.
+fn oracle_counts(n: i64, records: Vec[(i64, i64, i64)]) -> Vec[i64] {
+    let mut counts = Vec.filled(n, 0);
+    for cell in records.iter() {
+        counts[cell.0] += 1;
+    }
+    counts
+}
+
+fn oracle_largest(n: i64, records: Vec[(i64, i64, i64)]) -> i64 {
+    let counts = oracle_counts(n, records);
+    let mut best = 0;
+    for x in 1..n {
+        if counts[x] >= counts[best] {
+            best = x;
+        }
+    }
+    best
+}
+
+// Replay ops on the oracle, returning every
+// largest_matrix answer in order, plus a final one.
+fn oracle_answers(n: i64, ops: Vec[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut records: Vec[(i64, i64, i64)] = Vec.new();
+    let mut out: Vec[i64] = Vec.new();
+    for op in ops.iter() {
+        if op.0 == 0 {
+            let mut present = false;
+            for cell in records.iter() {
+                if cell.0 == op.1 and cell.1 == op.2
+                    and cell.2 == op.3 {
+                    present = true;
+                }
+            }
+            if not present {
+                records.push((op.1, op.2, op.3));
+            }
+        } else if op.0 == 1 {
+            let mut kept: Vec[(i64, i64, i64)] = Vec.new();
+            for cell in records.iter() {
+                if not (cell.0 == op.1 and cell.1 == op.2
+                        and cell.2 == op.3) {
+                    kept.push(*cell);
+                }
+            }
+            records = kept;
+        } else {
+            out.push(oracle_largest(n, records));
+        }
+    }
+    out.push(oracle_largest(n, records));
+    out
+}
+
+fn oracle_final_records(ops: Vec[(i64, i64, i64, i64)])
+    -> Vec[(i64, i64, i64)] {
+    let mut records: Vec[(i64, i64, i64)] = Vec.new();
+    for op in ops.iter() {
+        if op.0 == 0 {
+            let mut present = false;
+            for cell in records.iter() {
+                if cell.0 == op.1 and cell.1 == op.2
+                    and cell.2 == op.3 {
+                    present = true;
+                }
+            }
+            if not present {
+                records.push((op.1, op.2, op.3));
+            }
+        } else if op.0 == 1 {
+            let mut kept: Vec[(i64, i64, i64)] = Vec.new();
+            for cell in records.iter() {
+                if not (cell.0 == op.1 and cell.1 == op.2
+                        and cell.2 == op.3) {
+                    kept.push(*cell);
+                }
+            }
+            records = kept;
+        }
+    }
+    records
+}
+
+fn answers0(n: i64, ops: Vec[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut matrix = Matrix3D0.new(n);
+    let mut out: Vec[i64] = Vec.new();
+    for op in ops.iter() {
+        if op.0 == 0 {
+            matrix.set_cell(op.1, op.2, op.3);
+        } else if op.0 == 1 {
+            matrix.unset_cell(op.1, op.2, op.3);
+        } else {
+            out.push(matrix.largest_matrix());
+        }
+    }
+    out.push(matrix.largest_matrix());
+    out
+}
+
+fn answers1(n: i64, ops: Vec[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut matrix = Matrix3D1.new(n);
+    let mut out: Vec[i64] = Vec.new();
+    for op in ops.iter() {
+        if op.0 == 0 {
+            matrix.set_cell(op.1, op.2, op.3);
+        } else if op.0 == 1 {
+            matrix.unset_cell(op.1, op.2, op.3);
+        } else {
+            out.push(matrix.largest_matrix());
+        }
+    }
+    out.push(matrix.largest_matrix());
+    out
+}
+
+fn answers2(n: i64, ops: Vec[(i64, i64, i64, i64)]) -> Vec[i64] {
+    let mut matrix = Matrix3D2.new(n);
+    let mut out: Vec[i64] = Vec.new();
+    for op in ops.iter() {
+        if op.0 == 0 {
+            matrix.set_cell(op.1, op.2, op.3);
+        } else if op.0 == 1 {
+            matrix.unset_cell(op.1, op.2, op.3);
+        } else {
+            out.push(matrix.largest_matrix());
+        }
+    }
+    out.push(matrix.largest_matrix());
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3391;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 6;
+        let calls = 1 + next_random(mut seed) % 60;
+        let mut ops: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for _c in 0..calls {
+            let kind = next_random(mut seed) % 3;
+            let x = next_random(mut seed) % n;
+            let y = next_random(mut seed) % n;
+            let z = next_random(mut seed) % n;
+            ops.push((kind, x, y, z));
+        }
+        let want = oracle_answers(n, ops);
+        let a0 = answers0(n, ops);
+        let a1 = answers1(n, ops);
+        let a2 = answers2(n, ops);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle, every query
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        let final_answer = want[want.len() - 1];
+        t.yes(final_answer >= 0 and final_answer < n);  // P2 in range
+        // P3 the final answer's layer holds the most
+        // ones, and every layer after it holds strictly
+        // fewer (the tie rule, read off the oracle).
+        let records = oracle_final_records(ops);
+        let counts = oracle_counts(n, records);
+        let mut dominates = true;
+        for x in 0..n {
+            if counts[x] > counts[final_answer] {
+                dominates = false;
+            }
+            if x > final_answer
+                and counts[x] >= counts[final_answer] {
+                dominates = false;
+            }
+        }
+        t.yes(dominates);
+        // P4 clearing every cell answers n - 1.
+        let mut cleared = ops.clone();
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    cleared.push((1, x, y, z));
+                }
+            }
+        }
+        let cleared_answers = answers0(n, cleared);
+        t.eq(cleared_answers[cleared_answers.len() - 1], n - 1);
+        // P5 setting every cell also answers n - 1
+        // (all layers tie full).
+        let mut filled = ops.clone();
+        for x in 0..n {
+            for y in 0..n {
+                for z in 0..n {
+                    filled.push((0, x, y, z));
+                }
+            }
+        }
+        let filled_answers = answers1(n, filled);
+        t.eq(filled_answers[filled_answers.len() - 1], n - 1);
+        // P6 transposing y and z in every op preserves
+        // each layer's count, so every answer stands.
+        let mut transposed: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for op in ops.iter() {
+            transposed.push((op.0, op.1, op.3, op.2));
+        }
+        t.eq_vec(answers2(n, transposed), want);
+        // P7 duplicating every update op changes
+        // nothing: set/unset are idempotent.
+        let mut doubled: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for op in ops.iter() {
+            doubled.push(*op);
+            if op.0 != 2 {
+                doubled.push(*op);
+            }
+        }
+        t.eq_vec(answers0(n, doubled), want);
+        // P8 reversing the layer index maps the final
+        // answer to n - 1 minus the smallest layer
+        // holding the maximum count.
+        let mut reversed: Vec[(i64, i64, i64, i64)] = Vec.new();
+        for op in ops.iter() {
+            reversed.push((op.0, n - 1 - op.1, op.2, op.3));
+        }
+        let mut smallest_max = 0;
+        for x in 1..n {
+            if counts[x] > counts[smallest_max] {
+                smallest_max = x;
+            }
+        }
+        let rev = answers1(n, reversed);
+        t.eq(rev[rev.len() - 1], n - 1 - smallest_max);
+        t.eq_vec(a0, a1);  // P9 arms agree
+        t.eq_vec(a0, a2);
+        for got in want.iter() {
+            check = (check * 131 + got + 1) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

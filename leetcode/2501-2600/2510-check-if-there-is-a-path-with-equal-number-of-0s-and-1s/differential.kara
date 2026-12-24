@@ -1,0 +1,288 @@
+// LeetCode #2510: Check if There is a Path With Equal Number
+// of 0's And 1's -- differential test of the three arms
+// against a literal move-sequence oracle, with seven more
+// properties. Cases use the harness recipe (2..6 rows and
+// columns, binary cells). The oracle assumes neither masks
+// nor memo nor a recursive walk: it enumerates every
+// sequence of m + n - 2 moves as a bitmask, keeps those with
+// exactly m - 1 down moves, walks each one cell by cell
+// counting zeros and ones, and answers whether any walk
+// ends with the counts equal, as the statement says.
+
+// ---- equal_path.kara ----
+// LeetCode #2510: Check if There is a Path With Equal Number
+// of 0's And 1's -- the star arm: a bitset DP over balances.
+// Every right/down path from (0, 0) to (m - 1, n - 1) visits
+// exactly m + n - 1 cells, so equal numbers of 0s and 1s need
+// that length even and exactly (m + n - 1) / 2 ones on the
+// path; an odd length answers false at once. For each cell
+// keep a bitmask whose bit k is set exactly when some path
+// from the start to that cell has collected k ones: the mask
+// is the union of the masks above and to the left, shifted
+// left by one when the cell itself holds a 1, and masked
+// down to k <= target since more ones can never come back.
+// One row of masks suffices -- the cell above is last row's
+// mask in the same column, the cell to the left is this
+// row's previous mask. The answer is bit `target` of the
+// bottom-right mask. The target reaches 99 under the
+// constraints (m, n <= 100), wider than one i64, so each
+// mask is carried as two words, lo for bits 0..63 and hi
+// for bits 64..127, the shift carrying lo's top bit into
+// hi. A single row or column, outside the stated
+// constraints, is handled by the same DP; the empty grid
+// answers false.
+// O(m * n) time, O(n) extra space.
+
+fn a0_equal_path(grid: Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    if m == 0 { return false; }
+    let n = grid[0].len();
+    let cells = m + n - 1;
+    if cells % 2 != 0 { return false; }
+    let target = cells / 2;
+    let mut keep_lo = -1;
+    if target < 63 { keep_lo = (1 << (target + 1)) - 1; }
+    let mut keep_hi = 0;
+    if target >= 64 { keep_hi = (1 << (target - 63)) - 1; }
+    let mut dp_lo: Vec[i64] = Vec.filled(n, 0);
+    let mut dp_hi: Vec[i64] = Vec.filled(n, 0);
+    for r in 0..m {
+        let mut left_lo = 0;
+        let mut left_hi = 0;
+        for c in 0..n {
+            let mut src_lo = dp_lo[c] | left_lo;
+            let mut src_hi = dp_hi[c] | left_hi;
+            if r == 0 and c == 0 { src_lo = 1; src_hi = 0; }
+            let mut mask_lo = src_lo;
+            let mut mask_hi = src_hi;
+            if grid[r][c] == 1 {
+                mask_lo = src_lo << 1;
+                mask_hi = (src_hi << 1) | ((src_lo >> 63) & 1);
+            }
+            mask_lo = mask_lo & keep_lo;
+            mask_hi = mask_hi & keep_hi;
+            dp_lo[c] = mask_lo;
+            dp_hi[c] = mask_hi;
+            left_lo = mask_lo;
+            left_hi = mask_hi;
+        }
+    }
+    if target < 64 {
+        (dp_lo[n - 1] >> target) & 1 == 1
+    } else {
+        (dp_hi[n - 1] >> (target - 64)) & 1 == 1
+    }
+}
+
+
+// ---- equal_path_solution.kara ----
+// LeetCode #2510: Check if There is a Path With Equal Number
+// of 0's And 1's -- the Solution arm: memoized DFS over
+// (row, col, ones so far). Every path visits m + n - 1 cells,
+// so an odd length answers false at once and otherwise the
+// target is (m + n - 1) / 2 ones (and as many zeros). The
+// search steps right or down carrying the ones collected;
+// a state is dead when either count passes the target, since
+// counts only grow, and the bottom-right cell succeeds
+// exactly when the ones reach the target. States repeat --
+// many paths reach the same cell with the same ones count --
+// so each (row, col, ones) verdict is memoized in a flat
+// table (-1 unknown, 0 dead, 1 good) instead of re-walked.
+// Where the star arm sweeps masks row by row, this arm asks
+// the question top-down from the start cell. A single row or
+// column is handled the same way; the empty grid is false.
+// O(m * n * target) states, O(m * n * target) memo space.
+
+fn search(grid: ref Vec[Vec[i64]], r: i64, c: i64, ones: i64,
+          target: i64, memo: mut ref Vec[i64]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let ones2 = ones + grid[r][c];
+    let zeros2 = r + c + 1 - ones2;
+    if ones2 > target or zeros2 > target { return false; }
+    if r == m - 1 and c == n - 1 { return ones2 == target; }
+    let slot = (r * n + c) * (target + 1) + ones2;
+    if memo[slot] != -1 { return memo[slot] == 1; }
+    let mut ok = false;
+    if r + 1 < m { ok = search(grid, r + 1, c, ones2, target, mut memo); }
+    if not ok and c + 1 < n {
+        ok = search(grid, r, c + 1, ones2, target, mut memo);
+    }
+    memo[slot] = if ok { 1 } else { 0 };
+    ok
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn equal_path(grid: Vec[Vec[i64]]) -> bool {
+        let m = grid.len();
+        if m == 0 { return false; }
+        let n = grid[0].len();
+        let cells = m + n - 1;
+        if cells % 2 != 0 { return false; }
+        let target = cells / 2;
+        let mut memo: Vec[i64] = Vec.filled(m * n * (target + 1), -1);
+        search(grid, 0, 0, 0, target, mut memo)
+    }
+}
+
+
+// ---- equal_path_brute.kara ----
+// LeetCode #2510: Check if There is a Path With Equal Number
+// of 0's And 1's -- the brute arm: enumerate every path. The
+// walk steps right or down from (0, 0), carrying the ones
+// and zeros collected so far, and at the bottom-right cell
+// compares the two counts exactly as the statement asks --
+// no parity shortcut, no target, no memo, so the same cell
+// is re-walked once per distinct path reaching it. The
+// number of paths is the binomial coefficient of the moves,
+// which is why the harness keeps grids small (at most 6x6
+// random, 3x4 in the sweep). A single row or column has one
+// path and is judged the same way; the empty grid is false.
+// O(C(m + n - 2, m - 1)) paths, O(m + n) stack.
+
+fn walk(grid: ref Vec[Vec[i64]], r: i64, c: i64,
+        ones: i64, zeros: i64) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ones2 = ones;
+    let mut zeros2 = zeros;
+    if grid[r][c] == 1 { ones2 += 1; } else { zeros2 += 1; }
+    if r == m - 1 and c == n - 1 { return ones2 == zeros2; }
+    let mut ok = false;
+    if r + 1 < m { ok = walk(grid, r + 1, c, ones2, zeros2); }
+    if not ok and c + 1 < n { ok = walk(grid, r, c + 1, ones2, zeros2); }
+    ok
+}
+
+fn a2_equal_path(grid: Vec[Vec[i64]]) -> bool {
+    if grid.len() == 0 { return false; }
+    walk(grid, 0, 0, 0, 0)
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// every move sequence, walked literally
+fn oracle(grid: Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let moves = m + n - 2;
+    let mut combos = 1;
+    for _ in 0..moves { combos = combos * 2; }
+    for code in 0..combos {
+        if code.count_ones() == m - 1 {
+            let mut r = 0;
+            let mut c = 0;
+            let mut ones = grid[0][0];
+            let mut zeros = 1 - grid[0][0];
+            for step in 0..moves {
+                if (code >> step) & 1 == 1 { r += 1; } else { c += 1; }
+                if grid[r][c] == 1 { ones += 1; } else { zeros += 1; }
+            }
+            if ones == zeros { return true; }
+        }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 2..6 x 2..6 binary grids
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = 2 + next_random(mut seed) % 5;
+    let n = 2 + next_random(mut seed) % 5;
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..m {
+        let mut row: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            row.push(next_random(mut seed) % 2);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2510;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let grid = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = oracle(grid);
+        let a0 = a0_equal_path(grid);
+        let a1 = Solution1.equal_path(grid);
+        let a2 = a2_equal_path(grid);
+        t.eq(a0, want);  // P1 arms = literal move-sequence oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 an odd path length can never split evenly
+        t.yes((m + n - 1) % 2 == 0 or not a0);
+        // P3 transposing the grid changes nothing: right and
+        // down moves swap roles
+        let mut transposed: Vec[Vec[i64]] = Vec.new();
+        for c in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for r in 0..m { row.push(grid[r][c]); }
+            transposed.push(row);
+        }
+        t.eq(a0_equal_path(transposed), a0);
+        // P4 flipping every bit changes nothing: zeros and
+        // ones swap names
+        let flipped: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().map(|x| 1 - x).collect()).collect();
+        t.eq(a0_equal_path(flipped), a0);
+        // P5 rotating 180 degrees changes nothing: paths
+        // reverse, right/down becoming left/up read backwards
+        let mut rotated: Vec[Vec[i64]] = Vec.new();
+        let mut r = m;
+        while r > 0 {
+            r -= 1;
+            let mut row: Vec[i64] = Vec.new();
+            let mut c = n;
+            while c > 0 {
+                c -= 1;
+                row.push(grid[r][c]);
+            }
+            rotated.push(row);
+        }
+        t.eq(a0_equal_path(rotated), a0);
+        // P6 a constant grid is never balanced: every path
+        // is all zeros or all ones, and the length is >= 3
+        let zeros: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+        let ones: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 1));
+        t.yes(not a0_equal_path(zeros) and not a0_equal_path(ones));
+        // P7 a checkerboard alternates along any path, so it
+        // is balanced exactly when the path length is even
+        let mut board: Vec[Vec[i64]] = Vec.new();
+        for r in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for c in 0..n { row.push((r + c) % 2); }
+            board.push(row);
+        }
+        t.eq(a0_equal_path(board), (m + n - 1) % 2 == 0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want as i64) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

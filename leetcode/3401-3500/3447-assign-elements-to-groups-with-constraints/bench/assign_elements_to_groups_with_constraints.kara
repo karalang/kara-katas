@@ -1,0 +1,73 @@
+// LeetCode #3447 bench -- Kara: the star arm
+// (sieve over group sizes: each distinct element
+// value claims its still-unclaimed multiples, in
+// index order) on 16 random cases from the LCG:
+// 40000 groups of 1..100000 and 40000 elements of
+// 2..100000 (never 1, so the sieve never exits
+// early). The checksum folds in each assigned
+// index + 1. Generation is inside the timed
+// region.
+
+fn assign_elements(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+    let biggest = groups.iter().map(|g| if *g < 0 {
+        -*g
+    } else {
+        *g
+    }).max().unwrap_or(0);
+    let mut best: Vec[i64] = Vec.filled(biggest + 1, -1);
+    let mut seen: Set[i64] = Set.new();
+    let mut first_positive: i64 = -1;
+    for (j, x) in elements.iter().enumerate() {
+        if *x >= 1 {
+            if first_positive < 0 {
+                first_positive = j;
+            }
+            if *x <= biggest and not seen.contains(*x) {
+                seen.insert(*x);
+                for y in (*x..biggest + 1).step_by(*x) {
+                    if best[y] < 0 {
+                        best[y] = j;
+                    }
+                }
+                if *x == 1 {
+                    break;
+                }
+            }
+        }
+    }
+    best[0] = first_positive;
+    let mut ans: Vec[i64] = Vec.new();
+    for g in groups.iter() {
+        ans.push(best[if *g < 0 {
+            -*g
+        } else {
+            *g
+        }]);
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3447;
+    let mut check: i64 = 0;
+    for _case in 0..16 {
+        let mut groups: Vec[i64] = Vec.new();
+        for _i in 0..40000 {
+            groups.push(1 + next_random(mut seed) % 100000);
+        }
+        let mut elements: Vec[i64] = Vec.new();
+        for _j in 0..40000 {
+            elements.push(2 + next_random(mut seed) % 99999);
+        }
+        let ans = assign_elements(groups, elements);
+        for x in ans.iter() {
+            check = (check * 131 + *x + 1) % 1000000007;
+        }
+    }
+    println(f"16 queries: checksum {check}");
+}

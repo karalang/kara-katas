@@ -1,0 +1,91 @@
+// LeetCode #1933: Check If String Is Decomposable Into Value-Equal
+// Substrings --
+// the star arm: scan the maximal runs of one digit by index. A run
+// of length L can only be split into value-equal pieces of length 2
+// and 3 when L % 3 is 0 (all 3s) or 2 (one 2, the rest 3s); L % 3
+// == 1 is impossible. The whole string decomposes with exactly one
+// length-2 piece iff no run is 1 mod 3 and exactly one run is 2 mod
+// 3. The scan counts every run rather than stopping early. O(n)
+
+fn is_decomposable(s: String) -> bool {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut twos: i64 = 0;
+    let mut bad: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut j = i + 1;
+        while j < n and bytes[j] == bytes[i] { j += 1; }
+        let run = j - i;
+        if run % 3 == 1 { bad = 1; }
+        if run % 3 == 2 { twos += 1; }
+        i = j;
+    }
+    bad == 0 and twos == 1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a run-structured string of at least 100000 chars: run lengths drawn
+// from [2, 3, 5, 6, 8, 9], digits cycling 0..9 and incrementing each
+// run so neighbouring runs never merge
+fn big_string(seed: mut ref i64) -> String {
+    let lengths: Vec[i64] = [2, 3, 5, 6, 8, 9];
+    let mut s = String.new();
+    let mut digit: i64 = 0;
+    while s.len() < 100000 {
+        let run = lengths[next_random(mut seed) % 6];
+        for _ in 0..run { s.push((b'0' + digit as u8) as char); }
+        digit = (digit + 1) % 10;
+    }
+    s
+}
+
+// a run-structured random case: 1 to 8 runs of length 1 to 7, each
+// run's digit drawn independently (equal neighbours merge, which is
+// fine -- the answer is whatever the merged runs give)
+fn random_string(seed: mut ref i64) -> String {
+    let runs = 1 + next_random(mut seed) % 8;
+    let mut s = String.new();
+    for _ in 0..runs {
+        let run = 1 + next_random(mut seed) % 7;
+        let digit = next_random(mut seed) % 10;
+        for _ in 0..run { s.push((b'0' + digit as u8) as char); }
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        is_decomposable("000111000"),
+        is_decomposable("00011111222"),
+        is_decomposable("011100022233"),
+        is_decomposable("11"),
+        is_decomposable("111"),
+        is_decomposable("11111"),
+        is_decomposable("1111"),
+        is_decomposable("1"),
+        is_decomposable("11111111"),
+        is_decomposable("11222"),
+        is_decomposable("1122"),
+    ].iter().map(|b| f"{b}").collect();
+    println(shown.join(" "));
+    let mut seed = 1933;
+    let big = big_string(mut seed);
+    let big_len = big.len();
+    println(f"big string: {big_len} chars, {is_decomposable(big)}");
+    let mut check: i64 = 0;
+    let mut wins: i64 = 0;
+    for _ in 0..2000 {
+        let s = random_string(mut seed);
+        let got = if is_decomposable(s) { 1 } else { 0 };
+        wins += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {wins} decomposable, checksum {check}");
+}

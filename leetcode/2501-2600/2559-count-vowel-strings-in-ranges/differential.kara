@@ -1,0 +1,279 @@
+// LeetCode #2559: Count Vowel Strings in Ranges --
+// differential test of the three arms against the
+// statement read literally, with seven more properties.
+// Cases use the harness recipe (1..9 words of 1..4
+// letters, every other letter drawn as a vowel, 1..6
+// queries). The oracle recounts each query's range
+// word by word, testing starts_with / ends_with
+// against the five one-letter vowel strings, so it
+// shares neither the prefix sums nor the first/last
+// character reads with the arms.
+
+// ---- vowel_strings.kara ----
+// LeetCode #2559: Count Vowel Strings in Ranges --
+// the star arm: prefix sums. A word counts when its first
+// and last characters are both vowels (a one-letter vowel
+// counts, its first and last being the same character).
+// One pass builds prefix[i + 1] = the number of counting
+// words among words[0..i], so each query [l, r] answers
+// in O(1) as prefix[r + 1] - prefix[l] instead of
+// rescanning its range. Empty words, outside the stated
+// constraints, count as not vowel-ended rather than
+// panicking, so the harnesses can exercise them.
+// O(n + q) time, O(n) extra space for the prefix array.
+
+fn a0_is_vowel(c: char) -> bool {
+    match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => true,
+        _ => false,
+    }
+}
+
+fn a0_vowel_strings(words: Vec[String], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut prefix: Vec[i64] = [0];
+    for word in words.iter() {
+        let good = if word.chars().next().is_some_and(a0_is_vowel)
+            and word.chars().last().is_some_and(a0_is_vowel) { 1 } else { 0 };
+        prefix.push(prefix[prefix.len() - 1] + good);
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        ans.push(prefix[q[1] + 1] - prefix[q[0]]);
+    }
+    ans
+}
+
+// ---- vowel_strings_solution.kara ----
+// LeetCode #2559: Count Vowel Strings in Ranges --
+// the Solution arm: the same prefix sums, built the
+// iterator way. `scan` threads the running count over
+// the words, emitting each new total, so the prefix
+// array is [0] followed by the scanned totals; the
+// queries then `map` to prefix[r + 1] - prefix[l] and
+// `collect`. Kāra's scan closure takes the state by
+// value and returns Some((next_state, item)) -- the
+// Rust spelling that writes through a mutable reference
+// to the state is rejected with a diagnostic naming
+// this form. A word's ends are read as bytes here
+// (the statement's words are lowercase ASCII), and an
+// empty word, outside the constraints, counts as not
+// vowel-ended.
+// O(n + q) time, O(n) extra space for the prefix array.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn vowel_strings(words: Vec[String], queries: Vec[Vec[i64]]) -> Vec[i64] {
+        let is_vowel = |b: u8| match b {
+            b'a' | b'e' | b'i' | b'o' | b'u' => true,
+            _ => false,
+        };
+        let mut prefix: Vec[i64] = [0];
+        let scanned: Vec[i64] = words.iter().scan(0, |acc, word| {
+            let bytes = word.bytes();
+            let good = if bytes.len() > 0 and is_vowel(bytes[0])
+                and is_vowel(bytes[bytes.len() - 1]) { 1 } else { 0 };
+            let acc = acc + good;
+            Some((acc, acc))
+        }).collect();
+        for v in scanned.iter() { prefix.push(v); }
+        queries.iter()
+            .map(|q| prefix[q[1] + 1] - prefix[q[0]])
+            .collect()
+    }
+}
+
+// ---- vowel_strings_brute.kara ----
+// LeetCode #2559: Count Vowel Strings in Ranges --
+// the brute arm: no prefix sums at all. Each query is
+// answered by recounting its whole range from scratch:
+// every word from l to r is collected into characters
+// and its first and last are compared against the five
+// vowels one by one. Overlapping queries redo the same
+// work, which is exactly what the prefix arms avoid.
+// An empty word, outside the stated constraints, has
+// no first or last character and does not count.
+// O(q * n) time in the worst case, O(word length)
+// extra space for the collected characters.
+
+fn a2_vowel_strings(words: Vec[String], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let vowels = ['a', 'e', 'i', 'o', 'u'];
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut count = 0;
+        for i in q[0]..q[1] + 1 {
+            let chars: Vec[char] = words[i].chars().collect();
+            if chars.len() > 0 {
+                let mut starts = false;
+                let mut ends = false;
+                for v in vowels.iter() {
+                    if chars[0] == v { starts = true; }
+                    if chars[chars.len() - 1] == v { ends = true; }
+                }
+                if starts and ends { count += 1; }
+            }
+        }
+        ans.push(count);
+    }
+    ans
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// the statement read literally: per query, count the
+// words in [l, r] starting and ending with a vowel,
+// tested as string prefixes/suffixes
+fn oracle(words: Vec[String], queries: Vec[Vec[i64]]) -> Vec[i64] {
+    let vowels = ["a", "e", "i", "o", "u"];
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut count = 0;
+        for i in q[0]..q[1] + 1 {
+            let starts = vowels.iter().any(|v| words[i].starts_with(v));
+            let ends = vowels.iter().any(|v| words[i].ends_with(v));
+            if starts and ends { count += 1; }
+        }
+        ans.push(count);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(len: i64, seed: mut ref i64) -> String {
+    let vowels = "aeiou";
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut word = String.new();
+    for _ in 0..len {
+        if next_random(mut seed) % 2 == 0 {
+            word.push(vowels.chars().nth(next_random(mut seed) % 5).unwrap());
+        } else {
+            word.push(letters.chars().nth(next_random(mut seed) % 26).unwrap());
+        }
+    }
+    word
+}
+
+// same recipe as the arm harnesses
+fn random_case(seed: mut ref i64) -> (Vec[String], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut words: Vec[String] = Vec.new();
+    for _ in 0..n {
+        words.push(random_word(1 + next_random(mut seed) % 4, mut seed));
+    }
+    let q = 1 + next_random(mut seed) % 6;
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..q {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        queries.push([a.min(b), a.max(b)]);
+    }
+    (words, queries)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2559;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (words, queries) = random_case(mut seed);
+        let n = words.len();
+        let want = oracle(words, queries);
+        let a0 = a0_vowel_strings(words, queries);
+        let a1 = Solution1.vowel_strings(words, queries);
+        let a2 = a2_vowel_strings(words, queries);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 one answer per query, each between 0 and
+        // the width of its range
+        let mut bounded = a0.len() == queries.len();
+        for i in 0..queries.len() {
+            if a0[i] < 0 or a0[i] > queries[i][1] - queries[i][0] + 1 {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P3 reversing the words and mirroring every
+        // query [l, r] to [n - 1 - r, n - 1 - l] changes
+        // nothing
+        let backward: Vec[String] = words.iter().rev().cloned().collect();
+        let mirrored: Vec[Vec[i64]] = queries.iter()
+            .map(|q| [n - 1 - q[1], n - 1 - q[0]])
+            .collect();
+        t.eq(a0_vowel_strings(backward, mirrored), a0);
+        // P4 spelling every word backwards swaps its
+        // first and last letters, so nothing changes
+        let spelled: Vec[String] = words.iter()
+            .map(|w| w.chars().rev().collect())
+            .collect();
+        t.eq(a0_vowel_strings(spelled, queries), a0);
+        // P5 wrapping every word in an "e" at each end
+        // makes every word count, so each answer is the
+        // width of its range
+        let wrapped: Vec[String] = words.iter().map(|w| f"e{w}e").collect();
+        let widths: Vec[i64] = queries.iter()
+            .map(|q| q[1] - q[0] + 1)
+            .collect();
+        t.eq(a0_vowel_strings(wrapped, queries), widths);
+        // P6 splitting each query at its middle: the two
+        // halves' counts add up to the whole (a width-1
+        // query is its own half, counted once)
+        let mut split: Vec[Vec[i64]] = Vec.new();
+        for q in queries.iter() {
+            let mid = (q[0] + q[1]) / 2;
+            split.push([q[0], mid]);
+            if mid < q[1] { split.push([mid + 1, q[1]]); }
+        }
+        let halves = a0_vowel_strings(words, split);
+        let mut at = 0;
+        let mut adds_up = true;
+        for i in 0..queries.len() {
+            let mut sum = halves[at];
+            at += 1;
+            if queries[i][0] < queries[i][1] {
+                sum += halves[at];
+                at += 1;
+            }
+            if sum != a0[i] { adds_up = false; }
+        }
+        t.yes(adds_up);
+        // P7 appending a vowel-ended word leaves the
+        // original answers alone and answers 1 for the
+        // new word alone
+        let mut appended = words.clone();
+        appended.push("aba".to_string());
+        let mut grown_queries = queries.clone();
+        grown_queries.push([n, n]);
+        let grown = a0_vowel_strings(appended, grown_queries);
+        let mut prefix_same = grown.len() == a0.len() + 1
+            and grown[grown.len() - 1] == 1;
+        for i in 0..a0.len() {
+            if grown[i] != a0[i] { prefix_same = false; }
+        }
+        t.yes(prefix_same);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        for v in want.iter() {
+            check = (check * 131 + v) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

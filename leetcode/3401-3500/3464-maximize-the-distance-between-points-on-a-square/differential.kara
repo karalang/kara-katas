@@ -1,0 +1,437 @@
+// LeetCode #3464: Maximize the Distance Between Points
+// on a Square -- differential test of the three arms
+// against a literal take-or-skip subset oracle, with nine
+// more properties. Cases are random small squares from
+// the LCG (side in 1..5, n in 4..9 unique boundary points
+// drawn as perimeter coordinates with duplicates redrawn,
+// k in 4..n) -- small enough for the oracle to walk every
+// subset. Two constraint-scale cases for the fast arms
+// run before the loop.
+
+// ---- maximize_distance_points_square.kara ----
+
+fn a0_perimeter_coords(side: i64, points: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut coords: Vec[i64] = [];
+    for pt in points {
+        let x = pt[0];
+        let y = pt[1];
+        if y == 0 {
+            coords.push(x);
+        } else if x == side {
+            coords.push(side + y);
+        } else if y == side {
+            coords.push(3 * side - x);
+        } else {
+            coords.push(4 * side - y);
+        }
+    }
+    coords.sort();
+    coords
+}
+
+// First index in [lo, hi) whose value is at least target,
+// or hi when there is none.
+fn a0_lower_bound(vals: ref Vec[i64], target: i64, lo: i64, hi: i64) -> i64 {
+    let mut lo = lo;
+    let mut hi = hi;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if vals[mid] < target {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+fn a0_feasible(coords: ref Vec[i64], doubled: ref Vec[i64],
+            side: i64, k: i64, d: i64) -> bool {
+    if d <= 0 {
+        return true;
+    }
+    let n = coords.len();
+    let mut start: i64 = 0;
+    while start == 0 or (start < n and coords[start] - coords[0] < d) {
+        let mut cur = start;
+        let mut ok = true;
+        for _jump in 0..k - 1 {
+            cur = a0_lower_bound(doubled, doubled[cur] + d, cur + 1, start + n);
+            if cur >= start + n {
+                ok = false;
+                break;
+            }
+        }
+        if ok and doubled[cur] + d <= doubled[start] + 4 * side {
+            return true;
+        }
+        start += 1;
+    }
+    false
+}
+
+fn a0_max_distance(side: i64, points: Vec[Vec[i64]], k: i64) -> i64 {
+    let coords = a0_perimeter_coords(side, points);
+    let n = coords.len();
+    let doubled: Vec[i64] = (0..2 * n)
+        .map(|i| coords[i % n] + (if i < n { 0 } else { 4 * side }))
+        .collect();
+    // lo is always feasible, hi never: the answer is at
+    // most side and at most 4 * side / k (the k arcs sum
+    // to the whole perimeter), so hi starts one past the
+    // smaller bound and every probed d stays <= side.
+    let mut lo: i64 = 0;
+    let mut hi = 4 * side / k;
+    if hi > side {
+        hi = side;
+    }
+    hi += 1;
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if a0_feasible(coords, doubled, side, k, mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+// ---- maximize_distance_points_square_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_distance(side: i64, points: Vec[Vec[i64]], k: i64) -> i64 {
+        let mut coords: Vec[i64] = [];
+        for pt in points {
+            let x = pt[0];
+            let y = pt[1];
+            if y == 0 {
+                coords.push(x);
+            } else if x == side {
+                coords.push(side + y);
+            } else if y == side {
+                coords.push(3 * side - x);
+            } else {
+                coords.push(4 * side - y);
+            }
+        }
+        coords.sort();
+        let n = coords.len();
+        let doubled: Vec[i64] = (0..2 * n)
+            .map(|i| coords[i % n] + (if i < n { 0 } else { 4 * side }))
+            .collect();
+        let mut lo: i64 = 0;
+        let mut hi = 4 * side / k;
+        if hi > side {
+            hi = side;
+        }
+        hi += 1;
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if Solution1.feasible(doubled, side, k, mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    fn feasible(doubled: ref Vec[i64], side: i64, k: i64, d: i64) -> bool {
+        if d <= 0 {
+            return true;
+        }
+        let n = doubled.len() / 2;
+        // next[i] = first index past i at least d further
+        // along the doubled array, or the sentinel 2 * n.
+        // The scan pointer only moves forward because the
+        // targets doubled[i] + d increase with i.
+        let mut first: Vec[i64] = [];
+        let mut j: i64 = 0;
+        for i in 0..2 * n {
+            if j < i + 1 {
+                j = i + 1;
+            }
+            while j < 2 * n and doubled[j] < doubled[i] + d {
+                j += 1;
+            }
+            first.push(j);
+        }
+        first.push(2 * n);
+        // Square the table until it can lift k - 1 steps:
+        // up[level][i] is where 2^level jumps from i land.
+        let mut levels: i64 = 0;
+        let mut width: i64 = 1;
+        while width < k {
+            width *= 2;
+            levels += 1;
+        }
+        let mut up: Vec[Vec[i64]] = [first];
+        for _level in 1..levels {
+            let prev = up[up.len() - 1].clone();
+            let row: Vec[i64] = prev.iter().map(|mid| prev[*mid]).collect();
+            up.push(row);
+        }
+        for start in 0..n {
+            let mut cur = start;
+            let mut steps = k - 1;
+            let mut bit: i64 = 0;
+            while steps > 0 {
+                if steps % 2 == 1 {
+                    cur = up[bit][cur];
+                }
+                steps /= 2;
+                bit += 1;
+            }
+            if cur < start + n {
+                if doubled[cur] + d <= doubled[start] + 4 * side {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+// ---- maximize_distance_points_square_brute.kara ----
+
+fn manhattan(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    (if dx < 0 { -dx } else { dx }) + (if dy < 0 { -dy } else { dy })
+}
+
+fn choose(points: ref Vec[Vec[i64]], k: i64, start: i64,
+          chosen: mut ref Vec[i64], cur_min: i64,
+          best: mut ref i64) {
+    if chosen.len() == k {
+        if cur_min > *best {
+            *best = cur_min;
+        }
+        return;
+    }
+    // i stops early enough that the points after it can
+    // still fill the subset.
+    let remaining = k - chosen.len();
+    for i in start..points.len() - remaining + 1 {
+        let mut next_min = cur_min;
+        for j in chosen.iter() {
+            let d = manhattan(points[i], points[*j]);
+            if d < next_min {
+                next_min = d;
+            }
+        }
+        chosen.push(i);
+        choose(points, k, i + 1, mut chosen, next_min, mut best);
+        chosen.pop();
+    }
+}
+
+fn a2_max_distance(side: i64, points: Vec[Vec[i64]], k: i64) -> i64 {
+    // side is unused: the brute arm works in the original
+    // coordinates and never needs the perimeter.
+    let _ = side;
+    let mut chosen: Vec[i64] = [];
+    let mut best: i64 = 0;
+    // No pair of boundary points is more than 2 * side
+    // apart, so this sentinel never survives a full subset
+    // (k >= 4 by the constraints).
+    choose(points, k, 0, mut chosen, 2 * side + 1, mut best);
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: plain take-or-skip recursion over the
+// points in their original coordinates, exactly as the
+// statement reads -- whenever k points are taken, their
+// minimum pairwise Manhattan distance is computed pair by
+// pair and the best kept. No perimeter coordinates, no
+// binary search, no increasing-index combination walk.
+fn oracle_search(points: ref Vec[Vec[i64]], k: i64, idx: i64,
+                 chosen: mut ref Vec[i64], best: mut ref i64) {
+    if chosen.len() == k {
+        let mut mn: i64 = 4000000001;
+        for a in 0..chosen.len() {
+            for b in a + 1..chosen.len() {
+                let dx = points[chosen[a]][0] - points[chosen[b]][0];
+                let dy = points[chosen[a]][1] - points[chosen[b]][1];
+                let d = (if dx < 0 { -dx } else { dx })
+                    + (if dy < 0 { -dy } else { dy });
+                if d < mn {
+                    mn = d;
+                }
+            }
+        }
+        if mn > *best {
+            *best = mn;
+        }
+        return;
+    }
+    if idx >= points.len() {
+        return;
+    }
+    if chosen.len() + (points.len() - idx) < k {
+        return;
+    }
+    chosen.push(idx);
+    oracle_search(points, k, idx + 1, mut chosen, mut best);
+    chosen.pop();
+    oracle_search(points, k, idx + 1, mut chosen, mut best);
+}
+
+fn oracle(points: Vec[Vec[i64]], k: i64) -> i64 {
+    let mut chosen: Vec[i64] = [];
+    let mut best: i64 = 0;
+    oracle_search(points, k, 0, mut chosen, mut best);
+    best
+}
+
+// Minimum pairwise Manhattan distance over all points:
+// the answer when k = n and every point must be taken.
+fn min_pairwise_all(points: ref Vec[Vec[i64]]) -> i64 {
+    let mut mn: i64 = 4000000001;
+    for a in 0..points.len() {
+        for b in a + 1..points.len() {
+            let d = manhattan(points[a], points[b]);
+            if d < mn {
+                mn = d;
+            }
+        }
+    }
+    mn
+}
+
+fn point_at(side: i64, p: i64) -> Vec[i64] {
+    if p < side {
+        [p, 0]
+    } else if p < 2 * side {
+        [side, p - side]
+    } else if p < 3 * side {
+        [3 * side - p, side]
+    } else {
+        [0, 4 * side - p]
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // Constraint scale on the two fast arms: the four
+    // corners of a side-10^9 square answer 10^9, and 400
+    // evenly spaced points on a side-1000000 square at
+    // k = 25 answer 160000 (every sixteenth point, arcs
+    // summing to the 4000000 perimeter).
+    let corners: Vec[Vec[i64]] = [[0, 0], [1000000000, 0],
+        [1000000000, 1000000000], [0, 1000000000]];
+    t.eq(a0_max_distance(1000000000, corners, 4), 1000000000);
+    t.eq(Solution1.max_distance(1000000000, corners, 4), 1000000000);
+    let mut spaced: Vec[Vec[i64]] = [];
+    for i in 0..400 {
+        spaced.push(point_at(1000000, i * 10000));
+    }
+    t.eq(a0_max_distance(1000000, spaced, 25), 160000);
+    t.eq(Solution1.max_distance(1000000, spaced, 25), 160000);
+    let mut seed = 3464;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let side = 1 + next_random(mut seed) % 5;
+        let mut cap = 4 * side;
+        if cap > 9 {
+            cap = 9;
+        }
+        let n = 4 + next_random(mut seed) % (cap - 3);
+        let mut positions: Vec[i64] = [];
+        while positions.len() < n {
+            let p = next_random(mut seed) % (4 * side);
+            if not positions.contains(p) {
+                positions.push(p);
+            }
+        }
+        let points: Vec[Vec[i64]] = positions
+            .iter()
+            .map(|p| point_at(side, *p))
+            .collect();
+        let k = 4 + next_random(mut seed) % (n - 3);
+        let want = oracle(points, k);
+        let a0 = a0_max_distance(side, points, k);
+        let a1 = Solution1.max_distance(side, points, k);
+        let a2 = a2_max_distance(side, points, k);
+        t.eq(a0, want);  // P1 arms = literal subset oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the point order changes nothing.
+        let rev: Vec[Vec[i64]] = points.iter().rev().cloned().collect();
+        t.eq(a0_max_distance(side, rev, k), want);
+        // P3 rotating the square a quarter turn changes
+        // nothing either.
+        let rot: Vec[Vec[i64]] = points
+            .iter()
+            .map(|pt| [side - pt[1], pt[0]])
+            .collect();
+        t.eq(Solution1.max_distance(side, rot, k), want);
+        // P4 reflecting left-right likewise.
+        let flip: Vec[Vec[i64]] = points
+            .iter()
+            .map(|pt| [side - pt[0], pt[1]])
+            .collect();
+        t.eq(a2_max_distance(side, flip, k), want);
+        // P5 the answer lies in [0, side] and under the
+        // arc bound 4 * side / k.
+        t.yes(want >= 0 and want <= side);
+        t.yes(want * k <= 4 * side);
+        // P6 at k = n every point is taken, so the answer
+        // is the minimum pairwise distance over all points.
+        t.eq(a0_max_distance(side, points, n), min_pairwise_all(points));
+        // P7 taking one more point can only squeeze the
+        // minimum.
+        let next_ans = if k < n {
+            a0_max_distance(side, points, k + 1)
+        } else {
+            want
+        };
+        t.yes(next_ans <= want);
+        // P8 scaling the square and every point by 3
+        // scales the answer by 3.
+        let scaled: Vec[Vec[i64]] = points
+            .iter()
+            .map(|pt| [pt[0] * 3, pt[1] * 3])
+            .collect();
+        t.eq(Solution1.max_distance(3 * side, scaled, k), 3 * want);
+        // P9 one more boundary point to choose from can
+        // only help (when the boundary has a free spot).
+        let mut extra = points.clone();
+        if n < 4 * side {
+            for p in 0..4 * side {
+                if not positions.contains(p) {
+                    extra.push(point_at(side, p));
+                    break;
+                }
+            }
+        }
+        t.yes(a0_max_distance(side, extra, k) >= want);
+        t.eq(a0, a1);  // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

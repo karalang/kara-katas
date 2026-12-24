@@ -1,0 +1,629 @@
+// LeetCode #3534: Path Existence
+// Queries in a Graph II -- differential
+// test of the three arms against an
+// independent oracle, with fifteen
+// more properties. Cases are random
+// graphs from the LCG (seed 3534):
+// n in 1..=8 drawn first, then n values
+// in 0..=12, then max_diff in 0..=4,
+// and every ordered pair of nodes is
+// queried, so the full distance matrix
+// is compared. The small value range
+// makes edges, duplicates, gaps and
+// multi-edge paths all common.
+
+// ---- path_existence_queries_ii.kara ----
+
+// LeetCode #3534: Path Existence
+// Queries in a Graph II -- the star
+// arm: sort by value, then binary
+// lifting on farthest-reach jumps.
+// Nodes i and j are joined by an edge
+// exactly when |nums[i] - nums[j]| <=
+// max_diff, and each query asks for the
+// fewest edges on a path between its
+// two nodes, or -1 when no path exists
+// (a node to itself is 0). Sorting the
+// nodes by value turns every edge into
+// a jump along the sorted order: from
+// sorted position p one edge reaches
+// any position up to reach[p], the
+// farthest position whose value is at
+// most vals[p] + max_diff, found for
+// all p with a two-pointer sweep. A
+// shortest path always jumps as far as
+// possible -- landing farther along can
+// only help -- so the distance between
+// two sorted positions is the number
+// of farthest-reach jumps needed to
+// cover the gap, and binary lifting
+// (up[k][p] is where 2^k such jumps
+// from p land) counts those jumps in
+// O(log n) per query. Positions split
+// into components wherever a sorted
+// gap exceeds max_diff; queries across
+// components answer -1.
+// O((n + queries) log n) time,
+// O(n log n) space. The
+// out-of-constraint empty graph and
+// empty query list answer [].
+
+fn a0_path_existence_queries_ii(n: i64,
+        nums: ref Vec[i64], max_diff: i64,
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..n {
+        pairs.push((nums[i], i));
+    }
+    pairs.sort();
+    let mut vals: Vec[i64] = [];
+    let mut pos: Vec[i64] = [];
+    for _i in 0..n {
+        pos.push(0);
+    }
+    for p in 0..n {
+        vals.push(pairs[p].0);
+        pos[pairs[p].1] = p;
+    }
+    // Components: a new one starts
+    // wherever the sorted gap exceeds
+    // max_diff, since no edge crosses it.
+    let mut comp: Vec[i64] = [];
+    let mut reach: Vec[i64] = [];
+    let mut r: i64 = 0;
+    for p in 0..n {
+        if p == 0 {
+            comp.push(0);
+        } else if vals[p] - vals[p - 1]
+                > max_diff {
+            comp.push(comp[p - 1] + 1);
+        } else {
+            comp.push(comp[p - 1]);
+        }
+        if r < p { r = p; }
+        while r + 1 < n
+                and vals[r + 1] - vals[p]
+                    <= max_diff {
+            r += 1;
+        }
+        reach.push(r);
+    }
+    // Binary lifting table over reach.
+    let mut levels: i64 = 1;
+    let mut power: i64 = 2;
+    while power <= n {
+        levels += 1;
+        power *= 2;
+    }
+    let mut pow2: Vec[i64] = [1];
+    for _k in 1..levels {
+        pow2.push(pow2[pow2.len() - 1] * 2);
+    }
+    let mut up: Vec[Vec[i64]] = [reach];
+    for k in 1..levels {
+        let mut row: Vec[i64] = [];
+        for p in 0..n {
+            row.push(up[k - 1][up[k - 1][p]]);
+        }
+        up.push(row);
+    }
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        let mut lo = pos[q[0]];
+        let mut hi = pos[q[1]];
+        if lo > hi {
+            let tmp = lo;
+            lo = hi;
+            hi = tmp;
+        }
+        if lo == hi {
+            answers.push(0);
+        } else if comp[lo] != comp[hi] {
+            answers.push(-1);
+        } else {
+            // Lift while the jump still
+            // lands short of hi, then one
+            // last edge covers the rest.
+            let mut cur = lo;
+            let mut steps: i64 = 0;
+            for kk in 0..levels {
+                let k = levels - 1 - kk;
+                if up[k][cur] < hi {
+                    cur = up[k][cur];
+                    steps += pow2[k];
+                }
+            }
+            answers.push(steps + 1);
+        }
+    }
+    answers
+}
+
+
+// ---- path_existence_queries_ii_solution.kara ----
+
+// LeetCode #3534: Path Existence
+// Queries in a Graph II -- the Solution
+// arm: sort by value, then greedy
+// farthest jumps per query, each jump
+// found by binary search. Nodes i and
+// j are joined by an edge exactly when
+// |nums[i] - nums[j]| <= max_diff, and
+// each query asks for the fewest edges
+// on a path between its two nodes, or
+// -1 when no path exists (a node to
+// itself is 0). In sorted-by-value
+// order one edge from position p
+// reaches any position whose value is
+// at most vals[p] + max_diff, and a
+// shortest path always takes the
+// farthest such jump, so each query
+// just repeats that jump -- located by
+// binary search over the sorted values,
+// with no reach array and no lifting
+// table -- until it lands on or past
+// the target. A jump that cannot move
+// means a sorted gap wider than
+// max_diff blocks the way, and the
+// answer is -1.
+// O(n log n + total jumps * log n)
+// time, O(n) space. The
+// out-of-constraint empty graph and
+// empty query list answer [].
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn path_existence_queries_ii(n: i64,
+            nums: ref Vec[i64],
+            max_diff: i64,
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let mut pairs: Vec[(i64, i64)] = [];
+        for i in 0..n {
+            pairs.push((nums[i], i));
+        }
+        pairs.sort();
+        let mut vals: Vec[i64] = [];
+        let mut pos: Vec[i64] = [];
+        for _i in 0..n {
+            pos.push(0);
+        }
+        for p in 0..n {
+            vals.push(pairs[p].0);
+            pos[pairs[p].1] = p;
+        }
+        let mut answers: Vec[i64] = [];
+        for q in queries.iter() {
+            let mut lo = pos[q[0]];
+            let mut hi = pos[q[1]];
+            if lo > hi {
+                let tmp = lo;
+                lo = hi;
+                hi = tmp;
+            }
+            let mut cur = lo;
+            let mut steps: i64 = 0;
+            let mut blocked = false;
+            while cur < hi and not blocked {
+                // Binary search the farthest
+                // position within max_diff
+                // of vals[cur].
+                let limit = vals[cur] + max_diff;
+                let mut left = cur;
+                let mut right = n - 1;
+                while left < right {
+                    let mid =
+                        (left + right + 1) / 2;
+                    if vals[mid] <= limit {
+                        left = mid;
+                    } else {
+                        right = mid - 1;
+                    }
+                }
+                if left == cur {
+                    blocked = true;
+                } else {
+                    cur = left;
+                    steps += 1;
+                }
+            }
+            if blocked {
+                answers.push(-1);
+            } else {
+                answers.push(steps);
+            }
+        }
+        answers
+    }
+}
+
+
+// ---- path_existence_queries_ii_brute.kara ----
+
+// LeetCode #3534: Path Existence
+// Queries in a Graph II -- the brute
+// arm: the statement literally. Build
+// the explicit graph -- an adjacency
+// list with an edge between every pair
+// i, j whose values differ by at most
+// max_diff -- then answer each query
+// with a plain breadth-first search
+// from its first node, reporting the
+// BFS distance to its second node, or
+// -1 when the search never reaches it
+// (a node to itself is 0). No sorting,
+// no jumps, no components: the graph
+// is materialized exactly as defined
+// and searched as defined.
+// O(n^2 + queries * (n + edges)) time,
+// O(n + edges) space. The
+// out-of-constraint empty graph and
+// empty query list answer [].
+
+fn a2_path_existence_queries_ii(n: i64,
+        nums: ref Vec[i64], max_diff: i64,
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut adj: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        let mut neighbours: Vec[i64] = [];
+        for j in 0..n {
+            if i != j {
+                let mut diff = nums[i] - nums[j];
+                if diff < 0 { diff = -diff; }
+                if diff <= max_diff {
+                    neighbours.push(j);
+                }
+            }
+        }
+        adj.push(neighbours);
+    }
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        let start = q[0];
+        let target = q[1];
+        let mut dist: Vec[i64] = [];
+        for _i in 0..n {
+            dist.push(-1);
+        }
+        dist[start] = 0;
+        let mut queue: Vec[i64] = [start];
+        let mut head: i64 = 0;
+        while head < queue.len() {
+            let node = queue[head];
+            head += 1;
+            for next in adj[node].iter() {
+                if dist[*next] == -1 {
+                    dist[*next] = dist[node] + 1;
+                    queue.push(*next);
+                }
+            }
+        }
+        answers.push(dist[target]);
+    }
+    answers
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: Floyd-Warshall over the
+// full distance matrix. dist[i][j]
+// starts at 0 on the diagonal, 1 where
+// the values differ by at most
+// max_diff, and infinity elsewhere;
+// the triple loop then relaxes every
+// pair through every intermediate node.
+// No sorting or jumps (the star and
+// solution arms), no adjacency list or
+// BFS (the brute arm): all-pairs
+// relaxation on the matrix itself.
+// Unreached pairs are reported as -1.
+fn oracle(n: i64, nums: ref Vec[i64],
+        max_diff: i64) -> Vec[Vec[i64]] {
+    let mut dist: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        let mut row: Vec[i64] = [];
+        for j in 0..n {
+            let mut diff = nums[i] - nums[j];
+            if diff < 0 { diff = -diff; }
+            if i == j {
+                row.push(0);
+            } else if diff <= max_diff {
+                row.push(1);
+            } else {
+                row.push(1000000);
+            }
+        }
+        dist.push(row);
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if dist[i][k] + dist[k][j]
+                        < dist[i][j] {
+                    dist[i][j] =
+                        dist[i][k] + dist[k][j];
+                }
+            }
+        }
+    }
+    for i in 0..n {
+        for j in 0..n {
+            if dist[i][j] >= 1000000 {
+                dist[i][j] = -1;
+            }
+        }
+    }
+    dist
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_answer(check: i64, answer: i64)
+        -> i64 {
+    (check * 131 + answer + 2) % 1000000007
+}
+
+fn all_pairs(n: i64) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            queries.push([i, j]);
+        }
+    }
+    queries
+}
+
+// Reshape a flat all-pairs answer list
+// back into the n x n matrix, row-major.
+fn to_matrix(answers: ref Vec[i64], n: i64)
+        -> Vec[Vec[i64]] {
+    let mut matrix: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        let mut row: Vec[i64] = [];
+        for j in 0..n {
+            row.push(answers[i * n + j]);
+        }
+        matrix.push(row);
+    }
+    matrix
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3534;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 13);
+        }
+        let max_diff = next_random(mut seed) % 5;
+        let queries = all_pairs(n);
+        let want = oracle(n, nums, max_diff);
+        let a0 = to_matrix(
+            a0_path_existence_queries_ii(
+                n, nums, max_diff, queries), n);
+        let a1 = to_matrix(
+            Solution1.path_existence_queries_ii(
+                n, nums, max_diff, queries), n);
+        let a2 = to_matrix(
+            a2_path_existence_queries_ii(
+                n, nums, max_diff, queries), n);
+        for i in 0..n {
+            for j in 0..n {
+                // P1 arms = oracle.
+                t.eqi(a0[i][j], want[i][j]);
+                t.eqi(a1[i][j], want[i][j]);
+                t.eqi(a2[i][j], want[i][j]);
+                // P14 arms agree.
+                t.eqi(a0[i][j], a1[i][j]);
+                t.eqi(a0[i][j], a2[i][j]);
+                // P3 symmetry.
+                t.eqi(want[i][j], want[j][i]);
+                // P4 bounds: -1, or 0 on the
+                // diagonal, else 1..=n - 1.
+                if i == j {
+                    // P2 self query is 0.
+                    t.eqi(want[i][j], 0);
+                } else {
+                    t.yes(want[i][j] == -1
+                        or (want[i][j] >= 1
+                            and want[i][j]
+                                <= n - 1));
+                }
+                // P5 distinct nodes answer 1
+                // exactly when they are joined
+                // by an edge.
+                if i != j {
+                    let mut diff =
+                        nums[i] - nums[j];
+                    if diff < 0 { diff = -diff; }
+                    t.yes((want[i][j] == 1)
+                        == (diff <= max_diff));
+                }
+                check = fold_answer(
+                    check, want[i][j]);
+            }
+        }
+        // P6/P7 reachability is an
+        // equivalence with the triangle
+        // inequality: paths concatenate,
+        // and a node unreachable from i
+        // stays unreachable from anything
+        // that reaches i.
+        for i in 0..n {
+            for j in 0..n {
+                for k in 0..n {
+                    if want[i][j] != -1
+                            and want[j][k] != -1 {
+                        t.yes(want[i][k] != -1
+                            and want[i][k]
+                                <= want[i][j]
+                                    + want[j][k]);
+                    }
+                    if want[i][j] == -1
+                            and want[j][k] != -1 {
+                        t.eqi(want[i][k], -1);
+                    }
+                }
+            }
+        }
+        // P8 reversing the node order
+        // (values carried along) remaps
+        // the matrix the same way.
+        let mut reversed: Vec[i64] = [];
+        for i in 0..n {
+            reversed.push(nums[n - 1 - i]);
+        }
+        let rev = to_matrix(
+            a0_path_existence_queries_ii(
+                n, reversed, max_diff, queries),
+            n);
+        // P9 shifting every value by the
+        // same amount changes nothing, and
+        // scaling values and max_diff by
+        // the same factor changes nothing.
+        let mut shifted: Vec[i64] = [];
+        let mut scaled: Vec[i64] = [];
+        for i in 0..n {
+            shifted.push(nums[i] + 100);
+            scaled.push(nums[i] * 3);
+        }
+        let sh = to_matrix(
+            Solution1.path_existence_queries_ii(
+                n, shifted, max_diff, queries),
+            n);
+        let sc = to_matrix(
+            a2_path_existence_queries_ii(
+                n, scaled, max_diff * 3,
+                queries), n);
+        // P10 a larger max_diff never
+        // lengthens a path and never
+        // disconnects a connected pair.
+        let wider = to_matrix(
+            a0_path_existence_queries_ii(
+                n, nums, max_diff + 2, queries),
+            n);
+        // P11 a huge max_diff joins every
+        // distinct pair directly.
+        let huge = to_matrix(
+            Solution1.path_existence_queries_ii(
+                n, nums, 100000, queries), n);
+        // P12 max_diff = 0 joins exactly
+        // the equal-valued distinct pairs.
+        let zero = to_matrix(
+            a2_path_existence_queries_ii(
+                n, nums, 0, queries), n);
+        for i in 0..n {
+            for j in 0..n {
+                t.eqi(rev[n - 1 - i][n - 1 - j],
+                    want[i][j]);
+                t.eqi(sh[i][j], want[i][j]);
+                t.eqi(sc[i][j], want[i][j]);
+                if want[i][j] != -1 {
+                    t.yes(wider[i][j] != -1
+                        and wider[i][j]
+                            <= want[i][j]);
+                }
+                if i == j {
+                    t.eqi(huge[i][j], 0);
+                    t.eqi(zero[i][j], 0);
+                } else {
+                    t.eqi(huge[i][j], 1);
+                    if nums[i] == nums[j] {
+                        t.eqi(zero[i][j], 1);
+                    } else {
+                        t.eqi(zero[i][j], -1);
+                    }
+                }
+            }
+        }
+        // P13 appending a duplicate of the
+        // first node changes no distance
+        // among the original nodes: it has
+        // exactly the first node's edges.
+        let mut extended = nums.clone();
+        extended.push(nums[0]);
+        let ext = to_matrix(
+            a0_path_existence_queries_ii(
+                n + 1, extended, max_diff,
+                all_pairs(n + 1)), n + 1);
+        for i in 0..n {
+            for j in 0..n {
+                t.eqi(ext[i][j], want[i][j]);
+            }
+            // The duplicate sits at distance
+            // 1 from its original (0 when it
+            // is queried against itself is
+            // the diagonal case above).
+            if i == 0 {
+                t.eqi(ext[n][i], 1);
+            }
+        }
+        // P15 reversing the query order
+        // reverses the answer list.
+        let mut backwards: Vec[Vec[i64]] = [];
+        for i in 0..queries.len() {
+            backwards.push(
+                queries[queries.len() - 1 - i]
+                    .clone());
+        }
+        let back =
+            Solution1.path_existence_queries_ii(
+                n, nums, max_diff, backwards);
+        for i in 0..queries.len() {
+            let j = queries.len() - 1 - i;
+            t.eqi(back[i],
+                want[queries[j][0]]
+                    [queries[j][1]]);
+        }
+        // P16 the empty graph with no
+        // queries and a single node answer
+        // [] and [0] on every arm.
+        let empty_nums: Vec[i64] = [];
+        let empty_queries: Vec[Vec[i64]] = [];
+        t.eqi(a0_path_existence_queries_ii(
+            0, empty_nums, 0,
+            empty_queries).len(), 0);
+        t.eqi(Solution1
+            .path_existence_queries_ii(
+                0, empty_nums, 0,
+                empty_queries).len(), 0);
+        t.eqi(a2_path_existence_queries_ii(
+            0, empty_nums, 0,
+            empty_queries).len(), 0);
+        let single: Vec[i64] = [42];
+        let self_query: Vec[Vec[i64]] =
+            [[0, 0]];
+        t.eqi(a0_path_existence_queries_ii(
+            1, single, 0, self_query)[0], 0);
+        t.eqi(Solution1
+            .path_existence_queries_ii(
+                1, single, 0, self_query)[0],
+            0);
+        t.eqi(a2_path_existence_queries_ii(
+            1, single, 0, self_query)[0], 0);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

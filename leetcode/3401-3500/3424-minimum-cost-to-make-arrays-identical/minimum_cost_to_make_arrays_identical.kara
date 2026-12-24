@@ -1,0 +1,87 @@
+// LeetCode #3424: Minimum Cost to Make Arrays
+// Identical -- the star arm: two candidate costs,
+// each a zip of absolute differences summed. Staying
+// in place costs sum |arr[i] - brr[i]| over the given
+// pairing. Paying k once lets arr be split and
+// rearranged freely, and the cheapest rearrangement
+// pairs the two arrays in the same sorted order
+// (any crossed pair can be uncrossed without raising
+// the sum), so that candidate is k plus the zip sum
+// over arr.sorted() and brr.sorted(). No partial
+// split can beat it: every rearrangement costs at
+// least the sorted pairing, plus k. The answer is
+// the smaller candidate. Empty arrays (outside the
+// constraints) answer 0 for k >= 0, the in-place
+// cost of no pairs. O(n log n) time for the sorts,
+// O(n) space for the sorted copies.
+
+fn min_cost(arr: Vec[i64], brr: Vec[i64], k: i64) -> i64 {
+    let inplace = arr.iter().zip(brr.iter())
+        .map(|(a, b)| (a - b).abs()).sum();
+    let sorted = arr.sorted().iter().zip(brr.sorted().iter())
+        .map(|(a, b)| (a - b).abs()).sum();
+    inplace.min(k + sorted)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_cost([-7, 9, 5], [7, -2, -5], 2),
+        min_cost([2, 1], [2, 1], 0),
+        min_cost([], [], 5),
+        min_cost([5], [-5], 3),
+        min_cost([1, 100], [100, 1], 10),
+        min_cost([1, 100], [100, 1], 1000),
+        min_cost([1, 2, 3], [3, 2, 1], 4),
+        min_cost([1, 2, 3], [3, 2, 1], 3),
+        min_cost([0, 0], [5, -5], 1),
+        min_cost([-100000, 100000], [100000, -100000], 20000000000),
+        min_cost([3, 1, 2], [2, 3, 1], 0),
+        min_cost([10, -10, 10], [-10, 10, -10], 7),
+        min_cost([4, 4, 4], [4, 4, 5], 100),
+        min_cost([1, 5, 9], [9, 1, 5], 6),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 10000 values in the constraint
+    // value range, arr from ((i * i) % 200001) - 100000
+    // and brr from ((7 * i * i + 13 * i) % 200001)
+    // - 100000, with k = 1000, so reordering wins by
+    // a wide margin over the in-place cost.
+    let big_arr: Vec[i64] = (0..10000).map(|i| (i * i) % 200001 - 100000).collect();
+    let big_brr: Vec[i64] = (0..10000).map(|i| (7 * i * i + 13 * i) % 200001 - 100000).collect();
+    println(f"big case: {min_cost(big_arr, big_brr, 1000)}");
+    // 2000 random cases: n in 1..8 (small enough for
+    // the brute arm's permutations, so every arm runs
+    // the same harness), values in -100000..100000,
+    // the constraint value range exactly, and k in
+    // 0..1000000, drawn after the two arrays, so both
+    // regimes -- pay k and reorder, or stay in place
+    // -- occur.
+    let mut seed = 3424;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut arr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            arr.push(next_random(mut seed) % 200001 - 100000);
+        }
+        let mut brr: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            brr.push(next_random(mut seed) % 200001 - 100000);
+        }
+        let k = next_random(mut seed) % 1000000;
+        check = fold_check(check, min_cost(arr, brr, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

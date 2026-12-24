@@ -1,0 +1,162 @@
+// LeetCode #1891: Cutting Ribbons -- differential test of the three
+// arms against the statement read literally, with five more
+// properties.
+
+// ---- cutting_ribbons.kara ----
+
+fn a0_pieces(ribbons: Vec[i64], len: i64, cap: i64) -> i64 {
+    let mut count: i64 = 0;
+    for r in ribbons {
+        count += r / len;
+        if count >= cap { return count; }
+    }
+    count
+}
+
+fn a0_max_length(ribbons: Vec[i64], k: i64) -> i64 {
+    let mut hi: i64 = 0;
+    for r in ribbons {
+        if r > hi { hi = r; }
+    }
+    let mut lo: i64 = 0;
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if a0_pieces(ribbons, mid, k) >= k {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
+// ---- cutting_ribbons_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_length(ribbons: own Vec[i64], k: i64) -> i64 {
+        let mut sorted = ribbons;
+        sorted.sort();
+        let prefix: Vec[i64] = sorted.iter()
+            .scan(0, |acc, r| { let acc = acc + r; Some((acc, acc)) })
+            .collect();
+        let total = prefix[prefix.len() - 1];
+        let longest = sorted[sorted.len() - 1];
+        let mut hi = if longest < total / k { longest } else { total / k };
+        let mut lo: i64 = 0;
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            let start = sorted.partition_point(|r| r < mid);
+            let mut count: i64 = 0;
+            for i in start..sorted.len() {
+                count += sorted[i] / mid;
+                if count >= k { break; }
+            }
+            if count >= k {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+// ---- cutting_ribbons_brute.kara ----
+
+fn a2_max_length(ribbons: Vec[i64], k: i64) -> i64 {
+    let mut len: i64 = 0;
+    for r in ribbons {
+        if r > len { len = r; }
+    }
+    while len >= 1 {
+        let mut count: i64 = 0;
+        for r in ribbons {
+            count += r / len;
+        }
+        if count >= k { return len; }
+        len -= 1;
+    }
+    0
+}
+
+// ---- literal + properties -------------------------------------------------
+
+fn count_pieces(ribbons: Vec[i64], len: i64) -> i64 {
+    let mut count: i64 = 0;
+    for r in ribbons {
+        count += r / len;
+    }
+    count
+}
+
+// the statement read literally: the greatest length whose piece
+// count reaches k, checking every length from 1 up
+fn literal(ribbons: Vec[i64], k: i64) -> i64 {
+    let mut longest: i64 = 0;
+    for r in ribbons {
+        if r > longest { longest = r; }
+    }
+    let mut best: i64 = 0;
+    for len in 1..longest + 1 {
+        if count_pieces(ribbons, len) >= k { best = len; }
+    }
+    best
+}
+
+// the answer is feasible and one more is not (or 0 when even 1 fails)
+fn tight(ribbons: Vec[i64], k: i64, ans: i64) -> bool {
+    if ans == 0 {
+        count_pieces(ribbons, 1) < k
+    } else {
+        count_pieces(ribbons, ans) >= k and count_pieces(ribbons, ans + 1) < k
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1891;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let ribbons: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let k = 1 + next_random(mut seed) % 30;
+        let extra = 1 + next_random(mut seed) % 20;
+        let want = literal(ribbons, k);
+        let a0 = a0_max_length(ribbons, k);
+        let a1 = Solution1.max_length(ribbons.clone(), k);
+        let a2 = a2_max_length(ribbons, k);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(tight(ribbons, k, a0));  // P2 feasible, and one longer is not
+        let reversed: Vec[i64] = (0..n).map(|i| ribbons[n - 1 - i]).collect();
+        t.eq(a0_max_length(reversed, k), a0);  // P3 order of the ribbons is irrelevant
+        t.yes(a0_max_length(ribbons, k + 1) <= a0);  // P4 asking for one more piece never lengthens
+        let mut grown = ribbons.clone();
+        grown.push(extra);
+        t.yes(a0_max_length(grown, k) >= a0);  // P5 an extra ribbon never shortens
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want + 1) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

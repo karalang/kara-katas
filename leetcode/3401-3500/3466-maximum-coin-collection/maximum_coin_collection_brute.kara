@@ -1,0 +1,126 @@
+// LeetCode #3466: Maximum Coin Collection -- the brute
+// arm: literal enumeration of the entry mile s, the exit
+// mile e and the two switch boundaries i and j. In
+// every trip the lane2 miles form one contiguous
+// segment [i, j) inside [s, e] -- empty for a lane1-only
+// trip (the interval sum the loop starts from), the
+// whole trip for a lane2-only one (switch on entry, no
+// switch back), a prefix, a suffix, or a middle segment
+// with a switch at each end -- so enumerating s, e, i
+// and j with prefix sums tries every trip exactly as
+// the statement allows. Two branch-and-bound breaks
+// keep the enumeration honest on long inputs without
+// changing what it tries: suffix_pos[k] sums the
+// positive part of the better lane from k on, an upper
+// bound on what any trip starting at or after k (or
+// extending past e, on top of the best [s, e] trip) can
+// still collect, so once that bound cannot beat the
+// incumbent the scan stops. Worst case O(n^4) tuples
+// when positives run to the end; the harness's big
+// case decays through zero, so the bound cuts it early.
+
+fn max_coins_brute(lane1: Vec[i64], lane2: Vec[i64]) -> i64 {
+    let n = lane1.len();
+    let mut prefix1: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    let mut prefix2: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    for i in 0..n {
+        prefix1[i + 1] = prefix1[i] + lane1[i];
+        prefix2[i + 1] = prefix2[i] + lane2[i];
+    }
+    let mut suffix_pos: Vec[i64] = (0..n + 1).map(|_| 0).collect();
+    for i in (0..n).rev() {
+        suffix_pos[i] = suffix_pos[i + 1]
+            + lane1[i].max(lane2[i]).max(0);
+    }
+    let mut best: i64 = -4000000000000000000;
+    for s in 0..n {
+        if suffix_pos[s] <= best {
+            break;
+        }
+        for e in s..n {
+            let mut interval = prefix1[e + 1] - prefix1[s];
+            for i in s..e + 1 {
+                for j in i + 1..e + 2 {
+                    let cand = (prefix1[i] - prefix1[s])
+                        + (prefix2[j] - prefix2[i])
+                        + (prefix1[e + 1] - prefix1[j]);
+                    interval = interval.max(cand);
+                }
+            }
+            best = best.max(interval);
+            if interval + suffix_pos[e + 1] <= best {
+                break;
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    ((check * 131 + got) % 1000000007 + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A random case: n in 1..8, values in -10..10 in each lane
+// (negatives and zeros are common), lane1 drawn first.
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut lane1: Vec[i64] = [];
+    for _i in 0..n {
+        lane1.push(next_random(mut seed) % 21 - 10);
+    }
+    let mut lane2: Vec[i64] = [];
+    for _i in 0..n {
+        lane2.push(next_random(mut seed) % 21 - 10);
+    }
+    (lane1, lane2)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_coins_brute([1, -2, -10, 3], [-5, 10, 0, 1]),
+        max_coins_brute([1, -1, -1, -1], [0, 3, 4, -5]),
+        max_coins_brute([-5, -4, -3], [-1, 2, 3]),
+        max_coins_brute([-3, -3, -3], [9, -2, 4]),
+        max_coins_brute([-10], [-2]),
+        max_coins_brute([7], [-3]),
+        max_coins_brute([0, 0, 0], [0, 0, 0]),
+        max_coins_brute([-5, -1, -4], [-2, -6, -3]),
+        max_coins_brute([5, -100, 5], [5, -100, 5]),
+        max_coins_brute([5, -1, 5], [-100, -100, -100]),
+        max_coins_brute([1, 100, 1], [-100, -100, -100]),
+        max_coins_brute([-100, 100, -100], [100, -100, 100]),
+        max_coins_brute([3, -2, 3], [-2, 10, -2]),
+        max_coins_brute([1000000000, 1000000000], [-1000000000, 1000000000]),
+        max_coins_brute([-1000000000, -1000000000], [1000000000, 1000000000]),
+        max_coins_brute([2, -3, 2, -3, 2], [-3, 2, -3, 2, -3]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 100000 (the constraint maximum),
+    // lane1[i] = ((i * 2654435761) % 2001) - 1000 - 10 * i
+    // and lane2[i] = (((i + 7777) * 2246822519) % 2001)
+    // - 1000 - 10 * i, so both lanes decay through zero
+    // after about a hundred miles.
+    let mut lane1: Vec[i64] = [];
+    let mut lane2: Vec[i64] = [];
+    for i in 0..100000 {
+        lane1.push((i * 2654435761) % 2001 - 1000 - 10 * i);
+        lane2.push(((i + 7777) * 2246822519) % 2001 - 1000 - 10 * i);
+    }
+    println(f"big case: {max_coins_brute(lane1, lane2)}");
+    // 2000 random cases from the LCG, as random_case above.
+    let mut seed = 3466;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let (lane1, lane2) = random_case(mut seed);
+        check = fold_check(check, max_coins_brute(lane1, lane2));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

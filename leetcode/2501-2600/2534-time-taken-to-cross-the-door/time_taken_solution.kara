@@ -1,0 +1,153 @@
+// LeetCode #2534: Time Taken to Cross the Door --
+// the Solution arm: the classic second-by-second simulation
+// with two VecDeque queues indexed by direction, q[0] for
+// enterers and q[1] for exiters. `st` is the direction the
+// door favours: 1 (exit) initially and after any idle
+// second, otherwise the direction that crossed in the
+// previous second. Each second first enqueues everyone who
+// has arrived by then -- arrivals are non-decreasing, so a
+// single pointer does it, in index order, making each
+// queue's front the smallest waiting index in that
+// direction. If both queues wait, q[st]'s front crosses; if
+// only one waits, it crosses and st follows it; if neither
+// waits, the second is idle and st resets to 1. The clock
+// ticks through idle seconds one at a time where the star
+// arm jumps over them, which the constraints keep cheap:
+// arrival[i] <= n, so the whole run is O(n) seconds. An
+// empty input, outside the stated constraints, answers an
+// empty array.
+// O(n + max arrival) time, O(n) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn time_taken(arrival: Vec[i64], state: Vec[i64]) -> Vec[i64] {
+        let n = arrival.len();
+        let mut ans: Vec[i64] = Vec.filled(n, 0);
+        let mut q: Vec[VecDeque[i64]] = [VecDeque.new(), VecDeque.new()];
+        let mut t = 0;
+        let mut i = 0;
+        let mut st = 1;
+        while i < n or not q[0].is_empty() or not q[1].is_empty() {
+            while i < n and arrival[i] <= t {
+                q[state[i]].push_back(i);
+                i += 1;
+            }
+            if not q[0].is_empty() and not q[1].is_empty() {
+                ans[q[st].pop_front().unwrap()] = t;
+            } else if not q[0].is_empty() or not q[1].is_empty() {
+                st = if q[0].is_empty() { 1 } else { 0 };
+                ans[q[st].pop_front().unwrap()] = t;
+            } else {
+                st = 1;
+            }
+            t += 1;
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..12 persons, arrival non-decreasing with
+// steps of 0..2 seconds between persons (so same-second
+// contention and idle gaps that reset the preference both
+// occur), state a coin flip
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut arrival: Vec[i64] = Vec.new();
+    let mut state: Vec[i64] = Vec.new();
+    let mut t = 0;
+    for i in 0..n {
+        let step = next_random(mut seed) % 3;
+        if i > 0 { t += step; }
+        arrival.push(t);
+        state.push(next_random(mut seed) % 2);
+    }
+    (arrival, state)
+}
+
+fn show(ans: Vec[i64]) -> String {
+    let parts: Vec[String] = ans.iter().map(|v| f"{v}").collect();
+    parts.join(",")
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(Solution.time_taken([0, 1, 1, 2, 4], [0, 1, 0, 0, 1])),
+        show(Solution.time_taken([0, 0, 0], [1, 0, 1])),
+        show(Solution.time_taken([0], [0])),
+        show(Solution.time_taken([1], [1])),
+        show(Solution.time_taken(Vec.new(), Vec.new())),
+        show(Solution.time_taken([0, 0, 0], [0, 0, 0])),
+        show(Solution.time_taken([0, 0, 0], [1, 1, 1])),
+        show(Solution.time_taken([0, 2, 2], [0, 0, 1])),
+        show(Solution.time_taken([0, 0, 1], [0, 1, 0])),
+        show(Solution.time_taken([3, 3, 3], [0, 1, 0])),
+        show(Solution.time_taken([0, 1, 2, 3], [1, 0, 1, 0])),
+        show(Solution.time_taken([0, 0, 0, 0], [0, 1, 0, 0])),
+        show(Solution.time_taken([0, 2, 2, 2], [1, 0, 1, 0])),
+        show(Solution.time_taken([2, 2], [0, 1])),
+        show(Solution.time_taken([0, 0, 3, 3], [0, 0, 0, 1])),
+    ];
+    println(shown.join(" | "));
+    // the big line: every case of 1..7 persons whose arrivals
+    // are non-decreasing over {0, 1, 2} (base-3 codes, the
+    // decreasing ones skipped) at every state pattern --
+    // contention, idle resets and both preferences in every
+    // short arrangement
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    let mut combos: i64 = 0;
+    for n in 1..8 {
+        let mut pow3 = 1;
+        for _ in 0..n { pow3 = pow3 * 3; }
+        let mut pow2 = 1;
+        for _ in 0..n { pow2 = pow2 * 2; }
+        for code in 0..pow3 {
+            let mut arrival: Vec[i64] = Vec.new();
+            let mut rest = code;
+            let mut sorted = true;
+            for i in 0..n {
+                let a = rest % 3;
+                if i > 0 and a < arrival[i - 1] { sorted = false; }
+                arrival.push(a);
+                rest = rest / 3;
+            }
+            if sorted {
+                for mask in 0..pow2 {
+                    let mut state: Vec[i64] = Vec.new();
+                    let mut bits = mask;
+                    for _ in 0..n {
+                        state.push(bits % 2);
+                        bits = bits / 2;
+                    }
+                    let ans = Solution.time_taken(arrival, state);
+                    combos += 1;
+                    for v in ans.iter() {
+                        total += v;
+                        check = (check * 131 + v) % 1000000007;
+                    }
+                }
+            }
+        }
+    }
+    println(f"big sweep: {combos} combos, {total} time in all, checksum {check}");
+    let mut seed = 2534;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (arrival, state) = random_case(mut seed);
+        let ans = Solution.time_taken(arrival, state);
+        for v in ans.iter() {
+            total += v;
+            check = (check * 131 + v) % 1000000007;
+        }
+    }
+    println(f"2000 random cases: {total} time in all, checksum {check}");
+}

@@ -1,0 +1,137 @@
+// LeetCode #3416 bench -- Kara: the star arm (fix the
+// middle, sweep aggregate sums over compressed values) on 10
+// random arrays from the LCG: 80000..100000 values over
+// 0..7, so eight distinct values at the constraint scale and
+// the O(n) sweep is the work. The checksum folds in each
+// answer.
+
+const MOD: i64 = 1000000007;
+
+fn choose2(x: i64) -> i64 {
+    x * (x - 1) / 2
+}
+
+// Products of pair counts reach about (5 * 10^9)^2 at the
+// n = 10^5 constraint, past i64, so every such product is
+// reduced modulo MOD before it is multiplied: both factors
+// come back under MOD and their product stays under 10^18.
+fn mul_mod(a: i64, b: i64) -> i64 {
+    (a % MOD) * (b % MOD) % MOD
+}
+
+fn sub_mod(a: i64, b: i64) -> i64 {
+    (a - b + MOD) % MOD
+}
+
+fn subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 5 {
+        return 0;
+    }
+    let mut vals = nums.clone();
+    vals.sort();
+    vals.dedup();
+    let codes: Vec[i64] = nums.iter().map(|x| vals.binary_search(x).unwrap()).collect();
+    let d = vals.len();
+    // left holds the frequencies of nums[0..i], right those of
+    // nums[i + 1..n]; the sweep starts at i = 2.
+    let mut left: Vec[i64] = Vec.filled(d, 0);
+    let mut right: Vec[i64] = Vec.filled(d, 0);
+    for i in 0..2 {
+        left[codes[i]] += 1;
+    }
+    for i in 3..n {
+        right[codes[i]] += 1;
+    }
+    // The aggregate sums over all values v, with p for the
+    // prefix (left) frequency and s for the suffix (right):
+    // pp = sum left[v]^2, ss = sum right[v]^2,
+    // ps = sum left[v] * right[v],
+    // pss = sum left[v] * right[v]^2 and
+    // spp = sum left[v]^2 * right[v]. One pass seeds them;
+    // after that each sweep step updates them in O(1).
+    let mut pp: i64 = 0;
+    let mut ss: i64 = 0;
+    let mut ps: i64 = 0;
+    let mut pss: i64 = 0;
+    let mut spp: i64 = 0;
+    for v in 0..d {
+        pp += left[v] * left[v];
+        ss += right[v] * right[v];
+        ps += left[v] * right[v];
+        pss += left[v] * right[v] * right[v];
+        spp += left[v] * left[v] * right[v];
+    }
+    let mut ans: i64 = 0;
+    for i in 2..n - 2 {
+        let a = codes[i];
+        let la = left[a];
+        let ra = right[a];
+        let lo = i - la;
+        let ro = n - 1 - i - ra;
+        // Distinct-value pair counts among the other values
+        // on each side, read off pp/ss with a's own square
+        // removed, and the valid x == 1 triples. Expanding
+        // sum over v != a of left[v] * (right_pairs -
+        // right[v] * (ro - right[v])) gives
+        // lo * right_pairs - ro * (ps - la * ra)
+        //     + (pss - la * ra^2),
+        // and symmetrically for triple_right with spp. The
+        // aggregates stay exact in i64 (pp/ss up to 10^10,
+        // ps up to about 2.5 * 10^9, pss/spp up to about
+        // 1.5 * 10^14), so only the pair-count products
+        // below need mul_mod.
+        let left_pairs = (lo * lo - (pp - la * la)) / 2;
+        let right_pairs = (ro * ro - (ss - ra * ra)) / 2;
+        let triple_left = lo * right_pairs - ro * (ps - la * ra) + (pss - la * ra * ra);
+        let triple_right = ro * left_pairs - lo * (ps - la * ra) + (spp - la * la * ra);
+        let mut cur = mul_mod(choose2(i), choose2(n - 1 - i));
+        cur = sub_mod(cur, mul_mod(choose2(lo), choose2(ro)));
+        cur = sub_mod(cur, mul_mod(mul_mod(la, lo), choose2(ro)));
+        cur = sub_mod(cur, mul_mod(mul_mod(choose2(lo), ra), ro));
+        cur = (cur + mul_mod(la, triple_left)) % MOD;
+        cur = (cur + mul_mod(ra, triple_right)) % MOD;
+        ans = (ans + cur) % MOD;
+        // Move the middle one step: codes[i] joins the left
+        // side, then codes[i + 1] leaves the right side.
+        // Adding one to left[a] (l, r its frequencies before)
+        // moves pp by 2l + 1, ps by r, pss by r^2 and spp by
+        // (2l + 1) * r; removing one from right[b] moves ss
+        // by -2r + 1, ps by -l, pss by l * (-2r + 1) and spp
+        // by -l^2. The two updates run in sequence, so they
+        // also compose when a == b.
+        let l = left[a];
+        let r = right[a];
+        pp += 2 * l + 1;
+        ps += r;
+        pss += r * r;
+        spp += (2 * l + 1) * r;
+        left[a] += 1;
+        let b = codes[i + 1];
+        let l = left[b];
+        let r = right[b];
+        ss += -2 * r + 1;
+        ps -= l;
+        pss += l * (-2 * r + 1);
+        spp -= l * l;
+        right[b] -= 1;
+    }
+    ans
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3416;
+    let mut check: i64 = 0;
+    for _ in 0..10 {
+        let n = 80000 + next_random(mut seed) % 20001;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 8).collect();
+        check = (check * 131 + subsequences_with_middle_mode(nums)) % 1000000007;
+    }
+    println(f"10 random cases: checksum {check}");
+}

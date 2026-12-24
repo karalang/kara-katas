@@ -1,0 +1,107 @@
+// LeetCode #3409: Longest Subsequence With Decreasing
+// Adjacent Difference -- the Solution arm: DP over index
+// pairs. dp[i][j] (i < j) is the longest valid
+// subsequence whose last two picked elements are exactly
+// nums[i] and nums[j]. Extending a pair (k, i) by j is
+// allowed exactly when the previous difference
+// |nums[i] - nums[k]| is at least the new difference
+// |nums[j] - nums[i]|, so for each middle index i the
+// arm first folds dp[k][i] over k < i into a suffix
+// maximum over the previous difference, then reads each
+// dp[i][j] off that suffix in O(1) (or 2 for the bare
+// pair). The pair table is stored flat as dp[i * n + j].
+// O(n^2 + n * 300) time and O(n^2) space -- the value
+// bound only enters through the 300-wide suffix, unlike
+// the star arm's value table.
+
+struct Solution {}
+
+impl Solution {
+    fn longest_subsequence(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n == 0 {
+            return 0;
+        }
+        let mut dp: Vec[i64] = Vec.filled(n * n, 0);
+        let mut ans = 1;
+        for i in 0..n {
+            let mut exact: Vec[i64] = Vec.filled(300, 0);
+            for k in 0..i {
+                let d = (nums[i] - nums[k]).abs();
+                exact[d] = exact[d].max(dp[k * n + i]);
+            }
+            let mut suffix: Vec[i64] = Vec.filled(301, 0);
+            for d in (0..300).rev() {
+                suffix[d] = exact[d].max(suffix[d + 1]);
+            }
+            for j in i + 1..n {
+                let d = (nums[j] - nums[i]).abs();
+                let cand = if suffix[d] > 0 { suffix[d] + 1 } else { 2 };
+                dp[i * n + j] = cand;
+                ans = ans.max(cand);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` values drawn from 1..=`m`.
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % m).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.longest_subsequence([16, 6, 3]),
+        Solution.longest_subsequence([6, 5, 3, 4, 2, 1]),
+        Solution.longest_subsequence([10, 20, 10, 19, 10, 20]),
+        Solution.longest_subsequence([]),
+        Solution.longest_subsequence([42]),
+        Solution.longest_subsequence([1, 300]),
+        Solution.longest_subsequence([300, 1]),
+        Solution.longest_subsequence([7, 7, 7, 7]),
+        Solution.longest_subsequence([1, 2, 3, 4, 5]),
+        Solution.longest_subsequence([5, 4, 3, 2, 1]),
+        Solution.longest_subsequence([1, 10, 2, 9, 3, 8]),
+        Solution.longest_subsequence([10, 1, 9, 2, 8, 3]),
+        Solution.longest_subsequence([1, 100, 2, 3, 4]),
+        Solution.longest_subsequence([3, 1, 2]),
+        Solution.longest_subsequence([1, 3, 2]),
+        Solution.longest_subsequence([2, 1, 3]),
+        Solution.longest_subsequence([300, 1, 300, 1]),
+        Solution.longest_subsequence([1, 1, 2, 2, 3, 3]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 1000 alternating extremes, so every
+    // adjacent difference is 299 and the whole array is
+    // valid; this arm's pair table is 1000 by 1000.
+    let big: Vec[i64] = (0..1000)
+        .map(|i| if i % 2 == 0 { 1 } else { 300 })
+        .collect();
+    println(f"big case: {Solution.longest_subsequence(big)}");
+    // 2000 random cases: length 2..13, values from
+    // 1..=m for m in 1..6, small enough for the brute
+    // arm to enumerate and with frequent equal values
+    // and small differences.
+    let mut seed = 3409;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 6;
+        let nums = random_nums(mut seed, n, m);
+        check = fold_check(check, Solution.longest_subsequence(nums));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

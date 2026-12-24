@@ -1,0 +1,253 @@
+// LeetCode #3427: Sum of Variable Length Subarrays
+// -- differential test of the three arms against a
+// literal all-pairs oracle, with twelve more
+// properties. Cases are random arrays from the LCG
+// (0..12 values in -2..10, so the out-of-constraint
+// empty array, zeros and negative values -- whose
+// own subarray is empty, starting past its end --
+// all occur, and lengths clamp at the left edge
+// often), plus fixed empty, zero, negative and
+// large-value cases up front.
+
+// ---- sum_of_variable_length_subarrays.kara ----
+
+fn a0_subarray_sum(nums: Vec[i64]) -> i64 {
+    let mut prefix: Vec[i64] = [0];
+    prefix.extend(nums.iter().scan(0, |sum, x| {
+        let sum = sum + x;
+        Some((sum, sum))
+    }));
+    let n = nums.len();
+    (0..n).map(|i| if nums[i] < 0 { 0 } else { prefix[i + 1] - prefix[(i - nums[i]).max(0)] }).sum()
+}
+
+// ---- sum_of_variable_length_subarrays_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn subarray_sum(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut diff: Vec[i64] = Vec.filled(n + 1, 0);
+        for i in 0..n {
+            if nums[i] >= 0 {
+                diff[(i - nums[i]).max(0)] += 1;
+                diff[i + 1] -= 1;
+            }
+        }
+        let mut cover = 0;
+        let mut ans = 0;
+        for j in 0..n {
+            cover += diff[j];
+            ans += cover * nums[j];
+        }
+        ans
+    }
+}
+
+// ---- sum_of_variable_length_subarrays_brute.kara ----
+
+fn a2_subarray_sum(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for i in 0..n {
+        if nums[i] >= 0 {
+            let start = (i - nums[i]).max(0);
+            for j in start..i + 1 {
+                ans += nums[j];
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every ordered pair (i, j) is examined
+// and nums[j] is added exactly when j lies in the
+// subarray ending at i -- j <= i and
+// j >= i - nums[i] (j >= 0 comes from the loop, which
+// is the max(0, ..) clamp). When nums[i] is negative
+// the two conditions cannot both hold, so that
+// subarray is empty with no special case. No arm
+// searches the pair space this way: the star reads
+// prefix differences, the solution counts coverage
+// with a difference array, and the brute walks each
+// subarray from its start.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for i in 0..n {
+        for j in 0..n {
+            if j <= i and j >= i - nums[i] {
+                ans += nums[j];
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the empty array, a zero and a
+    // negative single element (empty own subarray), a
+    // negative element covered by a later subarray,
+    // and values far beyond 1000, on all three arms
+    // and the oracle.
+    t.eq(a0_subarray_sum([]), 0);
+    t.eq(Solution1.subarray_sum([]), 0);
+    t.eq(a2_subarray_sum([]), 0);
+    t.eq(oracle([]), 0);
+    t.eq(a0_subarray_sum([0]), 0);
+    t.eq(Solution1.subarray_sum([0]), 0);
+    t.eq(a2_subarray_sum([0]), 0);
+    t.eq(oracle([0]), 0);
+    t.eq(a0_subarray_sum([-3]), 0);
+    t.eq(Solution1.subarray_sum([-3]), 0);
+    t.eq(a2_subarray_sum([-3]), 0);
+    t.eq(oracle([-3]), 0);
+    t.eq(a0_subarray_sum([2, -1, 2]), 5);
+    t.eq(Solution1.subarray_sum([2, -1, 2]), 5);
+    t.eq(a2_subarray_sum([2, -1, 2]), 5);
+    t.eq(oracle([2, -1, 2]), 5);
+    t.eq(a0_subarray_sum([1000000, 1000000]), 3000000);
+    t.eq(Solution1.subarray_sum([1000000, 1000000]), 3000000);
+    t.eq(a2_subarray_sum([1000000, 1000000]), 3000000);
+    t.eq(oracle([1000000, 1000000]), 3000000);
+    let mut seed = 3427;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 13;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 13 - 2);
+        }
+        let want = oracle(nums);
+        let a0 = a0_subarray_sum(nums);
+        let a1 = Solution1.subarray_sum(nums);
+        let a2 = a2_subarray_sum(nums);
+        t.eq(a0, want);  // P1 arms = all-pairs oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut total = 0;
+        for i in 0..n {
+            total += nums[i];
+        }
+        // P2 bounds on the absolute values: every
+        // positive element is covered by its own
+        // subarray, so the answer is at least the sum;
+        // position j is covered only by subarrays
+        // ending at or after j, at most n - j of them,
+        // so it is at most sum_j (n - j) * pos[j].
+        let mut pos: Vec[i64] = Vec.new();
+        let mut pos_sum = 0;
+        let mut pos_cap = 0;
+        for i in 0..n {
+            pos.push(nums[i].abs());
+            pos_sum += pos[i];
+            pos_cap += (n - i) * pos[i];
+        }
+        let pos_ans = a0_subarray_sum(pos);
+        t.yes(pos_ans >= pos_sum and pos_ans <= pos_cap);
+        // P3 appending a zero changes nothing: the
+        // earlier subarrays are untouched and the new
+        // one is the one-element subarray [0].
+        let mut app0 = nums.clone();
+        app0.push(0);
+        t.eq(a0_subarray_sum(app0), want);
+        // P4 appending a negative changes nothing
+        // either: its subarray starts past its own end
+        // and is empty.
+        let mut app_neg = nums.clone();
+        app_neg.push(-5);
+        t.eq(Solution1.subarray_sum(app_neg), want);
+        // P5 prepending a zero changes nothing: every
+        // index shifts by one, each subarray shifts
+        // with it, and where the left clamp used to
+        // bite the shifted subarray may also pick up
+        // the prepended zero, which adds nothing.
+        let mut pre0: Vec[i64] = [0];
+        for i in 0..n {
+            pre0.push(nums[i]);
+        }
+        t.eq(a2_subarray_sum(pre0), want);
+        // P6 appending a huge value H >= n + 1: its
+        // subarray is the whole array, so the answer
+        // grows by exactly total + H.
+        let mut app_big = nums.clone();
+        app_big.push(1000);
+        t.eq(a0_subarray_sum(app_big), want + total + 1000);
+        // P7 appending a 1: its subarray is the last
+        // element plus itself (just itself when the
+        // array was empty).
+        let last = if n > 0 { nums[n - 1] } else { 0 };
+        let mut app1 = nums.clone();
+        app1.push(1);
+        t.eq(Solution1.subarray_sum(app1), want + last + 1);
+        // P8 all ones: subarray lengths are 1, 2, 2,
+        // ... (start = i - 1), so the answer is
+        // 2n - 1, and 0 for the empty array.
+        let ones: Vec[i64] = Vec.filled(n, 1);
+        t.eq(a0_subarray_sum(ones), if n == 0 { 0 } else { 2 * n - 1 });
+        // P9 a constant array of 3s: the subarray
+        // ending at i has min(i, 3) + 1 elements, each
+        // worth 3.
+        let threes: Vec[i64] = Vec.filled(n, 3);
+        let mut threes_want = 0;
+        for i in 0..n {
+            threes_want += 3 * (i.min(3) + 1);
+        }
+        t.eq(a2_subarray_sum(threes), threes_want);
+        // P10 scaling, in the regime where it holds:
+        // scaling every value usually changes the
+        // subarray lengths too, so the answer does not
+        // scale in general -- but once every value is
+        // at least n, every subarray is a full prefix
+        // and lengths can grow no further, so tripling
+        // b[i] = pos[i] + n triples the answer.
+        let mut b: Vec[i64] = Vec.new();
+        let mut b3: Vec[i64] = Vec.new();
+        for i in 0..n {
+            b.push(pos[i] + n);
+            b3.push(3 * (pos[i] + n));
+        }
+        t.eq(a0_subarray_sum(b3), 3 * a0_subarray_sum(b));
+        // P11 an all-negative array answers 0: every
+        // subarray starts past its own end, so nothing
+        // is ever covered.
+        let mut neg_all: Vec[i64] = Vec.new();
+        for i in 0..n {
+            neg_all.push(-(pos[i] + 1));
+        }
+        t.eq(Solution1.subarray_sum(neg_all), 0);
+        // P12 a single element answers itself when it
+        // is nonnegative and 0 (empty subarray) when
+        // it is negative.
+        let x = if n > 0 { nums[0] } else { -4 };
+        t.eq(a2_subarray_sum([x]), x.max(0));
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        // want can be negative here, so fold it with
+        // an offset that keeps the checksum positive.
+        check = (check * 131 + want + 100000) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,377 @@
+// LeetCode #3454: Separate Squares II --
+// differential test of the three arms against an
+// inclusion-exclusion oracle, with eight more properties.
+// Cases are random small squares from the LCG (1..8 squares,
+// x and y in 0..6, side in 1..5), small enough for the brute
+// arm's grid cells and the oracle's subsets, dense enough that
+// overlaps are the norm. Answers are floats, so comparisons
+// allow 10^-6 of slack -- far above the arms' rounding, far
+// below any real disagreement at these coordinates.
+
+// ---- separate_squares_ii.kara ----
+
+fn a0_seg_update(cnt: mut ref Vec[i64], cov: mut ref Vec[i64],
+              xs: ref Vec[i64], node: i64, l: i64, r: i64,
+              ql: i64, qr: i64, delta: i64) {
+    if ql <= l and r <= qr {
+        cnt[node] += delta;
+    } else {
+        let mid = (l + r) / 2;
+        if ql < mid {
+            a0_seg_update(mut cnt, mut cov, xs, node * 2, l, mid, ql, qr, delta);
+        }
+        if qr > mid {
+            a0_seg_update(mut cnt, mut cov, xs, node * 2 + 1, mid, r, ql, qr, delta);
+        }
+    }
+    if cnt[node] > 0 {
+        cov[node] = xs[r] - xs[l];
+    } else if r - l == 1 {
+        cov[node] = 0;
+    } else {
+        cov[node] = cov[node * 2] + cov[node * 2 + 1];
+    }
+}
+
+fn a0_x_index(xs: ref Vec[i64], x: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = xs.len() - 1;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if xs[mid] < x { lo = mid + 1; } else { hi = mid; }
+    }
+    lo
+}
+
+fn a0_separate_squares_ii(squares: Vec[Vec[i64]]) -> f64 {
+    let mut xs: Vec[i64] = Vec.new();
+    for sq in squares.iter() {
+        xs.push(sq[0]);
+        xs.push(sq[0] + sq[2]);
+    }
+    xs.sort();
+    xs.dedup();
+    // events: (y, x1 index, x2 index, delta), sorted by height
+    let mut events: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for sq in squares.iter() {
+        let x1 = a0_x_index(xs, sq[0]);
+        let x2 = a0_x_index(xs, sq[0] + sq[2]);
+        events.push((sq[1], x1, x2, 1));
+        events.push((sq[1] + sq[2], x1, x2, -1));
+    }
+    events.sort();
+    let m = xs.len() - 1;
+    let mut cnt: Vec[i64] = (0..4 * m + 4).map(|_| 0).collect();
+    let mut cov: Vec[i64] = (0..4 * m + 4).map(|_| 0).collect();
+    // slabs: (bottom, top, union width) with constant width
+    let mut slabs: Vec[(i64, i64, i64)] = Vec.new();
+    let mut total: f64 = 0.0;
+    let mut i: i64 = 0;
+    while i < events.len() {
+        let y = events[i].0;
+        while i < events.len() and events[i].0 == y {
+            a0_seg_update(mut cnt, mut cov, xs, 1, 0, m,
+                       events[i].1, events[i].2, events[i].3);
+            i += 1;
+        }
+        if i < events.len() {
+            let width = cov[1];
+            let next_y = events[i].0;
+            if width > 0 and next_y > y {
+                slabs.push((y, next_y, width));
+                total += (width as f64) * ((next_y - y) as f64);
+            }
+        }
+    }
+    let target = total / 2.0;
+    let mut seen: f64 = 0.0;
+    for (y0, y1, width) in slabs.iter() {
+        let area = (width as f64) * ((y1 - y0) as f64);
+        if seen + area >= target {
+            return (y0 as f64) + (target - seen) / (width as f64);
+        }
+        seen += area;
+    }
+    0.0
+}
+
+// ---- separate_squares_ii_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn area_below(squares: ref Vec[Vec[i64]], ys: ref Vec[i64],
+                  mid: f64) -> f64 {
+        let mut area: f64 = 0.0;
+        for j in 0..ys.len() - 1 {
+            let bottom = ys[j];
+            let top = ys[j + 1];
+            if (bottom as f64) >= mid { break; }
+            let clipped_top = if (top as f64) < mid { top as f64 } else { mid };
+            let height = clipped_top - (bottom as f64);
+            let mut intervals: Vec[(i64, i64)] = Vec.new();
+            for sq in squares.iter() {
+                if sq[1] <= bottom and top <= sq[1] + sq[2] {
+                    intervals.push((sq[0], sq[0] + sq[2]));
+                }
+            }
+            intervals.sort();
+            let mut width: i64 = 0;
+            let mut cur_l: i64 = 0;
+            let mut cur_r: i64 = 0;
+            let mut started = false;
+            for (l, r) in intervals.iter() {
+                if not started {
+                    cur_l = l;
+                    cur_r = r;
+                    started = true;
+                } else if l <= cur_r {
+                    if r > cur_r { cur_r = r; }
+                } else {
+                    width += cur_r - cur_l;
+                    cur_l = l;
+                    cur_r = r;
+                }
+            }
+            if started { width += cur_r - cur_l; }
+            area += (width as f64) * height;
+        }
+        area
+    }
+
+    fn separate_squares_ii(squares: Vec[Vec[i64]]) -> f64 {
+        let mut ys: Vec[i64] = Vec.new();
+        for sq in squares.iter() {
+            ys.push(sq[1]);
+            ys.push(sq[1] + sq[2]);
+        }
+        ys.sort();
+        ys.dedup();
+        let mut lo = ys[0] as f64;
+        let mut hi = ys[ys.len() - 1] as f64;
+        let target = Solution1.area_below(squares, ys, hi) / 2.0;
+        for _ in 0..60 {
+            let mid = (lo + hi) / 2.0;
+            if Solution1.area_below(squares, ys, mid) < target {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        hi
+    }
+}
+
+// ---- separate_squares_ii_brute.kara ----
+
+fn a2_separate_squares_ii(squares: Vec[Vec[i64]]) -> f64 {
+    let mut xs: Vec[i64] = Vec.new();
+    let mut ys: Vec[i64] = Vec.new();
+    for sq in squares.iter() {
+        xs.push(sq[0]);
+        xs.push(sq[0] + sq[2]);
+        ys.push(sq[1]);
+        ys.push(sq[1] + sq[2]);
+    }
+    xs.sort();
+    xs.dedup();
+    ys.sort();
+    ys.dedup();
+    let mut strip_area: Vec[f64] = (0..ys.len() - 1).map(|_| 0.0).collect();
+    for row in 0..ys.len() - 1 {
+        for col in 0..xs.len() - 1 {
+            let mut covered = false;
+            for sq in squares.iter() {
+                if sq[0] <= xs[col] and xs[col + 1] <= sq[0] + sq[2]
+                    and sq[1] <= ys[row] and ys[row + 1] <= sq[1] + sq[2] {
+                    covered = true;
+                }
+            }
+            if covered {
+                strip_area[row] += ((xs[col + 1] - xs[col]) as f64)
+                    * ((ys[row + 1] - ys[row]) as f64);
+            }
+        }
+    }
+    let total: f64 = strip_area.iter().sum();
+    let target = total / 2.0;
+    let mut seen: f64 = 0.0;
+    for row in 0..ys.len() - 1 {
+        if strip_area[row] > 0.0 and seen + strip_area[row] >= target {
+            let height = (ys[row + 1] - ys[row]) as f64;
+            let width = strip_area[row] / height;
+            return (ys[row] as f64) + (target - seen) / width;
+        }
+        seen += strip_area[row];
+    }
+    0.0
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: inclusion-exclusion over subsets. Every non-empty
+// subset of squares contributes its intersection rectangle with
+// sign +1 for odd-sized subsets and -1 for even, so the union
+// area below any height is a signed sum of clipped rectangle
+// areas -- no sweep, no merging, no cells. Binary search on
+// that area (kept on the at-or-above-half side, like the
+// solution arm's bracket but over a wholly different area
+// function) gives the minimum half-area line. Exponential in
+// the number of squares, which is why the cases stay at eight
+// or fewer.
+fn oracle_area_below(rects: ref Vec[(i64, i64, i64, i64, i64)],
+                     mid: f64) -> f64 {
+    let mut area: f64 = 0.0;
+    for (x1, x2, y1, y2, sign) in rects.iter() {
+        if (y1 as f64) < mid {
+            let clipped_top = if (y2 as f64) < mid { y2 as f64 } else { mid };
+            area += (sign as f64) * ((x2 - x1) as f64)
+                * (clipped_top - (y1 as f64));
+        }
+    }
+    area
+}
+
+fn oracle(squares: Vec[Vec[i64]]) -> f64 {
+    let n = squares.len();
+    // signed intersection rectangles: (x1, x2, y1, y2, sign)
+    let mut rects: Vec[(i64, i64, i64, i64, i64)] = Vec.new();
+    let mut lo_y = squares[0][1];
+    let mut hi_y = squares[0][1] + squares[0][2];
+    for sq in squares.iter() {
+        if sq[1] < lo_y { lo_y = sq[1]; }
+        if sq[1] + sq[2] > hi_y { hi_y = sq[1] + sq[2]; }
+    }
+    let mut subsets: i64 = 1;
+    for _ in 0..n { subsets *= 2; }
+    for mask in 1..subsets {
+        let mut x1 = squares[0][0];
+        let mut x2 = squares[0][0] + squares[0][2];
+        let mut y1 = squares[0][1];
+        let mut y2 = squares[0][1] + squares[0][2];
+        let mut bits: i64 = 0;
+        let mut started = false;
+        for i in 0..n {
+            if (mask / (1 << i)) % 2 == 1 {
+                bits += 1;
+                let sq = ref squares[i];
+                if not started {
+                    x1 = sq[0];
+                    x2 = sq[0] + sq[2];
+                    y1 = sq[1];
+                    y2 = sq[1] + sq[2];
+                    started = true;
+                } else {
+                    if sq[0] > x1 { x1 = sq[0]; }
+                    if sq[0] + sq[2] < x2 { x2 = sq[0] + sq[2]; }
+                    if sq[1] > y1 { y1 = sq[1]; }
+                    if sq[1] + sq[2] < y2 { y2 = sq[1] + sq[2]; }
+                }
+            }
+        }
+        if x2 > x1 and y2 > y1 {
+            let sign = if bits % 2 == 1 { 1 } else { -1 };
+            rects.push((x1, x2, y1, y2, sign));
+        }
+    }
+    let mut lo = lo_y as f64;
+    let mut hi = hi_y as f64;
+    let target = oracle_area_below(rects, hi) / 2.0;
+    for _ in 0..60 {
+        let mid = (lo + hi) / 2.0;
+        if oracle_area_below(rects, mid) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}
+
+fn translated(squares: Vec[Vec[i64]], dx: i64, dy: i64) -> Vec[Vec[i64]] {
+    squares.iter().map(|sq| [sq[0] + dx, sq[1] + dy, sq[2]]).collect()
+}
+
+fn scaled_squares(squares: Vec[Vec[i64]], k: i64) -> Vec[Vec[i64]] {
+    squares.iter().map(|sq| [sq[0] * k, sq[1] * k, sq[2] * k]).collect()
+}
+
+fn duplicated(squares: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for sq in squares.iter() {
+        out.push(sq.clone());
+        out.push(sq.clone());
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn near(mut ref self, a: f64, b: f64) {
+        self.checks += 1;
+        if (a - b).abs() > 0.000001 { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3454;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut squares: Vec[Vec[i64]] = Vec.new();
+        for _v in 0..n {
+            let x = next_random(mut seed) % 7;
+            let y = next_random(mut seed) % 7;
+            let l = 1 + next_random(mut seed) % 5;
+            squares.push([x, y, l]);
+        }
+        let want = oracle(squares);
+        let a0 = a0_separate_squares_ii(squares);
+        let a1 = Solution1.separate_squares_ii(squares);
+        let a2 = a2_separate_squares_ii(squares);
+        t.near(a0, want);  // P1 arms = inclusion-exclusion oracle
+        t.near(a1, want);
+        t.near(a2, want);
+        let mut lo_y = squares[0][1];
+        let mut hi_y = squares[0][1] + squares[0][2];
+        for sq in squares.iter() {
+            if sq[1] < lo_y { lo_y = sq[1]; }
+            if sq[1] + sq[2] > hi_y { hi_y = sq[1] + sq[2]; }
+        }
+        t.yes(a0 >= (lo_y as f64) - 0.000001);  // P2 inside the span
+        t.yes(a0 <= (hi_y as f64) + 0.000001);
+        // P3 shifting every square up shifts the line by the same.
+        t.near(a0_separate_squares_ii(translated(squares, 0, 7)), a0 + 7.0);
+        // P4 shifting every square sideways changes nothing.
+        t.near(a2_separate_squares_ii(translated(squares, 11, 0)), a2);
+        // P5 scaling the whole picture by 3 scales the line by 3.
+        t.near(Solution1.separate_squares_ii(scaled_squares(squares, 3)),
+               a1 * 3.0);
+        // P6 duplicating every square adds only overlap, which
+        // counts once: the line is unchanged.
+        t.near(a0_separate_squares_ii(duplicated(squares)), a0);
+        // P7 the order of the squares does not matter.
+        let reversed: Vec[Vec[i64]] = squares.iter().rev().cloned().collect();
+        t.near(a2_separate_squares_ii(reversed), a2);
+        // P8 a single square is halved at its mid-height.
+        let first = squares[0].clone();
+        t.near(Solution1.separate_squares_ii([first.clone()]),
+               (first[1] as f64) + (first[2] as f64) / 2.0);
+        t.near(a0, a1);  // P9 arms agree
+        t.near(a0, a2);
+        check = (check * 131 + ((want * 100000.0 + 0.5) as i64)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

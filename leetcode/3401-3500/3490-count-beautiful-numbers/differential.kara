@@ -1,0 +1,464 @@
+// LeetCode #3490: Count Beautiful Numbers --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties.
+// Cases are random small ranges from the LCG
+// (seed 3490: l in 1..=200 and a width in 0..50,
+// so zero digits, single digits and hundreds
+// boundaries are all common and the oracle's
+// literal scan stays tiny).
+
+// ---- count_beautiful_numbers.kara ----
+
+// LeetCode #3490: Count Beautiful Numbers -- the
+// star arm: memoized recursive digit DP. A number
+// is beautiful when its digit product is divisible
+// by its digit sum; a zero digit makes the product
+// 0, which every (positive) digit sum divides, so
+// every number containing a zero digit is
+// beautiful. Count [l, r] as F(r) - F(l - 1),
+// where F(x) walks the digits of x most
+// significant first carrying (pos, tight, started,
+// has_zero, sum, prod): tight keeps the prefix
+// equal to x so far, started records a non-leading
+// digit placed, has_zero records a zero digit in
+// the number proper. Non-tight states are memoized
+// in a Map keyed by the state tuple; a started,
+// has_zero, non-tight state needs no search at
+// all -- every completion is beautiful, so it
+// contributes pow10(remaining) at once. The product
+// is stored capped: the final digit sum is at most
+// 9 * 9 = 81, and divisibility by any sum up to 81
+// depends only on the prime exponents of the
+// product up to 2^6, 3^4, 5^2 and 7^2 (64, 81, 25
+// and 49 are the largest prime powers up to 81),
+// so cap_product divides out any excess factor of
+// 2, 3, 5 or 7. Capping preserves the final test
+// exactly: a sum s <= 81 divides the true product
+// iff it divides the capped one, since s needs no
+// larger exponent than the cap keeps, and the
+// capped product divides the true one. That keeps
+// prod to at most 315 values (the capped exponent
+// combinations) instead of the 3025 exact products
+// of nine non-zero digits.
+
+fn cap_product(prod: i64) -> i64 {
+    let mut p = prod;
+    if p == 0 {
+        return 0;
+    }
+    while p % 128 == 0 {
+        p /= 2;
+    }
+    while p % 243 == 0 {
+        p /= 3;
+    }
+    while p % 125 == 0 {
+        p /= 5;
+    }
+    while p % 343 == 0 {
+        p /= 7;
+    }
+    p
+}
+
+fn pow10(n: i64) -> i64 {
+    let mut result = 1;
+    for _i in 0..n {
+        result *= 10;
+    }
+    result
+}
+
+fn count_upto_rec(
+    digits: Vec[i64],
+    pos: i64,
+    tight: bool,
+    started: bool,
+    has_zero: bool,
+    sum: i64,
+    prod: i64,
+    memo: mut ref Map[(i64, bool, bool, i64, i64), i64],
+) -> i64 {
+    if pos == digits.len() {
+        if started and (has_zero or prod % sum == 0) {
+            return 1;
+        }
+        return 0;
+    }
+    if started and has_zero and not tight {
+        // every completion keeps product 0 and a
+        // positive sum, so all of them are beautiful
+        return pow10(digits.len() - pos);
+    }
+    let key = (pos, started, has_zero, sum, prod);
+    if not tight {
+        if let Some(cached) = memo.get(key) {
+            return cached;
+        }
+    }
+    let limit = if tight { digits[pos] } else { 9 };
+    let mut total = 0;
+    for d in 0..limit + 1 {
+        let next_tight = tight and d == limit;
+        if not started and d == 0 {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, false, false,
+                0, 1, mut memo,
+            );
+        } else if not started {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, false,
+                d, d, mut memo,
+            );
+        } else if d == 0 {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, true,
+                sum, 0, mut memo,
+            );
+        } else {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, has_zero,
+                sum + d, cap_product(prod * d), mut memo,
+            );
+        }
+    }
+    if not tight {
+        memo.insert(key, total);
+    }
+    total
+}
+
+fn count_upto(x: i64) -> i64 {
+    if x <= 0 {
+        return 0;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    let mut memo: Map[(i64, bool, bool, i64, i64), i64] =
+        Map.new();
+    count_upto_rec(digits, 0, true, false, false, 0, 1, mut memo)
+}
+
+fn a0_beautiful_numbers(l: i64, r: i64) -> i64 {
+    count_upto(r) - count_upto(l - 1)
+}
+
+// ---- count_beautiful_numbers_solution.kara ----
+
+// LeetCode #3490: Count Beautiful Numbers -- the
+// Solution arm: iterative digit DP, no recursion
+// and no memo table. Count [l, r] as F(r) -
+// F(l - 1). F(x) steps through the digits of x
+// most significant first carrying a Map of loose
+// states -- prefixes already strictly below x --
+// keyed by (started, has_zero, sum, prod) with
+// their counts, plus the single tight prefix that
+// still equals x so far. At each position every
+// loose state extends by all ten digits into the
+// next map, the tight prefix sheds its branches
+// below the bound digit into that map, and then
+// advances along the bound digit itself. After
+// the last digit, the loose states whose product
+// is divisible by their sum (a zero digit leaves
+// product 0, divisible by any positive sum) plus
+// the tight prefix when it qualifies are the
+// count. The product is stored capped exactly as
+// in the star arm: the final sum is at most 81,
+// so prime exponents beyond 2^6, 3^4, 5^2, 7^2
+// cannot affect divisibility by any possible sum
+// and are divided out, keeping prod to a few
+// hundred values. Unlike the star arm there is no
+// pow10 zero shortcut: has_zero states ride along
+// in the map (product 0, one state per sum) until
+// the final tally.
+
+fn capped_product(prod: i64) -> i64 {
+    let mut p = prod;
+    if p == 0 {
+        return 0;
+    }
+    while p % 128 == 0 {
+        p /= 2;
+    }
+    while p % 243 == 0 {
+        p /= 3;
+    }
+    while p % 125 == 0 {
+        p /= 5;
+    }
+    while p % 343 == 0 {
+        p /= 7;
+    }
+    p
+}
+
+// one digit step on a (started, has_zero, sum,
+// prod) state; leading zeros keep the state
+// unstarted with sum 0 and the neutral product 1.
+fn step_state(
+    state: (bool, bool, i64, i64),
+    d: i64,
+) -> (bool, bool, i64, i64) {
+    let (started, has_zero, sum, prod) = state;
+    if not started and d == 0 {
+        (false, false, 0, 1)
+    } else if not started {
+        (true, false, d, d)
+    } else if d == 0 {
+        (true, true, sum, 0)
+    } else {
+        (true, has_zero, sum + d, capped_product(prod * d))
+    }
+}
+
+fn count_upto_iterative(x: i64) -> i64 {
+    if x <= 0 {
+        return 0;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    let mut loose: Map[(bool, bool, i64, i64), i64] = Map.new();
+    let mut tight = (false, false, 0, 1);
+    for pos in 0..digits.len() {
+        let bound = digits[pos];
+        let mut next: Map[(bool, bool, i64, i64), i64] =
+            Map.new();
+        for (state, count) in loose.entries() {
+            for d in 0..10 {
+                *next.entry(step_state(state, d))
+                    .or_insert(0) += count;
+            }
+        }
+        for d in 0..bound {
+            *next.entry(step_state(tight, d))
+                .or_insert(0) += 1;
+        }
+        tight = step_state(tight, bound);
+        loose = next;
+    }
+    let mut total = 0;
+    for (state, count) in loose.entries() {
+        let (started, has_zero, sum, prod) = state;
+        if started and (has_zero or prod % sum == 0) {
+            total += count;
+        }
+    }
+    let (started, has_zero, sum, prod) = tight;
+    if started and (has_zero or prod % sum == 0) {
+        total += 1;
+    }
+    total
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn beautiful_numbers(l: i64, r: i64) -> i64 {
+        count_upto_iterative(r) - count_upto_iterative(l - 1)
+    }
+}
+
+// ---- count_beautiful_numbers_brute.kara ----
+
+// LeetCode #3490: Count Beautiful Numbers -- the
+// brute arm: no digit DP at all. Walk every
+// integer from l to r, extract its decimal digits
+// one at a time with % 10 and / 10, accumulate
+// the exact digit sum and the exact digit product
+// (a zero digit drives the product to 0, which
+// the positive sum divides), and count the
+// numbers whose product is divisible by their
+// sum. O((r - l + 1) * digits) time, O(1) space;
+// only the harness's bounded widths keep it
+// feasible, which is the point of the other arms.
+
+fn a2_beautiful_numbers(l: i64, r: i64) -> i64 {
+    let mut count = 0;
+    for x in l..r + 1 {
+        let mut rest = x;
+        let mut sum = 0;
+        let mut prod = 1;
+        while rest > 0 {
+            let d = rest % 10;
+            sum += d;
+            prod *= d;
+            rest /= 10;
+        }
+        if sum > 0 and prod % sum == 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: for each number in the
+// range, collect its decimal digits into a list
+// and test the statement directly -- exact digit
+// product divisible by exact digit sum. No digit
+// DP, no capped product, no zero shortcut: a zero
+// digit simply makes the exact product 0.
+fn oracle_beautiful(x: i64) -> bool {
+    let mut digits: Vec[i64] = [];
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    let mut sum = 0;
+    let mut prod = 1;
+    for i in 0..digits.len() {
+        sum += digits[i];
+        prod *= digits[i];
+    }
+    sum > 0 and prod % sum == 0
+}
+
+fn oracle(l: i64, r: i64) -> i64 {
+    let mut count = 0;
+    for x in l..r + 1 {
+        if oracle_beautiful(x) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn reversed(x: i64) -> i64 {
+    let mut rest = x;
+    let mut rev = 0;
+    while rest > 0 {
+        rev = rev * 10 + rest % 10;
+        rest /= 10;
+    }
+    rev
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3490;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let l = 1 + next_random(mut seed) % 200;
+        let r = l + next_random(mut seed) % 50;
+        let want = oracle(l, r);
+        let a0 = a0_beautiful_numbers(l, r);
+        let a1 = Solution1.beautiful_numbers(l, r);
+        let a2 = a2_beautiful_numbers(l, r);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the count lies between 0 and the width.
+        t.yes(0 <= want and want <= r - l + 1);
+        // P3 every single digit is beautiful.
+        let d = 1 + l % 9;
+        t.eq(a0_beautiful_numbers(d, d), 1);
+        // P4 a zero digit makes the product 0, so
+        // d0e is beautiful whatever d and e are.
+        let with_zero = d * 100 + r % 10;
+        t.eq(a0_beautiful_numbers(with_zero, with_zero), 1);
+        // P5 split additivity at the midpoint.
+        if r > l {
+            let mid = (l + r) / 2;
+            t.eq(
+                a0_beautiful_numbers(l, mid)
+                    + a0_beautiful_numbers(mid + 1, r),
+                want,
+            );
+        } else {
+            t.eq(a0, want);
+        }
+        // P6 extending r by one adds exactly the
+        // new endpoint's own status.
+        let step = if oracle_beautiful(r + 1) { 1 } else { 0 };
+        t.eq(a0_beautiful_numbers(l, r + 1) - want, step);
+        // P7 extending l one step left likewise.
+        if l > 1 {
+            let left = if oracle_beautiful(l - 1) {
+                1
+            } else {
+                0
+            };
+            t.eq(a0_beautiful_numbers(l - 1, r) - want, left);
+        } else {
+            t.eq(a0_beautiful_numbers(1, r), want);
+        }
+        // P8 the count is a difference of prefixes
+        // from 1: [1, r] minus [1, l - 1].
+        if l > 1 {
+            t.eq(
+                a0_beautiful_numbers(1, r)
+                    - a0_beautiful_numbers(1, l - 1),
+                want,
+            );
+        } else {
+            t.eq(a0_beautiful_numbers(1, r), want);
+        }
+        // P9 widening r by ten grows the count by
+        // between 0 and 10.
+        let wider = a0_beautiful_numbers(l, r + 10);
+        t.yes(want <= wider and wider <= want + 10);
+        // P10 powers of ten are beautiful (zero
+        // digits): 10, 100 or 1000 by the case.
+        let mut power = 10;
+        for _i in 0..l % 3 {
+            power *= 10;
+        }
+        t.eq(a0_beautiful_numbers(power, power), 1);
+        // P11 a repdigit ddd agrees with the oracle
+        // on that single number (product d^3, sum 3d).
+        let repdigit = d * 111;
+        let rep_want = if oracle_beautiful(repdigit) {
+            1
+        } else {
+            0
+        };
+        t.eq(
+            a0_beautiful_numbers(repdigit, repdigit),
+            rep_want,
+        );
+        // P12 reversing the digits keeps the digit
+        // multiset, hence the status -- for a number
+        // not ending in zero, whose reversal would
+        // drop that zero digit.
+        let x = if l % 10 == 0 { l + 1 } else { l };
+        let rev_want = if oracle_beautiful(x) { 1 } else { 0 };
+        t.eq(
+            a0_beautiful_numbers(reversed(x), reversed(x)),
+            rev_want,
+        );
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

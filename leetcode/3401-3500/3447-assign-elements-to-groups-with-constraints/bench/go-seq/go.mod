@@ -1,0 +1,3 @@
+module assign_elements_to_groups_with_constraints_bench
+
+go 1.24

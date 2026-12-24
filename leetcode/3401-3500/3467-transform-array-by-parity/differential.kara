@@ -1,0 +1,177 @@
+// LeetCode #3467: Transform Array by Parity --
+// differential test of the three arms against a literal
+// replace-then-bubble-sort oracle, with eleven more
+// properties. Cases are random small arrays from the
+// LCG (n in 1..12, values in 1..20 so duplicates and
+// both parities are common).
+
+// ---- transform_array_by_parity.kara ----
+
+fn a0_transform_array(nums: Vec[i64]) -> Vec[i64] {
+    let evens = nums.iter().filter(|x| x % 2 == 0).count();
+    let mut out: Vec[i64] = Vec.filled(nums.len(), 0);
+    for i in evens..nums.len() {
+        out[i] = 1;
+    }
+    out
+}
+
+// ---- transform_array_by_parity_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn transform_array(nums: Vec[i64]) -> Vec[i64] {
+        let mut out: Vec[i64] = nums.iter().map(|x| x % 2).collect();
+        out.sort();
+        out
+    }
+}
+
+// ---- transform_array_by_parity_brute.kara ----
+
+fn a2_transform_array(nums: Vec[i64]) -> Vec[i64] {
+    let mut out = nums.clone();
+    for i in 0..out.len() {
+        if out[i] % 2 == 0 {
+            out[i] = 0;
+        } else {
+            out[i] = 1;
+        }
+    }
+    // insertion sort, by hand
+    for i in 1..out.len() {
+        let key = out[i];
+        let mut j = i;
+        while j > 0 and out[j - 1] > key {
+            out[j] = out[j - 1];
+            j -= 1;
+        }
+        out[j] = key;
+    }
+    out
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement exactly as written -- build
+// the replaced array element by element (even -> 0,
+// odd -> 1), then bubble-sort it with adjacent swaps.
+// No counting, no parity map, no library sort.
+fn oracle(nums: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        if x % 2 == 0 {
+            out.push(0);
+        } else {
+            out.push(1);
+        }
+    }
+    for i in 0..out.len() {
+        for j in 0..out.len() - 1 - i {
+            if out[j] > out[j + 1] {
+                let tmp = out[j];
+                out[j] = out[j + 1];
+                out[j + 1] = tmp;
+            }
+        }
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3467;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        let mut evens: i64 = 0;
+        for _i in 0..n {
+            let v = 1 + next_random(mut seed) % 20;
+            if v % 2 == 0 {
+                evens += 1;
+            }
+            nums.push(v);
+        }
+        let odds = n - evens;
+        let want = oracle(nums);
+        let a0 = a0_transform_array(nums);
+        let a1 = Solution1.transform_array(nums);
+        let a2 = a2_transform_array(nums);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 the length is preserved.
+        t.yes(a0.len() == n);
+        // P3 the zeros are exactly the evens.
+        t.yes(a0.iter().filter(|x| x == 0).count() == evens);
+        // P4 the ones are exactly the odds (the sum).
+        t.yes(a0.iter().sum() == odds);
+        // P5 the output is sorted non-decreasing.
+        let mut sorted = true;
+        for i in 1..a0.len() {
+            if a0[i - 1] > a0[i] {
+                sorted = false;
+            }
+        }
+        t.yes(sorted);
+        // P6 every output element is 0 or 1.
+        t.yes(a0.iter().all(|x| x == 0 or x == 1));
+        // P7 idempotent: transforming the output (0 is
+        // even, 1 is odd, already sorted) changes nothing.
+        t.eq_vec(a0_transform_array(a0), want);
+        // P8 reversing the input changes nothing -- only
+        // the parity counts matter.
+        let rev: Vec[i64] = nums.iter().rev().collect();
+        t.eq_vec(Solution1.transform_array(rev), want);
+        // P9 doubling every value makes everything even,
+        // so the answer is all zeros.
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        t.eq_vec(a2_transform_array(doubled), Vec.filled(n, 0));
+        // P10 adding 1 flips every parity, so the ones
+        // become exactly the original evens.
+        let flipped: Vec[i64] = nums.iter().map(|x| x + 1).collect();
+        t.yes(a0_transform_array(flipped).iter().sum() == evens);
+        // P11 appending an even adds one zero and one
+        // element, no new ones.
+        let mut with_even = nums.clone();
+        with_even.push(2);
+        let grown_even = a0_transform_array(with_even);
+        t.yes(grown_even.len() == n + 1
+            and grown_even.iter().filter(|x| x == 0).count() == evens + 1
+            and grown_even.iter().sum() == odds);
+        // P12 appending an odd adds one one and one
+        // element, no new zeros.
+        let mut with_odd = nums.clone();
+        with_odd.push(1);
+        let grown_odd = Solution1.transform_array(with_odd);
+        t.yes(grown_odd.len() == n + 1
+            and grown_odd.iter().filter(|x| x == 0).count() == evens
+            and grown_odd.iter().sum() == odds + 1);
+        t.eq_vec(a0, a1);  // P13 arms agree
+        t.eq_vec(a0, a2);
+        for v in want {
+            check = (check * 131 + v) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

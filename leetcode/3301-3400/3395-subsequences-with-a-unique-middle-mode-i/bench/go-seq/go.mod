@@ -1,0 +1,3 @@
+module subsequences_with_a_unique_middle_mode_i_bench
+
+go 1.24

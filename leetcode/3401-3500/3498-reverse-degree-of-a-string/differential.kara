@@ -1,0 +1,190 @@
+// LeetCode #3498: Reverse Degree of a String --
+// differential test of the three arms against a
+// right-to-left suffix oracle, with twelve more
+// properties. Cases are random strings from the
+// LCG (seed 3498: length in 1..=20 drawn first,
+// then letters over the full alphabet).
+
+// ---- reverse_degree.kara ----
+
+fn a0_reverse_degree(s: ref String) -> i64 {
+    s.chars()
+        .enumerate()
+        .map(|(i, c)| (i + 1) * ('z' as i64 - c as i64 + 1))
+        .sum()
+}
+
+// ---- reverse_degree_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn reverse_degree(s: ref String) -> i64 {
+        let table: Vec[i64] = [
+            26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14,
+            13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+        ];
+        let b = s.bytes();
+        let mut total = 0;
+        for i in 0..b.len() {
+            total += (i + 1) * table[b[i] - b'a'];
+        }
+        total
+    }
+}
+
+// ---- reverse_degree_brute.kara ----
+
+fn a2_reverse_degree(s: ref String) -> i64 {
+    let alphabet = "zyxwvutsrqponmlkjihgfedcba";
+    let mut total = 0;
+    for (i, c) in s.chars().enumerate() {
+        for (j, d) in alphabet.chars().enumerate() {
+            if c == d {
+                total += (i + 1) * (j + 1);
+                break;
+            }
+        }
+    }
+    total
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: scan right to left carrying the
+// suffix sum of reversed-alphabet positions.
+// After folding in the character at 1-based
+// position i, the accumulator holds the sum of
+// the positions of characters i..=n; adding it
+// to the total once per step counts each
+// character's position exactly i times, which is
+// the definition regrouped. No enumerate, no
+// table, no alphabet scan.
+fn oracle(s: ref String) -> i64 {
+    let mut acc = 0;
+    let mut total = 0;
+    for c in s.chars().rev() {
+        acc += 'z' as i64 - c as i64 + 1;
+        total += acc;
+    }
+    total
+}
+
+// sum of the reversed-alphabet positions alone,
+// the unweighted companion of the answer.
+fn weight_sum(s: ref String) -> i64 {
+    s.chars().map(|c| 'z' as i64 - c as i64 + 1).sum()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let mut s = String.new();
+    for _i in 0..n {
+        s.push(letters[next_random(mut seed) % 26]);
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3498;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let s = random_string(mut seed, n);
+        let want = oracle(s);
+        let a0 = a0_reverse_degree(s);
+        let a1 = Solution1.reverse_degree(s);
+        let a2 = a2_reverse_degree(s);
+        t.eq(a0, want);  // P1 arms = suffix oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let tri = n * (n + 1) / 2;
+        // P2 bounds: every reversed position is in
+        // 1..=26, so the answer is between the
+        // all-'z' and all-'a' extremes.
+        t.yes(tri <= want and want <= 26 * tri);
+        // P3 appending 'a' adds its term alone,
+        // 26 at position n + 1.
+        let mut appended_a = s.clone();
+        appended_a.push('a');
+        t.eq(a0_reverse_degree(appended_a), want + 26 * (n + 1));
+        // P4 appending 'z' adds 1 at position n + 1.
+        let mut appended_z = s.clone();
+        appended_z.push('z');
+        t.eq(a0_reverse_degree(appended_z), want + n + 1);
+        // P5 dropping the last character removes
+        // exactly its term, between n and 26 * n.
+        let prefix: String = s.chars().take(n - 1).collect();
+        let prefix_ans = a0_reverse_degree(prefix);
+        t.yes(prefix_ans + n <= want and want <= prefix_ans + 26 * n);
+        // P6 n copies of 'a' score 26 * (1 + ... + n).
+        let all_a = String.from_utf8(Vec.filled(n, b'a')).unwrap();
+        t.eq(a2_reverse_degree(all_a), 26 * tri);
+        // P7 n copies of 'z' score 1 + ... + n.
+        let all_z = String.from_utf8(Vec.filled(n, b'z')).unwrap();
+        t.eq(a2_reverse_degree(all_z), tri);
+        // P8 the first n letters of the reversed
+        // alphabet have positions 1..=n at indices
+        // 1..=n, scoring the sum of squares.
+        let rev_prefix: String =
+            "zyxwvutsrqponmlkjihgfedcba".chars().take(n).collect();
+        t.eq(
+            Solution1.reverse_degree(rev_prefix),
+            n * (n + 1) * (2 * n + 1) / 6,
+        );
+        // P9 mirroring every letter (a <-> z) sends
+        // each position w to 27 - w, so the two
+        // answers sum to 27 * (1 + ... + n).
+        let mirrored: String = s
+            .chars()
+            .map(|c| ('a' as i64 + 'z' as i64 - c as i64) as u8 as char)
+            .collect();
+        t.eq(a0_reverse_degree(mirrored), 27 * tri - want);
+        // P10 reversing the string pairs each weight
+        // w at position i with position n + 1 - i,
+        // so the two answers sum to
+        // (n + 1) * weight_sum(s).
+        let reversed: String = s.chars().rev().collect();
+        t.eq(
+            want + a0_reverse_degree(reversed),
+            (n + 1) * weight_sum(s),
+        );
+        // P11 doubling the string: the second copy's
+        // terms each gain n times their weight.
+        let mut doubled = s.clone();
+        doubled.push_str(s);
+        t.eq(a0_reverse_degree(doubled), 2 * want + n * weight_sum(s));
+        // P12 the first character alone scores its
+        // reversed position, in 1..=26, and the full
+        // answer is at least that.
+        let first: String = s.chars().take(1).collect();
+        let first_ans = a0_reverse_degree(first);
+        t.yes(1 <= first_ans and first_ans <= 26 and first_ans <= want);
+        // P13 the empty string (out of constraint)
+        // scores 0.
+        t.eq(a0_reverse_degree(""), 0);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

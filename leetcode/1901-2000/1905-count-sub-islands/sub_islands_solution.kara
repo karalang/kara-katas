@@ -1,0 +1,107 @@
+// LeetCode #1905: Count Sub Islands --
+// the Solution arm: a breadth-first flood of each island of grid2
+// with a `VecDeque`, sinking cells as they are queued, counting the
+// island when no cell of it is water in grid1. O(mn)
+
+struct Solution {}
+
+impl Solution {
+    fn sub_islands(grid1: own Vec[Vec[i64]], grid2: own Vec[Vec[i64]]) -> i64 {
+        let mut grid2 = grid2;
+        let rows = grid2.len();
+        let cols = grid2[0].len();
+        let steps = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+        let mut count: i64 = 0;
+        for r in 0..rows {
+            for c in 0..cols {
+                if grid2[r][c] == 0 {
+                    continue;
+                }
+                // breadth-first flood of this island, sinking each cell
+                // of grid2 as it is queued so it is visited once
+                let mut sub = true;
+                let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+                grid2[r][c] = 0;
+                queue.push_back((r, c));
+                while let Some((x, y)) = queue.pop_front() {
+                    if grid1[x][y] == 0 {
+                        sub = false;
+                    }
+                    for (dr, dc) in steps.iter() {
+                        let nr = x + dr;
+                        let nc = y + dc;
+                        if nr < 0 or nc < 0 or nr >= rows or nc >= cols {
+                            continue;
+                        }
+                        if grid2[nr][nc] == 1 {
+                            grid2[nr][nc] = 0;
+                            queue.push_back((nr, nc));
+                        }
+                    }
+                }
+                if sub {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a rows by cols grid with each cell land at random, about `land` in
+// 10 of them
+fn random_grid(seed: mut ref i64, rows: i64, cols: i64, land: i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..rows {
+        let row: Vec[i64] = (0..cols)
+            .map(|_| if next_random(mut seed) % 10 < land { 1 } else { 0 })
+            .collect();
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.sub_islands(
+            [[1, 1, 1, 0, 0], [0, 1, 1, 1, 1], [0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [1, 1, 0, 1, 1]],
+            [[1, 1, 1, 0, 0], [0, 0, 1, 1, 1], [0, 1, 0, 0, 0], [1, 0, 1, 1, 0], [0, 1, 0, 1, 0]],
+        ),
+        Solution.sub_islands(
+            [[1, 0, 1, 0, 1], [1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [1, 0, 1, 0, 1]],
+            [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1], [0, 1, 0, 1, 0], [0, 1, 0, 1, 0], [1, 0, 0, 0, 1]],
+        ),
+        Solution.sub_islands([[1]], [[1]]),
+        Solution.sub_islands([[0]], [[1]]),
+        Solution.sub_islands([[1]], [[0]]),
+        Solution.sub_islands([[1, 1], [1, 1]], [[1, 0], [0, 1]]),
+        Solution.sub_islands([[1, 0], [0, 1]], [[1, 1], [1, 1]]),
+        Solution.sub_islands([[1, 1], [1, 1]], [[0, 0], [0, 0]]),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1905;
+    let big1 = random_grid(mut seed, 200, 200, 5);
+    let big2 = random_grid(mut seed, 200, 200, 5);
+    println(f"200x200 random grids: {Solution.sub_islands(big1, big2)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let rows = 1 + next_random(mut seed) % 8;
+        let cols = 1 + next_random(mut seed) % 8;
+        let land1 = next_random(mut seed) % 11;
+        let land2 = next_random(mut seed) % 11;
+        let grid1 = random_grid(mut seed, rows, cols, land1);
+        let grid2 = random_grid(mut seed, rows, cols, land2);
+        let got = Solution.sub_islands(grid1, grid2);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

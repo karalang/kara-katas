@@ -1,0 +1,3 @@
+module minimum_number_of_operations_to_make_elements_in_array_distinct_bench
+
+go 1.24

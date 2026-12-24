@@ -1,0 +1,117 @@
+// LeetCode #2655: Find Maximal Uncovered Ranges -- the
+// star arm. Copy the ranges, sort them by left end (the
+// lexicographic `Vec` order breaks ties by right end),
+// then sweep once keeping `last`, the rightmost cell
+// covered so far: a range starting past `last + 1`
+// leaves the maximal uncovered block [last + 1, l - 1]
+// before it, and a tail block remains if coverage ends
+// before n - 1. Adjacent or overlapping ranges merge
+// implicitly because `last` only ever moves right.
+// O(m log m) for m ranges, independent of n -- the arm
+// that still works at n = 10^9.
+
+fn find_maximal_uncovered_ranges(n: i64,
+        ranges: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sorted: Vec[Vec[i64]] = Vec.new();
+    for r in ranges.iter() {
+        sorted.push([r[0], r[1]]);
+    }
+    sorted.sort();
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut last = -1;
+    for r in sorted.iter() {
+        if last + 1 < r[0] {
+            out.push([last + 1, r[0] - 1]);
+        }
+        last = last.max(r[1]);
+    }
+    if last + 1 < n {
+        out.push([last + 1, n - 1]);
+    }
+    out
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_answer(check: i64, n: i64, m: i64,
+               ans: Slice[Vec[i64]]) -> i64 {
+    let mut c = fold(fold(fold(check, n), m), ans.len());
+    for r in ans.iter() {
+        c = fold(fold(c, r[0]), r[1]);
+    }
+    c
+}
+
+fn uncovered_cells(ans: Slice[Vec[i64]]) -> i64 {
+    let mut total = 0;
+    for r in ans.iter() { total += r[1] - r[0] + 1; }
+    total
+}
+
+fn show(n: i64, ranges: Slice[Vec[i64]]) {
+    println(f"n={n} {ranges} -> {find_maximal_uncovered_ranges(n, ranges)}");
+}
+
+fn main() {
+    // LeetCode's three examples, then five more: one
+    // uncovered cell with no ranges, one covered cell,
+    // adjacent ranges leaving only the tail, gaps in the
+    // middle and at the end, and unsorted ranges with a
+    // gap on each side of a middle block
+    let empty: Vec[Vec[i64]] = Vec.new();
+    show(10, [[3, 5], [7, 8]]);
+    show(3, [[0, 2]]);
+    show(7, [[2, 4], [0, 3]]);
+    show(1, empty);
+    show(1, [[0, 0]]);
+    show(5, [[0, 1], [2, 3]]);
+    show(10, [[0, 2], [6, 8]]);
+    show(6, [[5, 5], [0, 0], [2, 3]]);
+    // One LCG stream from seed 2655 for both sweeps: 12
+    // big cases with n = 2000 and 400 ranges each (left
+    // end drawn over the whole line, length 0..199,
+    // clamped at n - 1), then 2000 random cases with
+    // n in 1..12 and 0..6 ranges inside it. Each case
+    // folds n, the range count, the answer's length and
+    // then every answer endpoint into the checksum.
+    let mut seed = 2655;
+    let mut total = 0;
+    let mut check = 0;
+    for _ in 0..12 {
+        let mut ranges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..400 {
+            let l = next_random(mut seed) % 2000;
+            let r = (l + next_random(mut seed) % 200).min(1999);
+            ranges.push([l, r]);
+        }
+        let ans = find_maximal_uncovered_ranges(2000, ranges);
+        total += uncovered_cells(ans);
+        check = fold_answer(check, 2000, 400, ans);
+    }
+    println(f"big sweep: 12 cases of n=2000, 400 ranges: total {total}, checksum {check}");
+    total = 0;
+    check = 0;
+    for _ in 0..2000 {
+        let n = next_random(mut seed) % 12 + 1;
+        let m = next_random(mut seed) % 7;
+        let mut ranges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let l = next_random(mut seed) % n;
+            let r = l + next_random(mut seed) % (n - l);
+            ranges.push([l, r]);
+        }
+        let ans = find_maximal_uncovered_ranges(n, ranges);
+        total += uncovered_cells(ans);
+        check = fold_answer(check, n, m, ans);
+    }
+    println(f"2000 random cases: total {total}, checksum {check}");
+}

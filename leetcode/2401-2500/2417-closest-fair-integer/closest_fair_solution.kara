@@ -1,0 +1,129 @@
+// LeetCode #2417: Closest Fair Integer --
+// the Solution arm: keep a prefix of n, bump one digit, fill the
+// rest as small as fairness allows. If n is already fair it is
+// the answer. Otherwise any fair integer above n with the same
+// length first differs from n at some position, where its digit
+// is larger; trying that position from rightmost to leftmost
+// (a later bump is a smaller number, whatever follows) and the
+// bumped digit from smallest up, the first completion that can
+// still balance -- prefix parity counts plus the bumped digit
+// must not pass half the length either way -- filled with the
+// needed zeros first and then ones, is the answer. An odd digit
+// count, or no bump that balances (n = 99, 9999, ...), falls to
+// the smallest fair integer of the next even length: 1, then
+// half zeros, then half-minus-one ones. O(d^2) for d digits:
+// each bump position recounts its prefix. Where the star arm
+// searches digit by digit with backtracking, this arm tries
+// whole completions position by position and never backtracks.
+
+struct Solution {}
+
+impl Solution {
+    fn smallest_fair(len: i64) -> i64 {
+        let half = len / 2;
+        let mut value = 1;
+        for _ in 0..half { value = value * 10; }
+        for _ in 0..(half - 1) { value = value * 10 + 1; }
+        value
+    }
+
+    fn closest_fair(n: i64) -> i64 {
+        let mut digits: Vec[i64] = Vec.new();
+        let mut t = n;
+        while t > 0 {
+            digits.push(t % 10);
+            t = t / 10;
+        }
+        digits.reverse();
+        let len = digits.len();
+        if len % 2 == 1 { return Solution.smallest_fair(len + 1); }
+        let half = len / 2;
+        let mut odds = 0;
+        for d in digits.iter() { odds += d % 2; }
+        if odds == half { return n; }
+        let mut pos = len - 1;
+        while pos >= 0 {
+            let mut pre_odds = 0;
+            for i in 0..pos { pre_odds += digits[i] % 2; }
+            let pre_evens = pos - pre_odds;
+            for d in (digits[pos] + 1)..10 {
+                let o = pre_odds + d % 2;
+                let e = pre_evens + (1 - d % 2);
+                if o <= half and e <= half {
+                    let mut value = 0;
+                    for i in 0..pos { value = value * 10 + digits[i]; }
+                    value = value * 10 + d;
+                    for _ in 0..(half - e) { value = value * 10; }
+                    for _ in 0..(half - o) { value = value * 10 + 1; }
+                    return value;
+                }
+            }
+            pos -= 1;
+        }
+        Solution.smallest_fair(len + 2)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: an even digit count (2, 4, 6 or 8 digits) with
+// leading digit 1..8, so a fair integer of the same length is
+// always within a short scan -- the brute arm walks the gap
+// literally and must not be handed 99999999, whose next fair
+// integer is two lengths and nine hundred million steps away.
+// Odd lengths and the top boundary are covered by the shown
+// cases and the big sweep instead
+fn random_case(seed: mut ref i64) -> i64 {
+    let half = 1 + next_random(mut seed) % 4;
+    let mut base = 1;
+    for _ in 0..(2 * half - 1) { base = base * 10; }
+    base + next_random(mut seed) % (8 * base)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.closest_fair(1),
+        Solution.closest_fair(2),
+        Solution.closest_fair(10),
+        Solution.closest_fair(11),
+        Solution.closest_fair(21),
+        Solution.closest_fair(98),
+        Solution.closest_fair(99),
+        Solution.closest_fair(100),
+        Solution.closest_fair(403),
+        Solution.closest_fair(1000),
+        Solution.closest_fair(1001),
+        Solution.closest_fair(1234),
+        Solution.closest_fair(2221),
+        Solution.closest_fair(999999999),
+        Solution.closest_fair(1000000000),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every n from 1 to 2000 -- one- and
+    // three-digit n jump to 10 and 1001, two-digit n search
+    // within their length or fall off the end at 99, and
+    // four-digit n from 1000 up
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..2001 {
+        let got = Solution.closest_fair(n);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"big sweep: 2000 values, {total} in all, checksum {check}");
+    let mut seed = 2417;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.closest_fair(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

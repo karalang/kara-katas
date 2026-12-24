@@ -1,0 +1,360 @@
+// LeetCode #3419: Minimize the Maximum Edge Weight
+// of Graph -- differential test of the three arms
+// against a subset-enumeration oracle, with ten more
+// properties. Cases are random small graphs from the
+// LCG (n in 2..7, up to 10 edges with weights in
+// 1..9, threshold in 0..2), small enough for the
+// oracle to enumerate every subset of edges and
+// check the literal statement: at most `threshold`
+// kept outgoing edges per node, 0 reachable from
+// every node, minimize the largest kept weight. The
+// oracle enforces the threshold literally, which is
+// what validates the arms' claim that it never binds
+// above 1.
+
+// ---- minimize_the_maximum_edge_weight_of_graph.kara ----
+
+fn a0_reachable(rev: ref Vec[Vec[(i64, i64)]], n: i64, cap: i64) -> bool {
+    let mut seen: Vec[bool] = Vec.filled(n, false);
+    let mut stack: Vec[i64] = [0];
+    seen[0] = true;
+    let mut count = 1;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        for i in 0..rev[u].len() {
+            let (a, w) = rev[u][i];
+            if w <= cap and not seen[a] {
+                seen[a] = true;
+                count += 1;
+                stack.push(a);
+            }
+        }
+    }
+    count == n
+}
+
+fn a0_min_max_weight(n: i64, edges: Vec[Vec[i64]], threshold: i64) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    if threshold == 0 {
+        return -1;
+    }
+    let mut rev: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    let mut max_w = 0;
+    for i in 0..edges.len() {
+        let e = edges[i].clone();
+        rev[e[1]].push((e[0], e[2]));
+        max_w = max_w.max(e[2]);
+    }
+    if not a0_reachable(rev, n, max_w) {
+        return -1;
+    }
+    let mut lo = 0;
+    let mut hi = max_w;
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if a0_reachable(rev, n, mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
+}
+
+// ---- minimize_the_maximum_edge_weight_of_graph_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_max_weight(n: i64, edges: Vec[Vec[i64]], threshold: i64) -> i64 {
+        if n <= 1 {
+            return 0;
+        }
+        if threshold == 0 {
+            return -1;
+        }
+        let mut rev: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+        for i in 0..edges.len() {
+            let e = edges[i].clone();
+            rev[e[1]].push((e[0], e[2]));
+        }
+        let inf = 2000000000;
+        let mut dist: Vec[i64] = Vec.filled(n, inf);
+        dist[0] = 0;
+        let mut pq: PriorityQueue[(i64, i64)] = PriorityQueue.new();
+        pq.push((0, 0));
+        while pq.len() > 0 {
+            let (d, u) = pq.pop().unwrap();
+            if d == dist[u] {
+                for i in 0..rev[u].len() {
+                    let (a, w) = rev[u][i];
+                    let nd = d.max(w);
+                    if nd < dist[a] {
+                        dist[a] = nd;
+                        pq.push((nd, a));
+                    }
+                }
+            }
+        }
+        let mut ans = 0;
+        for v in 0..n {
+            ans = ans.max(dist[v]);
+        }
+        if ans >= inf {
+            -1
+        } else {
+            ans
+        }
+    }
+}
+
+// ---- minimize_the_maximum_edge_weight_of_graph_brute.kara ----
+
+fn a2_min_max_weight_brute(n: i64, edges: Vec[Vec[i64]], threshold: i64) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    if threshold == 0 {
+        return -1;
+    }
+    let mut weights: Vec[i64] = Vec.new();
+    for i in 0..edges.len() {
+        weights.push(edges[i][2]);
+    }
+    weights.sort();
+    let mut prev_cap = -1;
+    for wi in 0..weights.len() {
+        let cap = weights[wi];
+        if cap != prev_cap {
+            prev_cap = cap;
+            let mut marked: Vec[bool] = Vec.filled(n, false);
+            marked[0] = true;
+            let mut changed = true;
+            while changed {
+                changed = false;
+                for i in 0..edges.len() {
+                    let e = edges[i].clone();
+                    if e[2] <= cap and marked[e[1]] and not marked[e[0]] {
+                        marked[e[0]] = true;
+                        changed = true;
+                    }
+                }
+            }
+            let mut all = true;
+            for v in 0..n {
+                if not marked[v] {
+                    all = false;
+                }
+            }
+            if all {
+                return cap;
+            }
+        }
+    }
+    -1
+}
+
+// ---- oracle ---------------------------------------------------------------
+
+// Enumerate every subset of the edges and score it
+// against the literal statement: no node keeps more
+// than `threshold` outgoing edges, every node
+// reaches 0 through kept edges (checked by fixpoint
+// marking from 0 backwards), and the cost is the
+// largest kept weight. No arm enumerates subsets or
+// enforces the threshold beyond the threshold == 0
+// case, so this is the check that the arborescence
+// argument (threshold >= 1 never binds) is sound.
+fn oracle(n: i64, edges: Vec[Vec[i64]], threshold: i64) -> i64 {
+    let m = edges.len();
+    let mut masks = 1;
+    for _s in 0..m {
+        masks *= 2;
+    }
+    let mut ans = -1;
+    for mask in 0..masks {
+        let mut outdeg: Vec[i64] = Vec.filled(n, 0);
+        let mut cost = 0;
+        let mut rest = mask;
+        for i in 0..m {
+            if rest % 2 == 1 {
+                outdeg[edges[i][0]] += 1;
+                cost = cost.max(edges[i][2]);
+            }
+            rest /= 2;
+        }
+        let mut ok = true;
+        for v in 0..n {
+            if outdeg[v] > threshold {
+                ok = false;
+            }
+        }
+        if ok {
+            let mut marked: Vec[bool] = Vec.filled(n, false);
+            marked[0] = true;
+            let mut changed = true;
+            while changed {
+                changed = false;
+                let mut bits = mask;
+                for i in 0..m {
+                    if bits % 2 == 1
+                        and marked[edges[i][1]]
+                        and not marked[edges[i][0]]
+                    {
+                        marked[edges[i][0]] = true;
+                        changed = true;
+                    }
+                    bits /= 2;
+                }
+            }
+            for v in 0..n {
+                if not marked[v] {
+                    ok = false;
+                }
+            }
+        }
+        if ok and (ans == -1 or cost < ans) {
+            ans = cost;
+        }
+    }
+    ans
+}
+
+fn relabel(x: i64, n: i64) -> i64 {
+    // rotate the non-root labels 1..n-1 by one
+    if x == 0 {
+        0
+    } else {
+        1 + x % (n - 1)
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // two long chains on the fast arms: i -> i - 1
+    // with weight (i % 97) + 1 answers 97, and the
+    // same chain with node 1's only edge removed
+    // answers -1. The brute arm is not asked -- its
+    // distinct-weight fixpoint scans are cubic here.
+    let mut chain: Vec[Vec[i64]] = Vec.new();
+    for i in 1..5000 {
+        chain.push([i, i - 1, i % 97 + 1]);
+    }
+    t.eq(a0_min_max_weight(5000, chain, 1), 97);
+    t.eq(Solution1.min_max_weight(5000, chain, 1), 97);
+    let mut broken: Vec[Vec[i64]] = Vec.new();
+    for i in 2..5000 {
+        broken.push([i, i - 1, i % 97 + 1]);
+    }
+    t.eq(a0_min_max_weight(5000, broken, 1), -1);
+    t.eq(Solution1.min_max_weight(5000, broken, 1), -1);
+    let mut seed = 3419;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 6;
+        let m = next_random(mut seed) % 11;
+        let mut edges: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..m {
+            let a = next_random(mut seed) % n;
+            let b = next_random(mut seed) % n;
+            let w = 1 + next_random(mut seed) % 9;
+            edges.push([a, b, w]);
+        }
+        let threshold = next_random(mut seed) % 3;
+        let want = oracle(n, edges, threshold);
+        let a0 = a0_min_max_weight(n, edges, threshold);
+        let a1 = Solution1.min_max_weight(n, edges, threshold);
+        let a2 = a2_min_max_weight_brute(n, edges, threshold);
+        t.eq(a0, want);  // P1 arms = subset oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: -1, or a weight some edge
+        // actually carries, between 1 and the maximum.
+        let mut max_w = 0;
+        let mut weights: Vec[i64] = Vec.new();
+        for i in 0..m {
+            max_w = max_w.max(edges[i][2]);
+            weights.push(edges[i][2]);
+        }
+        t.yes(want == -1 or (want >= 1 and want <= max_w));
+        t.yes(want == -1 or weights.contains(want));
+        // P3 the threshold never binds above 1:
+        // threshold + 5 answers exactly as threshold 1.
+        t.eq(a0_min_max_weight(n, edges, threshold + 5),
+            a0_min_max_weight(n, edges, 1));
+        // P4 scaling every weight by 3 scales the
+        // answer by 3, and -1 stays -1.
+        let mut scaled: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            scaled.push([edges[i][0], edges[i][1], edges[i][2] * 3]);
+        }
+        let scaled_want = if want == -1 { -1 } else { 3 * want };
+        t.eq(a0_min_max_weight(n, scaled, threshold), scaled_want);
+        // P5 a weight-1 edge straight to 0 from every
+        // node makes the answer 1 (threshold permitting).
+        let mut cheap = edges.clone();
+        for v in 1..n {
+            cheap.push([v, 0, 1]);
+        }
+        t.eq(a0_min_max_weight(n, cheap, threshold.max(1)), 1);
+        // P6 an edge out of 0 is never kept, however
+        // heavy: adding one changes nothing.
+        let mut extra = edges.clone();
+        extra.push([0, 1, 999]);
+        t.eq(a0_min_max_weight(n, extra, threshold), want);
+        // P7 edge order does not matter.
+        let mut reversed = edges.clone();
+        reversed.reverse();
+        t.eq(Solution1.min_max_weight(n, reversed, threshold), want);
+        // P8 relabeling the non-root nodes (rotating
+        // 1..n-1) changes nothing.
+        let mut relabeled: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            relabeled.push([
+                relabel(edges[i][0], n),
+                relabel(edges[i][1], n),
+                edges[i][2],
+            ]);
+        }
+        t.eq(a2_min_max_weight_brute(n, relabeled, threshold), want);
+        // P9 duplicating every edge changes nothing.
+        let mut doubled = edges.clone();
+        for i in 0..m {
+            doubled.push(edges[i].clone());
+        }
+        t.eq(a0_min_max_weight(n, doubled, threshold), want);
+        // P10 raising every weight by 5 raises the
+        // answer by 5, and -1 stays -1.
+        let mut raised: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            raised.push([edges[i][0], edges[i][1], edges[i][2] + 5]);
+        }
+        let raised_want = if want == -1 { -1 } else { want + 5 };
+        t.eq(a0_min_max_weight(n, raised, threshold), raised_want);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = ((check * 131 + want) % 1000000007
+            + 1000000007) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

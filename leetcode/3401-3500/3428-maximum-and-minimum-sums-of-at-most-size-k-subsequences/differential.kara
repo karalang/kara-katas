@@ -1,0 +1,345 @@
+// LeetCode #3428: Maximum and Minimum Sums of at
+// Most Size K Subsequences -- differential test of
+// the three arms against a literal bitmask oracle,
+// with twelve more properties. Cases are random
+// arrays from the LCG (0..10 values in -3..6, so the
+// out-of-constraint empty array and negative values
+// occur and duplicates are frequent, with k in
+// -1..11, so k <= 0 and k > n occur too), plus fixed
+// example, empty, k = 0, k > n, negative and
+// modulus-wrapping cases up front.
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subsequences.kara ----
+
+fn a0_min_max_sums(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or n == 0 {
+        return 0;
+    }
+    let kk = k.min(n);
+    let a = nums.sorted();
+    // cur[t] = C(m, t) for the current m, t < kk,
+    // starting at m = 0; f[m] = sum_{t<kk} C(m, t).
+    let mut cur: Vec[i64] = Vec.filled(kk, 0);
+    cur[0] = 1;
+    let mut f: Vec[i64] = Vec.filled(n, 0);
+    f[0] = 1;
+    for m in 0..n - 1 {
+        f[m + 1] = (2 * f[m] - cur[kk - 1]).rem_euclid(1000000007);
+        for t in (1..kk).rev() {
+            cur[t] = (cur[t] + cur[t - 1]) % 1000000007;
+        }
+    }
+    let mut ans = 0;
+    for i in 0..n {
+        let ways = f[i] + f[n - 1 - i];
+        ans = (ans + a[i].rem_euclid(1000000007) * ways) % 1000000007;
+    }
+    ans
+}
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subsequences_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_max_sums(nums: Vec[i64], k: i64) -> i64 {
+        let n = nums.len();
+        if k <= 0 or n == 0 {
+            return 0;
+        }
+        let kk = k.min(n);
+        let a = nums.sorted();
+        let mut cnt: Vec[i64] = Vec.filled(kk + 1, 0);
+        let mut sum_min: Vec[i64] = Vec.filled(kk + 1, 0);
+        let mut sum_max: Vec[i64] = Vec.filled(kk + 1, 0);
+        cnt[0] = 1;
+        for idx in 0..n {
+            let x = a[idx].rem_euclid(1000000007);
+            let top = idx.min(kk - 1);
+            for s in (0..top + 1).rev() {
+                if s == 0 {
+                    sum_min[1] = (sum_min[1] + x) % 1000000007;
+                    sum_max[1] = (sum_max[1] + x) % 1000000007;
+                } else {
+                    sum_min[s + 1] = (sum_min[s + 1] + sum_min[s]) % 1000000007;
+                    sum_max[s + 1] = (sum_max[s + 1] + x * cnt[s]) % 1000000007;
+                }
+                cnt[s + 1] = (cnt[s + 1] + cnt[s]) % 1000000007;
+            }
+        }
+        let mut ans = 0;
+        for s in 1..kk + 1 {
+            ans = (ans + sum_min[s] + sum_max[s]) % 1000000007;
+        }
+        ans
+    }
+}
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subsequences_brute.kara ----
+
+fn a2_walk(
+    nums: ref Vec[i64],
+    start: i64,
+    size: i64,
+    k: i64,
+    lo: i64,
+    hi: i64,
+    ans: mut ref i64,
+) {
+    for i in start..nums.len() {
+        let nlo = if size == 0 { nums[i] } else { lo.min(nums[i]) };
+        let nhi = if size == 0 { nums[i] } else { hi.max(nums[i]) };
+        let term = nlo.rem_euclid(1000000007) + nhi.rem_euclid(1000000007);
+        *ans = (*ans + term) % 1000000007;
+        if size + 1 < k {
+            a2_walk(nums, i + 1, size + 1, k, nlo, nhi, mut ans);
+        }
+    }
+}
+
+fn a2_min_max_sums(nums: Vec[i64], k: i64) -> i64 {
+    if k <= 0 or nums.len() == 0 {
+        return 0;
+    }
+    let mut ans = 0;
+    a2_walk(nums, 0, 0, k.min(nums.len()), 0, 0, mut ans);
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every bitmask from 1 to 2^n - 1 is one
+// non-empty subsequence; those with popcount at most
+// k add their min + max, found by scanning the set
+// bits. No arm enumerates masks: the star counts
+// extremum roles in sorted order, the solution DP
+// accumulates min/max sums by size, and the brute
+// generates combinations by next position. k <= 0
+// admits no mask, so the extension falls out; k > n
+// admits every mask, which is the cap.
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for mask in 1..(1 << n) {
+        if mask.count_ones() <= k {
+            let mut lo = 0;
+            let mut hi = 0;
+            let mut started = false;
+            for i in 0..n {
+                if mask & (1 << i) != 0 {
+                    if started {
+                        lo = lo.min(nums[i]);
+                        hi = hi.max(nums[i]);
+                    } else {
+                        lo = nums[i];
+                        hi = nums[i];
+                        started = true;
+                    }
+                }
+            }
+            let term = lo.rem_euclid(1000000007) + hi.rem_euclid(1000000007);
+            ans = (ans + term) % 1000000007;
+        }
+    }
+    ans
+}
+
+// the same mask scan restricted to subsequences of
+// exactly s elements (0 when s <= 0), for P12.
+fn oracle_exact(nums: Vec[i64], s: i64) -> i64 {
+    if s <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut ans = 0;
+    for mask in 1..(1 << n) {
+        if mask.count_ones() == s {
+            let mut lo = 0;
+            let mut hi = 0;
+            let mut started = false;
+            for i in 0..n {
+                if mask & (1 << i) != 0 {
+                    if started {
+                        lo = lo.min(nums[i]);
+                        hi = hi.max(nums[i]);
+                    } else {
+                        lo = nums[i];
+                        hi = nums[i];
+                        started = true;
+                    }
+                }
+            }
+            let term = lo.rem_euclid(1000000007) + hi.rem_euclid(1000000007);
+            ans = (ans + term) % 1000000007;
+        }
+    }
+    ans
+}
+
+// exact small binomial, for the closed forms in
+// P6/P7/P11 (n <= 10 here, so nothing overflows).
+fn comb_small(n: i64, s: i64) -> i64 {
+    if s < 0 or s > n {
+        return 0;
+    }
+    let mut r = 1;
+    for i in 1..s + 1 {
+        r = r * (n - s + i) / i;
+    }
+    r
+}
+
+// number of non-empty subsequences of size at most k.
+fn subseq_count(n: i64, k: i64) -> i64 {
+    let mut total = 0;
+    for s in 1..k.min(n) + 1 {
+        total += comb_small(n, s);
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, the
+    // empty array, k = 0, k > n, a negative value,
+    // and the 10^9 pair whose answer wraps the
+    // modulus, on all three arms and the oracle.
+    t.eq(a0_min_max_sums([1, 2, 3], 2), 24);
+    t.eq(Solution1.min_max_sums([1, 2, 3], 2), 24);
+    t.eq(a2_min_max_sums([1, 2, 3], 2), 24);
+    t.eq(oracle([1, 2, 3], 2), 24);
+    t.eq(a0_min_max_sums([5, 0, 6], 1), 22);
+    t.eq(Solution1.min_max_sums([5, 0, 6], 1), 22);
+    t.eq(a2_min_max_sums([5, 0, 6], 1), 22);
+    t.eq(oracle([5, 0, 6], 1), 22);
+    t.eq(a0_min_max_sums([1, 1, 1], 2), 12);
+    t.eq(Solution1.min_max_sums([1, 1, 1], 2), 12);
+    t.eq(a2_min_max_sums([1, 1, 1], 2), 12);
+    t.eq(oracle([1, 1, 1], 2), 12);
+    t.eq(a0_min_max_sums([], 1), 0);
+    t.eq(Solution1.min_max_sums([], 1), 0);
+    t.eq(a2_min_max_sums([], 1), 0);
+    t.eq(oracle([], 1), 0);
+    t.eq(a0_min_max_sums([1, 2, 3], 0), 0);
+    t.eq(Solution1.min_max_sums([1, 2, 3], 0), 0);
+    t.eq(a2_min_max_sums([1, 2, 3], 0), 0);
+    t.eq(oracle([1, 2, 3], 0), 0);
+    t.eq(a0_min_max_sums([1, 2, 3], 5), 28);
+    t.eq(Solution1.min_max_sums([1, 2, 3], 5), 28);
+    t.eq(a2_min_max_sums([1, 2, 3], 5), 28);
+    t.eq(oracle([1, 2, 3], 5), 28);
+    t.eq(a0_min_max_sums([-1, 2], 2), 3);
+    t.eq(Solution1.min_max_sums([-1, 2], 2), 3);
+    t.eq(a2_min_max_sums([-1, 2], 2), 3);
+    t.eq(oracle([-1, 2], 2), 3);
+    t.eq(a0_min_max_sums([1000000000, 1000000000], 2), 999999965);
+    t.eq(Solution1.min_max_sums([1000000000, 1000000000], 2), 999999965);
+    t.eq(a2_min_max_sums([1000000000, 1000000000], 2), 999999965);
+    t.eq(oracle([1000000000, 1000000000], 2), 999999965);
+    let mut seed = 3428;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 11;
+        let k = next_random(mut seed) % 13 - 1;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 10 - 3);
+        }
+        let want = oracle(nums, k);
+        let a0 = a0_min_max_sums(nums, k);
+        let a1 = Solution1.min_max_sums(nums, k);
+        let a2 = a2_min_max_sums(nums, k);
+        t.eq(a0, want);  // P1 arms = mask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut total = 0;
+        let mut pos: Vec[i64] = Vec.new();
+        let mut pos_sum = 0;
+        let mut pos_max = 0;
+        for i in 0..n {
+            total += nums[i];
+            pos.push(nums[i].abs());
+            pos_sum += pos[i];
+            pos_max = pos_max.max(pos[i]);
+        }
+        // P2 k = 1: only singletons, each its own min
+        // and max, so twice the sum.
+        t.eq(a0_min_max_sums(nums, 1), (2 * total).rem_euclid(1000000007));
+        // P3 the cap: k beyond n answers as k = n
+        // (and the empty array stays 0).
+        t.eq(a0_min_max_sums(nums, n + 5), oracle(nums, n));
+        // P4 order does not matter: subsequences are
+        // sets of positions, so reversing the array
+        // changes nothing.
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        t.eq(Solution1.min_max_sums(reversed, k), want);
+        // P5 monotonicity on nonnegative values:
+        // raising k only adds subsequences, each
+        // contributing at least 0 (answers here are
+        // far below the modulus, so no wrap).
+        let kpos = if k < 1 { 1 } else { k };
+        t.yes(a0_min_max_sums(pos, kpos + 1) >= a0_min_max_sums(pos, kpos));
+        // P6 a constant array: every subsequence has
+        // min = max = c, so the answer is
+        // 2 * c * (number of subsequences).
+        let c = if n > 0 { nums[0] } else { 4 };
+        let consts: Vec[i64] = Vec.filled(n, c);
+        let count = subseq_count(n, k);
+        t.eq(a2_min_max_sums(consts, k), (2 * c.rem_euclid(1000000007) * count) % 1000000007);
+        // P7 shifting every value by 5 shifts every
+        // min and every max by 5, so the answer grows
+        // by 10 per subsequence.
+        let mut shifted: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted.push(nums[i] + 5);
+        }
+        t.eq(a0_min_max_sums(shifted, k), (want + 10 * count) % 1000000007);
+        // P8 scaling every value by 3 scales every
+        // min + max by 3.
+        let mut tripled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            tripled.push(3 * nums[i]);
+        }
+        t.eq(Solution1.min_max_sums(tripled, k), (3 * want) % 1000000007);
+        // P9 all zeros answer 0 at any k.
+        let zeros: Vec[i64] = Vec.filled(n, 0);
+        t.eq(a2_min_max_sums(zeros, k), 0);
+        // P10 a singleton answers twice its element,
+        // whatever k >= 1 says.
+        let x = if n > 0 { nums[0] } else { -4 };
+        t.eq(a2_min_max_sums([x], 5), (2 * x).rem_euclid(1000000007));
+        // P11 bounds on nonnegative values: the
+        // singletons alone give 2 * sum, and no
+        // subsequence contributes more than
+        // 2 * max, over subseq_count(n, kpos) of them.
+        let pos_ans = a0_min_max_sums(pos, kpos);
+        t.yes(pos_ans >= 2 * pos_sum and pos_ans <= 2 * pos_max * subseq_count(n, kpos));
+        // P12 the k increment is exactly the
+        // subsequences of size k + 1.
+        let step = (a0_min_max_sums(nums, k + 1) - want).rem_euclid(1000000007);
+        t.eq(step, oracle_exact(nums, k + 1));
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

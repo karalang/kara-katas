@@ -1,0 +1,257 @@
+// LeetCode #3432: Count Partitions with Even Sum
+// Difference -- differential test of the three
+// arms against a literal oracle, with fifteen
+// more properties. Cases are random arrays from
+// the LCG (0..12 values in 1..100, so the empty
+// and single-element arrays and both total
+// parities all occur), plus fixed example and
+// edge cases up front.
+
+// ---- count_partitions_with_even_sum_difference.kara ----
+
+fn a0_count_partitions(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 2 {
+        return 0;
+    }
+    if nums.iter().sum() % 2 == 0 { n - 1 } else { 0 }
+}
+
+// ---- count_partitions_with_even_sum_difference_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_partitions(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut total = 0;
+        for i in 0..n {
+            total += nums[i];
+        }
+        let mut left = 0;
+        let mut count = 0;
+        for i in 0..n - 1 {
+            left += nums[i];
+            if (2 * left - total) % 2 == 0 {
+                count += 1;
+            }
+        }
+        count
+    }
+}
+
+// ---- count_partitions_with_even_sum_difference_brute.kara ----
+
+fn a2_count_partitions(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for i in 0..n - 1 {
+        let mut left = 0;
+        for j in 0..i + 1 {
+            left += nums[j];
+        }
+        let mut right = 0;
+        for j in i + 1..n {
+            right += nums[j];
+        }
+        if (left - right) % 2 == 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition read through parities
+// of the two sides separately -- a split counts
+// exactly when the left sum and the right sum have
+// the same parity, each recomputed from scratch.
+// No arm phrases it this way: the star looks only
+// at the total, the solution at 2 * left - total,
+// and the brute at left - right itself.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut count = 0;
+    for i in 0..n - 1 {
+        let mut left_parity = 0;
+        for j in 0..i + 1 {
+            left_parity = (left_parity + nums[j]) % 2;
+        }
+        let mut right_parity = 0;
+        for j in i + 1..n {
+            right_parity = (right_parity + nums[j]) % 2;
+        }
+        if left_parity == right_parity {
+            count += 1;
+        }
+    }
+    count
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: the three examples, the
+    // empty array, a single element, and the
+    // smallest even / odd totals, on all three arms
+    // and the oracle.
+    t.eq(a0_count_partitions([10, 10, 3, 7, 6]), 4);
+    t.eq(Solution1.count_partitions([10, 10, 3, 7, 6]), 4);
+    t.eq(a2_count_partitions([10, 10, 3, 7, 6]), 4);
+    t.eq(oracle([10, 10, 3, 7, 6]), 4);
+    t.eq(a0_count_partitions([1, 2, 2]), 0);
+    t.eq(Solution1.count_partitions([1, 2, 2]), 0);
+    t.eq(a2_count_partitions([1, 2, 2]), 0);
+    t.eq(oracle([1, 2, 2]), 0);
+    t.eq(a0_count_partitions([1, 2, 3, 4]), 3);
+    t.eq(Solution1.count_partitions([1, 2, 3, 4]), 3);
+    t.eq(a2_count_partitions([1, 2, 3, 4]), 3);
+    t.eq(oracle([1, 2, 3, 4]), 3);
+    t.eq(a0_count_partitions([]), 0);
+    t.eq(Solution1.count_partitions([]), 0);
+    t.eq(a2_count_partitions([]), 0);
+    t.eq(oracle([]), 0);
+    t.eq(a0_count_partitions([5]), 0);
+    t.eq(Solution1.count_partitions([5]), 0);
+    t.eq(a2_count_partitions([5]), 0);
+    t.eq(oracle([5]), 0);
+    t.eq(a0_count_partitions([1, 1]), 1);
+    t.eq(Solution1.count_partitions([1, 1]), 1);
+    t.eq(a2_count_partitions([1, 1]), 1);
+    t.eq(oracle([1, 1]), 1);
+    t.eq(a0_count_partitions([1, 2]), 0);
+    t.eq(Solution1.count_partitions([1, 2]), 0);
+    t.eq(a2_count_partitions([1, 2]), 0);
+    t.eq(oracle([1, 2]), 0);
+    let mut seed = 3432;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 13;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 100);
+        }
+        let want = oracle(nums);
+        let a0 = a0_count_partitions(nums);
+        let a1 = Solution1.count_partitions(nums);
+        let a2 = a2_count_partitions(nums);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut total = 0;
+        let mut odd_count = 0;
+        for i in 0..n {
+            total += nums[i];
+            if nums[i] % 2 == 1 { odd_count += 1; }
+        }
+        // P2 bounds: between 0 and the number of
+        // splits, and 0 when there are none.
+        t.yes(want >= 0 and want <= if n < 2 { 0 } else { n - 1 });
+        // P3 all-or-nothing: no answer strictly
+        // between 0 and n - 1 ever occurs.
+        t.yes(want == 0 or want == n - 1);
+        // P4 the total decides: with at least one
+        // split, every split counts exactly when the
+        // total is even.
+        if n >= 2 {
+            t.yes((want == n - 1) == (total % 2 == 0));
+        }
+        // P5 reversal changes nothing: the total is
+        // the same read either way.
+        let mut rev: Vec[i64] = Vec.new();
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        t.eq(a0_count_partitions(rev), want);
+        // P6 adding 2 to one element keeps the total
+        // parity, so the answer is unchanged.
+        if n >= 1 {
+            let mut plus2 = nums.clone();
+            plus2[0] = plus2[0] + 2;
+            t.eq(Solution1.count_partitions(plus2), want);
+        }
+        // P7 adding 1 to one element flips the total
+        // parity, so the answer flips between 0 and
+        // n - 1 (both 0 when n == 1).
+        if n >= 1 {
+            let mut plus1 = nums.clone();
+            plus1[0] = plus1[0] + 1;
+            t.eq(a2_count_partitions(plus1), if n < 2 { 0 } else { (n - 1) - want });
+        }
+        // P8 appending an even value keeps the total
+        // parity and adds one split, which counts
+        // exactly when the old ones did.
+        if n >= 1 {
+            let mut app_even = nums.clone();
+            app_even.push(100);
+            t.eq(a0_count_partitions(app_even), if total % 2 == 0 { want + 1 } else { 0 });
+        }
+        // P9 appending an odd value flips the total
+        // parity: the new answer is the full n splits
+        // when the old total was odd, else 0.
+        if n >= 1 {
+            let mut app_odd = nums.clone();
+            app_odd.push(99);
+            t.eq(Solution1.count_partitions(app_odd), if total % 2 == 1 { n } else { 0 });
+        }
+        // P10 doubling every element makes the total
+        // even, so every split counts.
+        let mut doubled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            doubled.push(2 * nums[i]);
+        }
+        t.eq(a2_count_partitions(doubled), if n < 2 { 0 } else { n - 1 });
+        // P11 rotating left changes nothing: same
+        // elements, same total, same split count.
+        if n >= 1 {
+            let mut rot: Vec[i64] = Vec.new();
+            for i in 0..n {
+                rot.push(nums[(i + 1) % n]);
+            }
+            t.eq(a0_count_partitions(rot), want);
+        }
+        // P12 sorting changes nothing, for the same
+        // reason.
+        let mut sorted_nums = nums.clone();
+        sorted_nums.sort();
+        t.eq(Solution1.count_partitions(sorted_nums), want);
+        // P13 only the odd elements matter: the
+        // answer is full exactly when their count is
+        // even (the total's parity restated).
+        if n >= 2 {
+            t.yes((want == n - 1) == (odd_count % 2 == 0));
+        }
+        // P14 concatenating the array with itself
+        // doubles the total, so all 2n - 1 splits of
+        // the doubled array count.
+        if n >= 1 {
+            let mut twice = nums.clone();
+            for i in 0..n {
+                twice.push(nums[i]);
+            }
+            t.eq(a2_count_partitions(twice), 2 * n - 1);
+        }
+        t.eq(a0, a1);  // P15 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,361 @@
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// differential test of the three arms against a recursive
+// longest-chain oracle, with seven more properties. Cases use the
+// harness recipe (1..4 by 1..4, values a shuffled 1..m*n, so
+// distinct as the problem states). The oracle assumes no sorting,
+// graph or propagation: the rank of a cell is by definition one
+// more than the largest rank of any originally smaller cell in
+// its row or column (one if there is none), computed by recursion
+// with memoisation straight from that definition. P3 checks
+// tightness cell by cell, which is what makes pointwise
+// minimality -- and so the minimum possible maximum -- a checked
+// claim rather than a comment.
+
+// ---- minimize_maximum.kara ----
+
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// the star arm: sort the cells by their original value and hand
+// out ranks smallest first. When a cell's turn comes, every
+// smaller cell in its row and column already has a rank, and the
+// largest of those is simply the last rank handed out in that row
+// (row_max) or column (col_max), so the smallest rank that keeps
+// this cell above all of them is max(row_max, col_max) + 1.
+// Nothing smaller can work for this cell, and taking it never
+// hurts a larger cell, so the result is pointwise minimal --
+// in particular its maximum is as small as possible.
+// O(m n log(m n)).
+
+fn a0_minimize_maximum(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    if m == 0 { return Vec.new(); }
+    let n = grid[0].len();
+    let mut cells: Vec[(i64, i64, i64)] = Vec.new();
+    for r in 0..m {
+        for c in 0..n { cells.push((grid[r][c], r, c)); }
+    }
+    cells.sort();
+    let mut row_max: Vec[i64] = Vec.filled(m, 0);
+    let mut col_max: Vec[i64] = Vec.filled(n, 0);
+    let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for (value, r, c) in cells.iter() {
+        let rank = row_max[r].max(col_max[c]) + 1;
+        ans[r][c] = rank;
+        row_max[r] = rank;
+        col_max[c] = rank;
+    }
+    ans
+}
+
+// ---- minimize_maximum_solution.kara ----
+
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// the Solution arm: the constraints as a graph. In each row the
+// cells in increasing original order form a chain of edges, and
+// likewise in each column (consecutive edges suffice; the rest
+// follow by transitivity). A rank assignment is valid exactly
+// when every edge goes from a smaller rank to a larger one, so
+// the pointwise smallest assignment is the longest-path labelling
+// of this DAG: rank 1 for sources, otherwise one more than the
+// largest predecessor rank. Kahn's algorithm walks it in
+// topological order, relaxing each edge as its tail is taken; a
+// cell is only released once every predecessor has relaxed into
+// it, so its rank is final when it leaves the queue.
+// O(m n log(max(m, n))).
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimize_maximum(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+        let m = grid.len();
+        if m == 0 { return Vec.new(); }
+        let n = grid[0].len();
+        let mut next: Vec[Vec[i64]] = Vec.filled(m * n, Vec.new());
+        let mut into: Vec[i64] = Vec.filled(m * n, 0);
+        for r in 0..m {
+            let mut cols: Vec[i64] = (0..n).collect();
+            cols.sort_by_key(|c| grid[r][c]);
+            for i in 1..n {
+                next[r * n + cols[i - 1]].push(r * n + cols[i]);
+                into[r * n + cols[i]] += 1;
+            }
+        }
+        for c in 0..n {
+            let mut rows: Vec[i64] = (0..m).collect();
+            rows.sort_by_key(|r| grid[r][c]);
+            for i in 1..m {
+                next[rows[i - 1] * n + c].push(rows[i] * n + c);
+                into[rows[i] * n + c] += 1;
+            }
+        }
+        let mut rank: Vec[i64] = Vec.filled(m * n, 1);
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        for v in 0..m * n {
+            if into[v] == 0 { queue.push_back(v); }
+        }
+        while let Some(v) = queue.pop_front() {
+            for w in next[v].iter() {
+                rank[w] = rank[w].max(rank[v] + 1);
+                into[w] -= 1;
+                if into[w] == 0 { queue.push_back(w); }
+            }
+        }
+        let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+        for r in 0..m {
+            for c in 0..n { ans[r][c] = rank[r * n + c]; }
+        }
+        ans
+    }
+}
+
+// ---- minimize_maximum_brute.kara ----
+
+// LeetCode #2371: Minimize Maximum Value in a Grid --
+// the brute arm: literal constraint propagation. Start every cell
+// at 1 and repeatedly scan every pair of cells sharing a row or a
+// column; whenever the originally smaller cell's rank is not
+// strictly below the larger cell's, raise the larger cell to one
+// above it. Ranks only rise, each rise is forced by a constraint
+// any valid assignment must meet, and the scan stops exactly when
+// every constraint holds -- so the fixed point is the pointwise
+// smallest valid assignment, with no sorting or graph assumed.
+// Each pass costs O(m n (m + n)) and ranks rise at most m n times,
+// so the harness keeps grids small.
+
+fn a2_minimize_maximum(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    if m == 0 { return Vec.new(); }
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 1));
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in 0..m {
+            for c in 0..n {
+                for cc in 0..n {
+                    if grid[r][c] < grid[r][cc] and ans[r][c] >= ans[r][cc] {
+                        ans[r][cc] = ans[r][c] + 1;
+                        changed = true;
+                    }
+                }
+                for rr in 0..m {
+                    if grid[r][c] < grid[rr][c] and ans[r][c] >= ans[rr][c] {
+                        ans[rr][c] = ans[r][c] + 1;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: rank(cell) = 1 + max rank of originally smaller
+// cells in the same row or column, by recursion on the definition
+fn oracle_cell(grid: Vec[Vec[i64]], r: i64, c: i64, memo: mut ref Vec[Vec[i64]]) -> i64 {
+    if memo[r][c] > 0 { return memo[r][c]; }
+    let mut best = 0;
+    for cc in 0..grid[0].len() {
+        if grid[r][cc] < grid[r][c] {
+            best = best.max(oracle_cell(grid, r, cc, mut memo));
+        }
+    }
+    for rr in 0..grid.len() {
+        if grid[rr][c] < grid[r][c] {
+            best = best.max(oracle_cell(grid, rr, c, mut memo));
+        }
+    }
+    memo[r][c] = best + 1;
+    best + 1
+}
+
+fn oracle(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut memo: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    let mut ans: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { ans[r][c] = oracle_cell(grid, r, c, mut memo); }
+    }
+    ans
+}
+
+// positive ranks, and relative order preserved exactly: in each
+// row and column, originally smaller means smaller rank
+fn valid(grid: Vec[Vec[i64]], ans: Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    for r in 0..m {
+        for c in 0..n {
+            if ans[r][c] < 1 { return false; }
+            for cc in 0..n {
+                if (grid[r][c] < grid[r][cc]) != (ans[r][c] < ans[r][cc]) {
+                    return false;
+                }
+            }
+            for rr in 0..m {
+                if (grid[r][c] < grid[rr][c]) != (ans[r][c] < ans[rr][c]) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+// every rank is forced: it is 1, or some originally smaller cell
+// in its row or column sits exactly one rank below it, so no
+// cell could be lowered in any valid assignment
+fn tight(grid: Vec[Vec[i64]], ans: Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    for r in 0..m {
+        for c in 0..n {
+            if ans[r][c] == 1 { continue; }
+            let mut forced = false;
+            for cc in 0..n {
+                if grid[r][cc] < grid[r][c] and ans[r][cc] == ans[r][c] - 1 {
+                    forced = true;
+                }
+            }
+            for rr in 0..m {
+                if grid[rr][c] < grid[r][c] and ans[rr][c] == ans[r][c] - 1 {
+                    forced = true;
+                }
+            }
+            if not forced { return false; }
+        }
+    }
+    true
+}
+
+fn grid_max(grid: Vec[Vec[i64]]) -> i64 {
+    let mut best = 0;
+    for row in grid.iter() {
+        for v in row.iter() { best = best.max(v); }
+    }
+    best
+}
+
+fn transposed(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = Vec.filled(n, Vec.filled(m, 0));
+    for r in 0..m {
+        for c in 0..n { out[c][r] = grid[r][c]; }
+    }
+    out
+}
+
+fn rows_reversed(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out = grid.clone();
+    out.reverse();
+    out
+}
+
+fn cols_reversed(grid: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for row in grid.iter() {
+        let mut rev = row.clone();
+        rev.reverse();
+        out.push(rev);
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_grid(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..4 by 1..4, 1..m*n shuffled
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let m = 1 + next_random(mut seed) % 4;
+    let n = 1 + next_random(mut seed) % 4;
+    let k = m * n;
+    let mut vals: Vec[i64] = (1..k + 1).collect();
+    let mut i = k - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        vals.swap(i, j);
+        i -= 1;
+    }
+    let mut grid: Vec[Vec[i64]] = Vec.filled(m, Vec.filled(n, 0));
+    for r in 0..m {
+        for c in 0..n { grid[r][c] = vals[r * n + c]; }
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2371;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let grid = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = oracle(grid);
+        let a0 = a0_minimize_maximum(grid);
+        let a1 = Solution1.minimize_maximum(grid);
+        let a2 = a2_minimize_maximum(grid);
+        t.eq_grid(a0, want);  // P1 arms = longest-chain oracle
+        t.eq_grid(a1, want);
+        t.eq_grid(a2, want);
+        // P2 ranks are positive and preserve relative order exactly
+        t.yes(valid(grid, a0));
+        // P3 every rank is forced, and the maximum is the oracle's
+        t.yes(tight(grid, a0));
+        t.eq(grid_max(a0), grid_max(want));
+        // P4 only relative order matters: scaling and shifting
+        // every value changes nothing
+        let mut scaled: Vec[Vec[i64]] = Vec.new();
+        for row in grid.iter() {
+            let mapped: Vec[i64] = row.iter().map(|v| v * 7 + 100).collect();
+            scaled.push(mapped);
+        }
+        t.eq_grid(a0_minimize_maximum(scaled), a0);
+        // P5 transposing the grid transposes the answer
+        t.eq_grid(a0_minimize_maximum(transposed(grid)), transposed(a0));
+        // P6 reversing the row order or the column order reverses
+        // the answer the same way (the constraints do not care
+        // which row or column is which)
+        t.eq_grid(a0_minimize_maximum(rows_reversed(grid)), rows_reversed(a0));
+        t.eq_grid(a0_minimize_maximum(cols_reversed(grid)), cols_reversed(a0));
+        // P7 bounds: a whole row (and column) is a chain, so the
+        // maximum is at least max(m, n), and no chain outruns the
+        // m*n cells; some cell always gets rank 1
+        let hi = grid_max(a0);
+        let mut has_one = false;
+        for row in a0.iter() {
+            for v in row.iter() { if v == 1 { has_one = true; } }
+        }
+        t.yes(hi >= m.max(n) and hi <= m * n and has_one);
+        t.eq_grid(a0, a1);  // P8 arms agree
+        t.eq_grid(a0, a2);
+        for row in want.iter() {
+            for got in row.iter() {
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

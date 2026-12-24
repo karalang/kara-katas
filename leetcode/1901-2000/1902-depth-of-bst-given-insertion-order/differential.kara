@@ -1,0 +1,205 @@
+// LeetCode #1902: Depth of BST Given Insertion Order --
+// differential test of the three arms against the statement read
+// literally, with five more properties.
+
+// ---- bst_depth.kara ----
+
+fn a0_bst_depth(order: Vec[i64]) -> i64 {
+    let mut depths: SortedMap[i64, i64] = SortedMap.new();
+    let mut best = 0;
+    for v in order {
+        let mut d = 1;
+        match depths.floor(v) {
+            Some((_, pd)) => { if pd + 1 > d { d = pd + 1; } }
+            None => {}
+        }
+        match depths.range_from(v).next() {
+            Some((_, sd)) => { if sd + 1 > d { d = sd + 1; } }
+            None => {}
+        }
+        depths[v] = d;
+        if d > best { best = d; }
+    }
+    best
+}
+
+// ---- bst_depth_solution.kara ----
+
+shared struct Node {
+    val: i64,
+    mut left: Option[Node],
+    mut right: Option[Node],
+}
+
+fn insert(root: Option[Node], v: i64) -> Node {
+    match root {
+        None => Node { val: v, left: None, right: None },
+        Some(n) => {
+            if v < n.val {
+                n.left = Some(insert(n.left, v));
+            } else {
+                n.right = Some(insert(n.right, v));
+            }
+            n
+        }
+    }
+}
+
+fn height(root: Option[Node]) -> i64 {
+    match root {
+        None => 0,
+        Some(n) => {
+            let l = height(n.left);
+            let r = height(n.right);
+            1 + if l > r { l } else { r }
+        }
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn bst_depth(order: own Vec[i64]) -> i64 {
+        let mut root: Option[Node] = None;
+        for v in order {
+            root = Some(insert(root, v));
+        }
+        height(root)
+    }
+}
+
+// ---- bst_depth_brute.kara ----
+
+fn interval_depth(vals: Vec[i64]) -> i64 {
+    if vals.len() == 0 { return 0; }
+    let root = vals[0];
+    let left: Vec[i64] = vals.iter().filter(|v| v < root).collect();
+    let right: Vec[i64] = vals.iter().filter(|v| v > root).collect();
+    let l = interval_depth(left);
+    let r = interval_depth(right);
+    1 + if l > r { l } else { r }
+}
+
+fn a2_bst_depth(order: Vec[i64]) -> i64 {
+    interval_depth(order)
+}
+
+// ---- literal + properties -------------------------------------------------
+
+// the statement read literally: insert each value into arrays of
+// nodes, walking down from the root to its empty slot, and take
+// the deepest slot any value lands in
+fn literal(order: Vec[i64]) -> i64 {
+    let mut vals: Vec[i64] = Vec.new();
+    let mut left: Vec[i64] = Vec.new();
+    let mut right: Vec[i64] = Vec.new();
+    let mut best = 0;
+    for v in order {
+        if vals.len() == 0 {
+            vals.push(v);
+            left.push(-1);
+            right.push(-1);
+            best = 1;
+        } else {
+            let mut at = 0;
+            let mut d = 1;
+            loop {
+                d += 1;
+                if v < vals[at] {
+                    if left[at] == -1 {
+                        left[at] = vals.len();
+                        break;
+                    }
+                    at = left[at];
+                } else {
+                    if right[at] == -1 {
+                        right[at] = vals.len();
+                        break;
+                    }
+                    at = right[at];
+                }
+            }
+            vals.push(v);
+            left.push(-1);
+            right.push(-1);
+            if d > best { best = d; }
+        }
+    }
+    best
+}
+
+// a tree of n nodes is at least as deep as the shallowest full
+// tree holding them, and never deeper than a single chain
+fn bounded(n: i64, ans: i64) -> bool {
+    let mut shallow = 0;
+    let mut capacity = 0;
+    while capacity < n {
+        shallow += 1;
+        capacity = capacity * 2 + 1;
+    }
+    shallow <= ans and ans <= n
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a permutation of 1..n, Fisher-Yates shuffled from the LCG (two draws
+// per swap, since one draw tops out at 32767)
+fn shuffled(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut a: Vec[i64] = (1..n + 1).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = (next_random(mut seed) * 32768 + next_random(mut seed)) % (i + 1);
+        let tmp = a[i];
+        a[i] = a[j];
+        a[j] = tmp;
+        i -= 1;
+    }
+    a
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1902;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let order = shuffled(mut seed, n);
+        let c = 2 + next_random(mut seed) % 3;
+        let want = literal(order);
+        let a0 = a0_bst_depth(order);
+        let a1 = Solution1.bst_depth(order.clone());
+        let a2 = a2_bst_depth(order);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(bounded(n, a0));  // P2 shallowest-full-tree <= answer <= chain
+        let scaled: Vec[i64] = order.iter().map(|v| v * c + 7).collect();
+        t.eq(a0_bst_depth(scaled), a0);  // P3 relabelling in order changes nothing
+        let mut grown = order.clone();
+        grown.push(if c % 2 == 0 { n + 1 } else { 0 });
+        let grown_ans = a0_bst_depth(grown);
+        t.yes(grown_ans == a0 or grown_ans == a0 + 1);  // P4 a new extreme adds at most one level
+        let prefix: Vec[i64] = order.iter().take(n - 1).collect();
+        let prefix_ans = a0_bst_depth(prefix);
+        t.yes(prefix_ans <= a0 and a0 <= prefix_ans + 1);  // P5 the last insertion adds at most one level
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

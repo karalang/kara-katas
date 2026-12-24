@@ -1,0 +1,124 @@
+// LeetCode #3453: Separate Squares I --
+// the Solution arm: sweep the horizontal edges. Every square
+// contributes two events, +side of active width at its bottom
+// edge and -side at its top edge; between consecutive event
+// heights the active width is constant, so the area below
+// grows linearly across each segment and the crossing of the
+// half-total can be solved exactly inside the segment where
+// it happens: answer = segment bottom + (half - area below
+// the segment) / active width. No iteration and no tolerance
+// -- the only division is that final one. A segment of width
+// zero (a gap between squares) adds no area and is stepped
+// over; if the half is reached exactly at a segment's top,
+// that top is returned, which is the minimum height with
+// half the area below it even when a gap follows.
+
+struct Solution {}
+
+impl Solution {
+    fn separate_squares_i(squares: Vec[Vec[i64]]) -> f64 {
+        let mut events: Vec[(i64, i64)] = Vec.new();
+        let mut total = 0.0;
+        for s in squares.iter() {
+            events.push((s[1], s[2]));
+            events.push((s[1] + s[2], -s[2]));
+            let side = s[2] as f64;
+            total += side * side;
+        }
+        events.sort_by(|a, b| a.0.cmp(b.0));
+        let half = total / 2.0;
+        let mut width: i64 = 0;
+        let mut below = 0.0;
+        let mut i = 0;
+        while i < events.len() {
+            let y = events[i].0;
+            // apply every event at this height before measuring
+            // the segment above it: squares starting here are
+            // active in it, squares ending here are not.
+            while i < events.len() and events[i].0 == y {
+                width += events[i].1;
+                i += 1;
+            }
+            if i >= events.len() {
+                break;
+            }
+            let next_y = events[i].0;
+            let segment = width as f64 * (next_y - y) as f64;
+            if width > 0 and below + segment >= half {
+                return y as f64 + (half - below) / width as f64;
+            }
+            below += segment;
+        }
+        // unreachable on legal inputs (the sweep accumulates the
+        // whole total, and half of it is crossed on the way);
+        // the topmost edge is the only sane fallback.
+        events[events.len() - 1].0 as f64
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// The answer is a float, so the harness prints and checksums a
+// scaled integer instead: round to 5 decimals once, as an i64,
+// and format that. Every mirror does the same arithmetic in the
+// same order, so the printed lines are byte-identical and the
+// checksum never depends on float formatting. The extra
+// 0.000001 (1e-11 of the answer) makes an exact 5-decimal tie
+// round up in every arm: the sweep lands on such ties exactly,
+// while a bisection arm can settle a few ulps below one when
+// the area sum rounds up to the half early.
+fn scaled(ans: f64) -> i64 {
+    (ans * 100000.0 + 0.500001) as i64
+}
+
+fn show(ans: f64) -> String {
+    let v = scaled(ans);
+    f"{v / 100000}.{v % 100000:05}"
+}
+
+fn fold_check(check: i64, ans: f64) -> i64 {
+    (check * 131 + scaled(ans)) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[f64] = [
+        Solution.separate_squares_i([[0, 0, 1], [2, 2, 1]]),
+        Solution.separate_squares_i([[0, 0, 2], [1, 1, 1]]),
+        Solution.separate_squares_i([[0, 0, 2]]),
+        Solution.separate_squares_i([[0, 0, 1]]),
+        Solution.separate_squares_i([[0, 0, 2], [0, 0, 2]]),
+        Solution.separate_squares_i([[0, 0, 1], [0, 3, 1]]),
+        Solution.separate_squares_i([[0, 0, 3], [0, 1, 1]]),
+        Solution.separate_squares_i([[0, 5, 2], [0, 0, 1]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| show(x)).collect();
+    println(parts.join(" "));
+    // the big line: 2000 squares, x = i % 1000,
+    // y = (i * 7919) % 100000, side = 1 + i % 97.
+    let mut big: Vec[Vec[i64]] = Vec.new();
+    for i in 0..2000 {
+        big.push([i % 1000, (i * 7919) % 100000, 1 + i % 97]);
+    }
+    println(f"big case: {show(Solution.separate_squares_i(big))}");
+    // 2000 random cases: 1..30 squares, x and y in 0..19,
+    // side in 1..10.
+    let mut seed = 3453;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut squares: Vec[Vec[i64]] = Vec.new();
+        for _v in 0..n {
+            let x = next_random(mut seed) % 20;
+            let y = next_random(mut seed) % 20;
+            let side = 1 + next_random(mut seed) % 10;
+            squares.push([x, y, side]);
+        }
+        check = fold_check(check, Solution.separate_squares_i(squares));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

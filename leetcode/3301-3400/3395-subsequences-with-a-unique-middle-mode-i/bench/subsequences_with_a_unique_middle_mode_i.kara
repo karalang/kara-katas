@@ -1,0 +1,91 @@
+// LeetCode #3395 bench -- Kara: the star arm (fix the
+// middle, sweep pair counts over compressed values) on 40
+// random arrays from the LCG: 8000..12000 values over 0..7,
+// so eight distinct values and the per-middle frequency scan
+// is the work. The checksum folds in each answer.
+
+const MOD: i64 = 1000000007;
+
+fn choose2(x: i64) -> i64 {
+    x * (x - 1) / 2
+}
+
+fn subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 5 {
+        return 0;
+    }
+    let mut vals = nums.clone();
+    vals.sort();
+    vals.dedup();
+    let codes: Vec[i64] = nums.iter().map(|x| vals.binary_search(x).unwrap()).collect();
+    let d = vals.len();
+    // left holds the frequencies of nums[0..i], right those of
+    // nums[i + 1..n]; the sweep starts at i = 2.
+    let mut left: Vec[i64] = Vec.filled(d, 0);
+    let mut right: Vec[i64] = Vec.filled(d, 0);
+    for i in 0..2 {
+        left[codes[i]] += 1;
+    }
+    for i in 3..n {
+        right[codes[i]] += 1;
+    }
+    let mut ans: i64 = 0;
+    for i in 2..n - 2 {
+        let a = codes[i];
+        let la = left[a];
+        let ra = right[a];
+        let lo = i - la;
+        let ro = n - 1 - i - ra;
+        // Distinct-value pair counts on each side, and the
+        // valid x == 1 triples: one other value b on the side
+        // carrying the extra a, and a distinct pair on the
+        // other side avoiding b. A side's distinct pairs are
+        // (other^2 - sum of squared frequencies) / 2, and the
+        // pairs involving b number freq[b] * (other - freq[b]).
+        let mut left_sq: i64 = 0;
+        let mut right_sq: i64 = 0;
+        for v in 0..d {
+            if v != a {
+                left_sq += left[v] * left[v];
+                right_sq += right[v] * right[v];
+            }
+        }
+        let left_pairs = (lo * lo - left_sq) / 2;
+        let right_pairs = (ro * ro - right_sq) / 2;
+        let mut triple_left: i64 = 0;
+        let mut triple_right: i64 = 0;
+        for v in 0..d {
+            if v != a {
+                triple_left += left[v] * (right_pairs - right[v] * (ro - right[v]));
+                triple_right += right[v] * (left_pairs - left[v] * (lo - left[v]));
+            }
+        }
+        let cur = choose2(i) * choose2(n - 1 - i)
+            - choose2(lo) * choose2(ro)
+            - la * lo * choose2(ro)
+            - choose2(lo) * ra * ro
+            + la * triple_left
+            + ra * triple_right;
+        ans = (ans + cur) % MOD;
+        left[a] += 1;
+        right[codes[i + 1]] -= 1;
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3395;
+    let mut check: i64 = 0;
+    for _ in 0..40 {
+        let n = 8000 + next_random(mut seed) % 4001;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 8).collect();
+        check = (check * 131 + subsequences_with_middle_mode(nums)) % 1000000007;
+    }
+    println(f"40 random cases: checksum {check}");
+}

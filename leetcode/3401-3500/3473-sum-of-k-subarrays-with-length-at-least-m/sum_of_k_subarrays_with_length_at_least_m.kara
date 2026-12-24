@@ -1,0 +1,115 @@
+// LeetCode #3473: Sum of K Subarrays With Length at
+// Least M -- the star arm: rolling DP over prefix
+// sums. prev[i] is the best total using t - 1
+// non-overlapping subarrays (each of length at least
+// m) inside the first i elements; cur[i] either skips
+// element i - 1 (cur[i - 1]) or ends the t-th subarray
+// at i, starting it at some p <= i - m for a total of
+// prev[p] + prefix[i] - prefix[p]. For fixed t the
+// best prev[p] - prefix[p] over the p admitted so far
+// is a running maximum -- p = i - m is admitted as i
+// advances -- so each layer is one left-to-right pass
+// and only two rows are kept. The sentinel -10^15
+// marks unreachable states (a real total is within
+// n * 10^4 in magnitude) and is never added to: the
+// running best only absorbs reachable prev entries.
+// O(n * k) time, O(n) space.
+
+fn max_sum(nums: Vec[i64], k: i64, m: i64) -> i64 {
+    let n = nums.len();
+    let mut prefix: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        prefix[i + 1] = prefix[i] + nums[i];
+    }
+    let neg = -1000000000000000;
+    // prev[i]: best total with t - 1 subarrays inside
+    // the first i elements; t = 0 is 0 everywhere.
+    let mut prev: Vec[i64] = Vec.filled(n + 1, 0);
+    for _t in 1..k + 1 {
+        let mut cur: Vec[i64] = Vec.filled(n + 1, neg);
+        let mut best = neg;
+        for i in 0..n + 1 {
+            if i >= m and prev[i - m] > neg / 2 {
+                best = best.max(prev[i - m] - prefix[i - m]);
+            }
+            if best > neg / 2 {
+                cur[i] = prefix[i] + best;
+            }
+            if i > 0 {
+                cur[i] = cur[i].max(cur[i - 1]);
+            }
+        }
+        prev = cur;
+    }
+    prev[n]
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    // answers can be negative, so fold back into range
+    ((check * 131 + got) % 1000000007 + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_sum([1, 2, -1, 3, 3, 4], 2, 2),
+        max_sum([-10, 3, -1, -2], 4, 1),
+        max_sum([5], 1, 1),
+        max_sum([-5], 1, 1),
+        max_sum([5, -1, 5], 1, 1),
+        max_sum([5, -1, 5], 2, 1),
+        max_sum([5, -1, 5], 1, 3),
+        max_sum([-2, -1, -3], 1, 2),
+        max_sum([-2, -1, -3], 1, 1),
+        max_sum([1, 2, 3, 4], 2, 2),
+        max_sum([4, -10, 4, -10, 4], 3, 1),
+        max_sum([4, -10, 4, -10, 4], 2, 1),
+        max_sum([3, 3, 3, 3], 2, 2),
+        max_sum([10, -100, 10, 10], 2, 2),
+        max_sum([2, -1, 2, -1, 2], 2, 2),
+        max_sum([-10000, 10000], 1, 1),
+        max_sum([-10000, 10000], 1, 2),
+        max_sum([1, -2, 3, -4, 5], 3, 1),
+        max_sum([1, -2, 3, -4, 5], 2, 2),
+        max_sum([0, 0, 0], 3, 1),
+        max_sum([-1, -2, -3, -4], 2, 2),
+        max_sum([7, -3, 7, -3, 7, -3], 2, 3),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 2000 (the constraint maximum),
+    // nums[i] = (i * 2654435761) % 21 - 10, k = 1, m = 3
+    // (k = 1 keeps the brute arm's enumeration at
+    // O(n^2) here).
+    let mut nums: Vec[i64] = [];
+    for i in 0..2000 {
+        nums.push((i * 2654435761) % 21 - 10);
+    }
+    println(f"big case: {max_sum(nums, 1, 3)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 1..12 (kept small for the brute
+    // arm), m in 1..3 capped at n, k in 1..n / m,
+    // values in -5..5, drawn in that order.
+    let mut seed = 3473;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut m = 1 + next_random(mut seed) % 3;
+        if m > n {
+            m = n;
+        }
+        let k = 1 + next_random(mut seed) % (n / m);
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 11 - 5);
+        }
+        check = fold_check(check, max_sum(nums, k, m));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

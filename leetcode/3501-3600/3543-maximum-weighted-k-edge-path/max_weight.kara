@@ -1,0 +1,221 @@
+// LeetCode #3543: Maximum Weighted K-Edge
+// Path -- the star arm: boolean DP over
+// (node, sum), iterated exactly k steps.
+// cur[node * width + s] says some path of
+// the steps taken so far ends at node with
+// total weight s. Every node starts
+// reachable at sum 0 (a path may start
+// anywhere), and each step extends every
+// reachable (u, s) along every edge
+// u -> v of weight w into (v, s + w) in a
+// fresh table, so a step can never chain
+// two edges. Only sums below t can ever
+// count, and k edges of weight at most 10
+// sum to at most 10k, so the table keeps
+// width = min(t, 10k + 1) columns; a
+// transition landing at or past width is
+// dropped, which is exactly the strict
+// "total < t" rule. After k steps the
+// answer is the largest reachable sum, or
+// -1 when no column is reachable. k = 0
+// is the empty path, answer 0 (t >= 1).
+// O(k * E * width) time, O(n * width)
+// space; the DAG assumption is not even
+// needed, since the step count bounds the
+// walk.
+
+fn max_weight(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, t: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    let width = t.min(10 * k + 1);
+    let mut cur = Vec.filled(n * width, false);
+    for node in 0..n {
+        cur[node * width] = true;
+    }
+    for _step in 0..k {
+        let mut next =
+            Vec.filled(n * width, false);
+        for e in edges.iter() {
+            let u = e[0];
+            let v = e[1];
+            let w = e[2];
+            for s in 0..width - w {
+                if cur[u * width + s] {
+                    next[v * width + s + w] = true;
+                }
+            }
+        }
+        cur = next;
+    }
+    let mut s = width - 1;
+    while s >= 0 {
+        for node in 0..n {
+            if cur[node * width + s] {
+                return s;
+            }
+        }
+        s -= 1;
+    }
+    0 - 1
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples, then extras: k = 0
+// with no edges and with an edge present
+// (the empty path answers 0 either way),
+// no edges and a single node with k = 1
+// (no path, -1), one unit edge against
+// t = 1 (1 is not < 1, so -1) and t = 2
+// (answer 1), a 2-edge chain asked for
+// k = 3 (-1), a heavy route of total 20
+// against a light route of total 2 at
+// t = 15 (only the light route fits) and
+// t = 21 (the heavy route fits), the best
+// edge in a disconnected component, a
+// 3-edge chain of 5s beside a direct edge
+// of 10 asked at k = 3 and at k = 1, two
+// 10s against t = 20 (20 is not < 20, -1)
+// and t = 21 (answer 20), and one unit
+// edge at the t maximum 600. Then a big
+// case (below) sweeping t, and 1000
+// random cases from the LCG (seed 3543).
+// Every checksum folds as check =
+// (check * 131 + got + 1) % 1000000007;
+// the +1 keeps a -1 answer from folding
+// in as a negative term.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 2..=10 drawn
+// first, then for each pair i < j one
+// draw, an edge i -> j when the draw is
+// even, its weight 1..=10 from the next
+// draw; then k in 0..=5 and t in 1..=60.
+// Edges only ever go from a smaller to a
+// larger label, so the graph is a DAG by
+// construction, with no duplicate edges;
+// the small n and k keep the brute arm's
+// walk enumeration feasible on the
+// identical generation.
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64, i64) {
+    let n = 2 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 2 == 0 {
+                let w =
+                    1 + next_random(mut seed) % 10;
+                edges.push([i, j, w]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % 6;
+    let t = 1 + next_random(mut seed) % 60;
+    (n, edges, k, t)
+}
+
+// The big case: n = 24, a backbone chain
+// i -> i + 1 whose weights are drawn
+// first, then for each pair j >= i + 2
+// one draw, an edge i -> j when the draw
+// is 0 mod 6, weight from the next draw;
+// LCG seed 1234567. The backbone
+// guarantees walks of every length up to
+// 23 exist; the harness asks k = 8 and
+// sweeps t over 1..=81, folding every
+// answer, so the strict boundary is
+// crossed at every total the graph can
+// make. Dense enough to be interesting,
+// sparse enough that the brute arm's
+// enumeration stays feasible on the same
+// input.
+fn big_case() -> (i64, Vec[Vec[i64]]) {
+    let n = 24;
+    let mut seed = 1234567;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n - 1 {
+        let w = 1 + next_random(mut seed) % 10;
+        edges.push([i, i + 1, w]);
+    }
+    for i in 0..n {
+        for j in i + 2..n {
+            if next_random(mut seed) % 6 == 0 {
+                let w =
+                    1 + next_random(mut seed) % 10;
+                edges.push([i, j, w]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn main() {
+    let ns: Vec[i64] = [3, 3, 3, 1, 2, 2, 1,
+        2, 2, 3, 4, 4, 5, 4, 4, 3, 3, 2];
+    let edge_cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 1, 1], [1, 2, 2]],
+        [[0, 1, 2], [0, 2, 3]],
+        [[0, 1, 6], [1, 2, 8]],
+        [],
+        [[0, 1, 5]],
+        [],
+        [],
+        [[0, 1, 1]],
+        [[0, 1, 1]],
+        [[0, 1, 1], [1, 2, 1]],
+        [[0, 1, 10], [1, 3, 10],
+            [0, 2, 1], [2, 3, 1]],
+        [[0, 1, 10], [1, 3, 10],
+            [0, 2, 1], [2, 3, 1]],
+        [[0, 1, 1], [3, 4, 9]],
+        [[0, 1, 5], [1, 2, 5], [2, 3, 5],
+            [0, 3, 10]],
+        [[0, 1, 5], [1, 2, 5], [2, 3, 5],
+            [0, 3, 10]],
+        [[0, 1, 10], [1, 2, 10]],
+        [[0, 1, 10], [1, 2, 10]],
+        [[0, 1, 1]],
+    ];
+    let ks: Vec[i64] = [2, 1, 1, 0, 0, 1, 1,
+        1, 1, 3, 2, 2, 1, 3, 1, 2, 2, 1];
+    let ts: Vec[i64] = [4, 3, 6, 1, 3, 10, 10,
+        1, 2, 100, 15, 21, 10, 16, 11, 20,
+        21, 600];
+    let mut shown: Vec[i64] = [];
+    for i in 0..ns.len() {
+        shown.push(max_weight(ns[i],
+            edge_cases[i], ks[i], ts[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let (big_n, big_edges) = big_case();
+    let mut big: i64 = 0;
+    for t in 1..82 {
+        big = fold_check(big,
+            max_weight(big_n, big_edges, 8, t));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3543;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges, k, t) =
+            random_case(mut seed);
+        check = fold_check(check,
+            max_weight(n, edges, k, t));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

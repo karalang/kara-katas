@@ -1,0 +1,3 @@
+module longest_common_prefix_of_k_strings_after_removal_bench
+
+go 1.24

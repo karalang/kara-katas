@@ -1,0 +1,441 @@
+// LeetCode #3408 differential: the three arms (lazy
+// PriorityQueue, SortedMap keyed by (priority, taskId),
+// flat-Vec linear scan) against a literal oracle -- a
+// flat list of (userId, taskId, priority) records whose
+// exec_top sorts a clone by (priority, taskId) and
+// takes the last, sharing no storage shape with any
+// arm. Sequences use the harness recipe (empty start;
+// duplicate adds and unknown edit/rmv included, where
+// every arm is total), and every sequence ends with a
+// full drain compared step by step, then one more
+// exec_top on the empty managers.
+
+// LeetCode #3408: Design Task Manager --
+// the star arm: the truth in a `Map[taskId, (userId,
+// priority)]`, and a largest-first `PriorityQueue` of
+// `(priority, taskId)` entries that are allowed to go
+// stale. The tuple order is exactly the exec rule:
+// highest priority, ties to the larger taskId. `edit`
+// and a duplicate `add` just push a fresh entry and
+// update the map; `rmv` only deletes from the map.
+// `exec_top` pops until the top entry still matches
+// the map -- same taskId present at the same priority
+// -- then removes it from the map and returns its
+// user. A stale entry can coincidentally match again
+// (edit away and back, remove and re-add at the same
+// priority, edit to the same priority): it then names
+// the same (priority, taskId) key as the live entry,
+// the user comes from the map either way, and the
+// surplus copy is discarded by a later pop once the
+// task is gone, so the answer is unaffected.
+// Outside the stated guarantees the arm is total: a
+// duplicate add replaces, an unknown edit/rmv is a
+// no-op. add/edit O(log n) amortized (one push),
+// rmv O(1), exec_top O(log n) amortized -- every entry
+// pushed is popped at most once.
+
+struct TaskManager0 {
+    info: Map[i64, (i64, i64)],
+    heap: PriorityQueue[(i64, i64)],
+}
+
+impl TaskManager0 {
+    fn new(tasks: Vec[(i64, i64, i64)]) -> TaskManager0 {
+        let mut tm = TaskManager0 {
+            info: Map.new(),
+            heap: PriorityQueue.max_first(),
+        };
+        for (user_id, task_id, priority) in tasks.iter() {
+            tm.add(user_id, task_id, priority);
+        }
+        tm
+    }
+
+    fn add(mut ref self, user_id: i64, task_id: i64,
+           priority: i64) {
+        self.info.insert(task_id, (user_id, priority));
+        self.heap.push((priority, task_id));
+    }
+
+    fn edit(mut ref self, task_id: i64, new_priority: i64) {
+        match self.info.get(task_id) {
+            Some((user_id, _)) => {
+                self.add(user_id, task_id, new_priority);
+            }
+            None => {}
+        }
+    }
+
+    fn rmv(mut ref self, task_id: i64) {
+        self.info.remove(task_id);
+    }
+
+    fn exec_top(mut ref self) -> i64 {
+        loop {
+            match self.heap.pop() {
+                Some((priority, task_id)) => {
+                    match self.info.get(task_id) {
+                        Some((user_id, current)) => {
+                            if current == priority {
+                                self.info.remove(task_id);
+                                return user_id;
+                            }
+                        }
+                        None => {}
+                    }
+                }
+                None => return -1,
+            }
+        }
+    }
+}
+
+
+struct TaskManager1 {
+    info: Map[i64, (i64, i64)],
+    ordered: SortedMap[(i64, i64), i64],
+}
+
+impl TaskManager1 {
+    fn new(tasks: Vec[(i64, i64, i64)]) -> TaskManager1 {
+        let mut tm = TaskManager1 {
+            info: Map.new(),
+            ordered: SortedMap.new(),
+        };
+        for (user_id, task_id, priority) in tasks.iter() {
+            tm.add(user_id, task_id, priority);
+        }
+        tm
+    }
+
+    fn add(mut ref self, user_id: i64, task_id: i64,
+           priority: i64) {
+        match self.info.get(task_id) {
+            Some((_, old_priority)) => {
+                self.ordered.remove((old_priority, task_id));
+            }
+            None => {}
+        }
+        self.info.insert(task_id, (user_id, priority));
+        self.ordered.insert((priority, task_id), user_id);
+    }
+
+    fn edit(mut ref self, task_id: i64, new_priority: i64) {
+        match self.info.get(task_id) {
+            Some((user_id, _)) => {
+                self.add(user_id, task_id, new_priority);
+            }
+            None => {}
+        }
+    }
+
+    fn rmv(mut ref self, task_id: i64) {
+        match self.info.remove(task_id) {
+            Some((_, priority)) => {
+                self.ordered.remove((priority, task_id));
+            }
+            None => {}
+        }
+    }
+
+    fn exec_top(mut ref self) -> i64 {
+        match self.ordered.pop_last() {
+            Some(((_, task_id), user_id)) => {
+                self.info.remove(task_id);
+                user_id
+            }
+            None => -1,
+        }
+    }
+}
+
+
+struct TaskManager2 {
+    tasks: Vec[(i64, i64, i64)],
+}
+
+impl TaskManager2 {
+    fn new(tasks: Vec[(i64, i64, i64)]) -> TaskManager2 {
+        let mut tm = TaskManager2 { tasks: Vec.new() };
+        for (user_id, task_id, priority) in tasks.iter() {
+            tm.add(user_id, task_id, priority);
+        }
+        tm
+    }
+
+    fn add(mut ref self, user_id: i64, task_id: i64,
+           priority: i64) {
+        for i in 0..self.tasks.len() {
+            if self.tasks[i].1 == task_id {
+                self.tasks[i] = (user_id, task_id, priority);
+                return;
+            }
+        }
+        self.tasks.push((user_id, task_id, priority));
+    }
+
+    fn edit(mut ref self, task_id: i64, new_priority: i64) {
+        for i in 0..self.tasks.len() {
+            if self.tasks[i].1 == task_id {
+                self.tasks[i] =
+                    (self.tasks[i].0, task_id, new_priority);
+            }
+        }
+    }
+
+    fn rmv(mut ref self, task_id: i64) {
+        let mut i = 0;
+        while i < self.tasks.len() {
+            if self.tasks[i].1 == task_id {
+                self.tasks.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn exec_top(mut ref self) -> i64 {
+        if self.tasks.is_empty() {
+            return -1;
+        }
+        let mut best = 0;
+        for i in 1..self.tasks.len() {
+            if self.tasks[i].2 > self.tasks[best].2
+                or (self.tasks[i].2 == self.tasks[best].2
+                    and self.tasks[i].1
+                        > self.tasks[best].1) {
+                best = i;
+            }
+        }
+        let user_id = self.tasks[best].0;
+        self.tasks.swap_remove(best);
+        user_id
+    }
+}
+
+
+// ---- oracle and checks ----------------------------------------------------
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, ok: bool) {
+        self.checks += 1;
+        if not ok {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn random_ops(seed: mut ref i64) -> Vec[(i64, i64, i64, i64)] {
+    let n = 1 + next_random(mut seed) % 40;
+    let mut ops: Vec[(i64, i64, i64, i64)] = Vec.new();
+    for _ in 0..n {
+        let rk = next_random(mut seed);
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        if rk % 10 < 4 {
+            ops.push((0, ra % 6, rb % 13, rc % 21));
+        } else if rk % 10 < 6 {
+            ops.push((1, ra % 13, rb % 21, 0));
+        } else if rk % 10 == 6 {
+            ops.push((2, ra % 13, 0, 0));
+        } else {
+            ops.push((3, 0, 0, 0));
+        }
+    }
+    ops
+}
+
+// index of task_id in the oracle records, or -1
+fn oracle_find(records: Vec[(i64, i64, i64)],
+               task_id: i64) -> i64 {
+    for i in 0..records.len() {
+        if records[i].1 == task_id {
+            return i;
+        }
+    }
+    -1
+}
+
+fn oracle_add(records: mut ref Vec[(i64, i64, i64)],
+              user_id: i64, task_id: i64, priority: i64) {
+    let i = oracle_find(records, task_id);
+    if i >= 0 {
+        records[i] = (user_id, task_id, priority);
+    } else {
+        records.push((user_id, task_id, priority));
+    }
+}
+
+// the record exec_top must take: sort a clone by
+// (priority, taskId) and take the last; (-1, -1, -1)
+// when empty
+fn oracle_top(records: Vec[(i64, i64, i64)])
+    -> (i64, i64, i64) {
+    if records.is_empty() {
+        return (-1, -1, -1);
+    }
+    let mut sorted = records.clone();
+    sorted.sort_by(|a, b| {
+        if a.2 != b.2 { a.2.cmp(b.2) }
+        else { a.1.cmp(b.1) }
+    });
+    sorted[sorted.len() - 1]
+}
+
+fn oracle_exec(records: mut ref Vec[(i64, i64, i64)])
+    -> i64 {
+    let top = oracle_top(records);
+    if top.1 < 0 {
+        return -1;
+    }
+    let i = oracle_find(records, top.1);
+    records.swap_remove(i);
+    top.0
+}
+
+// records sorted by taskId, for before/after snapshots
+fn snapshot(records: Vec[(i64, i64, i64)])
+    -> Vec[(i64, i64, i64)] {
+    let mut sorted = records.clone();
+    sorted.sort_by(|a, b| a.1.cmp(b.1));
+    sorted
+}
+
+fn count_task(records: Vec[(i64, i64, i64)],
+              task_id: i64) -> i64 {
+    let mut n = 0;
+    for record in records.iter() {
+        if record.1 == task_id {
+            n += 1;
+        }
+    }
+    n
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3408;
+    let mut check: i64 = 0;
+    for _ in 0..1500 {
+        let ops = random_ops(mut seed);
+        let mut arm0 = TaskManager0.new(Vec.new());
+        let mut arm1 = TaskManager1.new(Vec.new());
+        let mut arm2 = TaskManager2.new(Vec.new());
+        let mut records: Vec[(i64, i64, i64)] = Vec.new();
+        for (kind, a, b, c) in ops.iter() {
+            check = fold(check, kind + 10);
+            if kind == 0 {
+                let duplicate =
+                    oracle_find(records, b) >= 0;
+                arm0.add(a, b, c);
+                arm1.add(a, b, c);
+                arm2.add(a, b, c);
+                oracle_add(mut records, a, b, c);
+                // P6 a duplicate add replaces: exactly
+                // one record for the task, with the new
+                // user and priority
+                if duplicate {
+                    t.yes(count_task(records, b) == 1);
+                }
+                let i = oracle_find(records, b);
+                t.yes(i >= 0 and records[i].0 == a
+                      and records[i].2 == c);
+            } else if kind == 1 {
+                let before = snapshot(records);
+                let i = oracle_find(records, a);
+                arm0.edit(a, b);
+                arm1.edit(a, b);
+                arm2.edit(a, b);
+                if i >= 0 {
+                    // P7 edit keeps the owner, sets the
+                    // priority
+                    let owner = records[i].0;
+                    records[i] = (owner, a, b);
+                    let j = oracle_find(records, a);
+                    t.yes(records[j].0 == owner
+                          and records[j].2 == b);
+                } else {
+                    // P5 an unknown edit changes nothing
+                    t.yes(snapshot(records) == before);
+                }
+            } else if kind == 2 {
+                let before = snapshot(records);
+                let i = oracle_find(records, a);
+                arm0.rmv(a);
+                arm1.rmv(a);
+                arm2.rmv(a);
+                if i >= 0 {
+                    records.swap_remove(i);
+                    t.yes(oracle_find(records, a) < 0);
+                } else {
+                    // P5 an unknown rmv changes nothing
+                    t.yes(snapshot(records) == before);
+                }
+            } else {
+                let top = oracle_top(records);
+                // P4 on a priority tie the executed task
+                // is the largest taskId at that priority
+                let mut tie_ok = true;
+                for record in records.iter() {
+                    if record.2 == top.2
+                        and record.1 > top.1 {
+                        tie_ok = false;
+                    }
+                }
+                t.yes(tie_ok);
+                let want = oracle_exec(mut records);
+                let got0 = arm0.exec_top();
+                let got1 = arm1.exec_top();
+                let got2 = arm2.exec_top();
+                // P1 every arm equals the oracle; P2 -1
+                // exactly when the oracle was empty; P3
+                // the executed task is gone afterwards;
+                // P8 the arms agree with each other
+                t.yes(got0 == want);
+                t.yes(got1 == want);
+                t.yes(got2 == want);
+                t.yes((want == -1) == (top.1 < 0));
+                if top.1 >= 0 {
+                    t.yes(got0 == top.0
+                          and oracle_find(records, top.1)
+                              < 0);
+                }
+                t.yes(got0 == got1 and got1 == got2);
+                check = fold(check, want);
+            }
+        }
+        // P1/P3 again as a full drain, step by step,
+        // then P2 on the emptied managers
+        loop {
+            let want = oracle_exec(mut records);
+            let got0 = arm0.exec_top();
+            let got1 = arm1.exec_top();
+            let got2 = arm2.exec_top();
+            t.yes(got0 == want and got1 == want
+                  and got2 == want);
+            check = fold(check, want);
+            if want == -1 {
+                break;
+            }
+        }
+        t.yes(arm0.exec_top() == -1
+              and arm1.exec_top() == -1
+              and arm2.exec_top() == -1);
+    }
+    println(f"1500 sequences: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

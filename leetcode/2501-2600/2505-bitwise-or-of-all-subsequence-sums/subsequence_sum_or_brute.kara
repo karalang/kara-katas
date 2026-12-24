@@ -1,0 +1,99 @@
+// LeetCode #2505: Bitwise OR of All Subsequence Sums --
+// the brute arm: the definition, read literally. Every mask
+// from 0 to 2^n - 1 names one subsequence (bit i set means
+// element i is taken, mask 0 the empty subsequence), its sum
+// is added up element by element, and the answer is the OR
+// of all 2^n sums, duplicates and all. No counting, no
+// carries, no deduplication -- which is exactly why it is
+// the arm the other two are checked against, and why the
+// harness keeps n <= 9 in its random cases (the shown cases
+// are short too, though their values run to 10^9). The empty
+// array has the one empty subsequence and answers 0.
+// O(n * 2^n) time, O(1) extra space.
+
+fn subsequence_sum_or_brute(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for mask in 0..(1 << n) {
+        let mut sum = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 { sum += nums[i]; }
+        }
+        ans |= sum;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 0..15 -- zeros included,
+// and small enough that carries between neighbouring bits are
+// common, which is where the three arms could disagree
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        subsequence_sum_or_brute([2, 1, 0, 3]),
+        subsequence_sum_or_brute([0, 0, 0]),
+        subsequence_sum_or_brute([0]),
+        subsequence_sum_or_brute([1]),
+        subsequence_sum_or_brute([5]),
+        subsequence_sum_or_brute(Vec.new()),
+        subsequence_sum_or_brute([1, 1]),
+        subsequence_sum_or_brute([2, 2]),
+        subsequence_sum_or_brute([3, 3]),
+        subsequence_sum_or_brute([1, 2, 4]),
+        subsequence_sum_or_brute([8, 8, 8]),
+        subsequence_sum_or_brute([1000000000]),
+        subsequence_sum_or_brute([999999999]),
+        subsequence_sum_or_brute([1000000000, 1000000000]),
+        subsequence_sum_or_brute([536870912, 536870912]),
+        subsequence_sum_or_brute([1, 2, 3, 4, 5, 6, 7, 8]),
+        subsequence_sum_or_brute([10, 20, 30, 40]),
+        subsequence_sum_or_brute([7, 7, 7, 7]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {0, 1, 2, 3}
+    // (base-4 codes) -- 5461 combos covering zeros, singletons,
+    // and every carry pattern the low two bits can make
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(rest % 4);
+                rest = rest / 4;
+            }
+            let got = subsequence_sum_or_brute(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, answer-sum {total}, checksum {check}");
+    let mut seed = 2505;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = subsequence_sum_or_brute(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: answer-sum {total}, checksum {check}");
+}

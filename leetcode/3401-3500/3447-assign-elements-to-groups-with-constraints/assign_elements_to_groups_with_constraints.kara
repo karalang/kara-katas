@@ -1,0 +1,139 @@
+// LeetCode #3447: Assign Elements to Groups with
+// Constraints -- the star arm: a sieve over group
+// sizes. Elements are scanned in index order, so
+// the first element to claim a multiple is the
+// smallest-index element dividing it: for each
+// distinct element value x, every still-unclaimed
+// multiple of x gets x's index. A repeated value
+// is skipped (its first occurrence divides the
+// same groups with a smaller index), as is a value
+// above the largest group size. Each group then
+// answers by one table lookup. With M the largest
+// group size the sieve costs sum(M / x) over the
+// distinct element values x <= M -- at most
+// M log M, about 1.2 * 10^6 steps at M = 10^5 --
+// plus O(groups + elements); O(M) extra space.
+// Outside the constraints, empty groups answer [],
+// empty elements answer all -1, nonpositive
+// elements are ignored, and a group of 0 (or a
+// negative group, by absolute value) follows the
+// same divisibility rule.
+
+fn assign_elements_to_groups_with_constraints(groups: Vec[i64], elements: Vec[i64]) -> Vec[i64] {
+    let biggest = groups.iter().map(|g| if *g < 0 {
+        -*g
+    } else {
+        *g
+    }).max().unwrap_or(0);
+    // best[y] = smallest index of an element that
+    // divides y, for 0 <= y <= biggest; best[0] is
+    // the first positive element's index, since
+    // every positive element divides 0.
+    let mut best: Vec[i64] = Vec.filled(biggest + 1, -1);
+    let mut seen: Set[i64] = Set.new();
+    let mut first_positive: i64 = -1;
+    for (j, x) in elements.iter().enumerate() {
+        if *x >= 1 {
+            if first_positive < 0 {
+                first_positive = j;
+            }
+            // A repeated value can never win: its
+            // first occurrence has a smaller index
+            // and divides exactly the same groups.
+            // A value above biggest divides no
+            // nonzero group here either.
+            if *x <= biggest and not seen.contains(*x) {
+                seen.insert(*x);
+                for y in (*x..biggest + 1).step_by(*x) {
+                    if best[y] < 0 {
+                        best[y] = j;
+                    }
+                }
+                if *x == 1 {
+                    // every size is now assigned
+                    break;
+                }
+            }
+        }
+    }
+    best[0] = first_positive;
+    let mut ans: Vec[i64] = Vec.new();
+    for g in groups.iter() {
+        ans.push(best[if *g < 0 {
+            -*g
+        } else {
+            *g
+        }]);
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(ans: Vec[i64]) -> String {
+    let parts: Vec[String] = ans.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(",")}]"
+}
+
+// Fold each assigned index in as got + 1, so -1
+// (no element) and 0 (the first element) fold
+// differently and every term is nonnegative:
+// check = (check * 131 + got + 1) % 1000000007.
+fn fold_check(check: i64, ans: Vec[i64]) -> i64 {
+    let mut c = check;
+    for x in ans.iter() {
+        c = (c * 131 + *x + 1) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [show(assign_elements_to_groups_with_constraints([8, 4, 3, 2, 4], [4, 2])), show(assign_elements_to_groups_with_constraints([2, 3, 5, 7], [5, 3, 3])), show(assign_elements_to_groups_with_constraints([10, 21, 30, 41], [2, 1])), show(assign_elements_to_groups_with_constraints([12], [3, 2])), show(assign_elements_to_groups_with_constraints([6], [4, 3, 3])), show(assign_elements_to_groups_with_constraints([5, 100000], [100000, 5])), show(assign_elements_to_groups_with_constraints([1, 2], [2, 1])), show(assign_elements_to_groups_with_constraints([7, 11, 13], [2, 3, 5])), show(assign_elements_to_groups_with_constraints([6, 10, 15], [5, 3, 2])), show(assign_elements_to_groups_with_constraints([3, 4], [])), show(assign_elements_to_groups_with_constraints([], [2])), show(assign_elements_to_groups_with_constraints([100000, 99991, 1], [99991, 100000, 1])), show(assign_elements_to_groups_with_constraints([36, 48, 49], [8, 9, 7])), show(assign_elements_to_groups_with_constraints([12, 12, 18], [4, 6]))];
+    println(shown.join(" "));
+    // the big case: 2000 groups,
+    // groups[i] = 1 + (i * 7919) % 100000, and 2000
+    // elements, elements[j] = 2 + (j * 104729) %
+    // 99999 (never 1, so no single element takes
+    // every group). The line reports how many groups
+    // got an element and the folded checksum.
+    let mut big_groups: Vec[i64] = Vec.new();
+    for i in 0..2000 {
+        big_groups.push(1 + i * 7919 % 100000);
+    }
+    let mut big_elements: Vec[i64] = Vec.new();
+    for j in 0..2000 {
+        big_elements.push(2 + j * 104729 % 99999);
+    }
+    let big_ans = assign_elements_to_groups_with_constraints(big_groups, big_elements);
+    let mut assigned: i64 = 0;
+    for x in big_ans.iter() {
+        if *x >= 0 {
+            assigned += 1;
+        }
+    }
+    println(f"big case: {big_ans.len()} groups, {assigned} assigned, checksum {fold_check(0, big_ans)}");
+    // 2000 random cases: 0..12 groups of 1..30 and
+    // 0..12 elements of 1..15, so duplicates, 1s,
+    // empty sides and unmatched groups all occur.
+    let mut seed = 3447;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = next_random(mut seed) % 13;
+        let m = next_random(mut seed) % 13;
+        let mut groups: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            groups.push(1 + next_random(mut seed) % 30);
+        }
+        let mut elements: Vec[i64] = Vec.new();
+        for _j in 0..m {
+            elements.push(1 + next_random(mut seed) % 15);
+        }
+        check = fold_check(check, assign_elements_to_groups_with_constraints(groups, elements));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,195 @@
+// LeetCode #3457: Eat Pizzas! --
+// differential test of the three arms against an exhaustive
+// partition oracle, with eight more properties. Cases are
+// random arrays from the LCG (1..3 days, so 4, 8 or 12
+// pizzas, weights in 1..100), the same generation as each
+// arm's harness -- small enough for the oracle to try every
+// grouping into days.
+
+// ---- eat_pizzas.kara ----
+
+fn a0_max_weight(pizzas: Vec[i64]) -> i64 {
+    let p = pizzas.sorted();
+    let days = p.len() / 4;
+    let odd = (days + 1) / 2;
+    let even = days / 2;
+    let odd_sum: i64 = p.iter().rev().take(odd).sum();
+    let even_sum: i64 = p.iter().rev().skip(odd + 1).step_by(2).take(even).sum();
+    odd_sum + even_sum
+}
+
+// ---- eat_pizzas_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_weight(pizzas: Vec[i64]) -> i64 {
+        let days = pizzas.len() / 4;
+        let odd = (days + 1) / 2;
+        let even = days / 2;
+        let mut heap: PriorityQueue[i64] = PriorityQueue.max_first();
+        for w in pizzas.iter() {
+            heap.push(*w);
+        }
+        let mut total: i64 = 0;
+        for _ in 0..odd {
+            total += heap.pop().unwrap();
+        }
+        for _ in 0..even {
+            let _spent = heap.pop().unwrap();
+            total += heap.pop().unwrap();
+        }
+        total
+    }
+}
+
+// ---- eat_pizzas_brute.kara ----
+
+fn a2_max_weight(pizzas: Vec[i64]) -> i64 {
+    let days = pizzas.len() / 4;
+    let odd = (days + 1) / 2;
+    let even = days / 2;
+    let mut freq: Vec[i64] = Vec.filled(100001, 0);
+    for w in pizzas.iter() {
+        freq[*w] += 1;
+    }
+    let mut total: i64 = 0;
+    let mut rank: i64 = 0;
+    let mut w: i64 = pizzas.iter().max().unwrap();
+    while w >= 1 and rank < odd + 2 * even {
+        let mut c = freq[w];
+        while c > 0 and rank < odd + 2 * even {
+            if rank < odd or (rank - odd) % 2 == 1 {
+                total += w;
+            }
+            rank += 1;
+            c -= 1;
+        }
+        w -= 1;
+    }
+    total
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every partition into days, literally. The
+// first uneaten pizza anchors one day, the other three are
+// chosen from the uneaten pizzas after it, and that day may
+// be any of the remaining odd or even days -- anchoring it
+// to the next day would wrongly fix its parity, since the
+// groups can be dealt to the days in any order. An odd day
+// gains its heaviest pizza, an even day its second
+// heaviest; the best total over all choices wins. No rank
+// arithmetic anywhere -- this is the statement searched
+// exhaustively.
+fn oracle_rec(pizzas: Vec[i64], used: i64, odd_left: i64, even_left: i64) -> i64 {
+    let n = pizzas.len();
+    let mut first: i64 = -1;
+    for i in 0..n {
+        if first < 0 and (used >> i) & 1 == 0 {
+            first = i;
+        }
+    }
+    if first < 0 {
+        return 0;
+    }
+    let mut best: i64 = -1;
+    for j in first + 1..n {
+        if (used >> j) & 1 == 1 { continue; }
+        for k in j + 1..n {
+            if (used >> k) & 1 == 1 { continue; }
+            for l in k + 1..n {
+                if (used >> l) & 1 == 1 { continue; }
+                let group: Vec[i64] = [pizzas[first], pizzas[j], pizzas[k], pizzas[l]];
+                let g = group.sorted();
+                let next_used = used | (1 << first) | (1 << j) | (1 << k) | (1 << l);
+                if odd_left > 0 {
+                    let total = g[3] + oracle_rec(pizzas, next_used, odd_left - 1, even_left);
+                    if total > best { best = total; }
+                }
+                if even_left > 0 {
+                    let total = g[2] + oracle_rec(pizzas, next_used, odd_left, even_left - 1);
+                    if total > best { best = total; }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn oracle(pizzas: Vec[i64]) -> i64 {
+    let days = pizzas.len() / 4;
+    oracle_rec(pizzas, 0, (days + 1) / 2, days / 2)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_pizzas(seed: mut ref i64, n: i64) -> Vec[i64] {
+    (0..n).map(|_| 1 + next_random(mut seed) % 100).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3457;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let days = 1 + next_random(mut seed) % 3;
+        let pizzas = random_pizzas(mut seed, 4 * days);
+        let want = oracle(pizzas);
+        let a0 = a0_max_weight(pizzas);
+        let a1 = Solution1.max_weight(pizzas);
+        let a2 = a2_max_weight(pizzas);
+        t.eq(a0, want);  // P1 arms = exhaustive oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the order the pizzas are listed in cannot
+        // matter: reversing the array preserves the answer.
+        let reversed: Vec[i64] = pizzas.iter().rev().collect();
+        t.eq(a0_max_weight(reversed), want);
+        // P3 scaling every weight by 3 scales every day's
+        // gain, and so the total, by 3.
+        let scaled: Vec[i64] = pizzas.iter().map(|w| *w * 3).collect();
+        t.eq(Solution1.max_weight(scaled), 3 * want);
+        // P4 adding 7 to every weight adds 7 to each day's
+        // gain, whatever the grouping.
+        let shifted: Vec[i64] = pizzas.iter().map(|w| *w + 7).collect();
+        t.eq(a0_max_weight(shifted), want + 7 * days);
+        // P5 a constant array gains the constant every day.
+        let constant: Vec[i64] = (0..4 * days).map(|_| pizzas[0]).collect();
+        t.eq(a2_max_weight(constant), days * pizzas[0]);
+        // P6 one day alone (odd) gains its heaviest pizza.
+        let first_four: Vec[i64] = pizzas.iter().take(4).collect();
+        let heaviest: i64 = first_four.iter().max().unwrap();
+        t.eq(a2_max_weight(first_four), heaviest);
+        // P7 bounds: at least the single heaviest pizza (the
+        // first odd day can take it) and at most one heaviest
+        // per day.
+        let top: i64 = pizzas.iter().max().unwrap();
+        t.yes(want >= top and want <= days * top);
+        // P8 making one pizza heavier cannot lower the best
+        // total: the old grouping gains at least as much.
+        let mut heavier = pizzas.clone();
+        heavier[0] += 50;
+        t.yes(a0_max_weight(heavier) >= want);
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

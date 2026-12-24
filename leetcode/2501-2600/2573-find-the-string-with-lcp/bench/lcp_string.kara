@@ -1,0 +1,121 @@
+// LeetCode #2573 bench -- Kara: the star arm (greedy
+// assignment by positive entries, verified by recomputing
+// the LCP matrix) on 40 random cases from the LCG: a
+// string of length 128..512 over 4 letters, its LCP
+// matrix built inside the timed region, then solved.
+// 4926905 matrix entries in all.
+
+fn verify_codes(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    let mut next_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut cur_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            cur_row[j] = if codes[i] == codes[j] {
+                1 + next_row[j + 1]
+            } else {
+                0
+            };
+            if cur_row[j] != lcp[i][j] { return false; }
+        }
+        let tmp = next_row;
+        next_row = cur_row;
+        cur_row = tmp;
+    }
+    true
+}
+
+fn codes_to_string(codes: ref Vec[i64]) -> String {
+    let mut s = String.new();
+    for code in codes.iter() {
+        s.push((b'a' + code as u8) as char);
+    }
+    s
+}
+
+fn find_the_string(lcp: Vec[Vec[i64]]) -> String {
+    let n = lcp.len();
+    if n == 0 { return ""; }
+    for row in lcp.iter() {
+        if row.len() != n { return ""; }
+    }
+    let mut codes: Vec[i64] = Vec.filled(n, -1);
+    let mut next_letter = 0;
+    for i in 0..n {
+        if codes[i] < 0 {
+            if next_letter >= 26 { return ""; }
+            codes[i] = next_letter;
+            next_letter += 1;
+        }
+        for j in (i + 1)..n {
+            if lcp[i][j] > 0 {
+                if codes[j] >= 0 and codes[j] != codes[i] {
+                    return "";
+                }
+                codes[j] = codes[i];
+            }
+        }
+    }
+    if verify_codes(codes, lcp) {
+        codes_to_string(codes)
+    } else {
+        ""
+    }
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold_answer(check: i64, s: String) -> i64 {
+    let mut h = (check * 131 + s.len() + 1) % 1000000007;
+    for b in s.bytes() {
+        h = (h * 131 + (b - b'a') + 1) % 1000000007;
+    }
+    h
+}
+
+fn lcp_matrix(codes: Vec[i64]) -> Vec[Vec[i64]] {
+    let n = codes.len();
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n { m.push(Vec.filled(n, 0)); }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            if codes[i] == codes[j] {
+                let diag = if i + 1 < n and j + 1 < n {
+                    m[i + 1][j + 1]
+                } else {
+                    0
+                };
+                m[i][j] = diag + 1;
+            }
+        }
+    }
+    m
+}
+
+fn main() {
+    let mut seed = 2573;
+    let mut check: i64 = 0;
+    for _ in 0..40 {
+        let n = 128 + next_random(mut seed) % 385;
+        let mut codes: Vec[i64] = Vec.new();
+        for _ in 0..n {
+            codes.push(next_random(mut seed) % 4);
+        }
+        let got = find_the_string(lcp_matrix(codes));
+        check = fold_answer(check, got);
+    }
+    println(f"40 random cases: checksum {check}");
+}

@@ -1,0 +1,151 @@
+// LeetCode #3422 bench -- Kara: the star arm (a
+// sliding window split into two SortedMap multisets
+// with sums) on 5 arrays from the LCG, each 100000
+// values in -1000000..1000000 (two draws combined,
+// since one draw only reaches 32767), k = 50000.
+// The checksum folds in each answer. Generation is
+// inside the timed region.
+
+fn bump_count(map: mut ref SortedMap[i64, i64], x: i64, delta: i64) {
+    let c = map.get(x).cloned().unwrap_or(0) + delta;
+    if c == 0 {
+        map.remove(x);
+    } else {
+        map.insert(x, c);
+    }
+}
+
+struct Window {
+    lo: SortedMap[i64, i64],
+    hi: SortedMap[i64, i64],
+    lo_n: i64,
+    hi_n: i64,
+    lo_sum: i64,
+    hi_sum: i64,
+}
+
+impl Window {
+    fn median(self) -> i64 {
+        match self.lo.last() {
+            Some((v, _c)) => v,
+            None => 0,
+        }
+    }
+
+    fn rebalance(mut ref self) {
+        let target = (self.lo_n + self.hi_n + 1) / 2;
+        while self.lo_n > target {
+            let v = self.median();
+            bump_count(mut self.lo, v, -1);
+            bump_count(mut self.hi, v, 1);
+            self.lo_n -= 1;
+            self.hi_n += 1;
+            self.lo_sum -= v;
+            self.hi_sum += v;
+        }
+        while self.lo_n < target and self.hi_n > 0 {
+            let v = match self.hi.first() {
+                Some((v, _c)) => v,
+                None => 0,
+            };
+            bump_count(mut self.hi, v, -1);
+            bump_count(mut self.lo, v, 1);
+            self.hi_n -= 1;
+            self.lo_n += 1;
+            self.hi_sum -= v;
+            self.lo_sum += v;
+        }
+    }
+
+    fn add(mut ref self, x: i64) {
+        // equal to the median goes to lo: copies of one
+        // value may sit on both sides, and the split
+        // only has to keep every lo value <= every hi
+        // value as a multiset
+        if self.lo_n == 0 or x <= self.median() {
+            bump_count(mut self.lo, x, 1);
+            self.lo_n += 1;
+            self.lo_sum += x;
+        } else {
+            bump_count(mut self.hi, x, 1);
+            self.hi_n += 1;
+            self.hi_sum += x;
+        }
+        self.rebalance();
+    }
+
+    fn remove(mut ref self, x: i64) {
+        // x below the median can only be in lo, x above
+        // it only in hi, and x equal to it is removed
+        // from lo, which is the same multiset either way
+        if x <= self.median() {
+            bump_count(mut self.lo, x, -1);
+            self.lo_n -= 1;
+            self.lo_sum -= x;
+        } else {
+            bump_count(mut self.hi, x, -1);
+            self.hi_n -= 1;
+            self.hi_sum -= x;
+        }
+        self.rebalance();
+    }
+
+    fn cost(self) -> i64 {
+        let med = self.median();
+        med * self.lo_n - self.lo_sum
+            + self.hi_sum - med * self.hi_n
+    }
+}
+
+fn minimum_operations_to_make_subarray_elements_equal(
+    nums: Vec[i64],
+    k: i64,
+) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut w = Window {
+        lo: SortedMap.new(),
+        hi: SortedMap.new(),
+        lo_n: 0,
+        hi_n: 0,
+        lo_sum: 0,
+        hi_sum: 0,
+    };
+    let mut ans = -1;
+    for i in 0..nums.len() {
+        if i >= k {
+            w.remove(nums[i - k]);
+        }
+        w.add(nums[i]);
+        if i + 1 >= k {
+            let c = w.cost();
+            if ans < 0 or c < ans {
+                ans = c;
+            }
+        }
+    }
+    ans
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3422;
+    let mut check: i64 = 0;
+    for _q in 0..5 {
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..100000 {
+            let a = next_random(mut seed);
+            let b = next_random(mut seed);
+            nums.push((a * 32768 + b) % 2000001 - 1000000);
+        }
+        let got = minimum_operations_to_make_subarray_elements_equal(nums, 50000);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"5 queries: checksum {check}");
+}

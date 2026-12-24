@@ -1,0 +1,258 @@
+// LeetCode #2599: Make the Prefix Sum Non-negative
+// -- the differential. The three arms against the
+// statement read literally: a breadth-first search over
+// orderings of the positions, one operation moving any
+// element to the end, the first level at which an
+// ordering's prefix sums are all non-negative being the
+// answer. 400 random arrays of 1 to 7 numbers from -6
+// to 6 with a non-negative total (redrawn whole until
+// so, as the statement guarantees an answer), every one
+// drawn before any arm answers.
+//
+// P1  the answer is the statement read literally
+// P2  the answer is 0 exactly when the array as given
+//     already has non-negative prefix sums
+// P3  the answer is at most the number of negative
+//     elements (deferring all of them always works)
+// P4  a positive element appended changes nothing
+// P5  every element tripled: the same answer
+// P6  a shield of the sum of absolute values prepended
+//     makes the answer 0
+// P7  the three arms agree
+
+// ---- the statement read literally ------------------------------
+
+fn order_valid(nums: Slice[i64], order: Slice[i64]) -> bool {
+    let mut sum = 0;
+    for i in order.iter() {
+        sum += nums[i];
+        if sum < 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn order_key(order: Slice[i64]) -> i64 {
+    let mut key = 0;
+    for i in order.iter() {
+        key = key * 16 + i + 1;
+    }
+    key
+}
+
+fn literal(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let start: Vec[i64] = (0..n).collect();
+    if order_valid(nums, start) {
+        return 0;
+    }
+    let mut seen: Set[i64] = Set.new();
+    seen.insert(order_key(start));
+    let mut frontier: Vec[Vec[i64]] = [start].to_vec();
+    let mut ops = 0;
+    loop {
+        ops += 1;
+        let mut next: Vec[Vec[i64]] = Vec.new();
+        for order in frontier.iter() {
+            for pos in 0..n {
+                let mut moved: Vec[i64] = Vec.new();
+                for j in 0..n {
+                    if j != pos {
+                        moved.push(order[j]);
+                    }
+                }
+                moved.push(order[pos]);
+                if order_valid(nums, moved) {
+                    return ops;
+                }
+                let key = order_key(moved);
+                if not seen.contains(key) {
+                    seen.insert(key);
+                    next.push(moved);
+                }
+            }
+        }
+        frontier = next;
+    }
+}
+
+// ---- star (prefix_nonneg.kara) ---------------------------------
+
+fn star_make_pref_sum_non_negative(nums: Slice[i64]) -> i64 {
+    let mut negatives: PriorityQueue[i64] = PriorityQueue.new();
+    let mut sum = 0;
+    let mut ops = 0;
+    for x in nums.iter() {
+        sum += x;
+        if x < 0 {
+            negatives.push(x);
+        }
+        while sum < 0 {
+            sum -= negatives.pop().unwrap();
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- solution (prefix_nonneg_solution.kara) --------------------
+
+impl Solution {
+    pub fn make_pref_sum_non_negative(nums: Vec[i32]) -> i32 {
+        let mut negatives: SortedMap[i64, i64] = SortedMap.new();
+        let mut sum: i64 = 0;
+        let mut ops: i32 = 0;
+        for x in nums.iter() {
+            sum += x;
+            if x < 0 {
+                *negatives.entry(x).or_insert(0) += 1;
+            }
+            while sum < 0 {
+                let (value, count) = negatives.iter().next().unwrap();
+                sum -= value;
+                ops += 1;
+                if count <= 1 {
+                    negatives.remove(value);
+                } else {
+                    negatives.insert(value, count - 1);
+                }
+            }
+        }
+        ops
+    }
+}
+
+struct Solution {}
+
+fn solution_make_pref_sum_non_negative(nums: Slice[i64]) -> i64 {
+    Solution.make_pref_sum_non_negative(
+        nums.iter().map(|x| x as i32).collect())
+}
+
+// ---- brute (prefix_nonneg_brute.kara) --------------------------
+
+fn brute_make_pref_sum_non_negative(nums: Slice[i64]) -> i64 {
+    let n = nums.len();
+    let mut best = n;
+    for mask in 0..(1 << n) {
+        let mut moved = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                moved += 1;
+            }
+        }
+        if moved >= best {
+            continue;
+        }
+        let mut sum = 0;
+        let mut ok = true;
+        for pass in 0..2 {
+            for i in 0..n {
+                if ((mask >> i) & 1) == pass {
+                    sum += nums[i];
+                    if sum < 0 {
+                        ok = false;
+                    }
+                }
+            }
+        }
+        if ok {
+            best = moved;
+        }
+    }
+    best
+}
+
+// ---- harness ---------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn wide_random(seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) * 32768
+        + next_random(mut seed)
+}
+
+fn answer(arm: i64, nums: Slice[i64]) -> i64 {
+    match arm {
+        0 => star_make_pref_sum_non_negative(nums),
+        1 => solution_make_pref_sum_non_negative(nums),
+        _ => brute_make_pref_sum_non_negative(nums),
+    }
+}
+
+fn main() {
+    let names = ["star", "solution", "brute"];
+    let mut seed = 2599;
+    let mut problems: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..400 {
+        let n = next_random(mut seed) % 7 + 1;
+        loop {
+            let nums: Vec[i64] = (0..n)
+                .map(|_| wide_random(mut seed) % 13 - 6)
+                .collect();
+            if nums.iter().sum() >= 0 {
+                problems.push(nums);
+                break;
+            }
+        }
+    }
+    let mut failures: Vec[String] = Vec.new();
+    let mut by_property = [0, 0, 0, 0, 0, 0, 0];
+    let mut checks = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for nums in problems.iter() {
+        let truth = literal(nums);
+        total += truth;
+        check = (check * 131 + truth) % 1000000007;
+        let identity: Vec[i64] = (0..nums.len()).collect();
+        let already = order_valid(nums, identity);
+        let negative_count = nums.iter().filter(|x| x < 0).count();
+        let mut appended = nums.to_vec();
+        appended.push(7);
+        let tripled: Vec[i64] = nums.iter().map(|x| x * 3).collect();
+        let shield = nums.iter().map(|x| x.abs()).sum();
+        let mut shielded = [shield].to_vec();
+        for x in nums.iter() {
+            shielded.push(x);
+        }
+        let got: Vec[i64] = (0..3).map(|arm| answer(arm, nums)).collect();
+        for arm in 0..3 {
+            let a = got[arm];
+            let verdicts = [
+                a == truth,
+                (a == 0) == already,
+                a <= negative_count,
+                answer(arm, appended) == a,
+                answer(arm, tripled) == a,
+                answer(arm, shielded) == 0,
+                got[0] == got[1] and got[1] == got[2],
+            ];
+            for q in 0..7 {
+                checks += 1;
+                if not verdicts[q] {
+                    by_property[q] += 1;
+                    if failures.len() < 10 {
+                        failures.push(f"nums {nums}, arm {names[arm]}: P{q + 1} fails, answer {a}, literal {truth}");
+                    }
+                }
+            }
+        }
+    }
+    let failed = by_property.iter().sum();
+    println(f"{problems.len()} arrays, total {total}: checksum {check}, {checks} checks over 3 arms: {failed} failures");
+    if failed > 0 {
+        for f in failures.iter() {
+            println(f);
+        }
+        for q in 0..7 {
+            if by_property[q] > 0 {
+                println(f"P{q + 1} {by_property[q]}");
+            }
+        }
+    }
+}

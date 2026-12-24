@@ -1,0 +1,294 @@
+// LeetCode #3448: Count Substrings Divisible By
+// Last Digit -- differential test of the three
+// arms against a literal oracle, with nine more
+// properties. Cases are random digit strings from
+// the LCG (1..12 digits, each 0..9), plus fixed
+// example and edge cases up front. The oracle
+// shares no machinery with the arms: it enumerates
+// every substring, builds its exact integer value
+// digit by digit (at these lengths it fits easily
+// in i64), and tests value % last_digit == 0
+// directly -- no divisibility rules, no residue
+// DP, no mod-2520 shortcut. So the star arm's
+// casework, the Solution arm's uniform residue DP
+// and the brute arm's lcm residue are all checked
+// against the definition, and against each other.
+
+// ---- count_substrings_divisible_by_last_digit.kara ----
+
+fn a0_count_substrings_divisible_by_last_digit(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut ans: i64 = 0;
+    // freq3[r] / freq9[r]: how many prefix digit
+    // sums so far (the empty prefix included) are
+    // r mod 3 / mod 9.
+    let mut freq3 = [0; 3];
+    freq3[0] = 1;
+    let mut freq9 = [0; 9];
+    freq9[0] = 1;
+    let mut digit_sum: i64 = 0;
+    // dp7[r]: substrings ending at the previous
+    // index whose value is r mod 7.
+    let mut dp7 = [0; 7];
+    let mut prev: i64 = 0;
+    let mut prev2: i64 = 0;
+    for i in 0..bytes.len() {
+        let d = bytes[i] as i64 - 48;
+        digit_sum += d;
+        let mut next7 = [0; 7];
+        for r in 0..7 {
+            next7[(r * 10 + d) % 7] += dp7[r];
+        }
+        next7[d % 7] += 1;
+        dp7 = next7;
+        if d == 1 or d == 2 or d == 5 {
+            // every substring ending here qualifies
+            ans += i + 1;
+        } else if d == 3 or d == 6 {
+            // ending in 6 is already even; both need
+            // the digit sum divisible by 3
+            ans += freq3[digit_sum % 3];
+        } else if d == 9 {
+            ans += freq9[digit_sum % 9];
+        } else if d == 4 {
+            ans += 1;
+            if i >= 1 and (prev * 10 + d) % 4 == 0 {
+                // every longer substring is decided
+                // by its last two digits
+                ans += i;
+            }
+        } else if d == 8 {
+            ans += 1;
+            if i >= 1 and (prev * 10 + d) % 8 == 0 {
+                ans += 1;
+            }
+            if i >= 2 and (prev2 * 100 + prev * 10 + d) % 8 == 0 {
+                // every substring of length >= 3 is
+                // decided by its last three digits
+                ans += i - 1;
+            }
+        } else if d == 7 {
+            ans += dp7[0];
+        }
+        freq3[digit_sum % 3] += 1;
+        freq9[digit_sum % 9] += 1;
+        prev2 = prev;
+        prev = d;
+    }
+    ans
+}
+
+// ---- count_substrings_divisible_by_last_digit_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn count_substrings_divisible_by_last_digit(s: String) -> i64 {
+        let bytes = s.bytes();
+        let mut ans: i64 = 0;
+        let mut dp = [[0; 9]; 10];
+        for i in 0..bytes.len() {
+            let d = bytes[i] as i64 - 48;
+            let mut next = [[0; 9]; 10];
+            for m in 1..10 {
+                for r in 0..m {
+                    next[m][(r * 10 + d) % m] += dp[m][r];
+                }
+                next[m][d % m] += 1;
+            }
+            dp = next;
+            if d > 0 {
+                ans += dp[d][0];
+            }
+        }
+        ans
+    }
+}
+
+// ---- count_substrings_divisible_by_last_digit_brute.kara ----
+
+fn a2_count_substrings_divisible_by_last_digit(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut ans: i64 = 0;
+    for start in 0..bytes.len() {
+        let mut value: i64 = 0;
+        for end in start..bytes.len() {
+            let d = bytes[end] as i64 - 48;
+            value = (value * 10 + d) % 2520;
+            if d > 0 and value % d == 0 {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The literal oracle: every substring's exact
+// value, tested against its own last digit.
+fn oracle(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut ans: i64 = 0;
+    for start in 0..bytes.len() {
+        let mut value: i64 = 0;
+        for end in start..bytes.len() {
+            let d = bytes[end] as i64 - 48;
+            value = value * 10 + d;
+            if d > 0 and value % d == 0 {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+// How many digits of s are non-zero: each is a
+// one-digit substring divisible by itself, so this
+// is a lower bound on the answer.
+fn nonzero_digits(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut count: i64 = 0;
+    for i in 0..bytes.len() {
+        if bytes[i] != 48 {
+            count += 1;
+        }
+    }
+    count
+}
+
+// How many substrings end in a non-zero digit:
+// only those can count, so this is an upper bound.
+fn ending_nonzero(s: String) -> i64 {
+    let bytes = s.bytes();
+    let mut count: i64 = 0;
+    for i in 0..bytes.len() {
+        if bytes[i] != 48 {
+            count += i + 1;
+        }
+    }
+    count
+}
+
+// A string of n copies of one digit character.
+fn repeated(digit: u8, n: i64) -> String {
+    let mut bytes: Vec[u8] = Vec.new();
+    for _i in 0..n {
+        bytes.push(digit);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+// The substring s[start..end] as its own string.
+fn slice(s: String, start: i64, end: i64) -> String {
+    let bytes = s.bytes();
+    let mut out: Vec[u8] = Vec.new();
+    for i in start..end {
+        out.push(bytes[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the three examples, zero
+    // and one digits, each divisibility rule in
+    // isolation (4, 8, 6, 9, 2, 5, 7), leading
+    // zeros, all ten digits, and the empty string
+    // -- on all three arms and the oracle.
+    let fixed: Vec[(String, i64)] = [("12936", 11), ("5701283", 18), ("1010101010", 25), ("0", 0), ("1", 1), ("10", 1), ("14", 2), ("128", 5), ("36", 3), ("999", 6), ("2222", 10), ("70", 1), ("77", 3), ("1001", 5), ("123456789", 20), ("9081726354", 35), ("1111100000", 15), ("", 0)];
+    for (s, want) in fixed.iter() {
+        t.eq(a0_count_substrings_divisible_by_last_digit(s), want);
+        t.eq(Solution.count_substrings_divisible_by_last_digit(s), want);
+        t.eq(a2_count_substrings_divisible_by_last_digit(s), want);
+        t.eq(oracle(s), want);
+    }
+    let mut seed = 3448;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut bytes: Vec[u8] = Vec.new();
+        for _i in 0..n {
+            bytes.push((48 + next_random(mut seed) % 10) as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        let want = oracle(s);
+        let a0 = a0_count_substrings_divisible_by_last_digit(s);
+        let a1 = Solution.count_substrings_divisible_by_last_digit(s);
+        let a2 = a2_count_substrings_divisible_by_last_digit(s);
+        t.eq(a0, want); // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: at least the non-zero single
+        // digits, at most the substrings ending in
+        // a non-zero digit.
+        t.yes(want >= nonzero_digits(s));
+        t.yes(want <= ending_nonzero(s));
+        // P3 appending a zero changes nothing: the
+        // new substrings all end in that zero.
+        t.eq(a0_count_substrings_divisible_by_last_digit(f"{s}0"), want);
+        // P4 prepending a zero can only add: the
+        // substrings starting at the new zero have
+        // the same values as prefixes of s.
+        t.yes(Solution.count_substrings_divisible_by_last_digit(f"0{s}") >= want);
+        // P5 appending a one adds exactly n + 1:
+        // every substring ending at that one counts.
+        t.eq(a2_count_substrings_divisible_by_last_digit(f"{s}1"), want + n + 1);
+        // P6 a string of n ones: every substring
+        // ends in 1, so all n(n+1)/2 count.
+        t.eq(a0_count_substrings_divisible_by_last_digit(repeated(49, n)), n * (n + 1) / 2);
+        // P7 a string of n zeros: no substring ends
+        // in a non-zero digit.
+        t.eq(Solution.count_substrings_divisible_by_last_digit(repeated(48, n)), 0);
+        // P8 the first digit alone counts iff it is
+        // non-zero.
+        let first = slice(s, 0, 1);
+        let first_want = if first == "0" {
+            0
+        } else {
+            1
+        };
+        t.eq(a2_count_substrings_divisible_by_last_digit(first), first_want);
+        t.eq(a0, a1); // P9 arms agree
+        t.eq(a0, a2);
+        // P10 splitting can only lose substrings:
+        // those inside either half are substrings
+        // of the whole, and the crossing ones are
+        // extra.
+        let half = n / 2;
+        let left = a0_count_substrings_divisible_by_last_digit(slice(s, 0, half));
+        let right = a0_count_substrings_divisible_by_last_digit(slice(s, half, n));
+        t.yes(want >= left + right);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

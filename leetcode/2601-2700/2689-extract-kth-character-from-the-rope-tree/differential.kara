@@ -1,0 +1,311 @@
+// LeetCode #2689: Extract Kth Character From the Rope Tree --
+// differential test of the three arms against a literal oracle,
+// with eight more properties. Cases are random ropes from the
+// LCG (1..10 leaves of 1..4 lowercase letters, balanced, k
+// uniform over the represented string), the same generation
+// shape as each arm's harness.
+
+shared struct RopeTreeNode {
+    len: i64,
+    val: String,
+    left: Option[RopeTreeNode],
+    right: Option[RopeTreeNode],
+}
+
+// ---- extract_kth_character.kara ----
+
+fn a0_leaf(s: own String) -> RopeTreeNode {
+    RopeTreeNode { len: 0, val: s, left: None, right: None }
+}
+
+fn a0_subtree_len(node: RopeTreeNode) -> i64 {
+    if node.len > 0 { node.len } else { node.val.len() }
+}
+
+fn a0_internal(left: Option[RopeTreeNode],
+        right: Option[RopeTreeNode]) -> RopeTreeNode {
+    let mut total = 0;
+    match left {
+        Some(l) => { total += a0_subtree_len(l); }
+        None => {}
+    }
+    match right {
+        Some(r) => { total += a0_subtree_len(r); }
+        None => {}
+    }
+    RopeTreeNode { len: total, val: "", left: left, right: right }
+}
+
+fn a0_build_balanced(leaves: Vec[String], lo: i64,
+        hi: i64) -> RopeTreeNode {
+    if hi - lo == 1 { return a0_leaf(leaves[lo].clone()); }
+    let mid = (lo + hi) / 2;
+    a0_internal(Some(a0_build_balanced(leaves, lo, mid)),
+                 Some(a0_build_balanced(leaves, mid, hi)))
+}
+
+fn a0_get_kth_character(root: RopeTreeNode, k0: i64) -> char {
+    let mut node = root;
+    let mut k = k0;
+    loop {
+        if node.len == 0 {
+            return node.val.char_at(k - 1).unwrap();
+        }
+        let left_len = match node.left {
+            Some(l) => a0_subtree_len(l),
+            None => 0,
+        };
+        if k <= left_len {
+            node = node.left.unwrap();
+        } else {
+            k -= left_len;
+            node = node.right.unwrap();
+        }
+    }
+}
+
+// ---- extract_kth_character_solution.kara ----
+
+fn a1_leaf(s: own String) -> RopeTreeNode {
+    RopeTreeNode { len: 0, val: s, left: None, right: None }
+}
+
+fn a1_subtree_len(node: RopeTreeNode) -> i64 {
+    if node.len > 0 { node.len } else { node.val.len() }
+}
+
+fn a1_internal(left: Option[RopeTreeNode],
+        right: Option[RopeTreeNode]) -> RopeTreeNode {
+    let mut total = 0;
+    match left {
+        Some(l) => { total += a1_subtree_len(l); }
+        None => {}
+    }
+    match right {
+        Some(r) => { total += a1_subtree_len(r); }
+        None => {}
+    }
+    RopeTreeNode { len: total, val: "", left: left, right: right }
+}
+
+fn a1_build_balanced(leaves: Vec[String], lo: i64,
+        hi: i64) -> RopeTreeNode {
+    if hi - lo == 1 { return a1_leaf(leaves[lo].clone()); }
+    let mid = (lo + hi) / 2;
+    a1_internal(Some(a1_build_balanced(leaves, lo, mid)),
+                 Some(a1_build_balanced(leaves, mid, hi)))
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn get_kth_character(root: RopeTreeNode, k: i64) -> char {
+        let mut leaves: Vec[String] = Vec.new();
+        let mut stack: Vec[RopeTreeNode] = Vec.new();
+        stack.push(root);
+        while stack.len() > 0 {
+            let node = stack.pop().unwrap();
+            if node.len == 0 {
+                leaves.push(node.val.clone());
+            } else {
+                match node.right {
+                    Some(r) => { stack.push(r); }
+                    None => {}
+                }
+                match node.left {
+                    Some(l) => { stack.push(l); }
+                    None => {}
+                }
+            }
+        }
+        let mut rest = k;
+        for text in leaves.iter() {
+            if rest <= text.len() {
+                return text.char_at(rest - 1).unwrap();
+            }
+            rest -= text.len();
+        }
+        leaves[leaves.len() - 1].char_at(0).unwrap()
+    }
+}
+
+// ---- extract_kth_character_brute.kara ----
+
+fn a2_leaf(s: own String) -> RopeTreeNode {
+    RopeTreeNode { len: 0, val: s, left: None, right: None }
+}
+
+fn a2_subtree_len(node: RopeTreeNode) -> i64 {
+    if node.len > 0 { node.len } else { node.val.len() }
+}
+
+fn a2_internal(left: Option[RopeTreeNode],
+        right: Option[RopeTreeNode]) -> RopeTreeNode {
+    let mut total = 0;
+    match left {
+        Some(l) => { total += a2_subtree_len(l); }
+        None => {}
+    }
+    match right {
+        Some(r) => { total += a2_subtree_len(r); }
+        None => {}
+    }
+    RopeTreeNode { len: total, val: "", left: left, right: right }
+}
+
+fn a2_build_balanced(leaves: Vec[String], lo: i64,
+        hi: i64) -> RopeTreeNode {
+    if hi - lo == 1 { return a2_leaf(leaves[lo].clone()); }
+    let mid = (lo + hi) / 2;
+    a2_internal(Some(a2_build_balanced(leaves, lo, mid)),
+                 Some(a2_build_balanced(leaves, mid, hi)))
+}
+
+fn a2_materialise(node: RopeTreeNode) -> String {
+    if node.len == 0 { return node.val.clone(); }
+    let left = match node.left {
+        Some(l) => a2_materialise(l),
+        None => "",
+    };
+    let right = match node.right {
+        Some(r) => a2_materialise(r),
+        None => "",
+    };
+    left + right
+}
+
+fn a2_get_kth_character(root: RopeTreeNode, k: i64) -> char {
+    a2_materialise(root).char_at(k - 1).unwrap()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: join the leaf strings the tree was built from
+// and index the result -- S[root] read off the statement, with
+// no tree walk, no stored lengths and no materialisation of
+// the node structure any arm performs.
+fn oracle(leaves: Vec[String], k: i64) -> char {
+    leaves.join("").char_at(k - 1).unwrap()
+}
+
+fn mirror(node: RopeTreeNode) -> RopeTreeNode {
+    if node.len == 0 { return a0_leaf(node.val.clone()); }
+    let left = match node.right {
+        Some(r) => Some(mirror(r)),
+        None => None,
+    };
+    let right = match node.left {
+        Some(l) => Some(mirror(l)),
+        None => None,
+    };
+    a0_internal(left, right)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq_char(mut ref self, a: char, b: char) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let alphabet = "abcdefghijklmnopqrstuvwxyz";
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2689;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 10;
+        let mut leaves: Vec[String] = Vec.new();
+        let mut total = 0;
+        for _leaf in 0..n {
+            let m = 1 + next_random(mut seed) % 4;
+            let mut s = String.new();
+            for _ch in 0..m {
+                s.push(alphabet.char_at(
+                    next_random(mut seed) % 26).unwrap());
+            }
+            total += m;
+            leaves.push(s);
+        }
+        let k = 1 + next_random(mut seed) % total;
+        let root = a0_build_balanced(leaves, 0, n);
+        let want = oracle(leaves, k);
+        let a0 = a0_get_kth_character(root, k);
+        let a1 = Solution1.get_kth_character(root, k);
+        let a2 = a2_get_kth_character(root, k);
+        t.eq_char(a0, want);  // P1 arms = literal oracle
+        t.eq_char(a1, want);
+        t.eq_char(a2, want);
+        // P2 the ends of S[root] are the first leaf's first
+        // character and the last leaf's last character.
+        t.eq_char(a0_get_kth_character(root, 1),
+                  oracle(leaves, 1));
+        t.eq_char(a0_get_kth_character(root, total),
+                  oracle(leaves, total));
+        // P3 leaf boundaries: the last character of the first
+        // leaf and the first character of the last leaf sit at
+        // their cumulative positions.
+        let first_len = leaves[0].len();
+        t.eq_char(a1_boundary(root, first_len),
+                  oracle(leaves, first_len));
+        let last_start = total - leaves[n - 1].len() + 1;
+        t.eq_char(a1_boundary(root, last_start),
+                  oracle(leaves, last_start));
+        // P4 appending a leaf on the right leaves old answers
+        // in place and puts the new leaf after them.
+        let appended = a0_internal(Some(root),
+                                   Some(a0_leaf("zq")));
+        t.eq_char(Solution1.get_kth_character(appended, k), want);
+        t.eq_char(Solution1.get_kth_character(appended,
+                                              total + 1), 'z');
+        t.eq_char(Solution1.get_kth_character(appended,
+                                              total + 2), 'q');
+        // P5 prepending a leaf on the left shifts every old
+        // answer by the new leaf's length.
+        let prepended = a0_internal(Some(a0_leaf("zq")),
+                                    Some(root));
+        t.eq_char(a2_get_kth_character(prepended, k + 2), want);
+        t.eq_char(a2_get_kth_character(prepended, 1), 'z');
+        // P6 mirroring the tree reverses the leaf order (each
+        // leaf's own characters stay put), so the mirror
+        // answers as the oracle over the reversed leaf list.
+        let mut reversed: Vec[String] = Vec.new();
+        for i in 0..n {
+            reversed.push(leaves[n - 1 - i].clone());
+        }
+        t.eq_char(a0_get_kth_character(mirror(root), k),
+                  oracle(reversed, k));
+        // P7 a one-child wrapper, on either side, changes
+        // nothing: S[wrapper] is S[root].
+        let wrap_left = a0_internal(Some(root), None);
+        let wrap_right = a0_internal(None, Some(root));
+        t.eq_char(Solution1.get_kth_character(wrap_left, k),
+                  want);
+        t.eq_char(a2_get_kth_character(wrap_right, k), want);
+        // P8 the rope beside itself answers the same at k and
+        // at k + total.
+        let doubled = a0_internal(Some(root), Some(root));
+        t.eq_char(a0_get_kth_character(doubled, k), want);
+        t.eq_char(a0_get_kth_character(doubled, k + total),
+                  want);
+        t.eq_char(a0, a1);  // P9 arms agree
+        t.eq_char(a0, a2);
+        check = (check * 131 + total) % 1000000007;
+        check = (check * 131 + k) % 1000000007;
+        check = (check * 131 + want as i64) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+// P3 goes through the Solution arm under a plain name, so the
+// property reads as a statement about boundaries, not arms.
+fn a1_boundary(root: RopeTreeNode, k: i64) -> char {
+    Solution1.get_kth_character(root, k)
+}

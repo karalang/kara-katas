@@ -1,0 +1,308 @@
+// LeetCode #3524: Find X Value of
+// Array I -- differential test of the
+// three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random arrays from the LCG
+// (seed 3524), generated exactly as in
+// the arms' harness: length in 1..=12
+// drawn first, then k in 1..=5, then
+// values in 1..=10.
+
+// ---- find_x_value.kara ----
+
+fn a0_find_x_value(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut dp = Vec.filled(k, 0);
+    let mut ndp = Vec.filled(k, 0);
+    let mut result = Vec.filled(k, 0);
+    for x in nums.iter() {
+        let v = *x % k;
+        for r in 0..k {
+            ndp[r] = 0;
+        }
+        ndp[v] += 1;
+        for r in 0..k {
+            ndp[(r * v) % k] += dp[r];
+        }
+        for r in 0..k {
+            result[r] += ndp[r];
+        }
+        let tmp = dp;
+        dp = ndp;
+        ndp = tmp;
+    }
+    result
+}
+
+
+// ---- find_x_value_solution.kara ----
+
+struct Summary {
+    prod: i64,
+    pref: Vec[i64],
+    suff: Vec[i64],
+    sub: Vec[i64],
+}
+
+fn leaf(v: i64, k: i64) -> Summary {
+    let mut unit = Vec.filled(k, 0);
+    unit[v % k] = 1;
+    Summary {
+        prod: v % k,
+        pref: unit.clone(),
+        suff: unit.clone(),
+        sub: unit,
+    }
+}
+
+fn merge(left: Summary, right: Summary,
+        k: i64) -> Summary {
+    let mut pref = left.pref.clone();
+    let mut suff = right.suff.clone();
+    let mut sub: Vec[i64] = [];
+    for r in 0..k {
+        sub.push(left.sub[r] + right.sub[r]);
+    }
+    for r in 0..k {
+        pref[(left.prod * r) % k] += right.pref[r];
+        suff[(r * right.prod) % k] += left.suff[r];
+    }
+    for a in 0..k {
+        for b in 0..k {
+            sub[(a * b) % k] +=
+                left.suff[a] * right.pref[b];
+        }
+    }
+    Summary {
+        prod: (left.prod * right.prod) % k,
+        pref: pref,
+        suff: suff,
+        sub: sub,
+    }
+}
+
+// The summary of nums[lo..hi], which
+// must be non-empty.
+fn summarize(nums: ref Vec[i64], lo: i64,
+        hi: i64, k: i64) -> Summary {
+    if hi - lo == 1 {
+        return leaf(nums[lo], k);
+    }
+    let mid = (lo + hi) / 2;
+    merge(summarize(nums, lo, mid, k),
+        summarize(nums, mid, hi, k), k)
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_x_value(nums: ref Vec[i64],
+            k: i64) -> Vec[i64] {
+        if nums.len() == 0 {
+            return Vec.filled(k, 0);
+        }
+        summarize(nums, 0, nums.len(), k).sub
+    }
+}
+
+
+// ---- find_x_value_brute.kara ----
+
+fn a2_find_x_value(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let mut result = Vec.filled(k, 0);
+    for start in 0..nums.len() {
+        for end in start..nums.len() {
+            let mut prod: i64 = 1 % k;
+            for i in start..=end {
+                prod = (prod * (nums[i] % k)) % k;
+            }
+            result[prod] += 1;
+        }
+    }
+    result
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: enumerate subarrays by
+// their right end, walking the left end
+// backwards from it and carrying the
+// running product remainder. Every
+// non-empty subarray is tallied exactly
+// once, when the walk reaches its left
+// end. No ending-at DP state (the star
+// arm), no segment summaries (the
+// solution arm), and no fresh product
+// per subarray (the brute arm).
+fn oracle(nums: ref Vec[i64], k: i64) -> Vec[i64] {
+    let mut result = Vec.filled(k, 0);
+    for end in 0..nums.len() {
+        let mut prod: i64 = 1 % k;
+        for start in (0..=end).rev() {
+            prod = (prod * (nums[start] % k)) % k;
+            result[prod] += 1;
+        }
+    }
+    result
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqv(mut ref self, a: ref Vec[i64],
+            b: ref Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 5;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 10);
+    }
+    (nums, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3524;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        let n = nums.len();
+        let total = n * (n + 1) / 2;
+        let want = oracle(nums, k);
+        let a0 = a0_find_x_value(nums, k);
+        let a1 = Solution1.find_x_value(nums, k);
+        let a2 = a2_find_x_value(nums, k);
+        t.eqv(a0, want);  // P1 arms = oracle
+        t.eqv(a1, want);
+        t.eqv(a2, want);
+        // P2 every non-empty subarray is
+        // counted exactly once.
+        let mut sum: i64 = 0;
+        for x in want.iter() {
+            sum += *x;
+        }
+        t.eqi(sum, total);
+        // P3 the answer has one entry per
+        // remainder, none negative.
+        t.eqi(want.len(), k);
+        let mut nonneg = true;
+        for x in want.iter() {
+            if *x < 0 {
+                nonneg = false;
+            }
+        }
+        t.yes(nonneg);
+        // P4 with k = 1 every product
+        // leaves remainder 0.
+        t.eqv(a0_find_x_value(nums, 1), [total]);
+        // P5 scaling every element by k
+        // makes every product divisible
+        // by k.
+        let scaled: Vec[i64] =
+            nums.iter().map(|x| *x * k).collect();
+        let mut all_zero = Vec.filled(k, 0);
+        all_zero[0] = total;
+        t.eqv(Solution1.find_x_value(scaled, k),
+            all_zero);
+        // P6 only remainders matter: adding
+        // k to every element, or reducing
+        // every element modulo k, changes
+        // nothing.
+        let shifted: Vec[i64] =
+            nums.iter().map(|x| *x + k).collect();
+        t.eqv(a0_find_x_value(shifted, k), want);
+        let reduced: Vec[i64] =
+            nums.iter().map(|x| *x % k).collect();
+        t.eqv(a2_find_x_value(reduced, k), want);
+        // P7 appending a multiple of k: the
+        // n + 1 new subarrays all end at it,
+        // so all leave remainder 0, and the
+        // old counts are untouched.
+        let mut appended = nums.clone();
+        appended.push(k);
+        let mut want_appended = want.clone();
+        want_appended[0] += n + 1;
+        t.eqv(a0_find_x_value(appended, k),
+            want_appended);
+        // P8 prepending a multiple of k is
+        // symmetric: the n + 1 new
+        // subarrays all start at it.
+        let mut prepended: Vec[i64] = [k];
+        for x in nums.iter() {
+            prepended.push(*x);
+        }
+        t.eqv(Solution1.find_x_value(prepended, k),
+            want_appended);
+        // P9 an all-ones array: every
+        // product is 1.
+        let mut ones_want = Vec.filled(k, 0);
+        ones_want[1 % k] = total;
+        t.eqv(a2_find_x_value(Vec.filled(n, 1), k),
+            ones_want);
+        // P10 reversing the array bijects
+        // subarrays with subarrays of the
+        // same product.
+        let reversed: Vec[i64] =
+            nums.iter().rev().collect();
+        t.eqv(a0_find_x_value(reversed, k), want);
+        // P11 joining two copies with a
+        // multiple of k between them: each
+        // copy contributes its own counts,
+        // and every subarray touching the
+        // separator -- (n + 1) choices of
+        // left end times (n + 1) of right
+        // end -- leaves remainder 0.
+        let mut joined = nums.clone();
+        joined.push(k);
+        for x in nums.iter() {
+            joined.push(*x);
+        }
+        let mut want_joined: Vec[i64] = [];
+        for r in 0..k {
+            want_joined.push(2 * want[r]);
+        }
+        want_joined[0] += (n + 1) * (n + 1);
+        t.eqv(Solution1.find_x_value(joined, k),
+            want_joined);
+        // P12 the empty array (out of
+        // constraint) answers all zeros on
+        // every arm.
+        let empty: Vec[i64] = [];
+        let zeros = Vec.filled(k, 0);
+        t.eqv(a0_find_x_value(empty, k), zeros);
+        t.eqv(Solution1.find_x_value(empty, k),
+            zeros);
+        t.eqv(a2_find_x_value(empty, k), zeros);
+        // P13 a single element lands
+        // entirely on its own remainder.
+        let mut unit = Vec.filled(k, 0);
+        unit[nums[0] % k] = 1;
+        t.eqv(a2_find_x_value([nums[0]], k), unit);
+        t.eqv(a0, a1);  // P14 arms agree
+        t.eqv(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + *x) % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,563 @@
+// LeetCode #2590: Design a Todo List --
+// differential test of the three arms against a literal
+// oracle model, with seven more properties. Sequences
+// use the harness recipe (1..40 calls, users 1..5, due
+// dates 1..20 with ties, tag masks over P0..P3,
+// completions of ids 1..15), except descriptions are
+// unique per add -- D0, D1, ... in add order -- so a
+// returned description identifies its task and ordering
+// and removal can be checked by name. The oracle is a
+// flat record list answered by filtering and sorting a
+// clone on every query; it shares no storage shape with
+// any arm. Complete calls are additionally checked
+// against the first arm's own get_all_tasks snapshot
+// before and after, and every sequence ends with a full
+// final comparison for users 1..5.
+
+// ---- todo_list.kara ----
+// LeetCode #2590: Design a Todo List --
+// the star arm: tasks grouped by owner in a
+// `Map[user_id, Vec[Task0]]`, in insertion order, with a
+// single counter handing out ids from 1 across all users.
+// Queries clone the owner's unfinished tasks, sort the
+// clones by (due date, id) -- the id tie-break matters
+// only outside the stated constraints, which promise
+// unique due dates, but the harness exercises ties -- and
+// return their descriptions; the tag query filters by tag
+// membership first. Completing scans only the named
+// user's list, so a task belonging to someone else, an
+// unknown id, and an already-completed task are all
+// no-ops by construction. A duplicated tag on one task
+// still lists it once, because membership is a yes/no
+// test, not a count.
+// add O(1), queries O(k log k) in the owner's tasks k,
+// complete O(k).
+
+#[derive(Clone)]
+struct Task0 {
+    id: i64,
+    due: i64,
+    desc: String,
+    tags: Vec[String],
+    done: bool,
+}
+
+struct TodoList0 {
+    next_id: i64,
+    users: Map[i64, Vec[Task0]],
+}
+
+impl TodoList0 {
+    fn new() -> TodoList0 {
+        TodoList0 { next_id: 1, users: Map.new() }
+    }
+
+    fn add_task(mut ref self, user_id: i64, desc: own String,
+                due: i64, tags: own Vec[String]) -> i64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.users.entry(user_id).or_insert(Vec.new()).push(
+            Task0 { id: id, due: due, desc: desc, tags: tags,
+                   done: false });
+        id
+    }
+
+    fn get_all_tasks(ref self, user_id: i64) -> Vec[String] {
+        match self.users.get(user_id) {
+            Some(tasks) => {
+                let mut open: Vec[Task0] = tasks.iter()
+                    .filter(|t| not t.done)
+                    .map(|t| t.clone()).collect();
+                open.sort_by(|a, b| {
+                    if a.due != b.due { a.due.cmp(b.due) }
+                    else { a.id.cmp(b.id) }
+                });
+                open.iter().map(|t| t.desc.clone()).collect()
+            }
+            None => Vec.new(),
+        }
+    }
+
+    fn get_tasks_for_tag(ref self, user_id: i64,
+                         tag: String) -> Vec[String] {
+        match self.users.get(user_id) {
+            Some(tasks) => {
+                let mut open: Vec[Task0] = tasks.iter()
+                    .filter(|t| not t.done and t.tags.contains(tag))
+                    .map(|t| t.clone()).collect();
+                open.sort_by(|a, b| {
+                    if a.due != b.due { a.due.cmp(b.due) }
+                    else { a.id.cmp(b.id) }
+                });
+                open.iter().map(|t| t.desc.clone()).collect()
+            }
+            None => Vec.new(),
+        }
+    }
+
+    fn complete_task(mut ref self, user_id: i64, task_id: i64) {
+        match self.users.get_mut(user_id) {
+            Some(tasks) => {
+                for task in tasks.iter_mut() {
+                    if task.id == task_id {
+                        task.done = true;
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+// ---- todo_list_solution.kara ----
+// LeetCode #2590: Design a Todo List --
+// the Solution arm: each user's tasks kept already in
+// answer order in a `SortedMap[(due, id), Task1]`, the
+// users themselves in a `Map`. The (due, id) key makes
+// the order total even when due dates tie, which the
+// stated constraints rule out but the harness exercises.
+// Queries then never sort: they walk the user's map in
+// key order and collect the unfinished descriptions, the
+// tag query also testing tag membership. Completing has
+// to find the task's due date first -- one scan of the
+// user's map for the id -- then mark it through
+// `get_mut` on its key; a task owned by someone else is
+// simply not in the named user's map, and an unknown or
+// already-completed id changes nothing.
+// add O(log k), queries O(k), complete O(k) in the
+// owner's tasks k.
+
+#[derive(Clone)]
+struct Task1 {
+    id: i64,
+    due: i64,
+    desc: String,
+    tags: Vec[String],
+    done: bool,
+}
+
+struct TodoList1 {
+    next_id: i64,
+    users: Map[i64, SortedMap[(i64, i64), Task1]],
+}
+
+impl TodoList1 {
+    fn new() -> TodoList1 {
+        TodoList1 { next_id: 1, users: Map.new() }
+    }
+
+    fn add_task(mut ref self, user_id: i64, desc: own String,
+                due: i64, tags: own Vec[String]) -> i64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.users.entry(user_id).or_insert(SortedMap.new())
+            .insert((due, id),
+                    Task1 { id: id, due: due, desc: desc,
+                           tags: tags, done: false });
+        id
+    }
+
+    fn get_all_tasks(ref self, user_id: i64) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        match self.users.get(user_id) {
+            Some(tasks) => {
+                for (_, task) in tasks.iter() {
+                    if not task.done {
+                        out.push(task.desc.clone());
+                    }
+                }
+            }
+            None => {}
+        }
+        out
+    }
+
+    fn get_tasks_for_tag(ref self, user_id: i64,
+                         tag: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        match self.users.get(user_id) {
+            Some(tasks) => {
+                for (_, task) in tasks.iter() {
+                    if not task.done and task.tags.contains(tag) {
+                        out.push(task.desc.clone());
+                    }
+                }
+            }
+            None => {}
+        }
+        out
+    }
+
+    fn complete_task(mut ref self, user_id: i64, task_id: i64) {
+        match self.users.get_mut(user_id) {
+            Some(tasks) => {
+                let mut key = (0, 0);
+                let mut found = false;
+                for (k, task) in tasks.iter() {
+                    if task.id == task_id {
+                        key = k;
+                        found = true;
+                    }
+                }
+                if found {
+                    match tasks.get_mut(key) {
+                        Some(task) => { task.done = true; }
+                        None => {}
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+// ---- todo_list_brute.kara ----
+// LeetCode #2590: Design a Todo List --
+// the brute arm: every task in one flat `Vec`, owner
+// recorded on the task, and each operation read
+// literally as a scan. Adding appends with the next id
+// from the shared counter. A query makes repeated passes
+// over the whole list, each pass picking the unfinished
+// task of the named user (with the tag, for the tag
+// query) smallest by (due date, id) among those not yet
+// emitted -- selection instead of sorting, so no order
+// is ever maintained. Completing scans for the one task
+// whose id and owner both match and marks it; anything
+// else matches nothing and changes nothing.
+// add O(1), queries O(n^2) in all tasks n, complete O(n);
+// the harness keeps sequences short.
+
+#[derive(Clone)]
+struct Task2 {
+    owner: i64,
+    id: i64,
+    due: i64,
+    desc: String,
+    tags: Vec[String],
+    done: bool,
+}
+
+struct TodoList2 {
+    next_id: i64,
+    tasks: Vec[Task2],
+}
+
+impl TodoList2 {
+    fn new() -> TodoList2 {
+        TodoList2 { next_id: 1, tasks: Vec.new() }
+    }
+
+    fn add_task(mut ref self, user_id: i64, desc: own String,
+                due: i64, tags: own Vec[String]) -> i64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.tasks.push(Task2 { owner: user_id, id: id, due: due,
+                               desc: desc, tags: tags,
+                               done: false });
+        id
+    }
+
+    // the shared literal query: `tag` empty means every
+    // unfinished task of the user, otherwise only those
+    // carrying it (a real tag is never empty)
+    fn query(ref self, user_id: i64, tag: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        let mut emitted: Vec[bool] = Vec.new();
+        for _ in 0..self.tasks.len() { emitted.push(false); }
+        loop {
+            let mut best = -1;
+            for i in 0..self.tasks.len() {
+                let task = ref self.tasks[i];
+                if not emitted[i] and not task.done
+                    and task.owner == user_id
+                    and (tag == "" or task.tags.contains(tag)) {
+                    if best < 0
+                        or task.due < self.tasks[best].due
+                        or (task.due == self.tasks[best].due
+                            and task.id < self.tasks[best].id) {
+                        best = i;
+                    }
+                }
+            }
+            if best < 0 { break; }
+            emitted[best] = true;
+            out.push(self.tasks[best].desc.clone());
+        }
+        out
+    }
+
+    fn get_all_tasks(ref self, user_id: i64) -> Vec[String] {
+        self.query(user_id, "")
+    }
+
+    fn get_tasks_for_tag(ref self, user_id: i64,
+                         tag: String) -> Vec[String] {
+        self.query(user_id, tag)
+    }
+
+    fn complete_task(mut ref self, user_id: i64, task_id: i64) {
+        for task in self.tasks.iter_mut() {
+            if task.owner == user_id and task.id == task_id {
+                task.done = true;
+            }
+        }
+    }
+}
+
+// ---- oracle and properties ----------------------------------------------
+
+#[derive(Clone)]
+struct OracleTask {
+    owner: i64,
+    id: i64,
+    due: i64,
+    code: i64,
+    mask: i64,
+    done: bool,
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, value: i64) -> i64 {
+    (check * 131 + value + 1) % 1000000007
+}
+
+fn tags_of(mask: i64) -> Vec[String] {
+    let mut tags: Vec[String] = Vec.new();
+    let mut rest = mask;
+    for t in 0..4 {
+        if rest % 2 == 1 { tags.push(f"P{t}"); }
+        rest = rest / 2;
+    }
+    tags
+}
+
+fn has_tag(mask: i64, tag: i64) -> bool {
+    let mut rest = mask;
+    for _ in 0..tag { rest = rest / 2; }
+    rest % 2 == 1
+}
+
+// the oracle query: tag -1 means all unfinished tasks of
+// the user, otherwise only those whose mask has the bit
+fn oracle_query(records: Vec[OracleTask], user: i64,
+                tag: i64) -> Vec[String] {
+    let mut open: Vec[OracleTask] = records.iter()
+        .filter(|t| t.owner == user and not t.done
+                and (tag < 0 or has_tag(t.mask, tag)))
+        .map(|t| t.clone()).collect();
+    open.sort_by(|a, b| {
+        if a.due != b.due { a.due.cmp(b.due) }
+        else { a.id.cmp(b.id) }
+    });
+    open.iter().map(|t| f"D{t.code}").collect()
+}
+
+fn code_of(records: Vec[OracleTask], desc: String) -> i64 {
+    for task in records.iter() {
+        if f"D{task.code}" == desc { return task.code; }
+    }
+    -1
+}
+
+// P3's check: the named tasks' (due, id) keys strictly
+// increase along the result
+fn sorted_ok(records: Vec[OracleTask],
+             names: Vec[String]) -> bool {
+    let mut prev_due = -1;
+    let mut prev_id = -1;
+    for name in names.iter() {
+        let mut due = -1;
+        let mut id = -1;
+        for task in records.iter() {
+            if f"D{task.code}" == name.clone() {
+                due = task.due;
+                id = task.id;
+            }
+        }
+        if due < prev_due
+            or (due == prev_due and id <= prev_id) {
+            return false;
+        }
+        prev_due = due;
+        prev_id = id;
+    }
+    true
+}
+
+fn subset_ok(part: Vec[String], whole: Vec[String]) -> bool {
+    for name in part.iter() {
+        if not whole.contains(name) { return false; }
+    }
+    true
+}
+
+// the harness recipe, five draws per call whatever the
+// kind
+fn random_ops(seed: mut ref i64) -> Vec[(i64, i64, i64, i64, i64)] {
+    let n = 1 + next_random(mut seed) % 40;
+    let mut ops: Vec[(i64, i64, i64, i64, i64)] = Vec.new();
+    for _ in 0..n {
+        let rk = next_random(mut seed);
+        let user = 1 + next_random(mut seed) % 5;
+        let ra = next_random(mut seed);
+        let rb = next_random(mut seed);
+        let rc = next_random(mut seed);
+        if rk % 10 < 5 {
+            ops.push((0, user, 1 + ra % 20, rb % 20, rc % 16));
+        } else if rk % 10 < 7 {
+            ops.push((1, user, 0, 0, 0));
+        } else if rk % 10 == 7 {
+            ops.push((2, user, ra % 4, 0, 0));
+        } else {
+            ops.push((3, user, 1 + ra % 15, 0, 0));
+        }
+    }
+    ops
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2590;
+    let mut check: i64 = 0;
+    for _ in 0..1500 {
+        let ops = random_ops(mut seed);
+        let mut arm0 = TodoList0.new();
+        let mut arm1 = TodoList1.new();
+        let mut arm2 = TodoList2.new();
+        let mut records: Vec[OracleTask] = Vec.new();
+        let mut adds: i64 = 0;
+        for (kind, user, a, b, c) in ops.iter() {
+            check = fold(check, kind + 10);
+            if kind == 0 {
+                let desc = f"D{adds}";
+                let id0 = arm0.add_task(user, desc.clone(), a,
+                                        tags_of(c));
+                let id1 = arm1.add_task(user, desc.clone(), a,
+                                        tags_of(c));
+                let id2 = arm2.add_task(user, desc, a,
+                                        tags_of(c));
+                // P2 ids run 1, 2, 3, ... across users
+                t.yes(id0 == adds + 1);
+                t.yes(id1 == adds + 1);
+                t.yes(id2 == adds + 1);
+                // P8 the arms agree
+                t.yes(id0 == id1 and id1 == id2);
+                records.push(OracleTask {
+                    owner: user, id: id0, due: a, code: adds,
+                    mask: c, done: false });
+                adds += 1;
+                check = fold(check, id0);
+            } else if kind == 1 or kind == 2 {
+                let want = oracle_query(records, user,
+                                        if kind == 1 { -1 }
+                                        else { a });
+                let got0 = if kind == 1 {
+                    arm0.get_all_tasks(user)
+                } else {
+                    arm0.get_tasks_for_tag(user, f"P{a}")
+                };
+                let got1 = if kind == 1 {
+                    arm1.get_all_tasks(user)
+                } else {
+                    arm1.get_tasks_for_tag(user, f"P{a}")
+                };
+                let got2 = if kind == 1 {
+                    arm2.get_all_tasks(user)
+                } else {
+                    arm2.get_tasks_for_tag(user, f"P{a}")
+                };
+                // P1 every arm equals the oracle
+                t.yes(got0 == want);
+                t.yes(got1 == want);
+                t.yes(got2 == want);
+                // P8 the arms agree
+                t.yes(got0 == got1 and got1 == got2);
+                // P3 results are in (due, id) order
+                t.yes(sorted_ok(records, got0));
+                if kind == 2 {
+                    // P4 a tag result is a subsequence of
+                    // the same user's full list, checked
+                    // here as subset plus P3's order
+                    t.yes(subset_ok(got0,
+                                    arm0.get_all_tasks(user)));
+                }
+                check = fold(check, want.len());
+                for desc in want.iter() {
+                    check = fold(check,
+                                 code_of(records, desc));
+                }
+            } else {
+                // completing: snapshot the first arm, then
+                // P5 a no-op completion (unknown id,
+                // another user's, already done) changes
+                // nothing, and P6 an applicable one removes
+                // exactly that task
+                let before = arm0.get_all_tasks(user);
+                let mut applicable = false;
+                let mut target = "";
+                for task in records.iter() {
+                    if task.owner == user and task.id == a
+                        and not task.done {
+                        applicable = true;
+                        target = f"D{task.code}";
+                    }
+                }
+                arm0.complete_task(user, a);
+                arm1.complete_task(user, a);
+                arm2.complete_task(user, a);
+                let after = arm0.get_all_tasks(user);
+                if applicable {
+                    t.yes(after.len() + 1 == before.len()
+                          and not after.contains(target));
+                } else {
+                    t.yes(after == before);
+                }
+                for task in records.iter_mut() {
+                    if task.owner == user and task.id == a {
+                        task.done = true;
+                    }
+                }
+                check = fold(check, 0);
+            }
+        }
+        // P7 an unknown user has no tasks, in every arm
+        t.yes(arm0.get_all_tasks(99).len() == 0
+              and arm0.get_tasks_for_tag(99, "P0").len() == 0);
+        t.yes(arm1.get_all_tasks(99).len() == 0
+              and arm1.get_tasks_for_tag(99, "P0").len() == 0);
+        t.yes(arm2.get_all_tasks(99).len() == 0
+              and arm2.get_tasks_for_tag(99, "P0").len() == 0);
+        // P1 again at the end, every user, both queries
+        for user in 1..6 {
+            let want = oracle_query(records, user, -1);
+            t.yes(arm0.get_all_tasks(user) == want);
+            t.yes(arm1.get_all_tasks(user) == want);
+            t.yes(arm2.get_all_tasks(user) == want);
+            let tag = user % 4;
+            let want_tag = oracle_query(records, user, tag);
+            t.yes(arm0.get_tasks_for_tag(user, f"P{tag}")
+                  == want_tag);
+            t.yes(arm1.get_tasks_for_tag(user, f"P{tag}")
+                  == want_tag);
+            t.yes(arm2.get_tasks_for_tag(user, f"P{tag}")
+                  == want_tag);
+        }
+    }
+    println(f"1500 sequences: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

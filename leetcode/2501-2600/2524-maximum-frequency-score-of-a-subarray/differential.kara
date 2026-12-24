@@ -1,0 +1,328 @@
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// differential test of the three arms against a distinct-list
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..9 elements, k in 1..=n, values mostly 1..6 with
+// 1000000 and 498999 mixed in so powers wrap the modulus).
+// The oracle assumes neither sliding state nor folds nor
+// first-occurrence scans: for every window it collects the
+// distinct values into a list, counts each by scanning the
+// window, multiplies it by itself that many times mod
+// 1e9+7, and sums, as the statement says.
+
+// ---- max_frequency_score.kara ----
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// the star arm: a sliding window whose score is maintained
+// incrementally. The window's frequencies live in a Map, and
+// sliding changes only two of them -- the leaving value's
+// count drops by one, the entering value's rises by one (and
+// when they are the same value nothing changes at all) -- so
+// the score is adjusted by swapping each touched value's old
+// a0_contribution x^old for its new one x^new, never resummed.
+// The powers themselves are cached in a second Map keyed by
+// (value, frequency): x^f is built from the cached x^(f-1)
+// by one modular multiplication, and because a frequency
+// only ever moves one step at a time, x^(f-1) is always
+// already cached when x^f is first asked for, so the
+// recursion never goes more than a step deep. Each distinct
+// value's cached frequencies are bounded by its total count
+// in the array, so the cache holds at most n entries. Every
+// multiplication is reduced mod 1e9+7 at once: both factors
+// are below the modulus (the value is reduced first), so
+// their product stays under about 1e18, inside i64 -- the
+// unreduced power, x up to 10^6 raised to a frequency up to
+// 10^5, would overflow any fixed width immediately. The
+// maximum is over the scores after the modulo, as the
+// statement says, which is why the third example's squared
+// 498999 (258 after the modulo) loses to 498999 + 1. A k
+// outside 1..=n, outside the stated constraints, answers 0
+// in all arms so the harnesses can exercise it.
+// O(n) time amortized, O(n) extra space for the two Maps.
+
+// x^f mod 1e9+7, from the cache; x^0 is 1 here, the seed
+// the recurrence multiplies up from (a value absent from
+// the window contributes 0, handled by `contribution`)
+fn a0_pow_cached(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { return 1; }
+    match cache.get((x, f)) {
+        Some(v) => v,
+        None => {
+            let v = a0_pow_cached(mut cache, x, f - 1) * (x % 1000000007) % 1000000007;
+            cache[(x, f)] = v;
+            v
+        }
+    }
+}
+
+// what a value occurring f times adds to the score
+fn a0_contribution(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { 0 } else { a0_pow_cached(mut cache, x, f) }
+}
+
+// move x's frequency by delta (+1 entering, -1 leaving) and
+// return the window score with x's a0_contribution swapped;
+// the result lies in (-mod, 2 * mod) before normalizing, so
+// one conditional add or subtract brings it back to range
+fn a0_bump(freq: mut ref Map[i64, i64], cache: mut ref Map[(i64, i64), i64],
+        score: i64, x: i64, delta: i64) -> i64 {
+    let old = *freq.get(x).unwrap_or(0);
+    let new = old + delta;
+    freq[x] = new;
+    let before = a0_contribution(mut cache, x, old);
+    let after = a0_contribution(mut cache, x, new);
+    let mut s = score - before + after;
+    if s < 0 { s += 1000000007; }
+    if s >= 1000000007 { s -= 1000000007; }
+    s
+}
+
+fn a0_max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or k > n { return 0; }
+    let mut freq: Map[i64, i64] = Map.new();
+    let mut cache: Map[(i64, i64), i64] = Map.new();
+    let mut score = 0;
+    for i in 0..k {
+        score = a0_bump(mut freq, mut cache, score, nums[i], 1);
+    }
+    let mut ans = score;
+    for i in k..n {
+        let leaving = nums[i - k];
+        let entering = nums[i];
+        if leaving != entering {
+            score = a0_bump(mut freq, mut cache, score, leaving, -1);
+            score = a0_bump(mut freq, mut cache, score, entering, 1);
+        }
+        if score > ans { ans = score; }
+    }
+    ans
+}
+
+
+// ---- max_frequency_score_solution.kara ----
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// the Solution1 arm: every window scored from scratch by
+// iterator folds. `nums.windows(k)` hands over each length-k
+// subarray in turn; a fold over the window builds its
+// frequency Map entry by entry, and a second fold over that
+// Map sums x^f mod 1e9+7 over the distinct values, the
+// power taken by binary exponentiation with every
+// multiplication reduced at once -- both factors below the
+// modulus, so each product stays under about 1e18, inside
+// i64. Nothing is carried from one window to the next: no
+// leaving/entering bookkeeping and no power cache, at the
+// price of recounting k elements per window where the star
+// arm touches two frequencies. The maximum is over the
+// scores after the modulo, as the statement says. A k
+// outside 1..=n, outside the stated constraints, answers 0.
+// O(n * k * log k) time, O(k) extra space per window.
+
+// x^f mod 1e9+7 by squaring; the base is reduced first so
+// no factor in any multiplication reaches the modulus
+fn a1_powmod(x: i64, f: i64) -> i64 {
+    let mut base = x % 1000000007;
+    let mut exp = f;
+    let mut result = 1;
+    while exp > 0 {
+        if exp % 2 == 1 {
+            result = result * base % 1000000007;
+        }
+        base = base * base % 1000000007;
+        exp = exp / 2;
+    }
+    result
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+        let n = nums.len();
+        if k <= 0 or k > n { return 0; }
+        let mut ans = 0;
+        for window in nums.windows(k) {
+            let freq = window.iter().fold(Map.new(), |m, x| {
+                let mut m = m;
+                *m.entry(x).or_insert(0) += 1;
+                m
+            });
+            let score = freq.iter().fold(0, |acc, (x, f)|
+                (acc + a1_powmod(x, f)) % 1000000007);
+            ans = ans.max(score);
+        }
+        ans
+    }
+}
+
+
+// ---- max_frequency_score_brute.kara ----
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// the brute arm: the definition, read literally. Every
+// length-k subarray is visited by its left end; inside it,
+// every position whose value has not occurred earlier in
+// the window is a distinct value, its frequency is counted
+// by scanning the whole window for it, and its contribution
+// is that value multiplied by itself frequency times,
+// reduced mod 1e9+7 after each multiplication (both factors
+// below the modulus once the value is reduced, so each
+// product stays under about 1e18, inside i64). No Map, no
+// cache, no state carried between windows -- the score is
+// summed from the statement's words each time, and the
+// largest score after the modulo is kept. A k outside
+// 1..=n, outside the stated constraints, answers 0.
+// O(n * k^2) time, O(1) extra space; the harness keeps
+// n <= 9 in its random cases, and the shown cases are
+// short too.
+
+fn a2_max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or k > n { return 0; }
+    let mut ans = 0;
+    for start in 0..(n - k + 1) {
+        let mut score = 0;
+        for i in start..(start + k) {
+            let x = nums[i];
+            // a distinct value is counted at its first
+            // occurrence in the window only
+            let mut first = true;
+            for j in start..i {
+                if nums[j] == x { first = false; }
+            }
+            if first {
+                let mut f = 0;
+                for j in start..(start + k) {
+                    if nums[j] == x { f += 1; }
+                }
+                let mut power = 1;
+                for _ in 0..f {
+                    power = power * (x % 1000000007) % 1000000007;
+                }
+                score = (score + power) % 1000000007;
+            }
+        }
+        if score > ans { ans = score; }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// every window's distinct values listed, counted, and raised
+// to their frequencies one multiplication at a time
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or k > n { return 0; }
+    let mut ans = 0;
+    for start in 0..(n - k + 1) {
+        let mut distinct: Vec[i64] = Vec.new();
+        for i in start..(start + k) {
+            if not distinct.iter().any(|y| y == nums[i]) {
+                distinct.push(nums[i]);
+            }
+        }
+        let mut score = 0;
+        for x in distinct.iter() {
+            let mut f = 0;
+            for i in start..(start + k) {
+                if nums[i] == x { f += 1; }
+            }
+            let mut power = 1;
+            for _ in 0..f {
+                power = power * (x % 1000000007) % 1000000007;
+            }
+            score = (score + power) % 1000000007;
+        }
+        if score > ans { ans = score; }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..9 elements, k in
+// 1..=n, values mostly 1..6 with 1000000 and 498999 mixed in
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let r = next_random(mut seed);
+        if r % 16 == 0 {
+            nums.push(1000000);
+        } else if r % 16 == 8 {
+            nums.push(498999);
+        } else {
+            nums.push(1 + r % 6);
+        }
+    }
+    (nums, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2524;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (nums, k) = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, k);
+        let a0 = a0_max_frequency_score(nums, k);
+        let a1 = Solution1.max_frequency_score(nums, k);
+        let a2 = a2_max_frequency_score(nums, k);
+        t.eq(a0, want);  // P1 arms = distinct-list oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is a score after the modulo, so it
+        // always lands in 0..1e9+7
+        t.yes(a0 >= 0 and a0 < 1000000007);
+        // P3 reversing the array changes nothing -- the
+        // windows are the same multisets in reverse order
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_max_frequency_score(reversed, k), a0);
+        // P4 at k = 1 every score is x^1, so the answer is
+        // the largest element, reduced mod 1e9+7
+        t.eq(a0_max_frequency_score(nums, 1),
+             nums.iter().max().unwrap_or(0) % 1000000007);
+        // P5 at k = n there is one window, the whole array,
+        // and the arms must match the oracle on it too
+        t.eq(a0_max_frequency_score(nums, n), oracle(nums, n));
+        // P6 appending or prepending an element only adds
+        // windows, never removes one, so the maximum score
+        // cannot drop
+        let mut appended = nums.clone();
+        appended.push(2);
+        t.yes(a0_max_frequency_score(appended, k) >= a0);
+        let mut prepended: Vec[i64] = [2];
+        for x in nums.iter() { prepended.push(x); }
+        t.yes(a0_max_frequency_score(prepended, k) >= a0);
+        // P7 an all-ones array scores 1^f = 1 at every window,
+        // whatever k is
+        let mut ones: Vec[i64] = Vec.new();
+        for _ in 0..n { ones.push(1); }
+        t.eq(a0_max_frequency_score(ones, k), 1);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

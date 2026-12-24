@@ -1,0 +1,3 @@
+module longest_common_prefix_after_one_removal_bench
+
+go 1.24

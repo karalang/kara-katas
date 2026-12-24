@@ -1,0 +1,378 @@
+// LeetCode #3418: Maximum Amount of Money Robot Can
+// Earn -- differential test of the three arms against
+// a move-mask oracle, with ten more properties. Cases
+// are random small grids from the LCG (m, n in 1..6,
+// values in -5..5), small enough for the brute arm to
+// enumerate every path and neutralize choice and for
+// the oracle to enumerate every move mask.
+
+// ---- maximum_amount_of_money_robot_can_earn.kara ----
+
+fn a0_maximum_amount(coins: Vec[Vec[i64]]) -> i64 {
+    if coins.len() == 0 or coins[0].len() == 0 {
+        return 0;
+    }
+    let m = coins.len();
+    let n = coins[0].len();
+    let neg = -1000000000;
+    let mut prev: Vec[Array[i64, 3]] = Vec.filled(n, [neg, neg, neg]);
+    for i in 0..m {
+        let mut cur: Vec[Array[i64, 3]] = Vec.filled(n, [neg, neg, neg]);
+        for j in 0..n {
+            let v = coins[i][j];
+            for k in 0..3 {
+                // best predecessor total in layer k, and
+                // in layer k - 1 for the neutralize step
+                let mut best = neg;
+                let mut best_prev_layer = neg;
+                if i == 0 and j == 0 {
+                    best = 0;
+                    best_prev_layer = 0;
+                } else {
+                    if i > 0 {
+                        best = best.max(prev[j][k]);
+                        if k > 0 {
+                            best_prev_layer = best_prev_layer.max(prev[j][k - 1]);
+                        }
+                    }
+                    if j > 0 {
+                        best = best.max(cur[j - 1][k]);
+                        if k > 0 {
+                            best_prev_layer = best_prev_layer.max(cur[j - 1][k - 1]);
+                        }
+                    }
+                }
+                let mut cand = best + v;
+                if v < 0 and k > 0 {
+                    cand = cand.max(best_prev_layer);
+                }
+                cur[j][k] = cand;
+            }
+        }
+        prev = cur;
+    }
+    prev[n - 1][2]
+}
+
+// ---- maximum_amount_of_money_robot_can_earn_solution.kara ----
+
+fn a1_dfs(
+    coins: ref Vec[Vec[i64]],
+    memo: mut ref Vec[Option[i64]],
+    i: i64,
+    j: i64,
+    k: i64,
+) -> i64 {
+    let m = coins.len();
+    let n = coins[0].len();
+    let idx = (i * n + j) * 3 + k;
+    match memo[idx] {
+        Some(saved) => return saved,
+        None => {}
+    }
+    let v = coins[i][j];
+    // the branches as (gain here, neutralizations
+    // left): pay v and keep k, or -- robber permitting
+    // -- gain 0 and spend one neutralization
+    let branches: Vec[(i64, i64)] = if v < 0 and k > 0 {
+        [(v, k), (0, k - 1)]
+    } else {
+        [(v, k)]
+    };
+    let mut ans = -1000000000;
+    for b in 0..branches.len() {
+        let (gain, left) = branches[b];
+        let mut after = 0;
+        if i != m - 1 or j != n - 1 {
+            after = -1000000000;
+            if i + 1 < m {
+                after = after.max(a1_dfs(coins, mut memo, i + 1, j, left));
+            }
+            if j + 1 < n {
+                after = after.max(a1_dfs(coins, mut memo, i, j + 1, left));
+            }
+        }
+        ans = ans.max(gain + after);
+    }
+    memo[idx] = Some(ans);
+    ans
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_amount(coins: Vec[Vec[i64]]) -> i64 {
+        if coins.len() == 0 or coins[0].len() == 0 {
+            return 0;
+        }
+        let mut memo: Vec[Option[i64]] =
+            Vec.filled(coins.len() * coins[0].len() * 3, None);
+        a1_dfs(coins, mut memo, 0, 0, 2)
+    }
+}
+
+// ---- maximum_amount_of_money_robot_can_earn_brute.kara ----
+
+fn a2_walk(
+    coins: ref Vec[Vec[i64]],
+    i: i64,
+    j: i64,
+    k: i64,
+    total: i64,
+) -> i64 {
+    let m = coins.len();
+    let n = coins[0].len();
+    let v = coins[i][j];
+    // the branches as (total after this cell,
+    // neutralizations left): pay v and keep k, or --
+    // robber permitting -- gain 0 and spend one
+    let branches: Vec[(i64, i64)] = if v < 0 and k > 0 {
+        [(total + v, k), (total, k - 1)]
+    } else {
+        [(total + v, k)]
+    };
+    let mut ans = -1000000000;
+    for b in 0..branches.len() {
+        let (here, left) = branches[b];
+        if i == m - 1 and j == n - 1 {
+            ans = ans.max(here);
+        } else {
+            if i + 1 < m {
+                ans = ans.max(a2_walk(coins, i + 1, j, left, here));
+            }
+            if j + 1 < n {
+                ans = ans.max(a2_walk(coins, i, j + 1, left, here));
+            }
+        }
+    }
+    ans
+}
+
+fn a2_maximum_amount(coins: Vec[Vec[i64]]) -> i64 {
+    if coins.len() == 0 or coins[0].len() == 0 {
+        return 0;
+    }
+    a2_walk(coins, 0, 0, 2, 0)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every move mask of length
+// m + n - 2 (bit 1 = down, bit 0 = right), keep the
+// masks with exactly m - 1 downs, walk each surviving
+// path collecting its cells, and score it directly:
+// the path sum minus its `neut` most negative cells,
+// which is what neutralizing optimally on a fixed
+// path gains. No arm does this: the star rolls DP
+// layers row by row, the solution arm recurses with a
+// memo table, and the brute branches on every
+// neutralize choice as it walks.
+fn oracle(coins: Vec[Vec[i64]], neut: i64) -> i64 {
+    if coins.len() == 0 or coins[0].len() == 0 {
+        return 0;
+    }
+    let m = coins.len();
+    let n = coins[0].len();
+    let steps = m + n - 2;
+    let mut masks = 1;
+    for _s in 0..steps {
+        masks *= 2;
+    }
+    let mut ans = -1000000000;
+    for mask in 0..masks {
+        // exactly m - 1 of the steps must go down
+        let mut downs = 0;
+        let mut bits = mask;
+        for _s in 0..steps {
+            downs += bits % 2;
+            bits /= 2;
+        }
+        if downs == m - 1 {
+            let mut i = 0;
+            let mut j = 0;
+            let mut total = 0;
+            let mut negs: Vec[i64] = Vec.new();
+            let mut rest = mask;
+            for _s in 0..steps {
+                let v = coins[i][j];
+                total += v;
+                if v < 0 {
+                    negs.push(v);
+                }
+                if rest % 2 == 1 {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+                rest /= 2;
+            }
+            let v = coins[i][j];
+            total += v;
+            if v < 0 {
+                negs.push(v);
+            }
+            negs.sort();
+            let mut score = total;
+            for t in 0..neut {
+                if t < negs.len() {
+                    score -= negs[t];
+                }
+            }
+            ans = ans.max(score);
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the long corridor: one row of 500 robbers at the
+    // constraint extreme. Two are neutralized, 498 are
+    // paid: -498000. The brute arm is not asked -- its
+    // neutralize branching over 500 cells is cubic --
+    // and the solution arm recurses 500 deep here.
+    let corridor: Vec[Vec[i64]] = [Vec.filled(500, -1000)];
+    t.eq(a0_maximum_amount(corridor), -498000);
+    t.eq(Solution1.maximum_amount(corridor), -498000);
+    let mut seed = 3418;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..n {
+                row.push(next_random(mut seed) % 11 - 5);
+            }
+            grid.push(row);
+        }
+        let want = oracle(grid, 2);
+        let a0 = a0_maximum_amount(grid);
+        let a1 = Solution1.maximum_amount(grid);
+        let a2 = a2_maximum_amount(grid);
+        t.eq(a0, want);  // P1 arms = move-mask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut pos_sum = 0;
+        let mut min_cell = grid[0][0];
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] > 0 {
+                    pos_sum += grid[i][j];
+                }
+                min_cell = min_cell.min(grid[i][j]);
+            }
+        }
+        // P2 bounds: at most every positive coin in the
+        // grid, at least the paid cells of a path (all
+        // but the two neutralized) at the worst cell.
+        t.yes(want <= pos_sum
+            and want >= (m + n - 3).max(0) * min_cell.min(0));
+        // P3 transpose invariance: right and down swap.
+        let mut transposed: Vec[Vec[i64]] = Vec.new();
+        for j in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for i in 0..m {
+                row.push(grid[i][j]);
+            }
+            transposed.push(row);
+        }
+        t.eq(a0_maximum_amount(transposed), want);
+        // P4 scaling every cell by 3 scales the answer
+        // by 3: the same paths and robbers, tripled.
+        let mut scaled: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for j in 0..n {
+                row.push(grid[i][j] * 3);
+            }
+            scaled.push(row);
+        }
+        t.eq(a0_maximum_amount(scaled), 3 * want);
+        // P5 raising cells never hurts: with every
+        // robber defused to 0 beforehand, the answer is
+        // at least the original.
+        let mut raised: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for j in 0..n {
+                row.push(grid[i][j].max(0));
+            }
+            raised.push(row);
+        }
+        t.yes(a0_maximum_amount(raised) >= want);
+        // P6 bumping the start cell by 7 gains between
+        // 0 (it was neutralized, or the path changes)
+        // and 7 (it was paid in full).
+        let mut bumped = grid.clone();
+        bumped[0][0] += 7;
+        let gain = a0_maximum_amount(bumped) - want;
+        t.yes(gain >= 0 and gain <= 7);
+        // P7 the neutralization budget is worth at most
+        // the two largest robbers: no budget does no
+        // better, a third neutralization does no worse.
+        let robber = -min_cell.min(0);
+        t.yes(oracle(grid, 0) <= want
+            and want - oracle(grid, 0) <= 2 * robber
+            and oracle(grid, 3) >= want);
+        // P8 a single row has one path: its sum minus
+        // its two most negative cells.
+        let mut row_total = 0;
+        let mut row_negs: Vec[i64] = Vec.new();
+        for j in 0..n {
+            row_total += grid[0][j];
+            if grid[0][j] < 0 {
+                row_negs.push(grid[0][j]);
+            }
+        }
+        row_negs.sort();
+        let mut row_want = row_total;
+        for s in 0..2 {
+            if s < row_negs.len() {
+                row_want -= row_negs[s];
+            }
+        }
+        t.eq(a0_maximum_amount([grid[0].clone()]), row_want);
+        // P9 rotating the grid 180 degrees reverses
+        // every path and changes nothing.
+        let mut rotated: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for j in 0..n {
+                row.push(grid[m - 1 - i][n - 1 - j]);
+            }
+            rotated.push(row);
+        }
+        t.eq(Solution1.maximum_amount(rotated), want);
+        // P10 a constant 2x2 grid: three cells of v on
+        // any path, two of them neutralizable when
+        // v is a robber.
+        let v = grid[0][0];
+        let constant_want = if v >= 0 { 3 * v } else { v };
+        t.eq(a2_maximum_amount([[v, v], [v, v]]), constant_want);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = ((check * 131 + want) % 1000000007
+            + 1000000007) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

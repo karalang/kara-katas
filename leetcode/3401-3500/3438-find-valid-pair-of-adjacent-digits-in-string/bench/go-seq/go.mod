@@ -1,0 +1,3 @@
+module find_valid_pair_of_adjacent_digits_in_string_bench
+
+go 1.24

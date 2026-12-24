@@ -1,0 +1,318 @@
+// LeetCode #3491: Phone Number Prefix --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties.
+// Cases are random small instances from the LCG
+// (seed 3491: n in 1..8 drawn first, then for each
+// string a length in 1..4 and digits from 0..2, a
+// small alphabet so prefixes and duplicates are
+// common -- the same distribution as the harness).
+
+// ---- phone_number_prefix.kara ----
+
+fn a0_phone_prefix(numbers: Vec[String]) -> bool {
+    let mut children: Vec[Vec[i64]] = [Vec.filled(10, -1)];
+    let mut terminal: Vec[bool] = [false];
+    for idx in 0..numbers.len() {
+        let s = numbers[idx].clone();
+        let mut node = 0;
+        for c in s.chars() {
+            if terminal[node] {
+                return false;
+            }
+            let d = (c as i64) - 48;
+            if children[node][d] == -1 {
+                children[node][d] = children.len();
+                children.push(Vec.filled(10, -1));
+                terminal.push(false);
+            }
+            node = children[node][d];
+        }
+        if terminal[node] {
+            return false;
+        }
+        for d in 0..10 {
+            if children[node][d] != -1 {
+                return false;
+            }
+        }
+        terminal[node] = true;
+    }
+    true
+}
+
+// ---- phone_number_prefix_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn phone_prefix(numbers: Vec[String]) -> bool {
+        if numbers.len() < 2 {
+            return true;
+        }
+        let mut sorted = numbers.clone();
+        sorted.sort();
+        for i in 0..sorted.len() - 1 {
+            if sorted[i + 1].starts_with(sorted[i].as_str()) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+// ---- phone_number_prefix_brute.kara ----
+
+fn a2_phone_prefix_brute(numbers: Vec[String]) -> bool {
+    for i in 0..numbers.len() {
+        for j in 0..numbers.len() {
+            if i != j
+                and numbers[j].starts_with(numbers[i].as_str())
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: a is a prefix of b exactly
+// when a is no longer than b and every character
+// of a equals the character of b at the same
+// position, compared character by character -- no
+// starts_with, no trie, no sorting. The answer is
+// true exactly when no ordered pair i != j has
+// numbers[i] a prefix of numbers[j] (equal strings
+// qualify, so duplicates answer false).
+fn is_prefix_chars(a: String, b: String) -> bool {
+    let xs: Vec[char] = a.chars().collect();
+    let ys: Vec[char] = b.chars().collect();
+    if xs.len() > ys.len() {
+        return false;
+    }
+    for i in 0..xs.len() {
+        if xs[i] != ys[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn oracle(numbers: Vec[String]) -> bool {
+    for i in 0..numbers.len() {
+        for j in 0..numbers.len() {
+            if i != j
+                and is_prefix_chars(
+                    numbers[i].clone(), numbers[j].clone(),
+                )
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn reversed(numbers: Vec[String]) -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for i in 0..numbers.len() {
+        out.push(numbers[numbers.len() - 1 - i].clone());
+    }
+    out
+}
+
+fn rotated(numbers: Vec[String]) -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for i in 1..numbers.len() {
+        out.push(numbers[i].clone());
+    }
+    out.push(numbers[0].clone());
+    out
+}
+
+fn with_prefix(numbers: Vec[String], p: String) -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for i in 0..numbers.len() {
+        out.push(p.clone() + numbers[i].clone());
+    }
+    out
+}
+
+// every character doubled ("12" -> "1122"): a
+// prefix relation survives doubling, and a doubled
+// prefix relation restricts to the even positions
+// to give a prefix relation before doubling, so
+// the answer is preserved exactly.
+fn chars_doubled(numbers: Vec[String]) -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for i in 0..numbers.len() {
+        let mut s = String.new();
+        for c in numbers[i].chars() {
+            s.push(c);
+            s.push(c);
+        }
+        out.push(s);
+    }
+    out
+}
+
+// every digit d replaced by (d + 1) % 10, a
+// per-character bijection, so prefix relations are
+// preserved exactly.
+fn digits_shifted(numbers: Vec[String]) -> Vec[String] {
+    let digits: Vec[char] = "0123456789".chars().collect();
+    let mut out: Vec[String] = [];
+    for i in 0..numbers.len() {
+        let shifted: String = numbers[i]
+            .chars()
+            .map(|c| digits[((c as i64) - 48 + 1) % 10])
+            .collect();
+        out.push(shifted);
+    }
+    out
+}
+
+fn without_last(numbers: Vec[String]) -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for i in 0..numbers.len() - 1 {
+        out.push(numbers[i].clone());
+    }
+    out
+}
+
+// the sorted-adjacent characterisation stated
+// directly: after sorting, no adjacent string
+// starts with its predecessor.
+fn sorted_adjacent_ok(numbers: Vec[String]) -> bool {
+    if numbers.len() < 2 {
+        return true;
+    }
+    let mut sorted = numbers.clone();
+    sorted.sort();
+    for i in 0..sorted.len() - 1 {
+        if sorted[i + 1].starts_with(sorted[i].as_str()) {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_number(
+    seed: mut ref i64,
+    len: i64,
+    digit_mod: i64,
+) -> String {
+    let digits: Vec[char] = "0123456789".chars().collect();
+    let mut s = String.new();
+    for _i in 0..len {
+        s.push(digits[next_random(mut seed) % digit_mod]);
+    }
+    s
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3491;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut numbers: Vec[String] = [];
+        for _i in 0..n {
+            let len = 1 + next_random(mut seed) % 4;
+            numbers.push(random_number(mut seed, len, 3));
+        }
+        let want = oracle(numbers);
+        let a0 = a0_phone_prefix(numbers);
+        let a1 = Solution1.phone_prefix(numbers);
+        let a2 = a2_phone_prefix_brute(numbers);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the order changes nothing:
+        // the prefix relation is between pairs.
+        t.eq(a0_phone_prefix(reversed(numbers)), want);
+        // P3 rotating the order changes nothing.
+        t.eq(a0_phone_prefix(rotated(numbers)), want);
+        // P4 appending a duplicate of an existing
+        // number makes the answer false (equal
+        // strings are prefixes of each other).
+        let mut dup = numbers.clone();
+        dup.push(numbers[0].clone());
+        t.eq(a0_phone_prefix(dup), false);
+        // P5 a single number is always fine.
+        t.eq(a0_phone_prefix([numbers[0].clone()]), true);
+        // P6 appending an extension of an existing
+        // number makes the answer false.
+        let mut ext = numbers.clone();
+        ext.push(numbers[0].clone() + "0");
+        t.eq(a0_phone_prefix(ext), false);
+        // P7 prefixing every number with the same
+        // digit preserves every prefix relation.
+        t.eq(
+            a0_phone_prefix(with_prefix(numbers, "9")),
+            want,
+        );
+        // P8 doubling every character of every
+        // number preserves the answer exactly (see
+        // chars_doubled).
+        t.eq(a0_phone_prefix(chars_doubled(numbers)), want);
+        // P9 removing elements preserves a true
+        // answer: every sublist of a prefix-free
+        // list is prefix-free. Checked on the list
+        // without its last element (the singleton
+        // itself when n == 1, whose answer is true
+        // by P5); a false full list makes no claim
+        // about the sublist, so there the check is
+        // that re-adding the removed element to the
+        // sublist reproduces the false answer.
+        if want {
+            let sub = if n > 1 {
+                without_last(numbers)
+            } else {
+                numbers.clone()
+            };
+            t.eq(a0_phone_prefix(sub), true);
+        } else {
+            let mut restored = without_last(numbers);
+            restored.push(numbers[n - 1].clone());
+            t.eq(a0_phone_prefix(restored), false);
+        }
+        // P10 shifting every digit by one (mod 10) is
+        // a per-character bijection and preserves the
+        // answer exactly.
+        t.eq(a0_phone_prefix(digits_shifted(numbers)), want);
+        // P11 the sorted-adjacent characterisation
+        // agrees with the oracle.
+        t.eq(sorted_adjacent_ok(numbers), want);
+        // P12 appending "9" changes nothing here:
+        // random digits are 0..2, so no number starts
+        // with 9 and none equals "9".
+        let mut with9 = numbers.clone();
+        with9.push("9");
+        t.eq(a0_phone_prefix(with9), want);
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        let bit = if want { 1 } else { 0 };
+        check = (check * 131 + bit) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

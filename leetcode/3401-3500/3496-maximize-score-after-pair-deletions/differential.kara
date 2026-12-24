@@ -1,0 +1,380 @@
+// LeetCode #3496: Maximize Score After Pair
+// Deletions -- differential test of the three arms
+// against a literal oracle, with thirteen more
+// properties. Cases are random small instances
+// from the LCG (seed 3496: n in 1..=9 drawn first,
+// then values in -5..=5, so both parities,
+// singletons, pairs, all-negative arrays and
+// negative answers are all common; n stays small
+// because the oracle is the unmemoized recursion).
+
+// ---- pair_deletions.kara ----
+
+fn a0_max_score(nums: Vec[i64]) -> i64 {
+    let total = nums.iter().sum();
+    if nums.len() % 2 == 1 {
+        return total - *nums.iter().min().unwrap();
+    }
+    let pairs: Vec[i64] = nums
+        .windows(2)
+        .into_iter()
+        .map(|w| w[0] + w[1])
+        .collect();
+    total - *pairs.iter().min().unwrap()
+}
+
+// ---- pair_deletions_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_score(nums: Vec[i64]) -> i64 {
+        let mut total = 0;
+        let mut min_single = nums[0];
+        let mut min_pair = 0;
+        let mut prev = 0;
+        for i in 0..nums.len() {
+            total += nums[i];
+            if nums[i] < min_single {
+                min_single = nums[i];
+            }
+            if i > 0 {
+                let pair = prev + nums[i];
+                if i == 1 or pair < min_pair {
+                    min_pair = pair;
+                }
+            }
+            prev = nums[i];
+        }
+        if nums.len() % 2 == 1 {
+            return total - min_single;
+        }
+        total - min_pair
+    }
+}
+
+// ---- pair_deletions_brute.kara ----
+
+fn best_brute(
+    nums: ref Vec[i64],
+    l: i64,
+    r: i64,
+    memo: mut ref Vec[Vec[i64]],
+    seen: mut ref Vec[Vec[bool]],
+) -> i64 {
+    if r - l + 1 <= 2 {
+        return 0;
+    }
+    if seen[l][r] {
+        return memo[l][r];
+    }
+    let first_two = nums[l] + nums[l + 1]
+        + best_brute(nums, l + 2, r, mut memo, mut seen);
+    let last_two = nums[r - 1] + nums[r]
+        + best_brute(nums, l, r - 2, mut memo, mut seen);
+    let ends = nums[l] + nums[r]
+        + best_brute(nums, l + 1, r - 1, mut memo, mut seen);
+    let mut ans = first_two;
+    if last_two > ans {
+        ans = last_two;
+    }
+    if ends > ans {
+        ans = ends;
+    }
+    memo[l][r] = ans;
+    seen[l][r] = true;
+    ans
+}
+
+fn a2_max_score(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut memo: Vec[Vec[i64]] = [];
+    let mut seen: Vec[Vec[bool]] = [];
+    for _i in 0..n {
+        memo.push(Vec.filled(n, 0));
+        seen.push(Vec.filled(n, false));
+    }
+    best_brute(nums, 0, n - 1, mut memo, mut seen)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: the three legal deletions
+// tried recursively on the interval nums[l..=r]
+// with no memo table and no total-minus-survivor
+// identity -- the statement transcribed.
+fn oracle_best(nums: ref Vec[i64], l: i64, r: i64) -> i64 {
+    if r - l + 1 <= 2 {
+        return 0;
+    }
+    let first_two = nums[l] + nums[l + 1]
+        + oracle_best(nums, l + 2, r);
+    let last_two = nums[r - 1] + nums[r]
+        + oracle_best(nums, l, r - 2);
+    let ends = nums[l] + nums[r]
+        + oracle_best(nums, l + 1, r - 1);
+    let mut ans = first_two;
+    if last_two > ans {
+        ans = last_two;
+    }
+    if ends > ans {
+        ans = ends;
+    }
+    ans
+}
+
+fn oracle(nums: Vec[i64]) -> i64 {
+    oracle_best(nums, 0, nums.len() - 1)
+}
+
+// how many elements survive: one for odd n, an
+// adjacent pair for even n.
+fn keep_of(n: i64) -> i64 {
+    if n % 2 == 1 {
+        return 1;
+    }
+    2
+}
+
+fn total_of(nums: ref Vec[i64]) -> i64 {
+    let mut total = 0;
+    for i in 0..nums.len() {
+        total += nums[i];
+    }
+    total
+}
+
+// the smallest surviving block: the minimum element
+// for odd n, the minimum adjacent-pair sum for
+// even n, by a plain scan.
+fn min_left(nums: ref Vec[i64]) -> i64 {
+    if nums.len() % 2 == 1 {
+        let mut best = nums[0];
+        for i in 1..nums.len() {
+            if nums[i] < best {
+                best = nums[i];
+            }
+        }
+        return best;
+    }
+    let mut best = nums[0] + nums[1];
+    for i in 1..nums.len() - 1 {
+        if nums[i] + nums[i + 1] < best {
+            best = nums[i] + nums[i + 1];
+        }
+    }
+    best
+}
+
+// the largest surviving block, likewise.
+fn max_left(nums: ref Vec[i64]) -> i64 {
+    if nums.len() % 2 == 1 {
+        let mut best = nums[0];
+        for i in 1..nums.len() {
+            if nums[i] > best {
+                best = nums[i];
+            }
+        }
+        return best;
+    }
+    let mut best = nums[0] + nums[1];
+    for i in 1..nums.len() - 1 {
+        if nums[i] + nums[i + 1] > best {
+            best = nums[i] + nums[i + 1];
+        }
+    }
+    best
+}
+
+// insertion-sorted copy, ascending.
+fn sorted_copy(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[i]);
+    }
+    for i in 1..out.len() {
+        let mut j = i;
+        while j > 0 and out[j - 1] > out[j] {
+            let tmp = out[j - 1];
+            out[j - 1] = out[j];
+            out[j] = tmp;
+            j -= 1;
+        }
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3496;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 11 - 5);
+        }
+        let want = oracle(nums);
+        let a0 = a0_max_score(nums);
+        let a1 = Solution1.max_score(nums);
+        let a2 = a2_max_score(nums);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let keep = keep_of(n);
+        let total = total_of(nums);
+        // P2 reversing the array changes nothing:
+        // the three deletions are mirror-symmetric.
+        let mut reversed: Vec[i64] = [];
+        for i in 0..n {
+            reversed.push(nums[n - 1 - i]);
+        }
+        t.eq(a0_max_score(reversed), want);
+        // P3 shifting every element by +7 shifts
+        // each deleted element's contribution by 7,
+        // and n - keep elements are deleted.
+        let mut shifted: Vec[i64] = [];
+        for i in 0..n {
+            shifted.push(nums[i] + 7);
+        }
+        t.eq(a0_max_score(shifted), want + 7 * (n - keep));
+        // P4 doubling every element doubles the
+        // score.
+        let mut doubled: Vec[i64] = [];
+        for i in 0..n {
+            doubled.push(nums[i] * 2);
+        }
+        t.eq(a0_max_score(doubled), 2 * want);
+        // P5 negating every element turns the
+        // minimum surviving block into the maximum:
+        // the negated answer is -total + max_left.
+        let mut negated: Vec[i64] = [];
+        for i in 0..n {
+            negated.push(-nums[i]);
+        }
+        t.eq(a0_max_score(negated), -total + max_left(nums));
+        // P6 the answer plus the smallest surviving
+        // block is the total.
+        t.eq(want + min_left(nums), total);
+        // P7 an all-equal array scores the value
+        // once per deleted element.
+        let mut same: Vec[i64] = [];
+        for _i in 0..n {
+            same.push(nums[0]);
+        }
+        t.eq(a0_max_score(same), nums[0] * (n - keep));
+        // P8 sorted ascending, the smallest surviving
+        // block sits at the front: the minimum
+        // element, or the two smallest summed.
+        let sorted = sorted_copy(nums);
+        if n % 2 == 1 {
+            t.eq(a0_max_score(sorted), total - sorted[0]);
+        } else {
+            t.eq(
+                a0_max_score(sorted),
+                total - sorted[0] - sorted[1],
+            );
+        }
+        // P9 each legal first deletion, followed by
+        // optimal play on what remains, scores at
+        // most the optimum (and with at most two
+        // elements there is no move and no score).
+        if n <= 2 {
+            t.eq(want, 0);
+            t.eq(want, 0);
+            t.eq(want, 0);
+        } else {
+            let mut rest_first: Vec[i64] = [];
+            for i in 2..n {
+                rest_first.push(nums[i]);
+            }
+            t.yes(
+                nums[0] + nums[1] + a0_max_score(rest_first)
+                    <= want,
+            );
+            let mut rest_last: Vec[i64] = [];
+            for i in 0..n - 2 {
+                rest_last.push(nums[i]);
+            }
+            t.yes(
+                nums[n - 2] + nums[n - 1]
+                    + a0_max_score(rest_last)
+                    <= want,
+            );
+            let mut rest_ends: Vec[i64] = [];
+            for i in 1..n - 1 {
+                rest_ends.push(nums[i]);
+            }
+            t.yes(
+                nums[0] + nums[n - 1]
+                    + a0_max_score(rest_ends)
+                    <= want,
+            );
+        }
+        // P10 bumping one element by +3 raises the
+        // answer by between 0 (it survives, still
+        // the minimum block) and 3 (it is deleted).
+        let mut bumped = nums.clone();
+        bumped[n / 2] += 3;
+        let bumped_ans = a0_max_score(bumped);
+        t.yes(want <= bumped_ans and bumped_ans <= want + 3);
+        // P11 one or two elements: no operation, no
+        // score, whatever the values.
+        t.eq(a0_max_score([nums[0]]), 0);
+        t.eq(a0_max_score([nums[0], nums[0] + 1]), 0);
+        // P12 appending two zeros keeps the parity
+        // and the total; the smallest surviving
+        // block can only shrink to include a zero
+        // (or the last element paired with a zero).
+        let mut grown = nums.clone();
+        grown.push(0);
+        grown.push(0);
+        let mut grown_left = min_left(nums);
+        if n % 2 == 1 {
+            if 0 < grown_left {
+                grown_left = 0;
+            }
+        } else {
+            if nums[n - 1] < grown_left {
+                grown_left = nums[n - 1];
+            }
+            if 0 < grown_left {
+                grown_left = 0;
+            }
+        }
+        t.eq(a0_max_score(grown), total - grown_left);
+        // P13 appending a huge pair [100, 100] keeps
+        // the parity, adds 200 to the total, and
+        // cannot enter the smallest surviving block
+        // (every new block sums to at least 95, the
+        // old one to at most 10), so the answer
+        // rises by exactly 200.
+        let mut padded = nums.clone();
+        padded.push(100);
+        padded.push(100);
+        t.eq(a0_max_score(padded), want + 200);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = ((check * 131 + want) % 1000000007
+            + 1000000007) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

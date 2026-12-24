@@ -1,0 +1,420 @@
+// LeetCode #3422: Minimum Operations to Make
+// Subarray Elements Equal -- differential test of
+// the three arms against a literal oracle, with ten
+// more properties. Cases are random small arrays
+// from the LCG (n in 2..12, values in -10..10, k in
+// 1..n-1 so the monotonicity property has a k + 1 to
+// compare against), small enough for the oracle to
+// try every window and every target in it.
+
+// ---- minimum_operations_to_make_subarray_elements_equal.kara ----
+
+fn a0_bump_count(map: mut ref SortedMap[i64, i64], x: i64, delta: i64) {
+    let c = map.get(x).cloned().unwrap_or(0) + delta;
+    if c == 0 {
+        map.remove(x);
+    } else {
+        map.insert(x, c);
+    }
+}
+
+struct A0Window {
+    lo: SortedMap[i64, i64],
+    hi: SortedMap[i64, i64],
+    lo_n: i64,
+    hi_n: i64,
+    lo_sum: i64,
+    hi_sum: i64,
+}
+
+impl A0Window {
+    fn median(self) -> i64 {
+        match self.lo.last() {
+            Some((v, _c)) => v,
+            None => 0,
+        }
+    }
+
+    fn rebalance(mut ref self) {
+        let target = (self.lo_n + self.hi_n + 1) / 2;
+        while self.lo_n > target {
+            let v = self.median();
+            a0_bump_count(mut self.lo, v, -1);
+            a0_bump_count(mut self.hi, v, 1);
+            self.lo_n -= 1;
+            self.hi_n += 1;
+            self.lo_sum -= v;
+            self.hi_sum += v;
+        }
+        while self.lo_n < target and self.hi_n > 0 {
+            let v = match self.hi.first() {
+                Some((v, _c)) => v,
+                None => 0,
+            };
+            a0_bump_count(mut self.hi, v, -1);
+            a0_bump_count(mut self.lo, v, 1);
+            self.hi_n -= 1;
+            self.lo_n += 1;
+            self.hi_sum -= v;
+            self.lo_sum += v;
+        }
+    }
+
+    fn add(mut ref self, x: i64) {
+        // equal to the median goes to lo: copies of one
+        // value may sit on both sides, and the split
+        // only has to keep every lo value <= every hi
+        // value as a multiset
+        if self.lo_n == 0 or x <= self.median() {
+            a0_bump_count(mut self.lo, x, 1);
+            self.lo_n += 1;
+            self.lo_sum += x;
+        } else {
+            a0_bump_count(mut self.hi, x, 1);
+            self.hi_n += 1;
+            self.hi_sum += x;
+        }
+        self.rebalance();
+    }
+
+    fn remove(mut ref self, x: i64) {
+        // x below the median can only be in lo, x above
+        // it only in hi, and x equal to it is removed
+        // from lo, which is the same multiset either way
+        if x <= self.median() {
+            a0_bump_count(mut self.lo, x, -1);
+            self.lo_n -= 1;
+            self.lo_sum -= x;
+        } else {
+            a0_bump_count(mut self.hi, x, -1);
+            self.hi_n -= 1;
+            self.hi_sum -= x;
+        }
+        self.rebalance();
+    }
+
+    fn cost(self) -> i64 {
+        let med = self.median();
+        med * self.lo_n - self.lo_sum
+            + self.hi_sum - med * self.hi_n
+    }
+}
+
+fn a0_minimum_operations_to_make_subarray_elements_equal(
+    nums: Vec[i64],
+    k: i64,
+) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut w = A0Window {
+        lo: SortedMap.new(),
+        hi: SortedMap.new(),
+        lo_n: 0,
+        hi_n: 0,
+        lo_sum: 0,
+        hi_sum: 0,
+    };
+    let mut ans = -1;
+    for i in 0..nums.len() {
+        if i >= k {
+            w.remove(nums[i - k]);
+        }
+        w.add(nums[i]);
+        if i + 1 >= k {
+            let c = w.cost();
+            if ans < 0 or c < ans {
+                ans = c;
+            }
+        }
+    }
+    ans
+}
+
+// ---- minimum_operations_to_make_subarray_elements_equal_solution.kara ----
+
+fn a1_index_of(vals: ref Vec[i64], x: i64) -> i64 {
+    let mut lo = 0;
+    let mut hi = vals.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if vals[mid] < x {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+fn a1_bit_add(bit: mut ref Vec[i64], m: i64, at: i64, delta: i64) {
+    let mut i = at;
+    while i <= m {
+        bit[i] += delta;
+        i += i & -i;
+    }
+}
+
+fn a1_bit_sum(bit: ref Vec[i64], at: i64) -> i64 {
+    let mut total = 0;
+    let mut i = at;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+// the smallest 1-based position whose prefix count
+// reaches rank, by walking the tree's implicit
+// binary lifting ladder from the largest power of
+// two not exceeding m
+fn a1_bit_kth(bit: ref Vec[i64], m: i64, rank_in: i64) -> i64 {
+    let mut rank = rank_in;
+    let mut idx = 0;
+    let mut step = 1;
+    while step * 2 <= m {
+        step *= 2;
+    }
+    while step > 0 {
+        let next = idx + step;
+        if next <= m and bit[next] < rank {
+            idx = next;
+            rank -= bit[next];
+        }
+        step /= 2;
+    }
+    idx + 1
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_operations_to_make_subarray_elements_equal(
+        nums: Vec[i64],
+        k: i64,
+    ) -> i64 {
+        if k <= 0 or k > nums.len() {
+            return 0;
+        }
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let mut vals: Vec[i64] = Vec.new();
+        for i in 0..sorted.len() {
+            if vals.len() == 0 or vals[vals.len() - 1] != sorted[i] {
+                vals.push(sorted[i]);
+            }
+        }
+        let m = vals.len();
+        let mut bit_count: Vec[i64] = Vec.filled(m + 2, 0);
+        let mut a1_bit_sum_tree: Vec[i64] = Vec.filled(m + 2, 0);
+        let mut window_sum = 0;
+        let mut ans = -1;
+        for i in 0..nums.len() {
+            if i >= k {
+                let out = nums[i - k];
+                let at = a1_index_of(vals, out) + 1;
+                a1_bit_add(mut bit_count, m, at, -1);
+                a1_bit_add(mut a1_bit_sum_tree, m, at, -out);
+                window_sum -= out;
+            }
+            let x = nums[i];
+            let at = a1_index_of(vals, x) + 1;
+            a1_bit_add(mut bit_count, m, at, 1);
+            a1_bit_add(mut a1_bit_sum_tree, m, at, x);
+            window_sum += x;
+            if i + 1 >= k {
+                let pos = a1_bit_kth(bit_count, m, (k + 1) / 2);
+                let med = vals[pos - 1];
+                let left_n = a1_bit_sum(bit_count, pos);
+                let left_sum = a1_bit_sum(a1_bit_sum_tree, pos);
+                let c = med * left_n - left_sum
+                    + (window_sum - left_sum)
+                    - med * (k - left_n);
+                if ans < 0 or c < ans {
+                    ans = c;
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- minimum_operations_to_make_subarray_elements_equal_brute.kara ----
+
+fn a2_minimum_operations_to_make_subarray_elements_equal(
+    nums: Vec[i64],
+    k: i64,
+) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut ans = -1;
+    for start in 0..nums.len() - k + 1 {
+        let mut window: Vec[i64] = Vec.new();
+        for i in start..start + k {
+            window.push(nums[i]);
+        }
+        window.sort();
+        let med = window[(k - 1) / 2];
+        let mut cost = 0;
+        for i in 0..k {
+            cost += (window[i] - med).abs();
+        }
+        if ans < 0 or cost < ans {
+            ans = cost;
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: literally, for every length-k window
+// and every element of that window as the target
+// value, add up the increments and decrements
+// |x - target| over the window and keep the least.
+// No arm does this: the star slides two ordered
+// multisets, the solution arm queries Fenwick trees,
+// and the brute sorts each window and trusts its
+// median; the oracle trusts no median theorem at
+// all, it just tries the targets. (An optimal target
+// can always be taken at a window element, which is
+// the one fact the oracle leans on.)
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut ans = -1;
+    for start in 0..nums.len() - k + 1 {
+        for t in start..start + k {
+            let target = nums[t];
+            let mut cost = 0;
+            for i in start..start + k {
+                cost += (nums[i] - target).abs();
+            }
+            if ans < 0 or cost < ans {
+                ans = cost;
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the long alternating run: 20000 values flipping
+    // between -1000000 and 1000000, k = 10000, so every
+    // window holds 5000 of each and costs
+    // 5000 * 2000000. The brute arm is not asked -- it
+    // would sort 10001 windows of 10000 -- and the
+    // two fast arms answer at the constraint scale of
+    // values, if not of n.
+    let mut alternating: Vec[i64] = Vec.new();
+    for i in 0..20000 {
+        if i % 2 == 0 {
+            alternating.push(-1000000);
+        } else {
+            alternating.push(1000000);
+        }
+    }
+    t.eq(a0_minimum_operations_to_make_subarray_elements_equal(alternating, 10000), 10000000000);
+    t.eq(Solution1.minimum_operations_to_make_subarray_elements_equal(alternating, 10000), 10000000000);
+    let mut seed = 3422;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 11;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 21 - 10);
+        }
+        let k = 1 + next_random(mut seed) % (n - 1);
+        let want = oracle(nums, k);
+        let a0 = a0_minimum_operations_to_make_subarray_elements_equal(nums, k);
+        let a1 = Solution1.minimum_operations_to_make_subarray_elements_equal(nums, k);
+        let a2 = a2_minimum_operations_to_make_subarray_elements_equal(nums, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut lo_v = nums[0];
+        let mut hi_v = nums[0];
+        for i in 0..n {
+            lo_v = lo_v.min(nums[i]);
+            hi_v = hi_v.max(nums[i]);
+        }
+        // P2 bounds: a cost is never negative, and no
+        // element of a window moves further than the
+        // whole array's value range.
+        t.yes(want >= 0 and want <= k * (hi_v - lo_v));
+        // P3 a window of one is already all equal.
+        t.eq(a0_minimum_operations_to_make_subarray_elements_equal(nums, 1), 0);
+        // P4 shifting every element by 7 shifts every
+        // median with it and changes no distance.
+        let mut shifted: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted.push(nums[i] + 7);
+        }
+        t.eq(a0_minimum_operations_to_make_subarray_elements_equal(shifted, k), want);
+        // P5 scaling every element by 3 scales every
+        // distance, and so the answer, by 3.
+        let mut scaled: Vec[i64] = Vec.new();
+        for i in 0..n {
+            scaled.push(nums[i] * 3);
+        }
+        t.eq(a0_minimum_operations_to_make_subarray_elements_equal(scaled, k), 3 * want);
+        // P6 reversing the array reverses the windows.
+        let mut reversed: Vec[i64] = Vec.new();
+        for i in 0..n {
+            reversed.push(nums[n - 1 - i]);
+        }
+        t.eq(Solution1.minimum_operations_to_make_subarray_elements_equal(reversed, k), want);
+        // P7 a constant array needs no operations at
+        // any k.
+        let constant: Vec[i64] = Vec.filled(n, nums[0]);
+        t.eq(a2_minimum_operations_to_make_subarray_elements_equal(constant, k), 0);
+        // P8 widening the window never helps: dropping
+        // an end element of an optimal (k + 1)-window
+        // leaves a k-window costing no more than it did
+        // against the wider window's target.
+        t.yes(a0_minimum_operations_to_make_subarray_elements_equal(nums, k + 1) >= want);
+        // P9 negating every element mirrors every
+        // distance.
+        let mut negated: Vec[i64] = Vec.new();
+        for i in 0..n {
+            negated.push(-nums[i]);
+        }
+        t.eq(Solution1.minimum_operations_to_make_subarray_elements_equal(negated, k), want);
+        // P10 the whole array as the one window: its
+        // sorted median's literal distance sum.
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let med = sorted[(n - 1) / 2];
+        let mut whole = 0;
+        for i in 0..n {
+            whole += (nums[i] - med).abs();
+        }
+        t.eq(a0_minimum_operations_to_make_subarray_elements_equal(nums, n), whole);
+        t.eq(a0, a1);  // P11 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

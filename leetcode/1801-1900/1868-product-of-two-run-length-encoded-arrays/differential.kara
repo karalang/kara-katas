@@ -1,0 +1,177 @@
+// LeetCode #1868: Product of Two Run-Length Encoded Arrays --
+// differential test of the three arms against the statement read
+// literally, with five more properties.
+
+// ---- rle_product.kara ----
+
+fn a0_rle_product(encoded1: Vec[Vec[i64]], encoded2: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    let mut rem1 = encoded1[0][1];
+    let mut rem2 = encoded2[0][1];
+    while i < encoded1.len() and j < encoded2.len() {
+        let take = if rem1 < rem2 { rem1 } else { rem2 };
+        let prod = encoded1[i][0] * encoded2[j][0];
+        if out.len() > 0 and out[out.len() - 1][0] == prod {
+            out[out.len() - 1][1] += take;
+        } else {
+            out.push([prod, take]);
+        }
+        rem1 -= take;
+        rem2 -= take;
+        if rem1 == 0 {
+            i += 1;
+            if i < encoded1.len() { rem1 = encoded1[i][1]; }
+        }
+        if rem2 == 0 {
+            j += 1;
+            if j < encoded2.len() { rem2 = encoded2[j][1]; }
+        }
+    }
+    out
+}
+
+// ---- rle_product_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn rle_product(encoded1: own Vec[Vec[i64]], encoded2: own Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+        let out: Vec[Vec[i64]] = encoded1.iter()
+            .flat_map(|p| (0..p[1]).map(|_| p[0]))
+            .zip(encoded2.iter().flat_map(|p| (0..p[1]).map(|_| p[0])))
+            .fold(Vec.new(), |acc, (u, v)| {
+                let prod = u * v;
+                if acc.len() > 0 and acc[acc.len() - 1][0] == prod {
+                    acc[acc.len() - 1][1] += 1;
+                } else {
+                    acc.push([prod, 1]);
+                }
+                acc
+            });
+        out
+    }
+}
+
+// ---- rle_product_brute.kara ----
+
+fn a2_rle_product(encoded1: Vec[Vec[i64]], encoded2: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut a: Vec[i64] = Vec.new();
+    for p in encoded1 {
+        for _ in 0..p[1] { a.push(p[0]); }
+    }
+    let mut b: Vec[i64] = Vec.new();
+    for p in encoded2 {
+        for _ in 0..p[1] { b.push(p[0]); }
+    }
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for i in 0..a.len() {
+        let prod = a[i] * b[i];
+        if out.len() > 0 and out[out.len() - 1][0] == prod {
+            out[out.len() - 1][1] += 1;
+        } else {
+            out.push([prod, 1]);
+        }
+    }
+    out
+}
+
+// ---- literal + properties -------------------------------------------------
+
+fn expand(encoded: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for p in encoded {
+        for _ in 0..p[1] { out.push(p[0]); }
+    }
+    out
+}
+
+fn encode(expanded: Vec[i64]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for v in expanded {
+        if out.len() > 0 and out[out.len() - 1][0] == v {
+            out[out.len() - 1][1] += 1;
+        } else {
+            out.push([v, 1]);
+        }
+    }
+    out
+}
+
+// the statement read literally: expand, multiply pointwise, encode
+fn literal(encoded1: Vec[Vec[i64]], encoded2: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let a = expand(encoded1);
+    let b = expand(encoded2);
+    let prod: Vec[i64] = (0..a.len()).map(|i| a[i] * b[i]).collect();
+    encode(prod)
+}
+
+// frequencies add up to the input total, adjacent values differ
+fn well_formed(ans: Vec[Vec[i64]], total: i64) -> bool {
+    let mut sum: i64 = 0;
+    for i in 0..ans.len() {
+        if ans[i][1] <= 0 { return false; }
+        if i > 0 and ans[i][0] == ans[i - 1][0] { return false; }
+        sum += ans[i][1];
+    }
+    sum == total
+}
+
+fn scaled(encoded: Vec[Vec[i64]], c: i64) -> Vec[Vec[i64]] {
+    encoded.iter().map(|p| [p[0] * c, p[1]]).collect()
+}
+
+fn reversed(encoded: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    (0..encoded.len()).map(|i| encoded[encoded.len() - 1 - i].clone()).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1868;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 24;
+        let a: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 4).collect();
+        let b: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 4).collect();
+        let c = 2 + next_random(mut seed) % 2;
+        let enc1 = encode(a);
+        let enc2 = encode(b);
+        let want = literal(enc1, enc2);
+        let a0 = a0_rle_product(enc1, enc2);
+        let a1 = Solution1.rle_product(enc1.clone(), enc2.clone());
+        let a2 = a2_rle_product(enc1, enc2);
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.eq(a2, want);
+        t.yes(well_formed(a0, n));  // P2 merged, frequencies sum to n
+        t.eq(a0_rle_product(enc2, enc1), a0);  // P3 swapping inputs
+        t.eq(a0_rle_product(scaled(enc1, c), enc2), scaled(a0, c));  // P4 scaling one side scales the product
+        t.eq(a0_rle_product(reversed(enc1), reversed(enc2)), reversed(a0));  // P5 reversing both reverses the product
+        t.eq(a0, a1);  // P6 arms agree
+        check = (check * 131 + want.len()) % 1000000007;
+        for p in want {
+            check = (check * 131 + p[0]) % 1000000007;
+            check = (check * 131 + p[1]) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

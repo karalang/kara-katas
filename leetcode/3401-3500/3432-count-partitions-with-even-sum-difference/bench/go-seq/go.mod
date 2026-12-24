@@ -1,0 +1,3 @@
+module count_partitions_with_even_sum_difference_bench
+
+go 1.24

@@ -1,0 +1,269 @@
+// LeetCode #3483: Unique 3-Digit Even Numbers --
+// differential test of the three arms against a
+// literal oracle, with twelve more properties.
+// Cases are random small instances from the LCG
+// (length 3..10, each digit 0..9, so duplicates,
+// zeros and all-odd arrays are all common).
+
+// ---- unique_3_digit_even_numbers.kara ----
+
+fn a0_total_numbers(digits: Vec[i64]) -> i64 {
+    let mut freq: Vec[i64] = Vec.filled(10, 0);
+    for d in digits.iter() {
+        freq[*d] += 1;
+    }
+    let mut ans = 0;
+    for h in 1..10 {
+        if freq[h] > 0 {
+            freq[h] -= 1;
+            for t in 0..10 {
+                if freq[t] > 0 {
+                    freq[t] -= 1;
+                    for u in (0..10).step_by(2) {
+                        if freq[u] > 0 {
+                            ans += 1;
+                        }
+                    }
+                    freq[t] += 1;
+                }
+            }
+            freq[h] += 1;
+        }
+    }
+    ans
+}
+
+// ---- unique_3_digit_even_numbers_solution.kara ----
+
+fn a1_dfs(
+    pos: i64,
+    values: ref Vec[i64],
+    freq: mut ref Vec[i64],
+    ans: mut ref i64,
+) {
+    if pos == 3 {
+        *ans += 1;
+        return;
+    }
+    for idx in 0..values.len() {
+        let d = values[idx];
+        if freq[d] > 0
+            and (pos != 0 or d != 0)
+            and (pos != 2 or d % 2 == 0)
+        {
+            freq[d] -= 1;
+            a1_dfs(pos + 1, values, mut freq, mut ans);
+            freq[d] += 1;
+        }
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn total_numbers(digits: Vec[i64]) -> i64 {
+        let mut freq: Vec[i64] = Vec.filled(10, 0);
+        for d in digits.iter() {
+            freq[*d] += 1;
+        }
+        let mut values: Vec[i64] = [];
+        for d in 0..10 {
+            if freq[d] > 0 {
+                values.push(d);
+            }
+        }
+        let mut ans = 0;
+        a1_dfs(0, values, mut freq, mut ans);
+        ans
+    }
+}
+
+// ---- unique_3_digit_even_numbers_brute.kara ----
+
+fn a2_total_numbers(digits: Vec[i64]) -> i64 {
+    let n = digits.len();
+    let mut seen: Set[i64] = Set.new();
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                if i != j and j != k and i != k
+                    and digits[i] != 0
+                    and digits[k] % 2 == 0
+                {
+                    seen.insert(
+                        digits[i] * 100 + digits[j] * 10 + digits[k],
+                    );
+                }
+            }
+        }
+    }
+    seen.len()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal oracle: enumerate every even number
+// from 100 to 998 and count it when its three
+// digits form a sub-multiset of the array -- each
+// digit value needed no more times than the array
+// holds it -- exactly as the statement reads. No
+// position loops over the array, no search.
+fn oracle(digits: Vec[i64]) -> i64 {
+    let mut freq: Vec[i64] = Vec.filled(10, 0);
+    for d in digits.iter() {
+        freq[*d] += 1;
+    }
+    let mut ans = 0;
+    for num in 100..999 {
+        if num % 2 == 0 {
+            let mut need: Vec[i64] = Vec.filled(10, 0);
+            need[num / 100] += 1;
+            need[(num / 10) % 10] += 1;
+            need[num % 10] += 1;
+            let mut ok = true;
+            for d in 0..10 {
+                if need[d] > freq[d] {
+                    ok = false;
+                }
+            }
+            if ok {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3483;
+    let mut check: i64 = 0;
+    for case_i in 0..1500 {
+        let len = 3 + next_random(mut seed) % 8;
+        let mut digits: Vec[i64] = [];
+        for _i in 0..len {
+            digits.push(next_random(mut seed) % 10);
+        }
+        let want = oracle(digits);
+        let a0 = a0_total_numbers(digits);
+        let a1 = Solution1.total_numbers(digits);
+        let a2 = a2_total_numbers(digits);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 there are only 9 * 10 * 5 even numbers
+        // with a nonzero hundreds digit.
+        t.yes(0 <= want and want <= 450);
+        // P3 the order the digits are listed in
+        // cannot matter.
+        let reversed: Vec[i64] =
+            digits.iter().rev().cloned().collect();
+        t.eq(a0_total_numbers(reversed), want);
+        // P4 adding one more digit copy can only
+        // make more numbers formable.
+        let mut extended: Vec[i64] =
+            digits.iter().cloned().collect();
+        extended.push(case_i % 10);
+        t.yes(Solution1.total_numbers(extended) >= want);
+        // P5 with every digit made odd (an even d
+        // becomes d + 1) no even number can form.
+        let mut odd_only: Vec[i64] = [];
+        for d in digits.iter() {
+            if *d % 2 == 0 {
+                odd_only.push(*d + 1);
+            } else {
+                odd_only.push(*d);
+            }
+        }
+        t.eq(a2_total_numbers(odd_only), 0);
+        // P6 a single distinct even digit d, three
+        // copies, forms exactly ddd.
+        let d = 2 + 2 * (case_i % 4);
+        t.eq(a0_total_numbers([d, d, d]), 1);
+        // P7 the answer is bounded by the product of
+        // the distinct choices at each position:
+        // distinct nonzero hundreds digits, distinct
+        // tens digits, distinct even units digits.
+        let mut freq: Vec[i64] = Vec.filled(10, 0);
+        for x in digits.iter() {
+            freq[*x] += 1;
+        }
+        let mut hundreds = 0;
+        let mut tens = 0;
+        let mut units = 0;
+        for v in 0..10 {
+            if freq[v] > 0 {
+                tens += 1;
+                if v != 0 {
+                    hundreds += 1;
+                }
+                if v % 2 == 0 {
+                    units += 1;
+                }
+            }
+        }
+        t.yes(want <= hundreds * tens * units);
+        // P8 removing the last digit copy can only
+        // make fewer numbers formable.
+        let mut shortened: Vec[i64] = [];
+        for i in 0..len - 1 {
+            shortened.push(digits[i]);
+        }
+        t.yes(a0_total_numbers(shortened) <= want);
+        // P9 duplicating the whole array keeps every
+        // number that was formable formable.
+        let mut doubled: Vec[i64] =
+            digits.iter().cloned().collect();
+        for x in digits.iter() {
+            doubled.push(*x);
+        }
+        t.yes(Solution1.total_numbers(doubled) >= want);
+        // P10 with every digit present exactly once
+        // the count is 8 * (9 + 4 * 8) = 328: eight
+        // tens choices, and hundreds choices 9 when
+        // the units digit is 0, else 8.
+        t.eq(
+            a0_total_numbers([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            328,
+        );
+        // P11 two zeros beside one digit d form d00
+        // when d is nonzero, and nothing when d is 0.
+        let first = digits[0];
+        let mut expected = 0;
+        if first != 0 {
+            expected = 1;
+        }
+        t.eq(Solution1.total_numbers([0, 0, first]), expected);
+        // P12 dropping every even digit leaves only
+        // odd digits, so nothing can form.
+        let mut odds: Vec[i64] = [];
+        for x in digits.iter() {
+            if *x % 2 != 0 {
+                odds.push(*x);
+            }
+        }
+        t.eq(a2_total_numbers(odds), 0);
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

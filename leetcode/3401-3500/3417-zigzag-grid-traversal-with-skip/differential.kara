@@ -1,0 +1,240 @@
+// LeetCode #3417: Zigzag Grid Traversal With Skip --
+// differential test of the three arms against a
+// walking oracle, with ten more properties. Cases are
+// random small grids from the LCG (1..6 rows of 1..6
+// columns, values 1..99, so the out-of-constraint
+// single row/column shapes are covered too).
+
+// ---- zigzag_grid_traversal_with_skip.kara ----
+
+fn a0_zigzag_traversal(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    if grid.len() == 0 or grid[0].len() == 0 {
+        return [];
+    }
+    let n = grid[0].len();
+    let total = grid.len() * n;
+    (0..total).step_by(2).map(|p| {
+        let r = p / n;
+        let off = p % n;
+        if r % 2 == 0 { grid[r][off] } else { grid[r][n - 1 - off] }
+    }).collect()
+}
+
+// ---- zigzag_grid_traversal_with_skip_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn zigzag_traversal(grid: Vec[Vec[i64]]) -> Vec[i64] {
+        grid.iter().enumerate()
+            .map(|(i, row)| {
+                if i % 2 == 1 { row.iter().rev().collect() } else { row.clone() }
+            })
+            .flat_map(|row| row.into_iter())
+            .step_by(2)
+            .collect()
+    }
+}
+
+// ---- zigzag_grid_traversal_with_skip_brute.kara ----
+
+fn a2_zigzag_traversal(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut order: Vec[i64] = Vec.new();
+    for i in 0..grid.len() {
+        if i % 2 == 0 {
+            for j in 0..grid[i].len() {
+                order.push(grid[i][j]);
+            }
+        } else {
+            let mut j = grid[i].len();
+            while j > 0 {
+                j -= 1;
+                order.push(grid[i][j]);
+            }
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    let mut p = 0;
+    while p < order.len() {
+        ans.push(order[p]);
+        p += 2;
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: walk the grid cell by cell with a
+// direction that flips at each row end, recording
+// every second cell visited. No arm walks: the star
+// computes kept positions by division and remainder,
+// the solution arm chains iterators over reversed
+// rows, and the brute materialises the order row by
+// row and takes its even indices.
+fn oracle(grid: Vec[Vec[i64]]) -> Vec[i64] {
+    let mut ans: Vec[i64] = Vec.new();
+    if grid.len() == 0 or grid[0].len() == 0 {
+        return ans;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut r = 0;
+    let mut c = 0;
+    let mut dir = 1;
+    let mut step = 0;
+    while r < m {
+        if step % 2 == 0 {
+            ans.push(grid[r][c]);
+        }
+        step += 1;
+        c += dir;
+        if c < 0 or c >= n {
+            dir = -dir;
+            c += dir;
+            r += 1;
+        }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_list(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // the degenerate shapes, on all three arms: no
+    // rows, an empty row, a single cell.
+    t.eq_list(a0_zigzag_traversal([]), []);
+    t.eq_list(Solution1.zigzag_traversal([[]]), []);
+    t.eq_list(a2_zigzag_traversal([[7]]), [7]);
+    let mut seed = 3417;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut grid: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..m {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..n {
+                row.push(1 + next_random(mut seed) % 99);
+            }
+            grid.push(row);
+        }
+        let want = oracle(grid);
+        let a0 = a0_zigzag_traversal(grid);
+        let a1 = Solution1.zigzag_traversal(grid);
+        let a2 = a2_zigzag_traversal(grid);
+        t.eq_list(a0, want);  // P1 arms = walking oracle
+        t.eq_list(a1, want);
+        t.eq_list(a2, want);
+        // P2 exactly ceil(m * n / 2) cells are kept.
+        t.eq(want.len(), (m * n + 1) / 2);
+        // P3 the first cell kept is the top-left corner.
+        t.eq(want[0], grid[0][0]);
+        // P4 kept plus skipped is the whole grid: the
+        // skipped cells are the odd zigzag positions,
+        // summed here by the same index arithmetic the
+        // star arm uses, and the two sums partition the
+        // grid total exactly.
+        let mut total_sum = 0;
+        for i in 0..m {
+            for j in 0..n {
+                total_sum += grid[i][j];
+            }
+        }
+        let mut kept_sum = 0;
+        for i in 0..want.len() {
+            kept_sum += want[i];
+        }
+        let mut skipped_sum = 0;
+        let mut p = 1;
+        while p < m * n {
+            let r = p / n;
+            let off = p % n;
+            if r % 2 == 0 {
+                skipped_sum += grid[r][off];
+            } else {
+                skipped_sum += grid[r][n - 1 - off];
+            }
+            p += 2;
+        }
+        t.eq(kept_sum + skipped_sum, total_sum);
+        // P5 scaling every value by 3 scales the answer.
+        let scaled: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().map(|v| v * 3).collect())
+            .collect();
+        let want3: Vec[i64] = want.iter().map(|v| v * 3).collect();
+        t.eq_list(a0_zigzag_traversal(scaled), want3);
+        // P6 adding 1000 to every value adds it to each
+        // kept value.
+        let shifted: Vec[Vec[i64]] = grid.iter()
+            .map(|row| row.iter().map(|v| v + 1000).collect())
+            .collect();
+        let want_shifted: Vec[i64] = want.iter().map(|v| v + 1000).collect();
+        t.eq_list(Solution1.zigzag_traversal(shifted), want_shifted);
+        // P7 a single row keeps its even-index cells.
+        let first_row: Vec[Vec[i64]] = [grid[0].clone()];
+        let row_even: Vec[i64] = (0..n).step_by(2).map(|j| grid[0][j]).collect();
+        t.eq_list(a2_zigzag_traversal(first_row), row_even);
+        // P8 a single column keeps its even-index rows.
+        let mut col_grid: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            col_grid.push([grid[i][0]]);
+        }
+        let col_even: Vec[i64] = (0..m).step_by(2).map(|i| grid[i][0]).collect();
+        t.eq_list(a0_zigzag_traversal(col_grid), col_even);
+        // P9 pre-reversing every odd row turns the
+        // zigzag into plain row-major order, so the
+        // answer becomes the even positions of the
+        // row-major flattening of the original grid.
+        let mut flipped: Vec[Vec[i64]] = Vec.new();
+        for i in 0..m {
+            if i % 2 == 1 {
+                let rev: Vec[i64] = grid[i].iter().rev().collect();
+                flipped.push(rev);
+            } else {
+                flipped.push(grid[i].clone());
+            }
+        }
+        let row_major_even: Vec[i64] = (0..m * n).step_by(2)
+            .map(|p| grid[p / n][p % n])
+            .collect();
+        t.eq_list(Solution1.zigzag_traversal(flipped), row_major_even);
+        // P10 every kept value occurs in the grid, and
+        // the last kept cell is the final zigzag cell
+        // when m * n is odd.
+        if (m * n) % 2 == 1 {
+            let last_row = m - 1;
+            let last_col = if last_row % 2 == 0 { n - 1 } else { 0 };
+            t.eq(want[want.len() - 1], grid[last_row][last_col]);
+        } else {
+            t.yes(want.len() * 2 == m * n);
+        }
+        t.eq_list(a0, a1);  // P11 arms agree
+        t.eq_list(a0, a2);
+        check = (check * 131 + want.len()) % 1000000007;
+        for i in 0..want.len() {
+            check = (check * 131 + want[i]) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

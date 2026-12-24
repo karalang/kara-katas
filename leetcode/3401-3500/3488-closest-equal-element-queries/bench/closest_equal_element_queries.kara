@@ -1,0 +1,55 @@
+// LeetCode #3488 bench -- Kara: the star arm (group the
+// indices of each value in a Map, binary-search the
+// queried index inside its group, take the nearer group
+// neighbour on the circle) on 50 random instances of
+// n = 10000 values in 1..1000 with 10000 queries, from
+// the LCG (seed 3488). Generation is inside the timed
+// region. The checksum folds in each answer element.
+
+fn solve_queries(nums: Vec[i64], queries: Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    let mut positions: Map[i64, Vec[i64]] = Map.new();
+    for i in 0..n {
+        positions.entry(nums[i]).or_insert(Vec.new()).push(i);
+    }
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let q = queries[qi];
+        let group = positions.get(nums[q]).unwrap();
+        if group.len() == 1 {
+            ans.push(-1);
+        } else {
+            let at = group.partition_point(|p| p < q);
+            let prev = group[(at + group.len() - 1) % group.len()];
+            let next = group[(at + 1) % group.len()];
+            let left = (q - prev + n) % n;
+            let right = (next - q + n) % n;
+            ans.push(left.min(right));
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3488;
+    let mut check: i64 = 0;
+    for _case in 0..50 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..10000 {
+            nums.push(1 + next_random(mut seed) % 1000);
+        }
+        let mut queries: Vec[i64] = [];
+        for _i in 0..10000 {
+            queries.push(next_random(mut seed) % 10000);
+        }
+        for x in solve_queries(nums, queries).iter() {
+            check = (check * 131 + x) % 1000000007;
+        }
+    }
+    println(f"50 random cases: checksum {check}");
+}

@@ -1,0 +1,396 @@
+// LeetCode #3416: Subsequences with a Unique Middle Mode II --
+// differential test of the three arms against a recursive
+// choose/skip oracle, with ten more properties. Cases are
+// random arrays from the LCG (5..16 values over 1..4 distinct
+// values drawn from -1 upward), the same generation as each
+// arm's harness, plus constraint-scale cases for the two fast
+// arms before the loop (the brute arm and the oracle cannot
+// run at n = 10^5, and the solution arm's O(n d) scan is only
+// exercised there with a handful of distinct values). The
+// arms share the MOD, choose2 and mul_mod/sub_mod helpers
+// here; otherwise the copies are verbatim.
+
+const MOD: i64 = 1000000007;
+
+fn choose2(x: i64) -> i64 {
+    x * (x - 1) / 2
+}
+
+// Products of pair counts reach about (5 * 10^9)^2 at the
+// n = 10^5 constraint, past i64, so every such product is
+// reduced modulo MOD before it is multiplied: both factors
+// come back under MOD and their product stays under 10^18.
+fn mul_mod(a: i64, b: i64) -> i64 {
+    (a % MOD) * (b % MOD) % MOD
+}
+
+fn sub_mod(a: i64, b: i64) -> i64 {
+    (a - b + MOD) % MOD
+}
+
+// ---- subsequences_with_a_unique_middle_mode_ii.kara ----
+
+fn a0_subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 5 {
+        return 0;
+    }
+    let mut vals = nums.clone();
+    vals.sort();
+    vals.dedup();
+    let codes: Vec[i64] = nums.iter().map(|x| vals.binary_search(x).unwrap()).collect();
+    let d = vals.len();
+    // left holds the frequencies of nums[0..i], right those of
+    // nums[i + 1..n]; the sweep starts at i = 2.
+    let mut left: Vec[i64] = Vec.filled(d, 0);
+    let mut right: Vec[i64] = Vec.filled(d, 0);
+    for i in 0..2 {
+        left[codes[i]] += 1;
+    }
+    for i in 3..n {
+        right[codes[i]] += 1;
+    }
+    // The aggregate sums over all values v, with p for the
+    // prefix (left) frequency and s for the suffix (right):
+    // pp = sum left[v]^2, ss = sum right[v]^2,
+    // ps = sum left[v] * right[v],
+    // pss = sum left[v] * right[v]^2 and
+    // spp = sum left[v]^2 * right[v]. One pass seeds them;
+    // after that each sweep step updates them in O(1).
+    let mut pp: i64 = 0;
+    let mut ss: i64 = 0;
+    let mut ps: i64 = 0;
+    let mut pss: i64 = 0;
+    let mut spp: i64 = 0;
+    for v in 0..d {
+        pp += left[v] * left[v];
+        ss += right[v] * right[v];
+        ps += left[v] * right[v];
+        pss += left[v] * right[v] * right[v];
+        spp += left[v] * left[v] * right[v];
+    }
+    let mut ans: i64 = 0;
+    for i in 2..n - 2 {
+        let a = codes[i];
+        let la = left[a];
+        let ra = right[a];
+        let lo = i - la;
+        let ro = n - 1 - i - ra;
+        // Distinct-value pair counts among the other values
+        // on each side, read off pp/ss with a's own square
+        // removed, and the valid x == 1 triples. Expanding
+        // sum over v != a of left[v] * (right_pairs -
+        // right[v] * (ro - right[v])) gives
+        // lo * right_pairs - ro * (ps - la * ra)
+        //     + (pss - la * ra^2),
+        // and symmetrically for triple_right with spp. The
+        // aggregates stay exact in i64 (pp/ss up to 10^10,
+        // ps up to about 2.5 * 10^9, pss/spp up to about
+        // 1.5 * 10^14), so only the pair-count products
+        // below need mul_mod.
+        let left_pairs = (lo * lo - (pp - la * la)) / 2;
+        let right_pairs = (ro * ro - (ss - ra * ra)) / 2;
+        let triple_left = lo * right_pairs - ro * (ps - la * ra) + (pss - la * ra * ra);
+        let triple_right = ro * left_pairs - lo * (ps - la * ra) + (spp - la * la * ra);
+        let mut cur = mul_mod(choose2(i), choose2(n - 1 - i));
+        cur = sub_mod(cur, mul_mod(choose2(lo), choose2(ro)));
+        cur = sub_mod(cur, mul_mod(mul_mod(la, lo), choose2(ro)));
+        cur = sub_mod(cur, mul_mod(mul_mod(choose2(lo), ra), ro));
+        cur = (cur + mul_mod(la, triple_left)) % MOD;
+        cur = (cur + mul_mod(ra, triple_right)) % MOD;
+        ans = (ans + cur) % MOD;
+        // Move the middle one step: codes[i] joins the left
+        // side, then codes[i + 1] leaves the right side.
+        // Adding one to left[a] (l, r its frequencies before)
+        // moves pp by 2l + 1, ps by r, pss by r^2 and spp by
+        // (2l + 1) * r; removing one from right[b] moves ss
+        // by -2r + 1, ps by -l, pss by l * (-2r + 1) and spp
+        // by -l^2. The two updates run in sequence, so they
+        // also compose when a == b.
+        let l = left[a];
+        let r = right[a];
+        pp += 2 * l + 1;
+        ps += r;
+        pss += r * r;
+        spp += (2 * l + 1) * r;
+        left[a] += 1;
+        let b = codes[i + 1];
+        let l = left[b];
+        let r = right[b];
+        ss += -2 * r + 1;
+        ps -= l;
+        pss += l * (-2 * r + 1);
+        spp -= l * l;
+        right[b] -= 1;
+    }
+    ans
+}
+
+// ---- subsequences_with_a_unique_middle_mode_ii_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n < 5 {
+            return 0;
+        }
+        let mut vals = nums.clone();
+        vals.sort();
+        vals.dedup();
+        let codes: Vec[i64] = nums.iter().map(|x| vals.binary_search(x).unwrap()).collect();
+        let d = vals.len();
+        // left holds the frequencies of nums[0..i], right
+        // those of nums[i + 1..n]; the sweep starts at i = 2.
+        let mut left: Vec[i64] = Vec.filled(d, 0);
+        let mut right: Vec[i64] = Vec.filled(d, 0);
+        for i in 0..2 {
+            left[codes[i]] += 1;
+        }
+        for i in 3..n {
+            right[codes[i]] += 1;
+        }
+        let mut ans: i64 = 0;
+        for i in 2..n - 2 {
+            let a = codes[i];
+            let la = left[a];
+            let ra = right[a];
+            let lo = i - la;
+            let ro = n - 1 - i - ra;
+            // Distinct-value pair counts among the other
+            // values on each side, and the count-2 triples:
+            // one other value b on the side carrying the
+            // extra a, and a distinct pair on the other side
+            // avoiding b. A side's distinct pairs are
+            // (other^2 - sum of squared frequencies) / 2, and
+            // the pairs involving b number
+            // freq[b] * (other - freq[b]). Both are counted
+            // value by value here, which is the O(d) scan the
+            // star arm's aggregates avoid.
+            let mut left_sq: i64 = 0;
+            let mut right_sq: i64 = 0;
+            for v in 0..d {
+                if v != a {
+                    left_sq += left[v] * left[v];
+                    right_sq += right[v] * right[v];
+                }
+            }
+            let left_pairs = (lo * lo - left_sq) / 2;
+            let right_pairs = (ro * ro - right_sq) / 2;
+            let mut triple_left: i64 = 0;
+            let mut triple_right: i64 = 0;
+            for v in 0..d {
+                if v != a {
+                    triple_left += left[v] * (right_pairs - right[v] * (ro - right[v]));
+                    triple_right += right[v] * (left_pairs - left[v] * (lo - left[v]));
+                }
+            }
+            // a occurs 5, then 4, then 3, then 2 times; each
+            // term is a product of choose-2 and side counts,
+            // reduced through mul_mod so no product of pair
+            // counts (each up to about 5 * 10^9) is ever
+            // formed in i64.
+            let mut cur = mul_mod(choose2(la), choose2(ra));
+            cur = (cur + mul_mod(mul_mod(choose2(la), ra), ro)) % MOD;
+            cur = (cur + mul_mod(mul_mod(la, lo), choose2(ra))) % MOD;
+            cur = (cur + mul_mod(choose2(la), choose2(ro))) % MOD;
+            cur = (cur + mul_mod(choose2(lo), choose2(ra))) % MOD;
+            cur = (cur + mul_mod(mul_mod(la, lo), mul_mod(ra, ro))) % MOD;
+            cur = (cur + mul_mod(la, triple_left)) % MOD;
+            cur = (cur + mul_mod(ra, triple_right)) % MOD;
+            ans = (ans + cur) % MOD;
+            left[a] += 1;
+            right[codes[i + 1]] -= 1;
+        }
+        ans
+    }
+}
+
+// ---- subsequences_with_a_unique_middle_mode_ii_brute.kara ----
+
+fn a2_subsequences_with_middle_mode(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for i1 in 0..n {
+        for i2 in i1 + 1..n {
+            for i3 in i2 + 1..n {
+                for i4 in i3 + 1..n {
+                    for i5 in i4 + 1..n {
+                        let seq = [nums[i1], nums[i2], nums[i3], nums[i4], nums[i5]];
+                        let mut middle_count: i64 = 0;
+                        for j in 0..5 {
+                            if seq[j] == seq[2] {
+                                middle_count += 1;
+                            }
+                        }
+                        let mut unique_mode = true;
+                        for j in 0..5 {
+                            if seq[j] != seq[2] {
+                                let mut count: i64 = 0;
+                                for t in 0..5 {
+                                    if seq[t] == seq[j] {
+                                        count += 1;
+                                    }
+                                }
+                                if count >= middle_count {
+                                    unique_mode = false;
+                                }
+                            }
+                        }
+                        if unique_mode {
+                            ans = (ans + 1) % MOD;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: walk the array deciding take or skip for each
+// value, and whenever five have been taken test the statement
+// literally -- the middle value occurs strictly more often
+// than every other value present. No arm recurses or builds
+// subsequences element by element: the star sweeps aggregate
+// sums, the solution scans the distinct values per middle,
+// the brute enumerates index quintuples.
+fn oracle_from(nums: ref Vec[i64], at: i64, chosen: own Vec[i64]) -> i64 {
+    if chosen.len() == 5 {
+        let mut middle_count: i64 = 0;
+        for j in 0..5 {
+            if chosen[j] == chosen[2] {
+                middle_count += 1;
+            }
+        }
+        for j in 0..5 {
+            if chosen[j] != chosen[2] {
+                let mut count: i64 = 0;
+                for t in 0..5 {
+                    if chosen[t] == chosen[j] {
+                        count += 1;
+                    }
+                }
+                if count >= middle_count {
+                    return 0;
+                }
+            }
+        }
+        return 1;
+    }
+    if at == nums.len() or nums.len() - at < 5 - chosen.len() {
+        return 0;
+    }
+    let skipped = oracle_from(nums, at + 1, chosen.clone());
+    let mut taken = chosen;
+    taken.push(nums[at]);
+    (skipped + oracle_from(nums, at + 1, taken)) % MOD
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    oracle_from(nums, 0, Vec.new())
+}
+
+fn choose5(n: i64) -> i64 {
+    n * (n - 1) * (n - 2) * (n - 3) * (n - 4) / 120
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64, m: i64) -> Vec[i64] {
+    (0..n).map(|_| next_random(mut seed) % m - 1).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // P11 constraint scale, fast arms only: a constant array
+    // of 100000 answers choose5(100000) mod MOD, the
+    // alternating [1, 2] and the [1, 2, 3] pattern answer
+    // their precomputed counts (the pair-count products here
+    // are the ones that overflow i64 unreduced), and an
+    // all-distinct array answers 0 on the star arm -- the
+    // solution arm's per-middle scan over 100000 distinct
+    // values is deliberately not run.
+    t.eq(a0_subsequences_with_middle_mode(Vec.filled(100000, 42)), 502061291);
+    t.eq(Solution1.subsequences_with_middle_mode(Vec.filled(100000, 42)), 502061291);
+    let alternating: Vec[i64] = (0..100000).map(|i| i % 2 + 1).collect();
+    t.eq(a0_subsequences_with_middle_mode(alternating), 417687440);
+    let alternating: Vec[i64] = (0..100000).map(|i| i % 2 + 1).collect();
+    t.eq(Solution1.subsequences_with_middle_mode(alternating), 417687440);
+    let pattern: Vec[i64] = (0..99999).map(|i| i % 3 + 1).collect();
+    t.eq(a0_subsequences_with_middle_mode(pattern), 637633262);
+    let pattern: Vec[i64] = (0..99999).map(|i| i % 3 + 1).collect();
+    t.eq(Solution1.subsequences_with_middle_mode(pattern), 637633262);
+    let distinct: Vec[i64] = (0..100000).collect();
+    t.eq(a0_subsequences_with_middle_mode(distinct), 0);
+    let mut seed = 3416;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 5 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 4;
+        let nums = random_nums(mut seed, n, m);
+        let want = oracle(nums);
+        let a0 = a0_subsequences_with_middle_mode(nums);
+        let a1 = Solution1.subsequences_with_middle_mode(nums);
+        let a2 = a2_subsequences_with_middle_mode(nums);
+        t.eq(a0, want);  // P1 arms = choose/skip oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the array mirrors every subsequence,
+        // middle to middle, so the count is preserved.
+        let reversed: Vec[i64] = nums.iter().rev().collect();
+        t.eq(a0_subsequences_with_middle_mode(reversed), want);
+        // P3 shifting every value by a constant preserves
+        // which values are equal.
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 1000000).collect();
+        t.eq(Solution1.subsequences_with_middle_mode(shifted), want);
+        // P4 relabelling by an injective map (x -> 7 - 3x)
+        // also preserves the equality pattern.
+        let relabelled: Vec[i64] = nums.iter().map(|x| 7 - 3 * x).collect();
+        t.eq(a2_subsequences_with_middle_mode(relabelled), want);
+        // P5 fewer than five values: no subsequence fits.
+        let prefix = [nums[0], nums[1], nums[2], nums[3]].to_vec();
+        t.eq(a0_subsequences_with_middle_mode(prefix), 0);
+        t.eq(Solution1.subsequences_with_middle_mode(prefix), 0);
+        t.eq(a2_subsequences_with_middle_mode(prefix), 0);
+        // P6 a constant array: every length-5 subsequence has
+        // the middle value as its only value, so all choose5(n)
+        // of them count.
+        t.eq(a0_subsequences_with_middle_mode(Vec.filled(n, 42)), choose5(n) % MOD);
+        // P7 an all-distinct array: the middle value occurs
+        // once and ties with everything, so nothing counts.
+        let distinct: Vec[i64] = (0..n).collect();
+        t.eq(Solution1.subsequences_with_middle_mode(distinct), 0);
+        // P8 appending a value keeps every old subsequence, so
+        // the count cannot drop (no modular wrap at this size).
+        let mut extended = nums.clone();
+        extended.push(99);
+        t.yes(a0_subsequences_with_middle_mode(extended) >= want);
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        // P10 the count never exceeds the number of length-5
+        // subsequences there are.
+        t.yes(want <= choose5(n));
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

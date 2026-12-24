@@ -1,0 +1,249 @@
+// LeetCode #3535: Unit Conversion II --
+// the brute arm: the statement
+// literally, one query at a time. The
+// conversions become an undirected
+// adjacency list in which traversing an
+// edge [s, t, f] forward multiplies the
+// running value by f and traversing it
+// backward multiplies by the inverse of
+// f (f ^ (MOD - 2) by Fermat's little
+// theorem; as in the other arms there
+// is no pow_mod or mod_inverse in the
+// language -- probed E0100 / E0236 --
+// so the exponentiation is a hand
+// square-and-multiply). Each query then
+// runs its own DFS from a, carrying how
+// many units of the current unit equal
+// 1 unit of a, until b is reached; no
+// potentials, no ancestors, no sharing
+// between queries, and the visited set
+// is rebuilt from scratch every time.
+// O(n + q * n) time, O(n) space. The
+// out-of-constraint empty conversions
+// list still answers queries about
+// unit 0, and an empty query list
+// answers [].
+
+fn pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn query_conversions_brute(
+        conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut neighbours:
+            Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, Vec.new());
+    for edge in conversions.iter() {
+        neighbours[edge[0]].push(
+            (edge[1], edge[2] % 1000000007));
+        neighbours[edge[1]].push(
+            (edge[0],
+                pow_mod(edge[2], 1000000005)));
+    }
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        let mut seen = Vec.filled(n, false);
+        seen[query[0]] = true;
+        let mut stack: Vec[(i64, i64)] =
+            [(query[0], 1)];
+        let mut found: i64 = 0;
+        while stack.len() > 0 {
+            let top = stack.pop().unwrap();
+            if top.0 == query[1] {
+                found = top.1;
+                break;
+            }
+            for next in
+                    neighbours[top.0].iter() {
+                if not seen[next.0] {
+                    seen[next.0] = true;
+                    stack.push((next.0,
+                        top.1 * next.1
+                        % 1000000007));
+                }
+            }
+        }
+        ans.push(found);
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// Shuffle the conversions in place
+// (Fisher-Yates from the LCG), so the
+// generated cases do not list edges in
+// parent-before-child order.
+fn shuffle_edges(
+        conversions: mut ref Vec[Vec[i64]],
+        seed: mut ref i64) {
+    let mut i = conversions.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let held = conversions[i].clone();
+        conversions[i] = conversions[j].clone();
+        conversions[j] = held;
+        i -= 1;
+    }
+}
+
+// A random recursive tree on n units:
+// unit i (from 1 up) picks a parent
+// below i and a factor in 1..=10^9 (two
+// LCG draws combined, since one draw is
+// at most 32767), then the edges are
+// shuffled.
+fn build_tree(seed: mut ref i64, n: i64)
+        -> Vec[Vec[i64]] {
+    let mut conversions: Vec[Vec[i64]] = [];
+    for unit in 1..n {
+        let parent =
+            next_random(mut seed) % unit;
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        let factor = 1
+            + (hi * 32768 + lo) % 1000000000;
+        conversions.push([parent, unit, factor]);
+    }
+    shuffle_edges(mut conversions, mut seed);
+    conversions
+}
+
+// q queries on n units, each end drawn
+// from the LCG modulo n.
+fn build_queries(seed: mut ref i64,
+        n: i64, q: i64) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = [];
+    for _query in 0..q {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        queries.push([a, b]);
+    }
+    queries
+}
+
+// One random case: n in 2..=12 drawn
+// first, then the tree as in build_tree,
+// then a query count in 1..=12 and that
+// many queries.
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 11;
+    let conversions = build_tree(mut seed, n);
+    let q = 1 + next_random(mut seed) % 12;
+    let queries =
+        build_queries(mut seed, n, q);
+    (conversions, queries)
+}
+
+// The big case: a 400-unit recursive
+// tree with 400 queries, LCG seed
+// 1234567.
+fn big_case()
+        -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let mut seed = 1234567;
+    let conversions = build_tree(mut seed, 400);
+    let queries =
+        build_queries(mut seed, 400, 400);
+    (conversions, queries)
+}
+
+// Fold an answer into a checksum: each
+// value, then the length, as
+// check = (check * 131 + x) % 1000000007.
+fn fold_answer(check: i64, answer: Vec[i64])
+        -> i64 {
+    let mut folded = check;
+    for value in answer.iter() {
+        folded = (folded * 131 + *value)
+            % 1000000007;
+    }
+    (folded * 131 + answer.len()) % 1000000007
+}
+
+fn show(answer: ref Vec[i64]) -> String {
+    let mut parts: Vec[String] = [];
+    for value in answer.iter() {
+        parts.push(f"{*value}");
+    }
+    let joined = parts.join(",");
+    f"[{joined}]"
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 1, 2], [0, 2, 6]],
+        [[0, 1, 2], [0, 2, 6], [0, 3, 8],
+            [2, 4, 2], [2, 5, 4], [3, 6, 3]],
+        [[0, 1, 1]],
+        [[0, 1, 1000000000]],
+        [[0, 1, 1000000000],
+            [1, 2, 1000000000]],
+        [[1, 2, 3], [0, 1, 2]],
+        [[0, 1, 2], [0, 2, 3], [0, 3, 4],
+            [0, 4, 5]],
+        [[0, 1, 1], [1, 2, 1], [2, 3, 1]],
+        [[0, 1, 10], [1, 2, 10], [2, 3, 10],
+            [0, 4, 7]],
+        [],
+        [[0, 1, 2]],
+        [[0, 2, 5], [0, 1, 3]],
+        [[0, 1, 123456789],
+            [1, 2, 987654321]],
+    ];
+    let query_cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 2], [1, 0]],
+        [[1, 2], [0, 4], [6, 5], [4, 6],
+            [6, 1]],
+        [[0, 1], [1, 0], [0, 0], [1, 1]],
+        [[0, 1], [1, 0]],
+        [[0, 2], [2, 0], [1, 2], [2, 1]],
+        [[2, 0], [0, 2], [2, 1]],
+        [[1, 4], [4, 1], [2, 3], [0, 4]],
+        [[3, 0], [0, 3]],
+        [[3, 4], [4, 3], [3, 0], [1, 3]],
+        [[0, 0]],
+        [],
+        [[1, 2], [2, 1]],
+        [[0, 2], [2, 0], [2, 1]],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(show(query_conversions_brute(cases[i],
+            query_cases[i])));
+    }
+    println(shown.join(" "));
+    let (big_conversions, big_queries) =
+        big_case();
+    println(f"big case: checksum {fold_answer(0, query_conversions_brute(big_conversions, big_queries))}");
+    // 1000 random cases from the LCG (seed
+    // 3535), generated as in random_case,
+    // each answer folded in by fold_answer.
+    let mut seed = 3535;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (conversions, queries) =
+            random_case(mut seed);
+        check = fold_answer(check,
+            query_conversions_brute(conversions, queries));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

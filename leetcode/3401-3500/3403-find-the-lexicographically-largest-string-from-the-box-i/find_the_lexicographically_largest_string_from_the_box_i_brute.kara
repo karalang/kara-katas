@@ -1,0 +1,103 @@
+// LeetCode #3403: Find the Lexicographically Largest String
+// From the Box I -- the brute arm: enumerate every split
+// literally. The recursion chooses where the next piece
+// ends (leaving at least one letter for each part still to
+// come), drops that piece in the box -- keeping the largest
+// seen, compared as strings -- and recurses on the rest;
+// the last part takes whatever remains. Every piece of
+// every split is visited, so the largest kept is the
+// answer. Exponential in n in general, which is why the
+// harness keeps its random words at 12 letters; the big
+// case (num_friends == n) forces every cut and stays
+// linear, at recursion depth n.
+
+fn collect_pieces(word: ref String, start: i64, parts_left: i64, best: mut ref String) {
+    let n = word.len();
+    if parts_left == 1 {
+        let piece = word[start..n].to_string();
+        if piece > *best {
+            *best = piece;
+        }
+        return;
+    }
+    // the next cut leaves at least one letter for each of
+    // the parts still to come
+    for end in start + 1..n - parts_left + 2 {
+        let piece = word[start..end].to_string();
+        if piece > *best {
+            *best = piece.clone();
+        }
+        collect_pieces(word, end, parts_left - 1, mut best);
+    }
+}
+
+fn answer_string_brute(word: String, num_friends: i64) -> String {
+    let mut best = "";
+    collect_pieces(word, 0, num_friends, mut best);
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m`.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        answer_string_brute("dbca", 2),
+        answer_string_brute("gggg", 4),
+        answer_string_brute("a", 1),
+        answer_string_brute("z", 1),
+        answer_string_brute("ab", 1),
+        answer_string_brute("ab", 2),
+        answer_string_brute("ba", 2),
+        answer_string_brute("abc", 2),
+        answer_string_brute("abc", 3),
+        answer_string_brute("cba", 2),
+        answer_string_brute("aaaa", 2),
+        answer_string_brute("aaaa", 4),
+        answer_string_brute("dbca", 1),
+        answer_string_brute("dbca", 4),
+        answer_string_brute("azby", 2),
+        answer_string_brute("yaza", 3),
+    ];
+    println(shown.join(" "));
+    // the big line: the alphabet cycled to 5000 letters with
+    // num_friends = 5000, so every piece is a single letter
+    // and the answer is the largest letter present, "z". The
+    // brute arm stays linear here: with as many parts as
+    // letters, each cut is forced.
+    let big = String.from_utf8((0..5000).map(|i| b'a' + (i % 26) as u8).collect()).unwrap();
+    println(f"big case: {answer_string_brute(big, 5000)}");
+    // 2000 random cases: 1..12 letters over the first 1..4
+    // letters of the alphabet (small, so the brute arm's
+    // split enumeration stays cheap, and tie-heavy), with
+    // num_friends in 1..n. The checksum folds each answer's
+    // length, then its bytes one at a time, as
+    // check = (check * 131 + got) % 1000000007.
+    let mut seed = 3403;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 4;
+        let num_friends = 1 + next_random(mut seed) % n;
+        let word = random_string(mut seed, n, m);
+        check = fold_answer(check, answer_string_brute(word, num_friends));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

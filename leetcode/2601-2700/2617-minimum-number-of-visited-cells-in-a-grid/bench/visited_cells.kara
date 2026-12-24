@@ -1,0 +1,68 @@
+// LeetCode #2617 bench -- Kara: the star arm
+// (breadth-first search over row and column `SortedSet`s
+// of unvisited cells) on 24 random grids of 128 by 128
+// from the LCG at seed 2617, values 0..24 drawn row by
+// row, each grid's dimensions and answer folded into
+// the checksum.
+
+fn minimum_visited_cells(grid: Slice[Vec[i64]]) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut rows: Vec[SortedSet[i64]] =
+        (0..m).map(|_| (0..n).collect()).collect();
+    let mut cols: Vec[SortedSet[i64]] =
+        (0..n).map(|_| (0..m).collect()).collect();
+    let mut dist = Vec.filled(m, Vec.filled(n, -1));
+    rows[0].remove(0);
+    cols[0].remove(0);
+    dist[0][0] = 1;
+    let mut queue: VecDeque[(i64, i64)] = VecDeque.new();
+    queue.push_back((0, 0));
+    while let Some((i, j)) = queue.pop_front() {
+        if i == m - 1 and j == n - 1 {
+            return dist[i][j];
+        }
+        let reach = grid[i][j];
+        let right: Vec[i64] = rows[i]
+            .range_inclusive(j + 1, (j + reach).min(n - 1))
+            .cloned().collect();
+        for c in right.iter() {
+            rows[i].remove(c);
+            cols[c].remove(i);
+            dist[i][c] = dist[i][j] + 1;
+            queue.push_back((i, c));
+        }
+        let down: Vec[i64] = cols[j]
+            .range_inclusive(i + 1, (i + reach).min(m - 1))
+            .cloned().collect();
+        for r in down.iter() {
+            cols[j].remove(r);
+            rows[r].remove(j);
+            dist[r][j] = dist[i][j] + 1;
+            queue.push_back((r, j));
+        }
+    }
+    -1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn main() {
+    let mut seed = 2617;
+    let mut check: i64 = 0;
+    for _ in 0..24 {
+        let grid: Vec[Vec[i64]] = (0..128)
+            .map(|_| (0..128).map(|_| next_random(mut seed) % 25).collect())
+            .collect();
+        let got = minimum_visited_cells(grid);
+        check = fold(fold(fold(check, 128), 128), got);
+    }
+    println(f"24 random cases: checksum {check}");
+}

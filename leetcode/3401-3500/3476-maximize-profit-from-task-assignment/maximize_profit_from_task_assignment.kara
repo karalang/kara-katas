@@ -1,0 +1,136 @@
+// LeetCode #3476: Maximize Profit from Task
+// Assignment -- the star arm: sort both sides and
+// sweep skill by skill. Each regular worker can take
+// only a task whose skill requirement equals their
+// own skill, at most one task each, and one additional
+// worker can take any single task. Tasks become
+// (skill, profit) pairs sorted by skill ascending and
+// profit descending within a skill, and the workers
+// are sorted ascending, so one pass meets each skill
+// group of tasks with the workers of that skill: the
+// group contributes its largest profits, one per such
+// worker, and its first untaken profit (the largest
+// remaining in the group, by the sort) is a candidate
+// for the additional worker. Taking the regular
+// workers' best first loses nothing: if the additional
+// worker instead took a task inside some skill's taken
+// prefix, that skill's workers would fall back to the
+// first untaken profit of the same group, which the
+// best remaining profit anywhere is at least as large
+// as. Profits and counts reach 10^9 and 10^5, so the
+// total needs i64. O((n + m) log (n + m)) time,
+// O(n + m) space.
+
+fn max_profit(workers: Vec[i64], tasks: Vec[Vec[i64]]) -> i64 {
+    let ws = workers.sorted();
+    let mut pairs: Vec[(i64, i64)] =
+        tasks.iter().map(|t| (t[0], t[1])).collect();
+    pairs.sort_by(|a, b| if a.0 != b.0 {
+        a.0.cmp(b.0)
+    } else {
+        b.1.cmp(a.1)
+    });
+    let mut total: i64 = 0;
+    let mut best_rest: i64 = 0;
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i < pairs.len() {
+        let skill = pairs[i].0;
+        while j < ws.len() and ws[j] < skill {
+            j += 1;
+        }
+        let mut hands: i64 = 0;
+        while j + hands < ws.len() and ws[j + hands] == skill {
+            hands += 1;
+        }
+        let mut end = i;
+        while end < pairs.len() and pairs[end].0 == skill {
+            end += 1;
+        }
+        let taken = hands.min(end - i);
+        for t in i..i + taken {
+            total += pairs[t].1;
+        }
+        if end - i > taken {
+            best_rest = best_rest.max(pairs[i + taken].1);
+        }
+        i = end;
+        j += hands;
+    }
+    total + best_rest
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_profit([1, 2, 3, 4, 5], [[1, 100], [2, 400], [3, 100], [3, 400]]),
+        max_profit([10, 10000, 100000000], [[1, 100]]),
+        max_profit([7], [[3, 3], [3, 3]]),
+        max_profit([1], [[1, 5]]),
+        max_profit([1, 1], [[1, 5], [1, 7], [1, 6]]),
+        max_profit([2, 2], [[1, 10], [2, 3], [2, 4], [3, 9]]),
+        max_profit([5], [[5, 1], [6, 100]]),
+        max_profit([5, 6], [[5, 100], [5, 99], [6, 1]]),
+        max_profit([1, 2, 3], [[4, 10], [5, 20]]),
+        max_profit([1000000000], [[1000000000, 1000000000], [1, 1000000000]]),
+        max_profit([7, 7], [[7, 3], [7, 3], [7, 3]]),
+        max_profit([1, 2, 3, 4], [[2, 8], [3, 9]]),
+        max_profit([3, 3, 3], [[3, 10], [3, 1]]),
+        max_profit([1], [[2, 5], [3, 9], [4, 7]]),
+        max_profit([3, 1, 2], [[3, 30], [1, 10], [2, 20], [1, 40]]),
+        max_profit([2], [[2, 50], [2, 49], [3, 48]]),
+        max_profit([2, 3], [[2, 50], [3, 49], [4, 48]]),
+        max_profit([4, 4, 5], [[4, 10], [4, 20], [4, 30], [5, 40], [6, 50]]),
+        max_profit([9], [[9, 1]]),
+        max_profit([1, 1000000000], [[1000000000, 999999999], [1, 1], [2, 2]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 300 workers and 300 tasks from fixed
+    // formulas, skills in 1..50 and profits in
+    // 1..1000000000, sized so the brute arm's enumeration
+    // of the additional worker's task stays feasible.
+    let mut workers: Vec[i64] = [];
+    for i in 0..300 {
+        workers.push((i * 2654435761) % 50 + 1);
+    }
+    let mut tasks: Vec[Vec[i64]] = [];
+    for i in 0..300 {
+        tasks.push([(i * 40503) % 50 + 1, (i * 2246822519) % 1000000000 + 1]);
+    }
+    println(f"big case: {max_profit(workers, tasks)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: worker and task counts in 1..12,
+    // skills in 1..5 and profits in 1..20, drawn in that
+    // order (counts, workers, then each task's skill and
+    // profit), so matching, surplus workers and surplus
+    // tasks are all common.
+    let mut seed = 3476;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 12;
+        let mut workers: Vec[i64] = [];
+        for _i in 0..n {
+            workers.push(1 + next_random(mut seed) % 5);
+        }
+        let mut tasks: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let skill = 1 + next_random(mut seed) % 5;
+            let profit = 1 + next_random(mut seed) % 20;
+            tasks.push([skill, profit]);
+        }
+        check = fold_check(check, max_profit(workers, tasks));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

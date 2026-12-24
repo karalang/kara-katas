@@ -1,0 +1,254 @@
+// LeetCode #2408: Design SQL -- the brute arm: no index at all.
+// The schema is two parallel lists and every row ever inserted
+// is kept in one flat log of entries (table, id, cells, alive);
+// each operation scans the lists linearly. The next id is not
+// stored anywhere: an insert recomputes it as one more than the
+// largest id the log holds for that table, so a removed row's
+// id stays taken because its entry stays in the log, and a
+// failed insert adds no entry and consumes nothing. sel scans
+// for a live entry with the name and id, exp scans the log in
+// insertion order, which is id order within a table. Every
+// operation is O(log size); this is the statement read as
+// literally as it can be, with no data structure assumed.
+
+struct LoggedRow {
+    name: String,
+    id: i64,
+    row: Vec[String],
+    alive: bool,
+}
+
+struct Sql {
+    names: Vec[String],
+    columns: Vec[i64],
+    log: Vec[LoggedRow],
+}
+
+impl Sql {
+    fn new(names: Vec[String], columns: Vec[i64]) -> Sql {
+        Sql { names: names.clone(), columns: columns.clone(), log: Vec.new() }
+    }
+
+    fn width(self, name: String) -> i64 {
+        for i in 0..self.names.len() {
+            if self.names[i] == name { return self.columns[i]; }
+        }
+        -1
+    }
+
+    fn ins(mut ref self, name: String, row: own Vec[String]) -> bool {
+        if row.len() != self.width(name) { return false; }
+        let mut id = 1;
+        for entry in self.log.iter() {
+            if entry.name == name and entry.id >= id {
+                id = entry.id + 1;
+            }
+        }
+        self.log.push(LoggedRow { name: name.clone(), id: id, row: row, alive: true });
+        true
+    }
+
+    fn rmv(mut ref self, name: String, row_id: i64) {
+        for i in 0..self.log.len() {
+            if self.log[i].name == name and self.log[i].id == row_id {
+                self.log[i].alive = false;
+            }
+        }
+    }
+
+    fn sel(self, name: String, row_id: i64, column_id: i64) -> String {
+        for entry in self.log.iter() {
+            if entry.alive and entry.name == name and entry.id == row_id {
+                if column_id < 1 or column_id > entry.row.len() {
+                    return "<null>";
+                }
+                return entry.row[column_id - 1].clone();
+            }
+        }
+        "<null>"
+    }
+
+    fn exp(self, name: String) -> Vec[String] {
+        let mut out: Vec[String] = Vec.new();
+        if self.width(name) < 0 { return out; }
+        for entry in self.log.iter() {
+            if entry.alive and entry.name == name {
+                let cells = entry.row.join(",");
+                out.push(f"{entry.id},{cells}");
+            }
+        }
+        out
+    }
+}
+
+fn run(names: Vec[String], columns: Vec[i64],
+       ops: Vec[(i64, String, Vec[String], i64, i64)]) -> Vec[String] {
+    let mut sql = Sql.new(names, columns);
+    let mut answers: Vec[String] = Vec.new();
+    for (kind, name, row, row_id, column_id) in ops.iter() {
+        if kind == 0 {
+            answers.push(f"{sql.ins(name, row.clone())}");
+        } else if kind == 1 {
+            sql.rmv(name, row_id);
+            answers.push("null");
+        } else if kind == 2 {
+            answers.push(sql.sel(name, row_id, column_id));
+        } else {
+            let rows = sql.exp(name);
+            answers.push(f"[{rows.join(";")}]");
+        }
+    }
+    answers
+}
+
+// ---- test harness ---------------------------------------------------------
+// An operation is (kind, name, row, row_id, column_id): kind 0 is
+// ins, 1 is rmv, 2 is sel, 3 is exp. Answers are encoded as the
+// statement's outputs: "true"/"false" for ins, "null" for rmv,
+// the cell (or "<null>") for sel, and "[row;row]" for exp, each
+// row in the statement's csv form "id,cell,cell".
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn tally(answers: Vec[String], check: i64) -> i64 {
+    let mut check = check;
+    for answer in answers.iter() {
+        for c in answer.chars() {
+            check = (check * 131 + c as i64) % 1000000007;
+        }
+        check = (check * 131 + 1) % 1000000007;
+    }
+    check
+}
+
+// a random script: 1..4 tables from a pool, 1..3 columns each,
+// 1..40 operations. Every operation draws the same fields in the
+// same order whatever its kind -- kind, table (one past the last
+// is the unknown table "zz"), row width and its one-letter cells,
+// row id 0..6, column id 0..4 -- so invalid tables, widths, ids
+// and columns all occur, and every mirror generates identically.
+fn random_case(seed: mut ref i64)
+    -> (Vec[String], Vec[i64], Vec[(i64, String, Vec[String], i64, i64)]) {
+    let pool: Vec[String] = ["a", "bb", "ccc", "dddd"];
+    let ntab = 1 + next_random(mut seed) % 4;
+    let mut names: Vec[String] = Vec.new();
+    let mut columns: Vec[i64] = Vec.new();
+    for i in 0..ntab {
+        names.push(pool[i].clone());
+        columns.push(1 + next_random(mut seed) % 3);
+    }
+    let mut ops: Vec[(i64, String, Vec[String], i64, i64)] = Vec.new();
+    let count = 1 + next_random(mut seed) % 40;
+    for _ in 0..count {
+        let kind = next_random(mut seed) % 4;
+        let table = next_random(mut seed) % (ntab + 1);
+        let name = if table == ntab { "zz" } else { pool[table].clone() };
+        let width = 1 + next_random(mut seed) % 4;
+        let mut row: Vec[String] = Vec.new();
+        for _ in 0..width {
+            let ch = (97 + next_random(mut seed) % 26) as u8 as char;
+            row.push(f"{ch}");
+        }
+        let row_id = next_random(mut seed) % 7;
+        let column_id = next_random(mut seed) % 5;
+        ops.push((kind, name, row, row_id, column_id));
+    }
+    (names, columns, ops)
+}
+
+fn main() {
+    // LeetCode's two examples, then invalid tables, widths, ids
+    // and columns with id reuse refused, then independent ids
+    // per table with a double removal
+    println(run(["one", "two", "three"], [2, 3, 1], [
+        (0, "two", ["first", "second", "third"], 0, 0),
+        (2, "two", [], 1, 3),
+        (0, "two", ["fourth", "fifth", "sixth"], 0, 0),
+        (3, "two", [], 0, 0),
+        (1, "two", [], 1, 0),
+        (2, "two", [], 2, 2),
+        (3, "two", [], 0, 0),
+    ]).join(" "));
+    println(run(["one", "two", "three"], [2, 3, 1], [
+        (0, "two", ["first", "second", "third"], 0, 0),
+        (2, "two", [], 1, 3),
+        (1, "two", [], 1, 0),
+        (2, "two", [], 1, 2),
+        (0, "two", ["fourth", "fifth"], 0, 0),
+        (0, "two", ["fourth", "fifth", "sixth"], 0, 0),
+    ]).join(" "));
+    println(run(["one", "two", "three"], [2, 3, 1], [
+        (0, "zz", ["a", "b"], 0, 0),
+        (0, "one", ["a"], 0, 0),
+        (0, "one", ["a", "b"], 0, 0),
+        (1, "one", [], 1, 0),
+        (0, "one", ["c", "d"], 0, 0),
+        (2, "one", [], 1, 1),
+        (2, "one", [], 2, 3),
+        (2, "one", [], 2, 0),
+        (2, "zz", [], 1, 1),
+        (3, "one", [], 0, 0),
+        (3, "zz", [], 0, 0),
+        (3, "three", [], 0, 0),
+        (1, "zz", [], 1, 0),
+        (1, "one", [], 99, 0),
+        (3, "one", [], 0, 0),
+    ]).join(" "));
+    println(run(["a", "b"], [1, 2], [
+        (0, "a", ["x"], 0, 0),
+        (0, "b", ["p", "q"], 0, 0),
+        (0, "a", ["y"], 0, 0),
+        (3, "a", [], 0, 0),
+        (3, "b", [], 0, 0),
+        (1, "a", [], 1, 0),
+        (1, "a", [], 1, 0),
+        (2, "a", [], 2, 1),
+        (0, "b", ["r", "s"], 0, 0),
+        (3, "b", [], 0, 0),
+    ]).join(" "));
+    // the big line: every operation sequence of length 0..5 over
+    // a six-operation alphabet on tables t (2 columns) and u (1):
+    // a good insert, a wrong-width insert, an insert into u, a
+    // removal of t's row 1, a select of it, and an export of t
+    let alphabet: Vec[(i64, String, Vec[String], i64, i64)] = [
+        (0, "t", ["a", "b"], 0, 0),
+        (0, "t", ["c"], 0, 0),
+        (0, "u", ["d"], 0, 0),
+        (1, "t", [], 1, 0),
+        (2, "t", [], 1, 2),
+        (3, "t", [], 0, 0),
+    ];
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    let mut combos: i64 = 0;
+    for length in 0..6 {
+        let mut sequences = 1;
+        for _ in 0..length { sequences = sequences * 6; }
+        for code in 0..sequences {
+            let mut ops: Vec[(i64, String, Vec[String], i64, i64)] = Vec.new();
+            let mut rest = code;
+            for _ in 0..length {
+                ops.push(alphabet[rest % 6].clone());
+                rest = rest / 6;
+            }
+            let answers = run(["t", "u"], [2, 1], ops);
+            total += answers.len();
+            combos += 1;
+            check = tally(answers, check);
+        }
+    }
+    println(f"big sweep: {combos} combos, {total} answers in all, checksum {check}");
+    let mut seed = 2408;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (names, columns, ops) = random_case(mut seed);
+        let answers = run(names, columns, ops);
+        total += answers.len();
+        check = tally(answers, check);
+    }
+    println(f"2000 random cases: {total} answers in all, checksum {check}");
+}

@@ -1,0 +1,70 @@
+// LeetCode #1891: Cutting Ribbons -- the Solution arm: ribbons
+// sorted, prefix sums by `scan` giving the total, so the search
+// starts at min(longest, total / k); each count skips the ribbons
+// shorter than the candidate with `partition_point` and scans only
+// the rest. O(n log n + n log max)
+
+struct Solution {}
+
+impl Solution {
+    fn max_length(ribbons: own Vec[i64], k: i64) -> i64 {
+        let mut sorted = ribbons;
+        sorted.sort();
+        let prefix: Vec[i64] = sorted.iter()
+            .scan(0, |acc, r| { let acc = acc + r; Some((acc, acc)) })
+            .collect();
+        let total = prefix[prefix.len() - 1];
+        let longest = sorted[sorted.len() - 1];
+        let mut hi = if longest < total / k { longest } else { total / k };
+        let mut lo: i64 = 0;
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            let start = sorted.partition_point(|r| r < mid);
+            let mut count: i64 = 0;
+            for i in start..sorted.len() {
+                count += sorted[i] / mid;
+                if count >= k { break; }
+            }
+            if count >= k {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.max_length([9, 7, 5], 3),
+        Solution.max_length([7, 5, 9], 4),
+        Solution.max_length([5, 7, 9], 22),
+        Solution.max_length([1], 1),
+        Solution.max_length([1], 2),
+        Solution.max_length([10], 3),
+        Solution.max_length([4, 4], 4),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    let mut seed = 1891;
+    let big: Vec[i64] = (0..100000).map(|_| 1 + next_random(mut seed) % 100).collect();
+    println(f"100000 ribbons, k=100000: {Solution.max_length(big, 100000)}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let ribbons: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 20).collect();
+        let k = 1 + next_random(mut seed) % 30;
+        let got = Solution.max_length(ribbons, k);
+        total += got;
+        check = (check * 131 + got + 1) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

@@ -1,0 +1,138 @@
+// LeetCode #3480: Maximize Subarrays After Removing
+// One Conflicting Pair -- the Solution arm: the same
+// smallest/second-smallest idea, but materialised as
+// suffix tables in a first pass and read back in a
+// second. Normalise each pair to a < b and bucket it
+// by a; sweep l from n down to 1 inserting the pairs
+// starting at l, and after each insertion record the
+// current smallest b, second-smallest b and the id of
+// the pair supplying the smallest into three arrays
+// indexed by l. A separate forward pass then sums
+// the all-pairs base count min(b1[l], n + 1) - l and
+// credits each l's removal gain min(b2[l], n + 1) -
+// min(b1[l], n + 1) to id[l]; the answer is the base
+// plus the largest credit. O(n + m) time and space,
+// the tables included.
+
+struct Solution {}
+
+impl Solution {
+    fn max_subarrays(n: i64, conflicting_pairs: Vec[Vec[i64]]) -> i64 {
+        let m = conflicting_pairs.len();
+        let mut buckets: Vec[Vec[(i64, i64)]] = [];
+        for _i in 0..n + 2 {
+            buckets.push([]);
+        }
+        for id in 0..m {
+            let x = conflicting_pairs[id][0];
+            let y = conflicting_pairs[id][1];
+            buckets[x.min(y)].push((x.max(y), id));
+        }
+        let mut first: Vec[i64] = Vec.filled(n + 2, n + 1);
+        let mut second: Vec[i64] = Vec.filled(n + 2, n + 1);
+        let mut owner: Vec[i64] = Vec.filled(n + 2, -1);
+        let mut b1 = n + 1;
+        let mut b2 = n + 1;
+        let mut id1 = -1;
+        for l in (1..n + 1).rev() {
+            for (b, id) in buckets[l].iter() {
+                if b < b1 {
+                    b2 = b1;
+                    b1 = b;
+                    id1 = id;
+                } else if b < b2 {
+                    b2 = b;
+                }
+            }
+            first[l] = b1;
+            second[l] = b2;
+            owner[l] = id1;
+        }
+        let mut credit: Vec[i64] = Vec.filled(m, 0);
+        let mut base = 0;
+        for l in 1..n + 1 {
+            base += first[l].min(n + 1) - l;
+            if owner[l] >= 0 {
+                credit[owner[l]] +=
+                    second[l].min(n + 1) - first[l].min(n + 1);
+            }
+        }
+        base + credit.iter().max().unwrap_or(0)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_subarrays(4, [[2, 3], [1, 4]]),
+        Solution.max_subarrays(5, [[1, 2], [2, 5], [3, 5]]),
+        Solution.max_subarrays(2, [[1, 2]]),
+        Solution.max_subarrays(2, [[2, 1]]),
+        Solution.max_subarrays(3, [[1, 2]]),
+        Solution.max_subarrays(3, [[1, 3]]),
+        Solution.max_subarrays(3, [[2, 3]]),
+        Solution.max_subarrays(4, [[1, 2], [3, 4]]),
+        Solution.max_subarrays(4, [[1, 4], [2, 3]]),
+        Solution.max_subarrays(4, [[1, 2], [1, 2]]),
+        Solution.max_subarrays(4, [[1, 3], [2, 3]]),
+        Solution.max_subarrays(5, [[1, 5]]),
+        Solution.max_subarrays(5, [[1, 2], [2, 3], [3, 4], [4, 5]]),
+        Solution.max_subarrays(6, [[1, 6], [2, 5], [3, 4]]),
+        Solution.max_subarrays(6, [[3, 4], [3, 4], [1, 6]]),
+        Solution.max_subarrays(10, [[1, 10], [2, 9], [3, 8], [4, 7], [5, 6]]),
+        Solution.max_subarrays(7, [[7, 1], [7, 2], [7, 3]]),
+        Solution.max_subarrays(7, [[1, 7], [2, 7], [3, 7]]),
+        Solution.max_subarrays(8, [[4, 5]]),
+        Solution.max_subarrays(8, [[1, 2], [1, 3], [1, 4], [1, 5]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 600 with 300 formula pairs
+    // a = 1 + (i * 197) % 600, b = 1 + (i * 389 + 17)
+    // % 600 (nudged off a when they collide), sized so
+    // the brute arm's removal-by-removal scan still
+    // finishes; the star and solution arms are linear
+    // at the n = 100000 constraint maximum.
+    let mut pairs: Vec[Vec[i64]] = [];
+    for i in 0..300 {
+        let a = 1 + (i * 197) % 600;
+        let mut b = 1 + (i * 389 + 17) % 600;
+        if b == a {
+            b = b % 600 + 1;
+        }
+        pairs.push([a, b]);
+    }
+    println(f"big case: {Solution.max_subarrays(600, pairs)}");
+    // 2000 random cases from the LCG, within the
+    // constraints: n in 2..20, m in 1..2n pairs, each
+    // pair two distinct values in 1..n (a drawn first,
+    // then b in 1..n-1 shifted past a), drawn in that
+    // order.
+    let mut seed = 3480;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 2 + next_random(mut seed) % 19;
+        let m = 1 + next_random(mut seed) % (2 * n);
+        let mut pairs: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let a = 1 + next_random(mut seed) % n;
+            let mut b = 1 + next_random(mut seed) % (n - 1);
+            if b >= a {
+                b += 1;
+            }
+            pairs.push([a, b]);
+        }
+        check = fold_check(check, Solution.max_subarrays(n, pairs));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

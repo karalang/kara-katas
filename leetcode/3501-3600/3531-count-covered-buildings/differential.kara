@@ -1,0 +1,535 @@
+// LeetCode #3531: Count Covered
+// Buildings -- differential test of the
+// three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random cities from the LCG
+// (seed 3531), generated exactly as in
+// the arms' harness: n in 2..=8, then
+// 1..=n*n distinct buildings drawn by
+// rejection, so the cities are small and
+// often dense and covered buildings are
+// common.
+
+// ---- count_covered_buildings.kara ----
+
+// LeetCode #3531: Count Covered
+// Buildings -- the star arm: row and
+// column extents in arrays. A building
+// at (x, y) is covered exactly when its
+// row x holds a building with a smaller
+// y and one with a larger y, and its
+// column y holds a building with a
+// smaller x and one with a larger x.
+// Only the extremes of each row and
+// column matter for that test, so one
+// pass records, per row, the smallest
+// and largest y seen, and per column
+// the smallest and largest x seen, in
+// four arrays indexed by coordinate
+// (1..=n, with sentinels n + 1 and 0 for
+// empty rows and columns). A second
+// pass counts the buildings strictly
+// inside both of their extents.
+// O(n + buildings) time, O(n) space.
+// The out-of-constraint empty building
+// list answers 0.
+
+fn a0_count_covered_buildings(n: i64,
+        buildings: ref Vec[Vec[i64]]) -> i64 {
+    let mut row_min: Vec[i64] = [];
+    let mut row_max: Vec[i64] = [];
+    let mut col_min: Vec[i64] = [];
+    let mut col_max: Vec[i64] = [];
+    for _i in 0..n + 1 {
+        row_min.push(n + 1);
+        row_max.push(0);
+        col_min.push(n + 1);
+        col_max.push(0);
+    }
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        if y < row_min[x] { row_min[x] = y; }
+        if y > row_max[x] { row_max[x] = y; }
+        if x < col_min[y] { col_min[y] = x; }
+        if x > col_max[y] { col_max[y] = x; }
+    }
+    let mut covered: i64 = 0;
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        if row_min[x] < y and y < row_max[x]
+                and col_min[y] < x
+                and x < col_max[y] {
+            covered += 1;
+        }
+    }
+    covered
+}
+
+// ---- count_covered_buildings_solution.kara ----
+
+// LeetCode #3531: Count Covered
+// Buildings -- the Solution arm: group
+// by row and column in maps, sort each
+// group, and read the extremes off the
+// sorted groups. Buildings are grouped
+// twice -- by row x, collecting their y
+// coordinates, and by column y,
+// collecting their x coordinates -- in
+// two Map[i64, Vec[i64]] tables built
+// with entry/or_insert. Each group is
+// then cloned, sorted, and reduced to
+// its (smallest, largest) pair in an
+// extremes map; a building is covered
+// exactly when it lies strictly inside
+// both its row group's extremes and its
+// column group's extremes. No array is
+// sized by n, so sparse cities with a
+// huge n cost nothing extra.
+// O(buildings log buildings) worst-case
+// time for the group sorts,
+// O(buildings) space. The
+// out-of-constraint empty building list
+// answers 0.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_covered_buildings(n: i64,
+            buildings: ref Vec[Vec[i64]])
+            -> i64 {
+        let mut rows: Map[i64, Vec[i64]] =
+            Map.new();
+        let mut cols: Map[i64, Vec[i64]] =
+            Map.new();
+        for b in buildings.iter() {
+            rows.entry(b[0]).or_insert([])
+                .push(b[1]);
+            cols.entry(b[1]).or_insert([])
+                .push(b[0]);
+        }
+        let mut row_extremes:
+                Map[i64, (i64, i64)] = Map.new();
+        for (x, ys) in rows.iter() {
+            let mut sorted = ys.clone();
+            sorted.sort();
+            row_extremes.insert(*x,
+                (sorted[0],
+                 sorted[sorted.len() - 1]));
+        }
+        let mut col_extremes:
+                Map[i64, (i64, i64)] = Map.new();
+        for (y, xs) in cols.iter() {
+            let mut sorted = xs.clone();
+            sorted.sort();
+            col_extremes.insert(*y,
+                (sorted[0],
+                 sorted[sorted.len() - 1]));
+        }
+        let mut covered: i64 = 0;
+        for b in buildings.iter() {
+            let x = b[0];
+            let y = b[1];
+            if row_extremes[x].0 < y
+                    and y < row_extremes[x].1
+                    and col_extremes[y].0 < x
+                    and x < col_extremes[y].1 {
+                covered += 1;
+            }
+        }
+        covered
+    }
+}
+
+// ---- count_covered_buildings_brute.kara ----
+
+// LeetCode #3531: Count Covered
+// Buildings -- the brute arm: the
+// statement literally. For each
+// building, scan every other building
+// and record which of the four
+// directions it witnesses -- same row
+// with a smaller y, same row with a
+// larger y, same column with a smaller
+// x, same column with a larger x. The
+// building is covered when all four
+// directions were witnessed. No
+// extents, no grouping, no sorting: each
+// building's verdict is recomputed
+// against the raw input.
+// O(buildings^2) time, O(1) extra space.
+// The out-of-constraint empty building
+// list answers 0.
+
+fn a2_count_covered_buildings(n: i64,
+        buildings: ref Vec[Vec[i64]]) -> i64 {
+    let mut covered: i64 = 0;
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        let mut smaller_y = false;
+        let mut larger_y = false;
+        let mut smaller_x = false;
+        let mut larger_x = false;
+        for other in buildings.iter() {
+            if other[0] == x and other[1] < y {
+                smaller_y = true;
+            }
+            if other[0] == x and other[1] > y {
+                larger_y = true;
+            }
+            if other[1] == y and other[0] < x {
+                smaller_x = true;
+            }
+            if other[1] == y and other[0] > x {
+                larger_x = true;
+            }
+        }
+        if smaller_y and larger_y
+                and smaller_x and larger_x {
+            covered += 1;
+        }
+    }
+    covered
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: pack every building into a
+// Set[i64] as x * (n + 2) + y, then for
+// each building walk cell by cell in the
+// four directions until a building or
+// the city edge is met. No extents (the
+// star arm), no grouping or sorting (the
+// solution arm), no scan of the building
+// list per building (the brute arm): the
+// witnesses are found by ray-walking the
+// grid itself. The cases are tiny, so
+// the walks cost nothing.
+fn oracle(n: i64,
+        buildings: ref Vec[Vec[i64]]) -> i64 {
+    let mut cells: Set[i64] = Set.new();
+    for b in buildings.iter() {
+        cells.insert(b[0] * (n + 2) + b[1]);
+    }
+    let mut covered: i64 = 0;
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        let mut smaller_y = false;
+        let mut yy = y - 1;
+        while yy >= 1 and not smaller_y {
+            if cells.contains(x * (n + 2) + yy) {
+                smaller_y = true;
+            }
+            yy -= 1;
+        }
+        let mut larger_y = false;
+        yy = y + 1;
+        while yy <= n and not larger_y {
+            if cells.contains(x * (n + 2) + yy) {
+                larger_y = true;
+            }
+            yy += 1;
+        }
+        let mut smaller_x = false;
+        let mut xx = x - 1;
+        while xx >= 1 and not smaller_x {
+            if cells.contains(xx * (n + 2) + y) {
+                smaller_x = true;
+            }
+            xx -= 1;
+        }
+        let mut larger_x = false;
+        xx = x + 1;
+        while xx <= n and not larger_x {
+            if cells.contains(xx * (n + 2) + y) {
+                larger_x = true;
+            }
+            xx += 1;
+        }
+        if smaller_y and larger_y
+                and smaller_x and larger_x {
+            covered += 1;
+        }
+    }
+    covered
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn has_building(buildings: ref Vec[Vec[i64]],
+        x: i64, y: i64) -> bool {
+    for b in buildings.iter() {
+        if b[0] == x and b[1] == y {
+            return true;
+        }
+    }
+    false
+}
+
+fn make_city(seed: mut ref i64, n: i64,
+        k: i64) -> Vec[Vec[i64]] {
+    let mut buildings: Vec[Vec[i64]] = [];
+    while buildings.len() < k {
+        let x = 1 + next_random(mut seed) % n;
+        let y = 1 + next_random(mut seed) % n;
+        if not has_building(buildings, x, y) {
+            buildings.push([x, y]);
+        }
+    }
+    buildings
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 7;
+    let k = 1 + next_random(mut seed) % (n * n);
+    (n, make_city(mut seed, n, k))
+}
+
+fn fold_answer(check: i64, answer: i64)
+        -> i64 {
+    (check * 131 + answer + 1) % 1000000007
+}
+
+// The symmetries of the square, spelled
+// out as coordinate maps.
+fn transposed(buildings: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for b in buildings.iter() {
+        out.push([b[1], b[0]]);
+    }
+    out
+}
+
+fn reflected_x(n: i64,
+        buildings: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for b in buildings.iter() {
+        out.push([n + 1 - b[0], b[1]]);
+    }
+    out
+}
+
+fn reflected_y(n: i64,
+        buildings: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for b in buildings.iter() {
+        out.push([b[0], n + 1 - b[1]]);
+    }
+    out
+}
+
+fn rotated(n: i64,
+        buildings: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for b in buildings.iter() {
+        out.push([b[1], n + 1 - b[0]]);
+    }
+    out
+}
+
+fn shifted(buildings: ref Vec[Vec[i64]],
+        dx: i64, dy: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for b in buildings.iter() {
+        out.push([b[0] + dx, b[1] + dy]);
+    }
+    out
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3531;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, buildings) =
+            random_case(mut seed);
+        let want = oracle(n, buildings);
+        let a0 = a0_count_covered_buildings(
+            n, buildings);
+        let a1 = Solution1
+            .count_covered_buildings(
+                n, buildings);
+        let a2 = a2_count_covered_buildings(
+            n, buildings);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 the answer is a count of some
+        // of the buildings.
+        t.yes(want >= 0);
+        t.yes(want <= buildings.len());
+        // P3 only strictly interior
+        // buildings can be covered: an edge
+        // building lacks a direction
+        // outright.
+        let mut interior: i64 = 0;
+        for b in buildings.iter() {
+            if b[0] > 1 and b[0] < n
+                    and b[1] > 1 and b[1] < n {
+                interior += 1;
+            }
+        }
+        t.yes(want <= interior);
+        // P4 fewer than five buildings can
+        // never cover one: itself plus one
+        // witness in each direction.
+        t.yes(buildings.len() >= 5
+            or want == 0);
+        // P5 reversing the building order
+        // changes nothing.
+        let mut reversed: Vec[Vec[i64]] = [];
+        for i in 0..buildings.len() {
+            reversed.push(
+                buildings[buildings.len() - 1 - i]
+                    .clone());
+        }
+        t.eqi(Solution1
+            .count_covered_buildings(
+                n, reversed), want);
+        // P6 the symmetries of the square
+        // preserve coverage: transpose,
+        // both reflections, rotation.
+        t.eqi(a0_count_covered_buildings(
+            n, transposed(buildings)), want);
+        t.eqi(a2_count_covered_buildings(
+            n, reflected_x(n, buildings)),
+            want);
+        t.eqi(a0_count_covered_buildings(
+            n, reflected_y(n, buildings)),
+            want);
+        t.eqi(Solution1
+            .count_covered_buildings(
+                n, rotated(n, buildings)),
+            want);
+        // P7 embedding the city in a larger
+        // one, shifted away from every
+        // edge, changes nothing: only
+        // relative order in each row and
+        // column matters.
+        t.eqi(a0_count_covered_buildings(
+            n + 4, shifted(buildings, 2, 2)),
+            want);
+        // P8 adding any missing corner
+        // buildings changes nothing: a
+        // corner shares its row and column
+        // only with edge buildings, which
+        // are never covered anyway.
+        let mut with_corners =
+            buildings.clone();
+        let corners: Vec[Vec[i64]] =
+            [[1, 1], [1, n], [n, 1], [n, n]];
+        for c in corners.iter() {
+            if not has_building(
+                    with_corners, c[0], c[1]) {
+                with_corners.push(c.clone());
+            }
+        }
+        t.eqi(Solution1
+            .count_covered_buildings(
+                n, with_corners), want);
+        // P9 duplicating every building
+        // (out of constraint) exactly
+        // doubles the count on the star
+        // arm: extents do not move, and
+        // each copy of a covered building
+        // is itself covered.
+        let mut doubled = buildings.clone();
+        for b in buildings.iter() {
+            doubled.push(b.clone());
+        }
+        t.eqi(a0_count_covered_buildings(
+            n, doubled), 2 * want);
+        // P10 the full n x n grid covers
+        // exactly its interior.
+        let mut full: Vec[Vec[i64]] = [];
+        for x in 1..n + 1 {
+            for y in 1..n + 1 {
+                full.push([x, y]);
+            }
+        }
+        t.eqi(a2_count_covered_buildings(
+            n, full), (n - 2) * (n - 2));
+        // P11 buildings on the border only
+        // cover nothing.
+        let mut border: Vec[Vec[i64]] = [];
+        for b in buildings.iter() {
+            if b[0] == 1 or b[0] == n
+                    or b[1] == 1 or b[1] == n {
+                border.push(b.clone());
+            }
+        }
+        t.eqi(a0_count_covered_buildings(
+            n, border), 0);
+        // P12 adding one building (the
+        // first empty cell, if any) never
+        // uncovers one; removing the first
+        // building never covers a new one.
+        let mut added = buildings.clone();
+        let mut placed = false;
+        for x in 1..n + 1 {
+            for y in 1..n + 1 {
+                if not placed and not has_building(
+                        buildings, x, y) {
+                    added.push([x, y]);
+                    placed = true;
+                }
+            }
+        }
+        t.yes(a0_count_covered_buildings(
+            n, added) >= want);
+        let mut removed: Vec[Vec[i64]] = [];
+        for i in 1..buildings.len() {
+            removed.push(buildings[i].clone());
+        }
+        t.yes(a2_count_covered_buildings(
+            n, removed) <= want);
+        // P13 the empty building list and a
+        // single building (the first out of
+        // constraint) answer 0 on every
+        // arm.
+        let empty: Vec[Vec[i64]] = [];
+        t.eqi(a0_count_covered_buildings(
+            n, empty), 0);
+        t.eqi(Solution1
+            .count_covered_buildings(
+                n, empty), 0);
+        t.eqi(a2_count_covered_buildings(
+            n, empty), 0);
+        let single: Vec[Vec[i64]] = [[1, 1]];
+        t.eqi(a0_count_covered_buildings(
+            1, single), 0);
+        t.eqi(Solution1
+            .count_covered_buildings(
+                1, single), 0);
+        t.eqi(a2_count_covered_buildings(
+            1, single), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

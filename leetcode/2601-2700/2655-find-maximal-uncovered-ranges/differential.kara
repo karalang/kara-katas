@@ -1,0 +1,284 @@
+// LeetCode #2655: Find Maximal Uncovered Ranges --
+// differential test of the three arms against a literal
+// oracle, with seven more properties. The oracle shares
+// no mechanism with any arm: it paints a boolean array
+// cell by cell, walking every cell of every range, then
+// reads the maximal unpainted runs off it -- no sorting,
+// no difference array, no per-cell membership scan.
+// Cases are every subset of the ten intervals of a
+// 4-cell line, then 1500 random cases with n in 1..10
+// and 0..6 ranges from the harness LCG at seed 2655.
+
+// ---- uncovered_ranges.kara ----
+// LeetCode #2655: Find Maximal Uncovered Ranges -- the
+// star arm. Copy the ranges, sort them by left end (the
+// lexicographic `Vec` order breaks ties by right end),
+// then sweep once keeping `last`, the rightmost cell
+// covered so far: a range starting past `last + 1`
+// leaves the maximal uncovered block [last + 1, l - 1]
+// before it, and a tail block remains if coverage ends
+// before n - 1. Adjacent or overlapping ranges merge
+// implicitly because `last` only ever moves right.
+// O(m log m) for m ranges, independent of n -- the arm
+// that still works at n = 10^9.
+
+fn find_maximal_uncovered_ranges0(n: i64,
+        ranges: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut sorted: Vec[Vec[i64]] = Vec.new();
+    for r in ranges.iter() {
+        sorted.push([r[0], r[1]]);
+    }
+    sorted.sort();
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut last = -1;
+    for r in sorted.iter() {
+        if last + 1 < r[0] {
+            out.push([last + 1, r[0] - 1]);
+        }
+        last = last.max(r[1]);
+    }
+    if last + 1 < n {
+        out.push([last + 1, n - 1]);
+    }
+    out
+}
+
+// ---- uncovered_ranges_solution.kara ----
+// LeetCode #2655: Find Maximal Uncovered Ranges -- the
+// Solution arm: a difference array over the whole line.
+// Each range [l, r] adds +1 at l and -1 at r + 1; one
+// prefix scan then knows, cell by cell, whether coverage
+// is zero, and maximal zero runs are emitted as they
+// close. No sorting and no per-cell search, but the
+// array is n + 1 long, so this arm trades the star's
+// log factor for memory proportional to n -- fine for
+// the harness, not for n = 10^9. O(n + m).
+
+fn find_maximal_uncovered_ranges1(n: i64,
+        ranges: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut diff = Vec.filled(n + 1, 0);
+    for r in ranges.iter() {
+        diff[r[0]] += 1;
+        diff[r[1] + 1] -= 1;
+    }
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut cover = 0;
+    let mut start = -1;
+    for i in 0..n {
+        cover += diff[i];
+        if cover == 0 and start < 0 {
+            start = i;
+        }
+        if cover > 0 and start >= 0 {
+            out.push([start, i - 1]);
+            start = -1;
+        }
+    }
+    if start >= 0 {
+        out.push([start, n - 1]);
+    }
+    out
+}
+
+// ---- uncovered_ranges_brute.kara ----
+// LeetCode #2655: Find Maximal Uncovered Ranges -- the
+// brute arm: ask, for every cell of [0, n - 1] in order,
+// whether any range covers it, scanning the whole range
+// list each time, and emit the maximal runs of cells
+// nobody covers. Nothing is sorted, marked or remembered
+// between cells, so the same ranges are re-examined for
+// every cell; that repeated membership test is the whole
+// cost the other arms remove. O(n m).
+
+fn find_maximal_uncovered_ranges2(n: i64,
+        ranges: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut start = -1;
+    for i in 0..n {
+        let mut covered = false;
+        for r in ranges.iter() {
+            if r[0] <= i and i <= r[1] {
+                covered = true;
+            }
+        }
+        if not covered and start < 0 {
+            start = i;
+        }
+        if covered and start >= 0 {
+            out.push([start, i - 1]);
+            start = -1;
+        }
+    }
+    if start >= 0 {
+        out.push([start, n - 1]);
+    }
+    out
+}
+
+// ---- oracle and properties ----------------------------------------------
+
+fn oracle(n: i64, ranges: Slice[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut painted = Vec.filled(n, false);
+    for r in ranges.iter() {
+        for i in r[0]..r[1] + 1 {
+            painted[i] = true;
+        }
+    }
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut start = -1;
+    for i in 0..n {
+        if not painted[i] and start < 0 {
+            start = i;
+        }
+        if painted[i] and start >= 0 {
+            out.push([start, i - 1]);
+            start = -1;
+        }
+    }
+    if start >= 0 {
+        out.push([start, n - 1]);
+    }
+    out
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn cells(ans: Slice[Vec[i64]]) -> i64 {
+    let mut total = 0;
+    for r in ans.iter() { total += r[1] - r[0] + 1; }
+    total
+}
+
+fn check_case(t: mut ref Tally, n: i64,
+              ranges: Slice[Vec[i64]], check: mut ref i64) {
+    let a0 = find_maximal_uncovered_ranges0(n, ranges);
+    let a1 = find_maximal_uncovered_ranges1(n, ranges);
+    let a2 = find_maximal_uncovered_ranges2(n, ranges);
+    let want = oracle(n, ranges);
+    // P1 every arm equals the oracle
+    t.yes(a0 == want);
+    t.yes(a1 == want);
+    t.yes(a2 == want);
+    // P2 the answer is sorted, in bounds, and maximal:
+    // consecutive blocks are separated by at least one
+    // covered cell, never merely adjacent
+    let mut shape = true;
+    for i in 0..want.len() {
+        if want[i][0] < 0 or want[i][1] >= n
+                or want[i][0] > want[i][1] {
+            shape = false;
+        }
+        if i > 0 and want[i - 1][1] + 1 >= want[i][0] {
+            shape = false;
+        }
+    }
+    t.yes(shape);
+    // P3 uncovered cells plus painted cells make n, and
+    // the answer is empty exactly when every cell is
+    // covered
+    let mut painted = Vec.filled(n, false);
+    for r in ranges.iter() {
+        for i in r[0]..r[1] + 1 { painted[i] = true; }
+    }
+    let mut covered = 0;
+    for i in 0..n {
+        if painted[i] { covered += 1; }
+    }
+    t.yes(cells(want) + covered == n);
+    t.yes((want.len() == 0) == (covered == n));
+    // P4 no ranges leaves the whole line uncovered, and
+    // one full range leaves nothing
+    let empty: Vec[Vec[i64]] = Vec.new();
+    t.yes(find_maximal_uncovered_ranges0(n, empty) == [[0, n - 1]]);
+    t.yes(find_maximal_uncovered_ranges0(n, [[0, n - 1]]).len() == 0);
+    // P5 adding one more range never uncovers a cell:
+    // the uncovered total can only shrink
+    let mut more: Vec[Vec[i64]] = Vec.new();
+    for r in ranges.iter() { more.push([r[0], r[1]]); }
+    more.push([n / 2, n / 2]);
+    t.yes(cells(find_maximal_uncovered_ranges0(n, more)) <= cells(want));
+    // P6 reflecting the line reflects the answer: range
+    // [l, r] becomes [n - 1 - r, n - 1 - l], and the
+    // answer comes back reversed and reflected
+    let mut reflected: Vec[Vec[i64]] = Vec.new();
+    for r in ranges.iter() {
+        reflected.push([n - 1 - r[1], n - 1 - r[0]]);
+    }
+    let back = find_maximal_uncovered_ranges0(n, reflected);
+    let mut mirror: Vec[Vec[i64]] = Vec.new();
+    let mut i = want.len() - 1;
+    while i >= 0 {
+        mirror.push([n - 1 - want[i][1], n - 1 - want[i][0]]);
+        i -= 1;
+    }
+    t.yes(back == mirror);
+    // P7 the arms agree with each other
+    t.yes(a0 == a1 and a1 == a2);
+    // P8 duplicating every range changes nothing
+    let mut doubled: Vec[Vec[i64]] = Vec.new();
+    for r in ranges.iter() {
+        doubled.push([r[0], r[1]]);
+        doubled.push([r[0], r[1]]);
+    }
+    t.yes(find_maximal_uncovered_ranges0(n, doubled) == want);
+    let mut c = fold(fold(fold(*check, n), ranges.len()), want.len());
+    for r in want.iter() {
+        c = fold(fold(c, r[0]), r[1]);
+    }
+    *check = c;
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut check: i64 = 0;
+    // Every subset of the ten intervals of [0, 3]
+    let mut intervals: Vec[Vec[i64]] = Vec.new();
+    for l in 0..4 {
+        for r in l..4 {
+            intervals.push([l, r]);
+        }
+    }
+    for code in 0..1024 {
+        let mut ranges: Vec[Vec[i64]] = Vec.new();
+        let mut rest = code;
+        for k in 0..10 {
+            if rest % 2 == 1 {
+                ranges.push([intervals[k][0], intervals[k][1]]);
+            }
+            rest = rest / 2;
+        }
+        check_case(mut t, 4, ranges, mut check);
+    }
+    let mut seed = 2655;
+    for _ in 0..1500 {
+        let n = next_random(mut seed) % 10 + 1;
+        let m = next_random(mut seed) % 7;
+        let mut ranges: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..m {
+            let l = next_random(mut seed) % n;
+            let r = l + next_random(mut seed) % (n - l);
+            ranges.push([l, r]);
+        }
+        check_case(mut t, n, ranges, mut check);
+    }
+    println(f"2524 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,113 @@
+// LeetCode #3428: Maximum and Minimum Sums of at
+// Most Size K Subsequences -- the star arm: sort,
+// then count how often each element is the minimum
+// and how often the maximum. In sorted order a[i]
+// is the maximum of exactly those subsequences that
+// pick a[i] plus t < k other elements from the i
+// elements before it, and the minimum of those that
+// pick t < k others from the n - 1 - i after it
+// (ties are broken by position, so every
+// subsequence is counted once on each side; the
+// singleton is counted on both, giving its 2 * a[i]
+// as min + max). With F[m] = sum_{t<k} C(m, t) the
+// answer is sum_i a[i] * (F[i] + F[n-1-i]) mod
+// 1e9+7. The F table comes from one truncated
+// Pascal row cur[t] = C(m, t), t < k, advanced by
+// C(m+1, t) = C(m, t) + C(m, t-1); F itself steps
+// by F[m+1] = 2 * F[m] - C(m, k-1), since the
+// Pascal step adds sum_{t<k} C(m, t-1) =
+// F[m] - C(m, k-1) to F[m]. There is no `comb`
+// builtin and no iterator `sorted` (both probed;
+// see README), but Vec.sorted() copies and sorts.
+// Extensions beyond the constraints: the empty
+// array and k <= 0 answer 0, k > n is capped at n,
+// and negative values work through rem_euclid --
+// the counting never sees the sign. The product
+// a[i] mod MOD times ways (< 2 * MOD) stays under
+// 2e18, inside i64. O(n log n + n k) time, O(n + k)
+// space.
+
+fn min_max_sums(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or n == 0 {
+        return 0;
+    }
+    let kk = k.min(n);
+    let a = nums.sorted();
+    // cur[t] = C(m, t) for the current m, t < kk,
+    // starting at m = 0; f[m] = sum_{t<kk} C(m, t).
+    let mut cur: Vec[i64] = Vec.filled(kk, 0);
+    cur[0] = 1;
+    let mut f: Vec[i64] = Vec.filled(n, 0);
+    f[0] = 1;
+    for m in 0..n - 1 {
+        f[m + 1] = (2 * f[m] - cur[kk - 1]).rem_euclid(1000000007);
+        for t in (1..kk).rev() {
+            cur[t] = (cur[t] + cur[t - 1]) % 1000000007;
+        }
+    }
+    let mut ans = 0;
+    for i in 0..n {
+        let ways = f[i] + f[n - 1 - i];
+        ans = (ans + a[i].rem_euclid(1000000007) * ways) % 1000000007;
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_max_sums([1, 2, 3], 2),
+        min_max_sums([5, 0, 6], 1),
+        min_max_sums([1, 1, 1], 2),
+        min_max_sums([], 1),
+        min_max_sums([7], 1),
+        min_max_sums([0], 1),
+        min_max_sums([2, 4], 2),
+        min_max_sums([4, 1], 2),
+        min_max_sums([1, 2, 3], 3),
+        min_max_sums([1, 2, 3], 1),
+        min_max_sums([10, 20, 30, 40], 2),
+        min_max_sums([3, 3, 3, 3], 2),
+        min_max_sums([-1, 2], 2),
+        min_max_sums([1000000000, 1000000000], 2),
+        min_max_sums([1, 2, 3], 5),
+        min_max_sums([1, 2, 3], 0),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 24 values up to the 10^9 value
+    // constraint, ((i * i) % 997) * 1000000 +
+    // (i * 12345) % 1000000, with k = 12 -- large
+    // enough that the subsequence count (millions)
+    // times values near 10^9 wraps the modulus many
+    // times, small enough for the brute arm to
+    // enumerate. The bench covers constraint scale.
+    let big: Vec[i64] = (0..24).map(|i| (i * i) % 997 * 1000000 + (i * 12345) % 1000000).collect();
+    println(f"big case: {min_max_sums(big, 12)}");
+    // 2000 random cases: n in 1..12 (small enough
+    // for the brute arm), k in 1..n, values in
+    // 0..100 so duplicates are frequent.
+    let mut seed = 3428;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % n;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 101);
+        }
+        check = fold_check(check, min_max_sums(nums, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

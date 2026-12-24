@@ -1,0 +1,3 @@
+module lexicographically_smallest_generated_string_bench
+
+go 1.24

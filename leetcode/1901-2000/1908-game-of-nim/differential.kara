@@ -1,0 +1,137 @@
+// LeetCode #1908: Game of Nim --
+// differential test of the three arms against the xor oracle, with
+// the brute arm playing the game out literally on small piles and
+// five more properties.
+
+// ---- game_of_nim.kara ----
+
+fn a0_game_of_nim(piles: Vec[i64]) -> bool {
+    piles.iter().fold(0, |acc, p| acc ^ p) != 0
+}
+
+// ---- game_of_nim_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn game_of_nim(piles: own Vec[i64]) -> bool {
+        piles.iter().reduce(|acc, p| acc ^ p).unwrap_or(0) != 0
+    }
+}
+
+// ---- game_of_nim_brute.kara ----
+
+fn a2_win(piles: Vec[i64], memo: mut ref Map[Vec[i64], bool]) -> bool {
+    let mut key = piles.clone();
+    key.sort();
+    match memo.get(key) {
+        Some(v) => { return v; }
+        None => {}
+    }
+    for i in 0..piles.len() {
+        for take in 1..piles[i] + 1 {
+            let mut next = piles.clone();
+            next[i] = next[i] - take;
+            if not a2_win(next, mut memo) {
+                memo.insert(key, true);
+                return true;
+            }
+        }
+    }
+    memo.insert(key, false);
+    false
+}
+
+fn a2_game_of_nim(piles: Vec[i64]) -> bool {
+    let mut memo: Map[Vec[i64], bool] = Map.new();
+    a2_win(piles, mut memo)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the xor oracle, summed by hand: nonzero is a first-player win
+fn oracle_xor(piles: Vec[i64]) -> i64 {
+    let mut x: i64 = 0;
+    for p in piles { x = x ^ p; }
+    x
+}
+
+fn oracle(piles: Vec[i64]) -> bool {
+    oracle_xor(piles) != 0
+}
+
+// the move structure behind the theorem: from a nonzero xor some
+// move reaches xor zero (shrink pile i to x ^ piles[i], which is
+// smaller for at least one i), and from xor zero every move leaves
+// a nonzero xor
+fn move_property(piles: Vec[i64]) -> bool {
+    let x = oracle_xor(piles);
+    if x == 0 {
+        for i in 0..piles.len() {
+            for take in 1..piles[i] + 1 {
+                if (x ^ piles[i] ^ (piles[i] - take)) == 0 { return false; }
+            }
+        }
+        return true;
+    }
+    for i in 0..piles.len() {
+        if (x ^ piles[i]) < piles[i] { return true; }
+    }
+    false
+}
+
+fn bit(b: bool) -> i64 {
+    if b { 1 } else { 0 }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1908;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let piles: Vec[i64] = (0..n).map(|_| 1 + next_random(mut seed) % 100).collect();
+        let sn = 1 + next_random(mut seed) % 4;
+        let small: Vec[i64] = (0..sn).map(|_| 1 + next_random(mut seed) % 5).collect();
+        let extra = 1 + next_random(mut seed) % 100;
+        let want = oracle(piles);
+        let a0 = a0_game_of_nim(piles);
+        let a1 = Solution1.game_of_nim(piles.clone());
+        let a2 = a2_game_of_nim(small);
+        t.eq(bit(a0), bit(want));  // P1 arms = xor oracle
+        t.eq(bit(a1), bit(want));
+        t.eq(bit(a2), bit(oracle(small)));  // P2 brute plays it out = oracle, small piles
+        let mut reversed: Vec[i64] = Vec.new();
+        for i in 0..piles.len() { reversed.push(piles[piles.len() - 1 - i]); }
+        t.eq(bit(a0_game_of_nim(reversed)), bit(a0));  // P3 pile order changes nothing
+        let mut paired = piles.clone();
+        paired.push(extra);
+        paired.push(extra);
+        t.eq(bit(a0_game_of_nim(paired)), bit(a0));  // P4 an equal pair of piles changes nothing
+        t.yes(move_property(piles));  // P5 a move to xor zero exists iff xor is nonzero
+        t.yes(a0_game_of_nim([extra]));  // P6 one pile always wins, an equal pair always loses
+        t.yes(not a0_game_of_nim([extra, extra]));
+        t.eq(bit(a0), bit(a1));  // P7 arms agree, brute included on the small case
+        t.eq(bit(a0_game_of_nim(small)), bit(a2));
+        check = (check * 131 + bit(want)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

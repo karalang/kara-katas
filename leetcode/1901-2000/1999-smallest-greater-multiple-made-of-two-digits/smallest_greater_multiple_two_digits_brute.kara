@@ -1,0 +1,98 @@
+// LeetCode #1999: Smallest Greater Multiple Made of Two Digits --
+// the brute arm: scan the multiples literally -- m = k, 2k, 3k,
+// ... up to the 2147483647 cap -- and return the first m strictly
+// greater than k whose decimal digits are all digit1 or digit2.
+// Three obvious impossibilities short-circuit before the scan (both
+// digits 0; k even but both digits odd, so every candidate is odd;
+// k a multiple of 5 but neither digit is 0 or 5, so no candidate
+// ends as a multiple of 5 must); every other -1 case still scans
+// the whole range, which is why the harness runs this arm on
+// constructed cases with a guaranteed small answer (see
+// constructed_case) rather than the big sweep.
+
+fn digits_ok(m: i64, digit1: i64, digit2: i64) -> bool {
+    let mut rest = m;
+    while rest > 0 {
+        let d = rest % 10;
+        if d != digit1 and d != digit2 { return false; }
+        rest /= 10;
+    }
+    true
+}
+
+fn smallest_greater_multiple_two_digits_brute(k: i64, digit1: i64, digit2: i64) -> i64 {
+    if digit1 == 0 and digit2 == 0 { return -1; }
+    if k % 2 == 0 and digit1 % 2 == 1 and digit2 % 2 == 1 { return -1; }
+    if k % 5 == 0 and digit1 != 0 and digit1 != 5 and digit2 != 0 and digit2 != 5 {
+        return -1;
+    }
+    let mut m = k;
+    while m <= 2147483647 {
+        if m > k and digits_ok(m, digit1, digit2) { return m; }
+        m += k;
+    }
+    -1
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case with a guaranteed small answer, for the literal
+// scan: build a witness value of 2 to 5 digits from digit1/digit2
+// (leading digit the larger, so never 0), then keep the case only
+// when a random divisor s in 2..100 splits it as witness = k * s
+// with k <= 1000. The answer is then at most the witness, so the
+// scan takes at most s <= 100 steps. Rejection sampling from the
+// LCG; the witness is returned alongside for the differential.
+fn constructed_case(seed: mut ref i64) -> (i64, i64, i64, i64) {
+    loop {
+        let d1 = next_random(mut seed) % 10;
+        let d2 = next_random(mut seed) % 10;
+        if d1 == 0 and d2 == 0 { continue; }
+        let len = 2 + next_random(mut seed) % 4;
+        let mut witness = d1.max(d2);
+        for _ in 1..len {
+            witness = witness * 10 + if next_random(mut seed) % 2 == 0 { d1 } else { d2 };
+        }
+        let s = 2 + next_random(mut seed) % 99;
+        if witness % s != 0 { continue; }
+        let k = witness / s;
+        if k > 1000 or k >= witness { continue; }
+        return (k, d1, d2, witness);
+    }
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        smallest_greater_multiple_two_digits_brute(4, 0, 4),
+        smallest_greater_multiple_two_digits_brute(7, 1, 2),
+        smallest_greater_multiple_two_digits_brute(5, 0, 0),
+        smallest_greater_multiple_two_digits_brute(1, 1, 2),
+        smallest_greater_multiple_two_digits_brute(2, 1, 2),
+        smallest_greater_multiple_two_digits_brute(3, 0, 1),
+        smallest_greater_multiple_two_digits_brute(6, 2, 4),
+        smallest_greater_multiple_two_digits_brute(8, 0, 8),
+        smallest_greater_multiple_two_digits_brute(9, 9, 0),
+        smallest_greater_multiple_two_digits_brute(10, 9, 9),
+        smallest_greater_multiple_two_digits_brute(1000, 1, 0),
+        smallest_greater_multiple_two_digits_brute(999, 9, 9),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    // 2000 constructed cases (see constructed_case); the checksum
+    // folds in got + 1, so a -1 answer would contribute 0 rather
+    // than dragging the running checksum negative.
+    let mut seed = 1999;
+    let mut check: i64 = 0;
+    let mut found: i64 = 0;
+    for _ in 0..2000 {
+        let (k, d1, d2, _witness) = constructed_case(mut seed);
+        let got = smallest_greater_multiple_two_digits_brute(k, d1, d2);
+        if got > 0 { found += 1; }
+        check = (check * 131 + got + 1) % 1000000007;
+    }
+    println(f"2000 constructed cases: {found} found, checksum {check}");
+}

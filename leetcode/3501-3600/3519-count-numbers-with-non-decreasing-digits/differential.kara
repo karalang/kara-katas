@@ -1,0 +1,848 @@
+// LeetCode #3519: Count Numbers with
+// Non-Decreasing Digits -- differential
+// test of the three arms against an
+// independent oracle, with fifteen more
+// properties. Cases are random narrow
+// ranges from the LCG (seed 3519),
+// generated exactly as in the arms'
+// harness: lo in 0..10000, a width in
+// 0..=100, a base in 2..=10.
+
+// ---- count_numbers.kara ----
+
+fn a0_decimal_digits(s: ref String) -> Vec[i64] {
+    let b = s.bytes();
+    let mut digits: Vec[i64] = [];
+    for i in 0..b.len() {
+        digits.push(b[i] - 48);
+    }
+    digits
+}
+
+// True when the decimal digit vector is
+// exactly zero.
+fn a0_is_zero_digits(digits: ref Vec[i64]) -> bool {
+    digits.len() == 1 and digits[0] == 0
+}
+
+// Divide a decimal digit vector by the
+// small base `b`: the quotient digits
+// (leading zeros stripped, zero as [0])
+// and the remainder.
+fn a0_divmod_small(digits: ref Vec[i64],
+        b: i64) -> (Vec[i64], i64) {
+    let mut quotient: Vec[i64] = [];
+    let mut rem: i64 = 0;
+    for i in 0..digits.len() {
+        let cur = rem * 10 + digits[i];
+        let q = cur / b;
+        rem = cur % b;
+        if quotient.len() > 0 or q > 0 {
+            quotient.push(q);
+        }
+    }
+    if quotient.len() == 0 {
+        quotient.push(0);
+    }
+    (quotient, rem)
+}
+
+// The base-`b` digits of the decimal
+// string `s`, most significant first, by
+// repeated division of the decimal digit
+// vector by `b`. Zero is [0].
+fn a0_to_base_digits(s: ref String,
+        b: i64) -> Vec[i64] {
+    let mut digits = a0_decimal_digits(s);
+    if a0_is_zero_digits(digits) {
+        return digits;
+    }
+    let mut reversed: Vec[i64] = [];
+    while not a0_is_zero_digits(digits) {
+        let (quotient, rem) =
+            a0_divmod_small(digits, b);
+        reversed.push(rem);
+        digits = quotient;
+    }
+    let mut out: Vec[i64] = [];
+    let mut i = reversed.len() - 1;
+    while i >= 0 {
+        out.push(reversed[i]);
+        i -= 1;
+    }
+    out
+}
+
+// `s` minus one as a decimal string;
+// `s` must not be "0".
+fn a0_decrement_decimal(s: ref String) -> String {
+    let mut digits = a0_decimal_digits(s);
+    let mut i = digits.len() - 1;
+    while digits[i] == 0 {
+        digits[i] = 9;
+        i -= 1;
+    }
+    digits[i] -= 1;
+    let mut start: i64 = 0;
+    while start + 1 < digits.len()
+            and digits[start] == 0 {
+        start += 1;
+    }
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut out = String.new();
+    for j in start..digits.len() {
+        out.push(letters[digits[j]]);
+    }
+    out
+}
+
+// Out-of-constraint guard: a base outside
+// 2..10, an empty bound, or l > r (the
+// bounds have no leading zeros, so length
+// then lexicographic order decides).
+fn a0_bad_input(l: ref String, r: ref String,
+        b: i64) -> bool {
+    if b < 2 or b > 10 {
+        return true;
+    }
+    if l.len() == 0 or r.len() == 0 {
+        return true;
+    }
+    if l.len() != r.len() {
+        return l.len() > r.len();
+    }
+    let lb = l.bytes();
+    let rb = r.bytes();
+    for i in 0..lb.len() {
+        if lb[i] != rb[i] {
+            return lb[i] > rb[i];
+        }
+    }
+    false
+}
+
+// Count of integers in [0, bound] with
+// non-decreasing base-`b` digits, modulo
+// 1e9 + 7, where `digits` is the bound in
+// base `b`. `loose[d]` counts the loose
+// (already below the bound) prefixes that
+// have started and end in digit `d`;
+// `not_started` counts the one prefix of
+// leading zeros. Choosing 0 while not
+// started stays not started; choosing a
+// positive digit starts. The tight prefix
+// itself is counted once at the end when
+// it survived every digit.
+fn a0_count_leq_digits(digits: ref Vec[i64],
+        b: i64) -> i64 {
+    let mut loose = Vec.filled(b, 0);
+    let mut not_started: i64 = 0;
+    let mut tight_prev: i64 = 0;
+    let mut tight_started = false;
+    let mut tight_alive = true;
+    for pos in 0..digits.len() {
+        let lim = digits[pos];
+        // Loose transitions: a new last
+        // digit `d` may follow any previous
+        // digit up to `d`, or start fresh
+        // when `d` is positive.
+        let mut next_loose = Vec.filled(b, 0);
+        let mut next_not_started = not_started;
+        let mut prefix: i64 = 0;
+        for d in 0..b {
+            prefix = (prefix + loose[d])
+                % 1000000007;
+            let mut ways = prefix;
+            if d >= 1 {
+                ways += not_started;
+            }
+            next_loose[d] = ways % 1000000007;
+        }
+        // Branches off the tight path:
+        // choose a digit below `lim` here.
+        if tight_alive {
+            for d in 0..lim {
+                if not tight_started {
+                    if d == 0 {
+                        next_not_started += 1;
+                    } else {
+                        next_loose[d] += 1;
+                    }
+                } else if d >= tight_prev {
+                    next_loose[d] += 1;
+                }
+            }
+        }
+        loose = next_loose;
+        not_started = next_not_started
+            % 1000000007;
+        // Follow the bound digit itself.
+        if tight_alive {
+            if not tight_started and lim == 0 {
+                // Still leading zeros.
+            } else if not tight_started {
+                tight_started = true;
+                tight_prev = lim;
+            } else if lim >= tight_prev {
+                tight_prev = lim;
+            } else {
+                tight_alive = false;
+            }
+        }
+    }
+    let mut total = not_started;
+    for d in 0..b {
+        total = (total + loose[d]) % 1000000007;
+    }
+    if tight_alive {
+        total = (total + 1) % 1000000007;
+    }
+    total
+}
+
+fn a0_count_leq_string(s: ref String,
+        b: i64) -> i64 {
+    a0_count_leq_digits(a0_to_base_digits(s, b), b)
+}
+
+fn a0_count_numbers(l: ref String, r: ref String,
+        b: i64) -> i64 {
+    if a0_bad_input(l, r, b) {
+        return 0;
+    }
+    let mut ans = a0_count_leq_string(r, b);
+    if l != "0" {
+        ans -= a0_count_leq_string(
+            a0_decrement_decimal(l), b);
+    }
+    (ans + 1000000007) % 1000000007
+}
+
+// ---- count_numbers_solution.kara ----
+
+fn a1_decimal_digits(s: ref String) -> Vec[i64] {
+    let b = s.bytes();
+    let mut digits: Vec[i64] = [];
+    for i in 0..b.len() {
+        digits.push(b[i] - 48);
+    }
+    digits
+}
+
+// True when the decimal digit vector is
+// exactly zero.
+fn a1_is_zero_digits(digits: ref Vec[i64]) -> bool {
+    digits.len() == 1 and digits[0] == 0
+}
+
+// Divide a decimal digit vector by the
+// small base `b`: the quotient digits
+// (leading zeros stripped, zero as [0])
+// and the remainder.
+fn a1_divmod_small(digits: ref Vec[i64],
+        b: i64) -> (Vec[i64], i64) {
+    let mut quotient: Vec[i64] = [];
+    let mut rem: i64 = 0;
+    for i in 0..digits.len() {
+        let cur = rem * 10 + digits[i];
+        let q = cur / b;
+        rem = cur % b;
+        if quotient.len() > 0 or q > 0 {
+            quotient.push(q);
+        }
+    }
+    if quotient.len() == 0 {
+        quotient.push(0);
+    }
+    (quotient, rem)
+}
+
+// The base-`b` digits of the decimal
+// string `s`, most significant first, by
+// repeated division of the decimal digit
+// vector by `b`. Zero is [0].
+fn a1_to_base_digits(s: ref String,
+        b: i64) -> Vec[i64] {
+    let mut digits = a1_decimal_digits(s);
+    if a1_is_zero_digits(digits) {
+        return digits;
+    }
+    let mut reversed: Vec[i64] = [];
+    while not a1_is_zero_digits(digits) {
+        let (quotient, rem) =
+            a1_divmod_small(digits, b);
+        reversed.push(rem);
+        digits = quotient;
+    }
+    let mut out: Vec[i64] = [];
+    let mut i = reversed.len() - 1;
+    while i >= 0 {
+        out.push(reversed[i]);
+        i -= 1;
+    }
+    out
+}
+
+// `s` minus one as a decimal string;
+// `s` must not be "0".
+fn a1_decrement_decimal(s: ref String) -> String {
+    let mut digits = a1_decimal_digits(s);
+    let mut i = digits.len() - 1;
+    while digits[i] == 0 {
+        digits[i] = 9;
+        i -= 1;
+    }
+    digits[i] -= 1;
+    let mut start: i64 = 0;
+    while start + 1 < digits.len()
+            and digits[start] == 0 {
+        start += 1;
+    }
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut out = String.new();
+    for j in start..digits.len() {
+        out.push(letters[digits[j]]);
+    }
+    out
+}
+
+// Out-of-constraint guard: a base outside
+// 2..10, an empty bound, or l > r (the
+// bounds have no leading zeros, so length
+// then lexicographic order decides).
+fn a1_bad_input(l: ref String, r: ref String,
+        b: i64) -> bool {
+    if b < 2 or b > 10 {
+        return true;
+    }
+    if l.len() == 0 or r.len() == 0 {
+        return true;
+    }
+    if l.len() != r.len() {
+        return l.len() > r.len();
+    }
+    let lb = l.bytes();
+    let rb = r.bytes();
+    for i in 0..lb.len() {
+        if lb[i] != rb[i] {
+            return lb[i] > rb[i];
+        }
+    }
+    false
+}
+
+// Binomials C[n][k] for n up to `max_n`,
+// modulo 1e9 + 7, by Pascal's rule.
+fn a1_pascal_table(max_n: i64) -> Vec[Vec[i64]] {
+    let mut table: Vec[Vec[i64]] =
+        Vec.filled(max_n + 1,
+            Vec.filled(max_n + 1, 0));
+    for n in 0..max_n + 1 {
+        table[n][0] = 1;
+        table[n][n] = 1;
+        for k in 1..n {
+            table[n][k] = (table[n - 1][k - 1]
+                + table[n - 1][k])
+                % 1000000007;
+        }
+    }
+    table
+}
+
+fn a1_binom(table: ref Vec[Vec[i64]],
+        n: i64, k: i64) -> i64 {
+    if k < 0 or k > n {
+        return 0;
+    }
+    table[n][k]
+}
+
+// Count of integers in [0, bound] with
+// non-decreasing base-`b` digits, modulo
+// 1e9 + 7, where `digits` is the bound in
+// base `b`: zero, the closed-form counts
+// for every shorter length, and the tight
+// walk over the bound's own length.
+fn a1_count_leq_digits_comb(
+        digits: ref Vec[i64], b: i64,
+        table: ref Vec[Vec[i64]]) -> i64 {
+    let n = digits.len();
+    let mut total: i64 = 1;
+    for len in 1..n {
+        total = (total
+            + a1_binom(table, len + b - 2, b - 2))
+            % 1000000007;
+    }
+    let mut prev: i64 = 0;
+    for pos in 0..n {
+        let cur = digits[pos];
+        let mut low = prev;
+        if pos == 0 {
+            low = 1;
+        }
+        let rem = n - pos - 1;
+        for d in low..cur {
+            let choices = b - d;
+            total = (total + a1_binom(table,
+                rem + choices - 1, choices - 1))
+                % 1000000007;
+        }
+        if cur < low {
+            return total;
+        }
+        prev = cur;
+        if pos == n - 1 {
+            total = (total + 1) % 1000000007;
+        }
+    }
+    total
+}
+
+fn a1_count_leq_string_comb(s: ref String,
+        b: i64) -> i64 {
+    let digits = a1_to_base_digits(s, b);
+    let table = a1_pascal_table(
+        digits.len() + b + 2);
+    a1_count_leq_digits_comb(digits, b, table)
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_numbers(l: ref String,
+            r: ref String, b: i64) -> i64 {
+        if a1_bad_input(l, r, b) {
+            return 0;
+        }
+        let mut ans = a1_count_leq_string_comb(r, b);
+        if l != "0" {
+            ans -= a1_count_leq_string_comb(
+                a1_decrement_decimal(l), b);
+        }
+        (ans + 1000000007) % 1000000007
+    }
+}
+
+// ---- count_numbers_brute.kara ----
+
+fn a2_decimal_digits(s: ref String) -> Vec[i64] {
+    let b = s.bytes();
+    let mut digits: Vec[i64] = [];
+    for i in 0..b.len() {
+        digits.push(b[i] - 48);
+    }
+    digits
+}
+
+// True when the decimal digit vector is
+// exactly zero.
+fn a2_is_zero_digits(digits: ref Vec[i64]) -> bool {
+    digits.len() == 1 and digits[0] == 0
+}
+
+// Divide a decimal digit vector by the
+// small base `b`: the quotient digits
+// (leading zeros stripped, zero as [0])
+// and the remainder.
+fn a2_divmod_small(digits: ref Vec[i64],
+        b: i64) -> (Vec[i64], i64) {
+    let mut quotient: Vec[i64] = [];
+    let mut rem: i64 = 0;
+    for i in 0..digits.len() {
+        let cur = rem * 10 + digits[i];
+        let q = cur / b;
+        rem = cur % b;
+        if quotient.len() > 0 or q > 0 {
+            quotient.push(q);
+        }
+    }
+    if quotient.len() == 0 {
+        quotient.push(0);
+    }
+    (quotient, rem)
+}
+
+// Out-of-constraint guard: a base outside
+// 2..10, an empty bound, or l > r (the
+// bounds have no leading zeros, so length
+// then lexicographic order decides).
+fn a2_bad_input(l: ref String, r: ref String,
+        b: i64) -> bool {
+    if b < 2 or b > 10 {
+        return true;
+    }
+    if l.len() == 0 or r.len() == 0 {
+        return true;
+    }
+    if l.len() != r.len() {
+        return l.len() > r.len();
+    }
+    let lb = l.bytes();
+    let rb = r.bytes();
+    for i in 0..lb.len() {
+        if lb[i] != rb[i] {
+            return lb[i] > rb[i];
+        }
+    }
+    false
+}
+
+// True when the integer with these decimal
+// digits has non-decreasing base-`b`
+// digits. The remainders come out least
+// significant first, so the check is that
+// they never increase read in that order.
+fn a2_is_nondec_base(digits: ref Vec[i64],
+        b: i64) -> bool {
+    let mut cur = digits.clone();
+    let mut remainders: Vec[i64] = [];
+    while not a2_is_zero_digits(cur) {
+        let (quotient, rem) =
+            a2_divmod_small(cur, b);
+        remainders.push(rem);
+        cur = quotient;
+    }
+    for i in 0..remainders.len() - 1 {
+        if remainders[i] < remainders[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+// Add one to a decimal digit vector in
+// place, growing it at a power of ten.
+fn a2_increment_decimal(
+        digits: mut ref Vec[i64]) {
+    let mut i = digits.len() - 1;
+    while i >= 0 and digits[i] == 9 {
+        digits[i] = 0;
+        i -= 1;
+    }
+    if i < 0 {
+        let mut grown: Vec[i64] = [1];
+        for d in digits.iter() {
+            grown.push(*d);
+        }
+        *digits = grown;
+    } else {
+        digits[i] += 1;
+    }
+}
+
+// True when decimal digit vector `a` is at
+// most `b` (no leading zeros in either).
+fn a2_decimal_leq(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return a.len() < b.len();
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    true
+}
+
+fn a2_count_numbers(l: ref String,
+        r: ref String, b: i64) -> i64 {
+    if a2_bad_input(l, r, b) {
+        return 0;
+    }
+    let end = a2_decimal_digits(r);
+    let mut cur = a2_decimal_digits(l);
+    let mut count: i64 = 0;
+    while a2_decimal_leq(cur, end) {
+        if a2_is_nondec_base(cur, b) {
+            count = (count + 1) % 1000000007;
+        }
+        a2_increment_decimal(mut cur);
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// Count the non-decreasing base-`b` digit
+// sequences of exactly `rem` more digits,
+// each at least `low`, completing the
+// value built so far, whose final value
+// lies in [lo, hi]. A branch is pruned
+// when even its smallest completion
+// (zeros after this digit) passes `hi`.
+fn gen_sequences(rem: i64, low: i64,
+        value: i64, lo: i64, hi: i64,
+        b: i64) -> i64 {
+    if rem == 0 {
+        if value >= lo and value <= hi {
+            return 1;
+        }
+        return 0;
+    }
+    let mut total: i64 = 0;
+    for d in low..b {
+        let v = value * b + d;
+        let mut smallest = v;
+        for _i in 0..rem - 1 {
+            smallest *= b;
+        }
+        if smallest > hi {
+            break;
+        }
+        total += gen_sequences(rem - 1, d, v,
+            lo, hi, b);
+    }
+    total
+}
+
+// The oracle: generate every
+// non-decreasing base-`b` digit sequence
+// up to the length of `hi` (plus zero
+// itself) and count the values in
+// [lo, hi]. No DP over a bound (the star
+// arm), no stars and bars (the solution
+// arm), and no enumeration of the range
+// (the brute arm) -- the sequences
+// themselves are generated.
+fn oracle_count(lo: i64, hi: i64,
+        b: i64) -> i64 {
+    let mut total: i64 = 0;
+    if lo == 0 {
+        total += 1;
+    }
+    let mut max_len: i64 = 0;
+    let mut cur = hi;
+    while cur > 0 {
+        max_len += 1;
+        cur /= b;
+    }
+    for len in 1..max_len + 1 {
+        total += gen_sequences(len, 1, 0,
+            lo, hi, b);
+    }
+    total
+}
+
+// True when the small integer `x` has
+// non-decreasing base-`b` digits, read
+// off by repeated remainder: least
+// significant first, the digits must
+// never increase.
+fn is_nondec_int(x: i64, b: i64) -> bool {
+    let mut cur = x;
+    let mut prev: i64 = b;
+    while cur > 0 {
+        let d = cur % b;
+        if d > prev {
+            return false;
+        }
+        prev = d;
+        cur /= b;
+    }
+    true
+}
+
+// How many integers in [lo, hi] do NOT
+// have non-decreasing base-`b` digits.
+fn oracle_bad(lo: i64, hi: i64,
+        b: i64) -> i64 {
+    let mut total: i64 = 0;
+    for x in lo..hi + 1 {
+        if not is_nondec_int(x, b) {
+            total += 1;
+        }
+    }
+    total
+}
+
+fn pow_small(base: i64, exp: i64) -> i64 {
+    let mut out: i64 = 1;
+    for _i in 0..exp {
+        out *= base;
+    }
+    out
+}
+
+// Exact small binomial, multiplicatively.
+fn comb_small(n: i64, k: i64) -> i64 {
+    let mut take = k;
+    if n - k < take {
+        take = n - k;
+    }
+    let mut out: i64 = 1;
+    for step in 1..take + 1 {
+        out = out * (n - step + 1) / step;
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+// ---- case generation (as in the harness) ----------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn int_to_string(n: i64) -> String {
+    if n == 0 {
+        return "0";
+    }
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut reversed: Vec[i64] = [];
+    let mut cur = n;
+    while cur > 0 {
+        reversed.push(cur % 10);
+        cur /= 10;
+    }
+    let mut out = String.new();
+    let mut i = reversed.len() - 1;
+    while i >= 0 {
+        out.push(letters[reversed[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// One random case: lo in 0..10000 drawn
+// first, then a width in 0..=100, then a
+// base in 2..=10.
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let lo = next_random(mut seed) % 10000;
+    let width = next_random(mut seed) % 101;
+    let b = 2 + next_random(mut seed) % 9;
+    (lo, lo + width, b)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3519;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (lo, hi, b) = random_case(mut seed);
+        let l = int_to_string(lo);
+        let r = int_to_string(hi);
+        let want = oracle_count(lo, hi, b);
+        let a0 = a0_count_numbers(l, r, b);
+        let a1 = Solution1.count_numbers(l, r, b);
+        let a2 = a2_count_numbers(l, r, b);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 arms agree
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P3 splitting the range at its
+        // midpoint adds back up.
+        let mid = (lo + hi) / 2;
+        t.eq(a0_count_numbers(l,
+                int_to_string(mid), b)
+            + a0_count_numbers(
+                int_to_string(mid + 1), r, b),
+            want);
+        // P4/P5 a singleton range counts 1
+        // exactly when the number itself has
+        // non-decreasing digits.
+        let mut single_lo: i64 = 0;
+        if is_nondec_int(lo, b) {
+            single_lo = 1;
+        }
+        t.eq(Solution1.count_numbers(l, l, b),
+            single_lo);
+        let mut single_hi: i64 = 0;
+        if is_nondec_int(hi, b) {
+            single_hi = 1;
+        }
+        t.eq(a2_count_numbers(r, r, b),
+            single_hi);
+        // P6 widening the range on the right
+        // never lowers the count, and adds
+        // at most the 18 new integers.
+        let wider = a0_count_numbers(l,
+            int_to_string(hi + 17), b);
+        t.yes(wider >= want
+            and wider <= want + 18);
+        // P7 shrinking the range from the
+        // left never raises the count.
+        if lo < hi {
+            t.yes(a0_count_numbers(
+                    int_to_string(lo + 1), r, b)
+                <= want);
+        } else {
+            t.yes(a0 == want);
+        }
+        // P8 the single digits 0..b-1 are
+        // all non-decreasing.
+        t.eq(Solution1.count_numbers("0",
+            int_to_string(b - 1), b), b);
+        // P9 everything below b^3: zero plus
+        // the stars-and-bars counts for
+        // lengths 1, 2 and 3.
+        let mut full: i64 = 1;
+        for len in 1..4 {
+            full += comb_small(len + b - 2,
+                b - 2);
+        }
+        t.eq(a0_count_numbers("0",
+            int_to_string(pow_small(b, 3) - 1),
+            b), full);
+        // P10 b^3 itself is 1000 in base b,
+        // decreasing, so it adds nothing.
+        t.eq(a2_count_numbers("0",
+            int_to_string(pow_small(b, 3)), b),
+            full);
+        // P11 the count is between 0 and the
+        // width of the range.
+        t.yes(want >= 0 and want <= hi - lo + 1);
+        // P12 the complement: non-decreasing
+        // plus decreasing-somewhere is the
+        // whole range.
+        t.eq(want + oracle_bad(lo, hi, b),
+            hi - lo + 1);
+        // P13 the block [b^2, b^2 + b - 1] is
+        // 10d in base b, always decreasing.
+        t.eq(a2_count_numbers(
+            int_to_string(pow_small(b, 2)),
+            int_to_string(pow_small(b, 2)
+                + b - 1), b), 0);
+        // P14 the block [(b-1)b, (b-1)b+b-1]
+        // has exactly one non-decreasing
+        // number, the last one.
+        t.eq(Solution1.count_numbers(
+            int_to_string((b - 1) * b),
+            int_to_string((b - 1) * b + b - 1),
+            b), 1);
+        // P15 the F(r) - F(l - 1) split
+        // against counting from zero.
+        let mut from_zero =
+            Solution1.count_numbers("0", r, b);
+        if lo > 0 {
+            from_zero -= Solution1.count_numbers(
+                "0", int_to_string(lo - 1), b);
+        }
+        t.eq(from_zero, want);
+        // P16 base 10 below 100: zero, nine
+        // single digits, and C(10, 2) = 45
+        // two-digit non-decreasing numbers.
+        t.eq(a0_count_numbers("0", "99", 10), 55);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

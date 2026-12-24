@@ -1,0 +1,497 @@
+// LeetCode #3501: Maximize Active Section with
+// Trade II -- differential test of the three
+// arms against a literal trade-simulation
+// oracle, with eleven more properties. Cases are
+// random from the LCG (seed 3501: length in
+// 1..=20 drawn first, then the bits, then the
+// query count in 1..=10, then l/r per query --
+// the same generation as the harness).
+
+// ---- max_active_sections.kara ----
+
+fn a0_max_active_sections(
+    s: ref String,
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    let b = s.bytes();
+    let n = b.len();
+    let mut ones = 0;
+    let mut starts: Vec[i64] = Vec.new();
+    let mut lens: Vec[i64] = Vec.new();
+    let mut gid: Vec[i64] = Vec.filled(n, -1);
+    for i in 0..n {
+        if b[i] == b'1' {
+            ones += 1;
+        } else if i > 0 and b[i - 1] == b'0' {
+            lens[lens.len() - 1] += 1;
+        } else {
+            starts.push(i);
+            lens.push(1);
+        }
+        gid[i] = starts.len() - 1;
+    }
+    let m = starts.len();
+    // sparse table over adjacent pair sums
+    // lens[p] + lens[p + 1] for p in 0..m - 1.
+    let mut logs: Vec[i64] = Vec.filled(m + 1, 0);
+    for i in 2..m + 1 {
+        logs[i] = logs[i / 2] + 1;
+    }
+    let mut st: Vec[Vec[i64]] = Vec.new();
+    if m >= 2 {
+        let mut row: Vec[i64] = Vec.new();
+        for p in 0..m - 1 {
+            row.push(lens[p] + lens[p + 1]);
+        }
+        st.push(row);
+        let mut k = 1;
+        while (1 << k) <= m - 1 {
+            let half = 1 << (k - 1);
+            let mut next: Vec[i64] = Vec.filled(m - 1, 0);
+            for p in 0..m - (1 << k) {
+                next[p] = st[k - 1][p].max(st[k - 1][p + half]);
+            }
+            st.push(next);
+            k += 1;
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let l = q[0];
+        let r = q[1];
+        // first and last zero groups meeting [l, r].
+        let gl = if b[l] == b'0' { gid[l] } else { gid[l] + 1 };
+        let gr = gid[r];
+        if gr - gl < 1 {
+            ans.push(ones);
+        } else {
+            let left_len = if b[l] == b'0' {
+                starts[gl] + lens[gl] - l
+            } else {
+                lens[gl]
+            };
+            let right_len = if b[r] == b'0' {
+                r - starts[gr] + 1
+            } else {
+                lens[gr]
+            };
+            let mut gain = left_len
+                + if gr == gl + 1 { right_len } else { lens[gl + 1] };
+            if gr - 1 > gl {
+                gain = gain.max(lens[gr - 1] + right_len);
+            }
+            let lo = gl + 1;
+            let hi = gr - 2;
+            if lo <= hi {
+                let k = logs[hi - lo + 1];
+                gain = gain.max(
+                    st[k][lo].max(st[k][hi - (1 << k) + 1]),
+                );
+            }
+            ans.push(ones + gain);
+        }
+    }
+    ans
+}
+
+// ---- max_active_sections_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_active_sections(
+        s: ref String,
+        queries: ref Vec[Vec[i64]],
+    ) -> Vec[i64] {
+        let b = s.bytes();
+        let n = b.len();
+        let mut ones = 0;
+        let mut starts: Vec[i64] = Vec.new();
+        let mut ends: Vec[i64] = Vec.new();
+        let mut lens: Vec[i64] = Vec.new();
+        let mut i = 0;
+        while i < n {
+            if b[i] == b'1' {
+                ones += 1;
+                i += 1;
+            } else {
+                let start = i;
+                while i < n and b[i] == b'0' {
+                    i += 1;
+                }
+                starts.push(start);
+                ends.push(i - 1);
+                lens.push(i - start);
+            }
+        }
+        let m = starts.len();
+        // iterative segment tree over pair sums.
+        let mut size = 1;
+        while size < m {
+            size *= 2;
+        }
+        let mut tree: Vec[i64] = Vec.filled(2 * size, 0);
+        for p in 0..m - 1 {
+            tree[size + p] = lens[p] + lens[p + 1];
+        }
+        let mut node = size - 1;
+        while node >= 1 {
+            tree[node] = tree[2 * node].max(tree[2 * node + 1]);
+            node -= 1;
+        }
+        let mut ans: Vec[i64] = Vec.new();
+        for q in queries.iter() {
+            let l = q[0];
+            let r = q[1];
+            // gl: first group with end >= l.
+            let mut lo = 0;
+            let mut hi = m;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if ends[mid] < l {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let gl = lo;
+            // gr: last group with start <= r.
+            lo = 0;
+            hi = m;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                if starts[mid] <= r {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            let gr = lo - 1;
+            if gr - gl < 1 {
+                ans.push(ones);
+            } else {
+                let left_len = if b[l] == b'0' {
+                    ends[gl] - l + 1
+                } else {
+                    lens[gl]
+                };
+                let right_len = if b[r] == b'0' {
+                    r - starts[gr] + 1
+                } else {
+                    lens[gr]
+                };
+                let mut gain = left_len
+                    + if gr == gl + 1 { right_len } else { lens[gl + 1] };
+                if gr - 1 > gl {
+                    gain = gain.max(lens[gr - 1] + right_len);
+                }
+                // interior pairs gl + 1 ..= gr - 2.
+                let mut a = size + gl + 1;
+                let mut c = size + gr - 1;
+                while a < c {
+                    if a % 2 == 1 {
+                        gain = gain.max(tree[a]);
+                        a += 1;
+                    }
+                    if c % 2 == 1 {
+                        c -= 1;
+                        gain = gain.max(tree[c]);
+                    }
+                    a /= 2;
+                    c /= 2;
+                }
+                ans.push(ones + gain);
+            }
+        }
+        ans
+    }
+}
+
+// ---- max_active_sections_brute.kara ----
+
+fn a2_max_active_sections(
+    s: ref String,
+    queries: ref Vec[Vec[i64]],
+) -> Vec[i64] {
+    let b = s.bytes();
+    let mut ones = 0;
+    for i in 0..b.len() {
+        if b[i] == b'1' {
+            ones += 1;
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let mut runs: Vec[i64] = Vec.new();
+        let mut run = 0;
+        for i in q[0]..q[1] + 1 {
+            if b[i] == b'0' {
+                run += 1;
+            } else if run > 0 {
+                runs.push(run);
+                run = 0;
+            }
+        }
+        if run > 0 {
+            runs.push(run);
+        }
+        let mut gain = 0;
+        for p in 0..runs.len() - 1 {
+            gain = gain.max(runs[p] + runs[p + 1]);
+        }
+        ans.push(ones + gain);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement taken literally. For
+// each query it builds the augmented array
+// t = 1 + s[l..=r] + 1, and for every maximal
+// block of '1's in t surrounded by '0's it
+// performs the trade on a copy -- block to '0's,
+// then the merged '0' block around it to '1's --
+// and counts the whole string as the '1's
+// outside the query plus the traded substring
+// (the two augmented '1's do not count). No
+// zero-group pair arithmetic anywhere.
+fn oracle(s: ref String, queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let b = s.bytes();
+    let mut total = 0;
+    for i in 0..b.len() {
+        if b[i] == b'1' {
+            total += 1;
+        }
+    }
+    let mut ans: Vec[i64] = Vec.new();
+    for q in queries.iter() {
+        let l = q[0];
+        let r = q[1];
+        let mut outside = total;
+        let mut t: Vec[i64] = Vec.new();
+        t.push(1);
+        for i in l..r + 1 {
+            if b[i] == b'1' {
+                outside -= 1;
+                t.push(1);
+            } else {
+                t.push(0);
+            }
+        }
+        t.push(1);
+        let mut best = total;
+        let mut i = 0;
+        while i < t.len() {
+            if t[i] == 1 {
+                let mut j = i;
+                while j < t.len() and t[j] == 1 {
+                    j += 1;
+                }
+                if i > 0 and j < t.len() {
+                    let mut u = t.clone();
+                    for k in i..j {
+                        u[k] = 0;
+                    }
+                    let mut a = i;
+                    while a > 0 and u[a - 1] == 0 {
+                        a -= 1;
+                    }
+                    let mut c = j;
+                    while c < u.len() and u[c] == 0 {
+                        c += 1;
+                    }
+                    for k in a..c {
+                        u[k] = 1;
+                    }
+                    let mut count = outside - 2;
+                    for k in 0..u.len() {
+                        count += u[k];
+                    }
+                    best = best.max(count);
+                }
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let mut s = String.new();
+    for _i in 0..n {
+        if next_random(mut seed) % 2 == 0 {
+            s.push('0');
+        } else {
+            s.push('1');
+        }
+    }
+    s
+}
+
+fn random_queries(
+    seed: mut ref i64,
+    n: i64,
+    q: i64,
+) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = Vec.new();
+    for _i in 0..q {
+        let l = next_random(mut seed) % n;
+        let r = l + next_random(mut seed) % (n - l);
+        queries.push([l, r]);
+    }
+    queries
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3501;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let s = random_string(mut seed, n);
+        let q = 1 + next_random(mut seed) % 10;
+        let queries = random_queries(mut seed, n, q);
+        let want = oracle(s, queries);
+        let a0 = a0_max_active_sections(s, queries);
+        let a1 = Solution1.max_active_sections(s, queries);
+        let a2 = a2_max_active_sections(s, queries);
+        let b = s.bytes();
+        let mut ones = 0;
+        for i in 0..n {
+            if b[i] == b'1' {
+                ones += 1;
+            }
+        }
+        // the full-range answer, for P4/P5.
+        let full = a0_max_active_sections(s, [[0, n - 1]])[0];
+        // P5's direct computation: ones plus the
+        // best adjacent zero-group pair in all of s.
+        let mut groups: Vec[i64] = Vec.new();
+        let mut run = 0;
+        for i in 0..n {
+            if b[i] == b'0' {
+                run += 1;
+            } else if run > 0 {
+                groups.push(run);
+                run = 0;
+            }
+        }
+        if run > 0 {
+            groups.push(run);
+        }
+        let mut best_pair = 0;
+        for p in 0..groups.len() - 1 {
+            best_pair = best_pair.max(groups[p] + groups[p + 1]);
+        }
+        t.eq(full, ones + best_pair);  // P5
+        for idx in 0..q {
+            let l = queries[idx][0];
+            let r = queries[idx][1];
+            t.eq(a0[idx], want[idx]);  // P1 arms = oracle
+            t.eq(a1[idx], want[idx]);
+            t.eq(a2[idx], want[idx]);
+            // P2 bounds: at least the untouched
+            // count, at most the whole string.
+            t.yes(ones <= want[idx] and want[idx] <= n);
+            // P3 fewer than two zero runs inside
+            // the query means no trade fits.
+            let mut runs = 0;
+            for i in l..r + 1 {
+                if b[i] == b'0' and (i == l or b[i - 1] == b'1') {
+                    runs += 1;
+                }
+            }
+            if runs < 2 {
+                t.eq(want[idx], ones);
+            } else {
+                t.yes(want[idx] > ones);
+            }
+            // P4 widening the query to the whole
+            // string never lowers the answer.
+            t.yes(want[idx] <= full);
+            check = (check * 131 + want[idx]) % 1000000007;
+        }
+        // P6 reversal symmetry: mirroring s and
+        // every query preserves each answer.
+        let reversed: String = s.chars().rev().collect();
+        let mut mirrored: Vec[Vec[i64]] = Vec.new();
+        for idx in 0..q {
+            mirrored.push([n - 1 - queries[idx][1], n - 1 - queries[idx][0]]);
+        }
+        let rev_ans = a0_max_active_sections(reversed, mirrored);
+        for idx in 0..q {
+            t.eq(rev_ans[idx], want[idx]);
+        }
+        // P7 appending a '1' (queries unchanged)
+        // adds exactly that one active section.
+        let mut appended_one = s.clone();
+        appended_one.push('1');
+        let app1 = a0_max_active_sections(appended_one, queries);
+        for idx in 0..q {
+            t.eq(app1[idx], want[idx] + 1);
+        }
+        // P8 appending a '0' outside every query
+        // changes nothing.
+        let mut appended_zero = s.clone();
+        appended_zero.push('0');
+        let app0 = a0_max_active_sections(appended_zero, queries);
+        for idx in 0..q {
+            t.eq(app0[idx], want[idx]);
+        }
+        // P9 prepending a '1' and shifting every
+        // query by one adds exactly one.
+        let mut prepended = String.new();
+        prepended.push('1');
+        prepended.push_str(s);
+        let mut shifted: Vec[Vec[i64]] = Vec.new();
+        for idx in 0..q {
+            shifted.push([queries[idx][0] + 1, queries[idx][1] + 1]);
+        }
+        let pre = a0_max_active_sections(prepended, shifted);
+        for idx in 0..q {
+            t.eq(pre[idx], want[idx] + 1);
+        }
+        // P10 a single-position query admits no
+        // trade: the answer is the untouched count.
+        let single = a0_max_active_sections(
+            s,
+            [[queries[0][0], queries[0][0]]],
+        );
+        t.eq(single[0], ones);
+        // P11 an all-'1' string and an all-'0'
+        // string of the same length answer n and
+        // 0 on the full query.
+        let all_one = String.from_utf8(Vec.filled(n, b'1')).unwrap();
+        let all_zero = String.from_utf8(Vec.filled(n, b'0')).unwrap();
+        t.eq(a2_max_active_sections(all_one, [[0, n - 1]])[0], n);
+        t.eq(a2_max_active_sections(all_zero, [[0, n - 1]])[0], 0);
+        // P12 the arms agree with each other.
+        for idx in 0..q {
+            t.eq(a0[idx], a1[idx]);
+            t.eq(a0[idx], a2[idx]);
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

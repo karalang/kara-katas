@@ -1,0 +1,131 @@
+// LeetCode #3517: Smallest Palindromic
+// Rearrangement I -- the Solution arm:
+// comparison-sort the left half. The input
+// is already a palindrome, so the multiset
+// of letters in its left half is exactly
+// what any palindromic rearrangement must
+// put on the left (each left letter is
+// mirrored on the right, and an odd length's
+// middle letter stays in the middle). The
+// lexicographically smallest rearrangement
+// therefore sorts that left half ascending
+// and mirrors it around the unchanged
+// middle. No counting: the half is taken
+// as characters and sorted directly.
+// O(n log n) time, O(n) space.
+
+struct Solution {}
+
+impl Solution {
+    fn smallest_palindrome(s: ref String) -> String {
+        let n = s.bytes().len();
+        let mut left: Vec[char] =
+            s.chars().take(n / 2).collect();
+        left.sort();
+        let mut out = String.new();
+        for c in left.iter() {
+            out.push(*c);
+        }
+        if n % 2 == 1 {
+            for c in s.chars().skip(n / 2).take(1) {
+                out.push(c);
+            }
+        }
+        for c in left.iter().rev() {
+            out.push(*c);
+        }
+        out
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: ref String) -> i64 {
+    let mut check = (check * 131 + got.bytes().len())
+        % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131 + (*b - b'a' + 1))
+            % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A palindrome built from a random left half
+// of `half` letters in the first `alpha`
+// letters, plus a random middle letter when
+// `mid` is 1, mirrored.
+fn make_palindrome(seed: mut ref i64, half: i64,
+                   alpha: i64, mid: i64) -> String {
+    let mut left: Vec[u8] = [];
+    for _i in 0..half {
+        left.push(b'a'
+            + (next_random(mut seed) % alpha) as u8);
+    }
+    let mut out = left.clone();
+    if mid == 1 {
+        out.push(b'a'
+            + (next_random(mut seed) % alpha) as u8);
+    }
+    for i in (0..left.len()).rev() {
+        out.push(left[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "z",
+        "babab",
+        "daccad",
+        "a",
+        "aa",
+        "baab",
+        "abcba",
+        "cbaabc",
+        "zyz",
+        "aaaa",
+        "dcbaabcd",
+        "racecar",
+        "zzazz",
+        "bcaacb",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        shown.push(Solution.smallest_palindrome(s));
+    }
+    println(shown.join(" "));
+    // the big case: a palindrome of length 9
+    // (left half 4 letters in a..z plus a
+    // middle letter) from the LCG (seed
+    // 1234567). Length 9 keeps the brute
+    // arm's permutation walk feasible on the
+    // identical generation.
+    let mut seed = 1234567;
+    let big = make_palindrome(mut seed, 4, 26, 1);
+    println(f"big case: checksum {fold_check(0, Solution.smallest_palindrome(big))}");
+    // 1000 random cases from the LCG (seed
+    // 3517): left-half length in 0..=3 drawn
+    // first, then the middle flag in 0..=1
+    // (forced to 1 when the half is empty, so
+    // the length is at least 1), then the
+    // half letters and any middle letter in
+    // a..d. Small lengths keep the brute arm
+    // feasible on the identical generation.
+    let mut seed = 3517;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let half = next_random(mut seed) % 4;
+        let mut mid = next_random(mut seed) % 2;
+        if half == 0 {
+            mid = 1;
+        }
+        let s = make_palindrome(mut seed, half, 4, mid);
+        check = fold_check(check, Solution.smallest_palindrome(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

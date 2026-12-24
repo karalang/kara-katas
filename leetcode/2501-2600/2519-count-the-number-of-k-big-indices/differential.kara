@@ -1,0 +1,272 @@
+// LeetCode #2519: Count the Number of K-Big Indices --
+// differential test of the three arms against a literal
+// oracle, with seven more properties. Cases use the harness
+// recipe (1..12 elements, values 1..8, k in 1..min(n, 4)).
+// The oracle assumes neither compression nor a map nor the
+// brute arm's explicit walks: for every index it counts the
+// strictly smaller values before and after it with two
+// filtered ranges, as the statement says.
+
+// ---- k_big.kara ----
+// LeetCode #2519: Count the Number of K-Big Indices --
+// the star arm: coordinate compression plus a Fenwick tree
+// (binary indexed tree) in both directions. An index is
+// k-big when at least k strictly smaller values stand on
+// each side of it, so what each pass needs is, for the
+// current value, how many values already seen are strictly
+// smaller. The stated constraints bound the values by the
+// length, which would allow a value-indexed tree, but
+// compressing first -- the sorted distinct values, each
+// element replaced by its 1-based rank among them -- makes
+// the tree exactly as wide as the number of distinct values
+// and the arm independent of that bound. Equal values share
+// a rank, and the query reads the prefix below the rank, so
+// equals are never counted as smaller. The left-to-right
+// pass records which indices have k smaller values before
+// them; the right-to-left pass, over a fresh tree, counts
+// those that also have k smaller values after them. The
+// empty array, outside the stated constraints, answers 0.
+// O(n log n) time, O(n) extra space.
+
+struct Fenwick {
+    tree: Vec[i64],
+    size: i64,
+}
+
+impl Fenwick {
+    fn new(size: i64) -> Fenwick {
+        Fenwick { tree: Vec.filled(size + 2, 0), size: size }
+    }
+
+    fn add(mut ref self, at: i64) {
+        let mut i = at;
+        while i <= self.size {
+            self.tree[i] += 1;
+            i += i & -i;
+        }
+    }
+
+    // how many added values have rank at most `at`
+    fn sum_to(self, at: i64) -> i64 {
+        let mut i = at;
+        let mut total = 0;
+        while i > 0 {
+            total += self.tree[i];
+            i -= i & -i;
+        }
+        total
+    }
+}
+
+fn a0_k_big_indices(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut distinct = nums.clone();
+    distinct.sort();
+    distinct.dedup();
+    let ranks: Vec[i64] = nums.iter()
+        .map(|x| distinct.binary_search(x).unwrap() + 1)
+        .collect();
+    let mut left_ok: Vec[bool] = Vec.filled(n, false);
+    let mut bit = Fenwick.new(distinct.len());
+    for i in 0..n {
+        left_ok[i] = bit.sum_to(ranks[i] - 1) >= k;
+        bit.add(ranks[i]);
+    }
+    let mut bit = Fenwick.new(distinct.len());
+    let mut ans = 0;
+    for i in (0..n).rev() {
+        if left_ok[i] and bit.sum_to(ranks[i] - 1) >= k {
+            ans += 1;
+        }
+        bit.add(ranks[i]);
+    }
+    ans
+}
+
+
+// ---- k_big_solution.kara ----
+// LeetCode #2519: Count the Number of K-Big Indices --
+// the Solution arm: a SortedMap of value counts in both
+// directions. Scanning left to right, the map holds how
+// many times each value has been seen; the number of
+// strictly smaller values before the current index is the
+// sum of the counts over the keys below it, read off the
+// map's range below the current value -- SortedMap has no
+// rank or prefix-count query, so that range is walked and
+// summed (see the README's probing notes). Indices with at
+// least k smaller values before them are recorded, then a
+// right-to-left scan over a fresh map counts those that
+// also have at least k smaller values after them. Equal
+// values sit at the current key itself, outside the range
+// below it, so they never count as smaller. The empty
+// array answers 0, an extension outside the stated
+// constraints.
+// O(n * d) time for d distinct values (each range sum walks
+// the distinct keys below the current value), O(n) extra
+// space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn k_big_indices(nums: Vec[i64], k: i64) -> i64 {
+        let n = nums.len();
+        let mut left_ok: Vec[bool] = Vec.filled(n, false);
+        let mut seen: SortedMap[i64, i64] = SortedMap.new();
+        for i in 0..n {
+            let x = nums[i];
+            let smaller: i64 = seen.range(i64.MIN, x).map(|(_, c)| c).sum();
+            left_ok[i] = smaller >= k;
+            seen.insert(x, seen.get(x).unwrap_or(0) + 1);
+        }
+        let mut seen: SortedMap[i64, i64] = SortedMap.new();
+        let mut ans = 0;
+        for i in (0..n).rev() {
+            let x = nums[i];
+            let smaller: i64 = seen.range(i64.MIN, x).map(|(_, c)| c).sum();
+            if left_ok[i] and smaller >= k {
+                ans += 1;
+            }
+            seen.insert(x, seen.get(x).unwrap_or(0) + 1);
+        }
+        ans
+    }
+}
+
+
+// ---- k_big_brute.kara ----
+// LeetCode #2519: Count the Number of K-Big Indices --
+// the brute arm: the definition, read literally. For every
+// index, walk the indices before it counting the strictly
+// smaller values, then walk the indices after it counting
+// those, and count the index when both counts reach k. No
+// compression, no tree, no map, and no early exit once a
+// count reaches k -- both sides are counted in full, so
+// the strictness of the comparison is the only subtlety:
+// equal values on either side contribute nothing. The
+// empty array has no indices and answers 0.
+// O(n^2) time, O(1) extra space; the harness keeps n <= 12
+// in its random cases, and the shown cases are short too.
+
+fn a2_k_big_indices(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for i in 0..n {
+        let mut left = 0;
+        for j in 0..i {
+            if nums[j] < nums[i] { left += 1; }
+        }
+        let mut right = 0;
+        for j in (i + 1)..n {
+            if nums[j] < nums[i] { right += 1; }
+        }
+        if left >= k and right >= k { ans += 1; }
+    }
+    ans
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// the definition as two filtered counts per index: how many
+// indices before it hold a strictly smaller value, and how
+// many after it do
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans = 0;
+    for i in 0..n {
+        let left = (0..i).filter(|j| nums[j] < nums[i]).count();
+        let right = ((i + 1)..n).filter(|j| nums[j] < nums[i]).count();
+        if left >= k and right >= k { ans += 1; }
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 elements, values
+// 1..8, k in 1..min(n, 4)
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 8);
+    }
+    let k = 1 + next_random(mut seed) % n.min(4);
+    (nums, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2519;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (nums, k) = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, k);
+        let a0 = a0_k_big_indices(nums, k);
+        let a1 = Solution1.k_big_indices(nums, k);
+        let a2 = a2_k_big_indices(nums, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 a k-big index needs k indices on each side, so
+        // it lies in k..n-k and there are at most n - 2k of
+        // them -- none at all when 2k >= n
+        let bound = if n > 2 * k { n - 2 * k } else { 0 };
+        t.yes(a0 >= 0 and a0 <= bound);
+        // P3 reversing the array changes nothing -- the two
+        // sides of each index swap
+        let mut reversed: Vec[i64] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            reversed.push(nums[i]);
+        }
+        t.eq(a0_k_big_indices(reversed, k), a0);
+        // P4 adding a constant to every element changes
+        // nothing: only the strict order between values is
+        // read
+        let mut shifted: Vec[i64] = Vec.new();
+        for x in nums.iter() { shifted.push(x + 10); }
+        t.eq(a0_k_big_indices(shifted, k), a0);
+        // P5 doubling every element likewise preserves every
+        // strict comparison
+        let mut doubled: Vec[i64] = Vec.new();
+        for x in nums.iter() { doubled.push(x * 2); }
+        t.eq(a0_k_big_indices(doubled, k), a0);
+        // P6 asking for one more smaller value on each side
+        // can only lose indices
+        t.yes(a0_k_big_indices(nums, k + 1) <= a0);
+        // P7 a new largest element at either end changes
+        // nothing: it is smaller than nothing already there,
+        // so no existing side count moves, and its own outer
+        // side is empty
+        let top = nums.iter().max().unwrap();
+        let mut appended = nums.clone();
+        appended.push(top + 1);
+        t.eq(a0_k_big_indices(appended, k), a0);
+        let mut prepended: Vec[i64] = [top + 1];
+        for x in nums.iter() { prepended.push(x); }
+        t.eq(a0_k_big_indices(prepended, k), a0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

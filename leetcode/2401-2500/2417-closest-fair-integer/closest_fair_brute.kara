@@ -1,0 +1,91 @@
+// LeetCode #2417: Closest Fair Integer --
+// the brute arm: count up from n one integer at a time and test
+// each literally -- count its even digits and its odd digits and
+// stop at the first where the counts match. No digit-count jump,
+// no construction: this is the definition, walked. The harness
+// keeps the walk short (shown cases cross at most the three-digit
+// desert to 1001, or the 1112 steps from 999999999; random cases
+// have an even digit count and a leading digit of at most 8), so
+// it never faces 99999999, whose next fair integer is
+// 1000001111, nine hundred million steps up.
+
+fn is_fair(k: i64) -> bool {
+    let mut odds = 0;
+    let mut evens = 0;
+    let mut t = k;
+    while t > 0 {
+        if t % 2 == 1 { odds += 1; } else { evens += 1; }
+        t = t / 10;
+    }
+    odds == evens
+}
+
+fn closest_fair_brute(n: i64) -> i64 {
+    let mut k = n;
+    while not is_fair(k) { k += 1; }
+    k
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: an even digit count (2, 4, 6 or 8 digits) with
+// leading digit 1..8, so a fair integer of the same length is
+// always within a short scan -- the brute arm walks the gap
+// literally and must not be handed 99999999, whose next fair
+// integer is two lengths and nine hundred million steps away.
+// Odd lengths and the top boundary are covered by the shown
+// cases and the big sweep instead
+fn random_case(seed: mut ref i64) -> i64 {
+    let half = 1 + next_random(mut seed) % 4;
+    let mut base = 1;
+    for _ in 0..(2 * half - 1) { base = base * 10; }
+    base + next_random(mut seed) % (8 * base)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        closest_fair_brute(1),
+        closest_fair_brute(2),
+        closest_fair_brute(10),
+        closest_fair_brute(11),
+        closest_fair_brute(21),
+        closest_fair_brute(98),
+        closest_fair_brute(99),
+        closest_fair_brute(100),
+        closest_fair_brute(403),
+        closest_fair_brute(1000),
+        closest_fair_brute(1001),
+        closest_fair_brute(1234),
+        closest_fair_brute(2221),
+        closest_fair_brute(999999999),
+        closest_fair_brute(1000000000),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every n from 1 to 2000 -- one- and
+    // three-digit n jump to 10 and 1001, two-digit n search
+    // within their length or fall off the end at 99, and
+    // four-digit n from 1000 up
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..2001 {
+        let got = closest_fair_brute(n);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"big sweep: 2000 values, {total} in all, checksum {check}");
+    let mut seed = 2417;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = closest_fair_brute(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

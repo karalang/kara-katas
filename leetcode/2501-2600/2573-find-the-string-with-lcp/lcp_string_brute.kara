@@ -1,0 +1,273 @@
+// LeetCode #2573: Find the String with LCP --
+// the brute arm: backtracking search over a small
+// alphabet, verified at the leaf. Positions are filled
+// left to right, trying letters in order, but only the
+// letters already used plus the smallest unused one --
+// the lexicographically smallest string with a given
+// equality pattern names its classes a, b, c, ... at
+// their first occurrences, so no smaller answer is lost
+// by the restriction, and the branching stays at the
+// number of distinct letters so far plus one instead of
+// 26. A letter is pruned at once when it contradicts an
+// earlier position: lcp[i][pos] > 0 forces the same
+// letter as position i, and lcp[i][pos] == 0 forces a
+// different one. A full assignment is accepted only
+// when its recomputed LCP matrix (the suffix DP: equal
+// letters extend the diagonal entry below-right,
+// different letters give 0) matches the input entry by
+// entry; otherwise the search backtracks. The first
+// string found is the lexicographically smallest, and
+// exhausting the search answers "". The empty matrix,
+// and any non-square one, answer "" outside the stated
+// constraints; the harness keeps n <= 8, since the
+// search is exponential in the worst case.
+// O(Bell(n) * n^2) worst-case time, O(n) extra space.
+
+fn verify_codes(codes: ref Vec[i64],
+                lcp: ref Vec[Vec[i64]]) -> bool {
+    let n = lcp.len();
+    let mut next_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut cur_row: Vec[i64] = Vec.filled(n + 1, 0);
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            cur_row[j] = if codes[i] == codes[j] {
+                1 + next_row[j + 1]
+            } else {
+                0
+            };
+            if cur_row[j] != lcp[i][j] { return false; }
+        }
+        let tmp = next_row;
+        next_row = cur_row;
+        cur_row = tmp;
+    }
+    true
+}
+
+fn codes_to_string(codes: ref Vec[i64]) -> String {
+    let mut s = String.new();
+    for code in codes.iter() {
+        s.push((b'a' + code as u8) as char);
+    }
+    s
+}
+
+fn search(lcp: ref Vec[Vec[i64]], pos: i64,
+          codes: mut ref Vec[i64],
+          answer: mut ref Vec[i64]) -> bool {
+    let n = lcp.len();
+    if pos == n {
+        if verify_codes(codes, lcp) {
+            *answer = codes.clone();
+            return true;
+        }
+        return false;
+    }
+    let mut distinct = 0;
+    for i in 0..pos {
+        if codes[i] + 1 > distinct { distinct = codes[i] + 1; }
+    }
+    let limit = if distinct + 1 < 26 { distinct + 1 } else { 26 };
+    for c in 0..limit {
+        let mut ok = true;
+        for i in 0..pos {
+            if (lcp[i][pos] > 0 and codes[i] != c)
+                or (lcp[i][pos] <= 0 and codes[i] == c) {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            codes[pos] = c;
+            if search(lcp, pos + 1, mut codes, mut answer) {
+                return true;
+            }
+            codes[pos] = -1;
+        }
+    }
+    false
+}
+
+fn find_the_string_brute(lcp: Vec[Vec[i64]]) -> String {
+    let n = lcp.len();
+    if n == 0 { return ""; }
+    for row in lcp.iter() {
+        if row.len() != n { return ""; }
+    }
+    let mut codes: Vec[i64] = Vec.filled(n, -1);
+    let mut answer: Vec[i64] = Vec.new();
+    if search(lcp, 0, mut codes, mut answer) {
+        codes_to_string(answer)
+    } else {
+        ""
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// fold an answer into a checksum: its length first (so ""
+// differs from every string), then each letter as 1..26
+fn fold_answer(check: i64, s: String) -> i64 {
+    let mut h = (check * 131 + s.len() + 1) % 1000000007;
+    for b in s.bytes() {
+        h = (h * 131 + (b - b'a') + 1) % 1000000007;
+    }
+    h
+}
+
+// the LCP matrix of a string given as letter codes, by
+// the same suffix DP the arm verifies with
+fn lcp_matrix(codes: Vec[i64]) -> Vec[Vec[i64]] {
+    let n = codes.len();
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..n { m.push(Vec.filled(n, 0)); }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        let mut j = n;
+        while j > 0 {
+            j -= 1;
+            if codes[i] == codes[j] {
+                let diag = if i + 1 < n and j + 1 < n {
+                    m[i + 1][j + 1]
+                } else {
+                    0
+                };
+                m[i][j] = diag + 1;
+            }
+        }
+    }
+    m
+}
+
+// a random case, n = 1..8, in one of four modes: the LCP
+// matrix of a random string over 1..4 letters (valid), the
+// same with one entry replaced by a random 0..n (usually
+// invalid), a fully random matrix with entries 0..n
+// (almost always invalid), and the matrix of a string
+// over 1..8 letters (valid, many distinct letters)
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mode = next_random(mut seed) % 4;
+    if mode == 2 {
+        let mut m: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _ in 0..n {
+                row.push(next_random(mut seed) % (n + 1));
+            }
+            m.push(row);
+        }
+        return m;
+    }
+    let letters = if mode == 3 {
+        1 + next_random(mut seed) % 8
+    } else {
+        1 + next_random(mut seed) % 4
+    };
+    let mut codes: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        codes.push(next_random(mut seed) % letters);
+    }
+    let mut m = lcp_matrix(codes);
+    if mode == 1 {
+        let i = next_random(mut seed) % n;
+        let j = next_random(mut seed) % n;
+        m[i][j] = next_random(mut seed) % (n + 1);
+    }
+    m
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        find_the_string_brute([[4, 0, 2, 0], [0, 3, 0, 1],
+                         [2, 0, 2, 0], [0, 1, 0, 1]]),
+        find_the_string_brute([[4, 3, 2, 1], [3, 3, 2, 1],
+                         [2, 2, 2, 1], [1, 1, 1, 1]]),
+        find_the_string_brute([[4, 3, 2, 1], [3, 3, 2, 1],
+                         [2, 2, 2, 1], [1, 1, 1, 3]]),
+        find_the_string_brute([[1]]),
+        find_the_string_brute([[0]]),
+        find_the_string_brute([[2]]),
+        find_the_string_brute([[2, 1], [1, 1]]),
+        find_the_string_brute([[2, 0], [0, 1]]),
+        find_the_string_brute([[3, 2, 1], [2, 2, 1], [1, 1, 1]]),
+        find_the_string_brute([[3, 0, 0], [0, 2, 0], [0, 0, 1]]),
+        find_the_string_brute([[3, 0, 1], [0, 2, 0], [1, 0, 1]]),
+        find_the_string_brute([[2, 1], [0, 1]]),
+        find_the_string_brute([[2, 2], [2, 1]]),
+        find_the_string_brute([[3, 1, 0], [1, 2, 1], [0, 1, 1]]),
+        find_the_string_brute(Vec.new()),
+        find_the_string_brute([[1, 0]]),
+        find_the_string_brute([[2, 0], [0]]),
+        find_the_string_brute([[1, -1], [-1, 1]]),
+        find_the_string_brute([[4, 0, 0, 0], [0, 3, 0, 0],
+                         [0, 0, 2, 0], [0, 0, 0, 1]]),
+        find_the_string_brute([[6, 0, 0, 3, 0, 0],
+                         [0, 5, 0, 0, 2, 0],
+                         [0, 0, 4, 0, 0, 1],
+                         [3, 0, 0, 3, 0, 0],
+                         [0, 2, 0, 0, 2, 0],
+                         [0, 0, 1, 0, 0, 1]]),
+        find_the_string_brute([[6, 1, 0, 3, 1, 0],
+                         [1, 5, 0, 1, 2, 0],
+                         [0, 0, 4, 0, 0, 1],
+                         [3, 1, 0, 3, 1, 0],
+                         [1, 2, 0, 1, 2, 0],
+                         [0, 0, 1, 0, 0, 1]]),
+    ];
+    let mut shown_str: Vec[String] = Vec.new();
+    for s in shown.iter() {
+        shown_str.push(if s.len() == 0 { "-" } else { s.clone() });
+    }
+    println(shown_str.join(" "));
+    // the big line: every matrix of size 1..3 with entries
+    // in 0..n (base-(n+1) codes over the cells, row-major)
+    // -- 262227 cases, of which exactly the 8 partition
+    // matrices of a 1-, 2- or 3-letter string are valid
+    let mut check: i64 = 0;
+    let mut nonempty: i64 = 0;
+    let mut letters: i64 = 0;
+    for n in 1..4 {
+        let base = n + 1;
+        let mut combos = 1;
+        for _ in 0..(n * n) { combos = combos * base; }
+        for code in 0..combos {
+            let mut m: Vec[Vec[i64]] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let mut row: Vec[i64] = Vec.new();
+                for _ in 0..n {
+                    row.push(rest % base);
+                    rest = rest / base;
+                }
+                m.push(row);
+            }
+            let got = find_the_string_brute(m);
+            if got.len() > 0 { nonempty += 1; }
+            letters += got.len();
+            check = fold_answer(check, got);
+        }
+    }
+    println(f"big sweep: 262227 combos, {nonempty} nonempty, {letters} letters in all, checksum {check}");
+    let mut seed = 2573;
+    check = 0;
+    nonempty = 0;
+    letters = 0;
+    for _ in 0..2000 {
+        let got = find_the_string_brute(random_case(mut seed));
+        if got.len() > 0 { nonempty += 1; }
+        letters += got.len();
+        check = fold_answer(check, got);
+    }
+    println(f"2000 random cases: {nonempty} nonempty, {letters} letters in all, checksum {check}");
+}

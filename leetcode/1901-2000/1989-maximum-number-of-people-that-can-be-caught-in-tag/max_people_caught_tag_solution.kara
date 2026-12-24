@@ -1,0 +1,93 @@
+// LeetCode #1989: Maximum Number of People That Can Be Caught in
+// Tag -- the Solution arm: the same leftmost-reachable greedy as
+// the star arm, but the two index queues are real VecDeques built
+// by iterator idioms -- `enumerate` + `filter_map` + `collect`
+// straight into a VecDeque -- and the walk pops from the front,
+// peeking with `front` to drop targets that have fallen out of
+// reach on the left. O(n)
+
+struct Solution {}
+
+impl Solution {
+    fn max_people_caught_tag(team: own Vec[i64], dist: i64) -> i64 {
+        let mut catchers: VecDeque[i64] = team.iter().enumerate()
+            .filter_map(|p| if p.1 == 1 { Some(p.0) } else { None })
+            .collect();
+        let mut targets: VecDeque[i64] = team.iter().enumerate()
+            .filter_map(|p| if p.1 == 0 { Some(p.0) } else { None })
+            .collect();
+        let mut caught: i64 = 0;
+        while let Some(catcher) = catchers.pop_front() {
+            while let Some(target) = targets.front() {
+                if target < catcher - dist {
+                    let _ = targets.pop_front();
+                } else {
+                    break;
+                }
+            }
+            if let Some(target) = targets.front() {
+                if target <= catcher + dist {
+                    let _ = targets.pop_front();
+                    caught += 1;
+                }
+            }
+        }
+        caught
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random team of n people (each 0 or 1 from the LCG) and a dist
+// of 1 to 4, drawn first
+fn draw_team(seed: mut ref i64, n: i64) -> (Vec[i64], i64) {
+    let dist = 1 + next_random(mut seed) % 4;
+    let mut team: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { team[i] = next_random(mut seed) % 2; }
+    (team, dist)
+}
+
+// a random case: 1 to max_n people, dist 1 to n
+fn random_case(seed: mut ref i64, max_n: i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % max_n;
+    let dist = 1 + next_random(mut seed) % n;
+    let mut team: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n { team[i] = next_random(mut seed) % 2; }
+    (team, dist)
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        Solution.max_people_caught_tag([0, 1, 0, 1, 0], 3),
+        Solution.max_people_caught_tag([1], 1),
+        Solution.max_people_caught_tag([0], 1),
+        Solution.max_people_caught_tag([1, 0, 0, 1, 0], 1),
+        Solution.max_people_caught_tag([1, 1, 0, 0], 1),
+        Solution.max_people_caught_tag([0, 0, 0], 3),
+        Solution.max_people_caught_tag([1, 0], 1),
+        Solution.max_people_caught_tag([0, 1], 1),
+        Solution.max_people_caught_tag([1, 0, 0], 1),
+        Solution.max_people_caught_tag([0, 0, 1], 1),
+        Solution.max_people_caught_tag([1, 0, 0, 0, 1], 2),
+        Solution.max_people_caught_tag([0, 1, 1, 0], 1),
+    ].iter().map(|v| f"{v}").collect();
+    println(shown.join(" "));
+    let mut seed = 1989;
+    let (big, big_dist) = draw_team(mut seed, 100000);
+    let big_len = big.len();
+    println(f"big array: {big_len} elements, dist {big_dist}, {Solution.max_people_caught_tag(big, big_dist)} caught");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let (team, dist) = random_case(mut seed, 12);
+        let got = Solution.max_people_caught_tag(team, dist);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} caught, checksum {check}");
+}

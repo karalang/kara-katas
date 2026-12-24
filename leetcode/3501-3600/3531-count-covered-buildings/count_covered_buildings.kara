@@ -1,0 +1,173 @@
+// LeetCode #3531: Count Covered
+// Buildings -- the star arm: row and
+// column extents in arrays. A building
+// at (x, y) is covered exactly when its
+// row x holds a building with a smaller
+// y and one with a larger y, and its
+// column y holds a building with a
+// smaller x and one with a larger x.
+// Only the extremes of each row and
+// column matter for that test, so one
+// pass records, per row, the smallest
+// and largest y seen, and per column
+// the smallest and largest x seen, in
+// four arrays indexed by coordinate
+// (1..=n, with sentinels n + 1 and 0 for
+// empty rows and columns). A second
+// pass counts the buildings strictly
+// inside both of their extents.
+// O(n + buildings) time, O(n) space.
+// The out-of-constraint empty building
+// list answers 0.
+
+fn count_covered_buildings(n: i64,
+        buildings: ref Vec[Vec[i64]]) -> i64 {
+    let mut row_min: Vec[i64] = [];
+    let mut row_max: Vec[i64] = [];
+    let mut col_min: Vec[i64] = [];
+    let mut col_max: Vec[i64] = [];
+    for _i in 0..n + 1 {
+        row_min.push(n + 1);
+        row_max.push(0);
+        col_min.push(n + 1);
+        col_max.push(0);
+    }
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        if y < row_min[x] { row_min[x] = y; }
+        if y > row_max[x] { row_max[x] = y; }
+        if x < col_min[y] { col_min[y] = x; }
+        if x > col_max[y] { col_max[y] = x; }
+    }
+    let mut covered: i64 = 0;
+    for b in buildings.iter() {
+        let x = b[0];
+        let y = b[1];
+        if row_min[x] < y and y < row_max[x]
+                and col_min[y] < x
+                and x < col_max[y] {
+            covered += 1;
+        }
+    }
+    covered
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn has_building(buildings: ref Vec[Vec[i64]],
+        x: i64, y: i64) -> bool {
+    for b in buildings.iter() {
+        if b[0] == x and b[1] == y {
+            return true;
+        }
+    }
+    false
+}
+
+// k distinct buildings in an n x n city,
+// drawn by rejection from the LCG: x
+// then y, each in 1..=n, redrawn while
+// the cell is already taken.
+fn make_city(seed: mut ref i64, n: i64,
+        k: i64) -> Vec[Vec[i64]] {
+    let mut buildings: Vec[Vec[i64]] = [];
+    while buildings.len() < k {
+        let x = 1 + next_random(mut seed) % n;
+        let y = 1 + next_random(mut seed) % n;
+        if not has_building(buildings, x, y) {
+            buildings.push([x, y]);
+        }
+    }
+    buildings
+}
+
+// One random case: n in 2..=8 drawn
+// first, then the building count in
+// 1..=n*n, then that many distinct
+// buildings by rejection. The small,
+// often dense cities make covered
+// buildings common.
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 7;
+    let k = 1 + next_random(mut seed) % (n * n);
+    (n, make_city(mut seed, n, k))
+}
+
+fn fold_answer(check: i64, answer: i64)
+        -> i64 {
+    (check * 131 + answer + 1) % 1000000007
+}
+
+fn main() {
+    let ns: Vec[i64] =
+        [3, 3, 5, 1, 3, 3, 4, 6, 5, 5, 3, 10,
+         3, 3];
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 2], [2, 2], [3, 2], [2, 1],
+         [2, 3]],
+        [[1, 1], [1, 2], [2, 1], [2, 2]],
+        [[1, 3], [3, 2], [3, 3], [3, 5],
+         [5, 3]],
+        [[1, 1]],
+        [[2, 2]],
+        [[1, 1], [1, 2], [1, 3], [2, 1],
+         [2, 2], [2, 3], [3, 1], [3, 2],
+         [3, 3]],
+        [[1, 2], [3, 2], [2, 1], [2, 3],
+         [2, 2], [4, 4]],
+        [[2, 2], [2, 3], [2, 4], [2, 5],
+         [3, 2], [3, 3], [3, 4], [3, 5],
+         [4, 2], [4, 3], [4, 4], [4, 5],
+         [5, 2], [5, 3], [5, 4], [5, 5]],
+        [[3, 1], [3, 2], [3, 3], [3, 4],
+         [3, 5]],
+        [[1, 3], [2, 3], [3, 3], [4, 3],
+         [5, 3]],
+        [[2, 2], [1, 2], [2, 1], [2, 3]],
+        [[5, 5], [5, 1], [5, 10], [1, 5],
+         [10, 5]],
+        [],
+        [[1, 2], [1, 1], [1, 3], [2, 2],
+         [3, 2]],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(count_covered_buildings(ns[i], cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|v| f"{*v}").collect();
+    println(parts.join(" "));
+    // The big case: 10 cities of n = 50
+    // with 1000 distinct buildings each,
+    // drawn by rejection from the LCG
+    // (seed 1234567), every answer folded
+    // into the checksum.
+    let mut seed = 1234567;
+    let mut check: i64 = 0;
+    for _city in 0..10 {
+        let buildings =
+            make_city(mut seed, 50, 1000);
+        check = fold_answer(check,
+            count_covered_buildings(50, buildings));
+    }
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed
+    // 3531), generated as in random_case,
+    // each answer folded in by fold_answer.
+    let mut seed = 3531;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, buildings) =
+            random_case(mut seed);
+        check = fold_answer(check,
+            count_covered_buildings(n, buildings));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

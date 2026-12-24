@@ -1,0 +1,122 @@
+// LeetCode #3499: Maximize Active Section with
+// Trade I -- the brute arm: the statement taken
+// literally, candidate by candidate. Every
+// maximal block of '1's that is surrounded by
+// '0's is a legal first step; for each one, walk
+// outward from both ends counting the flanking
+// zero runs. Turning the block to '0's merges
+// those runs with it into one zero block flanked
+// by '1's (or by the augmented end '1's), and
+// turning that back to '1's gives a final count
+// of ones - block + (left + block + right), i.e.
+// ones + left + right. The answer is the best
+// candidate, or the untouched count when no
+// block is surrounded. Each zero is recounted
+// for the blocks on both sides of it; no run
+// list is ever built. O(n) time, O(n) space for
+// the byte copy.
+
+fn max_active_sections_brute(s: ref String) -> i64 {
+    let b = s.bytes();
+    let n = b.len();
+    let mut ones = 0;
+    for i in 0..n {
+        if b[i] == b'1' { ones += 1; }
+    }
+    let mut best = ones;
+    let mut i = 0;
+    while i < n {
+        let mut j = i;
+        while j < n and b[j] == b[i] { j += 1; }
+        // [i, j) is a maximal block; it can be
+        // traded only if it is '1's with a '0' on
+        // both sides.
+        if b[i] == b'1' and i > 0 and j < n
+            and b[i - 1] == b'0' and b[j] == b'0'
+        {
+            let mut left = 0;
+            let mut l = i - 1;
+            while l >= 0 and b[l] == b'0' {
+                left += 1;
+                l -= 1;
+            }
+            let mut right = 0;
+            let mut r = j;
+            while r < n and b[r] == b'0' {
+                right += 1;
+                r += 1;
+            }
+            if ones + left + right > best {
+                best = ones + left + right;
+            }
+        }
+        i = j;
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` binary digits drawn from the LCG.
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let digits: Vec[char] = "01".chars().collect();
+    let mut s = String.new();
+    for _i in 0..n {
+        s.push(digits[next_random(mut seed) % 2]);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_active_sections_brute("01"),
+        max_active_sections_brute("0100"),
+        max_active_sections_brute("1000100"),
+        max_active_sections_brute("01010"),
+        max_active_sections_brute(""),
+        max_active_sections_brute("0"),
+        max_active_sections_brute("1"),
+        max_active_sections_brute("00"),
+        max_active_sections_brute("11"),
+        max_active_sections_brute("10"),
+        max_active_sections_brute("010"),
+        max_active_sections_brute("101"),
+        max_active_sections_brute("00100"),
+        max_active_sections_brute("1001"),
+        max_active_sections_brute("0110"),
+        max_active_sections_brute("00100100"),
+        max_active_sections_brute("010010"),
+        max_active_sections_brute("0001000"),
+        max_active_sections_brute("10101"),
+        max_active_sections_brute("000"),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: a string of length 100000 (the
+    // constraint maximum) over the binary alphabet
+    // from the LCG (seed 1234567). The checksum
+    // folds in the answer.
+    let mut seed = 1234567;
+    let big = random_string(mut seed, 100000);
+    println(f"big case: checksum {fold_check(0, max_active_sections_brute(big))}");
+    // 1000 random cases from the LCG (seed 3499),
+    // within the constraints: length in 1..=20
+    // drawn first, then binary digits.
+    let mut seed = 3499;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let s = random_string(mut seed, n);
+        check = fold_check(check, max_active_sections_brute(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

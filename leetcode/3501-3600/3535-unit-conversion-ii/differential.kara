@@ -1,0 +1,822 @@
+// LeetCode #3535: Unit Conversion II --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are
+// random recursive trees from the LCG
+// (seed 3535), generated exactly as in
+// the arms' harness: n in 2..=12 drawn
+// first, each unit's parent below it, a
+// factor in 1..=10^9 from two draws, the
+// edges shuffled, then 1..=12 queries.
+
+// ---- query_conversions.kara ----
+
+// LeetCode #3535: Unit Conversion II --
+// the star arm: root potentials plus a
+// modular-inverse ratio per query. The
+// conversions form a directed tree rooted
+// at 0 (n - 1 edges, a unique directed
+// path from 0 to every unit), so one DFS
+// over the (target, factor) children
+// lists gives each unit a potential:
+// pot[x] is how many units of x equal 1
+// unit of 0, the product of the factors
+// on the root path, modulo 1_000_000_007.
+// A query [a, b] then asks for units of
+// b per 1 unit of a, which is
+// pot[b] / pot[a]: 1 unit of a is
+// 1 / pot[a] units of 0, hence
+// pot[b] / pot[a] units of b. The
+// division is multiplication by the
+// modular inverse, pot[a] ^ (MOD - 2) by
+// Fermat's little theorem (MOD is prime
+// and no potential is 0 modulo MOD).
+// There is no pow_mod in the language
+// (probed: a free pow_mod and a free
+// mod_inverse are undefined names,
+// E0100, and i64 has no pow_mod or
+// mod_inverse method, E0236; i64.pow
+// exists but takes no modulus and would
+// overflow long before exponent MOD - 2),
+// so the exponentiation is a hand
+// square-and-multiply, as in kata 3405.
+// A seen flag, not the potential value,
+// marks visited units. O(n + q log MOD)
+// time, O(n) space. The
+// out-of-constraint empty conversions
+// list still answers queries about
+// unit 0, and an empty query list
+// answers [].
+
+fn a0_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn a0_query_conversions(
+        conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut children: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, Vec.new());
+    for edge in conversions.iter() {
+        children[edge[0]].push(
+            (edge[1], edge[2]));
+    }
+    let mut pot = Vec.filled(n, 0);
+    let mut seen = Vec.filled(n, false);
+    pot[0] = 1;
+    seen[0] = true;
+    let mut stack: Vec[i64] = [0];
+    while stack.len() > 0 {
+        let unit = stack.pop().unwrap();
+        for child in children[unit].iter() {
+            if not seen[child.0] {
+                seen[child.0] = true;
+                pot[child.0] = pot[unit]
+                    * child.1 % 1000000007;
+                stack.push(child.0);
+            }
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        ans.push(pot[query[1]]
+            * a0_pow_mod(pot[query[0]],
+                1000000005)
+            % 1000000007);
+    }
+    ans
+}
+
+// ---- query_conversions_solution.kara ----
+
+// LeetCode #3535: Unit Conversion II --
+// the Solution arm: binary lifting to
+// the lowest common ancestor, carrying
+// the path product. Root the conversion
+// tree at 0 and record, per unit, its
+// depth, its 2^k-th ancestor up[k][x],
+// and prod[k][x]: how many units of
+// that ancestor equal 1 unit of x (the
+// product of the inverse edge factors
+// climbed, modulo 1_000_000_007; the
+// inverse of a factor f is f ^ (MOD - 2)
+// by Fermat's little theorem). A query
+// [a, b] lifts the deeper end to the
+// other's depth, then lifts both ends
+// together while their 2^k-th ancestors
+// differ, accumulating prod_a (units of
+// the LCA per 1 unit of a) and prod_b
+// (units of the LCA per 1 unit of b);
+// the answer is prod_a / prod_b, again
+// via a Fermat inverse. No root
+// potentials are ever formed: every
+// product here runs up the tree, not
+// down from the root. As in the star
+// arm there is no pow_mod or
+// mod_inverse in the language (probed:
+// E0100 for the free names, E0236 for
+// the i64 methods), so the
+// exponentiation is a hand
+// square-and-multiply. O((n + q) log n)
+// time, O(n log n) space. The
+// out-of-constraint empty conversions
+// list still answers queries about
+// unit 0, and an empty query list
+// answers [].
+
+fn a1_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+// Lift x up by steps ancestors,
+// returning the ancestor reached and
+// how many units of it equal 1 unit
+// of x.
+fn a1_lift_product(up: ref Vec[Vec[i64]],
+        prod: ref Vec[Vec[i64]],
+        x: i64, steps: i64) -> (i64, i64) {
+    let mut node = x;
+    let mut value: i64 = 1;
+    for k in 0..up.len() {
+        if (steps >> k) & 1 == 1 {
+            value = value * prod[k][node]
+                % 1000000007;
+            node = up[k][node];
+        }
+    }
+    (node, value)
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn query_conversions(
+            conversions: ref Vec[Vec[i64]],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = conversions.len() + 1;
+        let mut children:
+                Vec[Vec[(i64, i64)]] =
+            Vec.filled(n, Vec.new());
+        for edge in conversions.iter() {
+            children[edge[0]].push(
+                (edge[1], edge[2]));
+        }
+        let mut levels: i64 = 1;
+        while (1 << levels) <= n {
+            levels += 1;
+        }
+        let mut up: Vec[Vec[i64]] = [];
+        let mut prod: Vec[Vec[i64]] = [];
+        for _k in 0..levels {
+            up.push(Vec.filled(n, 0));
+            prod.push(Vec.filled(n, 1));
+        }
+        let mut depth = Vec.filled(n, 0);
+        let mut seen = Vec.filled(n, false);
+        seen[0] = true;
+        let mut stack: Vec[i64] = [0];
+        while stack.len() > 0 {
+            let unit = stack.pop().unwrap();
+            for child in
+                    children[unit].iter() {
+                if not seen[child.0] {
+                    seen[child.0] = true;
+                    depth[child.0] =
+                        depth[unit] + 1;
+                    up[0][child.0] = unit;
+                    prod[0][child.0] = a1_pow_mod(
+                        child.1, 1000000005);
+                    stack.push(child.0);
+                }
+            }
+        }
+        for k in 1..levels {
+            for unit in 0..n {
+                let mid = up[k - 1][unit];
+                up[k][unit] = up[k - 1][mid];
+                prod[k][unit] =
+                    prod[k - 1][unit]
+                    * prod[k - 1][mid]
+                    % 1000000007;
+            }
+        }
+        let mut ans: Vec[i64] = [];
+        for query in queries.iter() {
+            let mut x = query[0];
+            let mut y = query[1];
+            let mut prod_x: i64 = 1;
+            let mut prod_y: i64 = 1;
+            if depth[x] > depth[y] {
+                let lifted = a1_lift_product(
+                    up, prod, x,
+                    depth[x] - depth[y]);
+                x = lifted.0;
+                prod_x = lifted.1;
+            } else if depth[y] > depth[x] {
+                let lifted = a1_lift_product(
+                    up, prod, y,
+                    depth[y] - depth[x]);
+                y = lifted.0;
+                prod_y = lifted.1;
+            }
+            if x != y {
+                let mut k = levels - 1;
+                while k >= 0 {
+                    if up[k][x] != up[k][y] {
+                        prod_x = prod_x
+                            * prod[k][x]
+                            % 1000000007;
+                        prod_y = prod_y
+                            * prod[k][y]
+                            % 1000000007;
+                        x = up[k][x];
+                        y = up[k][y];
+                    }
+                    k -= 1;
+                }
+                prod_x = prod_x * prod[0][x]
+                    % 1000000007;
+                prod_y = prod_y * prod[0][y]
+                    % 1000000007;
+            }
+            ans.push(prod_x
+                * a1_pow_mod(prod_y, 1000000005)
+                % 1000000007);
+        }
+        ans
+    }
+}
+
+// ---- query_conversions_brute.kara ----
+
+// LeetCode #3535: Unit Conversion II --
+// the brute arm: the statement
+// literally, one query at a time. The
+// conversions become an undirected
+// adjacency list in which traversing an
+// edge [s, t, f] forward multiplies the
+// running value by f and traversing it
+// backward multiplies by the inverse of
+// f (f ^ (MOD - 2) by Fermat's little
+// theorem; as in the other arms there
+// is no pow_mod or mod_inverse in the
+// language -- probed E0100 / E0236 --
+// so the exponentiation is a hand
+// square-and-multiply). Each query then
+// runs its own DFS from a, carrying how
+// many units of the current unit equal
+// 1 unit of a, until b is reached; no
+// potentials, no ancestors, no sharing
+// between queries, and the visited set
+// is rebuilt from scratch every time.
+// O(n + q * n) time, O(n) space. The
+// out-of-constraint empty conversions
+// list still answers queries about
+// unit 0, and an empty query list
+// answers [].
+
+fn a2_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn a2_query_conversions(
+        conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut neighbours:
+            Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, Vec.new());
+    for edge in conversions.iter() {
+        neighbours[edge[0]].push(
+            (edge[1], edge[2] % 1000000007));
+        neighbours[edge[1]].push(
+            (edge[0],
+                a2_pow_mod(edge[2], 1000000005)));
+    }
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        let mut seen = Vec.filled(n, false);
+        seen[query[0]] = true;
+        let mut stack: Vec[(i64, i64)] =
+            [(query[0], 1)];
+        let mut found: i64 = 0;
+        while stack.len() > 0 {
+            let top = stack.pop().unwrap();
+            if top.0 == query[1] {
+                found = top.1;
+                break;
+            }
+            for next in
+                    neighbours[top.0].iter() {
+                if not seen[next.0] {
+                    seen[next.0] = true;
+                    stack.push((next.0,
+                        top.1 * next.1
+                        % 1000000007));
+                }
+            }
+        }
+        ans.push(found);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: parent and factor arrays,
+// resolved by climbing. One scan records
+// each unit's parent and the factor on
+// the edge from that parent. For a query
+// [a, b], climb a to the root recording,
+// per ancestor, how many units of that
+// ancestor equal 1 unit of a (each step
+// up multiplies by the inverse edge
+// factor); then climb b until an
+// ancestor of a is met -- the LCA --
+// accumulating how many units of it
+// equal 1 unit of b. The answer is the
+// ratio of the two climbs. No adjacency
+// DFS and no root potentials (the star
+// arm), no binary lifting (the solution
+// arm), and no per-query graph search
+// (the brute arm): every step is a
+// direct parent-array lookup.
+fn oracle_pow_mod(base: i64, exp: i64)
+        -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e = e / 2;
+    }
+    result
+}
+
+fn parents_of(conversions: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut parent = Vec.filled(n, -1);
+    for edge in conversions.iter() {
+        parent[edge[1]] = edge[0];
+    }
+    parent
+}
+
+fn factors_of(conversions: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let mut factor = Vec.filled(n, 1);
+    for edge in conversions.iter() {
+        factor[edge[1]] = edge[2];
+    }
+    factor
+}
+
+fn oracle(conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let parent = parents_of(conversions);
+    let factor = factors_of(conversions);
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        let mut up_a = Vec.filled(n, -1);
+        let mut current = query[0];
+        let mut value: i64 = 1;
+        up_a[current] = value;
+        while current > 0 {
+            value = value
+                * oracle_pow_mod(factor[current],
+                    1000000005)
+                % 1000000007;
+            current = parent[current];
+            up_a[current] = value;
+        }
+        let mut other = query[1];
+        let mut value_b: i64 = 1;
+        while up_a[other] == -1 {
+            value_b = value_b
+                * oracle_pow_mod(factor[other],
+                    1000000005)
+                % 1000000007;
+            other = parent[other];
+        }
+        ans.push(up_a[other]
+            * oracle_pow_mod(value_b,
+                1000000005)
+            % 1000000007);
+    }
+    ans
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let held = x % y;
+        x = y;
+        y = held;
+    }
+    x
+}
+
+// The exact-fraction oracle, for the
+// small-factor variant in P11: climbing
+// from a unit to an ancestor multiplies
+// by 1 / factor at each step, so a
+// query answer is exactly p / q where p
+// is the product of the factors climbed
+// from b to the LCA and q the product
+// climbed from a. With factors at most
+// 9 and paths at most 11 long, p and q
+// stay below 9^11, far inside i64; the
+// fraction is reduced by its gcd before
+// it is turned into a residue.
+fn exact_oracle(
+        conversions: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = conversions.len() + 1;
+    let parent = parents_of(conversions);
+    let factor = factors_of(conversions);
+    let mut ans: Vec[i64] = [];
+    for query in queries.iter() {
+        let mut climb_a = Vec.filled(n, -1);
+        let mut current = query[0];
+        let mut q: i64 = 1;
+        climb_a[current] = q;
+        while current > 0 {
+            q = q * factor[current];
+            current = parent[current];
+            climb_a[current] = q;
+        }
+        let mut other = query[1];
+        let mut p: i64 = 1;
+        while climb_a[other] == -1 {
+            p = p * factor[other];
+            other = parent[other];
+        }
+        let den = climb_a[other];
+        let g = gcd(p, den);
+        ans.push(p / g
+            * oracle_pow_mod(den / g,
+                1000000005)
+            % 1000000007);
+    }
+    ans
+}
+
+fn depth_of(parent: ref Vec[i64], unit: i64)
+        -> i64 {
+    let mut depth: i64 = 0;
+    let mut current = unit;
+    while current > 0 {
+        depth += 1;
+        current = parent[current];
+    }
+    depth
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: ref Vec[i64],
+            b: ref Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle_edges(
+        conversions: mut ref Vec[Vec[i64]],
+        seed: mut ref i64) {
+    let mut i = conversions.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let held = conversions[i].clone();
+        conversions[i] = conversions[j].clone();
+        conversions[j] = held;
+        i -= 1;
+    }
+}
+
+fn build_tree(seed: mut ref i64, n: i64)
+        -> Vec[Vec[i64]] {
+    let mut conversions: Vec[Vec[i64]] = [];
+    for unit in 1..n {
+        let parent =
+            next_random(mut seed) % unit;
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        let factor = 1
+            + (hi * 32768 + lo) % 1000000000;
+        conversions.push([parent, unit, factor]);
+    }
+    shuffle_edges(mut conversions, mut seed);
+    conversions
+}
+
+fn build_queries(seed: mut ref i64,
+        n: i64, q: i64) -> Vec[Vec[i64]] {
+    let mut queries: Vec[Vec[i64]] = [];
+    for _query in 0..q {
+        let a = next_random(mut seed) % n;
+        let b = next_random(mut seed) % n;
+        queries.push([a, b]);
+    }
+    queries
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 11;
+    let conversions = build_tree(mut seed, n);
+    let q = 1 + next_random(mut seed) % 12;
+    let queries =
+        build_queries(mut seed, n, q);
+    (conversions, queries)
+}
+
+fn fold_answer(check: i64, answer: Vec[i64])
+        -> i64 {
+    let mut folded = check;
+    for value in answer.iter() {
+        folded = (folded * 131 + *value)
+            % 1000000007;
+    }
+    (folded * 131 + answer.len()) % 1000000007
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3535;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (conversions, queries) =
+            random_case(mut seed);
+        let n = conversions.len() + 1;
+        let want = oracle(conversions, queries);
+        let a0 = a0_query_conversions(
+            conversions, queries);
+        let a1 = Solution1.query_conversions(
+            conversions, queries);
+        let a2 = a2_query_conversions(
+            conversions, queries);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 one answer per query.
+        t.yes(want.len() == queries.len());
+        // P3 every unit converts to itself
+        // at exactly 1.
+        let mut self_queries: Vec[Vec[i64]] = [];
+        for unit in 0..n {
+            self_queries.push([unit, unit]);
+        }
+        t.eq(a0_query_conversions(conversions,
+            self_queries), Vec.filled(n, 1));
+        // P4 reversing every query inverts
+        // every answer.
+        let mut reversed_queries:
+                Vec[Vec[i64]] = [];
+        for query in queries.iter() {
+            reversed_queries.push(
+                [query[1], query[0]]);
+        }
+        let reversed_ans =
+            Solution1.query_conversions(
+                conversions, reversed_queries);
+        let mut reciprocal = true;
+        for i in 0..queries.len() {
+            if want[i] * reversed_ans[i]
+                    % 1000000007 != 1 {
+                reciprocal = false;
+            }
+        }
+        t.yes(reciprocal);
+        // P5 going via unit 0 agrees:
+        // [a, 0] then [0, b] multiplies to
+        // the [a, b] answer.
+        let mut to_root: Vec[Vec[i64]] = [];
+        let mut from_root: Vec[Vec[i64]] = [];
+        for query in queries.iter() {
+            to_root.push([query[0], 0]);
+            from_root.push([0, query[1]]);
+        }
+        let to_ans = a2_query_conversions(
+            conversions, to_root);
+        let from_ans = a2_query_conversions(
+            conversions, from_root);
+        let mut via_root = true;
+        for i in 0..queries.len() {
+            if to_ans[i] * from_ans[i]
+                    % 1000000007 != want[i] {
+                via_root = false;
+            }
+        }
+        t.yes(via_root);
+        // P6 listing the conversions in
+        // reverse order changes nothing.
+        let mut reversed: Vec[Vec[i64]] = [];
+        for i in 0..conversions.len() {
+            reversed.push(conversions[
+                conversions.len() - 1 - i].clone());
+        }
+        t.eq(a0_query_conversions(reversed,
+            queries), want);
+        // P7 rotating the conversion list by
+        // one place changes nothing either.
+        let mut rotated: Vec[Vec[i64]] = [];
+        for i in 0..conversions.len() {
+            rotated.push(conversions[
+                (i + 1) % conversions.len()]
+                .clone());
+        }
+        t.eq(Solution1.query_conversions(
+            rotated, queries), want);
+        // P8 with every factor set to 1,
+        // every query answers 1.
+        let mut ones: Vec[Vec[i64]] = [];
+        for edge in conversions.iter() {
+            ones.push([edge[0], edge[1], 1]);
+        }
+        t.eq(a2_query_conversions(ones, queries),
+            Vec.filled(queries.len(), 1));
+        // P9 tripling every factor scales a
+        // query answer by 3 to the depth
+        // difference of its ends: one extra
+        // factor of 3 per net edge climbed
+        // down from a to b.
+        let parent = parents_of(conversions);
+        let mut tripled: Vec[Vec[i64]] = [];
+        for edge in conversions.iter() {
+            tripled.push([edge[0], edge[1],
+                edge[2] * 3]);
+        }
+        let mut scaled: Vec[i64] = [];
+        for i in 0..queries.len() {
+            let diff = depth_of(parent,
+                    queries[i][1])
+                - depth_of(parent, queries[i][0]);
+            let mut power: i64 = 1;
+            if diff >= 0 {
+                for _level in 0..diff {
+                    power = power * 3 % 1000000007;
+                }
+            } else {
+                for _level in 0..(0 - diff) {
+                    power = power * 333333336
+                        % 1000000007;
+                }
+            }
+            scaled.push(want[i] * power
+                % 1000000007);
+        }
+        t.eq(a0_query_conversions(tripled,
+            queries), scaled);
+        // P10 appending a new unit under
+        // unit 0 with factor 7 leaves the
+        // old answers alone, answers 7 from
+        // unit 0, and 1/7 back to it.
+        let mut grown = conversions.clone();
+        grown.push([0, n, 7]);
+        let mut grown_queries = queries.clone();
+        grown_queries.push([0, n]);
+        grown_queries.push([n, 0]);
+        let mut want_grown = want.clone();
+        want_grown.push(7);
+        want_grown.push(142857144);
+        t.eq(Solution1.query_conversions(
+            grown, grown_queries), want_grown);
+        // P11 the exact-fraction oracle on
+        // the small-factor variant (every
+        // factor reduced into 1..=9) agrees
+        // with the star arm there.
+        let mut small: Vec[Vec[i64]] = [];
+        for edge in conversions.iter() {
+            small.push([edge[0], edge[1],
+                1 + edge[2] % 9]);
+        }
+        t.eq(a0_query_conversions(small,
+            queries),
+            exact_oracle(small, queries));
+        // P12 the two examples, the
+        // out-of-constraint empty conversion
+        // list, and an empty query list, on
+        // every arm.
+        t.eq(a0_query_conversions(
+            [[0, 1, 2], [0, 2, 6]],
+            [[1, 2], [1, 0]]),
+            [3, 500000004]);
+        t.eq(Solution1.query_conversions(
+            [[0, 1, 2], [0, 2, 6]],
+            [[1, 2], [1, 0]]),
+            [3, 500000004]);
+        t.eq(a2_query_conversions(
+            [[0, 1, 2], [0, 2, 6]],
+            [[1, 2], [1, 0]]),
+            [3, 500000004]);
+        t.eq(a0_query_conversions(
+            [[0, 1, 2], [0, 2, 6], [0, 3, 8],
+                [2, 4, 2], [2, 5, 4],
+                [3, 6, 3]],
+            [[1, 2], [0, 4], [6, 5], [4, 6],
+                [6, 1]]),
+            [3, 12, 1, 2, 83333334]);
+        t.eq(Solution1.query_conversions(
+            [[0, 1, 2], [0, 2, 6], [0, 3, 8],
+                [2, 4, 2], [2, 5, 4],
+                [3, 6, 3]],
+            [[1, 2], [0, 4], [6, 5], [4, 6],
+                [6, 1]]),
+            [3, 12, 1, 2, 83333334]);
+        t.eq(a2_query_conversions(
+            [[0, 1, 2], [0, 2, 6], [0, 3, 8],
+                [2, 4, 2], [2, 5, 4],
+                [3, 6, 3]],
+            [[1, 2], [0, 4], [6, 5], [4, 6],
+                [6, 1]]),
+            [3, 12, 1, 2, 83333334]);
+        let empty: Vec[Vec[i64]] = [];
+        t.eq(a0_query_conversions(empty,
+            [[0, 0]]), [1]);
+        t.eq(Solution1.query_conversions(empty,
+            [[0, 0]]), [1]);
+        t.eq(a2_query_conversions(empty,
+            [[0, 0]]), [1]);
+        let no_queries: Vec[Vec[i64]] = [];
+        let empty_ans: Vec[i64] = [];
+        t.eq(a0_query_conversions(
+            [[0, 1, 2]], no_queries),
+            empty_ans);
+        t.eq(Solution1.query_conversions(
+            [[0, 1, 2]], no_queries),
+            empty_ans);
+        t.eq(a2_query_conversions(
+            [[0, 1, 2]], no_queries),
+            empty_ans);
+        // P13 every answer is a genuine
+        // residue: a ratio of products of
+        // factors below the prime MOD is
+        // never 0 modulo MOD.
+        let mut in_range = true;
+        for value in want.iter() {
+            if *value <= 0
+                    or *value >= 1000000007 {
+                in_range = false;
+            }
+        }
+        t.yes(in_range);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = fold_answer(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

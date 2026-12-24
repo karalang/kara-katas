@@ -1,0 +1,127 @@
+// LeetCode #3514: Number of Unique XOR
+// Triplets II -- the star arm: distinct
+// values plus boolean pair/triple tables.
+// Count the distinct values of
+// nums[i] ^ nums[j] ^ nums[k] over all
+// i <= j <= k. The indices may repeat, so
+// only the set of distinct values matters:
+// any three distinct values can be ordered
+// into i <= j <= k, and one value used
+// three times is i = j = k. Values are at
+// most 1500, below 2048, so every XOR also
+// fits below 2048 and a boolean table of
+// that size can hold a whole stage. First
+// mark the distinct values and collect
+// them, then mark every pair XOR
+// a ^ b (a <= b in the distinct list is
+// enough, XOR being symmetric), then walk
+// the marked pairs against every distinct
+// value, marking and counting each new
+// triple XOR, stopping early once all 2048
+// are marked. With d distinct values this
+// is O(n + d^2 + 2048 * d) worst case and
+// O(2048) space beyond the distinct list;
+// d <= 1500 here.
+
+fn unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let mut present = Vec.filled(2048, false);
+    for x in nums.iter() {
+        present[*x] = true;
+    }
+    let mut distinct: Vec[i64] = [];
+    for v in 0..2048 {
+        if present[v] {
+            distinct.push(v);
+        }
+    }
+    if distinct.len() == 0 {
+        return 0;
+    }
+    let mut pair = Vec.filled(2048, false);
+    for i in 0..distinct.len() {
+        for j in i..distinct.len() {
+            pair[distinct[i] ^ distinct[j]] = true;
+        }
+    }
+    let mut triple = Vec.filled(2048, false);
+    let mut count: i64 = 0;
+    for p in 0..2048 {
+        if pair[p] {
+            for c in distinct.iter() {
+                let t = p ^ *c;
+                if not triple[t] {
+                    triple[t] = true;
+                    count += 1;
+                }
+            }
+            if count == 2048 {
+                break;
+            }
+        }
+    }
+    count
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 3],
+        [6, 7, 8, 9],
+        [1],
+        [1, 1, 1],
+        [1, 2],
+        [1, 2, 3],
+        [1, 2, 4, 8],
+        [3, 5, 6],
+        [1500],
+        [1024, 1023],
+        [1, 1500],
+        [7, 7, 7, 7],
+        [2, 4, 8, 16, 32],
+        [1500, 1499],
+        [1, 2, 3, 4, 5],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(unique_xor_triplets(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    // the big line: 80 values in 1..=1500
+    // from the LCG (seed 1234567). 80 keeps
+    // the brute arm's cubic index loops
+    // feasible on the same input.
+    let mut seed = 1234567;
+    let mut big: Vec[i64] = [];
+    for _i in 0..80 {
+        big.push(1 + next_random(mut seed) % 1500);
+    }
+    println(f"big case: checksum {fold_check(0, unique_xor_triplets(big))}");
+    // 1000 random cases from the LCG (seed
+    // 3514): length in 1..=12 drawn first,
+    // then values in 1..=15. Small n keeps
+    // the brute arm feasible on the
+    // identical generation.
+    let mut seed = 3514;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 15);
+        }
+        check = fold_check(check, unique_xor_triplets(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

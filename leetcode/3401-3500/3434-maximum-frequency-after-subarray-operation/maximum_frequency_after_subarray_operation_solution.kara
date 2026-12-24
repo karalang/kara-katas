@@ -1,0 +1,111 @@
+// LeetCode #3434: Maximum Frequency After Subarray
+// Operation -- the Solution arm: one Kadane pass
+// per candidate source value. Adding x to a
+// subarray converts the occurrences of v = k - x
+// inside it into k and destroys the copies of k
+// inside it, so for a fixed v != k the gain is
+// (#v inside) - (#k inside): a maximum-subarray
+// problem with weights +1 for v, -1 for k and 0
+// for everything else. cur is the best gain of a
+// subarray ending at the last v or k seen (a
+// trailing neutral element can always be trimmed,
+// and restarting is the max with 0 before the
+// +/-1 step); best_gain is the best over all
+// positions and all 49 values of v. The answer is
+// the existing frequency of k plus that gain, and
+// the gain is never negative because best_gain
+// starts at 0 (x == 0, or a subarray with no k in
+// it, always achieves the existing frequency).
+// O(50 * n) time, O(1) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn max_frequency(nums: Vec[i64], k: i64) -> i64 {
+        let total_k = nums.iter().filter(|x| x == k).count();
+        let mut best_gain = 0;
+        for v in 1..51 {
+            if v == k {
+                continue;
+            }
+            let mut cur = 0;
+            for x in nums.iter() {
+                if x == v {
+                    cur = cur.max(0) + 1;
+                } else if x == k {
+                    cur = cur.max(0) - 1;
+                }
+                best_gain = best_gain.max(cur);
+            }
+        }
+        total_k + best_gain
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.max_frequency([1, 2, 3, 4, 5, 6], 1),
+        Solution.max_frequency([10, 2, 3, 4, 5, 5, 4, 3, 2, 2], 10),
+        Solution.max_frequency([], 1),
+        Solution.max_frequency([1], 1),
+        Solution.max_frequency([2], 1),
+        Solution.max_frequency([1, 1, 1], 1),
+        Solution.max_frequency([2, 2, 2], 1),
+        Solution.max_frequency([2, 1, 2], 1),
+        Solution.max_frequency([2, 1, 1, 2], 1),
+        Solution.max_frequency([2, 2, 1, 2, 2], 1),
+        Solution.max_frequency([1, 2, 1, 2, 1], 1),
+        Solution.max_frequency([50, 50, 1, 50], 50),
+        Solution.max_frequency([1, 50, 50, 50], 1),
+        Solution.max_frequency([3, 3, 3, 1, 1], 3),
+        Solution.max_frequency([5, 4, 3, 2, 1], 3),
+        Solution.max_frequency([2, 3, 2, 3, 2], 1),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: [2, 2, 10, 3] repeated 30 times
+    // (120 values), k = 10. There are 30 copies of
+    // k; converting 2s over the subarray from the
+    // first 2 to the last 2 gains 60 - 29 = 31 (the
+    // 29 copies of k inside it are lost), for 61 in
+    // all. 120 values is what keeps the brute arm's
+    // all-subarrays literal count feasible.
+    let mut big: Vec[i64] = Vec.new();
+    for i in 0..120 {
+        if i % 4 == 2 {
+            big.push(10);
+        } else if i % 4 == 3 {
+            big.push(3);
+        } else {
+            big.push(2);
+        }
+    }
+    println(f"big case: {Solution.max_frequency(big, 10)}");
+    // 2000 random cases: n in 1..10, k in 1..5 and
+    // values in 1..5, drawn n, then k, then values.
+    // Small enough for the brute arm's literal count
+    // over every subarray and candidate x.
+    let mut seed = 3434;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 10;
+        let k = 1 + next_random(mut seed) % 5;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 5);
+        }
+        check = fold_check(check, Solution.max_frequency(nums, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,266 @@
+// LeetCode #2431: Maximize Total Tastiness of Purchased Fruits --
+// differential test of the three arms against a
+// subset-and-savings oracle, with seven more properties.
+// Cases use the harness recipe (1..7 fruits, prices 0..12,
+// tastiness 0..15, budget 0..25, coupons 0..4), small enough
+// for the base-3 brute arm, with free fruits, worthless
+// fruits and binding budgets all common. The oracle assumes
+// no knapsack table: it enumerates subsets and prices each
+// one at its cheapest, coupons spent on the largest savings.
+
+// ---- max_tastiness.kara ----
+// LeetCode #2431: Maximize Total Tastiness of Purchased Fruits --
+// the star arm: a two-dimensional 0/1 knapsack filled in place.
+// dp[a][c] is the most tastiness buyable spending at most a
+// with at most c coupons, over the fruits considered so far;
+// the table is one flat Vec indexed a * (max_coupons + 1) + c.
+// Each fruit offers three choices -- skip it, pay price[i], or
+// spend a coupon and pay price[i] / 2 rounded down -- so the
+// cell keeps the best of staying, tastiness[i] + dp[a -
+// price[i]][c] and tastiness[i] + dp[a - price[i] / 2][c - 1].
+// Both loops run downwards, which is what makes one table
+// enough: a source cell with a smaller a has not been updated
+// for this fruit yet, and where the coupon price is 0 (price 0
+// or 1) the source is dp[a][c - 1], also untouched because c
+// descends, while the full-price source at price 0 is the cell
+// itself, read into `best` before anything is written. So no
+// fruit is ever bought twice, free ones included.
+// O(n * max_amount * max_coupons) time, O(max_amount *
+// max_coupons) space.
+
+fn a0_max_tastiness(price: Vec[i64], tastiness: Vec[i64], max_amount: i64, max_coupons: i64) -> i64 {
+    let width = max_coupons + 1;
+    let mut dp: Vec[i64] = Vec.filled((max_amount + 1) * width, 0);
+    for i in 0..price.len() {
+        let p = price[i];
+        let half = p / 2;
+        let t = tastiness[i];
+        for a in (half..max_amount + 1).rev() {
+            for c in (0..max_coupons + 1).rev() {
+                let mut best = dp[a * width + c];
+                if a >= p {
+                    best = best.max(t + dp[(a - p) * width + c]);
+                }
+                if c > 0 {
+                    best = best.max(t + dp[(a - half) * width + c - 1]);
+                }
+                dp[a * width + c] = best;
+            }
+        }
+    }
+    dp[max_amount * width + max_coupons]
+}
+
+// ---- max_tastiness_solution.kara ----
+// LeetCode #2431: Maximize Total Tastiness of Purchased Fruits --
+// the Solution arm: top-down recursion over the fruits with
+// memoization. from(i, amount, coupons) is the most tastiness
+// buyable from fruits i.. with `amount` money and `coupons`
+// coupons left: skip fruit i, buy it at price[i] if that fits,
+// or spend a coupon to buy it at price[i] / 2 rounded down if
+// that fits and a coupon remains. Each state is computed once
+// and kept in a flat memo indexed by (i, amount, coupons), -1
+// until known (answers are never negative, tastiness being
+// non-negative). Where the star arm sweeps a budget table
+// upwards fruit by fruit, this arm only visits the states the
+// choices actually reach. O(n * max_amount * max_coupons)
+// states, the same bound on memo space.
+
+fn from(price: Vec[i64], tastiness: Vec[i64], i: i64, amount: i64, coupons: i64,
+        amount_width: i64, coupon_width: i64, memo: mut ref Vec[i64]) -> i64 {
+    if i == price.len() { return 0; }
+    let at = (i * amount_width + amount) * coupon_width + coupons;
+    if memo[at] >= 0 { return memo[at]; }
+    let mut best = from(price, tastiness, i + 1, amount, coupons,
+                        amount_width, coupon_width, mut memo);
+    if price[i] <= amount {
+        let buy = tastiness[i] + from(price, tastiness, i + 1, amount - price[i], coupons,
+                                      amount_width, coupon_width, mut memo);
+        best = best.max(buy);
+    }
+    if coupons > 0 and price[i] / 2 <= amount {
+        let buy = tastiness[i] + from(price, tastiness, i + 1, amount - price[i] / 2, coupons - 1,
+                                      amount_width, coupon_width, mut memo);
+        best = best.max(buy);
+    }
+    memo[at] = best;
+    best
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_tastiness(price: Vec[i64], tastiness: Vec[i64], max_amount: i64, max_coupons: i64) -> i64 {
+        let mut memo: Vec[i64] = Vec.filled(
+            price.len() * (max_amount + 1) * (max_coupons + 1), -1);
+        from(price, tastiness, 0, max_amount, max_coupons,
+             max_amount + 1, max_coupons + 1, mut memo)
+    }
+}
+
+// ---- max_tastiness_brute.kara ----
+// LeetCode #2431: Maximize Total Tastiness of Purchased Fruits --
+// the brute arm: enumerate every assignment of the three
+// choices -- skip, buy at full price, buy with a coupon -- as
+// a base-3 code over the fruits, total its cost, coupon count
+// and tastiness literally, and keep the best tastiness whose
+// cost fits max_amount and whose coupon count fits
+// max_coupons. No knapsack structure is assumed; this is the
+// definition, checked assignment by assignment. O(n * 3^n),
+// so the harness keeps n <= 7.
+
+fn a2_max_tastiness(price: Vec[i64], tastiness: Vec[i64], max_amount: i64, max_coupons: i64) -> i64 {
+    let n = price.len();
+    let mut codes = 1;
+    for _ in 0..n { codes = codes * 3; }
+    let mut best = 0;
+    for code in 0..codes {
+        let mut rest = code;
+        let mut cost = 0;
+        let mut coupons = 0;
+        let mut total = 0;
+        for i in 0..n {
+            let choice = rest % 3;
+            rest = rest / 3;
+            if choice == 1 {
+                cost += price[i];
+                total += tastiness[i];
+            } else if choice == 2 {
+                cost += price[i] / 2;
+                coupons += 1;
+                total += tastiness[i];
+            }
+        }
+        if cost <= max_amount and coupons <= max_coupons {
+            best = best.max(total);
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every subset of fruits (a bitmask),
+// and for each subset spend its coupons where they save the
+// most. A coupon on fruit i saves price[i] - price[i] / 2, so
+// the cheapest way to buy the subset with at most max_coupons
+// coupons is its full price minus the largest savings, up to
+// max_coupons of them; the subset counts when that cheapest
+// cost fits the budget. No budget table and no per-fruit
+// choice recursion -- subsets and savings only.
+fn oracle(price: Vec[i64], tastiness: Vec[i64], max_amount: i64, max_coupons: i64) -> i64 {
+    let n = price.len();
+    let mut masks = 1;
+    for _ in 0..n { masks = masks * 2; }
+    let mut best = 0;
+    for mask in 0..masks {
+        let mut cost = 0;
+        let mut total = 0;
+        let mut savings: Vec[i64] = Vec.new();
+        for i in 0..n {
+            if (mask / (1 << i)) % 2 == 1 {
+                cost += price[i];
+                total += tastiness[i];
+                savings.push(price[i] - price[i] / 2);
+            }
+        }
+        savings.sort();
+        savings.reverse();
+        let mut used = 0;
+        for s in savings.iter() {
+            if used < max_coupons {
+                cost -= s;
+                used += 1;
+            }
+        }
+        if cost <= max_amount {
+            best = best.max(total);
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..7 fruits, prices
+// 0..12, tastiness 0..15, budget 0..25, coupons 0..4
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64], i64, i64) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut price: Vec[i64] = Vec.new();
+    let mut tastiness: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        price.push(next_random(mut seed) % 13);
+        tastiness.push(next_random(mut seed) % 16);
+    }
+    let max_amount = next_random(mut seed) % 26;
+    let max_coupons = next_random(mut seed) % 5;
+    (price, tastiness, max_amount, max_coupons)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2431;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (price, tastiness, max_amount, max_coupons) = random_case(mut seed);
+        let want = oracle(price, tastiness, max_amount, max_coupons);
+        let a0 = a0_max_tastiness(price, tastiness, max_amount, max_coupons);
+        let a1 = Solution1.max_tastiness(price, tastiness, max_amount, max_coupons);
+        let a2 = a2_max_tastiness(price, tastiness, max_amount, max_coupons);
+        t.eq(a0, want);  // P1 arms = subset-and-savings oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: never negative, never more than every
+        // fruit's tastiness together
+        let mut sum_tastiness = 0;
+        for x in tastiness.iter() { sum_tastiness += x; }
+        t.yes(a0 >= 0 and a0 <= sum_tastiness);
+        // P3 a bigger budget never hurts
+        t.yes(a0_max_tastiness(price, tastiness, max_amount + 5, max_coupons) >= a0);
+        // P4 one more coupon never hurts
+        t.yes(a0_max_tastiness(price, tastiness, max_amount, max_coupons + 1) >= a0);
+        // P5 appending a free fruit of tastiness 7 adds
+        // exactly 7: it costs nothing and needs no coupon
+        let mut price_free = price.clone();
+        price_free.push(0);
+        let mut tastiness_free = tastiness.clone();
+        tastiness_free.push(7);
+        t.eq(a0_max_tastiness(price_free, tastiness_free, max_amount, max_coupons), a0 + 7);
+        // P6 appending a fruit no coupon can make affordable
+        // (price 2 * max_amount + 2 halves to max_amount + 1)
+        // changes nothing, however tasty it is
+        let mut price_far = price.clone();
+        price_far.push(2 * max_amount + 2);
+        let mut tastiness_far = tastiness.clone();
+        tastiness_far.push(100);
+        t.eq(a0_max_tastiness(price_far, tastiness_far, max_amount, max_coupons), a0);
+        // P7 the order of the fruits does not matter
+        let mut price_rev = price.clone();
+        price_rev.reverse();
+        let mut tastiness_rev = tastiness.clone();
+        tastiness_rev.reverse();
+        t.eq(a0_max_tastiness(price_rev, tastiness_rev, max_amount, max_coupons), a0);
+        // P8 tripling every tastiness triples the answer
+        let mut tastiness_tripled: Vec[i64] = Vec.new();
+        for x in tastiness.iter() { tastiness_tripled.push(x * 3); }
+        t.eq(a0_max_tastiness(price, tastiness_tripled, max_amount, max_coupons), a0 * 3);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

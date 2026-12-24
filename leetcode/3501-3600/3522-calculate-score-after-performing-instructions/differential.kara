@@ -1,0 +1,367 @@
+// LeetCode #3522: Calculate Score After
+// Performing Instructions -- differential
+// test of the three arms against an
+// independent oracle, with thirteen more
+// properties. Cases are random programs
+// from the LCG (seed 3522), generated
+// exactly as in the arms' harness: n in
+// 1..=12, per instruction a kind draw (even
+// "add", odd "jump") and a value in
+// -6..=6.
+
+// ---- calculate_score.kara ----
+
+fn a0_calculate_score(instructions: ref Vec[String],
+        values: ref Vec[i64]) -> i64 {
+    let n = instructions.len();
+    let mut visited: Vec[bool] =
+        Vec.filled(n, false);
+    let mut i: i64 = 0;
+    let mut score: i64 = 0;
+    while i >= 0 and i < n and not visited[i] {
+        visited[i] = true;
+        if instructions[i] == "add" {
+            score += values[i];
+            i += 1;
+        } else {
+            i += values[i];
+        }
+    }
+    score
+}
+
+// ---- calculate_score_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn calculate_score(
+            instructions: ref Vec[String],
+            values: ref Vec[i64]) -> i64 {
+        let n = instructions.len();
+        let mut next: Vec[i64] = [];
+        let mut gain: Vec[i64] = [];
+        for i in 0..n {
+            if instructions[i] == "add" {
+                next.push(i + 1);
+                gain.push(values[i]);
+            } else {
+                next.push(i + values[i]);
+                gain.push(0);
+            }
+        }
+        let mut seen: Set[i64] = Set.new();
+        let mut i: i64 = 0;
+        let mut score: i64 = 0;
+        while i >= 0 and i < n
+                and not seen.contains(i) {
+            seen.insert(i);
+            score += gain[i];
+            i = next[i];
+        }
+        score
+    }
+}
+
+// ---- calculate_score_brute.kara ----
+
+fn a2_calculate_score(
+        instructions: ref Vec[String],
+        values: ref Vec[i64]) -> i64 {
+    let n = instructions.len();
+    let mut executed: Vec[i64] = [];
+    let mut i: i64 = 0;
+    let mut score: i64 = 0;
+    while i >= 0 and i < n {
+        let mut already = false;
+        for j in executed.iter() {
+            if *j == i {
+                already = true;
+            }
+        }
+        if already {
+            break;
+        }
+        executed.push(i);
+        if instructions[i] == "add" {
+            score += values[i];
+            i += 1;
+        } else {
+            i += values[i];
+        }
+    }
+    score
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The independent oracle: precompile the
+// program into next-pointer and add-value
+// (gain) arrays, then walk them recording
+// the step number at which each index was
+// executed in a map. The walk stops out of
+// bounds or when the next index already has
+// a step number. Returns the executed path
+// in order, the score (the gains along it),
+// and the final index the walk stopped at.
+// No visited flags (the star arm), no set
+// (the Solution arm), no list scan (the
+// brute arm).
+fn oracle(instructions: ref Vec[String],
+        values: ref Vec[i64])
+        -> (Vec[i64], i64, i64) {
+    let n = instructions.len();
+    let mut next: Vec[i64] = [];
+    let mut gain: Vec[i64] = [];
+    for i in 0..n {
+        if instructions[i] == "add" {
+            next.push(i + 1);
+            gain.push(values[i]);
+        } else {
+            next.push(i + values[i]);
+            gain.push(0);
+        }
+    }
+    let mut step_of: Map[i64, i64] = Map.new();
+    let mut path: Vec[i64] = [];
+    let mut i: i64 = 0;
+    let mut score: i64 = 0;
+    while i >= 0 and i < n
+            and not step_of.contains_key(i) {
+        step_of.insert(i, path.len());
+        path.push(i);
+        score += gain[i];
+        i = next[i];
+    }
+    (path, score, i)
+}
+
+// values with every "add" value mapped by
+// x -> mul * x + add, jump values untouched
+// (so the executed path cannot change).
+fn map_add_values(instructions: ref Vec[String],
+        values: ref Vec[i64], mul: i64,
+        add: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..values.len() {
+        if instructions[i] == "add" {
+            out.push(values[i] * mul + add);
+        } else {
+            out.push(values[i]);
+        }
+    }
+    out
+}
+
+fn make_instructions(word: ref String, n: i64)
+        -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for _i in 0..n {
+        out.push(word.clone());
+    }
+    out
+}
+
+// The program with its first unexecuted
+// instruction flipped and given value 999;
+// unchanged when every instruction ran.
+fn modify_unexecuted(
+        instructions: ref Vec[String],
+        values: ref Vec[i64],
+        path: ref Vec[i64])
+        -> (Vec[String], Vec[i64]) {
+    let mut ins = instructions.clone();
+    let mut vals = values.clone();
+    for i in 0..ins.len() {
+        if not path.contains(i) {
+            if ins[i] == "add" {
+                ins[i] = "jump";
+            } else {
+                ins[i] = "add";
+            }
+            vals[i] = 999;
+            break;
+        }
+    }
+    (ins, vals)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+// ---- case generation (as in the harness) ----------------------------------
+
+fn fold_score(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 100000) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 1..=12 drawn first,
+// then per instruction a kind draw (even is
+// "add", odd is "jump") and a value draw in
+// -6..=6.
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut instructions: Vec[String] = [];
+    let mut values: Vec[i64] = [];
+    for _i in 0..n {
+        if next_random(mut seed) % 2 == 0 {
+            instructions.push("add");
+        } else {
+            instructions.push("jump");
+        }
+        values.push(next_random(mut seed) % 13 - 6);
+    }
+    (instructions, values)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3522;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (instructions, values) =
+            random_case(mut seed);
+        let n = instructions.len();
+        let (path, want, end) =
+            oracle(instructions, values);
+        let a0 = a0_calculate_score(
+            instructions, values);
+        let a1 = Solution1.calculate_score(
+            instructions, values);
+        let a2 = a2_calculate_score(
+            instructions, values);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // Sums over the executed path and over
+        // every "add" in the program.
+        let mut path_add_sum: i64 = 0;
+        let mut path_add_count: i64 = 0;
+        for idx in path.iter() {
+            if instructions[*idx] == "add" {
+                path_add_sum += values[*idx];
+                path_add_count += 1;
+            }
+        }
+        let mut total_abs_add: i64 = 0;
+        for i in 0..n {
+            if instructions[i] == "add" {
+                total_abs_add += values[i].abs();
+            }
+        }
+        // P2 the score is exactly the sum of
+        // the executed "add" values.
+        t.eq(want, path_add_sum);
+        // P3 the executed indices are distinct
+        // and there are at most n of them.
+        let mut distinct = path.len() <= n;
+        for a in 0..path.len() {
+            for b in a + 1..path.len() {
+                if path[a] == path[b] {
+                    distinct = false;
+                }
+            }
+        }
+        t.yes(distinct);
+        // P4 termination: the path is non-empty
+        // and the final index is out of bounds
+        // or an already-executed instruction.
+        t.yes(path.len() >= 1
+            and (end < 0 or end >= n
+                or path.contains(end)));
+        // P5 the path starts at 0 and every
+        // step, including the last one to the
+        // final index, follows the instruction
+        // semantics.
+        let mut steps_ok = path[0] == 0;
+        for s in 0..path.len() {
+            let idx = path[s];
+            let mut nxt = idx + values[idx];
+            if instructions[idx] == "add" {
+                nxt = idx + 1;
+            }
+            let mut following = end;
+            if s + 1 < path.len() {
+                following = path[s + 1];
+            }
+            if nxt != following {
+                steps_ok = false;
+            }
+        }
+        t.yes(steps_ok);
+        // P6 the score is bounded by the sum
+        // of the absolute "add" values.
+        t.yes(want >= -total_abs_add
+            and want <= total_abs_add);
+        // P7 tripling every "add" value (jump
+        // values untouched, same path) triples
+        // the score.
+        t.eq(a0_calculate_score(instructions,
+                map_add_values(instructions,
+                    values, 3, 0)),
+            want * 3);
+        // P8 adding 4 to every "add" value
+        // adds 4 per executed "add".
+        t.eq(Solution1.calculate_score(
+                instructions,
+                map_add_values(instructions,
+                    values, 1, 4)),
+            want + 4 * path_add_count);
+        // P9 negating every "add" value
+        // negates the score.
+        t.eq(a2_calculate_score(instructions,
+                map_add_values(instructions,
+                    values, -1, 0)),
+            -want);
+        // P10 flipping an unexecuted
+        // instruction (and giving it value
+        // 999) changes nothing.
+        let (mod_ins, mod_vals) =
+            modify_unexecuted(instructions,
+                values, path);
+        t.eq(a0_calculate_score(
+            mod_ins, mod_vals), want);
+        // P11 the all-"add" program with the
+        // same values scores their total sum.
+        t.eq(Solution1.calculate_score(
+                make_instructions("add", n),
+                values),
+            values.iter().sum());
+        // P12 the all-"jump" program with
+        // every jump +1 scores 0.
+        t.eq(a2_calculate_score(
+                make_instructions("jump", n),
+                Vec.filled(n, 1)),
+            0);
+        // P13 replacing the first instruction
+        // with "jump" 0 stops at once: score
+        // 0 whatever the rest of the program.
+        let mut first_ins = instructions.clone();
+        let mut first_vals = values.clone();
+        first_ins[0] = "jump";
+        first_vals[0] = 0;
+        t.eq(a0_calculate_score(
+            first_ins, first_vals), 0);
+        // P14 arms agree
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        check = fold_score(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

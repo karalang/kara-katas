@@ -1,0 +1,3 @@
+module longest_palindromic_subsequence_after_at_most_k_operations_bench
+
+go 1.24

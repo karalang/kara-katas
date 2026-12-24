@@ -1,0 +1,3 @@
+module maximize_subarray_sum_after_removing_all_occurrences_of_one_element_bench
+
+go 1.24

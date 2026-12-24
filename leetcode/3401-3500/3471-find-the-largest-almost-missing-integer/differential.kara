@@ -1,0 +1,258 @@
+// LeetCode #3471: Find the Largest Almost Missing
+// Integer -- differential test of the three arms
+// against a literal oracle, with twelve more
+// properties. Cases are random small arrays from the
+// LCG (n in 1..12, k in 1..n, values in 0..6, so
+// duplicates, repeated endpoints and every k regime
+// -- k = 1, k = n and 1 < k < n -- are all common).
+
+// ---- find_the_largest_almost_missing_integer.kara ----
+
+fn a0_largest_integer(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k == 1 {
+        let mut counts: Map[i64, i64] = Map.new();
+        for x in nums.iter() {
+            counts.insert(x, counts.get(x).unwrap_or(0) + 1);
+        }
+        let mut ans = -1;
+        for (x, c) in counts {
+            if c == 1 {
+                ans = ans.max(x);
+            }
+        }
+        return ans;
+    }
+    if k == n {
+        return nums.iter().max().unwrap_or(-1);
+    }
+    let endpoint = |i: i64| {
+        if nums.iter().filter(|x| *x == nums[i]).count() == 1 {
+            nums[i]
+        } else {
+            -1
+        }
+    };
+    endpoint(0).max(endpoint(n - 1))
+}
+
+// ---- find_the_largest_almost_missing_integer_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn largest_integer(nums: Vec[i64], k: i64) -> i64 {
+        let mut tally: Map[i64, i64] = Map.new();
+        for window in nums.windows(k) {
+            let mut seen: Set[i64] = Set.new();
+            for x in window.iter() {
+                if not seen.contains(x) {
+                    seen.insert(x);
+                    tally.insert(x, tally.get(x).unwrap_or(0) + 1);
+                }
+            }
+        }
+        tally
+            .iter()
+            .filter(|pair| pair.1 == 1)
+            .map(|pair| pair.0)
+            .max()
+            .unwrap_or(-1)
+    }
+}
+
+// ---- find_the_largest_almost_missing_integer_brute.kara ----
+
+fn a2_largest_integer(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans = -1;
+    for x in 0..51 {
+        let mut windows = 0;
+        for start in 0..n - k + 1 {
+            let mut present = false;
+            for j in start..start + k {
+                if nums[j] == x {
+                    present = true;
+                    break;
+                }
+            }
+            if present {
+                windows += 1;
+            }
+        }
+        if windows == 1 {
+            ans = x;
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition materialised -- build
+// every size-k subarray as its own Vec, then for each
+// candidate value in 0..50 count the subarrays that
+// contain it (Vec.contains, so a repeat inside one
+// subarray still counts once) and keep the largest
+// candidate contained in exactly one. No case split,
+// no windows iterator, no Set or Map tally.
+fn oracle(nums: Vec[i64], k: i64) -> i64 {
+    let mut subarrays: Vec[Vec[i64]] = [];
+    for start in 0..nums.len() - k + 1 {
+        let mut window: Vec[i64] = [];
+        for j in start..start + k {
+            window.push(nums[j]);
+        }
+        subarrays.push(window);
+    }
+    let mut ans = -1;
+    for x in 0..51 {
+        let mut windows = 0;
+        for window in subarrays.iter() {
+            if window.contains(x) {
+                windows += 1;
+            }
+        }
+        if windows == 1 {
+            ans = x;
+        }
+    }
+    ans
+}
+
+// in how many size-k subarrays does x appear,
+// recomputed by an explicit scan for the properties.
+fn window_count(nums: ref Vec[i64], k: i64, x: i64) -> i64 {
+    let mut windows = 0;
+    for start in 0..nums.len() - k + 1 {
+        let mut present = false;
+        for j in start..start + k {
+            if nums[j] == x {
+                present = true;
+            }
+        }
+        if present {
+            windows += 1;
+        }
+    }
+    windows
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3471;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % n;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 7);
+        }
+        let want = oracle(nums, k);
+        let a0 = a0_largest_integer(nums, k);
+        let a1 = Solution1.largest_integer(nums, k);
+        let a2 = a2_largest_integer(nums, k);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is -1 or a value present in nums.
+        t.yes(want == -1 or nums.contains(want));
+        // P3 a real answer appears in exactly one
+        // size-k subarray.
+        t.yes(want == -1 or window_count(nums, k, want) == 1);
+        // P4 maximality: no larger present value appears
+        // in exactly one size-k subarray.
+        let mut maximal = true;
+        for x in nums.iter() {
+            if x > want and window_count(nums, k, x) == 1 {
+                maximal = false;
+            }
+        }
+        t.yes(maximal);
+        // P5 at k = 1 the answer is the largest value
+        // occurring exactly once, by a frequency table.
+        let mut freq: Vec[i64] = Vec.filled(51, 0);
+        for x in nums.iter() {
+            freq[x] += 1;
+        }
+        let mut once = -1;
+        for x in 0..51 {
+            if freq[x] == 1 {
+                once = x;
+            }
+        }
+        t.eq(a0_largest_integer(nums, 1), once);
+        // P6 at k = n the single subarray is the whole
+        // array, so the answer is the maximum.
+        t.eq(Solution1.largest_integer(nums, n), nums.iter().max().unwrap_or(-1));
+        // P7 for 1 < k < n the answer is the larger
+        // unique endpoint, or -1 when neither endpoint
+        // is unique; outside that regime it is vacuous.
+        let mut endpoints = -1;
+        if k > 1 and k < n {
+            if freq[nums[0]] == 1 {
+                endpoints = endpoints.max(nums[0]);
+            }
+            if freq[nums[n - 1]] == 1 {
+                endpoints = endpoints.max(nums[n - 1]);
+            }
+            t.eq(want, endpoints);
+        } else {
+            t.yes(true);
+        }
+        // P8 reversing the array mirrors every subarray,
+        // so the answer is unchanged.
+        let rev: Vec[i64] = nums.iter().rev().collect();
+        t.eq(Solution1.largest_integer(rev, k), want);
+        // P9 shifting every value by 7 shifts a real
+        // answer by 7 and leaves -1 alone.
+        let shifted: Vec[i64] = nums.iter().map(|x| x + 7).collect();
+        t.eq(
+            a0_largest_integer(shifted, k),
+            if want == -1 { -1 } else { want + 7 },
+        );
+        // P10 doubling every value doubles a real answer
+        // and leaves -1 alone.
+        let doubled: Vec[i64] = nums.iter().map(|x| x * 2).collect();
+        t.eq(
+            a2_largest_integer(doubled, k),
+            if want == -1 { -1 } else { want * 2 },
+        );
+        // P11 an all-equal array: the one value sits in
+        // n - k + 1 subarrays, so it is the answer
+        // exactly when k = n, and -1 otherwise.
+        let flat: Vec[i64] = Vec.filled(n, nums[0]);
+        t.eq(
+            a0_largest_integer(flat, k),
+            if k == n { nums[0] } else { -1 },
+        );
+        // P12 a single element at k = 1 is its own only
+        // subarray, so it is the answer.
+        t.eq(Solution1.largest_integer([nums[0]], 1), nums[0]);
+        // P13 the answer never exceeds the maximum.
+        t.yes(want <= nums.iter().max().unwrap_or(-1));
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want + 1) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

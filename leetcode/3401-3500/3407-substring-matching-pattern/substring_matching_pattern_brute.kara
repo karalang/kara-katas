@@ -1,0 +1,108 @@
+// LeetCode #3407: Substring Matching Pattern -- the brute
+// arm: every substring of s (the empty ones included)
+// against the whole pattern, matched literally by the
+// classic wildcard DP. For each start, dp[j] says whether
+// p[0..j] matches the substring s[start..end] built so
+// far; extending end by one letter updates the row -- a
+// star either matches empty (dp from the shorter pattern
+// prefix) or consumes the new letter and stays -- and the
+// first substring with dp[m] set is a match. The pattern
+// is never split, which is what makes this the ground
+// truth the other arms are checked against.
+// O(|s|^2 * |p|) time, O(|p|) space.
+
+fn has_match_brute(s: ref String, p: ref String) -> bool {
+    let sb = s.bytes();
+    let pb = p.bytes();
+    let n = sb.len();
+    let m = pb.len();
+    for start in 0..n + 1 {
+        // the empty substring s[start..start]: only a run of
+        // stars matches it.
+        let mut dp: Vec[bool] = Vec.filled(m + 1, false);
+        dp[0] = true;
+        for j in 1..m + 1 {
+            if pb[j - 1] == b'*' and dp[j - 1] { dp[j] = true; }
+        }
+        if dp[m] { return true; }
+        for end in start..n {
+            let mut next: Vec[bool] = Vec.filled(m + 1, false);
+            for j in 1..m + 1 {
+                if pb[j - 1] == b'*' {
+                    next[j] = next[j - 1] or dp[j];
+                } else if pb[j - 1] == sb[end] {
+                    next[j] = dp[j - 1];
+                }
+            }
+            dp = next;
+            if dp[m] { return true; }
+        }
+    }
+    false
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[bool] = [
+        has_match_brute("leetcode", "ee*e"),
+        has_match_brute("car", "c*v"),
+        has_match_brute("luck", "u*"),
+        has_match_brute("a", "*"),
+        has_match_brute("a", "*a"),
+        has_match_brute("a", "a*"),
+        has_match_brute("ba", "a*b"),
+        has_match_brute("aa", "a*a"),
+        has_match_brute("ab", "ab*ab"),
+        has_match_brute("abc", "*d"),
+        has_match_brute("abc", "d*"),
+        has_match_brute("aaaa", "aa*aa"),
+        has_match_brute("aaa", "aa*aa"),
+        has_match_brute("leetcode", "l*e"),
+        has_match_brute("car", "*r"),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x as i64}").collect();
+    println(parts.join(" "));
+    // the big line: 600 copies of 'a' against "a*b" -- the
+    // prefix sits at the very start and the suffix never
+    // occurs, so every arm scans the whole string and the
+    // answer is false.
+    let big = String.from_utf8((0..600).map(|_| b'a').collect()).unwrap();
+    let big_got = has_match_brute(big, "a*b") as i64;
+    println(f"big case: {big_got}");
+    // 2000 random cases: s of 1..12 letters over a..c and a
+    // pattern whose two parts are 0..3 letters over a..c --
+    // the small alphabet keeps matches and misses both
+    // common, and empty parts occur often.
+    let letters: Vec[char] = "abc".chars().collect();
+    let mut seed = 3407;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut s = String.new();
+        for _i in 0..n {
+            s.push(letters[next_random(mut seed) % 3]);
+        }
+        let pre_len = next_random(mut seed) % 4;
+        let mut p = String.new();
+        for _i in 0..pre_len {
+            p.push(letters[next_random(mut seed) % 3]);
+        }
+        p.push('*');
+        let suf_len = next_random(mut seed) % 4;
+        for _i in 0..suf_len {
+            p.push(letters[next_random(mut seed) % 3]);
+        }
+        check = fold_check(check, has_match_brute(s, p) as i64);
+    }
+    println(f"2000 random cases: checksum {check}");
+}

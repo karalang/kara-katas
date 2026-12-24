@@ -1,0 +1,128 @@
+// LeetCode #2599: Make the Prefix Sum Non-negative --
+// the star arm. Scan left to right keeping the prefix
+// sum of the elements not deferred, and push every
+// negative element seen onto a min-heap. When the sum
+// goes negative, defer the most negative element seen
+// so far -- pop it from the heap and take it back out
+// of the sum, counting one operation: it is the single
+// deferral that lifts the sum the most, and every later
+// prefix only gains by it, so deferring anything else
+// first can never use fewer operations. Deferred
+// elements go to the end in any order: a prefix inside
+// that tail is the total minus the still-unadded
+// deferred negatives, so it is at least the total,
+// which the statement guarantees is non-negative.
+// O(n log n).
+
+fn make_pref_sum_non_negative(nums: Slice[i64]) -> i64 {
+    let mut negatives: PriorityQueue[i64] = PriorityQueue.new();
+    let mut sum = 0;
+    let mut ops = 0;
+    for x in nums.iter() {
+        sum += x;
+        if x < 0 {
+            negatives.push(x);
+        }
+        while sum < 0 {
+            sum -= negatives.pop().unwrap();
+            ops += 1;
+        }
+    }
+    ops
+}
+
+// ---- test harness ---------------------------------------------------------
+
+// Every generated array has a non-negative total, as the
+// statement guarantees an answer exists: `draw_array`
+// redraws whole arrays from the LCG until the total is
+// non-negative, and the big sweep skips negative totals.
+// The checksum folds each answer by
+// (check * 131 + got) % 1000000007.
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a value from 0 to 2^45 - 1, next_random giving only 15
+// bits: three draws, so the value taken modulo
+// 2 * spread + 1 below covers the whole range even at
+// spread 10^9, where two draws (30 bits) would leave
+// almost every value negative
+fn wide_random(seed: mut ref i64) -> i64 {
+    (next_random(mut seed) * 32768 + next_random(mut seed)) * 32768
+        + next_random(mut seed)
+}
+
+fn draw_array(seed: mut ref i64, n: i64, spread: i64) -> Vec[i64] {
+    loop {
+        let nums: Vec[i64] = (0..n)
+            .map(|_| wide_random(mut seed) % (2 * spread + 1) - spread)
+            .collect();
+        if nums.iter().sum() >= 0 {
+            return nums;
+        }
+    }
+}
+
+fn main() {
+    // LeetCode's two examples, then seven more: a lone 0,
+    // two negatives before the positive that pays for them,
+    // a prefix sum landing exactly on 0, the constraint
+    // extremes in both orders, three negatives to defer,
+    // a total of exactly 0, and the most negative element
+    // not the first negative seen
+    let fixed = [
+        [2, 3, -5, 4].to_vec(),
+        [3, -5, -2, 6].to_vec(),
+        [0].to_vec(),
+        [-1, -2, 3].to_vec(),
+        [5, -5].to_vec(),
+        [-1000000000, 1000000000].to_vec(),
+        [-5, -4, -3, 20].to_vec(),
+        [1, -2, 1].to_vec(),
+        [4, -1, -4, 2].to_vec(),
+    ];
+    let mut parts: Vec[String] = Vec.new();
+    for nums in fixed.iter() {
+        parts.push(f"{nums} -> {make_pref_sum_non_negative(nums)}");
+    }
+    println(parts.join("; "));
+    // every array of 6 numbers from -2 to 2 with a
+    // non-negative total, counted in base 5
+    let mut count = 0;
+    let mut total = 0;
+    let mut check = 0;
+    for code in 0..15625 {
+        let mut rest = code;
+        let mut nums: Vec[i64] = Vec.new();
+        for _ in 0..6 {
+            nums.push(rest % 5 - 2);
+            rest /= 5;
+        }
+        if nums.iter().sum() < 0 {
+            continue;
+        }
+        let got = make_pref_sum_non_negative(nums);
+        count += 1;
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"big sweep: {count} arrays of 6 numbers from -2 to 2 with non-negative total, total {total}, checksum {check}");
+    // 2000 random arrays of 1 to 12 numbers from -10 to 10,
+    // and 20 of 14 numbers from -10^9 to 10^9
+    let mut seed = 2599;
+    for (cases, most, spread) in [(2000, 12, 10), (20, 14, 1000000000)] {
+        let mut total = 0;
+        let mut check = 0;
+        for _ in 0..cases {
+            let n = if most == 14 { 14 } else { next_random(mut seed) % most + 1 };
+            let nums = draw_array(mut seed, n, spread);
+            let got = make_pref_sum_non_negative(nums);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+        println(f"{cases} random arrays, length up to {most}, values within {spread}: total {total}, checksum {check}");
+    }
+}

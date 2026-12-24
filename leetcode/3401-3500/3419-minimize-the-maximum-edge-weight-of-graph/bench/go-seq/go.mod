@@ -1,0 +1,3 @@
+module minimize_the_maximum_edge_weight_of_graph_bench
+
+go 1.24

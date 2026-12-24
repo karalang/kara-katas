@@ -1,0 +1,204 @@
+// LeetCode #3530: Maximum Profit from
+// Valid Topological Order in DAG -- the
+// brute arm: the statement literally.
+// Backtracking builds a topological order
+// one position at a time: at each step
+// every unused node whose predecessors
+// have all been placed is tried in the
+// next position, earning score[v] times
+// that 1-based position, and the best
+// total over every complete valid order
+// is kept. Predecessors are kept as plain
+// lists (preds[v] is every u with an edge
+// u -> v) and checked by scanning them;
+// there is no DP table, no memoization
+// and no bitmask anywhere, so shared
+// suffixes of different orders are
+// re-explored from scratch. The number
+// of valid orders is the running time,
+// which is why this arm only ever sees
+// the harness's small cases.
+// O(valid orders * n * edges) time,
+// O(n + edges) space. The
+// out-of-constraint n = 0 answers 0 (the
+// empty order, profit 0).
+
+fn extend_order(n: i64,
+        preds: ref Vec[Vec[i64]],
+        score: ref Vec[i64],
+        used: mut ref Vec[bool],
+        placed: i64,
+        profit: i64,
+        best: mut ref i64) {
+    if placed == n {
+        if profit > *best {
+            *best = profit;
+        }
+        return;
+    }
+    for v in 0..n {
+        if used[v] {
+            continue;
+        }
+        let mut ready = true;
+        for u in preds[v].iter() {
+            if not used[*u] {
+                ready = false;
+            }
+        }
+        if ready {
+            used[v] = true;
+            extend_order(n, preds, score,
+                mut used, placed + 1,
+                profit + score[v] * (placed + 1),
+                mut best);
+            used[v] = false;
+        }
+    }
+}
+
+fn max_profit_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        score: ref Vec[i64]) -> i64 {
+    let mut preds: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        preds.push([]);
+    }
+    for e in edges.iter() {
+        preds[e[1]].push(e[0]);
+    }
+    let mut used = Vec.filled(n, false);
+    let mut best: i64 = 0;
+    extend_order(n, preds, score, mut used,
+        0, 0, mut best);
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 1..=8 drawn first,
+// then score[i] in 1..=20 for each node,
+// then for each pair i < j one draw, an
+// edge i -> j when the draw is 0 mod 3.
+// Edges only ever go from a smaller to a
+// larger label, so the graph is a DAG by
+// construction; the small n keeps the
+// brute arm's enumeration of valid orders
+// feasible on the identical generation.
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut score: Vec[i64] = [];
+    for _i in 0..n {
+        score.push(1 + next_random(mut seed) % 20);
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 3 == 0 {
+                edges.push([i, j]);
+            }
+        }
+    }
+    (n, edges, score)
+}
+
+// The big case: n = 16, scores in
+// 1..=100000 and an edge i -> j for i < j
+// whenever the draw is 0 mod 3, LCG seed
+// 1234567. Dense enough that the brute
+// arm's enumeration stays feasible on the
+// same input.
+fn big_case()
+        -> (i64, Vec[Vec[i64]], Vec[i64]) {
+    let n = 16;
+    let mut seed = 1234567;
+    let mut score: Vec[i64] = [];
+    for _i in 0..n {
+        score.push(
+            1 + next_random(mut seed) % 100000);
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 3 == 0 {
+                edges.push([i, j]);
+            }
+        }
+    }
+    (n, edges, score)
+}
+
+fn main() {
+    let ns: Vec[i64] = [
+        2, 3, 1, 3, 4, 3, 4, 3,
+        3, 2, 0, 5, 4, 2, 2,
+    ];
+    let edge_cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 1]],
+        [[0, 1], [0, 2]],
+        [],
+        [],
+        [[0, 1], [1, 2], [2, 3]],
+        [[2, 1], [1, 0]],
+        [[0, 1], [0, 2], [1, 3], [2, 3]],
+        [[0, 2]],
+        [[0, 1], [0, 2]],
+        [[1, 0]],
+        [],
+        [],
+        [[0, 1], [2, 3]],
+        [[0, 1], [0, 1]],
+        [],
+    ];
+    let score_cases: Vec[Vec[i64]] = [
+        [2, 3],
+        [1, 6, 3],
+        [5],
+        [3, 1, 2],
+        [4, 3, 2, 1],
+        [10, 1, 1],
+        [1, 10, 2, 100],
+        [7, 7, 7],
+        [100, 1, 2],
+        [100, 1],
+        [],
+        [5, 4, 3, 2, 1],
+        [1, 100, 2, 3],
+        [2, 3],
+        [100000, 100000],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..ns.len() {
+        shown.push(max_profit_brute(ns[i],
+            edge_cases[i], score_cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let (big_n, big_edges, big_score) =
+        big_case();
+    println(f"big case: checksum {fold_check(0, max_profit_brute(big_n, big_edges, big_score))}");
+    // 1000 random cases from the LCG (seed
+    // 3530), generated as in random_case,
+    // each answer folded in by fold_check.
+    let mut seed = 3530;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges, score) =
+            random_case(mut seed);
+        check = fold_check(check,
+            max_profit_brute(n, edges, score));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

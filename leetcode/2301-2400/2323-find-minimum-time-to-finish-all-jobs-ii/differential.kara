@@ -1,0 +1,167 @@
+// LeetCode #2323: Find Minimum Time to Finish All Jobs II --
+// differential test of the three arms against a subset-DP oracle
+// (dp[mask] = the smallest possible largest days after assigning
+// the jobs in mask to the first popcount(mask) workers), with
+// seven more properties. Cases use the harness recipe (1..7 jobs
+// of 1..100, as many workers of 1..20), small enough for both the
+// permutation arm and the 2^n oracle.
+
+// ---- minimum_time.kara ----
+
+fn a0_minimum_time(jobs: own Vec[i64], workers: own Vec[i64]) -> i64 {
+    let mut jobs = jobs;
+    let mut workers = workers;
+    jobs.sort();
+    workers.sort();
+    jobs.iter().zip(workers.iter())
+        .map(|(job, worker)| job.div_ceil(*worker))
+        .max()
+        .unwrap_or(0)
+}
+
+// ---- minimum_time_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn minimum_time(jobs: own Vec[i64], workers: own Vec[i64]) -> i64 {
+        let mut job_heap: PriorityQueue[i64] = PriorityQueue.max_first_from(jobs);
+        let mut worker_heap: PriorityQueue[i64] = PriorityQueue.max_first_from(workers);
+        let mut best = 0;
+        while let Some(job) = job_heap.pop() {
+            let worker = worker_heap.pop().unwrap();
+            best = best.max((job + worker - 1) / worker);
+        }
+        best
+    }
+}
+
+// ---- minimum_time_brute.kara ----
+
+fn a2_permute_workers(jobs: Vec[i64], workers: mut ref Vec[i64],
+                      start: i64, best: mut ref i64) {
+    if start == workers.len() {
+        let mut worst = 0;
+        for i in 0..jobs.len() {
+            worst = worst.max((jobs[i] + workers[i] - 1) / workers[i]);
+        }
+        *best = (*best).min(worst);
+        return;
+    }
+    for i in start..workers.len() {
+        workers.swap(start, i);
+        a2_permute_workers(jobs, mut workers, start + 1, mut best);
+        workers.swap(start, i);
+    }
+}
+
+fn a2_minimum_time_brute(jobs: own Vec[i64], workers: own Vec[i64]) -> i64 {
+    let mut workers = workers;
+    let mut best = 1000000000;
+    let n = jobs.len();
+    a2_permute_workers(jobs, mut workers, 0, mut best);
+    if n == 0 { 0 } else { best }
+}
+
+// ---- oracle: subset DP over job masks ------------------------------
+
+fn oracle(jobs: Vec[i64], workers: Vec[i64]) -> i64 {
+    let n = jobs.len();
+    let size = 1 << n;
+    let mut dp: Vec[i64] = Vec.filled(size, 1000000000);
+    dp[0] = 0;
+    for mask in 0..size {
+        let mut worker = 0;
+        for j in 0..n {
+            if mask & (1 << j) != 0 { worker += 1; }
+        }
+        if worker < n {
+            for j in 0..n {
+                if mask & (1 << j) == 0 {
+                    let days = (jobs[j] + workers[worker] - 1) / workers[worker];
+                    let cand = dp[mask].max(days);
+                    let next = mask | (1 << j);
+                    if cand < dp[next] { dp[next] = cand; }
+                }
+            }
+        }
+    }
+    dp[size - 1]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..7 jobs of 1..100, as many
+// workers of 1..20, drawn jobs first, then workers
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut jobs: Vec[i64] = Vec.new();
+    let mut workers: Vec[i64] = Vec.new();
+    for _ in 0..n { jobs.push(1 + next_random(mut seed) % 100); }
+    for _ in 0..n { workers.push(1 + next_random(mut seed) % 20); }
+    (jobs, workers)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2323;
+    let mut check: i64 = 0;
+    for _case in 0..1200 {
+        let (jobs, workers) = random_case(mut seed);
+        let n = jobs.len();
+        let want = oracle(jobs, workers);
+        let a0 = a0_minimum_time(jobs.clone(), workers.clone());
+        let a1 = Solution1.minimum_time(jobs.clone(), workers.clone());
+        let a2 = a2_minimum_time_brute(jobs.clone(), workers.clone());
+        t.eq(a0, want);  // P1 arms = subset-DP oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 reversing the job order changes nothing
+        let rev_jobs: Vec[i64] = jobs.iter().rev().cloned().collect();
+        t.eq(a0_minimum_time(rev_jobs, workers.clone()), a0);
+        // P3 rotating the worker order changes nothing
+        let mut rot_workers: Vec[i64] = Vec.new();
+        for i in 1..n { rot_workers.push(workers[i]); }
+        rot_workers.push(workers[0]);
+        t.eq(a0_minimum_time(jobs.clone(), rot_workers), a0);
+        // P4 scaling every job and worker by 3 changes nothing:
+        // ceil(3j / 3w) = ceil(j / w)
+        let scaled_jobs: Vec[i64] = jobs.iter().map(|j| j * 3).collect();
+        let scaled_workers: Vec[i64] = workers.iter().map(|w| w * 3).collect();
+        t.eq(a0_minimum_time(scaled_jobs, scaled_workers), a0);
+        // P5 monotonicity: growing the first job never helps
+        let mut bumped = jobs.clone();
+        bumped[0] += workers[0];
+        t.yes(a0_minimum_time(bumped, workers.clone()) >= a0);
+        // P6 bounds: the longest job against the fastest worker
+        // below, against the slowest worker above
+        let max_job = *jobs.iter().max().unwrap();
+        let max_worker = *workers.iter().max().unwrap();
+        let min_worker = *workers.iter().min().unwrap();
+        t.yes(a0 >= max_job.div_ceil(max_worker)
+              and a0 <= max_job.div_ceil(min_worker));
+        // P7 a single pair is exactly its ceiling
+        t.eq(a0_minimum_time([jobs[0]], [workers[0]]),
+             jobs[0].div_ceil(workers[0]));
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1200 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,57 @@
+// LeetCode #3494 bench -- Kara: the star arm
+// (prefix skills and the gap between consecutive
+// potions, the gap being the maximum over wizards
+// i of mana[j] * pref[i + 1] - mana[j + 1] *
+// pref[i], plus the last potion's run) on 20
+// random instances of n = 400 wizards and m = 400
+// potions, skill then mana values in 1..=5000
+// from the LCG (seed 3494). Each case runs the
+// full 399 x 400 gap scan at constraint-scale
+// values, so the scan dominates the 800 draws of
+// generation, which is inside the timed region.
+// The checksum folds in each answer.
+
+fn minimum_time(skill: Vec[i64], mana: Vec[i64]) -> i64 {
+    let n = skill.len();
+    let pref: Vec[i64] = [0]
+        .iter()
+        .cloned()
+        .chain(
+            skill
+                .iter()
+                .scan(0, |acc, s| Some((acc + s, acc + s))),
+        )
+        .collect();
+    let gaps = (0..mana.len() - 1)
+        .map(|j| {
+            (1..=n)
+                .map(|i| mana[j] * pref[i] - mana[j + 1] * pref[i - 1])
+                .max()
+                .unwrap_or(0)
+        })
+        .sum();
+    gaps + pref[n] * mana[mana.len() - 1]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3494;
+    let mut check: i64 = 0;
+    for _case in 0..20 {
+        let mut skill: Vec[i64] = [];
+        for _i in 0..400 {
+            skill.push(1 + next_random(mut seed) % 5000);
+        }
+        let mut mana: Vec[i64] = [];
+        for _j in 0..400 {
+            mana.push(1 + next_random(mut seed) % 5000);
+        }
+        check = (check * 131 + minimum_time(skill, mana))
+            % 1000000007;
+    }
+    println(f"20 random cases: checksum {check}");
+}

@@ -1,0 +1,119 @@
+// LeetCode #2403: Minimum Time to Kill All Monsters --
+// the brute arm: try every kill order and simulate it literally,
+// day by day -- each day add the current gain to the mana, and
+// the day the mana reaches the target monster's power, kill it,
+// reset the mana to 0 and raise the gain by 1. No ceiling
+// formula and no DP recurrence is assumed; this is the problem
+// statement executed once per permutation. Exponential in the
+// number of orders and linear in the days waited, so the harness
+// keeps n <= 7 and powers small (one shown case waits out a
+// 10^6-power monster, still only ~1.5M simulated days).
+
+fn simulate(power: Vec[i64], order: Vec[i64]) -> i64 {
+    let mut days = 0;
+    let mut gain = 1;
+    for i in order.iter() {
+        let mut mana = 0;
+        while mana < power[i] {
+            mana += gain;
+            days += 1;
+        }
+        gain += 1;
+    }
+    days
+}
+
+fn best_order(power: Vec[i64], used: mut ref Vec[bool],
+              order: mut ref Vec[i64]) -> i64 {
+    if order.len() == power.len() { return simulate(power, order); }
+    let mut best = i64.MAX;
+    for i in 0..power.len() {
+        if not used[i] {
+            used[i] = true;
+            order.push(i);
+            best = best.min(best_order(power, mut used, mut order));
+            order.pop();
+            used[i] = false;
+        }
+    }
+    best
+}
+
+fn minimum_time_brute(power: Vec[i64]) -> i64 {
+    if power.len() == 0 { return 0; }
+    let mut used: Vec[bool] = Vec.filled(power.len(), false);
+    let mut order: Vec[i64] = Vec.new();
+    best_order(power, mut used, mut order)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..7 monsters, powers 1..20
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut power: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        power.push(1 + next_random(mut seed) % 20);
+    }
+    power
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        minimum_time_brute([3, 1, 4]),
+        minimum_time_brute([1, 1, 4]),
+        minimum_time_brute([1, 2, 4, 9]),
+        minimum_time_brute([1]),
+        minimum_time_brute([5]),
+        minimum_time_brute([2, 2]),
+        minimum_time_brute([1, 1, 1, 1]),
+        minimum_time_brute([9, 1, 2, 4]),
+        minimum_time_brute([4, 3, 2, 1]),
+        minimum_time_brute([10, 1]),
+        minimum_time_brute([100, 1, 1]),
+        minimum_time_brute([7, 7, 7]),
+        minimum_time_brute([6, 10, 15]),
+        minimum_time_brute([1, 2, 3, 4, 5]),
+        minimum_time_brute([8, 8, 1, 1]),
+        minimum_time_brute([1000000, 1]),
+        minimum_time_brute(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of 1..5 monsters with powers from
+    // {1, 2, 4, 9, 16} (base-5 codes) -- 3905 combos, exact
+    // multiples and one-past-a-multiple waits throughout
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    let values: Vec[i64] = [1, 2, 4, 9, 16];
+    for n in 1..6 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 5; }
+        for code in 0..combos {
+            let mut power: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                power.push(values[rest % 5]);
+                rest = rest / 5;
+            }
+            let got = minimum_time_brute(power);
+            total += got;
+            check = (check * 131 + got) % 1000000007;
+        }
+    }
+    println(f"big sweep: 3905 combos, {total} days in all, checksum {check}");
+    let mut seed = 2403;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = minimum_time_brute(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} days in all, checksum {check}");
+}

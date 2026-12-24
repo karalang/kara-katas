@@ -1,0 +1,211 @@
+// LeetCode #3444: Minimum Increments for Target
+// Multiples in an Array -- the brute arm: literal
+// assignment enumeration. Every element is assigned
+// a subset of the targets (or none), the subsets
+// disjoint and covering all targets, and the cost
+// of an element assigned S is the increments to
+// the next common multiple of S -- the next
+// multiple of lcm(S) -- with subset lcms capped
+// exactly as in the star arm (see lcm_limit). The
+// differential's oracle goes one step more literal
+// and finds each such cost by incrementing one at
+// a time, with no lcm at all.
+
+const INF: i64 = 1000000000;
+
+// Euclid's algorithm; Kara has no standard-library
+// gcd (`6.gcd(10)` is error E0236, probed -- the
+// same gap noted at kata 1766).
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+// The cap on subset lcms. Covering each target
+// separately, on distinct elements (there are at
+// least as many elements as targets), costs at most
+// sum(target[j] - 1), so the optimum never exceeds
+// that bound B. A subset whose lcm L exceeds
+// B + max(nums) + 1 would cost L - x > B for every
+// element x (x <= max(nums) < L, so the cheapest
+// multiple is L itself): such a subset can never
+// appear in an optimal answer, and capping its lcm
+// at the sentinel limit + 1, priced as infinity,
+// cannot create a false cheap multiple or change
+// the optimum. The check `q > limit / t` runs
+// before the multiply, so no intermediate overflows
+// i64 either -- under the constraints the exact lcm
+// is at most (10^4)^4 = 10^16 and would fit, but
+// the cap keeps every cost and DP sum small.
+fn lcm_limit(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let mut bound: i64 = 0;
+    for t in target.iter() {
+        bound += *t - 1;
+    }
+    let mut biggest: i64 = 0;
+    for x in nums.iter() {
+        if *x > biggest {
+            biggest = *x;
+        }
+    }
+    bound + biggest + 1
+}
+
+// lcms[mask] = lcm of the targets in mask, or the
+// sentinel limit + 1 when the true lcm exceeds the
+// limit (see above). lcms[0] = 1, unused.
+fn subset_lcms(target: Vec[i64], limit: i64) -> Vec[i64] {
+    let m = target.len();
+    let mut lcms: Vec[i64] = Vec.filled(1 << m, 1);
+    for mask in 1..1 << m {
+        let mut l: i64 = 1;
+        let mut capped = false;
+        for j in 0..m {
+            if mask >> j & 1 == 1 {
+                let t = target[j];
+                let q = l / gcd(l, t);
+                if q > limit / t {
+                    capped = true;
+                } else {
+                    l = q * t;
+                }
+            }
+        }
+        if capped {
+            lcms[mask] = limit + 1;
+        } else {
+            lcms[mask] = l;
+        }
+    }
+    lcms
+}
+
+// Increments to raise x to a multiple of every
+// target in a subset with the given (possibly
+// capped) lcm: the distance to the next multiple
+// of the lcm. A capped subset is priced at
+// infinity; x == 0 is already a multiple of
+// everything (outside the constraints, where
+// nums[i] >= 1).
+fn cover_cost(x: i64, lcm: i64, limit: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    if lcm > limit {
+        return INF;
+    }
+    (lcm - x % lcm) % lcm
+}
+
+// Literal assignment enumeration: walk the
+// elements and, for each, try assigning it every
+// nonempty subset of the still-uncovered targets
+// in turn (submask order, larger subsets first, so
+// a good bound is found early), then try skipping
+// it. Assigning an already-covered target too
+// could only raise the lcm, hence the cost, so
+// restricting to uncovered subsets loses nothing;
+// and once every target is covered the remaining
+// elements are left alone. The only pruning is
+// the incumbent bound: a partial assignment already
+// costing at least the best complete one cannot
+// improve it. No memoization -- the same
+// (index, mask) state reached by different
+// assignments is re-explored, which is what makes
+// this the brute arm; it is only feasible for the
+// harness's small cases.
+fn assign(nums: ref Vec[i64], lcms: ref Vec[i64], limit: i64, full: i64, i: i64, mask: i64, spent: i64, best: mut ref i64) {
+    if mask == full {
+        if spent < *best {
+            *best = spent;
+        }
+        return;
+    }
+    if i == nums.len() or spent >= *best {
+        return;
+    }
+    let rem = full ^ mask;
+    let mut sub = rem;
+    while sub != 0 {
+        let c = cover_cost(nums[i], lcms[sub], limit);
+        if c < INF and spent + c < *best {
+            assign(nums, lcms, limit, full, i + 1, mask | sub, spent + c, mut best);
+        }
+        sub = sub - 1 & rem;
+    }
+    assign(nums, lcms, limit, full, i + 1, mask, spent, mut best);
+}
+
+fn minimum_increments_for_target_multiples_in_an_array_brute(nums: Vec[i64], target: Vec[i64]) -> i64 {
+    let m = target.len();
+    if m == 0 {
+        return 0;
+    }
+    if nums.len() == 0 {
+        // outside the constraints: nothing to increment
+        return -1;
+    }
+    let limit = lcm_limit(nums, target);
+    let lcms = subset_lcms(target, limit);
+    let full = (1 << m) - 1;
+    let mut best: i64 = INF;
+    assign(nums, lcms, limit, full, 0, 0, 0, mut best);
+    if best >= INF {
+        -1
+    } else {
+        best
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [minimum_increments_for_target_multiples_in_an_array_brute([1, 2, 3], [4]), minimum_increments_for_target_multiples_in_an_array_brute([8, 4], [10, 5]), minimum_increments_for_target_multiples_in_an_array_brute([7, 9, 10], [7]), minimum_increments_for_target_multiples_in_an_array_brute([6, 5], [4, 9]), minimum_increments_for_target_multiples_in_an_array_brute([1], [1]), minimum_increments_for_target_multiples_in_an_array_brute([10], [3]), minimum_increments_for_target_multiples_in_an_array_brute([6, 10, 15], [6, 10, 15]), minimum_increments_for_target_multiples_in_an_array_brute([5, 5, 5, 5], [6, 10, 15, 30]), minimum_increments_for_target_multiples_in_an_array_brute([1, 1, 1, 1], [9973, 9967, 9949, 9941]), minimum_increments_for_target_multiples_in_an_array_brute([12, 18, 20], [8, 9, 5]), minimum_increments_for_target_multiples_in_an_array_brute([2, 4, 8, 16], [3, 5, 7, 11]), minimum_increments_for_target_multiples_in_an_array_brute([1, 10000], [9999, 2]), minimum_increments_for_target_multiples_in_an_array_brute([5, 6], []), minimum_increments_for_target_multiples_in_an_array_brute([], [3])];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 32 elements, nums[i] =
+    // 1 + (i * 7919) % 10000, target [360, 420, 540,
+    // 630] -- subset lcms in the thousands, so
+    // sharing an element between targets genuinely
+    // competes with covering them separately.
+    let mut big: Vec[i64] = Vec.new();
+    for i in 0..32 {
+        big.push(1 + i * 7919 % 10000);
+    }
+    println(f"big case: {big.len()} elements, answer {minimum_increments_for_target_multiples_in_an_array_brute(big, [360, 420, 540, 630])}");
+    // 2000 random cases: 4..7 elements of 1..30 and
+    // 1..4 targets of 1..15, so duplicate targets,
+    // shared lcms and already-covered targets all
+    // occur, at sizes the brute arm can enumerate.
+    let mut seed = 3444;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 4 + next_random(mut seed) % 4;
+        let m = 1 + next_random(mut seed) % 4;
+        let mut nums: Vec[i64] = Vec.new();
+        for _i in 0..n {
+            nums.push(1 + next_random(mut seed) % 30);
+        }
+        let mut target: Vec[i64] = Vec.new();
+        for _j in 0..m {
+            target.push(1 + next_random(mut seed) % 15);
+        }
+        check = fold_check(check, minimum_increments_for_target_multiples_in_an_array_brute(nums, target));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,345 @@
+// LeetCode #3430: Maximum and Minimum Sums of at
+// Most Size K Subarrays -- differential test of the
+// three arms against a rescan oracle, with twelve
+// more properties. Cases are random arrays from the
+// LCG (0..12 values in -4..4, so the empty array,
+// duplicates, zeros and negatives all occur, and
+// k in 0..n + 2, so the out-of-constraint k = 0 and
+// k > n occur too), plus fixed example, empty,
+// k = 0, duplicate and large-value cases up front.
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subarrays.kara ----
+
+fn a0_tri(t: i64) -> i64 {
+    if t < 0 { 0 } else { (t + 1) * (t + 2) / 2 }
+}
+
+fn a0_count_pairs(left: i64, right: i64, k: i64) -> i64 {
+    let cap = k - 1;
+    a0_tri(cap) - a0_tri(cap - left) - a0_tri(cap - right) + a0_tri(cap - left - right)
+}
+
+fn a0_contribution(nums: ref Vec[i64], k: i64, is_min: bool) -> i64 {
+    let n = nums.len();
+    let mut prev_bound: Vec[i64] = Vec.filled(n, -1);
+    let mut next_bound: Vec[i64] = Vec.filled(n, n);
+    let mut stack: Vec[i64] = Vec.new();
+    for i in 0..n {
+        while stack.len() > 0 and (if is_min { nums[stack[stack.len() - 1]] >= nums[i] } else { nums[stack[stack.len() - 1]] <= nums[i] }) {
+            stack.pop();
+        }
+        if stack.len() > 0 {
+            prev_bound[i] = stack[stack.len() - 1];
+        }
+        stack.push(i);
+    }
+    stack.clear();
+    for i in (0..n).rev() {
+        while stack.len() > 0 and (if is_min { nums[stack[stack.len() - 1]] > nums[i] } else { nums[stack[stack.len() - 1]] < nums[i] }) {
+            stack.pop();
+        }
+        if stack.len() > 0 {
+            next_bound[i] = stack[stack.len() - 1];
+        }
+        stack.push(i);
+    }
+    let mut ans = 0;
+    for i in 0..n {
+        ans += nums[i] * a0_count_pairs(i - prev_bound[i], next_bound[i] - i, k);
+    }
+    ans
+}
+
+fn a0_min_max_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+    if k <= 0 or nums.len() == 0 {
+        return 0;
+    }
+    let kk = k.min(nums.len());
+    a0_contribution(nums, kk, true) + a0_contribution(nums, kk, false)
+}
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subarrays_solution.kara ----
+
+fn a1_dc(nums: ref Vec[i64], lo: i64, hi: i64, k: i64) -> i64 {
+    if hi - lo == 1 {
+        return 2 * nums[lo];
+    }
+    let mid = (lo + hi) / 2;
+    let mut ans = a1_dc(nums, lo, mid, k) + a1_dc(nums, mid, hi, k);
+    let mut l = mid - 1;
+    let mut mn = nums[l];
+    let mut mx = nums[l];
+    while l >= lo and mid - l <= k - 1 {
+        mn = mn.min(nums[l]);
+        mx = mx.max(nums[l]);
+        let mut rmn = mn;
+        let mut rmx = mx;
+        for r in mid..hi.min(l + k) {
+            rmn = rmn.min(nums[r]);
+            rmx = rmx.max(nums[r]);
+            ans += rmn + rmx;
+        }
+        l -= 1;
+    }
+    ans
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_max_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+        if k <= 0 or nums.len() == 0 {
+            return 0;
+        }
+        a1_dc(nums, 0, nums.len(), k.min(nums.len()))
+    }
+}
+
+// ---- maximum_and_minimum_sums_of_at_most_size_k_subarrays_brute.kara ----
+
+fn a2_min_max_subarray_sum(nums: Vec[i64], k: i64) -> i64 {
+    if k <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut ans = 0;
+    for l in 0..n {
+        let mut mn = nums[l];
+        let mut mx = nums[l];
+        for r in l..n.min(l + k) {
+            mn = mn.min(nums[r]);
+            mx = mx.max(nums[r]);
+            ans += mn + mx;
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every subarray of length at most k is
+// enumerated by its endpoints and then rescanned
+// from scratch for its minimum and maximum -- no
+// running extrema are carried from one subarray to
+// the next, unlike the brute arm's expansion, and
+// nothing is designated or split, unlike the star
+// and solution arms.
+fn oracle(nums: ref Vec[i64], k: i64) -> i64 {
+    if k <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut ans = 0;
+    for l in 0..n {
+        for r in l..n.min(l + k) {
+            let mut mn = nums[l];
+            let mut mx = nums[l];
+            for m in l..r + 1 {
+                mn = mn.min(nums[m]);
+                mx = mx.max(nums[m]);
+            }
+            ans += mn + mx;
+        }
+    }
+    ans
+}
+
+// how many subarrays of an n-array have length at
+// most k: sum over lengths 1..min(k, n) of n - len + 1
+fn count_subarrays(n: i64, k: i64) -> i64 {
+    if k <= 0 or n == 0 {
+        return 0;
+    }
+    let kk = k.min(n);
+    kk * n - kk * (kk - 1) / 2
+}
+
+// sum of min + max over subarrays of exactly `len`
+// elements, each rescanned
+fn exact_len_sum(nums: ref Vec[i64], len: i64) -> i64 {
+    let n = nums.len();
+    if len <= 0 or len > n {
+        return 0;
+    }
+    let mut ans = 0;
+    for l in 0..n - len + 1 {
+        let mut mn = nums[l];
+        let mut mx = nums[l];
+        for m in l..l + len {
+            mn = mn.min(nums[m]);
+            mx = mx.max(nums[m]);
+        }
+        ans += mn + mx;
+    }
+    ans
+}
+
+// sum of min + max over subarrays ending at the
+// last index with length at most k, expanding left
+fn ending_sum(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or n == 0 {
+        return 0;
+    }
+    let mut mn = nums[n - 1];
+    let mut mx = nums[n - 1];
+    let mut ans = 0;
+    let mut l = n - 1;
+    while l >= 0 and n - l <= k {
+        mn = mn.min(nums[l]);
+        mx = mx.max(nums[l]);
+        ans += mn + mx;
+        l -= 1;
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    // fixed edges first: both examples, the empty
+    // array, k = 0, all duplicates, and values at the
+    // constraint bound, on all three arms and the
+    // oracle.
+    t.eq(a0_min_max_subarray_sum([1, 2, 3], 2), 20);
+    t.eq(Solution1.min_max_subarray_sum([1, 2, 3], 2), 20);
+    t.eq(a2_min_max_subarray_sum([1, 2, 3], 2), 20);
+    t.eq(oracle([1, 2, 3], 2), 20);
+    t.eq(a0_min_max_subarray_sum([1, -3, 1], 2), -6);
+    t.eq(Solution1.min_max_subarray_sum([1, -3, 1], 2), -6);
+    t.eq(a2_min_max_subarray_sum([1, -3, 1], 2), -6);
+    t.eq(oracle([1, -3, 1], 2), -6);
+    t.eq(a0_min_max_subarray_sum([], 1), 0);
+    t.eq(Solution1.min_max_subarray_sum([], 1), 0);
+    t.eq(a2_min_max_subarray_sum([], 1), 0);
+    t.eq(oracle([], 1), 0);
+    t.eq(a0_min_max_subarray_sum([7], 0), 0);
+    t.eq(Solution1.min_max_subarray_sum([7], 0), 0);
+    t.eq(a2_min_max_subarray_sum([7], 0), 0);
+    t.eq(oracle([7], 0), 0);
+    t.eq(a0_min_max_subarray_sum([2, 2, 2], 2), 20);
+    t.eq(Solution1.min_max_subarray_sum([2, 2, 2], 2), 20);
+    t.eq(a2_min_max_subarray_sum([2, 2, 2], 2), 20);
+    t.eq(oracle([2, 2, 2], 2), 20);
+    t.eq(a0_min_max_subarray_sum([1000000, 1000000], 2), 6000000);
+    t.eq(Solution1.min_max_subarray_sum([1000000, 1000000], 2), 6000000);
+    t.eq(a2_min_max_subarray_sum([1000000, 1000000], 2), 6000000);
+    t.eq(oracle([1000000, 1000000], 2), 6000000);
+    let mut seed = 3430;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = next_random(mut seed) % 13;
+        let k = next_random(mut seed) % (n + 3);
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(next_random(mut seed) % 9 - 4);
+        }
+        let want = oracle(nums, k);
+        let a0 = a0_min_max_subarray_sum(nums, k);
+        let a1 = Solution1.min_max_subarray_sum(nums, k);
+        let a2 = a2_min_max_subarray_sum(nums, k);
+        t.eq(a0, want);  // P1 arms = rescan oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut total = 0;
+        let mut gmin = 0;
+        let mut gmax = 0;
+        for i in 0..n {
+            total += nums[i];
+            if i == 0 or nums[i] < gmin { gmin = nums[i]; }
+            if i == 0 or nums[i] > gmax { gmax = nums[i]; }
+        }
+        let cnt = count_subarrays(n, k);
+        // P2 k = 1: every subarray is one element,
+        // its own minimum and maximum, so 2 * sum.
+        t.eq(a0_min_max_subarray_sum(nums, 1), 2 * total);
+        // P3 k beyond n clamps: k = n + 5 answers the
+        // same as k = n (both 0 on the empty array).
+        t.eq(Solution1.min_max_subarray_sum(nums, n + 5), Solution1.min_max_subarray_sum(nums, n));
+        // P4 k = 0 and negative k have no subarrays.
+        t.eq(a2_min_max_subarray_sum(nums, 0), 0);
+        t.eq(a0_min_max_subarray_sum(nums, -3), 0);
+        // P5 on a positive array the answer is
+        // nondecreasing in k: each step only adds
+        // subarrays, all contributing positively. (In
+        // general it is not monotone -- added
+        // subarrays can contribute negatively.)
+        let mut pos: Vec[i64] = Vec.new();
+        for i in 0..n {
+            pos.push(nums[i].abs() + 1);
+        }
+        let kk = if n == 0 { 0 } else { 1 + k % n };
+        t.yes(a0_min_max_subarray_sum(pos, kk) <= a0_min_max_subarray_sum(pos, kk + 1));
+        // P6 scaling and negation: tripling every
+        // value triples every minimum and maximum;
+        // negating swaps minimum and maximum and
+        // negates the answer.
+        let mut scaled: Vec[i64] = Vec.new();
+        let mut negated: Vec[i64] = Vec.new();
+        for i in 0..n {
+            scaled.push(3 * nums[i]);
+            negated.push(-nums[i]);
+        }
+        t.eq(a0_min_max_subarray_sum(scaled, k), 3 * want);
+        t.eq(Solution1.min_max_subarray_sum(negated, k), -want);
+        // P7 reversal: subarrays map to subarrays
+        // with the same elements, so the answer is
+        // unchanged.
+        let mut rev: Vec[i64] = Vec.new();
+        for i in (0..n).rev() {
+            rev.push(nums[i]);
+        }
+        t.eq(a2_min_max_subarray_sum(rev, k), want);
+        // P8 a constant array of 3s: every subarray
+        // contributes 3 + 3, times the subarray count.
+        t.eq(a0_min_max_subarray_sum(Vec.filled(n, 3), k), 6 * cnt);
+        // P9 global bounds: every subarray's min + max
+        // lies between twice the global minimum and
+        // twice the global maximum.
+        t.yes(want >= 2 * gmin * cnt and want <= 2 * gmax * cnt);
+        // P10 raising k by one adds exactly the
+        // subarrays of the new length.
+        let k10 = if n == 0 { 0 } else { k % n };
+        t.eq(a0_min_max_subarray_sum(nums, k10 + 1) - a0_min_max_subarray_sum(nums, k10), exact_len_sum(nums, k10 + 1));
+        // P11 appending an element adds exactly the
+        // subarrays that end at the new last index.
+        let mut app = nums.clone();
+        app.push(2);
+        t.eq(Solution1.min_max_subarray_sum(app, k) - want, ending_sum(app, k));
+        // P12 shifting every value by 5 shifts every
+        // minimum and maximum by 5, so the answer
+        // grows by 10 per subarray.
+        let mut shifted: Vec[i64] = Vec.new();
+        for i in 0..n {
+            shifted.push(nums[i] + 5);
+        }
+        t.eq(a2_min_max_subarray_sum(shifted, k), want + 10 * cnt);
+        // P13 a single element answers twice itself
+        // when k >= 1 and 0 when k = 0; arms agree.
+        let x = if n > 0 { nums[0] } else { -4 };
+        t.eq(a2_min_max_subarray_sum([x], k), if k >= 1 { 2 * x } else { 0 });
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // want can be negative here, so fold it with
+        // the Euclidean remainder.
+        check = (check * 131 + want).rem_euclid(1000000007);
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,91 @@
+// LeetCode #3402: Minimum Operations to Make Columns
+// Strictly Increasing -- the star arm: scan each column
+// top to bottom carrying the previous (already fixed)
+// value. A cell keeps its value when it already exceeds
+// the cell above; otherwise it must rise to exactly one
+// more than above, and any higher would only cost more
+// now and force at least as much below, so the greedy
+// choice is forced and optimal. The scan state is that
+// previous fixed value (starting at -1, below every
+// non-negative cell, so the first row never moves), and
+// each step emits the increments spent on the cell.
+
+fn minimum_operations(grid: Vec[Vec[i64]]) -> i64 {
+    if grid.is_empty() {
+        return 0;
+    }
+    let n = grid[0].len();
+    (0..n).map(|j| {
+        grid.iter()
+            .map(|row| row[j])
+            .scan(-1, |prev, v| {
+                let cur = if v > prev { v } else { prev + 1 };
+                Some((cur, cur - v))
+            })
+            .sum()
+    }).sum()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// an `m` x `n` grid with values in `0..vmax`, row by row
+// from the same LCG stream.
+fn random_grid(seed: mut ref i64, m: i64, n: i64, vmax: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| {
+        (0..n).map(|_| next_random(mut seed) % vmax).collect()
+    }).collect()
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        minimum_operations([[3, 2], [1, 3], [3, 4], [0, 1]]),
+        minimum_operations([[3, 2, 1], [2, 1, 0], [1, 2, 3]]),
+        minimum_operations([]),
+        minimum_operations([[]]),
+        minimum_operations([[0]]),
+        minimum_operations([[5]]),
+        minimum_operations([[0, 0]]),
+        minimum_operations([[0], [0], [0]]),
+        minimum_operations([[2], [2], [2]]),
+        minimum_operations([[3], [2], [1]]),
+        minimum_operations([[0, 5], [0, 5]]),
+        minimum_operations([[0, 1], [1, 2], [2, 3]]),
+        minimum_operations([[5, 0], [0, 5], [0, 0]]),
+        minimum_operations([[2499], [2499]]),
+        minimum_operations([[0, 0, 0], [0, 0, 0]]),
+        minimum_operations([[3], [2], [1], [0]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: a 50 x 50 grid with grid[i][j] = 49 - i,
+    // strictly decreasing down every column. Column j ends
+    // as 49, 50, ..., 98, so row i costs (49 + i) - (49 - i)
+    // = 2i operations; per column that sums to 2450, and
+    // over 50 columns the answer is 122500.
+    let big: Vec[Vec[i64]] = (0..50).map(|i| {
+        (0..50).map(|_| 49 - i).collect()
+    }).collect();
+    println(f"big case: {minimum_operations(big)}");
+    // 2000 random cases: m and n in 1..12, values in
+    // 0..vmax for vmax in 1..20, all from the same LCG
+    // stream.
+    let mut seed = 3402;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let m = 1 + next_random(mut seed) % 12;
+        let n = 1 + next_random(mut seed) % 12;
+        let vmax = 1 + next_random(mut seed) % 20;
+        let grid = random_grid(mut seed, m, n, vmax);
+        check = fold_check(check, minimum_operations(grid));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

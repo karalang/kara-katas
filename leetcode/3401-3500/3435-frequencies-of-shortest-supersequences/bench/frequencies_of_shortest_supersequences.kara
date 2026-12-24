@@ -1,0 +1,153 @@
+// LeetCode #3435 bench -- Kara: the star arm
+// (doubled sets enumerated by increasing size with
+// Gosper's hack, Kahn acyclicity check on the
+// singles) on 4000 cases from the LCG, each with
+// 12..14 letters and 36 random length-2 words. The
+// checksum folds in the vector count and every
+// entry of every sorted vector. Generation is
+// inside the timed region.
+
+fn parse_words(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64], i64) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let d = letters.len();
+    let mut adj: Vec[i64] = Vec.filled(d, 0);
+    let mut indeg: Vec[i64] = Vec.filled(d, 0);
+    let mut forced = 0;
+    for w in words.iter() {
+        let b = w.bytes();
+        let u = index_of[b[0] - 97];
+        let v = index_of[b[1] - 97];
+        if u == v {
+            forced = forced | (1 << u);
+        } else {
+            adj[u] = adj[u] | (1 << v);
+            indeg[v] = indeg[v] | (1 << u);
+        }
+    }
+    (letters, adj, indeg, forced)
+}
+
+fn freq_vector(letters: Vec[i64], doubled: i64) -> Vec[i64] {
+    let mut vec: Vec[i64] = Vec.filled(26, 0);
+    for i in 0..letters.len() {
+        vec[letters[i]] = 1 + ((doubled >> i) & 1);
+    }
+    vec
+}
+
+fn acyclic_singles(indeg: Vec[i64], d: i64, doubled: i64) -> bool {
+    // Kahn peeling on the subgraph induced by the
+    // non-doubled letters: repeatedly remove a letter
+    // with no incoming edge from a letter still alive.
+    let mut alive = 0;
+    for i in 0..d {
+        if (doubled >> i) & 1 == 0 {
+            alive = alive | (1 << i);
+        }
+    }
+    while alive != 0 {
+        let mut progressed = false;
+        for i in 0..d {
+            if (alive >> i) & 1 == 1 and indeg[i] & alive == 0 {
+                alive = alive - (1 << i);
+                progressed = true;
+            }
+        }
+        if not progressed {
+            return false;
+        }
+    }
+    true
+}
+
+fn frequencies_of_shortest_supersequences(words: Vec[String]) -> Vec[Vec[i64]] {
+    let parsed = parse_words(words);
+    let letters = parsed.0;
+    let indeg = parsed.2;
+    let forced = parsed.3;
+    let d = letters.len();
+    let mut opt: Vec[i64] = Vec.new();
+    for i in 0..d {
+        if (forced >> i) & 1 == 0 {
+            opt.push(i);
+        }
+    }
+    let m = opt.len();
+    // Doubled sets by increasing size: Gosper's hack
+    // walks the k-bit masks over the optional letters
+    // in turn, so the first size that yields a feasible
+    // set is the minimum and every vector at that size
+    // is collected before returning.
+    for k in 0..m + 1 {
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut mask = (1 << k) - 1;
+        while mask < (1 << m) {
+            let mut doubled = forced;
+            for j in 0..m {
+                if (mask >> j) & 1 == 1 {
+                    doubled = doubled | (1 << opt[j]);
+                }
+            }
+            if acyclic_singles(indeg, d, doubled) {
+                results.push(freq_vector(letters, doubled));
+            }
+            if k == 0 {
+                break;
+            }
+            let c = mask & -mask;
+            let r = mask + c;
+            mask = (((r ^ mask) >> 2) / c) | r;
+        }
+        if results.len() > 0 {
+            results.sort();
+            return results;
+        }
+    }
+    Vec.new()
+}
+
+fn fold_ans(check: i64, ans: Vec[Vec[i64]]) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for v in ans.iter() {
+        for i in 0..26 {
+            c = (c * 131 + v[i]) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let letters14: Vec[char] = "abcdefghijklmn".chars().collect();
+    let mut seed = 3435;
+    let mut check: i64 = 0;
+    for _q in 0..4000 {
+        let d = 12 + next_random(mut seed) % 3;
+        let mut words: Vec[String] = Vec.new();
+        for _w in 0..36 {
+            let mut word = String.new();
+            word.push(letters14[next_random(mut seed) % d]);
+            word.push(letters14[next_random(mut seed) % d]);
+            words.push(word);
+        }
+        check = fold_ans(check, frequencies_of_shortest_supersequences(words));
+    }
+    println(f"4000 queries: checksum {check}");
+}

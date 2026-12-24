@@ -1,0 +1,403 @@
+// LeetCode #3504: Longest Palindrome After
+// Substring Concatenation II -- differential
+// test of the three arms against a literal
+// oracle, with thirteen more properties. Cases
+// are random string pairs from the LCG (seed
+// 3504: lengths in 1..=9 drawn first, s then t,
+// then the letters of s, then of t, each in
+// 'a'..'c' -- the same generation as the arm
+// harnesses).
+
+// ---- longest_palindrome.kara ----
+
+// starts[p] = length of the longest palindrome
+// in b starting at p (starts[n] = 0), from
+// Manacher's odd/even radii d1/d2. A palindrome
+// starting at p with odd center c > p needs
+// c - d1[c] + 1 <= p, and its length 2(c - p) + 1
+// grows with c, so for each p only the rightmost
+// center whose maximal palindrome starts at or
+// before p matters: bucket centers by that left
+// edge and sweep p with a running maximum. Even
+// centers (between c - 1 and c) are the same
+// with left edge c - d2[c] and length 2(c - p).
+fn pal_starts(b: ref Vec[u8]) -> Vec[i64] {
+    let n = b.len();
+    let mut d1 = Vec.filled(n, 0);
+    let mut l = 0;
+    let mut r = -1;
+    for i in 0..n {
+        let mut k = if i > r { 1 } else { d1[l + r - i].min(r - i + 1) };
+        while i - k >= 0 and i + k < n and b[i - k] == b[i + k] {
+            k += 1;
+        }
+        d1[i] = k;
+        if i + k - 1 > r {
+            l = i - k + 1;
+            r = i + k - 1;
+        }
+    }
+    let mut d2 = Vec.filled(n, 0);
+    l = 0;
+    r = -1;
+    for i in 0..n {
+        let mut k = if i > r { 0 } else { d2[l + r - i + 1].min(r - i + 1) };
+        while i - k - 1 >= 0 and i + k < n and b[i - k - 1] == b[i + k] {
+            k += 1;
+        }
+        d2[i] = k;
+        if i + k - 1 > r {
+            l = i - k;
+            r = i + k - 1;
+        }
+    }
+    let mut odd_at = Vec.filled(n, -1);
+    let mut even_at = Vec.filled(n, -1);
+    for c in 0..n {
+        let lo = c - d1[c] + 1;
+        if c > odd_at[lo] {
+            odd_at[lo] = c;
+        }
+        let le = c - d2[c];
+        if c > even_at[le] {
+            even_at[le] = c;
+        }
+    }
+    let mut starts = Vec.filled(n + 1, 0);
+    let mut mo = -1;
+    let mut me = -1;
+    for p in 0..n {
+        mo = mo.max(odd_at[p]);
+        me = me.max(even_at[p]);
+        let odd = 2 * (mo - p) + 1;
+        let even = if me > p { 2 * (me - p) } else { 0 };
+        starts[p] = odd.max(even);
+    }
+    starts
+}
+
+fn a0_longest_palindrome(s: ref String, t: ref String) -> i64 {
+    let sb: Vec[u8] = s.bytes().iter().collect();
+    let tb: Vec[u8] = t.bytes().iter().collect();
+    let n = sb.len();
+    let m = tb.len();
+    let starts = pal_starts(sb);
+    // ends[j] = longest palindrome in t ending at
+    // j (exclusive): a start table on reversed t,
+    // read backwards.
+    let rev_t: Vec[u8] = tb.iter().rev().collect();
+    let rev_starts = pal_starts(rev_t);
+    let mut ends = Vec.filled(m + 1, 0);
+    for j in 0..m + 1 {
+        ends[j] = rev_starts[m - j];
+    }
+    // prev[j] = dp[i + 1][j]; dp[i][j] extends the
+    // match when s[i] == t[j - 1]. Every cell is
+    // also a candidate: 2k matched chars plus the
+    // best middle palindrome on either side. The
+    // k = 0 cells cover using one string alone.
+    let mut best = 0;
+    let mut prev = Vec.filled(m + 1, 0);
+    let mut i = n;
+    while i >= 0 {
+        let mut cur = Vec.filled(m + 1, 0);
+        for j in 0..m + 1 {
+            let k = if i < n and j > 0 and sb[i] == tb[j - 1] {
+                prev[j - 1] + 1
+            } else {
+                0
+            };
+            cur[j] = k;
+            let middle = starts[i + k].max(ends[j - k]);
+            best = best.max(2 * k + middle);
+        }
+        prev = cur;
+        i -= 1;
+    }
+    best
+}
+
+// ---- longest_palindrome_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_palindrome(s: ref String, t: ref String) -> i64 {
+        let sb: Vec[u8] = s.bytes().iter().collect();
+        let tb: Vec[u8] = t.bytes().iter().collect();
+        let n = sb.len();
+        let m = tb.len();
+        // starts[p] = longest palindrome in s
+        // starting at p; ends[j] = longest
+        // palindrome in t ending at j (exclusive).
+        // Expand around each center, recording
+        // every palindrome substring on the way
+        // out.
+        let mut starts = Vec.filled(n + 1, 0);
+        for c in 0..n {
+            let mut lo = c;
+            let mut hi = c;
+            while lo >= 0 and hi < n and sb[lo] == sb[hi] {
+                starts[lo] = starts[lo].max(hi - lo + 1);
+                lo -= 1;
+                hi += 1;
+            }
+            lo = c;
+            hi = c + 1;
+            while lo >= 0 and hi < n and sb[lo] == sb[hi] {
+                starts[lo] = starts[lo].max(hi - lo + 1);
+                lo -= 1;
+                hi += 1;
+            }
+        }
+        let mut ends = Vec.filled(m + 1, 0);
+        for c in 0..m {
+            let mut lo = c;
+            let mut hi = c;
+            while lo >= 0 and hi < m and tb[lo] == tb[hi] {
+                ends[hi + 1] = ends[hi + 1].max(hi - lo + 1);
+                lo -= 1;
+                hi += 1;
+            }
+            lo = c;
+            hi = c + 1;
+            while lo >= 0 and hi < m and tb[lo] == tb[hi] {
+                ends[hi + 1] = ends[hi + 1].max(hi - lo + 1);
+                lo -= 1;
+                hi += 1;
+            }
+        }
+        // dp[i][j] = longest k with
+        // s[i..i+k] == reverse(t[j-k..j]).
+        let mut dp: Vec[Vec[i64]] = [];
+        for _i in 0..n + 1 {
+            dp.push(Vec.filled(m + 1, 0));
+        }
+        let mut i = n - 1;
+        while i >= 0 {
+            for j in 1..m + 1 {
+                if sb[i] == tb[j - 1] {
+                    dp[i][j] = dp[i + 1][j - 1] + 1;
+                }
+            }
+            i -= 1;
+        }
+        let mut best = 0;
+        for i in 0..n + 1 {
+            for j in 0..m + 1 {
+                let k = dp[i][j];
+                let middle = starts[i + k].max(ends[j - k]);
+                best = best.max(2 * k + middle);
+            }
+        }
+        best
+    }
+}
+
+// ---- longest_palindrome_brute.kara ----
+
+// Byte at position p of s[a..a + la] + t[b..b + lb].
+fn concat_byte(
+    sb: ref Vec[u8], a: i64, la: i64,
+    tb: ref Vec[u8], b: i64, p: i64,
+) -> u8 {
+    if p < la { sb[a + p] } else { tb[b + p - la] }
+}
+
+fn is_pal_concat(
+    sb: ref Vec[u8], a: i64, la: i64,
+    tb: ref Vec[u8], b: i64, lb: i64,
+) -> bool {
+    let mut p = 0;
+    let mut q = la + lb - 1;
+    while p < q {
+        if concat_byte(sb, a, la, tb, b, p)
+            != concat_byte(sb, a, la, tb, b, q)
+        {
+            return false;
+        }
+        p += 1;
+        q -= 1;
+    }
+    true
+}
+
+fn a2_longest_palindrome(s: ref String, t: ref String) -> i64 {
+    let sb: Vec[u8] = s.bytes().iter().collect();
+    let tb: Vec[u8] = t.bytes().iter().collect();
+    let n = sb.len();
+    let m = tb.len();
+    let mut best = 0;
+    let mut la = n;
+    while la >= 0 {
+        let mut lb = m;
+        while lb >= 0 {
+            if la + lb > best {
+                for a in 0..n - la + 1 {
+                    for b in 0..m - lb + 1 {
+                        if is_pal_concat(sb, a, la, tb, b, lb) {
+                            best = la + lb;
+                        }
+                    }
+                }
+            }
+            lb -= 1;
+        }
+        la -= 1;
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every substring pair,
+// build the concatenated byte vector outright,
+// and keep the longest that equals its own
+// reverse. No DP, no radii, no two pointers.
+fn oracle(s: ref String, t: ref String) -> i64 {
+    let sb: Vec[u8] = s.bytes().iter().collect();
+    let tb: Vec[u8] = t.bytes().iter().collect();
+    let n = sb.len();
+    let m = tb.len();
+    let mut best = 0;
+    for a in 0..n + 1 {
+        for ae in a..n + 1 {
+            for b in 0..m + 1 {
+                for be in b..m + 1 {
+                    let mut p: Vec[u8] = [];
+                    for i in a..ae {
+                        p.push(sb[i]);
+                    }
+                    for i in b..be {
+                        p.push(tb[i]);
+                    }
+                    let rev: Vec[u8] = p.iter().rev().collect();
+                    if p == rev and p.len() > best {
+                        best = p.len();
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn rev_string(s: ref String) -> String {
+    String.from_utf8(s.bytes().iter().rev().collect()).unwrap()
+}
+
+fn shift_string(s: ref String, by: u8) -> String {
+    String.from_utf8(s.bytes().iter().map(|c| c + by).collect()).unwrap()
+}
+
+fn prefix_string(s: ref String, k: i64) -> String {
+    String.from_utf8(s.bytes().iter().take(k).collect()).unwrap()
+}
+
+fn is_pal_string(s: ref String) -> bool {
+    let b: Vec[u8] = s.bytes().iter().collect();
+    let rev: Vec[u8] = b.iter().rev().collect();
+    b == rev
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    String.from_utf8(
+        (0..n).map(|_| b'a' + (next_random(mut seed) % 3) as u8).collect(),
+    ).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3504;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 9;
+        let m = 1 + next_random(mut seed) % 9;
+        let s = random_string(mut seed, n);
+        let u = random_string(mut seed, m);
+        let want = oracle(s, u);
+        let a0 = a0_longest_palindrome(s, u);
+        let a1 = Solution1.longest_palindrome(s, u);
+        let a2 = a2_longest_palindrome(s, u);
+        t.eqi(a0, want);  // P1 arms = literal oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: at least one letter (both
+        // strings are nonempty), at most both
+        // strings whole.
+        t.yes(want >= 1 and want <= n + m);
+        // P3 one string alone is always an option:
+        // the answer is at least the longest
+        // palindromic substring of s, and of t.
+        t.yes(want >= oracle(s, ""));
+        t.yes(want >= oracle("", u));
+        // P4 appending a letter to either string
+        // only adds substrings, so the answer
+        // never drops.
+        t.yes(a0_longest_palindrome(s.clone() + "a", u) >= want);
+        t.yes(a0_longest_palindrome(s, u.clone() + "a") >= want);
+        // P5 reversal symmetry: reversing a whole
+        // concatenation swaps the roles, so
+        // f(s, t) == f(reverse(t), reverse(s)).
+        t.eqi(a0_longest_palindrome(rev_string(u), rev_string(s)), want);
+        // P6 relabeling both alphabets by the same
+        // shift changes nothing.
+        t.eqi(
+            Solution1.longest_palindrome(shift_string(s, 1u8), shift_string(u, 1u8)),
+            want,
+        );
+        // P7 one repeated letter: both strings
+        // concatenate whole into a palindrome.
+        t.eqi(a2_longest_palindrome("a".repeat(n), "a".repeat(m)), n + m);
+        // P8 disjoint alphabets (t shifted into
+        // 'd'..'f'): no cross pair can match, so
+        // the answer is the better single string.
+        t.eqi(
+            a0_longest_palindrome(s, shift_string(u, 3u8)),
+            oracle(s, "").max(oracle("", u)),
+        );
+        // P9 dropping the last letter of either
+        // string only removes substrings.
+        t.yes(a0_longest_palindrome(prefix_string(s, n - 1), u) <= want);
+        t.yes(a0_longest_palindrome(s, prefix_string(u, m - 1)) <= want);
+        // P10 a string against its own reverse
+        // concatenates whole, both ways round.
+        t.eqi(a0_longest_palindrome(s, rev_string(s)), 2 * n);
+        t.eqi(Solution1.longest_palindrome(rev_string(u), u), 2 * m);
+        // P11 empty strings (out of constraint):
+        // nothing from nothing, and one side empty
+        // leaves that side's longest palindrome.
+        t.eqi(a0_longest_palindrome("", ""), 0);
+        t.eqi(a2_longest_palindrome(s, ""), oracle(s, ""));
+        t.eqi(a2_longest_palindrome("", u), oracle("", u));
+        // P12 the answer is n + m exactly when the
+        // whole concatenation is a palindrome.
+        t.yes((want == n + m) == is_pal_string(s.clone() + u.clone()));
+        // P13 a letter occurring in both strings
+        // gives a length-2 palindrome at least.
+        let common = s.bytes().iter().any(|c| u.bytes().iter().any(|d| d == c));
+        t.yes(not common or want >= 2);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

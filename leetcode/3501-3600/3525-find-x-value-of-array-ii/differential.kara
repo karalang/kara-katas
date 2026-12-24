@@ -1,0 +1,555 @@
+// LeetCode #3525: Find X Value of
+// Array II -- differential test of the
+// three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random from the LCG (seed
+// 3525), generated exactly as in the
+// arms' harness: length in 1..=12, k in
+// 1..=5, values in 1..=10, query count
+// in 1..=12, then per query index, value
+// in 1..=10, start, x.
+
+// ---- find_x_value.kara ----
+
+fn a0_merge_nodes(lp: i64, lc: ref Vec[i64],
+        rp: i64, rc: ref Vec[i64], k: i64)
+        -> (i64, Vec[i64]) {
+    let mut c = lc.clone();
+    for r in 0..k {
+        let t = (lp * r) % k;
+        c[t] = c[t] + rc[r];
+    }
+    ((lp * rp) % k, c)
+}
+
+fn a0_find_x_value(nums: ref Vec[i64], k: i64,
+        queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        for _q in queries.iter() {
+            ans.push(0);
+        }
+        return ans;
+    }
+    let mut size: i64 = 1;
+    while size < n {
+        size = size * 2;
+    }
+    let mut prod = Vec.filled(2 * size, 1 % k);
+    let mut cnt: Vec[Vec[i64]] = [];
+    for _i in 0..2 * size {
+        cnt.push([0, 0, 0, 0, 0]);
+    }
+    for i in 0..n {
+        let v = nums[i] % k;
+        prod[size + i] = v;
+        cnt[size + i][v] = 1;
+    }
+    let mut node = size - 1;
+    while node >= 1 {
+        let (p, c) = a0_merge_nodes(
+            prod[2 * node], cnt[2 * node],
+            prod[2 * node + 1], cnt[2 * node + 1], k);
+        prod[node] = p;
+        cnt[node] = c;
+        node -= 1;
+    }
+    for q in queries.iter() {
+        let index = q[0];
+        let value = q[1];
+        let start = q[2];
+        let x = q[3];
+        // Point update, then rebuild ancestors.
+        let leaf = size + index;
+        let v = value % k;
+        prod[leaf] = v;
+        cnt[leaf] = [0, 0, 0, 0, 0];
+        cnt[leaf][v] = 1;
+        let mut up = leaf / 2;
+        while up >= 1 {
+            let (p, c) = a0_merge_nodes(
+                prod[2 * up], cnt[2 * up],
+                prod[2 * up + 1], cnt[2 * up + 1], k);
+            prod[up] = p;
+            cnt[up] = c;
+            up = up / 2;
+        }
+        // Merge [start, n) in order.
+        let mut left_prod = 1 % k;
+        let mut left_cnt: Vec[i64] = [0, 0, 0, 0, 0];
+        let mut right_prod = 1 % k;
+        let mut right_cnt: Vec[i64] = [0, 0, 0, 0, 0];
+        let mut l = size + start;
+        let mut r = size + n;
+        while l < r {
+            if l % 2 == 1 {
+                let (p, c) = a0_merge_nodes(
+                    left_prod, left_cnt,
+                    prod[l], cnt[l], k);
+                left_prod = p;
+                left_cnt = c;
+                l += 1;
+            }
+            if r % 2 == 1 {
+                r -= 1;
+                let (p, c) = a0_merge_nodes(
+                    prod[r], cnt[r],
+                    right_prod, right_cnt, k);
+                right_prod = p;
+                right_cnt = c;
+            }
+            l = l / 2;
+            r = r / 2;
+        }
+        let (_p, c) = a0_merge_nodes(
+            left_prod, left_cnt,
+            right_prod, right_cnt, k);
+        ans.push(c[x]);
+    }
+    ans
+}
+
+
+// ---- find_x_value_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_x_value(nums: ref Vec[i64], k: i64,
+            queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+        let n = nums.len();
+        let mut ans: Vec[i64] = [];
+        if n == 0 {
+            for _q in queries.iter() {
+                ans.push(0);
+            }
+            return ans;
+        }
+        let mut a = nums.clone();
+        let mut block: i64 = 1;
+        while block * block < n {
+            block += 1;
+        }
+        let nb = (n + block - 1) / block;
+        let mut bprod = Vec.filled(nb, 1 % k);
+        let mut bcnt: Vec[Vec[i64]] = [];
+        for _b in 0..nb {
+            bcnt.push([0, 0, 0, 0, 0]);
+        }
+        // Build every block summary.
+        for b in 0..nb {
+            let lo = b * block;
+            let mut hi = lo + block;
+            if hi > n {
+                hi = n;
+            }
+            let mut run = 1 % k;
+            for i in lo..hi {
+                run = (run * (a[i] % k)) % k;
+                bcnt[b][run] = bcnt[b][run] + 1;
+            }
+            bprod[b] = run;
+        }
+        for q in queries.iter() {
+            let index = q[0];
+            let value = q[1];
+            let start = q[2];
+            let x = q[3];
+            a[index] = value;
+            // Rebuild the updated block.
+            let b = index / block;
+            let lo = b * block;
+            let mut hi = lo + block;
+            if hi > n {
+                hi = n;
+            }
+            bcnt[b] = [0, 0, 0, 0, 0];
+            let mut run = 1 % k;
+            for i in lo..hi {
+                run = (run * (a[i] % k)) % k;
+                bcnt[b][run] = bcnt[b][run] + 1;
+            }
+            bprod[b] = run;
+            // Walk [start, n): partial block
+            // element by element, then whole
+            // blocks via their summaries.
+            let mut cur = 1 % k;
+            let mut count: i64 = 0;
+            let mut i = start;
+            while i < n and i % block != 0 {
+                cur = (cur * (a[i] % k)) % k;
+                if cur == x {
+                    count += 1;
+                }
+                i += 1;
+            }
+            while i < n {
+                let bb = i / block;
+                for r in 0..k {
+                    if (cur * r) % k == x {
+                        count += bcnt[bb][r];
+                    }
+                }
+                cur = (cur * bprod[bb]) % k;
+                i += block;
+            }
+            ans.push(count);
+        }
+        ans
+    }
+}
+
+
+// ---- find_x_value_brute.kara ----
+
+fn a2_find_x_value(nums: ref Vec[i64], k: i64,
+        queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let n = nums.len();
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if n == 0 {
+            ans.push(0);
+            continue;
+        }
+        a[q[0]] = q[1];
+        let start = q[2];
+        let x = q[3];
+        let mut count: i64 = 0;
+        for end in start..n {
+            let mut product: i64 = 1 % k;
+            for i in start..end + 1 {
+                product = (product * (a[i] % k)) % k;
+            }
+            if product == x {
+                count += 1;
+            }
+        }
+        ans.push(count);
+    }
+    ans
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: one direct scan per query.
+// Apply the persistent update to a
+// working copy, then walk from start to
+// the end carrying the running product
+// modulo k and count how often it equals
+// x. No segment tree (the star arm), no
+// block summaries (the solution arm), no
+// per-end recomputation (the brute arm).
+fn oracle(nums: ref Vec[i64], k: i64,
+        queries: ref Vec[Vec[i64]]) -> Vec[i64] {
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        a[q[0]] = q[1];
+        let mut run = 1 % k;
+        let mut count: i64 = 0;
+        for i in q[2]..a.len() {
+            run = (run * (a[i] % k)) % k;
+            if run == q[3] {
+                count += 1;
+            }
+        }
+        ans.push(count);
+    }
+    ans
+}
+
+// Per query, the counts for every residue
+// at once (same scan, tallying all x).
+fn oracle_all(nums: ref Vec[i64], k: i64,
+        queries: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut a = nums.clone();
+    let mut out: Vec[Vec[i64]] = [];
+    for q in queries.iter() {
+        a[q[0]] = q[1];
+        let mut counts: Vec[i64] = [0, 0, 0, 0, 0];
+        let mut run = 1 % k;
+        for i in q[2]..a.len() {
+            run = (run * (a[i] % k)) % k;
+            counts[run] = counts[run] + 1;
+        }
+        out.push(counts);
+    }
+    out
+}
+
+fn vec_eq(a: ref Vec[i64], b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64, Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 5;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 10);
+    }
+    let qn = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..qn {
+        let index = next_random(mut seed) % n;
+        let value = 1 + next_random(mut seed) % 10;
+        let start = next_random(mut seed) % n;
+        let x = next_random(mut seed) % k;
+        queries.push([index, value, start, x]);
+    }
+    (nums, k, queries)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3525;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let nums = case.0;
+        let k = case.1;
+        let queries = case.2;
+        let n = nums.len();
+        let want = oracle(nums, k, queries);
+        let a0 = a0_find_x_value(nums, k, queries);
+        let a1 = Solution1.find_x_value(nums, k, queries);
+        let a2 = a2_find_x_value(nums, k, queries);
+        t.yes(vec_eq(a0, want));  // P1 arms = oracle
+        t.yes(vec_eq(a1, want));
+        t.yes(vec_eq(a2, want));
+        // P2 every answer is between 0 and
+        // the number of choices of end.
+        let mut bounded = true;
+        for i in 0..queries.len() {
+            if want[i] < 0
+                    or want[i] > n - queries[i][2] {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P3 the counts over all residues x
+        // sum to the number of choices of end,
+        // and the x entry is the answer.
+        let all = oracle_all(nums, k, queries);
+        let mut sums_ok = true;
+        for i in 0..queries.len() {
+            let mut total: i64 = 0;
+            for r in 0..k {
+                total += all[i][r];
+            }
+            if total != n - queries[i][2]
+                    or all[i][queries[i][3]] != want[i] {
+                sums_ok = false;
+            }
+        }
+        t.yes(sums_ok);
+        // P4 with k = 1 every product is 0
+        // modulo 1, so each answer is the
+        // number of choices of end.
+        let mut q1: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q1.push([q[0], q[1], q[2], 0]);
+        }
+        let ans1 = a0_find_x_value(nums, 1, q1);
+        let mut k1_ok = true;
+        for i in 0..queries.len() {
+            if ans1[i] != n - queries[i][2] {
+                k1_ok = false;
+            }
+        }
+        t.yes(k1_ok);
+        // P5 if every value (initial and
+        // updated) is a multiple of k, every
+        // prefix product is 0 modulo k: the
+        // answer is all ends when x = 0 and
+        // none otherwise (for k = 1, x is
+        // always 0 and this is P4 again).
+        let nums_mult: Vec[i64] =
+            nums.iter().map(|v| *v * k).collect();
+        let mut q_mult: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q_mult.push([q[0], q[1] * k, q[2], q[3]]);
+        }
+        let ans_mult =
+            Solution1.find_x_value(nums_mult, k, q_mult);
+        let mut mult_ok = true;
+        for i in 0..queries.len() {
+            let expect = if queries[i][3] == 0 {
+                n - queries[i][2]
+            } else {
+                0
+            };
+            if ans_mult[i] != expect {
+                mult_ok = false;
+            }
+        }
+        t.yes(mult_ok);
+        // P6 only residues matter: replacing
+        // every value by its residue (k for a
+        // 0 residue, keeping values positive)
+        // changes no answer.
+        let nums_res: Vec[i64] = nums.iter()
+            .map(|v| if *v % k == 0 { k } else { *v % k })
+            .collect();
+        let mut q_res: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            let rv = if q[1] % k == 0 { k } else { q[1] % k };
+            q_res.push([q[0], rv, q[2], q[3]]);
+        }
+        t.yes(vec_eq(
+            a0_find_x_value(nums_res, k, q_res), want));
+        // P7 adding a multiple of k to every
+        // value likewise changes no residue
+        // and no answer, even at large values.
+        let nums_big: Vec[i64] = nums.iter()
+            .map(|v| *v + k * 1000000).collect();
+        let mut q_big: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q_big.push(
+                [q[0], q[1] + k * 1000000, q[2], q[3]]);
+        }
+        t.yes(vec_eq(
+            Solution1.find_x_value(nums_big, k, q_big),
+            want));
+        // P8 repeating each query immediately
+        // (the same update again) repeats its
+        // answer: the update is idempotent and
+        // the prefix removal does not persist.
+        let mut q_twice: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q_twice.push(q.clone());
+            q_twice.push(q.clone());
+        }
+        let ans_twice = a2_find_x_value(nums, k, q_twice);
+        let mut twice_ok = true;
+        for i in 0..queries.len() {
+            if ans_twice[2 * i] != want[i]
+                    or ans_twice[2 * i + 1] != want[i] {
+                twice_ok = false;
+            }
+        }
+        t.yes(twice_ok);
+        // P9 with start = n - 1 there is one
+        // choice of end, so every answer is
+        // 0 or 1, and the arms still agree
+        // with the oracle on that variant.
+        let mut q_last: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q_last.push([q[0], q[1], n - 1, q[3]]);
+        }
+        let want_last = oracle(nums, k, q_last);
+        let mut last_ok = vec_eq(
+            a0_find_x_value(nums, k, q_last), want_last);
+        for a in want_last.iter() {
+            if *a != 0 and *a != 1 {
+                last_ok = false;
+            }
+        }
+        t.yes(last_ok);
+        // P10 zero absorption: once a prefix
+        // product is 0 modulo k, every longer
+        // prefix product stays 0.
+        let mut state = nums.clone();
+        let mut absorb_ok = true;
+        for q in queries.iter() {
+            state[q[0]] = q[1];
+            let mut run = 1 % k;
+            let mut seen_zero = false;
+            for i in q[2]..n {
+                run = (run * (state[i] % k)) % k;
+                if seen_zero and run != 0 {
+                    absorb_ok = false;
+                }
+                if run == 0 {
+                    seen_zero = true;
+                }
+            }
+        }
+        t.yes(absorb_ok);
+        // P11 appending three ones (the query
+        // indices never touch them) adds three
+        // new choices of end whose prefix
+        // products all equal the full suffix
+        // product, so each answer grows by
+        // exactly 3 or not at all.
+        let mut nums_app = nums.clone();
+        nums_app.push(1);
+        nums_app.push(1);
+        nums_app.push(1);
+        let ans_app = a0_find_x_value(nums_app, k, queries);
+        let mut app_ok = true;
+        for i in 0..queries.len() {
+            let inc = ans_app[i] - want[i];
+            if inc != 0 and inc != 3 {
+                app_ok = false;
+            }
+        }
+        t.yes(app_ok);
+        // P12 a one-element array: the single
+        // choice of end answers 1 exactly when
+        // the updated value's residue is x.
+        let single: Vec[i64] = [nums[0]];
+        let mut q_single: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            q_single.push([0, q[1], 0, q[3]]);
+        }
+        let ans_single =
+            Solution1.find_x_value(single, k, q_single);
+        let mut single_ok = true;
+        for i in 0..queries.len() {
+            let expect = if queries[i][1] % k
+                    == queries[i][3] {
+                1
+            } else {
+                0
+            };
+            if ans_single[i] != expect {
+                single_ok = false;
+            }
+        }
+        t.yes(single_ok);
+        // P13 no queries (out of constraint)
+        // answers the empty array on every arm.
+        let no_queries: Vec[Vec[i64]] = [];
+        t.eqi(a0_find_x_value(nums, k, no_queries).len(), 0);
+        t.eqi(Solution1.find_x_value(
+            nums, k, no_queries).len(), 0);
+        t.eqi(a2_find_x_value(nums, k, no_queries).len(), 0);
+        t.yes(vec_eq(a0, a1));  // P14 arms agree
+        t.yes(vec_eq(a0, a2));
+        for a in want.iter() {
+            check = (check * 131 + *a) % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

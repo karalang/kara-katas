@@ -1,0 +1,3 @@
+module minimum_unlocked_indices_to_sort_nums_bench
+
+go 1.24

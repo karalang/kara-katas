@@ -1,0 +1,184 @@
+// LeetCode #3527: Find the Most Common
+// Response -- the Solution arm: sort
+// (word, day) pairs and scan the runs.
+// Every response becomes a pair of the
+// word and the index of its day; sorting
+// the pairs by word, then by day, groups
+// each word's occurrences together with
+// its days in order. One scan then counts
+// the distinct days in each word's run --
+// a day index equal to the previous one
+// is a same-day repeat and adds nothing
+// -- and keeps the word with the largest
+// distinct-day count, ties broken by the
+// lexicographically smallest word (runs
+// arrive in lexicographic order, so a
+// strictly larger count is the only way
+// a later word replaces the best). No
+// hash table anywhere. O(total responses
+// log total responses) time for the sort,
+// O(total responses) space for the pairs.
+// The out-of-constraint empty survey (or
+// one of empty days) answers "".
+
+struct Solution {}
+
+impl Solution {
+    fn find_common_response(
+            responses: ref Vec[Vec[String]])
+            -> String {
+        let mut pairs: Vec[(String, i64)] = [];
+        for day in 0..responses.len() {
+            for word in responses[day].iter() {
+                pairs.push((word.clone(), day));
+            }
+        }
+        pairs.sort_by(|a, b| {
+            let by_word = a.0.cmp(b.0);
+            if by_word != Ordering.Equal {
+                by_word
+            } else {
+                a.1.cmp(b.1)
+            }
+        });
+        let mut best = String.new();
+        let mut best_count: i64 = 0;
+        let mut i: i64 = 0;
+        while i < pairs.len() {
+            // One word's run: count its
+            // distinct day indices.
+            let word = pairs[i].0.clone();
+            let mut days: i64 = 0;
+            let mut last_day: i64 = -1;
+            while i < pairs.len()
+                    and pairs[i].0 == word {
+                if pairs[i].1 != last_day {
+                    days += 1;
+                    last_day = pairs[i].1;
+                }
+                i += 1;
+            }
+            if days > best_count {
+                best = word;
+                best_count = days;
+            }
+        }
+        best
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// The six-word pool the generated cases
+// draw from: small enough that repeats
+// within a day and ties across days are
+// constant.
+fn pool() -> Vec[String] {
+    ["bad", "good", "great", "notsure",
+        "ok", "fine"]
+}
+
+// One random case: 1..=6 days drawn
+// first, then per day 1..=8 entries,
+// each a pool word.
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[String]] {
+    let words = pool();
+    let days = 1 + next_random(mut seed) % 6;
+    let mut responses: Vec[Vec[String]] = [];
+    for _day in 0..days {
+        let entries =
+            1 + next_random(mut seed) % 8;
+        let mut day: Vec[String] = [];
+        for _entry in 0..entries {
+            let pick =
+                next_random(mut seed) % 6;
+            day.push(words[pick].clone());
+        }
+        responses.push(day);
+    }
+    responses
+}
+
+// The big case: 100 days of 50 entries
+// from the pool, LCG seed 1234567.
+fn big_case() -> Vec[Vec[String]] {
+    let words = pool();
+    let mut seed = 1234567;
+    let mut responses: Vec[Vec[String]] = [];
+    for _day in 0..100 {
+        let mut day: Vec[String] = [];
+        for _entry in 0..50 {
+            let pick =
+                next_random(mut seed) % 6;
+            day.push(words[pick].clone());
+        }
+        responses.push(day);
+    }
+    responses
+}
+
+// Fold an answer into a checksum: each
+// character's code, then the length, as
+// check = (check * 131 + x) % 1000000007.
+fn fold_answer(check: i64, answer: String)
+        -> i64 {
+    let mut folded = check;
+    for ch in answer.chars() {
+        folded = (folded * 131 + (ch as i64))
+            % 1000000007;
+    }
+    (folded * 131 + answer.len()) % 1000000007
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[String]]] = [
+        [["good", "ok", "good", "ok"],
+            ["ok", "bad", "good", "ok", "ok"],
+            ["good"], ["bad"]],
+        [["good", "ok", "good"],
+            ["ok", "bad"], ["bad", "notsure"],
+            ["great", "good"]],
+        [["a"]],
+        [["b", "a"]],
+        [["z", "z", "z"], ["a"], ["a"]],
+        [["good", "good"], ["bad", "bad"],
+            ["good"]],
+        [["ok"], ["ok"], ["bad"], ["bad"],
+            ["great"]],
+        [["aaaaaaaaaa", "b"], ["b"]],
+        [["abc", "abd"], ["abd", "abc"],
+            ["abe"]],
+        [["only", "only", "only"]],
+        [[], []],
+        [["c", "b", "a"], ["a", "b"], ["b"]],
+    ];
+    let mut shown: Vec[String] = [];
+    for responses in cases.iter() {
+        let answer =
+            Solution.find_common_response(responses);
+        if answer.len() == 0 {
+            shown.push("(empty)".to_string());
+        } else {
+            shown.push(answer);
+        }
+    }
+    println(shown.join(" "));
+    println(f"big case: checksum {fold_answer(0, Solution.find_common_response(big_case()))}");
+    // 1000 random cases from the LCG (seed
+    // 3527), generated as in random_case,
+    // each answer folded in by fold_answer.
+    let mut seed = 3527;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let responses = random_case(mut seed);
+        check = fold_answer(check,
+            Solution.find_common_response(responses));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

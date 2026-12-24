@@ -1,0 +1,745 @@
+// LeetCode #3529: Count Cells in
+// Overlapping Horizontal and Vertical
+// Substrings -- differential test of
+// the three arms against an independent
+// oracle, with thirteen more properties.
+// Cases are random grids from the LCG
+// (seed 3529), generated exactly as in
+// the arms' harness: 1..=6 rows, 1..=6
+// columns, cells from the letters a..c,
+// then a pattern of 1..=4 letters from
+// a..c capped at the cell count, so
+// occurrences in both directions are
+// frequent and overlapping.
+
+// ---- count_cells.kara ----
+
+// LeetCode #3529: Count Cells in
+// Overlapping Horizontal and Vertical
+// Substrings -- the star arm: KMP on
+// both flattenings, difference-array
+// marking. Reading the grid row by row
+// (wrapping to the next row, never back
+// to the top) gives one text of length
+// rows * cols; reading it column by
+// column (wrapping to the next column)
+// gives another. A cell counts when it
+// lies in at least one occurrence of
+// the pattern in each text. KMP finds
+// every occurrence in each text in
+// linear time, and each occurrence
+// marks its span with two difference-
+// array updates (+1 at its start, -1
+// just past its end) instead of touching
+// every covered cell, so overlapping
+// occurrences cost O(1) each; one prefix
+// sum per text then says which reading
+// positions are covered. A vertical
+// reading position pos is the cell
+// (pos % rows, pos / rows), so the final
+// scan maps it back to its row-major
+// index and counts the cells covered in
+// both directions. O(rows * cols) time
+// and space. The grid is Vec[String]
+// rows (LeetCode's Vec[Vec[char]] with
+// each row packed into a string). The
+// out-of-constraint empty grid, empty
+// pattern, or pattern longer than the
+// grid answers 0.
+
+fn kmp_prefix(pattern: ref Vec[u8])
+        -> Vec[i64] {
+    let mut pi = Vec.filled(pattern.len(), 0);
+    let mut j: i64 = 0;
+    for i in 1..pattern.len() {
+        while j > 0 and pattern[i] != pattern[j] {
+            j = pi[j - 1];
+        }
+        if pattern[i] == pattern[j] {
+            j += 1;
+        }
+        pi[i] = j;
+    }
+    pi
+}
+
+// Which positions of text lie in at
+// least one occurrence of pattern,
+// found by KMP and marked through a
+// difference array.
+fn kmp_marked(text: ref Vec[u8],
+        pattern: ref Vec[u8],
+        pi: ref Vec[i64]) -> Vec[bool] {
+    let total = text.len();
+    let plen = pattern.len();
+    let mut diff = Vec.filled(total + 1, 0);
+    let mut j: i64 = 0;
+    for i in 0..total {
+        while j > 0 and text[i] != pattern[j] {
+            j = pi[j - 1];
+        }
+        if text[i] == pattern[j] {
+            j += 1;
+        }
+        if j == plen {
+            diff[i + 1 - plen] += 1;
+            diff[i + 1] -= 1;
+            j = pi[j - 1];
+        }
+    }
+    let mut marked = Vec.filled(total, false);
+    let mut cover: i64 = 0;
+    for i in 0..total {
+        cover += diff[i];
+        marked[i] = cover > 0;
+    }
+    marked
+}
+
+fn a0_count_cells(grid: ref Vec[String],
+        pattern: ref String) -> i64 {
+    let rows = grid.len();
+    if rows == 0 {
+        return 0;
+    }
+    let cols = grid[0].bytes().len();
+    let total = rows * cols;
+    let plen = pattern.bytes().len();
+    if cols == 0 or plen == 0 or plen > total {
+        return 0;
+    }
+    let pat: Vec[u8] =
+        pattern.bytes().iter().cloned().collect();
+    let pi = kmp_prefix(pat);
+    let mut horiz_text: Vec[u8] = [];
+    for row in grid.iter() {
+        for b in row.bytes().iter() {
+            horiz_text.push(*b);
+        }
+    }
+    let horiz = kmp_marked(horiz_text, pat, pi);
+    let mut vert_text: Vec[u8] = [];
+    for c in 0..cols {
+        for r in 0..rows {
+            vert_text.push(grid[r].bytes()[c]);
+        }
+    }
+    let vert = kmp_marked(vert_text, pat, pi);
+    let mut answer: i64 = 0;
+    for pos in 0..total {
+        let cell = (pos % rows) * cols + pos / rows;
+        if horiz[cell] and vert[pos] {
+            answer += 1;
+        }
+    }
+    answer
+}
+
+// ---- count_cells_solution.kara ----
+
+// LeetCode #3529: Count Cells in
+// Overlapping Horizontal and Vertical
+// Substrings -- the Solution arm:
+// Z-algorithm on both flattenings,
+// direct marking. Reading the grid row
+// by row (wrapping to the next row,
+// never back to the top) gives one text
+// of length rows * cols; reading it
+// column by column (wrapping to the
+// next column) gives another. A cell
+// counts when it lies in at least one
+// occurrence of the pattern in each
+// text. For each text the Z-algorithm
+// runs on pattern + '#' + text ('#'
+// cannot appear in the lowercase input),
+// and every position whose Z value
+// reaches the pattern length is an
+// occurrence start; unlike the star
+// arm's difference array, each
+// occurrence then marks its covered
+// positions one by one. A vertical
+// reading position pos is the cell
+// (pos % rows, pos / rows), so the
+// final scan maps it back to its
+// row-major index and counts the cells
+// covered in both directions. The
+// Z scans are O(rows * cols); the
+// direct marking adds O(occurrences *
+// pattern length) in the worst case.
+// The grid is Vec[String] rows
+// (LeetCode's Vec[Vec[char]] with each
+// row packed into a string). The
+// out-of-constraint empty grid, empty
+// pattern, or pattern longer than the
+// grid answers 0.
+
+// Which positions of text lie in at
+// least one occurrence of pattern,
+// found by the Z-algorithm on
+// pattern + '#' + text and marked
+// position by position.
+fn z_marked(text: ref Vec[u8],
+        pattern: ref Vec[u8]) -> Vec[bool] {
+    let total = text.len();
+    let plen = pattern.len();
+    let mut combined: Vec[u8] = [];
+    for b in pattern.iter() {
+        combined.push(*b);
+    }
+    combined.push(35);
+    for b in text.iter() {
+        combined.push(*b);
+    }
+    let n = combined.len();
+    let mut z = Vec.filled(n, 0);
+    let mut left: i64 = 0;
+    let mut right: i64 = 0;
+    for i in 1..n {
+        if i <= right {
+            if z[i - left] < right - i + 1 {
+                z[i] = z[i - left];
+            } else {
+                z[i] = right - i + 1;
+            }
+        }
+        while i + z[i] < n
+                and combined[z[i]]
+                    == combined[i + z[i]] {
+            z[i] += 1;
+        }
+        if i + z[i] - 1 > right {
+            left = i;
+            right = i + z[i] - 1;
+        }
+    }
+    let mut marked = Vec.filled(total, false);
+    for start in 0..total - plen + 1 {
+        if z[plen + 1 + start] >= plen {
+            for k in 0..plen {
+                marked[start + k] = true;
+            }
+        }
+    }
+    marked
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_cells(grid: ref Vec[String],
+            pattern: ref String) -> i64 {
+        let rows = grid.len();
+        if rows == 0 {
+            return 0;
+        }
+        let cols = grid[0].bytes().len();
+        let total = rows * cols;
+        let plen = pattern.bytes().len();
+        if cols == 0 or plen == 0
+                or plen > total {
+            return 0;
+        }
+        let pat: Vec[u8] = pattern.bytes()
+            .iter().cloned().collect();
+        let mut horiz_text: Vec[u8] = [];
+        for row in grid.iter() {
+            for b in row.bytes().iter() {
+                horiz_text.push(*b);
+            }
+        }
+        let horiz = z_marked(horiz_text, pat);
+        let mut vert_text: Vec[u8] = [];
+        for c in 0..cols {
+            for r in 0..rows {
+                vert_text.push(grid[r].bytes()[c]);
+            }
+        }
+        let vert = z_marked(vert_text, pat);
+        let mut answer: i64 = 0;
+        for pos in 0..total {
+            let cell =
+                (pos % rows) * cols + pos / rows;
+            if horiz[cell] and vert[pos] {
+                answer += 1;
+            }
+        }
+        answer
+    }
+}
+
+// ---- count_cells_brute.kara ----
+
+// LeetCode #3529: Count Cells in
+// Overlapping Horizontal and Vertical
+// Substrings -- the brute arm: the
+// statement literally. For every start
+// position in the horizontal reading
+// order (row by row, wrapping to the
+// next row, never back to the top),
+// check the pattern against the grid
+// cell by cell, and mark every cell of
+// each match; then do the same for
+// every start position in the vertical
+// reading order (column by column,
+// wrapping to the next column). No
+// flattening into texts, no prefix
+// function, no Z values, no difference
+// array: each start is compared from
+// scratch and each match is marked cell
+// by cell. The answer is the number of
+// cells marked in both directions.
+// O(rows * cols * pattern length) time,
+// O(rows * cols) space for the two mark
+// arrays. The grid is Vec[String] rows
+// (LeetCode's Vec[Vec[char]] with each
+// row packed into a string). The
+// out-of-constraint empty grid, empty
+// pattern, or pattern longer than the
+// grid answers 0.
+
+fn a2_count_cells(grid: ref Vec[String],
+        pattern: ref String) -> i64 {
+    let rows = grid.len();
+    if rows == 0 {
+        return 0;
+    }
+    let cols = grid[0].bytes().len();
+    let total = rows * cols;
+    let plen = pattern.bytes().len();
+    if cols == 0 or plen == 0 or plen > total {
+        return 0;
+    }
+    let pat: Vec[u8] =
+        pattern.bytes().iter().cloned().collect();
+    let mut horiz = Vec.filled(total, false);
+    let mut vert = Vec.filled(total, false);
+    for start in 0..total - plen + 1 {
+        // Horizontal: reading position pos
+        // is the cell (pos / cols, pos %
+        // cols).
+        let mut ok = true;
+        for k in 0..plen {
+            let pos = start + k;
+            if grid[pos / cols].bytes()[pos % cols]
+                    != pat[k] {
+                ok = false;
+            }
+        }
+        if ok {
+            for k in 0..plen {
+                horiz[start + k] = true;
+            }
+        }
+        // Vertical: reading position pos is
+        // the cell (pos % rows, pos / rows).
+        let mut ok_vert = true;
+        for k in 0..plen {
+            let pos = start + k;
+            if grid[pos % rows].bytes()[pos / rows]
+                    != pat[k] {
+                ok_vert = false;
+            }
+        }
+        if ok_vert {
+            for k in 0..plen {
+                let pos = start + k;
+                vert[(pos % rows) * cols
+                    + pos / rows] = true;
+            }
+        }
+    }
+    let mut answer: i64 = 0;
+    for cell in 0..total {
+        if horiz[cell] and vert[cell] {
+            answer += 1;
+        }
+    }
+    answer
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle, per cell rather than per
+// start: a cell is covered in one
+// direction when some offset of the
+// pattern can sit on it, i.e. the
+// occurrence starting that many reading
+// positions earlier matches the grid
+// cell by cell. No flattening into
+// texts, no KMP, no Z values, no
+// difference array, and no marking of
+// matches (the brute arm) -- each cell
+// is decided on its own. vertical
+// selects the reading order: false is
+// row by row, true is column by column.
+fn oracle_covered(grid: ref Vec[String],
+        pattern: ref String,
+        vertical: bool) -> Vec[bool] {
+    let rows = grid.len();
+    if rows == 0 {
+        return [];
+    }
+    let cols = grid[0].bytes().len();
+    let total = rows * cols;
+    let plen = pattern.bytes().len();
+    let mut covered = Vec.filled(total, false);
+    if cols == 0 or plen == 0 or plen > total {
+        return covered;
+    }
+    let pat: Vec[u8] =
+        pattern.bytes().iter().cloned().collect();
+    for cell in 0..total {
+        let r = cell / cols;
+        let c = cell % cols;
+        let base = if vertical {
+            c * rows + r
+        } else {
+            cell
+        };
+        for offset in 0..plen {
+            let start = base - offset;
+            if start >= 0
+                    and start + plen <= total {
+                let mut ok = true;
+                for k in 0..plen {
+                    let pos = start + k;
+                    let cell_r = if vertical {
+                        pos % rows
+                    } else {
+                        pos / cols
+                    };
+                    let cell_c = if vertical {
+                        pos / rows
+                    } else {
+                        pos % cols
+                    };
+                    if grid[cell_r].bytes()[cell_c]
+                            != pat[k] {
+                        ok = false;
+                    }
+                }
+                if ok {
+                    covered[cell] = true;
+                }
+            }
+        }
+    }
+    covered
+}
+
+fn oracle(grid: ref Vec[String],
+        pattern: ref String) -> i64 {
+    let horiz = oracle_covered(grid, pattern,
+        false);
+    let vert = oracle_covered(grid, pattern,
+        true);
+    let mut answer: i64 = 0;
+    for cell in 0..horiz.len() {
+        if horiz[cell] and vert[cell] {
+            answer += 1;
+        }
+    }
+    answer
+}
+
+fn covered_count(grid: ref Vec[String],
+        pattern: ref String,
+        vertical: bool) -> i64 {
+    let covered = oracle_covered(grid, pattern,
+        vertical);
+    let mut count: i64 = 0;
+    for cell in 0..covered.len() {
+        if covered[cell] {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn transpose(grid: ref Vec[String])
+        -> Vec[String] {
+    let rows = grid.len();
+    let cols = grid[0].bytes().len();
+    let mut out: Vec[String] = [];
+    for c in 0..cols {
+        let mut bytes: Vec[u8] = [];
+        for r in 0..rows {
+            bytes.push(grid[r].bytes()[c]);
+        }
+        out.push(String.from_utf8(bytes).unwrap());
+    }
+    out
+}
+
+// The grid rotated 180 degrees: rows in
+// reverse order, each row reversed.
+fn rotate180(grid: ref Vec[String])
+        -> Vec[String] {
+    let rows = grid.len();
+    let cols = grid[0].bytes().len();
+    let mut out: Vec[String] = [];
+    for i in 0..rows {
+        let mut bytes: Vec[u8] = [];
+        for j in 0..cols {
+            bytes.push(
+                grid[rows - 1 - i]
+                    .bytes()[cols - 1 - j]);
+        }
+        out.push(String.from_utf8(bytes).unwrap());
+    }
+    out
+}
+
+fn reversed_text(text: ref String) -> String {
+    let bytes = text.bytes();
+    let mut out: Vec[u8] = [];
+    for i in 0..bytes.len() {
+        out.push(bytes[bytes.len() - 1 - i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// The letters a..c cycled a -> b -> c
+// -> a. Only applied to generated grids
+// and patterns, whose letters are a..c.
+fn shifted_text(text: ref String) -> String {
+    let mut out: Vec[u8] = [];
+    for b in text.bytes().iter() {
+        if *b == 99 {
+            out.push(97);
+        } else {
+            out.push(*b + 1);
+        }
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn shifted_grid(grid: ref Vec[String])
+        -> Vec[String] {
+    let mut out: Vec[String] = [];
+    for row in grid.iter() {
+        out.push(shifted_text(row));
+    }
+    out
+}
+
+// The horizontal reading of the grid as
+// one string, and the vertical reading.
+fn flat_horiz(grid: ref Vec[String]) -> String {
+    let mut bytes: Vec[u8] = [];
+    for row in grid.iter() {
+        for b in row.bytes().iter() {
+            bytes.push(*b);
+        }
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn flat_vert(grid: ref Vec[String]) -> String {
+    let rows = grid.len();
+    let cols = grid[0].bytes().len();
+    let mut bytes: Vec[u8] = [];
+    for c in 0..cols {
+        for r in 0..rows {
+            bytes.push(grid[r].bytes()[c]);
+        }
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn count_letter(grid: ref Vec[String],
+        letter: u8) -> i64 {
+    let mut count: i64 = 0;
+    for row in grid.iter() {
+        for b in row.bytes().iter() {
+            if *b == letter {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+fn repeat_a(n: i64) -> String {
+    let mut bytes: Vec[u8] = [];
+    for _i in 0..n {
+        bytes.push(97);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case, generated exactly as
+// in the arms' harness.
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], String) {
+    let rows = 1 + next_random(mut seed) % 6;
+    let cols = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[String] = [];
+    for _row in 0..rows {
+        let mut bytes: Vec[u8] = [];
+        for _col in 0..cols {
+            let pick = next_random(mut seed) % 3;
+            bytes.push(97 + pick as u8);
+        }
+        grid.push(String.from_utf8(bytes).unwrap());
+    }
+    let mut plen = 1 + next_random(mut seed) % 4;
+    if plen > rows * cols {
+        plen = rows * cols;
+    }
+    let mut pat_bytes: Vec[u8] = [];
+    for _i in 0..plen {
+        let pick = next_random(mut seed) % 3;
+        pat_bytes.push(97 + pick as u8);
+    }
+    (grid, String.from_utf8(pat_bytes).unwrap())
+}
+
+fn fold(check: i64, answer: i64) -> i64 {
+    (check * 131 + answer) % 1000000007
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3529;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, pattern) =
+            random_case(mut seed);
+        let rows = grid.len();
+        let cols = grid[0].bytes().len();
+        let total = rows * cols;
+        let plen = pattern.bytes().len();
+        let want = oracle(grid, pattern);
+        let a0 = a0_count_cells(grid, pattern);
+        let a1 = Solution1.count_cells(grid,
+            pattern);
+        let a2 = a2_count_cells(grid, pattern);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 the answer is between 0 and
+        // the number of cells.
+        t.yes(want >= 0 and want <= total);
+        // P3 the answer is at most the
+        // number of cells covered in either
+        // direction alone.
+        let horiz_count =
+            covered_count(grid, pattern, false);
+        let vert_count =
+            covered_count(grid, pattern, true);
+        t.yes(want <= horiz_count);
+        t.yes(want <= vert_count);
+        // P4 transposing the grid swaps the
+        // two reading orders, so the answer
+        // is unchanged.
+        t.eqi(Solution1.count_cells(
+            transpose(grid), pattern), want);
+        // P5 rotating the grid 180 degrees
+        // reverses both readings, so the
+        // reversed pattern on the rotated
+        // grid gives the same answer.
+        t.eqi(a2_count_cells(rotate180(grid),
+            reversed_text(pattern)), want);
+        // P6 cycling the letters a -> b ->
+        // c -> a in both grid and pattern
+        // changes nothing.
+        t.eqi(a0_count_cells(shifted_grid(grid),
+            shifted_text(pattern)), want);
+        // P7 a one-letter pattern covers a
+        // cell in both directions exactly
+        // when the cell holds that letter.
+        t.eqi(a0_count_cells(grid, "a"),
+            count_letter(grid, 97));
+        // P8 with the pattern equal to the
+        // whole horizontal reading, every
+        // cell is covered horizontally, so
+        // the answer is the vertically
+        // covered count for that pattern;
+        // symmetrically for the vertical
+        // reading.
+        let whole_h = flat_horiz(grid);
+        t.eqi(Solution1.count_cells(grid, whole_h),
+            covered_count(grid, whole_h, true));
+        let whole_v = flat_vert(grid);
+        t.eqi(a2_count_cells(grid, whole_v),
+            covered_count(grid, whole_v, false));
+        // P9 the grid flattened into one row
+        // reads the same both ways, so the
+        // answer is the horizontally covered
+        // count; the vertical reading
+        // stacked into one column reads the
+        // same both ways, so the answer is
+        // the vertically covered count.
+        t.eqi(a0_count_cells([whole_h.clone()], pattern),
+            horiz_count);
+        let mut one_col: Vec[String] = [];
+        for b in whole_v.bytes().iter() {
+            let mut bytes: Vec[u8] = [];
+            bytes.push(*b);
+            one_col.push(
+                String.from_utf8(bytes).unwrap());
+        }
+        t.eqi(Solution1.count_cells(one_col,
+            pattern), vert_count);
+        // P10 a letter that never appears,
+        // and a pattern longer than the
+        // grid, both answer 0.
+        t.eqi(a0_count_cells(grid, "z"), 0);
+        t.eqi(a2_count_cells(grid,
+            repeat_a(total + 1)), 0);
+        // P11 a positive answer needs an
+        // occurrence in each direction.
+        t.yes(want == 0
+            or (horiz_count > 0
+                and vert_count > 0));
+        // P12 on an all-a grid, an all-a
+        // pattern of the same length covers
+        // every cell in both directions.
+        let mut all_a: Vec[String] = [];
+        for _row in 0..rows {
+            all_a.push(repeat_a(cols));
+        }
+        t.eqi(a0_count_cells(all_a,
+            repeat_a(plen)), total);
+        // P13 the empty grid and the empty
+        // pattern (both out of constraint)
+        // answer 0 on every arm.
+        let empty_grid: Vec[String] = [];
+        t.eqi(a0_count_cells(empty_grid,
+            pattern), 0);
+        t.eqi(Solution1.count_cells(empty_grid,
+            pattern), 0);
+        t.eqi(a2_count_cells(empty_grid,
+            pattern), 0);
+        let empty_pattern = String.new();
+        t.eqi(a0_count_cells(grid,
+            empty_pattern), 0);
+        t.eqi(Solution1.count_cells(grid,
+            empty_pattern), 0);
+        t.eqi(a2_count_cells(grid,
+            empty_pattern), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = fold(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

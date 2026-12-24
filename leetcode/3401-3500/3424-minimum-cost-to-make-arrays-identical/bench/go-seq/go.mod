@@ -1,0 +1,3 @@
+module minimum_cost_to_make_arrays_identical_bench
+
+go 1.24

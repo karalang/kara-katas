@@ -1,0 +1,252 @@
+// LeetCode #3435: Frequencies of Shortest
+// Supersequences -- the brute arm: enumerate every
+// count vector, shortest first, and test each by
+// constructing an explicit supersequence. A shortest
+// supersequence uses each distinct letter once or
+// twice, so a count vector is a doubled set D; for
+// each candidate (Gosper's hack over k-bit masks,
+// k increasing) the split graph -- first-copy and
+// last-copy nodes per doubled letter, an edge
+// first(u) -> last(v) per word uv -- is topologically
+// ordered into a concrete string, and every word is
+// then checked literally as a subsequence of it.
+// No forced set is precomputed: aa with a single a
+// is a self-loop in the split graph and simply never
+// constructs. The differential's oracle goes one
+// step more literal and enumerates the strings
+// themselves on small alphabets. Vectors are sorted
+// lexicographically for determinism.
+// O(2^d * (d^2 + words * d)) worst case.
+
+fn parse_pairs(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let mut us: Vec[i64] = Vec.new();
+    let mut vs: Vec[i64] = Vec.new();
+    for w in words.iter() {
+        let b = w.bytes();
+        us.push(index_of[b[0] - 97]);
+        vs.push(index_of[b[1] - 97]);
+    }
+    (letters, us, vs)
+}
+
+fn constructible(us: Vec[i64], vs: Vec[i64], d: i64, doubled: i64) -> bool {
+    // Split each doubled letter x into a first-copy
+    // node 2x and a last-copy node 2x + 1 (a single
+    // letter is just node 2x). A word u -> v needs the
+    // first u before the last v, and a doubled letter
+    // needs its first copy before its last, so those
+    // are the edges; a topological order of the split
+    // graph is an explicit supersequence with these
+    // counts, which is then checked literally, word by
+    // word, as a subsequence test. A self word aa with
+    // a single is a self-loop here and never orders.
+    let n = 2 * d;
+    let mut indeg: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..d {
+        if (doubled >> i) & 1 == 1 {
+            indeg[2 * i + 1] = indeg[2 * i + 1] | (1 << (2 * i));
+        }
+    }
+    for w in 0..us.len() {
+        let first_u = 2 * us[w];
+        let last_v = 2 * vs[w] + ((doubled >> vs[w]) & 1);
+        indeg[last_v] = indeg[last_v] | (1 << first_u);
+    }
+    let mut alive = 0;
+    for i in 0..d {
+        alive = alive | (1 << (2 * i));
+        if (doubled >> i) & 1 == 1 {
+            alive = alive | (1 << (2 * i + 1));
+        }
+    }
+    let mut seq: Vec[i64] = Vec.new();
+    while alive != 0 {
+        let mut progressed = false;
+        for node in 0..n {
+            if (alive >> node) & 1 == 1 and indeg[node] & alive == 0 {
+                alive = alive - (1 << node);
+                seq.push(node / 2);
+                progressed = true;
+            }
+        }
+        if not progressed {
+            return false;
+        }
+    }
+    for w in 0..us.len() {
+        let mut stage = 0;
+        for x in seq.iter() {
+            if stage == 0 and x == us[w] {
+                stage = 1;
+            } else if stage == 1 and x == vs[w] {
+                stage = 2;
+            }
+        }
+        if stage != 2 {
+            return false;
+        }
+    }
+    true
+}
+
+fn frequencies_of_shortest_supersequences_brute(words: Vec[String]) -> Vec[Vec[i64]] {
+    let parsed = parse_pairs(words);
+    let letters = parsed.0;
+    let us = parsed.1;
+    let vs = parsed.2;
+    let d = letters.len();
+    // Every count vector (each distinct letter once or
+    // twice), shortest first: Gosper's hack walks the
+    // k-bit doubled masks, and the first k with a
+    // constructible vector is the shortest length.
+    for k in 0..d + 1 {
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut mask = (1 << k) - 1;
+        while mask < (1 << d) {
+            if constructible(us, vs, d, mask) {
+                let mut vec: Vec[i64] = Vec.filled(26, 0);
+                for i in 0..d {
+                    vec[letters[i]] = 1 + ((mask >> i) & 1);
+                }
+                results.push(vec);
+            }
+            if k == 0 {
+                break;
+            }
+            let c = mask & -mask;
+            let r = mask + c;
+            mask = (((r ^ mask) >> 2) / c) | r;
+        }
+        if results.len() > 0 {
+            results.sort();
+            return results;
+        }
+    }
+    Vec.new()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show_one(vec: Vec[i64]) -> String {
+    // Compact form: the digits up to the last nonzero
+    // entry (at least one digit), so [1, 2, 0, ...]
+    // prints as 12 and the zero vector as 0.
+    let mut last = 0;
+    for i in 0..26 {
+        if vec[i] != 0 {
+            last = i;
+        }
+    }
+    let digits: Vec[char] = "012".chars().collect();
+    let mut s = String.new();
+    for i in 0..last + 1 {
+        s.push(digits[vec[i]]);
+    }
+    s
+}
+
+fn show(ans: Vec[Vec[i64]]) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for v in ans.iter() {
+        parts.push(show_one(v));
+    }
+    parts.join(";")
+}
+
+fn fold_ans(check: i64, ans: Vec[Vec[i64]]) -> i64 {
+    // Fold the vector count, then every entry of every
+    // vector in sorted order, trailing zeros included.
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for v in ans.iter() {
+        for i in 0..26 {
+            c = (c * 131 + v[i]) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(frequencies_of_shortest_supersequences_brute(["ab", "ba"])),
+        show(frequencies_of_shortest_supersequences_brute(["aa", "ac"])),
+        show(frequencies_of_shortest_supersequences_brute(["aa", "bb", "cc"])),
+        show(frequencies_of_shortest_supersequences_brute([])),
+        show(frequencies_of_shortest_supersequences_brute(["ab"])),
+        show(frequencies_of_shortest_supersequences_brute(["aa"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "bc"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "bc", "ca"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "ba", "cd", "dc"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "ba", "ac", "ca"])),
+        show(frequencies_of_shortest_supersequences_brute(["aa", "ab", "ba"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "ba", "ac", "ca", "bc", "cb"])),
+        show(frequencies_of_shortest_supersequences_brute(["ba", "cb"])),
+        show(frequencies_of_shortest_supersequences_brute(["ab", "ac", "ad"])),
+        show(frequencies_of_shortest_supersequences_brute(["az", "za"])),
+    ];
+    println(shown.join(" | "));
+    // the big case: 16 letters a..p, words i -> i + 1
+    // and i -> i + 4 (mod 16) for every i, 32 words in
+    // all. The shortest supersequences double four
+    // letters (length 20); only the count, the length
+    // and the first and last vectors in sorted order
+    // are printed, since there are dozens of vectors.
+    let letters16: Vec[char] = "abcdefghijklmnop".chars().collect();
+    let mut big: Vec[String] = Vec.new();
+    for i in 0..16 {
+        let mut w1 = String.new();
+        w1.push(letters16[i]);
+        w1.push(letters16[(i + 1) % 16]);
+        big.push(w1);
+        let mut w2 = String.new();
+        w2.push(letters16[i]);
+        w2.push(letters16[(i + 4) % 16]);
+        big.push(w2);
+    }
+    let big_ans = frequencies_of_shortest_supersequences_brute(big);
+    let mut big_len = 0;
+    for i in 0..26 {
+        big_len += big_ans[0][i];
+    }
+    println(f"big case: {big_ans.len()} vectors, length {big_len}, first {show_one(big_ans[0].clone())}, last {show_one(big_ans[big_ans.len() - 1].clone())}");
+    // 2000 random cases: an alphabet of 2..6 letters
+    // and 0..11 words drawn letter by letter, so self
+    // words, duplicate words and absent letters all
+    // occur (duplicates change nothing: the arms dedup
+    // edges in their masks). Small enough for the
+    // brute arm's count-vector enumeration.
+    let letters6: Vec[char] = "abcdef".chars().collect();
+    let mut seed = 3435;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let a = 2 + next_random(mut seed) % 5;
+        let w = next_random(mut seed) % 12;
+        let mut words: Vec[String] = Vec.new();
+        for _v in 0..w {
+            let mut word = String.new();
+            word.push(letters6[next_random(mut seed) % a]);
+            word.push(letters6[next_random(mut seed) % a]);
+            words.push(word);
+        }
+        check = fold_ans(check, frequencies_of_shortest_supersequences_brute(words));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,183 @@
+// LeetCode #3205: Maximum Array Hopping Score I --
+// differential test of the three arms against a literal oracle,
+// with eight more properties. Cases are random arrays from the
+// LCG (2..13 values in 1..1000), the same generation family as
+// each arm's harness, kept small enough for the oracle to
+// enumerate every hop sequence.
+
+// ---- maximum_array_hopping_score_i.kara ----
+
+fn a0_maximum_array_hopping_score_i(nums: Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    let mut total: i64 = 0;
+    for i in (1..nums.len()).rev() {
+        best = best.max(nums[i]);
+        total += best;
+    }
+    total
+}
+
+// ---- maximum_array_hopping_score_i_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_array_hopping_score_i(nums: Vec[i64]) -> i64 {
+        let mut records: Vec[(i64, i64)] = Vec.new();
+        let mut best: i64 = 0;
+        for i in (1..nums.len()).rev() {
+            if nums[i] > best {
+                best = nums[i];
+                records.push((i, nums[i]));
+            }
+        }
+        let mut total: i64 = 0;
+        for k in 0..records.len() {
+            let (index, value) = records[k];
+            let left = if k + 1 < records.len() {
+                records[k + 1].0
+            } else {
+                0
+            };
+            total += (index - left) * value;
+        }
+        total
+    }
+}
+
+// ---- maximum_array_hopping_score_i_brute.kara ----
+
+fn a2_maximum_array_hopping_score_i(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut dp: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        let mut best: i64 = 0;
+        for j in 0..i {
+            let candidate = dp[j] + (i - j) * nums[i];
+            if candidate > best {
+                best = candidate;
+            }
+        }
+        dp[i] = best;
+    }
+    dp[n - 1]
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every subset of the intermediate
+// indices as the landing set of a hop sequence, score each
+// sequence literally hop by hop as the statement defines it,
+// and keep the best. No suffix maximum, no DP table -- if the
+// greedy unit-step reading were wrong, this is where it shows.
+fn oracle(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best: i64 = 0;
+    for mask in 0..(1 << (n - 2)) {
+        let mut score: i64 = 0;
+        let mut at: i64 = 0;
+        for i in 1..n - 1 {
+            if (mask >> (i - 1)) & 1 == 1 {
+                score += (i - at) * nums[i];
+                at = i;
+            }
+        }
+        score += (n - 1 - at) * nums[n - 1];
+        if score > best {
+            best = score;
+        }
+    }
+    best
+}
+
+fn scaled(nums: Vec[i64], factor: i64) -> Vec[i64] {
+    nums.iter().map(|v| v * factor).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3205;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = Vec.new();
+        for _v in 0..n {
+            nums.push(1 + next_random(mut seed) % 1000);
+        }
+        let want = oracle(nums);
+        let a0 = a0_maximum_array_hopping_score_i(nums);
+        let a1 = Solution1.maximum_array_hopping_score_i(nums);
+        let a2 = a2_maximum_array_hopping_score_i(nums);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the obvious sequences bound the optimum: the
+        // direct hop and the step-by-step walk from below,
+        // every step paid at the largest landing value from
+        // above.
+        let step_sum: i64 = nums.iter().skip(1).sum();
+        let mut largest: i64 = 0;
+        for i in 1..n {
+            largest = largest.max(nums[i]);
+        }
+        t.yes(want >= (n - 1) * nums[n - 1]);
+        t.yes(want >= step_sum);
+        t.yes(want <= (n - 1) * largest);
+        // P3 scaling the values scales the score.
+        t.eq(a0_maximum_array_hopping_score_i(scaled(nums, 3)), 3 * want);
+        // P4 the starting value is never read: replacing
+        // nums[0] changes nothing.
+        let mut restated = nums.clone();
+        restated[0] = 999999;
+        t.eq(Solution1.maximum_array_hopping_score_i(restated), want);
+        // P5 appending a landing can only help, by at least
+        // the final unit hop onto it from the old last index.
+        let mut appended = nums.clone();
+        appended.push(7);
+        t.yes(a2_maximum_array_hopping_score_i(appended) >= want + 7);
+        // P6 a constant array pays the constant per step.
+        t.eq(a0_maximum_array_hopping_score_i(Vec.filled(n, nums[1])), (n - 1) * nums[1]);
+        // P7 a strictly decreasing array: every suffix
+        // maximum is the step's own landing value, so the
+        // step-by-step walk is already optimal.
+        let mut decreasing: Vec[i64] = Vec.new();
+        let mut decreasing_sum: i64 = 0;
+        for i in 0..n {
+            decreasing.push((n - i) * 10);
+            if i >= 1 {
+                decreasing_sum += (n - i) * 10;
+            }
+        }
+        t.eq(Solution1.maximum_array_hopping_score_i(decreasing), decreasing_sum);
+        // P8 a strictly increasing array: the last value is
+        // every step's suffix maximum, so the direct hop is
+        // optimal.
+        let mut increasing: Vec[i64] = Vec.new();
+        for i in 0..n {
+            increasing.push((i + 1) * 10);
+        }
+        t.eq(a2_maximum_array_hopping_score_i(increasing), (n - 1) * n * 10);
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

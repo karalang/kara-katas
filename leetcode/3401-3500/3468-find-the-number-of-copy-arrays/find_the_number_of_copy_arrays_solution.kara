@@ -1,0 +1,117 @@
+// LeetCode #3468: Find the Number of Copy Arrays --
+// the Solution arm: carry the feasible interval for
+// copy[i] itself along the array. It starts as
+// bounds[0]; stepping to i + 1 shifts the whole
+// interval by the original's difference
+// original[i] - original[i - 1] (the copy must move by
+// the same amount) and then intersects it with
+// bounds[i]. The answer is the size of the interval
+// left at the last position, or 0 when it has emptied.
+// O(n) time, O(1) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn count_arrays(original: Vec[i64], bounds: Vec[Vec[i64]]) -> i64 {
+        let mut mn = bounds[0][0];
+        let mut mx = bounds[0][1];
+        for i in 1..original.len() {
+            let diff = original[i] - original[i - 1];
+            mn = (mn + diff).max(bounds[i][0]);
+            mx = (mx + diff).min(bounds[i][1]);
+        }
+        (mx - mn + 1).max(0)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A random case within the constraints: n in 2..30 and
+// original values in 20..39. One case in four draws its
+// bounds independently (lo in 1..40, width in 0..5), so
+// usually no copy fits; the rest draw a shift in
+// -10..10 and a slack base in 0..5, then set each bound
+// around the shifted original with slack base + 0..2 on
+// each side, so at least that shift fits.
+fn random_case(seed: mut ref i64) -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 29;
+    let mode = next_random(mut seed) % 4;
+    let mut original: Vec[i64] = [];
+    let mut bounds: Vec[Vec[i64]] = [];
+    if mode == 0 {
+        for _i in 0..n {
+            original.push(20 + next_random(mut seed) % 20);
+            let lo = 1 + next_random(mut seed) % 40;
+            bounds.push([lo, lo + next_random(mut seed) % 6]);
+        }
+    } else {
+        let shift = next_random(mut seed) % 21 - 10;
+        let base = next_random(mut seed) % 6;
+        for _i in 0..n {
+            let x = 20 + next_random(mut seed) % 20;
+            original.push(x);
+            let a = base + next_random(mut seed) % 3;
+            let c = base + next_random(mut seed) % 3;
+            bounds.push([x + shift - a, x + shift + c]);
+        }
+    }
+    (original, bounds)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.count_arrays([1, 2, 3, 4], [[1, 2], [2, 3], [3, 4], [4, 5]]),
+        Solution.count_arrays([1, 2, 3, 4], [[1, 10], [2, 9], [3, 8], [4, 7]]),
+        Solution.count_arrays([1, 2, 1, 2], [[1, 1], [2, 3], [3, 3], [2, 3]]),
+        Solution.count_arrays([5, 5], [[5, 5], [5, 5]]),
+        Solution.count_arrays([5, 6], [[5, 5], [7, 7]]),
+        Solution.count_arrays([10, 10], [[1, 100], [1, 100]]),
+        Solution.count_arrays([4, 3, 2, 1], [[4, 5], [3, 4], [2, 3], [1, 2]]),
+        Solution.count_arrays([7, 7, 7], [[5, 9], [6, 8], [7, 7]]),
+        Solution.count_arrays([1000000000, 1], [[999999999, 1000000000], [1, 2]]),
+        Solution.count_arrays([1, 1000000000], [[1, 2], [1, 1000000000]]),
+        Solution.count_arrays([1, 2, 3], [[1, 10], [2, 11], [100, 100]]),
+        Solution.count_arrays([3, 1, 3, 1], [[2, 4], [1, 2], [2, 4], [1, 2]]),
+        Solution.count_arrays([2, 4], [[1, 3], [3, 5]]),
+        Solution.count_arrays([5, 9, 4], [[5, 5], [9, 9], [4, 4]]),
+        Solution.count_arrays([5, 9, 4], [[1, 5], [5, 9], [1, 4]]),
+        Solution.count_arrays([1000000000, 1000000000], [[999999000, 1000000000], [999999000, 1000000000]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" | "));
+    // the big line: n = 10000 (the bench runs the
+    // constraint maximum, 100000; the harness big case
+    // stays smaller so the brute arm candidate scan
+    // remains tractable),
+    // original[i] = 500000 + ((i * 2654435761) % 1000),
+    // bounds[i] = [original[i] - (3 + i % 97),
+    //              original[i] + (4 + (i * 31) % 89)],
+    // so the tightest slacks are 3 and 4 and the answer
+    // is 3 + 4 + 1 = 8.
+    let mut original: Vec[i64] = [];
+    let mut bounds: Vec[Vec[i64]] = [];
+    for i in 0..10000 {
+        let x = 500000 + (i * 2654435761) % 1000;
+        original.push(x);
+        bounds.push([x - (3 + i % 97), x + (4 + (i * 31) % 89)]);
+    }
+    println(f"big case: {Solution.count_arrays(original, bounds)}");
+    // 2000 random cases from the LCG, as random_case above;
+    // the checksum folds in each answer.
+    let mut seed = 3468;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let (original, bounds) = random_case(mut seed);
+        check = fold_check(check, Solution.count_arrays(original, bounds));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

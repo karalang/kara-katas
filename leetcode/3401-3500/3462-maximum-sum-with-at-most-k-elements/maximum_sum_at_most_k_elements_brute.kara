@@ -1,0 +1,133 @@
+// LeetCode #3462: Maximum Sum With at Most K Elements --
+// the brute arm: dynamic programming over exact pick
+// counts, with no greedy choice anywhere. For each row a
+// knapsack over its cells gives the best sum for taking
+// exactly s of them (s up to the row's limit), and those
+// row tables are folded into a running dp[t] = best sum
+// using exactly t elements from the rows so far. The
+// answer is the best dp[t] over t <= k, the "at most" of
+// the statement. Sums are non-negative, so -1 marks
+// unreachable counts.
+
+fn max_sum_brute(grid: Vec[Vec[i64]], limits: Vec[i64], k: i64) -> i64 {
+    // dp[t] = best sum using exactly t elements from the
+    // rows processed so far, -1 when t is unreachable.
+    let mut dp: Vec[i64] = (0..k + 1).map(|_| -1).collect();
+    dp[0] = 0;
+    for i in 0..grid.len() {
+        let limit = limits[i];
+        // best[s] = best sum taking exactly s cells of this
+        // row, by plain knapsack over its cells.
+        let mut best: Vec[i64] = (0..limit + 1).map(|_| -1).collect();
+        best[0] = 0;
+        for v in grid[i].iter() {
+            for s in (0..limit).rev() {
+                if best[s] >= 0 and best[s] + *v > best[s + 1] {
+                    best[s + 1] = best[s] + *v;
+                }
+            }
+        }
+        let mut next: Vec[i64] = (0..k + 1).map(|_| -1).collect();
+        for t in 0..k + 1 {
+            if dp[t] < 0 {
+                continue;
+            }
+            for s in 0..limit + 1 {
+                if t + s <= k and best[s] >= 0
+                    and dp[t] + best[s] > next[t + s] {
+                    next[t + s] = dp[t] + best[s];
+                }
+            }
+        }
+        dp = next;
+    }
+    let mut answer: i64 = 0;
+    for t in 0..k + 1 {
+        if dp[t] > answer {
+            answer = dp[t];
+        }
+    }
+    answer
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// A random case: n, m in 1..6, values in 0..20 (zeros and
+// duplicates are common), each limit in 0..m, and k in
+// 0..sum(limits), as the constraints require.
+fn random_case(seed: mut ref i64) -> (Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 6;
+    let m = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let mut row: Vec[i64] = [];
+        for _j in 0..m {
+            row.push(next_random(mut seed) % 21);
+        }
+        grid.push(row);
+    }
+    let mut limits: Vec[i64] = [];
+    let mut total: i64 = 0;
+    for _i in 0..n {
+        let limit = next_random(mut seed) % (m + 1);
+        limits.push(limit);
+        total += limit;
+    }
+    let k = next_random(mut seed) % (total + 1);
+    (grid, limits, k)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_sum_brute([[1, 2], [3, 4]], [1, 2], 2),
+        max_sum_brute([[5, 3, 7], [8, 2, 6]], [2, 2], 3),
+        max_sum_brute([[5]], [0], 0),
+        max_sum_brute([[5]], [1], 1),
+        max_sum_brute([[0, 0], [0, 0]], [2, 2], 4),
+        max_sum_brute([[9, 1], [4, 6], [2, 8]], [1, 2, 1], 2),
+        max_sum_brute([[3, 3, 3], [1, 1, 1]], [3, 0], 2),
+        max_sum_brute([[10, 9, 8], [1, 1, 1]], [1, 3], 3),
+        max_sum_brute([[5, 4], [3, 2]], [2, 2], 0),
+        max_sum_brute([[100000, 100000], [100000, 100000]], [2, 2], 4),
+        max_sum_brute([[7, 7, 7]], [2], 2),
+        max_sum_brute([[1, 2, 3, 4]], [4], 2),
+        max_sum_brute([[8, 6, 4], [7, 5, 3], [9, 1, 1]], [2, 1, 1], 3),
+        max_sum_brute([[2], [9], [4]], [1, 0, 1], 2),
+        max_sum_brute([[6, 6], [6, 6]], [1, 1], 1),
+        max_sum_brute([[0, 5], [5, 0]], [2, 2], 3),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: a 500 x 500 grid (the constraint
+    // maximum), cell (i, j) holding
+    // ((i * 500 + j) * 2654435761) % 100000, every row's
+    // limit 1 and k = 500, so the answer is the sum of the
+    // 500 row maxima.
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..500 {
+        let mut row: Vec[i64] = [];
+        for j in 0..500 {
+            row.push(((i * 500 + j) * 2654435761) % 100000);
+        }
+        grid.push(row);
+    }
+    let limits: Vec[i64] = (0..500).map(|_| 1).collect();
+    println(f"big case: {max_sum_brute(grid, limits, 500)}");
+    // 2000 random cases from the LCG, as random_case above.
+    let mut seed = 3462;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let (grid, limits, k) = random_case(mut seed);
+        check = fold_check(check, max_sum_brute(grid, limits, k));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -1,0 +1,194 @@
+// LeetCode #3533: Concatenated
+// Divisibility -- the brute arm: the
+// statement literally. The distinct
+// permutations of the multiset are
+// enumerated in lexicographic order --
+// starting from the sorted list and
+// stepping with the classic
+// next-permutation move (find the
+// rightmost ascent, swap with the
+// smallest larger element to its right,
+// reverse the suffix), which visits each
+// distinct arrangement of a multiset
+// with duplicates exactly once -- and
+// each permutation's decimal
+// concatenation is tested by folding
+// its remainder modulo k element by
+// element: appending v multiplies the
+// running remainder by 10^(digits of v)
+// and adds v. The first permutation
+// that folds to 0 is the answer; if the
+// enumeration runs out, []. No subset
+// table, no memo, no pruning.
+// O(n! * n) worst-case time, O(n)
+// space. The out-of-constraint empty
+// list answers [].
+
+fn digit_count(v: i64) -> i64 {
+    let mut d: i64 = 1;
+    let mut x = v;
+    while x >= 10 {
+        x = x / 10;
+        d += 1;
+    }
+    d
+}
+
+fn concatenated_divisibility_brute(
+        nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 { return []; }
+    let mut perm = nums.clone();
+    perm.sort();
+    loop {
+        let mut r: i64 = 0;
+        for i in 0..n {
+            let mut p: i64 = 1 % k;
+            for _j in 0..digit_count(perm[i]) {
+                p = (p * 10) % k;
+            }
+            r = (r * p + perm[i]) % k;
+        }
+        if r == 0 {
+            return perm;
+        }
+        // Next distinct permutation, or
+        // none left.
+        let mut i = n - 2;
+        while i >= 0 and perm[i] >= perm[i + 1] {
+            i -= 1;
+        }
+        if i < 0 {
+            return [];
+        }
+        let mut j = n - 1;
+        while perm[j] <= perm[i] {
+            j -= 1;
+        }
+        let tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+        let mut a = i + 1;
+        let mut b = n - 1;
+        while a < b {
+            let t = perm[a];
+            perm[a] = perm[b];
+            perm[b] = t;
+            a += 1;
+            b -= 1;
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 1..=7 drawn
+// first; each element's magnitude class
+// drawn next (1..=9, 1..=99, or
+// 1..=100000, so duplicates and mixed
+// digit lengths are common); then k in
+// 2..=100.
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        let class = next_random(mut seed) % 3;
+        if class == 0 {
+            nums.push(1 + next_random(mut seed) % 9);
+        } else if class == 1 {
+            nums.push(1 + next_random(mut seed) % 99);
+        } else {
+            nums.push(1 + next_random(mut seed) % 100000);
+        }
+    }
+    let k = 2 + next_random(mut seed) % 99;
+    (nums, k)
+}
+
+// Fold an answer into the checksum: its
+// length first (so [] and [x] differ),
+// then each element.
+fn fold_answer(check: i64, answer: ref Vec[i64])
+        -> i64 {
+    let mut c = (check * 131 + answer.len() + 1)
+        % 1000000007;
+    for v in answer.iter() {
+        c = (c * 131 + *v) % 1000000007;
+    }
+    c
+}
+
+fn show_answer(answer: ref Vec[i64]) -> String {
+    let parts: Vec[String] =
+        answer.iter().map(|v| f"{*v}").collect();
+    let joined = parts.join(",");
+    f"[{joined}]"
+}
+
+fn main() {
+    let ks: Vec[i64] =
+        [5, 10, 5, 5, 5, 1, 5, 8, 11, 10,
+         10, 11, 1, 9, 11, 5, 7, 3];
+    let cases: Vec[Vec[i64]] = [
+        [3, 12, 45],
+        [10, 5],
+        [1, 2, 3],
+        [5],
+        [4],
+        [1],
+        [12, 3, 45],
+        [2, 3],
+        [2, 2],
+        [5, 5, 10],
+        [100000],
+        [20, 2],
+        [3, 1, 2],
+        [99, 99, 99],
+        [100, 10, 1],
+        [],
+        [7, 7, 7, 7],
+        [10, 10, 5],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(show_answer(
+            concatenated_divisibility_brute(cases[i], ks[i])));
+    }
+    println(shown.join(" "));
+    // The big case: 16 cases of n = 8 with
+    // values in 1..=100000 and k in
+    // 90..=100, drawn from the LCG (seed
+    // 1234567: the 8 values, then k), every
+    // answer folded into the checksum.
+    let mut seed = 1234567;
+    let mut check: i64 = 0;
+    for _case in 0..16 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..8 {
+            nums.push(
+                1 + next_random(mut seed) % 100000);
+        }
+        let k = 90 + next_random(mut seed) % 11;
+        check = fold_answer(check,
+            concatenated_divisibility_brute(nums, k));
+    }
+    println(f"big case: checksum {check}");
+    // 1000 random cases from the LCG (seed
+    // 3533), generated as in random_case,
+    // each answer folded in by fold_answer.
+    let mut seed = 3533;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        check = fold_answer(check,
+            concatenated_divisibility_brute(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

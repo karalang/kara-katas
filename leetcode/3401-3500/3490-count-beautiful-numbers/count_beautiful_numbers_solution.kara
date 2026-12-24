@@ -1,0 +1,171 @@
+// LeetCode #3490: Count Beautiful Numbers -- the
+// Solution arm: iterative digit DP, no recursion
+// and no memo table. Count [l, r] as F(r) -
+// F(l - 1). F(x) steps through the digits of x
+// most significant first carrying a Map of loose
+// states -- prefixes already strictly below x --
+// keyed by (started, has_zero, sum, prod) with
+// their counts, plus the single tight prefix that
+// still equals x so far. At each position every
+// loose state extends by all ten digits into the
+// next map, the tight prefix sheds its branches
+// below the bound digit into that map, and then
+// advances along the bound digit itself. After
+// the last digit, the loose states whose product
+// is divisible by their sum (a zero digit leaves
+// product 0, divisible by any positive sum) plus
+// the tight prefix when it qualifies are the
+// count. The product is stored capped exactly as
+// in the star arm: the final sum is at most 81,
+// so prime exponents beyond 2^6, 3^4, 5^2, 7^2
+// cannot affect divisibility by any possible sum
+// and are divided out, keeping prod to a few
+// hundred values. Unlike the star arm there is no
+// pow10 zero shortcut: has_zero states ride along
+// in the map (product 0, one state per sum) until
+// the final tally.
+
+fn capped_product(prod: i64) -> i64 {
+    let mut p = prod;
+    if p == 0 {
+        return 0;
+    }
+    while p % 128 == 0 {
+        p /= 2;
+    }
+    while p % 243 == 0 {
+        p /= 3;
+    }
+    while p % 125 == 0 {
+        p /= 5;
+    }
+    while p % 343 == 0 {
+        p /= 7;
+    }
+    p
+}
+
+// one digit step on a (started, has_zero, sum,
+// prod) state; leading zeros keep the state
+// unstarted with sum 0 and the neutral product 1.
+fn step_state(
+    state: (bool, bool, i64, i64),
+    d: i64,
+) -> (bool, bool, i64, i64) {
+    let (started, has_zero, sum, prod) = state;
+    if not started and d == 0 {
+        (false, false, 0, 1)
+    } else if not started {
+        (true, false, d, d)
+    } else if d == 0 {
+        (true, true, sum, 0)
+    } else {
+        (true, has_zero, sum + d, capped_product(prod * d))
+    }
+}
+
+fn count_upto_iterative(x: i64) -> i64 {
+    if x <= 0 {
+        return 0;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    let mut loose: Map[(bool, bool, i64, i64), i64] = Map.new();
+    let mut tight = (false, false, 0, 1);
+    for pos in 0..digits.len() {
+        let bound = digits[pos];
+        let mut next: Map[(bool, bool, i64, i64), i64] =
+            Map.new();
+        for (state, count) in loose.entries() {
+            for d in 0..10 {
+                *next.entry(step_state(state, d))
+                    .or_insert(0) += count;
+            }
+        }
+        for d in 0..bound {
+            *next.entry(step_state(tight, d))
+                .or_insert(0) += 1;
+        }
+        tight = step_state(tight, bound);
+        loose = next;
+    }
+    let mut total = 0;
+    for (state, count) in loose.entries() {
+        let (started, has_zero, sum, prod) = state;
+        if started and (has_zero or prod % sum == 0) {
+            total += count;
+        }
+    }
+    let (started, has_zero, sum, prod) = tight;
+    if started and (has_zero or prod % sum == 0) {
+        total += 1;
+    }
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn beautiful_numbers(l: i64, r: i64) -> i64 {
+        count_upto_iterative(r) - count_upto_iterative(l - 1)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.beautiful_numbers(10, 20),
+        Solution.beautiful_numbers(1, 15),
+        Solution.beautiful_numbers(1, 1),
+        Solution.beautiful_numbers(1, 9),
+        Solution.beautiful_numbers(10, 10),
+        Solution.beautiful_numbers(11, 11),
+        Solution.beautiful_numbers(22, 22),
+        Solution.beautiful_numbers(100, 100),
+        Solution.beautiful_numbers(101, 101),
+        Solution.beautiful_numbers(111, 111),
+        Solution.beautiful_numbers(123, 123),
+        Solution.beautiful_numbers(1, 100),
+        Solution.beautiful_numbers(19, 19),
+        Solution.beautiful_numbers(36, 36),
+        Solution.beautiful_numbers(100000000, 100000000),
+        Solution.beautiful_numbers(999999999, 999999999),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: the last 200000 numbers below
+    // the constraint maximum (r < 10^9), wide enough
+    // that the brute arm's literal scan is real work
+    // while the digit DP answers from two F calls.
+    println(f"big case: checksum {fold_check(0, Solution.beautiful_numbers(999800000, 999999999))}");
+    // 1000 random cases from the LCG (seed 3490):
+    // l in 1..=5000 and a width in 0..500, so the
+    // brute arm's literal scan finishes while the
+    // ranges still cross hundreds and thousands
+    // boundaries and zero digits are common.
+    let mut seed = 3490;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let l = 1 + next_random(mut seed) % 5000;
+        let r = l + next_random(mut seed) % 500;
+        check = fold_check(
+            check, Solution.beautiful_numbers(l, r),
+        );
+    }
+    println(f"1000 random cases: checksum {check}");
+}

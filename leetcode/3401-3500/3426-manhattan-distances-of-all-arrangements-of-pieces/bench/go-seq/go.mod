@@ -1,0 +1,3 @@
+module manhattan_distances_of_all_arrangements_of_pieces_bench
+
+go 1.24

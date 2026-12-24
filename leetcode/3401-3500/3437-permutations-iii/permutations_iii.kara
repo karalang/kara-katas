@@ -1,0 +1,105 @@
+// LeetCode #3437: Permutations III -- the star arm:
+// backtracking that only ever tries the parity class
+// the next position requires. An alternating
+// permutation of 1..n has no two adjacent elements of
+// the same parity, so once the first element is
+// chosen every later position's parity is forced:
+// position i takes the parity of the first element
+// flipped i times. The search therefore tries, in
+// increasing order, only unused values of the
+// required parity (the first position tries all
+// values, which fixes the pattern), so no dead branch
+// is ever explored and complete permutations come out
+// in lexicographic order with no sort. For odd n the
+// even-first branches die immediately in effect --
+// there is one more odd than even, so an alternating
+// permutation must start and end odd -- but the
+// search discovers that on its own when the evens run
+// out. The output size is o! * e! for odd n and
+// 2 * o! * e! for even n (o odds, e evens), and the
+// work is proportional to the output times n.
+
+fn dfs(n: i64, used: i64, path: mut ref Vec[i64], results: mut ref Vec[Vec[i64]]) {
+    if path.len() == n {
+        results.push(path.clone());
+        return;
+    }
+    // The parity this position requires: either parity
+    // at the first position (need == 2), thereafter the
+    // opposite of the previous element's parity.
+    let need = if path.len() == 0 {
+        2
+    } else {
+        1 - path[path.len() - 1] % 2
+    };
+    for v in 1..n + 1 {
+        if used >> v & 1 == 1 {
+            continue;
+        }
+        if need != 2 and v % 2 != need {
+            continue;
+        }
+        path.push(v);
+        dfs(n, used | 1 << v, mut path, mut results);
+        let _ = path.pop();
+    }
+}
+
+fn permute(n: i64) -> Vec[Vec[i64]] {
+    let mut results: Vec[Vec[i64]] = Vec.new();
+    let mut path: Vec[i64] = Vec.new();
+    dfs(n, 0, mut path, mut results);
+    results
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show_one(perm: Vec[i64]) -> String {
+    let parts: Vec[String] = perm.iter().map(|x| f"{x}").collect();
+    parts.join(",")
+}
+
+fn show(ans: Vec[Vec[i64]]) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for v in ans.iter() {
+        parts.push(show_one(v));
+    }
+    parts.join(";")
+}
+
+fn fold_ans(check: i64, ans: Vec[Vec[i64]]) -> i64 {
+    // Fold the permutation count, then every entry of
+    // every permutation in lexicographic order.
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for v in ans.iter() {
+        for x in v.iter() {
+            c = (c * 131 + x) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [show(permute(4)), show(permute(2)), show(permute(3)), show(permute(1)), show(permute(5))];
+    println(shown.join(" | "));
+    // the big case: n = 10, the constraint maximum.
+    // Five odds and five evens, either starting parity,
+    // so 2 * 5! * 5! = 28800 permutations; only the
+    // count and the first and last are printed.
+    let big_ans = permute(10);
+    println(f"big case: {big_ans.len()} permutations, first {show_one(big_ans[0].clone())}, last {show_one(big_ans[big_ans.len() - 1].clone())}");
+    // 2000 random cases: n in 1..7, small enough for
+    // the brute arm's generate-everything enumeration.
+    let mut seed = 3437;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 7;
+        check = fold_ans(check, permute(n));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

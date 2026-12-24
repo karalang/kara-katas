@@ -1,0 +1,295 @@
+// LeetCode #3453: Separate Squares I --
+// differential test of the three arms against a literal
+// interpolation oracle, with nine more properties. Cases are
+// random square sets from the LCG (1..30 squares, x and y in
+// 0..19, side in 1..10), the same generation as each arm's
+// harness. Float answers are compared to within 1e-6, far
+// above the arms' bisection error and far below the 1e-5 the
+// answer is printed to.
+
+// ---- separate_squares_i.kara ----
+
+fn a0_area_below(squares: Vec[Vec[i64]], line: f64) -> f64 {
+    let mut below = 0.0;
+    for s in squares.iter() {
+        let side = s[2] as f64;
+        let height = (line - s[1] as f64).max(0.0).min(side);
+        below += side * height;
+    }
+    below
+}
+
+fn a0_separate_squares_i(squares: Vec[Vec[i64]]) -> f64 {
+    let mut total = 0.0;
+    let mut lo = squares[0][1] as f64;
+    let mut hi = (squares[0][1] + squares[0][2]) as f64;
+    for s in squares.iter() {
+        let side = s[2] as f64;
+        total += side * side;
+        lo = lo.min(s[1] as f64);
+        hi = hi.max((s[1] + s[2]) as f64);
+    }
+    let half = total / 2.0;
+    for _ in 0..60 {
+        let mid = (lo + hi) / 2.0;
+        if a0_area_below(squares, mid) < half {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}
+
+// ---- separate_squares_i_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn separate_squares_i(squares: Vec[Vec[i64]]) -> f64 {
+        let mut events: Vec[(i64, i64)] = Vec.new();
+        let mut total = 0.0;
+        for s in squares.iter() {
+            events.push((s[1], s[2]));
+            events.push((s[1] + s[2], -s[2]));
+            let side = s[2] as f64;
+            total += side * side;
+        }
+        events.sort_by(|a, b| a.0.cmp(b.0));
+        let half = total / 2.0;
+        let mut width: i64 = 0;
+        let mut below = 0.0;
+        let mut i = 0;
+        while i < events.len() {
+            let y = events[i].0;
+            while i < events.len() and events[i].0 == y {
+                width += events[i].1;
+                i += 1;
+            }
+            if i >= events.len() {
+                break;
+            }
+            let next_y = events[i].0;
+            let segment = width as f64 * (next_y - y) as f64;
+            if width > 0 and below + segment >= half {
+                return y as f64 + (half - below) / width as f64;
+            }
+            below += segment;
+        }
+        events[events.len() - 1].0 as f64
+    }
+}
+
+// ---- separate_squares_i_brute.kara ----
+
+fn a2_literal_area_below(squares: Vec[Vec[i64]], line: f64) -> f64 {
+    let mut below = 0.0;
+    for s in squares.iter() {
+        let mut height = 0.0;
+        if line >= (s[1] + s[2]) as f64 {
+            height = s[2] as f64;
+        } else if line > s[1] as f64 {
+            height = line - s[1] as f64;
+        }
+        below += s[2] as f64 * height;
+    }
+    below
+}
+
+fn a2_separate_squares_i(squares: Vec[Vec[i64]]) -> f64 {
+    let mut total = 0.0;
+    let mut edges: Vec[i64] = Vec.new();
+    for s in squares.iter() {
+        let side = s[2] as f64;
+        total += side * side;
+        edges.push(s[1]);
+        edges.push(s[1] + s[2]);
+    }
+    edges.sort();
+    let half = total / 2.0;
+    let mut lo = edges[0] as f64;
+    let mut hi = edges[edges.len() - 1] as f64;
+    let mut prev = edges[0];
+    for e in edges.iter() {
+        if e == prev {
+            continue;
+        }
+        if a2_literal_area_below(squares, e as f64) >= half {
+            lo = prev as f64;
+            hi = e as f64;
+            break;
+        }
+        prev = e;
+    }
+    for _ in 0..80 {
+        let mid = (lo + hi) / 2.0;
+        if a2_literal_area_below(squares, mid) < half {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    hi
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: evaluate the literal area below at both ends of
+// every interval between consecutive distinct edge heights
+// and interpolate linearly inside the first interval whose
+// top end reaches the half. No arm does this: the star
+// bisects the whole span, the solution accumulates event
+// widths, the brute scans edges then bisects one interval on
+// the area function itself. The slope here comes from two
+// literal evaluations, not from any width bookkeeping.
+fn oracle_area_below(squares: Vec[Vec[i64]], line: f64) -> f64 {
+    squares.iter().map(|s| {
+        let side = s[2] as f64;
+        side * (line - s[1] as f64).max(0.0).min(side)
+    }).sum()
+}
+
+fn oracle(squares: Vec[Vec[i64]]) -> f64 {
+    let mut total = 0.0;
+    let mut edges: Vec[i64] = Vec.new();
+    for s in squares.iter() {
+        let side = s[2] as f64;
+        total += side * side;
+        edges.push(s[1]);
+        edges.push(s[1] + s[2]);
+    }
+    edges.sort();
+    let mut uniq: Vec[i64] = Vec.new();
+    for e in edges.iter() {
+        if uniq.len() == 0 or uniq[uniq.len() - 1] != e {
+            uniq.push(e);
+        }
+    }
+    let half = total / 2.0;
+    for i in 0..uniq.len() - 1 {
+        let a = uniq[i] as f64;
+        let b = uniq[i + 1] as f64;
+        let below_a = oracle_area_below(squares, a);
+        let below_b = oracle_area_below(squares, b);
+        if below_b >= half {
+            let slope = (below_b - below_a) / (b - a);
+            if slope == 0.0 {
+                return a;
+            }
+            return a + (half - below_a) / slope;
+        }
+    }
+    uniq[uniq.len() - 1] as f64
+}
+
+fn total_area(squares: Vec[Vec[i64]]) -> f64 {
+    squares.iter().map(|s| {
+        let side = s[2] as f64;
+        side * side
+    }).sum()
+}
+
+fn x_shifted(squares: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    squares.iter().map(|s| [s[0] + 100, s[1], s[2]]).collect()
+}
+
+fn y_shifted(squares: Vec[Vec[i64]], by: i64) -> Vec[Vec[i64]] {
+    squares.iter().map(|s| [s[0], s[1] + by, s[2]]).collect()
+}
+
+fn scaled_up(squares: Vec[Vec[i64]], factor: i64) -> Vec[Vec[i64]] {
+    squares.iter().map(|s| [s[0] * factor, s[1] * factor, s[2] * factor]).collect()
+}
+
+fn duplicated(squares: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    for s in squares.iter() {
+        out.push(s.clone());
+        out.push(s.clone());
+    }
+    out
+}
+
+fn reversed(squares: Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    squares.iter().rev().cloned().collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn near(mut ref self, a: f64, b: f64) {
+        self.checks += 1;
+        let diff = if a > b { a - b } else { b - a };
+        if diff > 0.000001 { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3453;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut squares: Vec[Vec[i64]] = Vec.new();
+        for _v in 0..n {
+            let x = next_random(mut seed) % 20;
+            let y = next_random(mut seed) % 20;
+            let side = 1 + next_random(mut seed) % 10;
+            squares.push([x, y, side]);
+        }
+        let want = oracle(squares);
+        let a0 = a0_separate_squares_i(squares);
+        let a1 = Solution1.separate_squares_i(squares);
+        let a2 = a2_separate_squares_i(squares);
+        t.near(a0, want);  // P1 arms = interpolation oracle
+        t.near(a1, want);
+        t.near(a2, want);
+        // P2 the answer lies between the lowest bottom edge
+        // and the highest top edge.
+        let mut low = squares[0][1];
+        let mut high = squares[0][1] + squares[0][2];
+        for s in squares.iter() {
+            if s[1] < low { low = s[1]; }
+            if s[1] + s[2] > high { high = s[1] + s[2]; }
+        }
+        t.yes(a0 >= low as f64 - 0.000001);
+        t.yes(a0 <= high as f64 + 0.000001);
+        // P3 at the answer, the literal area below is half
+        // the total (to float tolerance).
+        let total = total_area(squares);
+        let imbalance = 2.0 * oracle_area_below(squares, a0) - total;
+        t.yes(imbalance <= 0.000001 * total and imbalance >= -0.000001 * total);
+        // P4 x coordinates are irrelevant: shifting every
+        // square sideways changes nothing.
+        t.near(Solution1.separate_squares_i(x_shifted(squares)), want);
+        // P5 shifting every square up by 7 shifts the line
+        // up by 7.
+        t.near(a2_separate_squares_i(y_shifted(squares, 7)), want + 7.0);
+        // P6 scaling every coordinate and side by 3 scales
+        // the answer by 3.
+        t.near(a0_separate_squares_i(scaled_up(squares, 3)), want * 3.0);
+        // P7 duplicating every square doubles both areas and
+        // leaves the line where it was.
+        t.near(Solution1.separate_squares_i(duplicated(squares)), want);
+        // P8 a single square is split at its mid-height.
+        let first = ref squares[0];
+        t.near(a2_separate_squares_i([[0, first[1], first[2]]]),
+               first[1] as f64 + first[2] as f64 / 2.0);
+        // P9 the order of the squares does not matter.
+        t.near(a0_separate_squares_i(reversed(squares)), want);
+        t.near(a0, a1);  // P10 arms agree
+        t.near(a0, a2);
+        let scaled_want = (want * 100000.0 + 0.500001) as i64;
+        check = (check * 131 + scaled_want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

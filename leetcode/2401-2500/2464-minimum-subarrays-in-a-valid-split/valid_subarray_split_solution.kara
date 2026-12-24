@@ -1,0 +1,118 @@
+// LeetCode #2464: Minimum Subarrays in a Valid Split --
+// the Solution arm: dynamic programming over prefixes with
+// direct gcd checks. `dp[i]` is the fewest subarrays
+// covering the first `i` elements; from every reachable
+// start `i`, every end `j >= i` whose value shares a gcd
+// above 1 with `nums[i]` offers `dp[i] + 1` to `dp[j + 1]`.
+// No factoring and no table of prime occurrences -- every
+// pair of endpoints is priced, which is the quadratic scan
+// the star arm's table exists to avoid. A `1` can never be
+// an endpoint of a valid subarray, so a `1` at either end
+// of the whole array -- or an interior `1` blocking every
+// cut around it, as in `[3, 11, 1, 5]` -- leaves `dp[n]`
+// unreachable and the answer is -1; with no `1`s the
+// singletons always work. The empty array answers 0, an
+// extension outside the stated constraints. Kara has no standard-library `gcd`,
+// so Euclid's algorithm is hand-rolled (recursively, at top
+// level above the `impl`, since Kara has no nested items).
+// O(n^2 log V) time, O(n) extra space.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn valid_subarray_split(nums: Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut dp: Vec[i64] = Vec.filled(n + 1, n + 1);
+        dp[0] = 0;
+        for i in 0..n {
+            if dp[i] <= n {
+                for j in i..n {
+                    if gcd(nums[i], nums[j]) > 1 and dp[i] + 1 < dp[j + 1] {
+                        dp[j + 1] = dp[i] + 1;
+                    }
+                }
+            }
+        }
+        if dp[n] > n { -1 } else { dp[n] }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 1..12 -- the 1s make
+// some cases impossible and the
+// small values share prime factors often enough that long
+// subarrays and multi-way splits both occur
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.valid_subarray_split([2, 6, 3, 4, 3]),
+        Solution.valid_subarray_split([3, 5]),
+        Solution.valid_subarray_split([1, 2, 1]),
+        Solution.valid_subarray_split([2]),
+        Solution.valid_subarray_split([1]),
+        Solution.valid_subarray_split([6, 1, 6]),
+        Solution.valid_subarray_split([2, 6, 5, 3]),
+        Solution.valid_subarray_split([2, 6, 1, 3]),
+        Solution.valid_subarray_split([3, 5, 7]),
+        Solution.valid_subarray_split([6, 10, 15]),
+        Solution.valid_subarray_split([100000]),
+        Solution.valid_subarray_split([99991, 2]),
+        Solution.valid_subarray_split([99991, 99991]),
+        Solution.valid_subarray_split([1, 6, 10]),
+        Solution.valid_subarray_split([6, 10, 1]),
+        Solution.valid_subarray_split(Vec.new()),
+        Solution.valid_subarray_split([30, 42, 70, 105]),
+        Solution.valid_subarray_split([8, 9, 25, 49]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {1, 2, 3, 6}
+    // (base-4 codes) -- 5461 combos covering impossible end 1s,
+    // interior 1s, coprime neighbours and shared factors
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let d = rest % 4;
+                nums.push(if d == 0 { 1 } else if d == 1 { 2 } else if d == 2 { 3 } else { 6 });
+                rest = rest / 4;
+            }
+            let got = Solution.valid_subarray_split(nums);
+            total += got;
+            check = (check * 131 + got + 2) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, {total} subarrays in all, checksum {check}");
+    let mut seed = 2464;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = Solution.valid_subarray_split(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got + 2) % 1000000007;
+    }
+    println(f"2000 random cases: {total} subarrays in all, checksum {check}");
+}

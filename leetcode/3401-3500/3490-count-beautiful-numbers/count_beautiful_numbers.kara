@@ -1,0 +1,190 @@
+// LeetCode #3490: Count Beautiful Numbers -- the
+// star arm: memoized recursive digit DP. A number
+// is beautiful when its digit product is divisible
+// by its digit sum; a zero digit makes the product
+// 0, which every (positive) digit sum divides, so
+// every number containing a zero digit is
+// beautiful. Count [l, r] as F(r) - F(l - 1),
+// where F(x) walks the digits of x most
+// significant first carrying (pos, tight, started,
+// has_zero, sum, prod): tight keeps the prefix
+// equal to x so far, started records a non-leading
+// digit placed, has_zero records a zero digit in
+// the number proper. Non-tight states are memoized
+// in a Map keyed by the state tuple; a started,
+// has_zero, non-tight state needs no search at
+// all -- every completion is beautiful, so it
+// contributes pow10(remaining) at once. The product
+// is stored capped: the final digit sum is at most
+// 9 * 9 = 81, and divisibility by any sum up to 81
+// depends only on the prime exponents of the
+// product up to 2^6, 3^4, 5^2 and 7^2 (64, 81, 25
+// and 49 are the largest prime powers up to 81),
+// so cap_product divides out any excess factor of
+// 2, 3, 5 or 7. Capping preserves the final test
+// exactly: a sum s <= 81 divides the true product
+// iff it divides the capped one, since s needs no
+// larger exponent than the cap keeps, and the
+// capped product divides the true one. That keeps
+// prod to at most 315 values (the capped exponent
+// combinations) instead of the 3025 exact products
+// of nine non-zero digits.
+
+fn cap_product(prod: i64) -> i64 {
+    let mut p = prod;
+    if p == 0 {
+        return 0;
+    }
+    while p % 128 == 0 {
+        p /= 2;
+    }
+    while p % 243 == 0 {
+        p /= 3;
+    }
+    while p % 125 == 0 {
+        p /= 5;
+    }
+    while p % 343 == 0 {
+        p /= 7;
+    }
+    p
+}
+
+fn pow10(n: i64) -> i64 {
+    let mut result = 1;
+    for _i in 0..n {
+        result *= 10;
+    }
+    result
+}
+
+fn count_upto_rec(
+    digits: Vec[i64],
+    pos: i64,
+    tight: bool,
+    started: bool,
+    has_zero: bool,
+    sum: i64,
+    prod: i64,
+    memo: mut ref Map[(i64, bool, bool, i64, i64), i64],
+) -> i64 {
+    if pos == digits.len() {
+        if started and (has_zero or prod % sum == 0) {
+            return 1;
+        }
+        return 0;
+    }
+    if started and has_zero and not tight {
+        // every completion keeps product 0 and a
+        // positive sum, so all of them are beautiful
+        return pow10(digits.len() - pos);
+    }
+    let key = (pos, started, has_zero, sum, prod);
+    if not tight {
+        if let Some(cached) = memo.get(key) {
+            return cached;
+        }
+    }
+    let limit = if tight { digits[pos] } else { 9 };
+    let mut total = 0;
+    for d in 0..limit + 1 {
+        let next_tight = tight and d == limit;
+        if not started and d == 0 {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, false, false,
+                0, 1, mut memo,
+            );
+        } else if not started {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, false,
+                d, d, mut memo,
+            );
+        } else if d == 0 {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, true,
+                sum, 0, mut memo,
+            );
+        } else {
+            total += count_upto_rec(
+                digits, pos + 1, next_tight, true, has_zero,
+                sum + d, cap_product(prod * d), mut memo,
+            );
+        }
+    }
+    if not tight {
+        memo.insert(key, total);
+    }
+    total
+}
+
+fn count_upto(x: i64) -> i64 {
+    if x <= 0 {
+        return 0;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut rest = x;
+    while rest > 0 {
+        digits.push(rest % 10);
+        rest /= 10;
+    }
+    digits.reverse();
+    let mut memo: Map[(i64, bool, bool, i64, i64), i64] =
+        Map.new();
+    count_upto_rec(digits, 0, true, false, false, 0, 1, mut memo)
+}
+
+fn beautiful_numbers(l: i64, r: i64) -> i64 {
+    count_upto(r) - count_upto(l - 1)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        beautiful_numbers(10, 20),
+        beautiful_numbers(1, 15),
+        beautiful_numbers(1, 1),
+        beautiful_numbers(1, 9),
+        beautiful_numbers(10, 10),
+        beautiful_numbers(11, 11),
+        beautiful_numbers(22, 22),
+        beautiful_numbers(100, 100),
+        beautiful_numbers(101, 101),
+        beautiful_numbers(111, 111),
+        beautiful_numbers(123, 123),
+        beautiful_numbers(1, 100),
+        beautiful_numbers(19, 19),
+        beautiful_numbers(36, 36),
+        beautiful_numbers(100000000, 100000000),
+        beautiful_numbers(999999999, 999999999),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: the last 200000 numbers below
+    // the constraint maximum (r < 10^9), wide enough
+    // that the brute arm's literal scan is real work
+    // while the digit DP answers from two F calls.
+    println(f"big case: checksum {fold_check(0, beautiful_numbers(999800000, 999999999))}");
+    // 1000 random cases from the LCG (seed 3490):
+    // l in 1..=5000 and a width in 0..500, so the
+    // brute arm's literal scan finishes while the
+    // ranges still cross hundreds and thousands
+    // boundaries and zero digits are common.
+    let mut seed = 3490;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let l = 1 + next_random(mut seed) % 5000;
+        let r = l + next_random(mut seed) % 500;
+        check = fold_check(check, beautiful_numbers(l, r));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

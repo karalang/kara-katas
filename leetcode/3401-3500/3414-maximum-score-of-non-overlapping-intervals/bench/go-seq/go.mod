@@ -1,0 +1,3 @@
+module maximum_score_of_non_overlapping_intervals_bench
+
+go 1.24

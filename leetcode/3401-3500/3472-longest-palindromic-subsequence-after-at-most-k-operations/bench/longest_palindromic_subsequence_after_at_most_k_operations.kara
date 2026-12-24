@@ -1,0 +1,81 @@
+// LeetCode #3472 bench -- Kara: the star arm
+// (minimum operations for every length in every
+// interval, three rolling flat layers) on 16 random
+// strings of n = 200 (the constraint maximum) from
+// the LCG, letters in a..z, at k = 100 -- below the
+// 13 * 100 = 1300 saturation point, so no call takes
+// the whole-string shortcut and every call sweeps
+// the full interval-by-length table. The checksum
+// folds in each answer.
+
+fn longest_palindromic_subsequence(s: String, k: i64) -> i64 {
+    let codes: Vec[i64] = s
+        .bytes()
+        .iter()
+        .map(|b| (*b - b'a') as i64)
+        .collect();
+    let n = codes.len();
+    if n <= 1 {
+        return n;
+    }
+    if k >= 13 * (n / 2) {
+        return n;
+    }
+    let width = n + 1;
+    let inf = 1000000000;
+    // the empty-interval layer (length 0) and the
+    // singleton layer (length 1)
+    let mut prev2: Vec[i64] = Vec.filled(n * width, inf);
+    let mut prev1: Vec[i64] = Vec.filled(n * width, inf);
+    for i in 0..n {
+        prev2[i * width] = 0;
+        prev1[i * width] = 0;
+        prev1[i * width + 1] = 0;
+    }
+    for length in 2..n + 1 {
+        let mut cur: Vec[i64] = Vec.filled(n * width, inf);
+        for i in 0..n - length + 1 {
+            let j = i + length - 1;
+            let d = (codes[i] - codes[j]).abs();
+            let pair = d.min(26 - d);
+            cur[i * width] = 0;
+            cur[i * width + 1] = 0;
+            for l in 2..length + 1 {
+                let mut best = prev1[i * width + l]
+                    .min(prev1[(i + 1) * width + l]);
+                best = best.min(prev2[(i + 1) * width + l - 2] + pair);
+                cur[i * width + l] = best;
+            }
+        }
+        prev2 = prev1;
+        prev1 = cur;
+    }
+    let mut ans = 0;
+    for l in 0..n + 1 {
+        if prev1[l] <= k {
+            ans = l;
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3472;
+    let mut check: i64 = 0;
+    for _c in 0..16 {
+        let mut bytes: Vec[u8] = [];
+        for _i in 0..200 {
+            bytes.push(b'a' + (next_random(mut seed) % 26) as u8);
+        }
+        let s = String.from_utf8(bytes).unwrap();
+        check = (check * 131
+            + longest_palindromic_subsequence(s, 100))
+            % 1000000007;
+    }
+    println(f"16 random cases: checksum {check}");
+}

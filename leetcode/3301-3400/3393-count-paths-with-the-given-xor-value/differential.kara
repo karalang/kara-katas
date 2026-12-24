@@ -1,0 +1,225 @@
+// LeetCode #3393: Count Paths With the Given XOR Value --
+// differential test of the three arms against a backwards
+// (suffix) DP oracle, with eight more properties. Cases are
+// random grids from the LCG (1..6 rows and columns, values
+// and k in 0..16), the same generation as each arm's harness.
+
+// ---- count_paths_with_the_given_xor_value.kara ----
+
+fn a0_count_paths(grid: Vec[Vec[i64]], k: i64) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut dp: Vec[Vec[i64]] = (0..n).map(|_| Vec.filled(16, 0)).collect();
+    for i in 0..m {
+        for j in 0..n {
+            let mut nxt: Vec[i64] = Vec.filled(16, 0);
+            for x in 0..16 {
+                let above = if i > 0 { dp[j][x] } else { 0 };
+                let left = if j > 0 { dp[j - 1][x] } else { 0 };
+                let base = if i == 0 and j == 0 and x == 0 { 1 } else { 0 };
+                nxt[x ^ grid[i][j]] = (above + left + base) % 1000000007;
+            }
+            dp[j] = nxt;
+        }
+    }
+    dp[n - 1][k]
+}
+
+// ---- count_paths_with_the_given_xor_value_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_paths(grid: Vec[Vec[i64]], k: i64) -> i64 {
+        let mut memo: Map[i64, i64] = Map.new();
+        Solution1.ways(grid, 0, 0, k, mut memo)
+    }
+
+    fn ways(grid: ref Vec[Vec[i64]], i: i64, j: i64, need: i64,
+            memo: mut ref Map[i64, i64]) -> i64 {
+        let m = grid.len();
+        let n = grid[0].len();
+        let rest = need ^ grid[i][j];
+        if i == m - 1 and j == n - 1 {
+            return if rest == 0 { 1 } else { 0 };
+        }
+        let key = (i * n + j) * 16 + need;
+        let seen = memo.get(key);
+        if seen.is_some() {
+            return *seen.unwrap();
+        }
+        let mut total: i64 = 0;
+        if i + 1 < m {
+            total += Solution1.ways(grid, i + 1, j, rest, mut memo);
+        }
+        if j + 1 < n {
+            total += Solution1.ways(grid, i, j + 1, rest, mut memo);
+        }
+        total = total % 1000000007;
+        memo.insert(key, total);
+        total
+    }
+}
+
+// ---- count_paths_with_the_given_xor_value_brute.kara ----
+
+fn a2_walk(grid: ref Vec[Vec[i64]], i: i64, j: i64, acc: i64, k: i64) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let acc = acc ^ grid[i][j];
+    if i == m - 1 and j == n - 1 {
+        return if acc == k { 1 } else { 0 };
+    }
+    let mut total: i64 = 0;
+    if i + 1 < m {
+        total += a2_walk(grid, i + 1, j, acc, k);
+    }
+    if j + 1 < n {
+        total += a2_walk(grid, i, j + 1, acc, k);
+    }
+    total % 1000000007
+}
+
+fn a2_count_paths(grid: Vec[Vec[i64]], k: i64) -> i64 {
+    a2_walk(grid, 0, 0, 0, k)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: a full suffix table filled from the far corner
+// backwards -- suf[i][j][x] counts the completions from
+// (i, j) to the corner whose XOR, this cell included, is x.
+// No arm builds it: the star rolls a row forwards, the
+// solution memoizes a recursion on the XOR still needed, the
+// brute enumerates paths.
+fn oracle(grid: Vec[Vec[i64]], k: i64) -> i64 {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut suf: Vec[Vec[Vec[i64]]] =
+        (0..m).map(|_| (0..n).map(|_| Vec.filled(16, 0)).collect()).collect();
+    for ii in 0..m {
+        let i = m - 1 - ii;
+        for jj in 0..n {
+            let j = n - 1 - jj;
+            for x in 0..16 {
+                if i == m - 1 and j == n - 1 {
+                    suf[i][j][x] = if x == grid[i][j] { 1 } else { 0 };
+                } else {
+                    let down = if i + 1 < m { suf[i + 1][j][x ^ grid[i][j]] } else { 0 };
+                    let right = if j + 1 < n { suf[i][j + 1][x ^ grid[i][j]] } else { 0 };
+                    suf[i][j][x] = (down + right) % 1000000007;
+                }
+            }
+        }
+    }
+    suf[0][0][k]
+}
+
+// the grid with rows and columns swapped: paths transpose to
+// paths through the same cells.
+fn transposed(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    (0..n).map(|j| (0..m).map(|i| grid[i][j]).collect()).collect()
+}
+
+// the grid turned half a turn: paths reverse to paths.
+fn rotated(grid: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    (0..m).map(|i| (0..n).map(|j| grid[m - 1 - i][n - 1 - j]).collect()).collect()
+}
+
+// every cell XOR-ed with c (values stay below 16).
+fn xored(grid: ref Vec[Vec[i64]], c: i64) -> Vec[Vec[i64]] {
+    grid.iter().map(|row| row.iter().map(|v| v ^ c).collect()).collect()
+}
+
+// only the corner cell XOR-ed with c.
+fn corner_xored(grid: ref Vec[Vec[i64]], c: i64) -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    (0..m).map(|i| (0..n).map(|j|
+        if i == 0 and j == 0 { grid[i][j] ^ c } else { grid[i][j] }).collect()).collect()
+}
+
+// the total number of right/down paths, C(m + n - 2, m - 1),
+// built up exactly (the grids here are at most 6 x 6).
+fn total_paths(m: i64, n: i64) -> i64 {
+    let mut total: i64 = 1;
+    for t in 1..m {
+        total = total * (n - 1 + t) / t;
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_grid(seed: mut ref i64, m: i64, n: i64) -> Vec[Vec[i64]] {
+    (0..m).map(|_| (0..n).map(|_| next_random(mut seed) % 16).collect()).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3393;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let k = next_random(mut seed) % 16;
+        let grid = random_grid(mut seed, m, n);
+        let want = oracle(grid, k);
+        let a0 = a0_count_paths(grid, k);
+        let a1 = Solution1.count_paths(grid, k);
+        let a2 = a2_count_paths(grid, k);
+        t.eq(a0, want);  // P1 arms = suffix-DP oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 transposing swaps the roles of right and down;
+        // every path keeps its cells, so the count is kept.
+        t.eq(a0_count_paths(transposed(grid), k), want);
+        // P3 a half turn reverses every path end to end.
+        t.eq(Solution1.count_paths(rotated(grid), k), want);
+        // P4 XOR-ing every cell with c XORs a path total with
+        // c once per cell: with an odd path length the target
+        // moves to k ^ c, with an even one it stays at k.
+        let moved = if (m + n - 1) % 2 == 1 { k ^ 9 } else { k };
+        t.eq(a2_count_paths(xored(grid, 9), moved), want);
+        // P5 the counts over all sixteen targets partition
+        // the paths, so they sum to the path total.
+        let mut sum: i64 = 0;
+        for x in 0..16 {
+            sum += a0_count_paths(grid, x);
+        }
+        t.eq(sum % 1000000007, total_paths(m, n) % 1000000007);
+        // P6 a single row has one path, so it pays out
+        // exactly when the row's XOR is k.
+        let row_xor = grid[0].iter().fold(0, |acc, v| acc ^ v);
+        t.eq(Solution1.count_paths([grid[0].clone()], k),
+             if row_xor == k { 1 } else { 0 });
+        // P7 on an all-zero grid every path totals 0.
+        let zeros: Vec[Vec[i64]] =
+            (0..m).map(|_| Vec.filled(n, 0)).collect();
+        t.eq(a2_count_paths(zeros, 0), total_paths(m, n) % 1000000007);
+        t.eq(a2_count_paths(zeros, 1), 0);
+        // P8 XOR-ing just the corner cell shifts every path
+        // total by c, so the target moves to k ^ c.
+        t.eq(a0_count_paths(corner_xored(grid, 9), k ^ 9), want);
+        t.eq(a0, a1);  // P9 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

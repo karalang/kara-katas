@@ -1,0 +1,3 @@
+module maximize_profit_from_task_assignment_bench
+
+go 1.24

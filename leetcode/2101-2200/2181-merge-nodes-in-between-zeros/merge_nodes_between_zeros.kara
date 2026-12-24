@@ -1,0 +1,125 @@
+// LeetCode #2181: Merge Nodes in Between Zeros --
+// the star arm: a real linked list. The kata adapts the signature
+// to Vec[i64] in and out (see README), but this arm rebuilds the
+// statement's list as shared struct Node values, walks it once
+// accumulating each between-zeros segment, and appends one fresh
+// output node per segment onto a dummy-headed output list, which
+// is then collected back into a Vec. The dummy head means the
+// first emitted segment needs no special case, and the leading
+// zero emits nothing because the running sum is still 0 (segment
+// values are positive, so a zero sum is exactly an empty segment).
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+}
+
+fn build_list(head: Vec[i64]) -> Option[Node] {
+    let dummy = Node { val: 0, next: None };
+    let mut tail = dummy;
+    for v in head.iter() {
+        let node = Node { val: v, next: None };
+        tail.next = Some(node);
+        tail = node;
+    }
+    dummy.next
+}
+
+fn merge_nodes_between_zeros(head: Vec[i64]) -> Vec[i64] {
+    let dummy = Node { val: 0, next: None };
+    let mut tail = dummy;
+    let mut sum: i64 = 0;
+    let mut current = build_list(head);
+    loop {
+        match current {
+            Some(node) => {
+                if node.val == 0 {
+                    if sum > 0 {
+                        let out = Node { val: sum, next: None };
+                        tail.next = Some(out);
+                        tail = out;
+                        sum = 0;
+                    }
+                } else {
+                    sum += node.val;
+                }
+                current = node.next;
+            }
+            None => break,
+        }
+    }
+    let mut result: Vec[i64] = Vec.new();
+    let mut cur = dummy.next;
+    loop {
+        match cur {
+            Some(node) => {
+                result.push(node.val);
+                cur = node.next;
+            }
+            None => break,
+        }
+    }
+    result
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show(v: Vec[i64]) -> String {
+    let parts: Vec[String] = v.iter().map(|x| f"{x}").collect();
+    f"[{parts.join(", ")}]"
+}
+
+fn fold_check(check: i64, out: Vec[i64]) -> i64 {
+    let mut c = (check * 131 + out.len()) % 1000000007;
+    for got in out.iter() {
+        c = (c * 131 + got) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(merge_nodes_between_zeros([0, 3, 1, 0, 4, 5, 2, 0])),
+        show(merge_nodes_between_zeros([0, 1, 0, 3, 0, 2, 2, 0])),
+        show(merge_nodes_between_zeros([0, 1, 0])),
+        show(merge_nodes_between_zeros([0, 1000, 1000, 0])),
+        show(merge_nodes_between_zeros([0, 5, 0, 5, 0, 5, 0])),
+        show(merge_nodes_between_zeros([0, 1, 2, 3, 4, 0])),
+    ];
+    println(shown.join(" "));
+    // the big line: one long list, 10000 values (i % 1000) + 1 for
+    // i in 1..10000, a zero after every 97th value and at both ends.
+    let mut big: Vec[i64] = Vec.new();
+    big.push(0);
+    for i in 1..10001 {
+        big.push(i % 1000 + 1);
+        if i % 97 == 0 { big.push(0); }
+    }
+    big.push(0);
+    let out = merge_nodes_between_zeros(big);
+    let total = out.iter().sum();
+    println(f"big case: {out.len()} segments, sum {total}, checksum {fold_check(0, out)}");
+    // 2000 random lists: 1..8 segments of 1..10 values in 1..1000,
+    // zeros at both ends and between segments.
+    let mut seed = 2181;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let mut head: Vec[i64] = Vec.new();
+        head.push(0);
+        let segments = 1 + next_random(mut seed) % 8;
+        for _seg in 0..segments {
+            let len = 1 + next_random(mut seed) % 10;
+            for _v in 0..len {
+                head.push(1 + next_random(mut seed) % 1000);
+            }
+            head.push(0);
+        }
+        check = fold_check(check, merge_nodes_between_zeros(head));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

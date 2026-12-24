@@ -1,0 +1,649 @@
+// LeetCode #3526: Range XOR Queries
+// with Subarray Reversals --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are
+// random arrays and query lists from
+// the LCG (seed 3526), generated
+// exactly as in the arms' harness:
+// length in 1..=12, values below 16,
+// 1..=20 queries of four draws each.
+
+// ---- range_xor_queries.kara ----
+
+shared struct Node0 {
+    mut val: i64,
+    prio: i64,
+    mut sz: i64,
+    mut xorsum: i64,
+    mut rev: bool,
+    mut left: Option[Node0],
+    mut right: Option[Node0],
+}
+
+fn a0_get_sz(t: ref Option[Node0]) -> i64 {
+    match t {
+        Some(n) => n.sz,
+        None => 0,
+    }
+}
+
+fn a0_get_xor(t: ref Option[Node0]) -> i64 {
+    match t {
+        Some(n) => n.xorsum,
+        None => 0,
+    }
+}
+
+fn a0_upd(t: ref Node0) {
+    t.sz = 1 + a0_get_sz(t.left)
+        + a0_get_sz(t.right);
+    t.xorsum = a0_get_xor(t.left) ^ t.val
+        ^ a0_get_xor(t.right);
+}
+
+fn a0_push(t: ref Node0) {
+    if t.rev {
+        let tmp = t.left;
+        t.left = t.right;
+        t.right = tmp;
+        match t.left {
+            Some(c) => { c.rev = not c.rev; },
+            None => {},
+        }
+        match t.right {
+            Some(c) => { c.rev = not c.rev; },
+            None => {},
+        }
+        t.rev = false;
+    }
+}
+
+// Cut after the first k elements:
+// (first k, the rest).
+fn a0_split(t: Option[Node0], k: i64)
+        -> (Option[Node0], Option[Node0]) {
+    match t {
+        None => (None, None),
+        Some(n) => {
+            a0_push(n);
+            if a0_get_sz(n.left) >= k {
+                let (l, r) = a0_split(n.left, k);
+                n.left = r;
+                a0_upd(n);
+                (l, Some(n))
+            } else {
+                let (l, r) = a0_split(n.right,
+                    k - a0_get_sz(n.left) - 1);
+                n.right = l;
+                a0_upd(n);
+                (Some(n), r)
+            }
+        },
+    }
+}
+
+fn a0_merge(a: Option[Node0], b: Option[Node0])
+        -> Option[Node0] {
+    match a {
+        None => b,
+        Some(x) => match b {
+            None => Some(x),
+            Some(y) => {
+                if x.prio < y.prio {
+                    a0_push(x);
+                    x.right = a0_merge(x.right,
+                        Some(y));
+                    a0_upd(x);
+                    Some(x)
+                } else {
+                    a0_push(y);
+                    y.left = a0_merge(Some(x),
+                        y.left);
+                    a0_upd(y);
+                    Some(y)
+                }
+            },
+        },
+    }
+}
+
+fn a0_get_results(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut root: Option[Node0] = None;
+    for i in 0..nums.len() {
+        root = a0_merge(root, Some(Node0 {
+            val: nums[i],
+            prio: ((i + 1) * 2654435761)
+                % 2147483647,
+            sz: 1,
+            xorsum: nums[i],
+            rev: false,
+            left: None,
+            right: None,
+        }));
+    }
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            let (a, bc) = a0_split(root, q[1]);
+            let (b, c) = a0_split(bc, 1);
+            match b {
+                Some(n) => {
+                    n.val = q[2];
+                    a0_upd(n);
+                },
+                None => {},
+            }
+            root = a0_merge(a, a0_merge(b, c));
+        } else if q[0] == 2 {
+            let (a, bc) = a0_split(root, q[1]);
+            let (b, c) = a0_split(bc,
+                q[2] - q[1] + 1);
+            ans.push(a0_get_xor(b));
+            root = a0_merge(a, a0_merge(b, c));
+        } else {
+            let (a, bc) = a0_split(root, q[1]);
+            let (b, c) = a0_split(bc,
+                q[2] - q[1] + 1);
+            match b {
+                Some(n) => {
+                    n.rev = not n.rev;
+                },
+                None => {},
+            }
+            root = a0_merge(a, a0_merge(b, c));
+        }
+    }
+    ans
+}
+
+
+// ---- range_xor_queries_solution.kara ----
+
+shared struct Chunk {
+    mut data: Vec[i64],
+    mut xorsum: i64,
+    mut rev: bool,
+}
+
+fn chunk_xor(data: ref Vec[i64]) -> i64 {
+    let mut x: i64 = 0;
+    for v in data.iter() {
+        x = x ^ *v;
+    }
+    x
+}
+
+fn chunk_materialize(c: ref Chunk) {
+    if c.rev {
+        let n = c.data.len();
+        for i in 0..n / 2 {
+            let tmp = c.data[i];
+            c.data[i] = c.data[n - 1 - i];
+            c.data[n - 1 - i] = tmp;
+        }
+        c.rev = false;
+    }
+}
+
+// Force a chunk boundary at pos and
+// return the index of the chunk that
+// starts there (chunks.len() at the
+// very end).
+fn chunk_split_at(
+        chunks: mut ref Vec[Chunk],
+        pos: i64) -> i64 {
+    let mut acc: i64 = 0;
+    for i in 0..chunks.len() {
+        let len = chunks[i].data.len();
+        if pos == acc {
+            return i;
+        }
+        if pos < acc + len {
+            chunk_materialize(chunks[i]);
+            let cut = pos - acc;
+            let left_data: Vec[i64] =
+                chunks[i].data.iter()
+                    .take(cut)
+                    .map(|x| *x).collect();
+            let right_data: Vec[i64] =
+                chunks[i].data.iter()
+                    .skip(cut)
+                    .map(|x| *x).collect();
+            let left_xor = chunk_xor(left_data);
+            let left = Chunk {
+                data: left_data,
+                xorsum: left_xor,
+                rev: false,
+            };
+            let right_xor =
+                chunk_xor(right_data);
+            let right = Chunk {
+                data: right_data,
+                xorsum: right_xor,
+                rev: false,
+            };
+            chunks[i] = left;
+            chunks.insert(i + 1, right);
+            return i + 1;
+        }
+        acc += len;
+    }
+    chunks.len()
+}
+
+fn chunk_rebuild(
+        chunks: mut ref Vec[Chunk],
+        width: i64) {
+    let mut flat: Vec[i64] = [];
+    for c in chunks.iter() {
+        chunk_materialize(*c);
+        for v in c.data.iter() {
+            flat.push(*v);
+        }
+    }
+    let mut fresh: Vec[Chunk] = [];
+    let mut i: i64 = 0;
+    while i < flat.len() {
+        let mut data: Vec[i64] = [];
+        let mut j: i64 = 0;
+        while j < width and i + j < flat.len() {
+            data.push(flat[i + j]);
+            j += 1;
+        }
+        let x = chunk_xor(data);
+        fresh.push(Chunk {
+            data: data,
+            xorsum: x,
+            rev: false,
+        });
+        i += width;
+    }
+    *chunks = fresh;
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn get_results(nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = nums.len();
+        let mut width: i64 = 1;
+        while width * width < n {
+            width += 1;
+        }
+        let mut chunks: Vec[Chunk] = [];
+        let mut i: i64 = 0;
+        while i < n {
+            let mut data: Vec[i64] = [];
+            let mut j: i64 = 0;
+            while j < width and i + j < n {
+                data.push(nums[i + j]);
+                j += 1;
+            }
+            let x = chunk_xor(data);
+            chunks.push(Chunk {
+                data: data,
+                xorsum: x,
+                rev: false,
+            });
+            i += width;
+        }
+        let mut ans: Vec[i64] = [];
+        for q in queries.iter() {
+            if q[0] == 1 {
+                let mut acc: i64 = 0;
+                let mut done = false;
+                for c in chunks.iter() {
+                    let len = c.data.len();
+                    if not done
+                            and q[1] < acc + len {
+                        let mut off = q[1] - acc;
+                        if c.rev {
+                            off = len - 1 - off;
+                        }
+                        c.xorsum = c.xorsum
+                            ^ c.data[off] ^ q[2];
+                        c.data[off] = q[2];
+                        done = true;
+                    } else {
+                        acc += len;
+                    }
+                }
+            } else if q[0] == 2 {
+                let lo = chunk_split_at(
+                    mut chunks, q[1]);
+                let hi = chunk_split_at(
+                    mut chunks, q[2] + 1);
+                let mut x: i64 = 0;
+                for k in lo..hi {
+                    x = x ^ chunks[k].xorsum;
+                }
+                ans.push(x);
+            } else {
+                let lo = chunk_split_at(
+                    mut chunks, q[1]);
+                let hi = chunk_split_at(
+                    mut chunks, q[2] + 1);
+                let mut a = lo;
+                let mut b = hi - 1;
+                while a < b {
+                    let tmp = chunks[a];
+                    chunks[a] = chunks[b];
+                    chunks[b] = tmp;
+                    a += 1;
+                    b -= 1;
+                }
+                for k in lo..hi {
+                    chunks[k].rev =
+                        not chunks[k].rev;
+                }
+            }
+            if chunks.len() > 4 * width + 16 {
+                chunk_rebuild(mut chunks, width);
+            }
+        }
+        ans
+    }
+}
+
+
+// ---- range_xor_queries_brute.kara ----
+
+fn a2_get_results(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            a[q[1]] = q[2];
+        } else if q[0] == 2 {
+            let mut x: i64 = 0;
+            for i in q[1]..q[2] + 1 {
+                x = x ^ a[i];
+            }
+            ans.push(x);
+        } else {
+            let mut lo = q[1];
+            let mut hi = q[2];
+            while lo < hi {
+                let tmp = a[lo];
+                a[lo] = a[hi];
+                a[hi] = tmp;
+                lo += 1;
+                hi -= 1;
+            }
+        }
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: an explicit permutation
+// of slots. `order` lists which slot
+// sits at each position and `vals`
+// holds each slot's current value, so
+// a reversal rebuilds the order list
+// by concatenation (prefix, reversed
+// middle, suffix) and never moves a
+// value; an update writes through the
+// permutation; a range XOR folds the
+// values the permutation points at.
+// No treap, no chunks, no in-place
+// swapping of values.
+fn oracle(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    let mut order: Vec[i64] =
+        (0..n).map(|i| i).collect();
+    let mut vals = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        if q[0] == 1 {
+            vals[order[q[1]]] = q[2];
+        } else if q[0] == 2 {
+            let mut x: i64 = 0;
+            for i in q[1]..q[2] + 1 {
+                x = x ^ vals[order[i]];
+            }
+            ans.push(x);
+        } else {
+            let mut fresh: Vec[i64] = [];
+            for i in 0..q[1] {
+                fresh.push(order[i]);
+            }
+            let mut i = q[2];
+            while i >= q[1] {
+                fresh.push(order[i]);
+                i -= 1;
+            }
+            for i in q[2] + 1..n {
+                fresh.push(order[i]);
+            }
+            order = fresh;
+        }
+    }
+    ans
+}
+
+fn eq_vec(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_query(seed: mut ref i64, n: i64,
+        vmod: i64) -> Vec[i64] {
+    let t = 1 + next_random(mut seed) % 3;
+    let x = next_random(mut seed);
+    let y = next_random(mut seed);
+    let v = next_random(mut seed);
+    if t == 1 {
+        [1, x % n, v % vmod]
+    } else {
+        let mut lo = x % n;
+        let mut hi = y % n;
+        if lo > hi {
+            let tmp = lo;
+            lo = hi;
+            hi = tmp;
+        }
+        [t, lo, hi]
+    }
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    let q = 1 + next_random(mut seed) % 20;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        queries.push(random_query(
+            mut seed, n, 16));
+    }
+    (nums, queries)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3526;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let nums = case.0;
+        let queries = case.1;
+        let n = nums.len();
+        let want = oracle(nums, queries);
+        let a0 = a0_get_results(nums, queries);
+        let a1 = Solution1.get_results(
+            nums, queries);
+        let a2 = a2_get_results(nums, queries);
+        t.yes(eq_vec(a0, want));
+        t.yes(eq_vec(a1, want));  // P1
+        t.yes(eq_vec(a2, want));
+        // P2 one answer per type 2 query.
+        let mut type2: i64 = 0;
+        for q in queries.iter() {
+            if q[0] == 2 {
+                type2 += 1;
+            }
+        }
+        t.eqi(want.len(), type2);
+        // P3 values and updates are below
+        // 16, so every XOR is below 16.
+        let mut bounded = true;
+        for x in want.iter() {
+            if *x < 0 or *x >= 16 {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P4 reversing the whole array
+        // twice restores the full XOR.
+        let twice: Vec[Vec[i64]] = [
+            [2, 0, n - 1], [3, 0, n - 1],
+            [3, 0, n - 1], [2, 0, n - 1]];
+        let twice_ans =
+            a0_get_results(nums, twice);
+        t.yes(twice_ans.len() == 2
+            and twice_ans[0] == twice_ans[1]);
+        // P5 after a full reversal the
+        // end positions hold the old ends.
+        let ends: Vec[Vec[i64]] = [
+            [3, 0, n - 1], [2, 0, 0],
+            [2, n - 1, n - 1]];
+        let ends_ans =
+            Solution1.get_results(nums, ends);
+        t.yes(eq_vec(ends_ans,
+            [nums[n - 1], nums[0]]));
+        // P6 an update is read back by a
+        // point query at that index.
+        let upd_q: Vec[Vec[i64]] = [
+            [1, 0, 9], [2, 0, 0]];
+        t.yes(eq_vec(
+            a2_get_results(nums, upd_q), [9]));
+        // P7 the full XOR splits at any
+        // cut: xor(0..m) ^ xor(m+1..n-1).
+        let m = n / 2;
+        let mut split_ok = true;
+        if n >= 2 {
+            let parts: Vec[Vec[i64]] = [
+                [2, 0, m], [2, m + 1, n - 1],
+                [2, 0, n - 1]];
+            let p = a0_get_results(nums, parts);
+            split_ok = (p[0] ^ p[1]) == p[2];
+        }
+        t.yes(split_ok);
+        // P8 reversing one element is a
+        // no-op for the full XOR.
+        let single: Vec[Vec[i64]] = [
+            [3, 0, 0], [2, 0, n - 1]];
+        let mut full: i64 = 0;
+        for x in nums.iter() {
+            full = full ^ *x;
+        }
+        t.yes(eq_vec(
+            a0_get_results(nums, single),
+            [full]));
+        // P9 no type 2 query, no answers.
+        let quiet: Vec[Vec[i64]] = [
+            [1, 0, 5], [3, 0, n - 1]];
+        t.eqi(a1_len(nums, quiet), 0);
+        // P10 reversing inside the queried
+        // range does not change its XOR.
+        let inside: Vec[Vec[i64]] = [
+            [2, 0, n - 1], [3, 0, n - 1],
+            [2, 0, n - 1]];
+        let inside_ans =
+            Solution1.get_results(nums, inside);
+        t.yes(inside_ans.len() == 2
+            and inside_ans[0] == inside_ans[1]);
+        // P11 an update outside the queried
+        // range does not change its XOR
+        // (for n == 1 the range is the
+        // whole array, so check the update
+        // itself instead).
+        let mut outside_ok = true;
+        if n >= 2 {
+            let oq: Vec[Vec[i64]] = [
+                [2, 0, 0], [1, n - 1, 7],
+                [2, 0, 0]];
+            let o = a2_get_results(nums, oq);
+            outside_ok = o[0] == o[1];
+        }
+        t.yes(outside_ok);
+        // P12 XORing every value with a
+        // constant c XORs a length-L range
+        // answer with c when L is odd and
+        // leaves it when L is even; check
+        // the full range with c = 8.
+        let shifted: Vec[i64] = nums.iter()
+            .map(|x| *x ^ 8).collect();
+        let full_q: Vec[Vec[i64]] = [
+            [2, 0, n - 1]];
+        let shifted_ans =
+            a0_get_results(shifted, full_q);
+        let expect_shift =
+            if n % 2 == 1 { full ^ 8 }
+            else { full };
+        t.yes(eq_vec(shifted_ans,
+            [expect_shift]));
+        // P13 empty query list (and empty
+        // array) answer empty on all arms.
+        let no_q: Vec[Vec[i64]] = [];
+        let empty: Vec[i64] = [];
+        t.eqi(a0_get_results(nums, no_q).len(),
+            0);
+        t.eqi(Solution1.get_results(
+            empty, no_q).len(), 0);
+        t.eqi(a2_get_results(empty, no_q).len(),
+            0);
+        t.yes(eq_vec(a0, a1));  // P14 arms agree
+        t.yes(eq_vec(a0, a2));
+        for x in want.iter() {
+            check = (check * 131 + *x)
+                % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
+
+fn a1_len(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) -> i64 {
+    Solution1.get_results(nums, queries).len()
+}

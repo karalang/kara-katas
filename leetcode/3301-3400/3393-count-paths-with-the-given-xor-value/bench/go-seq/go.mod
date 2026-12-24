@@ -1,0 +1,3 @@
+module count_paths_with_the_given_xor_value_bench
+
+go 1.24

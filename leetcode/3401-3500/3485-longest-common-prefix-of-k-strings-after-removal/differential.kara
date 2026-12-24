@@ -1,0 +1,411 @@
+// LeetCode #3485: Longest Common Prefix of K Strings
+// After Removal -- differential test of the three arms
+// against a literal oracle, with twelve more properties.
+// Cases are random small instances from the LCG (seed
+// 3485: n in 1..10, k in 1..n drawn next, then words of
+// length 1..6 over 'abc', so duplicates, prefixes of
+// other words and the k = 1 and k = n edges are all
+// common).
+
+// ---- longest_common_prefix_of_k_strings_after_removal.kara ----
+
+fn a0_longest_common_prefix(words: Vec[String], k: i64) -> Vec[i64] {
+    let n = words.len();
+    let mut max_len = 0;
+    for i in 0..n {
+        max_len = max_len.max(words[i].len());
+    }
+    let mut counts: Map[String, i64] = Map.new();
+    let mut best: Vec[i64] = Vec.filled(max_len + 1, 0);
+    let mut second: Vec[i64] = Vec.filled(max_len + 1, 0);
+    let mut argmax: Vec[String] = Vec.filled(max_len + 1, "");
+    for i in 0..n {
+        for d in 1..words[i].len() + 1 {
+            let prefix = words[i][0..d].to_string();
+            let c = counts.get(prefix.clone()).unwrap_or(0) + 1;
+            counts.insert(prefix.clone(), c);
+            if prefix == argmax[d] {
+                best[d] = c;
+            } else if c > best[d] {
+                second[d] = best[d];
+                best[d] = c;
+                argmax[d] = prefix;
+            } else if c > second[d] {
+                second[d] = c;
+            }
+        }
+    }
+    let mut top = 0;
+    for d in 1..max_len + 1 {
+        if best[d] >= k {
+            top = d;
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for i in 0..n {
+        let mut here = 0;
+        for d in (1..top + 1).rev() {
+            let mut eff = best[d];
+            if d <= words[i].len()
+                and words[i].starts_with(argmax[d].as_str())
+            {
+                eff = second[d].max(best[d] - 1);
+            }
+            if eff >= k {
+                here = d;
+                break;
+            }
+        }
+        ans.push(here);
+    }
+    ans
+}
+
+// ---- longest_common_prefix_of_k_strings_after_removal_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn longest_common_prefix(words: Vec[String], k: i64) -> Vec[i64] {
+        let n = words.len();
+        let mut max_len = 0;
+        for i in 0..n {
+            max_len = max_len.max(words[i].len());
+        }
+        let mut children: Vec[Vec[i64]] = [Vec.filled(26, -1)];
+        let mut count: Vec[i64] = [0];
+        let mut depth: Vec[i64] = [0];
+        for i in 0..n {
+            let bytes: Vec[u8] = words[i].bytes().iter().collect();
+            let mut node = 0;
+            for j in 0..bytes.len() {
+                let c = bytes[j] as i64 - 97;
+                if children[node][c] < 0 {
+                    let fresh = children.len();
+                    children[node][c] = fresh;
+                    children.push(Vec.filled(26, -1));
+                    count.push(0);
+                    depth.push(j + 1);
+                }
+                node = children[node][c];
+                count[node] += 1;
+            }
+        }
+        let mut best: Vec[i64] = Vec.filled(max_len + 1, 0);
+        let mut second: Vec[i64] = Vec.filled(max_len + 1, 0);
+        let mut argmax: Vec[i64] = Vec.filled(max_len + 1, -1);
+        for node in 1..children.len() {
+            let d = depth[node];
+            let c = count[node];
+            if c > best[d] {
+                second[d] = best[d];
+                best[d] = c;
+                argmax[d] = node;
+            } else if c > second[d] {
+                second[d] = c;
+            }
+        }
+        let mut top = 0;
+        for d in 1..max_len + 1 {
+            if best[d] >= k {
+                top = d;
+            }
+        }
+        let mut ans: Vec[i64] = [];
+        for i in 0..n {
+            let bytes: Vec[u8] = words[i].bytes().iter().collect();
+            let mut path: Vec[i64] = Vec.filled(bytes.len() + 1, -1);
+            let mut node = 0;
+            for j in 0..bytes.len() {
+                node = children[node][bytes[j] as i64 - 97];
+                path[j + 1] = node;
+            }
+            let mut here = 0;
+            for d in (1..top + 1).rev() {
+                let mut eff = best[d];
+                if d <= bytes.len() and path[d] == argmax[d] {
+                    eff = second[d].max(best[d] - 1);
+                }
+                if eff >= k {
+                    here = d;
+                    break;
+                }
+            }
+            ans.push(here);
+        }
+        ans
+    }
+}
+
+// ---- longest_common_prefix_of_k_strings_after_removal_brute.kara ----
+
+fn a2_longest_common_prefix(words: Vec[String], k: i64) -> Vec[i64] {
+    let n = words.len();
+    let mut bytes: Vec[Vec[u8]] = [];
+    for i in 0..n {
+        bytes.push(words[i].bytes().iter().collect());
+    }
+    let mut ans: Vec[i64] = [];
+    for removed in 0..n {
+        let mut here = 0;
+        if n - 1 >= k {
+            for anchor in 0..n {
+                if anchor != removed {
+                    let mut matches: Vec[i64] =
+                        Vec.filled(bytes[anchor].len() + 1, 0);
+                    for other in 0..n {
+                        if other != removed {
+                            let mut l = 0;
+                            while l < bytes[anchor].len()
+                                and l < bytes[other].len()
+                                and bytes[anchor][l] == bytes[other][l]
+                            {
+                                l += 1;
+                            }
+                            for d in 1..l + 1 {
+                                matches[d] += 1;
+                            }
+                        }
+                    }
+                    for d in 1..bytes[anchor].len() + 1 {
+                        if matches[d] >= k {
+                            here = here.max(d);
+                        }
+                    }
+                }
+            }
+        }
+        ans.push(here);
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the literal deepest prefix shared by at least k of
+// the words with one index skipped (skip = -1 skips
+// none): enumerate every prefix of every remaining word
+// and count, by starts_with, how many remaining words
+// carry it, exactly as the statement reads. No prefix
+// table, no top two, no trie.
+fn oracle_depth(words: ref Vec[String], k: i64, skip: i64) -> i64 {
+    let mut ans = 0;
+    for j in 0..words.len() {
+        if j != skip {
+            for d in 1..words[j].len() + 1 {
+                let prefix = words[j][0..d].to_string();
+                let mut c = 0;
+                for t in 0..words.len() {
+                    if t != skip
+                        and words[t].starts_with(prefix.as_str())
+                    {
+                        c += 1;
+                    }
+                }
+                if c >= k {
+                    ans = ans.max(d);
+                }
+            }
+        }
+    }
+    ans
+}
+
+// the oracle: the literal depth for each removal.
+fn oracle(words: ref Vec[String], k: i64) -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    for i in 0..words.len() {
+        ans.push(oracle_depth(words, k, i));
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eq_vec(mut ref self, a: Vec[i64], b: Vec[i64]) {
+        self.checks += 1;
+        let mut same = a.len() == b.len();
+        if same {
+            for i in 0..a.len() {
+                if a[i] != b[i] {
+                    same = false;
+                }
+            }
+        }
+        if not same { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_word(seed: mut ref i64, len: i64, alpha: i64) -> String {
+    let mut w = String.new();
+    for _j in 0..len {
+        w.push((b'a' + (next_random(mut seed) % alpha) as u8) as char);
+    }
+    w
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3485;
+    let mut check: i64 = 0;
+    for _case in 0..1100 {
+        let n = 1 + next_random(mut seed) % 10;
+        let k = 1 + next_random(mut seed) % n;
+        let mut words: Vec[String] = [];
+        for _i in 0..n {
+            let len = 1 + next_random(mut seed) % 6;
+            words.push(random_word(mut seed, len, 3));
+        }
+        let mut max_len = 0;
+        for i in 0..n {
+            max_len = max_len.max(words[i].len());
+        }
+        let want = oracle(words, k);
+        let a0 = a0_longest_common_prefix(words, k);
+        let a1 = Solution1.longest_common_prefix(words, k);
+        let a2 = a2_longest_common_prefix(words, k);
+        t.eq_vec(a0, want);  // P1 arms = literal oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        // P2 every answer is a length some word has, or 0.
+        let mut bounded = true;
+        for i in 0..n {
+            if want[i] < 0 or want[i] > max_len {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P3 k = 1 answers the longest remaining word
+        // (0 when nothing remains).
+        let mut longest_rest: Vec[i64] = [];
+        for i in 0..n {
+            let mut here = 0;
+            for j in 0..n {
+                if j != i {
+                    here = here.max(words[j].len());
+                }
+            }
+            longest_rest.push(here);
+        }
+        t.eq_vec(a0_longest_common_prefix(words, 1), longest_rest);
+        // P4 k = n leaves only n - 1 < k strings, so
+        // every answer is 0.
+        t.eq_vec(
+            a0_longest_common_prefix(words, n),
+            Vec.filled(n, 0),
+        );
+        // P5 raising k can only lower each answer.
+        let raised = a0_longest_common_prefix(words, k + 1);
+        let mut monotone = true;
+        for i in 0..n {
+            if raised[i] > want[i] {
+                monotone = false;
+            }
+        }
+        t.yes(monotone);
+        // P6 reversing the word order permutes the
+        // answers the same way, so the sorted answers
+        // agree.
+        let reversed: Vec[String] =
+            words.iter().rev().cloned().collect();
+        let mut sorted_want = want.clone();
+        sorted_want.sort();
+        let mut sorted_rev =
+            a0_longest_common_prefix(reversed, k);
+        sorted_rev.sort();
+        t.eq_vec(sorted_rev, sorted_want);
+        // P7 two copies of the same word are
+        // interchangeable: appending a copy of words[0]
+        // gives it the same answer at both positions.
+        let mut duplicated = words.clone();
+        duplicated.push(words[0].clone());
+        let dup_ans = a0_longest_common_prefix(duplicated, k);
+        t.eq(dup_ans[0], dup_ans[n]);
+        // P8 removing a word never beats removing none:
+        // each answer is at most the literal depth with
+        // nothing skipped.
+        let depth_k = oracle_depth(words, k, -1);
+        let mut under = true;
+        for i in 0..n {
+            if want[i] > depth_k {
+                under = false;
+            }
+        }
+        t.yes(under);
+        // P9 a prefix shared by k + 1 words survives any
+        // single removal, so each answer reaches at
+        // least the literal depth for k + 1.
+        let depth_k1 = oracle_depth(words, k + 1, -1);
+        let mut over = true;
+        for i in 0..n {
+            if want[i] < depth_k1 {
+                over = false;
+            }
+        }
+        t.yes(over);
+        // P10 n copies of one word: with k = n - 1 every
+        // removal leaves n - 1 copies sharing the whole
+        // word; a single word alone answers 0.
+        let mut copies: Vec[String] = [];
+        for _i in 0..n {
+            copies.push(words[0].clone());
+        }
+        if n >= 2 {
+            t.eq_vec(
+                a0_longest_common_prefix(copies, n - 1),
+                Vec.filled(n, words[0].len()),
+            );
+        } else {
+            t.eq_vec(a0_longest_common_prefix(copies, 1), [0]);
+        }
+        // P11 words over disjoint first letters share no
+        // prefix at all, so k = 2 answers all zeros.
+        let mut disjoint: Vec[String] = [];
+        for i in 0..n {
+            let mut w = String.new();
+            for _j in 0..words[0].len() {
+                w.push((b'a' + i as u8) as char);
+            }
+            disjoint.push(w);
+        }
+        t.eq_vec(
+            a0_longest_common_prefix(disjoint, 2),
+            Vec.filled(n, 0),
+        );
+        // P12 appending the same letter to every word
+        // keeps every shared prefix and can extend the
+        // best by at most that one letter.
+        let mut appended: Vec[String] = [];
+        for i in 0..n {
+            appended.push(words[i].clone() + "a");
+        }
+        let app_ans = a0_longest_common_prefix(appended, k);
+        let mut squeezed = true;
+        for i in 0..n {
+            if app_ans[i] < want[i] or app_ans[i] > want[i] + 1 {
+                squeezed = false;
+            }
+        }
+        t.yes(squeezed);
+        t.eq_vec(a0, a1);  // P13 arms agree
+        t.eq_vec(a0, a2);
+        for x in want.iter() {
+            check = (check * 131 + x) % 1000000007;
+        }
+    }
+    println(f"1100 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

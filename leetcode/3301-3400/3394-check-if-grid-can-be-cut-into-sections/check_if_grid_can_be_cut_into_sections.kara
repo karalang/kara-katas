@@ -1,0 +1,120 @@
+// LeetCode #3394: Check if Grid can be Cut into Sections --
+// the star arm: sort the intervals each rectangle projects
+// onto one axis and sweep them, tracking the furthest end
+// seen so far. A cut along that axis can sit exactly where
+// the next interval starts at or after that furthest end:
+// everything before it lies on one side, everything from it
+// on lies on the other, and no rectangle is split. Two such
+// gaps on either axis give the two cuts; touching intervals
+// count, because a cut may run along a rectangle's edge.
+
+fn can_cut(rectangles: Vec[Vec[i64]], lo: i64, hi: i64) -> bool {
+    let mut intervals: Vec[(i64, i64)] =
+        rectangles.iter().map(|r| (r[lo], r[hi])).collect();
+    intervals.sort();
+    if intervals.is_empty() {
+        return false;
+    }
+    let mut furthest = intervals[0].1;
+    let mut cuts = 0;
+    for i in 1..intervals.len() {
+        if intervals[i].0 >= furthest {
+            cuts += 1;
+            if cuts >= 2 {
+                return true;
+            }
+        }
+        if intervals[i].1 > furthest {
+            furthest = intervals[i].1;
+        }
+    }
+    false
+}
+
+fn check_valid_cuts(n: i64, rectangles: Vec[Vec[i64]]) -> bool {
+    can_cut(rectangles, 0, 2) or can_cut(rectangles, 1, 3)
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    (check * 131 + if got { 1 } else { 0 }) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: an n x n grid, n in 6..9, with 30 attempts
+// to place a rectangle 1..3 wide and 1..3 tall at a random
+// position, kept only when it overlaps no rectangle already
+// placed (touching edges is allowed), so the rectangles are
+// non-overlapping as the statement requires. If fewer than
+// three landed, unit squares are added in scan order until
+// there are three.
+fn random_case(seed: mut ref i64) -> (i64, Vec[Vec[i64]]) {
+    let n = 6 + next_random(mut seed) % 4;
+    let mut rectangles: Vec[Vec[i64]] = Vec.new();
+    for _ in 0..30 {
+        let w = 1 + next_random(mut seed) % 3;
+        let h = 1 + next_random(mut seed) % 3;
+        let x = next_random(mut seed) % (n - w + 1);
+        let y = next_random(mut seed) % (n - h + 1);
+        let rect: Vec[i64] = [x, y, x + w, y + h];
+        if rectangles.iter().all(|q|
+            rect[2] <= q[0] or q[2] <= rect[0]
+            or rect[3] <= q[1] or q[3] <= rect[1]) {
+            rectangles.push(rect);
+        }
+    }
+    let mut y = 0;
+    while rectangles.len() < 3 and y < n {
+        let mut x = 0;
+        while rectangles.len() < 3 and x < n {
+            let rect: Vec[i64] = [x, y, x + 1, y + 1];
+            if rectangles.iter().all(|q|
+                rect[2] <= q[0] or q[2] <= rect[0]
+                or rect[3] <= q[1] or q[3] <= rect[1]) {
+                rectangles.push(rect);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    (n, rectangles)
+}
+
+fn main() {
+    let shown: Vec[bool] = [
+        check_valid_cuts(5, [[1, 0, 5, 2], [0, 2, 2, 4], [3, 2, 5, 3], [0, 4, 4, 5]]),
+        check_valid_cuts(4, [[0, 0, 1, 1], [2, 0, 3, 4], [0, 2, 2, 3], [3, 0, 4, 3]]),
+        check_valid_cuts(4, [[0, 2, 2, 4], [1, 0, 3, 2], [2, 2, 3, 4], [3, 0, 4, 2], [3, 2, 4, 4]]),
+        check_valid_cuts(3, [[0, 0, 1, 3], [1, 0, 2, 3], [2, 0, 3, 3]]),
+        check_valid_cuts(3, [[0, 0, 3, 1], [0, 1, 3, 2], [0, 2, 3, 3]]),
+        check_valid_cuts(5, [[0, 0, 2, 2], [1, 3, 3, 5], [3, 0, 5, 2]]),
+        check_valid_cuts(4, [[0, 0, 2, 3], [2, 0, 4, 2], [1, 3, 4, 4]]),
+        check_valid_cuts(5, [[0, 0, 1, 1], [2, 0, 3, 1], [4, 0, 5, 1]]),
+        check_valid_cuts(3, [[0, 0, 3, 1], [0, 1, 1, 3], [2, 1, 3, 3]]),
+        check_valid_cuts(3, [[0, 0, 1, 3], [2, 0, 3, 3]]),
+        check_valid_cuts(3, [[0, 0, 3, 3]]),
+        check_valid_cuts(3, []),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: 10000 vertical strips side by side on a
+    // 10000 x 10000 grid, cut between the first three.
+    let mut strips: Vec[Vec[i64]] = Vec.new();
+    for i in 0..10000 {
+        strips.push([i, 0, i + 1, 10000]);
+    }
+    println(f"big case: {check_valid_cuts(10000, strips)}");
+    // 2000 random cases from the placement generator above.
+    let mut seed = 3394;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let (n, rectangles) = random_case(mut seed);
+        check = fold_check(check, check_valid_cuts(n, rectangles));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

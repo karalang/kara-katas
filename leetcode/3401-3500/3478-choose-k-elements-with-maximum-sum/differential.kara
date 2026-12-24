@@ -1,0 +1,288 @@
+// LeetCode #3478: Choose K Elements With Maximum
+// Sum -- differential test of the three arms against
+// a literal oracle, with thirteen more properties.
+// Cases are random small arrays from the LCG (n in
+// 1..12, k in 1..n, nums1 in 1..5 so equal-nums1
+// groups are common, nums2 in 1..20, drawn per
+// element in that order).
+
+// ---- choose_k_elements_with_maximum_sum.kara ----
+
+fn a0_find_max_sum(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> Vec[i64] {
+    let n = nums1.len();
+    let mut pairs: Vec[(i64, i64, i64)] = [];
+    for i in 0..n {
+        pairs.push((nums1[i], nums2[i], i));
+    }
+    pairs.sort();
+    let mut ans: Vec[i64] = Vec.filled(n, 0);
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    let mut heap_sum: i64 = 0;
+    let mut i = 0;
+    while i < n {
+        let mut j = i;
+        while j < n and pairs[j].0 == pairs[i].0 {
+            ans[pairs[j].2] = heap_sum;
+            j += 1;
+        }
+        for t in i..j {
+            heap.push(pairs[t].1);
+            heap_sum += pairs[t].1;
+            if heap.len() > k {
+                heap_sum -= heap.pop().unwrap_or(0);
+            }
+        }
+        i = j;
+    }
+    ans
+}
+
+// ---- choose_k_elements_with_maximum_sum_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_max_sum(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> Vec[i64] {
+        let n = nums1.len();
+        let mut pairs: Vec[(i64, i64, i64)] = [];
+        for i in 0..n {
+            pairs.push((nums1[i], nums2[i], i));
+        }
+        pairs.sort_by(|a, b| a.0.cmp(b.0));
+        let mut ans: Vec[i64] = Vec.filled(n, 0);
+        let mut top: Vec[i64] = [];
+        let mut top_sum: i64 = 0;
+        let mut i = 0;
+        while i < n {
+            let mut j = i;
+            while j < n and pairs[j].0 == pairs[i].0 {
+                ans[pairs[j].2] = top_sum;
+                j += 1;
+            }
+            for t in i..j {
+                let v = pairs[t].1;
+                let pos = top.iter().filter(|x| *x < v).count();
+                top.insert(pos, v);
+                top_sum += v;
+                if top.len() > k {
+                    top_sum -= top.remove(0);
+                }
+            }
+            i = j;
+        }
+        ans
+    }
+}
+
+// ---- choose_k_elements_with_maximum_sum_brute.kara ----
+
+fn a2_find_max_sum(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> Vec[i64] {
+    let n = nums1.len();
+    let mut ans: Vec[i64] = [];
+    for i in 0..n {
+        let mut cand: Vec[i64] = [];
+        for j in 0..n {
+            if nums1[j] < nums1[i] {
+                cand.push(nums2[j]);
+            }
+        }
+        cand.sort();
+        ans.push(cand.iter().rev().take(k).sum());
+    }
+    ans
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the definition read literally -- for
+// each i, gather the eligible nums2[j] (nums1[j] <
+// nums1[i]) into a list, then repeatedly extract the
+// largest remaining value, at most k times, and sum
+// the extractions. No sort, no heap, no sweep.
+fn oracle(nums1: Vec[i64], nums2: Vec[i64], k: i64) -> Vec[i64] {
+    let n = nums1.len();
+    let mut ans: Vec[i64] = [];
+    for i in 0..n {
+        let mut cand: Vec[i64] = [];
+        for j in 0..n {
+            if nums1[j] < nums1[i] {
+                cand.push(nums2[j]);
+            }
+        }
+        let mut total: i64 = 0;
+        for _ in 0..k {
+            if cand.len() == 0 {
+                break;
+            }
+            let mut best = 0;
+            for t in 1..cand.len() {
+                if cand[t] > cand[best] {
+                    best = t;
+                }
+            }
+            total += cand.remove(best);
+        }
+        ans.push(total);
+    }
+    ans
+}
+
+// how many j are eligible for i, recomputed by an
+// explicit scan for the properties.
+fn eligible_count(nums1: ref Vec[i64], i: i64) -> i64 {
+    nums1.iter().filter(|x| *x < nums1[i]).count()
+}
+
+// the sum of every eligible nums2[j] for i, likewise.
+fn eligible_sum(nums1: ref Vec[i64], nums2: ref Vec[i64], i: i64) -> i64 {
+    let mut total: i64 = 0;
+    for j in 0..nums1.len() {
+        if nums1[j] < nums1[i] {
+            total += nums2[j];
+        }
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3478;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 12;
+        let k = 1 + next_random(mut seed) % n;
+        let mut nums1: Vec[i64] = [];
+        let mut nums2: Vec[i64] = [];
+        for _i in 0..n {
+            nums1.push(1 + next_random(mut seed) % 5);
+            nums2.push(1 + next_random(mut seed) % 20);
+        }
+        let want = oracle(nums1, nums2, k);
+        let a0 = a0_find_max_sum(nums1, nums2, k);
+        let a1 = Solution1.find_max_sum(nums1, nums2, k);
+        let a2 = a2_find_max_sum(nums1, nums2, k);
+        t.yes(a0 == want);  // P1 arms = literal oracle
+        t.yes(a1 == want);
+        t.yes(a2 == want);
+        // P2 every answer is non-negative.
+        t.yes(want.iter().all(|x| *x >= 0));
+        // P3 an element with the minimum nums1 has
+        // nobody strictly below it, so it answers 0.
+        let lowest = nums1.iter().min().unwrap_or(0);
+        let mut min_zero = true;
+        for i in 0..n {
+            if nums1[i] == lowest and want[i] != 0 {
+                min_zero = false;
+            }
+        }
+        t.yes(min_zero);
+        // P4 no answer exceeds k times the largest
+        // nums2 anywhere.
+        let cap = k * nums2.iter().max().unwrap_or(0);
+        t.yes(want.iter().all(|x| *x <= cap));
+        // P5 raising k by one never lowers any answer
+        // (vacuous at k = n).
+        if k < n {
+            let bigger = a0_find_max_sum(nums1, nums2, k + 1);
+            let mut monotone = true;
+            for i in 0..n {
+                if bigger[i] < want[i] {
+                    monotone = false;
+                }
+            }
+            t.yes(monotone);
+        } else {
+            t.yes(true);
+        }
+        // P6 at k = 1 the answer is the largest
+        // eligible nums2, or 0 when none is eligible.
+        let mut single: Vec[i64] = [];
+        for i in 0..n {
+            let mut best: i64 = 0;
+            for j in 0..n {
+                if nums1[j] < nums1[i] {
+                    best = best.max(nums2[j]);
+                }
+            }
+            single.push(best);
+        }
+        t.yes(a0_find_max_sum(nums1, nums2, 1) == single);
+        // P7 at k = n every eligible value is taken
+        // (there are fewer than n of them), so the
+        // answer is the whole eligible sum.
+        let mut whole: Vec[i64] = [];
+        for i in 0..n {
+            whole.push(eligible_sum(nums1, nums2, i));
+        }
+        t.yes(Solution1.find_max_sum(nums1, nums2, n) == whole);
+        // P8 reversing both arrays permutes the
+        // answers the same way.
+        let rev1: Vec[i64] = nums1.iter().rev().collect();
+        let rev2: Vec[i64] = nums2.iter().rev().collect();
+        let rev_ans = a2_find_max_sum(rev1, rev2, k);
+        let mut permuted = true;
+        for i in 0..n {
+            if rev_ans[i] != want[n - 1 - i] {
+                permuted = false;
+            }
+        }
+        t.yes(permuted);
+        // P9 tripling every nums2 triples every answer.
+        let tripled: Vec[i64] = nums2.iter().map(|x| x * 3).collect();
+        let want_tripled: Vec[i64] = want.iter().map(|x| x * 3).collect();
+        t.yes(a0_find_max_sum(nums1, tripled, k) == want_tripled);
+        // P10 shifting every nums1 by the same amount
+        // changes no comparison, so no answer moves.
+        let shifted: Vec[i64] = nums1.iter().map(|x| x + 10).collect();
+        t.yes(Solution1.find_max_sum(shifted, nums2, k) == want);
+        // P11 equal nums1 values answer equally: they
+        // share the same eligible set.
+        let mut group_equal = true;
+        for i in 0..n {
+            for j in 0..n {
+                if nums1[i] == nums1[j] and want[i] != want[j] {
+                    group_equal = false;
+                }
+            }
+        }
+        t.yes(group_equal);
+        // P12 no answer exceeds the sum of all its
+        // eligible nums2 values.
+        let mut bounded = true;
+        for i in 0..n {
+            if want[i] > eligible_sum(nums1, nums2, i) {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P13 adding 7 to every nums2 raises answer i
+        // by 7 per element actually taken, that is
+        // 7 * min(k, eligible count).
+        let raised: Vec[i64] = nums2.iter().map(|x| x + 7).collect();
+        let mut want_raised: Vec[i64] = [];
+        for i in 0..n {
+            want_raised.push(want[i] + 7 * k.min(eligible_count(nums1, i)));
+        }
+        t.yes(a2_find_max_sum(nums1, raised, k) == want_raised);
+        t.yes(a0 == a1);  // P14 arms agree
+        t.yes(a0 == a2);
+        for got in want.iter() {
+            check = (check * 131 + got + 1) % 1000000007;
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

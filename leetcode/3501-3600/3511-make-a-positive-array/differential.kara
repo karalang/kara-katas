@@ -1,0 +1,286 @@
+// LeetCode #3511: Make a Positive Array --
+// differential test of the three arms against
+// a subset-enumeration oracle run in reverse
+// mask order, with thirteen more properties.
+// Cases are random arrays from the LCG (seed
+// 3511: length in 3..=10 drawn first, then
+// values in -5..=5).
+
+// ---- make_positive.kara ----
+
+fn a0_make_positive(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut pref: Vec[i64] = [0];
+    for x in nums.iter().scan(0, |s, x| {
+        let s = s + *x;
+        Some((s, s))
+    }) {
+        pref.push(x);
+    }
+    let mut bad: Vec[(i64, i64)] = [];
+    for len in [3, 4, 5] {
+        if len <= n {
+            for start in 0..n - len + 1 {
+                if pref[start + len] - pref[start] <= 0 {
+                    bad.push((start + len - 1, start));
+                }
+            }
+        }
+    }
+    bad.sort();
+    let mut ops: i64 = 0;
+    let mut last: i64 = -1;
+    for p in bad.iter() {
+        if last < p.1 {
+            ops += 1;
+            last = p.0;
+        }
+    }
+    ops
+}
+
+// ---- make_positive_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn make_positive(nums: ref Vec[i64]) -> i64 {
+        let mut ops: i64 = 0;
+        let mut seg_start: i64 = 0;
+        let mut cur: i64 = 0;
+        let mut prefs: Vec[i64] = [0];
+        let mut max_pref: i64 = i64.MIN / 4;
+        for i in 0..nums.len() {
+            cur += nums[i];
+            prefs.push(cur);
+            let hi = i - seg_start - 2;
+            if hi >= 0 {
+                if prefs[hi] > max_pref {
+                    max_pref = prefs[hi];
+                }
+                if cur <= max_pref {
+                    ops += 1;
+                    seg_start = i + 1;
+                    cur = 0;
+                    prefs = [0];
+                    max_pref = i64.MIN / 4;
+                }
+            }
+        }
+        ops
+    }
+}
+
+// ---- make_positive_brute.kara ----
+
+fn a2_make_positive(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut best: i64 = n + 1;
+    for mask in 0..(1 << n) {
+        let cnt = mask.count_ones();
+        if cnt < best {
+            let mut pref: Vec[i64] = [0];
+            for i in 0..n {
+                let v = if (mask >> i) & 1 == 1 {
+                    1000000000000000
+                } else {
+                    nums[i]
+                };
+                pref.push(pref[i] + v);
+            }
+            let mut ok = true;
+            for start in 0..n {
+                for end in start + 3..n + 1 {
+                    if pref[end] - pref[start] <= 0 {
+                        ok = false;
+                    }
+                }
+            }
+            if ok {
+                best = cnt;
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: every subset of positions as the
+// replaced set, enumerated in reverse mask
+// order (the brute arm goes forward), replaced
+// elements counting as 10^15, subarray sums
+// accumulated directly by extending the right
+// end (the brute arm uses prefix differences).
+// The answer is the smallest subset leaving
+// every length-at-least-3 subarray positive.
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let total = 1 << n;
+    let mut best: i64 = n + 1;
+    for rev in 0..total {
+        let mask = total - 1 - rev;
+        let cnt = mask.count_ones();
+        if cnt < best {
+            let mut ok = true;
+            for start in 0..n {
+                let mut sum: i64 = 0;
+                for end in start..n {
+                    sum += if (mask >> end) & 1 == 1 {
+                        1000000000000000
+                    } else {
+                        nums[end]
+                    };
+                    if end - start + 1 >= 3 and sum <= 0 {
+                        ok = false;
+                    }
+                }
+            }
+            if ok {
+                best = cnt;
+            }
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_nums(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 11 - 5);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3511;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 3 + next_random(mut seed) % 8;
+        let nums = random_nums(mut seed, n);
+        let want = oracle(nums);
+        let a0 = a0_make_positive(nums);
+        let a1 = Solution1.make_positive(nums);
+        let a2 = a2_make_positive(nums);
+        t.eqi(a0, want);  // P1 arms = subset oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: replacing every third
+        // position hits every length-at-least-3
+        // subarray, so the answer is at most
+        // n / 3 + 1 (and never negative).
+        t.yes(want >= 0 and want <= n / 3 + 1);
+        // P3 zero operations exactly when every
+        // subarray of length at least 3 is
+        // already positive, checked literally.
+        let mut all_pos = true;
+        for start in 0..n {
+            let mut sum: i64 = 0;
+            for end in start..n {
+                sum += nums[end];
+                if end - start + 1 >= 3 and sum <= 0 {
+                    all_pos = false;
+                }
+            }
+        }
+        let mut zero_iff = true;
+        if want == 0 and not all_pos {
+            zero_iff = false;
+        }
+        if want > 0 and all_pos {
+            zero_iff = false;
+        }
+        t.yes(zero_iff);
+        // P4 scaling every value by 3 keeps every
+        // subarray sum's sign, so the count is
+        // unchanged.
+        let scaled: Vec[i64] =
+            nums.iter().map(|x| *x * 3).collect();
+        t.eqi(a0_make_positive(scaled), want);
+        // P5 reversing the array reverses every
+        // subarray, so the count is unchanged.
+        let mut reversed = nums.clone();
+        reversed.reverse();
+        t.eqi(a0_make_positive(reversed), want);
+        // P6 constant arrays: all -7 needs one
+        // replacement per three positions (no
+        // three consecutive unreplaced), all 7
+        // needs none.
+        t.eqi(a2_make_positive(Vec.filled(n, -7)), n / 3);
+        t.eqi(a0_make_positive(Vec.filled(n, 7)), 0);
+        // P7 appending 10^9 changes nothing: new
+        // subarrays contain it and are positive,
+        // and it cannot hit subarrays of the
+        // original array.
+        let mut appended = nums.clone();
+        appended.push(1000000000);
+        t.eqi(a0_make_positive(appended), want);
+        // P8 prepending 10^9 changes nothing, by
+        // the same argument.
+        let mut prepended: Vec[i64] = [1000000000];
+        for x in nums.iter() {
+            prepended.push(*x);
+        }
+        t.eqi(Solution1.make_positive(prepended), want);
+        // P9 shifting every value up by 10 makes
+        // them all positive, so no operations.
+        let shifted: Vec[i64] =
+            nums.iter().map(|x| *x + 10).collect();
+        t.eqi(a0_make_positive(shifted), 0);
+        // P10 monotonicity: raising one element
+        // never raises the count, lowering one
+        // never lowers it.
+        let mut raised = nums.clone();
+        raised[0] += 10;
+        t.yes(a0_make_positive(raised) <= want);
+        let mut lowered = nums.clone();
+        lowered[0] -= 10;
+        t.yes(Solution1.make_positive(lowered) >= want);
+        // P11 dropping the last element never
+        // raises the count: the optimal replaced
+        // set restricted to the prefix still
+        // hits every bad subarray inside it.
+        let prefix: Vec[i64] =
+            nums.iter().take(n - 1).collect();
+        t.yes(a0_make_positive(prefix) <= want);
+        // P12 dropping the first three: the
+        // suffix count is a lower bound, and one
+        // extra replacement at index 2 (hit by
+        // every subarray starting before index 3)
+        // plus the suffix optimum is an upper
+        // bound.
+        let suffix: Vec[i64] =
+            nums.iter().skip(3).collect();
+        let suffix_ops = a0_make_positive(suffix);
+        t.yes(suffix_ops <= want and want <= suffix_ops + 1);
+        // P13 fewer than three elements (out of
+        // constraint) need no operations.
+        let two: Vec[i64] = nums.iter().take(2).collect();
+        t.eqi(a0_make_positive(two), 0);
+        let empty: Vec[i64] = [];
+        t.eqi(Solution1.make_positive(empty), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

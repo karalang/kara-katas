@@ -1,0 +1,173 @@
+// LeetCode #2524: Maximum Frequency Score of a Subarray --
+// the star arm: a sliding window whose score is maintained
+// incrementally. The window's frequencies live in a Map, and
+// sliding changes only two of them -- the leaving value's
+// count drops by one, the entering value's rises by one (and
+// when they are the same value nothing changes at all) -- so
+// the score is adjusted by swapping each touched value's old
+// contribution x^old for its new one x^new, never resummed.
+// The powers themselves are cached in a second Map keyed by
+// (value, frequency): x^f is built from the cached x^(f-1)
+// by one modular multiplication, and because a frequency
+// only ever moves one step at a time, x^(f-1) is always
+// already cached when x^f is first asked for, so the
+// recursion never goes more than a step deep. Each distinct
+// value's cached frequencies are bounded by its total count
+// in the array, so the cache holds at most n entries. Every
+// multiplication is reduced mod 1e9+7 at once: both factors
+// are below the modulus (the value is reduced first), so
+// their product stays under about 1e18, inside i64 -- the
+// unreduced power, x up to 10^6 raised to a frequency up to
+// 10^5, would overflow any fixed width immediately. The
+// maximum is over the scores after the modulo, as the
+// statement says, which is why the third example's squared
+// 498999 (258 after the modulo) loses to 498999 + 1. A k
+// outside 1..=n, outside the stated constraints, answers 0
+// in all arms so the harnesses can exercise it.
+// O(n) time amortized, O(n) extra space for the two Maps.
+
+// x^f mod 1e9+7, from the cache; x^0 is 1 here, the seed
+// the recurrence multiplies up from (a value absent from
+// the window contributes 0, handled by `contribution`)
+fn pow_cached(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { return 1; }
+    match cache.get((x, f)) {
+        Some(v) => v,
+        None => {
+            let v = pow_cached(mut cache, x, f - 1) * (x % 1000000007) % 1000000007;
+            cache[(x, f)] = v;
+            v
+        }
+    }
+}
+
+// what a value occurring f times adds to the score
+fn contribution(cache: mut ref Map[(i64, i64), i64], x: i64, f: i64) -> i64 {
+    if f == 0 { 0 } else { pow_cached(mut cache, x, f) }
+}
+
+// move x's frequency by delta (+1 entering, -1 leaving) and
+// return the window score with x's contribution swapped;
+// the result lies in (-mod, 2 * mod) before normalizing, so
+// one conditional add or subtract brings it back to range
+fn bump(freq: mut ref Map[i64, i64], cache: mut ref Map[(i64, i64), i64],
+        score: i64, x: i64, delta: i64) -> i64 {
+    let old = *freq.get(x).unwrap_or(0);
+    let new = old + delta;
+    freq[x] = new;
+    let before = contribution(mut cache, x, old);
+    let after = contribution(mut cache, x, new);
+    let mut s = score - before + after;
+    if s < 0 { s += 1000000007; }
+    if s >= 1000000007 { s -= 1000000007; }
+    s
+}
+
+fn max_frequency_score(nums: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k <= 0 or k > n { return 0; }
+    let mut freq: Map[i64, i64] = Map.new();
+    let mut cache: Map[(i64, i64), i64] = Map.new();
+    let mut score = 0;
+    for i in 0..k {
+        score = bump(mut freq, mut cache, score, nums[i], 1);
+    }
+    let mut ans = score;
+    for i in k..n {
+        let leaving = nums[i - k];
+        let entering = nums[i];
+        if leaving != entering {
+            score = bump(mut freq, mut cache, score, leaving, -1);
+            score = bump(mut freq, mut cache, score, entering, 1);
+        }
+        if score > ans { ans = score; }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random case: 1..9 elements, k anywhere in 1..=n, values
+// mostly 1..6 so frequencies above 1 are common, with the
+// constraint extreme 1000000 and the third example's 498999
+// mixed in so powers wrap past the modulus regularly
+fn random_case(seed: mut ref i64) -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        let r = next_random(mut seed);
+        if r % 16 == 0 {
+            nums.push(1000000);
+        } else if r % 16 == 8 {
+            nums.push(498999);
+        } else {
+            nums.push(1 + r % 6);
+        }
+    }
+    (nums, k)
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_frequency_score([1, 1, 1, 2, 1, 2], 3),
+        max_frequency_score([1, 1, 1, 1, 1, 1], 4),
+        max_frequency_score([498999, 498999, 1], 2),
+        max_frequency_score([2, 5, 2, 2, 5], 5),
+        max_frequency_score([1], 1),
+        max_frequency_score([1000000], 1),
+        max_frequency_score([1000000, 1000000], 2),
+        max_frequency_score([2, 2, 2], 3),
+        max_frequency_score([3, 1, 3], 3),
+        max_frequency_score([5, 4, 5, 7, 4, 4], 6),
+        max_frequency_score(Vec.new(), 1),
+        max_frequency_score([1, 2], 3),
+        max_frequency_score([1, 2], 0),
+        max_frequency_score([1000000, 1, 1000000], 2),
+        max_frequency_score([999999, 999999], 2),
+        max_frequency_score([2, 3], 1),
+        max_frequency_score([2, 3], 2),
+        max_frequency_score([10, 10, 10, 1], 3),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 1..6 over {1, 2, 3}
+    // (base-3 codes) at every k in 1..=n -- 6015 cases
+    // covering every frequency pattern a short window can
+    // hold, k = 1 and k = n included
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 1..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 3; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                nums.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            for k in 1..(n + 1) {
+                let got = max_frequency_score(nums, k);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 6015 combos, {total} score in all, checksum {check}");
+    let mut seed = 2524;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let (nums, k) = random_case(mut seed);
+        let got = max_frequency_score(nums, k);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} score in all, checksum {check}");
+}

@@ -1,0 +1,136 @@
+// LeetCode #3491: Phone Number Prefix -- the star
+// arm: insert every number into a digit trie held
+// as an arena (children[node] is a row of 10 child
+// node indices, -1 for absent; terminal[node] marks
+// the end of an inserted number; node 0 is the
+// root). A number conflicts exactly when its walk
+// passes through a terminal node (an earlier number
+// is its prefix), ends on a terminal node (a
+// duplicate -- equal strings are prefixes of each
+// other), or ends on a node that already has a
+// child (it is a prefix of an earlier, longer
+// number). If every number inserts cleanly, no
+// number is a prefix of another. O(total length)
+// time, O(total length * 10) arena space in the
+// worst case (one row per distinct prefix).
+
+fn phone_prefix(numbers: Vec[String]) -> bool {
+    let mut children: Vec[Vec[i64]] = [Vec.filled(10, -1)];
+    let mut terminal: Vec[bool] = [false];
+    for idx in 0..numbers.len() {
+        let s = numbers[idx].clone();
+        let mut node = 0;
+        for c in s.chars() {
+            // passing through a terminal node means an
+            // earlier number is a prefix of this one.
+            if terminal[node] {
+                return false;
+            }
+            let d = (c as i64) - 48;
+            if children[node][d] == -1 {
+                children[node][d] = children.len();
+                children.push(Vec.filled(10, -1));
+                terminal.push(false);
+            }
+            node = children[node][d];
+        }
+        // ending on a terminal node is a duplicate;
+        // ending on a node with children means this
+        // number is a prefix of an earlier one.
+        if terminal[node] {
+            return false;
+        }
+        for d in 0..10 {
+            if children[node][d] != -1 {
+                return false;
+            }
+        }
+        terminal[node] = true;
+    }
+    true
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let bit = if got { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// one digit string of the given length, each digit
+// drawn in order as next_random % digit_mod.
+fn random_number(
+    seed: mut ref i64,
+    len: i64,
+    digit_mod: i64,
+) -> String {
+    let digits: Vec[char] = "0123456789".chars().collect();
+    let mut s = String.new();
+    for _i in 0..len {
+        s.push(digits[next_random(mut seed) % digit_mod]);
+    }
+    s
+}
+
+fn main() {
+    let shown: Vec[bool] = [
+        phone_prefix(["911", "91125", "222"]),
+        phone_prefix(["123", "456", "789"]),
+        phone_prefix(["5"]),
+        phone_prefix(["12", "12"]),
+        phone_prefix(["1", "12", "123"]),
+        phone_prefix(["123", "12"]),
+        phone_prefix(["012", "12"]),
+        phone_prefix(["0", "00"]),
+        phone_prefix(["111", "222", "333"]),
+        phone_prefix(["222", "91125", "911"]),
+        phone_prefix(["12", "1234", "999"]),
+        phone_prefix(["12", "13", "14"]),
+        phone_prefix(["0"]),
+        phone_prefix(["0", "1", "2"]),
+        phone_prefix(["10", "100", "101"]),
+        phone_prefix(["100", "101", "102"]),
+        phone_prefix(["999", "99"]),
+        phone_prefix(["01", "001", "0001"]),
+        phone_prefix(["123456789012345"]),
+        phone_prefix(["123456789012345", "12345678901234"]),
+        phone_prefix(["555", "556", "557"]),
+        phone_prefix(["5", "55", "555"]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big line: n = 2000 strings of length 8,
+    // digits drawn in order from the LCG (seed
+    // 1234567), sized so the brute arm's pairwise
+    // scan (about 4M starts_with checks) still
+    // finishes while the star and solution arms
+    // handle far larger inputs. The checksum folds
+    // in the answer as 1 or 0.
+    let mut seed = 1234567;
+    let mut big: Vec[String] = [];
+    for _i in 0..2000 {
+        big.push(random_number(mut seed, 8, 10));
+    }
+    println(f"big case: checksum {fold_check(0, phone_prefix(big))}");
+    // 1000 random cases from the LCG (seed 3491):
+    // n in 1..8 drawn first, then for each string a
+    // length in 1..4 and digits from 0..2, a small
+    // alphabet so prefixes and duplicates are common.
+    let mut seed = 3491;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut numbers: Vec[String] = [];
+        for _i in 0..n {
+            let len = 1 + next_random(mut seed) % 4;
+            numbers.push(random_number(mut seed, len, 3));
+        }
+        check = fold_check(check, phone_prefix(numbers));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

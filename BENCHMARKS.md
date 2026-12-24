@@ -76,8 +76,8 @@ both tracked.
 >
 > **The linked-list, tree and backtracking kernels in that same set are
 > unaffected** — they do not hash, and their figures stand. Only the map
-> members moved. Two katas, [#347](leetcode/301-400/347-top-k-frequent-elements/)
-> and [#387](leetcode/301-400/387-first-unique-character-in-a-string/), had
+> members moved. Two katas, [#347](leetcode/0301-0400/347-top-k-frequent-elements/)
+> and [#387](leetcode/0301-0400/387-first-unique-character-in-a-string/), had
 > flagged this exact mismatch in advance and predicted a statistical tie at
 > equal hashing; the measured outcome is 1.18× behind on both.
 >
@@ -88,7 +88,7 @@ both tracked.
 > SipHash codegen path that was built, measured at 2.6–4.8%, and declined.
 
 **Three-way decomposition of the overflow tax, measured on
-[#228](leetcode/201-300/228-summary-ranges/) (2026-07-30, x86 container).** The
+[#228](leetcode/0201-0300/228-summary-ranges/) (2026-07-30, x86 container).** The
 caveat above is easy to read as special pleading, so here it is isolated against
 *both* reference toolchains on one kernel — a linear range scan with a
 loop-carried `start` and a data-dependent break, i.e. the shape where the tax is
@@ -239,7 +239,7 @@ Screened on the same 500-run sample that produced the original figure:
 **What the overflow tax actually is, measured (2026-07-27).** The phrase "overflow
 tax" undersells the mechanism on array kernels: checked arithmetic does not add a
 few instructions per iteration, it **forfeits vectorization entirely**. Disassembled
-on the M5 for [#122](leetcode/101-200/122-best-time-to-buy-and-sell-stock-ii/)
+on the M5 for [#122](leetcode/0101-0200/122-best-time-to-buy-and-sell-stock-ii/)
 (`profit += max(0, p[i]-p[i-1])` over 2M `i64`), inside the *same* Rust symbol:
 
 | build | vector instrs | overflow-check branches | mean |
@@ -258,7 +258,7 @@ checks, which neither compiler does today.
 
 **Correction (2026-07-26):** the string-shaped residual was long attributed to
 1-byte `push_str` loops. Measured on
-[#127](leetcode/101-200/127-word-ladder/), that attribution is **wrong**: a
+[#127](leetcode/0101-0200/127-word-ladder/), that attribution is **wrong**: a
 104k-iteration char-by-char `String` build is a dead tie with Rust (5.5 ms vs
 5.4 ms), while building and probing a `Map[String, _]` of 3,125 keys is
 **2.45×** behind an equal-hash Rust `HashMap` (37.9 ms vs 15.5 ms). Filed as
@@ -294,7 +294,7 @@ How much that is worth depends entirely on whether the kernel vectorizes:
   backtracking, string building, branchy DP — it is worth nothing measurable,
   because none of it vectorizes at any baseline.
 - On a **vectorizable array kernel** it is worth a lot. Measured on
-  [#260](leetcode/201-300/260-single-number-iii/) (a two-pass XOR over 200k
+  [#260](leetcode/0201-0300/260-single-number-iii/) (a two-pass XOR over 200k
   `i64`): Kāra appears **1.44× ahead of C** at the two languages' defaults, and
   the entire lead evaporates — a four-way tie inside 1.06× — once C and Rust are
   rebuilt with `-march=x86-64-v3` / `-C target-cpu=x86-64-v3`. Forcing Kāra down
@@ -303,7 +303,7 @@ How much that is worth depends entirely on whether the kernel vectorizes:
 Every previously published number in this corpus was measured before this was
 noticed. Nothing is being withdrawn — the bias is one-directional and only bites
 where SIMD applies, which is a small minority of these kernels, and it did not
-manufacture Kāra's *losses* (e.g. [#137](leetcode/101-200/137-single-number-ii/)
+manufacture Kāra's *losses* (e.g. [#137](leetcode/0101-0200/137-single-number-ii/)
 loses 7.9× to C **with** AVX2 in hand). But **any Kāra win on an array kernel
 should be re-checked at equal baseline before it is quoted**, and new
 array-shaped katas carry an explicit equal-baseline lane, the same way the
@@ -345,7 +345,7 @@ Three things follow, and the first two cut against the original framing:
   vectorizable-array-kernel effect that most of this corpus never triggers.
 - **v3 is not uniformly a speedup for C.** It is >15% *slower* on 14 groups —
   more groups than it helps by that margin. Verified in isolation on
-  [#64](leetcode/1-100/64-minimum-path-sum/): `1.38 ± 0.08×` slower at v3, ~6σ,
+  [#64](leetcode/0001-0100/64-minimum-path-sum/): `1.38 ± 0.08×` slower at v3, ~6σ,
   on a serial `dp[c] = cost + imin(dp[c], dp[c-1])` recurrence that **neither**
   build vectorizes. The v3 codegen is 572 asm lines vs 325 and issues 5 `cmov`
   against 1 — clang speculates both `imin` arms into conditional moves, which
@@ -512,7 +512,7 @@ the underlying numbers.
 **Never run anything else while a benchmark is measuring**, and treat a single
 run as unvalidated until a second, independent run reproduces its *ratios*.
 
-Kata [#313](leetcode/301-400/313-super-ugly-number/)'s first table was measured
+Kata [#313](leetcode/0301-0400/313-super-ugly-number/)'s first table was measured
 from an agent session that kept issuing tool calls while `bench.sh` ran. It put
 kāra **last** at 464.7 ms. Two later runs, both taken with the box idle, agree
 with each other to ~1% on every lane and put the same byte-identical binary at
@@ -541,7 +541,7 @@ none of the constructs touched by commits landing between them, no codegen chang
 is available to explain the delta.
 
 **The drift is not only self-inflicted, and not uniform across lanes.** Re-running
-[#312](leetcode/301-400/312-burst-balloons/)'s suite the same day moved its lanes
+[#312](leetcode/0301-0400/312-burst-balloons/)'s suite the same day moved its lanes
 by −1% (both `c` builds) to +40% (`go`) with no consistent ordering — Go's
 runtime appears markedly more sensitive to machine state than the static lanes.
 So a rerun is not automatically the more trustworthy number, and replacing a

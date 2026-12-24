@@ -1,0 +1,137 @@
+// LeetCode #3440: Reschedule Meetings for Maximum
+// Free Time II -- the brute arm: try every meeting
+// in every placement interval, literally. Moving
+// nothing is one candidate. For each meeting, take
+// it out, look at each free interval of the
+// remaining meetings (the stretches before, between
+// and after them), and if the meeting fits in an
+// interval, put it flush against each end of that
+// interval in turn, rebuild the full meeting list,
+// sort it, and measure the longest free stretch
+// directly. Flush against an end is enough: sliding
+// a placement inside its interval only splits the
+// interval's leftover free time into two pieces,
+// neither longer than the single piece an end
+// placement leaves, and no other interval changes.
+// The differential's oracle goes one step more
+// literal and tries every integer start. O(n^3)
+// time: n meetings, n + 1 intervals, and an O(n)
+// rebuild-and-measure per placement (the sort of
+// an almost-sorted list aside).
+
+fn longest_free(event_time: i64, meetings: Vec[(i64, i64)]) -> i64 {
+    // meetings sorted by start, non-overlapping:
+    // the longest stretch before, between or after.
+    let mut best: i64 = 0;
+    let mut prev_end: i64 = 0;
+    for (start, end) in meetings.iter() {
+        if start - prev_end > best {
+            best = start - prev_end;
+        }
+        prev_end = end;
+    }
+    if event_time - prev_end > best {
+        best = event_time - prev_end;
+    }
+    best
+}
+
+fn reschedule_meetings_for_maximum_free_time_ii_brute(event_time: i64, start_time: Vec[i64], end_time: Vec[i64]) -> i64 {
+    let n = start_time.len();
+    if n == 0 {
+        // outside the constraints: the whole event is free
+        return event_time;
+    }
+    let mut original: Vec[(i64, i64)] = Vec.new();
+    for i in 0..n {
+        original.push((start_time[i], end_time[i]));
+    }
+    let mut best = longest_free(event_time, original);
+    for i in 0..n {
+        let duration = end_time[i] - start_time[i];
+        // The meetings that stay put, in order, and
+        // the free intervals between them.
+        let mut rest: Vec[(i64, i64)] = Vec.new();
+        for j in 0..n {
+            if j != i {
+                rest.push((start_time[j], end_time[j]));
+            }
+        }
+        let mut intervals: Vec[(i64, i64)] = Vec.new();
+        let mut prev_end: i64 = 0;
+        for (start, end) in rest.iter() {
+            intervals.push((prev_end, start));
+            prev_end = end;
+        }
+        intervals.push((prev_end, event_time));
+        for (lo, hi) in intervals.iter() {
+            if hi - lo >= duration {
+                for placed in [lo, hi - duration] {
+                    let mut meetings = rest.clone();
+                    meetings.push((placed, placed + duration));
+                    meetings.sort();
+                    let got = longest_free(event_time, meetings);
+                    if got > best {
+                        best = got;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [reschedule_meetings_for_maximum_free_time_ii_brute(5, [1, 3], [2, 5]), reschedule_meetings_for_maximum_free_time_ii_brute(10, [0, 7, 9], [1, 8, 10]), reschedule_meetings_for_maximum_free_time_ii_brute(10, [0, 3, 7, 9], [1, 4, 8, 10]), reschedule_meetings_for_maximum_free_time_ii_brute(5, [0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), reschedule_meetings_for_maximum_free_time_ii_brute(10, [3], [5]), reschedule_meetings_for_maximum_free_time_ii_brute(7, [], []), reschedule_meetings_for_maximum_free_time_ii_brute(10, [0, 2, 9], [1, 3, 10]), reschedule_meetings_for_maximum_free_time_ii_brute(20, [0, 5, 15], [4, 6, 16]), reschedule_meetings_for_maximum_free_time_ii_brute(10, [2, 6], [4, 7]), reschedule_meetings_for_maximum_free_time_ii_brute(10, [0, 2, 4], [2, 4, 6]), reschedule_meetings_for_maximum_free_time_ii_brute(30, [0, 20], [1, 21]), reschedule_meetings_for_maximum_free_time_ii_brute(12, [3, 7], [6, 10])];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: 250 meetings, gap (i * 7) % 11
+    // before meeting i, duration 1 + (i * 13) % 7,
+    // and a trailing gap of 5.
+    let mut big_start: Vec[i64] = Vec.new();
+    let mut big_end: Vec[i64] = Vec.new();
+    let mut cursor: i64 = 0;
+    for i in 0..250 {
+        let start = cursor + i * 7 % 11;
+        let end = start + 1 + i * 13 % 7;
+        big_start.push(start);
+        big_end.push(end);
+        cursor = end;
+    }
+    let big_event = cursor + 5;
+    println(f"big case: event {big_event}, answer {reschedule_meetings_for_maximum_free_time_ii_brute(big_event, big_start, big_end)}");
+    // 2000 random cases: 2..9 meetings, a gap of
+    // 0..5 before each, durations 1..5, and a
+    // trailing gap of 0..5, so packed meetings,
+    // exact fits and meetings too long for every
+    // other gap all occur.
+    let mut seed = 3440;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let n = 2 + next_random(mut seed) % 8;
+        let mut starts: Vec[i64] = Vec.new();
+        let mut ends: Vec[i64] = Vec.new();
+        let mut at: i64 = 0;
+        for _i in 0..n {
+            let start = at + next_random(mut seed) % 6;
+            let end = start + 1 + next_random(mut seed) % 5;
+            starts.push(start);
+            ends.push(end);
+            at = end;
+        }
+        let event = at + next_random(mut seed) % 6;
+        check = fold_check(check, reschedule_meetings_for_maximum_free_time_ii_brute(event, starts, ends));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

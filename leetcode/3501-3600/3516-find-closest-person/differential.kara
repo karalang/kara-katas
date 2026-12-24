@@ -1,0 +1,204 @@
+// LeetCode #3516: Find Closest Person --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. Cases are
+// random triples from the LCG (seed 3516:
+// x, y, z each in 1..=100, drawn in that
+// order, the same generation as the
+// harness).
+
+// ---- find_closest_person.kara ----
+
+fn a0_find_closest_person(x: i64, y: i64, z: i64) -> i64 {
+    let d1 = (x - z).abs();
+    let d2 = (y - z).abs();
+    if d1 < d2 {
+        1
+    } else if d2 < d1 {
+        2
+    } else {
+        0
+    }
+}
+
+// ---- find_closest_person_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_closest_person(x: i64, y: i64, z: i64) -> i64 {
+        let a = x - z;
+        let b = y - z;
+        let diff = a * a - b * b;
+        if diff < 0 {
+            1
+        } else if diff > 0 {
+            2
+        } else {
+            0
+        }
+    }
+}
+
+// ---- find_closest_person_brute.kara ----
+
+fn a2_find_closest_person(x: i64, y: i64, z: i64) -> i64 {
+    let mut px = x;
+    let mut py = y;
+    loop {
+        if px == z and py == z {
+            return 0;
+        }
+        if px == z {
+            return 1;
+        }
+        if py == z {
+            return 2;
+        }
+        if px < z {
+            px += 1;
+        } else {
+            px -= 1;
+        }
+        if py < z {
+            py += 1;
+        } else {
+            py -= 1;
+        }
+    }
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: grow a radius around z one
+// unit at a time and see whose position
+// the expanding interval [z - r, z + r]
+// reaches first. Neither mover is stepped
+// (that is the brute arm), no absolute
+// distance is compared (the star arm) and
+// nothing is squared (the Solution arm).
+fn oracle(x: i64, y: i64, z: i64) -> i64 {
+    let mut r: i64 = 0;
+    loop {
+        let hit1 = x >= z - r and x <= z + r;
+        let hit2 = y >= z - r and y <= z + r;
+        if hit1 and hit2 {
+            return 0;
+        }
+        if hit1 {
+            return 1;
+        }
+        if hit2 {
+            return 2;
+        }
+        r += 1;
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3516;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let x = 1 + next_random(mut seed) % 100;
+        let y = 1 + next_random(mut seed) % 100;
+        let z = 1 + next_random(mut seed) % 100;
+        let want = oracle(x, y, z);
+        let a0 = a0_find_closest_person(x, y, z);
+        let a1 = Solution1.find_closest_person(x, y, z);
+        let a2 = a2_find_closest_person(x, y, z);
+        t.eqi(a0, want);  // P1 arms = oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 the answer is one of 0, 1, 2.
+        t.yes(want >= 0 and want <= 2);
+        // P3 swapping the two movers swaps
+        // 1 and 2 and keeps a tie a tie.
+        let swapped = a0_find_closest_person(y, x, z);
+        let mut expect_swap = 0;
+        if want != 0 {
+            expect_swap = 3 - want;
+        }
+        t.eqi(swapped, expect_swap);
+        // P4 translating everyone by the
+        // same amount changes no distance
+        // (positions may leave 1..=100; the
+        // arms do not care).
+        t.eqi(a0_find_closest_person(x + 7, y + 7, z + 7),
+            want);
+        // P5 reflecting the line (negating
+        // every position) changes no
+        // distance.
+        t.eqi(Solution1.find_closest_person(-x, -y, -z),
+            want);
+        // P6 scaling every position by 3
+        // scales both distances by 3, so
+        // the order and the tie survive.
+        t.eqi(a2_find_closest_person(x * 3, y * 3, z * 3),
+            want);
+        // P7 person 1 already at z arrives
+        // first unless person 2 is there
+        // too, which ties.
+        let mut expect_at = 1;
+        if y == z {
+            expect_at = 0;
+        }
+        t.eqi(a0_find_closest_person(z, y, z), expect_at);
+        // P8 person 2 already at z, mirror
+        // of P7.
+        let mut expect_at2 = 2;
+        if x == z {
+            expect_at2 = 0;
+        }
+        t.eqi(Solution1.find_closest_person(x, z, z),
+            expect_at2);
+        // P9 the movers starting together
+        // always tie, wherever z is.
+        t.eqi(a2_find_closest_person(x, x, z), 0);
+        // P10 movers symmetric about z tie:
+        // z - d and z + d are both d away.
+        let d = x % 10 + 1;
+        t.eqi(a0_find_closest_person(z - d, z + d, z), 0);
+        // P11 the answer names the strictly
+        // smaller absolute distance, and 0
+        // exactly when they are equal.
+        let d1 = (x - z).abs();
+        let d2 = (y - z).abs();
+        t.yes((want == 1) == (d1 < d2)
+            and (want == 2) == (d2 < d1)
+            and (want == 0) == (d1 == d2));
+        // P12 a tie happens exactly when
+        // the movers coincide or z is their
+        // midpoint: |x - z| = |y - z| means
+        // x = y or x + y = 2z.
+        t.yes((want == 0) == (x == y or x + y == 2 * z));
+        // P13 moving person 1 onto z can
+        // only help person 1: the new
+        // answer is never 2.
+        t.yes(a0_find_closest_person(z, y, z) != 2);
+        // P14 arms agree
+        t.eqi(a0, a1);
+        t.eqi(a0, a2);
+        check = (check * 131 + want % 1000000007)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

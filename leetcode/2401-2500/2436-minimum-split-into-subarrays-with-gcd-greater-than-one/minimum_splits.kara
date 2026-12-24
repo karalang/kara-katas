@@ -1,0 +1,119 @@
+// LeetCode #2436: Minimum Split Into Subarrays With GCD
+// Greater Than One -- the star arm: greedy, cut as late as
+// possible. Keep the GCD `g` of the current segment; while
+// folding in the next element keeps it above 1, extend, and
+// the moment it would fall to 1, cut before that element and
+// start a fresh segment there. Extending a segment can only
+// divide its GCD down, and any part of a valid segment is
+// itself valid (its GCD is a multiple of the whole segment's),
+// so the longest valid first segment can replace the first
+// segment of any optimal split without raising the count --
+// and the same holds for the remainder. Under the stated
+// constraints every value is at least 2, so a singleton is
+// always valid and a split always exists; the -1 here is only
+// for the out-of-constraints extension where a 1 appears (no
+// segment containing it can have GCD above 1), and the empty
+// array answers 0. O(n log V) time, O(1) extra space.
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn minimum_splits(nums: Vec[i64]) -> i64 {
+    if nums.len() == 0 { return 0; }
+    let mut parts = 1;
+    let mut g = nums[0];
+    if g == 1 { return -1; }
+    for i in 1..nums.len() {
+        let h = gcd(g, nums[i]);
+        if h == 1 {
+            if nums[i] == 1 { return -1; }
+            parts += 1;
+            g = nums[i];
+        } else {
+            g = h;
+        }
+    }
+    parts
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random array: 1..9 elements, values 1..12 -- the 1s are
+// outside the stated constraints on purpose, so the -1
+// extension is exercised too, and small values share factors
+// often enough that segments can run long
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = Vec.new();
+    for _ in 0..n {
+        nums.push(1 + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        minimum_splits([12, 6, 3, 14, 8]),
+        minimum_splits([4, 12, 6, 14]),
+        minimum_splits([2]),
+        minimum_splits([2, 3]),
+        minimum_splits([6, 10, 15]),
+        minimum_splits([2, 3, 5, 7]),
+        minimum_splits([6, 35, 10, 21]),
+        minimum_splits([12, 18, 20, 27]),
+        minimum_splits([1]),
+        minimum_splits([6, 1, 6]),
+        minimum_splits(Vec.new()),
+        minimum_splits([1000000000]),
+        minimum_splits([999999937, 2]),
+        minimum_splits([1000000000, 999999999]),
+        minimum_splits([30, 42, 70, 105]),
+        minimum_splits([8, 12, 18, 27, 36]),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every array of length 0..6 over {1, 2, 3, 6}
+    // (base-4 codes) -- 5461 combos covering impossible 1s,
+    // coprime neighbours, equal neighbours and shared factors
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for n in 0..7 {
+        let mut combos = 1;
+        for _ in 0..n { combos = combos * 4; }
+        for code in 0..combos {
+            let mut nums: Vec[i64] = Vec.new();
+            let mut rest = code;
+            for _ in 0..n {
+                let d = rest % 4;
+                nums.push(if d == 0 { 1 } else if d == 1 { 2 } else if d == 2 { 3 } else { 6 });
+                rest = rest / 4;
+            }
+            let got = minimum_splits(nums);
+            total += got;
+            check = (check * 131 + got + 2) % 1000000007;
+        }
+    }
+    println(f"big sweep: 5461 combos, {total} splits in all, checksum {check}");
+    let mut seed = 2436;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = minimum_splits(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got + 2) % 1000000007;
+    }
+    println(f"2000 random cases: {total} splits in all, checksum {check}");
+}

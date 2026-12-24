@@ -1,0 +1,415 @@
+// LeetCode #3505: Minimum Operations to Make
+// Elements Within K Subarrays Equal --
+// differential test of the three arms against a
+// bitmask oracle, with fifteen more properties.
+// Cases are random arrays from the LCG (seed
+// 3505: n in 2..=15 drawn first, then values in
+// -10..=10, then x in 2..=n, then k in 1..=n / x,
+// the same generation as the harness).
+
+// ---- min_operations.kara ----
+
+fn bump_count(map: mut ref SortedMap[i64, i64], x: i64, delta: i64) {
+    *map.entry(x).or_insert(0) += delta;
+    if map.get(x).cloned().unwrap_or(0) == 0 {
+        map.remove(x);
+    }
+}
+
+struct Window {
+    lo: SortedMap[i64, i64],
+    hi: SortedMap[i64, i64],
+    lo_n: i64,
+    hi_n: i64,
+    lo_sum: i64,
+    hi_sum: i64,
+}
+
+impl Window {
+    fn median(self) -> i64 {
+        match self.lo.last() {
+            Some((v, _c)) => v,
+            None => 0,
+        }
+    }
+
+    fn rebalance(mut ref self) {
+        let target = (self.lo_n + self.hi_n + 1) / 2;
+        while self.lo_n > target {
+            let v = self.median();
+            bump_count(mut self.lo, v, -1);
+            bump_count(mut self.hi, v, 1);
+            self.lo_n -= 1;
+            self.hi_n += 1;
+            self.lo_sum -= v;
+            self.hi_sum += v;
+        }
+        while self.lo_n < target and self.hi_n > 0 {
+            let v = match self.hi.first() {
+                Some((v, _c)) => v,
+                None => 0,
+            };
+            bump_count(mut self.hi, v, -1);
+            bump_count(mut self.lo, v, 1);
+            self.hi_n -= 1;
+            self.lo_n += 1;
+            self.hi_sum -= v;
+            self.lo_sum += v;
+        }
+    }
+
+    fn add(mut ref self, x: i64) {
+        // equal to the median goes to lo: copies of
+        // one value may sit on both sides, and the
+        // split only has to keep every lo value <=
+        // every hi value as a multiset
+        if self.lo_n == 0 or x <= self.median() {
+            bump_count(mut self.lo, x, 1);
+            self.lo_n += 1;
+            self.lo_sum += x;
+        } else {
+            bump_count(mut self.hi, x, 1);
+            self.hi_n += 1;
+            self.hi_sum += x;
+        }
+        self.rebalance();
+    }
+
+    fn remove(mut ref self, x: i64) {
+        // x below the median can only be in lo, x
+        // above it only in hi, and x equal to it is
+        // removed from lo, which is the same
+        // multiset either way
+        if x <= self.median() {
+            bump_count(mut self.lo, x, -1);
+            self.lo_n -= 1;
+            self.lo_sum -= x;
+        } else {
+            bump_count(mut self.hi, x, -1);
+            self.hi_n -= 1;
+            self.hi_sum -= x;
+        }
+        self.rebalance();
+    }
+
+    fn cost(self) -> i64 {
+        let med = self.median();
+        med * self.lo_n - self.lo_sum
+            + self.hi_sum - med * self.hi_n
+    }
+}
+
+fn a0_min_operations(nums: ref Vec[i64], x: i64, k: i64) -> i64 {
+    if k <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut w = Window {
+        lo: SortedMap.new(),
+        hi: SortedMap.new(),
+        lo_n: 0,
+        hi_n: 0,
+        lo_sum: 0,
+        hi_sum: 0,
+    };
+    // costs[s] = cheapest way to make nums[s..s+x]
+    // all equal, for every start s
+    let mut costs: Vec[i64] = [];
+    for i in 0..n {
+        if i >= x {
+            w.remove(nums[i - x]);
+        }
+        w.add(nums[i]);
+        if i + 1 >= x {
+            costs.push(w.cost());
+        }
+    }
+    let inf = i64.MAX / 4;
+    let mut prev = Vec.filled(n + 1, 0);
+    for _t in 1..k + 1 {
+        let mut cur = Vec.filled(n + 1, inf);
+        for i in 1..n + 1 {
+            cur[i] = cur[i - 1];
+            if i >= x and prev[i - x] != inf {
+                let cand = prev[i - x] + costs[i - x];
+                if cand < cur[i] {
+                    cur[i] = cand;
+                }
+            }
+        }
+        prev = cur;
+    }
+    prev[n]
+}
+
+// ---- min_operations_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_operations(nums: ref Vec[i64], x: i64, k: i64) -> i64 {
+        if k <= 0 {
+            return 0;
+        }
+        let n = nums.len();
+        let mut costs: Vec[i64] = [];
+        for s in 0..n - x + 1 {
+            let mut window: Vec[i64] = [];
+            for i in s..s + x {
+                window.push(nums[i]);
+            }
+            window.sort();
+            let med = window[(x - 1) / 2];
+            let mut cost = 0;
+            for v in window.iter() {
+                cost += (*v - med).abs();
+            }
+            costs.push(cost);
+        }
+        let inf = i64.MAX / 4;
+        let mut dp: Vec[Vec[i64]] = [Vec.filled(n + 1, 0)];
+        for _t in 1..k + 1 {
+            dp.push(Vec.filled(n + 1, inf));
+        }
+        for t in 1..k + 1 {
+            for i in 1..n + 1 {
+                dp[t][i] = dp[t][i - 1];
+                if i >= x and dp[t - 1][i - x] != inf {
+                    let cand = dp[t - 1][i - x] + costs[i - x];
+                    if cand < dp[t][i] {
+                        dp[t][i] = cand;
+                    }
+                }
+            }
+        }
+        dp[k][n]
+    }
+}
+
+// ---- min_operations_brute.kara ----
+
+fn window_cost_brute(nums: ref Vec[i64], s: i64, x: i64) -> i64 {
+    let mut best = i64.MAX / 4;
+    for t in s..s + x {
+        let target = nums[t];
+        let mut cost = 0;
+        for i in s..s + x {
+            cost += (nums[i] - target).abs();
+        }
+        if cost < best {
+            best = cost;
+        }
+    }
+    best
+}
+
+fn place_brute(
+    costs: ref Vec[i64],
+    x: i64,
+    n: i64,
+    start: i64,
+    chosen: i64,
+    k: i64,
+) -> i64 {
+    if chosen == k {
+        return 0;
+    }
+    let mut best = i64.MAX / 4;
+    // the last start that still leaves room for the
+    // windows after this one
+    let last = n - x - (k - chosen - 1) * x;
+    for s in start..last + 1 {
+        let total = costs[s]
+            + place_brute(costs, x, n, s + x, chosen + 1, k);
+        if total < best {
+            best = total;
+        }
+    }
+    best
+}
+
+fn a2_min_operations(nums: ref Vec[i64], x: i64, k: i64) -> i64 {
+    if k <= 0 {
+        return 0;
+    }
+    let n = nums.len();
+    let mut costs: Vec[i64] = [];
+    for s in 0..n - x + 1 {
+        costs.push(window_cost_brute(nums, s, x));
+    }
+    place_brute(costs, x, n, 0, 0, k)
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: enumerate every subset of window
+// starts as a bitmask (n <= 15 here, so at most
+// 2^14 masks), keep the subsets with exactly k
+// pairwise non-overlapping windows, charge each
+// window directly -- every element tried as the
+// common target -- and take the cheapest total.
+// No DP, no sliding state, no median.
+fn direct_cost(nums: ref Vec[i64], s: i64, x: i64) -> i64 {
+    let mut best = i64.MAX / 4;
+    for t in s..s + x {
+        let mut cost = 0;
+        for i in s..s + x {
+            cost += (nums[i] - nums[t]).abs();
+        }
+        if cost < best {
+            best = cost;
+        }
+    }
+    best
+}
+
+fn oracle(nums: ref Vec[i64], x: i64, k: i64) -> i64 {
+    let n = nums.len();
+    let starts = n - x + 1;
+    let mut best = i64.MAX / 4;
+    for mask in 0..(1 << starts) {
+        let mut count = 0;
+        let mut total = 0;
+        let mut prev = -x;
+        let mut ok = true;
+        for s in 0..starts {
+            if mask & (1 << s) != 0 {
+                count += 1;
+                if s < prev + x {
+                    ok = false;
+                }
+                prev = s;
+                total += direct_cost(nums, s, x);
+            }
+        }
+        if ok and count == k and total < best {
+            best = total;
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3505;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 2 + next_random(mut seed) % 14;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed) % 21 - 10);
+        }
+        let x = 2 + next_random(mut seed) % (n - 1);
+        let k = 1 + next_random(mut seed) % (n / x);
+        let want = oracle(nums, x, k);
+        let a0 = a0_min_operations(nums, x, k);
+        let a1 = Solution1.min_operations(nums, x, k);
+        let a2 = a2_min_operations(nums, x, k);
+        t.eqi(a0, want);  // P1 arms = bitmask oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 bounds: never negative, and k windows
+        // of x elements each move at most the whole
+        // value range.
+        let lo = nums.iter().min().unwrap();
+        let hi = nums.iter().max().unwrap();
+        t.yes(want >= 0 and want <= k * x * (hi - lo));
+        // P3 shifting every value up by 7 changes
+        // no distance, so the answer is unchanged.
+        let shifted: Vec[i64] = nums.iter().map(|v| *v + 7).collect();
+        t.eqi(a0_min_operations(shifted, x, k), want);
+        // P4 scaling every value by 3 scales the
+        // answer by 3.
+        let scaled: Vec[i64] = nums.iter().map(|v| *v * 3).collect();
+        t.eqi(a0_min_operations(scaled, x, k), want * 3);
+        // P5 scaling by -2 scales the answer by 2.
+        let flipped: Vec[i64] = nums.iter().map(|v| *v * -2).collect();
+        t.eqi(Solution1.min_operations(flipped, x, k), want * 2);
+        // P6 reversing the array mirrors every
+        // placement, so the answer is unchanged.
+        let reversed: Vec[i64] = (0..n).map(|i| nums[n - 1 - i]).collect();
+        t.eqi(a0_min_operations(reversed, x, k), want);
+        // P7 a constant array needs no operations.
+        t.eqi(a2_min_operations(Vec.filled(n, 4), x, k), 0);
+        // P8 one window: the answer is the cheapest
+        // single window's direct cost.
+        let mut cheapest = i64.MAX / 4;
+        let mut priciest = 0;
+        for s in 0..n - x + 1 {
+            let c = direct_cost(nums, s, x);
+            if c < cheapest {
+                cheapest = c;
+            }
+            if c > priciest {
+                priciest = c;
+            }
+        }
+        t.eqi(a0_min_operations(nums, x, 1), cheapest);
+        // P9 one window spanning the whole array
+        // costs the whole array's direct cost.
+        t.eqi(a0_min_operations(nums, n, 1), direct_cost(nums, 0, n));
+        // P10 more windows never cost less: any k
+        // windows contain k - 1 of them.
+        t.yes(a0_min_operations(nums, x, k - 1) <= want);
+        // P11 doubling the array and the window
+        // count costs at most twice as much: play
+        // the optimal placement in each copy.
+        let mut doubled = nums.clone();
+        for v in nums.iter() {
+            doubled.push(*v);
+        }
+        t.yes(a0_min_operations(doubled, x, 2 * k) <= 2 * want);
+        // P12 negating every value changes no
+        // distance.
+        let negated: Vec[i64] = nums.iter().map(|v| -*v).collect();
+        t.eqi(Solution1.min_operations(negated, x, k), want);
+        // P13 every chosen window costs between the
+        // cheapest and the priciest window.
+        t.yes(k * cheapest <= want and want <= k * priciest);
+        // P14 the answer is 0 exactly when k
+        // non-overlapping constant windows exist,
+        // which the greedy earliest-fit scan finds
+        // whenever they do.
+        let mut found = 0;
+        let mut i = 0;
+        while i + x <= n {
+            let mut constant = true;
+            for j in i + 1..i + x {
+                if nums[j] != nums[i] {
+                    constant = false;
+                }
+            }
+            if constant {
+                found += 1;
+                i += x;
+            } else {
+                i += 1;
+            }
+        }
+        t.yes((want == 0) == (found >= k));
+        // P15 zeroing every value answers 0.
+        t.eqi(a0_min_operations(Vec.filled(n, 0), x, k), 0);
+        t.eqi(a0, a1);  // P16 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want % 1000000007) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

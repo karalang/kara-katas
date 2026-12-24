@@ -1,0 +1,291 @@
+// LeetCode #3435: Frequencies of Shortest
+// Supersequences -- the Solution arm: DFS
+// cycle-breaking. As in the star arm an answer is a
+// doubled set D (forced by self words aa) whose
+// non-doubled letters induce an acyclic subgraph,
+// but instead of enumerating subsets by size this
+// arm searches: find a directed cycle among the
+// current singles, branch on doubling each letter
+// of that cycle (some letter of every cycle must be
+// doubled), and keep the smallest feasible sets
+// reached, pruning any branch that cannot beat the
+// best size so far. Doubled sets reached by two
+// different orders are explored once. Vectors are
+// sorted lexicographically for determinism.
+
+fn parse_words(words: Vec[String]) -> (Vec[i64], Vec[i64], Vec[i64], i64) {
+    let mut present: Vec[bool] = Vec.filled(26, false);
+    for w in words.iter() {
+        let b = w.bytes();
+        present[b[0] - 97] = true;
+        present[b[1] - 97] = true;
+    }
+    let mut letters: Vec[i64] = Vec.new();
+    let mut index_of: Vec[i64] = Vec.filled(26, -1);
+    for c in 0..26 {
+        if present[c] {
+            index_of[c] = letters.len();
+            letters.push(c);
+        }
+    }
+    let d = letters.len();
+    let mut adj: Vec[i64] = Vec.filled(d, 0);
+    let mut indeg: Vec[i64] = Vec.filled(d, 0);
+    let mut forced = 0;
+    for w in words.iter() {
+        let b = w.bytes();
+        let u = index_of[b[0] - 97];
+        let v = index_of[b[1] - 97];
+        if u == v {
+            forced = forced | (1 << u);
+        } else {
+            adj[u] = adj[u] | (1 << v);
+            indeg[v] = indeg[v] | (1 << u);
+        }
+    }
+    (letters, adj, indeg, forced)
+}
+
+fn freq_vector(letters: Vec[i64], doubled: i64) -> Vec[i64] {
+    let mut vec: Vec[i64] = Vec.filled(26, 0);
+    for i in 0..letters.len() {
+        vec[letters[i]] = 1 + ((doubled >> i) & 1);
+    }
+    vec
+}
+
+fn popcount(x: i64) -> i64 {
+    let mut n = 0;
+    let mut v = x;
+    while v != 0 {
+        n += v & 1;
+        v = v >> 1;
+    }
+    n
+}
+
+fn find_cycle(adj: Vec[i64], indeg: Vec[i64], d: i64, doubled: i64) -> Vec[i64] {
+    // Kahn peeling on the non-doubled letters. If some
+    // letters survive, each still has an incoming edge
+    // from a survivor, so walking predecessors from any
+    // survivor must eventually repeat a letter; the
+    // repeated segment is a directed cycle. An empty
+    // return means the singles are acyclic.
+    let mut alive = 0;
+    for i in 0..d {
+        if (doubled >> i) & 1 == 0 {
+            alive = alive | (1 << i);
+        }
+    }
+    let mut progressed = true;
+    while progressed {
+        progressed = false;
+        for i in 0..d {
+            if (alive >> i) & 1 == 1 and indeg[i] & alive == 0 {
+                alive = alive - (1 << i);
+                progressed = true;
+            }
+        }
+    }
+    if alive == 0 {
+        return Vec.new();
+    }
+    let mut cur = 0;
+    for i in 0..d {
+        if (alive >> i) & 1 == 1 {
+            cur = i;
+            break;
+        }
+    }
+    let mut path: Vec[i64] = Vec.new();
+    while not path.contains(cur) {
+        path.push(cur);
+        let mut pred = cur;
+        for p in 0..d {
+            if (alive >> p) & 1 == 1 and (adj[p] >> cur) & 1 == 1 {
+                pred = p;
+                break;
+            }
+        }
+        cur = pred;
+    }
+    let mut cycle: Vec[i64] = Vec.new();
+    let mut taking = false;
+    for x in path.iter() {
+        if x == cur {
+            taking = true;
+        }
+        if taking {
+            cycle.push(x);
+        }
+    }
+    cycle
+}
+
+fn dfs_break(adj: Vec[i64], indeg: Vec[i64], letters: Vec[i64], doubled: i64, best: mut ref i64, results: mut ref Vec[Vec[i64]], visited: mut ref Set[i64]) {
+    // Branch on a cycle: some letter of every directed
+    // cycle among the singles must be doubled, so try
+    // doubling each in turn. A doubled set reached by
+    // two different orders is explored once (visited);
+    // that is safe because best only ever drops, so a
+    // subtree pruned or recorded under an earlier best
+    // cannot hide a vector at the final minimum.
+    if visited.contains(doubled) {
+        return;
+    }
+    visited.insert(doubled);
+    let size = popcount(doubled);
+    if size > *best {
+        return;
+    }
+    let cycle = find_cycle(adj, indeg, letters.len(), doubled);
+    if cycle.len() == 0 {
+        if size < *best {
+            *best = size;
+            results.clear();
+        }
+        if size == *best {
+            let vec = freq_vector(letters, doubled);
+            if not results.contains(vec) {
+                results.push(vec);
+            }
+        }
+        return;
+    }
+    if size >= *best {
+        return;
+    }
+    for v in cycle.iter() {
+        dfs_break(adj, indeg, letters, doubled | (1 << v), mut best, mut results, mut visited);
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn frequencies_of_shortest_supersequences(words: Vec[String]) -> Vec[Vec[i64]] {
+        let parsed = parse_words(words);
+        let letters = parsed.0;
+        let adj = parsed.1;
+        let indeg = parsed.2;
+        let forced = parsed.3;
+        let mut best = letters.len() + 1;
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        let mut visited: Set[i64] = Set.new();
+        dfs_break(adj, indeg, letters, forced, mut best, mut results, mut visited);
+        results.sort();
+        results
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn show_one(vec: Vec[i64]) -> String {
+    // Compact form: the digits up to the last nonzero
+    // entry (at least one digit), so [1, 2, 0, ...]
+    // prints as 12 and the zero vector as 0.
+    let mut last = 0;
+    for i in 0..26 {
+        if vec[i] != 0 {
+            last = i;
+        }
+    }
+    let digits: Vec[char] = "012".chars().collect();
+    let mut s = String.new();
+    for i in 0..last + 1 {
+        s.push(digits[vec[i]]);
+    }
+    s
+}
+
+fn show(ans: Vec[Vec[i64]]) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for v in ans.iter() {
+        parts.push(show_one(v));
+    }
+    parts.join(";")
+}
+
+fn fold_ans(check: i64, ans: Vec[Vec[i64]]) -> i64 {
+    // Fold the vector count, then every entry of every
+    // vector in sorted order, trailing zeros included.
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for v in ans.iter() {
+        for i in 0..26 {
+            c = (c * 131 + v[i]) % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "ba"])),
+        show(Solution.frequencies_of_shortest_supersequences(["aa", "ac"])),
+        show(Solution.frequencies_of_shortest_supersequences(["aa", "bb", "cc"])),
+        show(Solution.frequencies_of_shortest_supersequences([])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab"])),
+        show(Solution.frequencies_of_shortest_supersequences(["aa"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "bc"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "bc", "ca"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "ba", "cd", "dc"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "ba", "ac", "ca"])),
+        show(Solution.frequencies_of_shortest_supersequences(["aa", "ab", "ba"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "ba", "ac", "ca", "bc", "cb"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ba", "cb"])),
+        show(Solution.frequencies_of_shortest_supersequences(["ab", "ac", "ad"])),
+        show(Solution.frequencies_of_shortest_supersequences(["az", "za"])),
+    ];
+    println(shown.join(" | "));
+    // the big case: 16 letters a..p, words i -> i + 1
+    // and i -> i + 4 (mod 16) for every i, 32 words in
+    // all. The shortest supersequences double four
+    // letters (length 20); only the count, the length
+    // and the first and last vectors in sorted order
+    // are printed, since there are dozens of vectors.
+    let letters16: Vec[char] = "abcdefghijklmnop".chars().collect();
+    let mut big: Vec[String] = Vec.new();
+    for i in 0..16 {
+        let mut w1 = String.new();
+        w1.push(letters16[i]);
+        w1.push(letters16[(i + 1) % 16]);
+        big.push(w1);
+        let mut w2 = String.new();
+        w2.push(letters16[i]);
+        w2.push(letters16[(i + 4) % 16]);
+        big.push(w2);
+    }
+    let big_ans = Solution.frequencies_of_shortest_supersequences(big);
+    let mut big_len = 0;
+    for i in 0..26 {
+        big_len += big_ans[0][i];
+    }
+    println(f"big case: {big_ans.len()} vectors, length {big_len}, first {show_one(big_ans[0].clone())}, last {show_one(big_ans[big_ans.len() - 1].clone())}");
+    // 2000 random cases: an alphabet of 2..6 letters
+    // and 0..11 words drawn letter by letter, so self
+    // words, duplicate words and absent letters all
+    // occur (duplicates change nothing: the arms dedup
+    // edges in their masks). Small enough for the
+    // brute arm's count-vector enumeration.
+    let letters6: Vec[char] = "abcdef".chars().collect();
+    let mut seed = 3435;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let a = 2 + next_random(mut seed) % 5;
+        let w = next_random(mut seed) % 12;
+        let mut words: Vec[String] = Vec.new();
+        for _v in 0..w {
+            let mut word = String.new();
+            word.push(letters6[next_random(mut seed) % a]);
+            word.push(letters6[next_random(mut seed) % a]);
+            words.push(word);
+        }
+        check = fold_ans(check, Solution.frequencies_of_shortest_supersequences(words));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

@@ -4,7 +4,7 @@
 interpolation.** A bare (owning) parameter was consumed in statement position and
 merely borrowed inside `f"{...}"` — same signature, same call, two semantics.
 
-Surfaced writing kata [#243](../../leetcode/201-300/243-shortest-word-distance/).
+Surfaced writing kata [#243](../../leetcode/0201-0300/243-shortest-word-distance/).
 Filed as `kara` ledger **B-2026-07-29-28**, **fixed by `c8bce5d3`**.
 
 ## The three programs
@@ -76,9 +76,9 @@ Real code was relying on this. Sweeping all 687 `.kara` files in this repo with
 pre- and post-fix binaries, two katas newly failed `karac check`, both genuine
 latent use-after-moves that the bug had hidden:
 
-- [#87](../../leetcode/1-100/87-scramble-string/) — `to_vec(s1)` / `to_vec(s2)`
+- [#87](../../leetcode/0001-0100/87-scramble-string/) — `to_vec(s1)` / `to_vec(s2)`
   consume, then `f"{s1} ~ {s2}: {found}"` uses both.
-- [#93](../../leetcode/1-100/93-restore-ip-addresses/) — `restore(str)` consumes,
+- [#93](../../leetcode/0001-0100/93-restore-ip-addresses/) — `restore(str)` consumes,
   then `f"\"{str}\": {count}"` uses it.
 
 Both are fixed by declaring the read-only params `ref` — the same lesson #243

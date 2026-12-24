@@ -1,0 +1,3 @@
+module maximum_subarray_with_equal_products_bench
+
+go 1.24

@@ -1,0 +1,105 @@
+// LeetCode #1950: Maximum of Minimum Values in All Subarrays --
+// the Solution arm: activate positions in descending value order and
+// union each with its already-active neighbours (DSU). When a
+// component of a given size first forms, the value being activated
+// is the largest minimum any subarray of that length can have --
+// every element of the component is at least that large, and any
+// subarray of that length with a larger minimum would have formed
+// a component of that size earlier. Sizes that component growth
+// jumps over are filled by a suffix maximum over the recorded
+// sizes. There is no `Reverse` wrapper for a descending
+// `sort_by_key` (E0100, probed with `karac check`), so the indices
+// sort with `sort_by` comparing the values the other way round.
+// O(n log n)
+
+struct Solution {}
+
+fn find_root(parent: mut ref Vec[i64], x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+impl Solution {
+    fn find_maximums(nums: own Vec[i64]) -> Vec[i64] {
+        let n = nums.len();
+        let mut order: Vec[i64] = (0..n).collect();
+        order.sort_by(|x, y| nums[y].cmp(nums[x]));
+        let mut parent: Vec[i64] = Vec.filled(n, -1);
+        let mut size: Vec[i64] = Vec.filled(n, 0);
+        let mut active: Vec[bool] = Vec.filled(n, false);
+        let mut ans: Vec[i64] = Vec.filled(n, i64.MIN);
+        for i in order {
+            active[i] = true;
+            parent[i] = i;
+            size[i] = 1;
+            for j in [i - 1, i + 1] {
+                if j >= 0 and j < n and active[j] {
+                    let root = find_root(mut parent, j);
+                    if root != i {
+                        parent[root] = i;
+                        size[i] += size[root];
+                    }
+                }
+            }
+            if ans[size[i] - 1] == i64.MIN {
+                ans[size[i] - 1] = nums[i];
+            }
+        }
+        let mut i = n - 1;
+        while i > 0 {
+            i -= 1;
+            if ans[i + 1] > ans[i] {
+                ans[i] = ans[i + 1];
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// an answer folded into a running checksum, element by element
+fn fold(check0: i64, ans: Vec[i64]) -> i64 {
+    let mut check = check0;
+    for x in ans {
+        check = (check * 131 + x + 1) % 1000000007;
+    }
+    check
+}
+
+fn main() {
+    let shown = [
+        [0, 1, 2, 4].to_vec(),
+        [10, 20, 50, 10].to_vec(),
+        [5].to_vec(),
+        [3, 3, 3].to_vec(),
+        [1, 2, 3, 4, 5].to_vec(),
+        [5, 4, 3, 2, 1].to_vec(),
+        [2, 1, 2].to_vec(),
+        [0, 0].to_vec(),
+    ];
+    let line: Vec[String] = shown.into_iter().map(|e| f"{Solution.find_maximums(e)}").collect();
+    println(line.join(" "));
+    let mut seed = 1950;
+    let big: Vec[i64] = (0..100000).map(|_| next_random(mut seed) % 1000000000).collect();
+    println(f"big array: 100000 numbers, checksum {fold(0, Solution.find_maximums(big))}");
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 10).collect();
+        let ans = Solution.find_maximums(nums);
+        total += ans.len();
+        check = fold(check, ans);
+    }
+    println(f"2000 random cases: {total} answer numbers, checksum {check}");
+}

@@ -1,0 +1,429 @@
+// LeetCode #3437: Permutations III -- differential:
+// the three arms against a literal factoradic oracle
+// (decode every k in 0..n! into the k-th permutation
+// of 1..n, keep the alternating ones), twelve more
+// properties, and fixed example / edge cases. No arm
+// decodes factoradics: the star backtracks over the
+// required parity class, the solution walks
+// next-permutation, and the brute generates with
+// Heap's algorithm and sorts.
+
+// ---- star arm copy ---------------------------------------------------------
+
+fn a0_dfs(n: i64, used: i64, path: mut ref Vec[i64], results: mut ref Vec[Vec[i64]]) {
+    if path.len() == n {
+        results.push(path.clone());
+        return;
+    }
+    let need = if path.len() == 0 {
+        2
+    } else {
+        1 - path[path.len() - 1] % 2
+    };
+    for v in 1..n + 1 {
+        if used >> v & 1 == 1 {
+            continue;
+        }
+        if need != 2 and v % 2 != need {
+            continue;
+        }
+        path.push(v);
+        a0_dfs(n, used | 1 << v, mut path, mut results);
+        let _ = path.pop();
+    }
+}
+
+fn a0_permute(n: i64) -> Vec[Vec[i64]] {
+    let mut results: Vec[Vec[i64]] = Vec.new();
+    let mut path: Vec[i64] = Vec.new();
+    a0_dfs(n, 0, mut path, mut results);
+    results
+}
+
+// ---- solution arm copy -----------------------------------------------------
+
+fn a1_next_permutation(cur: mut ref Vec[i64]) -> bool {
+    let n = cur.len();
+    let mut i = n - 2;
+    while i >= 0 and cur[i] >= cur[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while cur[j] <= cur[i] {
+        j -= 1;
+    }
+    let tmp = cur[i];
+    cur[i] = cur[j];
+    cur[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let t = cur[lo];
+        cur[lo] = cur[hi];
+        cur[hi] = t;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn permute(n: i64) -> Vec[Vec[i64]] {
+        let mut cur: Vec[i64] = (1..n + 1).map(|v| v).collect();
+        let mut results: Vec[Vec[i64]] = Vec.new();
+        loop {
+            let alternating = (0..n - 1).all(|i| cur[i] % 2 != cur[i + 1] % 2);
+            if alternating {
+                results.push(cur.clone());
+            }
+            if not a1_next_permutation(mut cur) {
+                break;
+            }
+        }
+        results
+    }
+}
+
+// ---- brute arm copy --------------------------------------------------------
+
+fn a2_heap_generate(k: i64, cur: mut ref Vec[i64], results: mut ref Vec[Vec[i64]]) {
+    if k <= 1 {
+        let mut alternating = true;
+        for i in 0..cur.len() - 1 {
+            if cur[i] % 2 == cur[i + 1] % 2 {
+                alternating = false;
+            }
+        }
+        if alternating {
+            results.push(cur.clone());
+        }
+        return;
+    }
+    for i in 0..k {
+        a2_heap_generate(k - 1, mut cur, mut results);
+        let j = if k % 2 == 0 {
+            i
+        } else {
+            0
+        };
+        let tmp = cur[j];
+        cur[j] = cur[k - 1];
+        cur[k - 1] = tmp;
+    }
+}
+
+fn a2_permute_brute(n: i64) -> Vec[Vec[i64]] {
+    let mut cur: Vec[i64] = (1..n + 1).map(|v| v).collect();
+    let mut results: Vec[Vec[i64]] = Vec.new();
+    a2_heap_generate(n, mut cur, mut results);
+    results.sort();
+    results
+}
+
+// ---- literal oracle --------------------------------------------------------
+
+fn factorial(n: i64) -> i64 {
+    let mut f = 1;
+    for i in 2..n + 1 {
+        f *= i;
+    }
+    f
+}
+
+fn oracle(n: i64) -> Vec[Vec[i64]] {
+    // Decode every k in 0..n! in the factorial number
+    // system: the digit for position i (from the left)
+    // selects among the still-unused values, which
+    // enumerates the permutations of 1..n literally,
+    // one integer at a time. Keep the alternating
+    // ones and sort.
+    let mut results: Vec[Vec[i64]] = Vec.new();
+    for k in 0..factorial(n) {
+        let mut avail: Vec[i64] = (1..n + 1).map(|v| v).collect();
+        let mut perm: Vec[i64] = Vec.new();
+        let mut rem = k;
+        for i in 0..n {
+            let block = factorial(n - 1 - i);
+            let idx = rem / block;
+            rem = rem % block;
+            perm.push(avail[idx]);
+            let mut rest: Vec[i64] = Vec.new();
+            for j in 0..avail.len() {
+                if j != idx {
+                    rest.push(avail[j]);
+                }
+            }
+            avail = rest;
+        }
+        let mut alternating = true;
+        for i in 0..n - 1 {
+            if perm[i] % 2 == perm[i + 1] % 2 {
+                alternating = false;
+            }
+        }
+        if alternating {
+            results.push(perm);
+        }
+    }
+    results.sort();
+    results
+}
+
+// ---- checks ----------------------------------------------------------------
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq_vec(mut ref self, a: Vec[Vec[i64]], b: Vec[Vec[i64]]) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn lex_less(a: Vec[i64], b: Vec[i64]) -> bool {
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    false
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed edges first: the three examples, n = 1,
+    // n = 5 and n = 0 (outside the constraints; every
+    // arm answers the single empty permutation), on
+    // all three arms and the oracle.
+    let ex4: Vec[Vec[i64]] = [[1, 2, 3, 4], [1, 4, 3, 2], [2, 1, 4, 3], [2, 3, 4, 1], [3, 2, 1, 4], [3, 4, 1, 2], [4, 1, 2, 3], [4, 3, 2, 1]];
+    t.eq_vec(a0_permute(4), ex4);
+    t.eq_vec(Solution1.permute(4), ex4);
+    t.eq_vec(a2_permute_brute(4), ex4);
+    t.eq_vec(oracle(4), ex4);
+    let ex2: Vec[Vec[i64]] = [[1, 2], [2, 1]];
+    t.eq_vec(a0_permute(2), ex2);
+    t.eq_vec(Solution1.permute(2), ex2);
+    t.eq_vec(a2_permute_brute(2), ex2);
+    t.eq_vec(oracle(2), ex2);
+    let ex3: Vec[Vec[i64]] = [[1, 2, 3], [3, 2, 1]];
+    t.eq_vec(a0_permute(3), ex3);
+    t.eq_vec(Solution1.permute(3), ex3);
+    t.eq_vec(a2_permute_brute(3), ex3);
+    t.eq_vec(oracle(3), ex3);
+    let ex1: Vec[Vec[i64]] = [[1]];
+    t.eq_vec(a0_permute(1), ex1);
+    t.eq_vec(Solution1.permute(1), ex1);
+    t.eq_vec(a2_permute_brute(1), ex1);
+    t.eq_vec(oracle(1), ex1);
+    let ex5: Vec[Vec[i64]] = [[1, 2, 3, 4, 5], [1, 2, 5, 4, 3], [1, 4, 3, 2, 5], [1, 4, 5, 2, 3], [3, 2, 1, 4, 5], [3, 2, 5, 4, 1], [3, 4, 1, 2, 5], [3, 4, 5, 2, 1], [5, 2, 1, 4, 3], [5, 2, 3, 4, 1], [5, 4, 1, 2, 3], [5, 4, 3, 2, 1]];
+    t.eq_vec(a0_permute(5), ex5);
+    t.eq_vec(Solution1.permute(5), ex5);
+    t.eq_vec(a2_permute_brute(5), ex5);
+    t.eq_vec(oracle(5), ex5);
+    let ex0: Vec[Vec[i64]] = [[]];
+    t.eq_vec(a0_permute(0), ex0);
+    t.eq_vec(Solution1.permute(0), ex0);
+    t.eq_vec(a2_permute_brute(0), ex0);
+    t.eq_vec(oracle(0), ex0);
+    let mut seed = 3437;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 7;
+        let want = oracle(n);
+        let a0 = a0_permute(n);
+        let a1 = Solution1.permute(n);
+        let a2 = a2_permute_brute(n);
+        t.eq_vec(a0, want); // P1 arms = factoradic oracle
+        t.eq_vec(a1, want);
+        t.eq_vec(a2, want);
+        let odds = (n + 1) / 2;
+        let evens = n / 2;
+        // P2 shape: every entry is a permutation of
+        // 1..n, adjacent parities differ, and the list
+        // is strictly increasing lexicographically.
+        let mut shape = want.len() > 0;
+        for i in 0..want.len() {
+            if want[i].len() != n {
+                shape = false;
+            }
+            let mut mask = 0;
+            for j in 0..n {
+                let v = want[i][j];
+                if v < 1 or v > n or mask >> v & 1 == 1 {
+                    shape = false;
+                }
+                mask = mask | 1 << v;
+                if j > 0 and want[i][j] % 2 == want[i][j - 1] % 2 {
+                    shape = false;
+                }
+            }
+            if i > 0 and not lex_less(want[i - 1].clone(), want[i].clone()) {
+                shape = false;
+            }
+        }
+        t.yes(shape);
+        // P3 count: o! * e! for odd n, twice that for
+        // even n (either starting parity).
+        let base = factorial(odds) * factorial(evens);
+        t.yes(want.len() == if n % 2 == 1 {
+            base
+        } else {
+            2 * base
+        });
+        // P4 first and last: [1..n] and [n..1] both
+        // alternate and bound the lexicographic order.
+        let mut first_ok = true;
+        let mut last_ok = true;
+        for j in 0..n {
+            if want[0][j] != j + 1 {
+                first_ok = false;
+            }
+            if want[want.len() - 1][j] != n - j {
+                last_ok = false;
+            }
+        }
+        t.yes(first_ok and last_ok);
+        // P5 reversal closure: reversing an alternating
+        // permutation keeps adjacent parities different.
+        let mut rev_closed = true;
+        for i in 0..want.len() {
+            let mut rev: Vec[i64] = Vec.new();
+            for j in 0..n {
+                rev.push(want[i][n - 1 - j]);
+            }
+            if not want.contains(rev) {
+                rev_closed = false;
+            }
+        }
+        t.yes(rev_closed);
+        // P6 complement closure: x -> n + 1 - x flips or
+        // preserves every parity uniformly, so adjacency
+        // differences survive either way.
+        let mut comp_closed = true;
+        for i in 0..want.len() {
+            let comp: Vec[i64] = want[i].iter().map(|x| n + 1 - x).collect();
+            if not want.contains(comp) {
+                comp_closed = false;
+            }
+        }
+        t.yes(comp_closed);
+        // P7 starting parity: odd n forces an odd start
+        // (and end); even n splits evenly.
+        let mut odd_starts = 0;
+        let mut ends_ok = true;
+        for i in 0..want.len() {
+            if want[i][0] % 2 == 1 {
+                odd_starts += 1;
+            }
+            if n % 2 == 1 and want[i][n - 1] % 2 != 1 {
+                ends_ok = false;
+            }
+        }
+        t.yes(ends_ok and odd_starts == if n % 2 == 1 {
+            want.len()
+        } else {
+            want.len() / 2
+        });
+        // P8 position parity pattern: position j has the
+        // first element's parity flipped j times.
+        let mut pattern = true;
+        for i in 0..want.len() {
+            for j in 0..n {
+                if want[i][j] % 2 != (want[i][0] + j) % 2 {
+                    pattern = false;
+                }
+            }
+        }
+        t.yes(pattern);
+        // P9 every permutation sums to n * (n + 1) / 2.
+        let mut sums = true;
+        for i in 0..want.len() {
+            let mut s = 0;
+            for j in 0..n {
+                s += want[i][j];
+            }
+            if s != n * (n + 1) / 2 {
+                sums = false;
+            }
+        }
+        t.yes(sums);
+        // P10 arms agree.
+        t.eq_vec(a0, a1);
+        t.eq_vec(a0, a2);
+        // P11 first-element distribution: each odd value
+        // starts equally often, each even value equally
+        // often (never, for odd n).
+        let mut starts: Vec[i64] = Vec.filled(n + 1, 0);
+        for i in 0..want.len() {
+            starts[want[i][0]] += 1;
+        }
+        let mut dist = true;
+        for v in 1..n + 1 {
+            let expect = if v % 2 == 1 {
+                factorial(odds - 1) * factorial(evens)
+            } else if n % 2 == 0 {
+                factorial(odds) * factorial(evens - 1)
+            } else {
+                0
+            };
+            if starts[v] != expect {
+                dist = false;
+            }
+        }
+        t.yes(dist);
+        // P12 adjacent pairs: every ordered pair of
+        // opposite parity occurs adjacently somewhere
+        // (vacuous for n = 1), and no same-parity pair
+        // ever does.
+        let mut seen: Vec[bool] = Vec.filled((n + 1) * (n + 1), false);
+        for i in 0..want.len() {
+            for j in 0..n - 1 {
+                seen[want[i][j] * (n + 1) + want[i][j + 1]] = true;
+            }
+        }
+        let mut pairs = true;
+        for a in 1..n + 1 {
+            for b in 1..n + 1 {
+                if a % 2 != b % 2 and not seen[a * (n + 1) + b] {
+                    pairs = false;
+                }
+                if a % 2 == b % 2 and seen[a * (n + 1) + b] {
+                    pairs = false;
+                }
+            }
+        }
+        t.yes(pairs);
+        check = (check * 131 + want.len()) % 1000000007;
+        for i in 0..want.len() {
+            for j in 0..n {
+                check = (check * 131 + want[i][j]) % 1000000007;
+            }
+        }
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
