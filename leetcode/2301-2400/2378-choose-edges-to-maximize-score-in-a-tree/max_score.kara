@@ -1,0 +1,114 @@
+// LeetCode #2378: Choose Edges to Maximize Score in a Tree --
+// the star arm: a recursive tree DP returning two scores per
+// node. `blocked` is the best score in the subtree when the node
+// is already matched to its parent, so it may take no child edge
+// and every child is free. `free` is the best when it is not:
+// either take no child edge (the blocked total), or take the edge
+// to one child c, which gains w + blocked[c] - free[c] over that
+// total -- the child becomes blocked, the other children stay
+// free. Only the best positive gain is added, so negative edges
+// are simply never taken. The root has no parent, so the answer
+// is its free score. O(n).
+
+fn dfs(node: i64, children: Vec[Vec[(i64, i64)]]) -> (i64, i64) {
+    let mut blocked = 0;
+    let mut gain = 0;
+    for (child, w) in children[node].iter() {
+        let (child_blocked, child_free) = dfs(child, children);
+        blocked += child_free;
+        gain = gain.max(w + child_blocked - child_free);
+    }
+    (blocked, blocked + gain)
+}
+
+fn max_score(edges: Vec[Vec[i64]]) -> i64 {
+    let n = edges.len();
+    if n == 0 { return 0; }
+    let mut children: Vec[Vec[(i64, i64)]] = Vec.filled(n, Vec.new());
+    for i in 1..n {
+        children[edges[i][0]].push((i, edges[i][1]));
+    }
+    let (_, free) = dfs(0, children);
+    free
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a random tree: node i hangs off an earlier node, weight -10..10
+fn random_case(seed: mut ref i64) -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = [[-1, -1]];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        let weight = next_random(mut seed) % 21 - 10;
+        edges.push([parent, weight]);
+    }
+    edges
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        max_score([[-1, -1], [0, 5], [0, 10], [2, 6], [2, 4]]),
+        max_score([[-1, -1], [0, 5], [0, -6], [0, 7]]),
+        max_score([[-1, -1]]),
+        max_score([[-1, -1], [0, -5]]),
+        max_score([[-1, -1], [0, 5]]),
+        max_score([[-1, -1], [0, 5], [1, 6], [2, 4]]),
+        max_score([[-1, -1], [0, 5], [0, 10], [0, 6]]),
+        max_score([[-1, -1], [0, 9], [1, 10], [2, 9]]),
+        max_score([[-1, -1], [0, 8], [0, 8], [1, 7], [2, 7]]),
+        max_score([[-1, -1], [0, -1], [0, -2], [1, -3]]),
+        max_score([[-1, -1], [0, 0], [1, 0]]),
+        max_score([[-1, -1], [0, 3], [1, 3], [2, 3], [3, 3], [4, 3]]),
+        max_score([[-1, -1], [0, 10], [0, 1], [1, 9], [2, 9]]),
+        max_score([[-1, -1], [3, 4], [0, 1], [2, 9]]),
+        max_score(Vec.new()),
+    ];
+    let shown_str: Vec[String] = shown.iter().map(|v| f"{v}").collect();
+    println(shown_str.join(" "));
+    // the big line: every tree on 1..5 nodes whose parents come
+    // before their children (mixed-radix parent codes), under
+    // every assignment of weights from {-2, 1, 5} -- 2128 combos,
+    // negative and positive edges competing throughout
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    let weights: Vec[i64] = [-2, 1, 5];
+    for n in 1..6 {
+        let mut parent_combos = 1;
+        for i in 1..n { parent_combos = parent_combos * i; }
+        let mut weight_combos = 1;
+        for _ in 1..n { weight_combos = weight_combos * 3; }
+        for parent_code in 0..parent_combos {
+            for weight_code in 0..weight_combos {
+                let mut edges: Vec[Vec[i64]] = [[-1, -1]];
+                let mut parent_rest = parent_code;
+                let mut weight_rest = weight_code;
+                for i in 1..n {
+                    let parent = parent_rest % i;
+                    parent_rest = parent_rest / i;
+                    let weight = weights[weight_rest % 3];
+                    weight_rest = weight_rest / 3;
+                    edges.push([parent, weight]);
+                }
+                let got = max_score(edges);
+                total += got;
+                check = (check * 131 + got) % 1000000007;
+            }
+        }
+    }
+    println(f"big sweep: 2128 combos, {total} score in all, checksum {check}");
+    let mut seed = 2378;
+    check = 0;
+    total = 0;
+    for _ in 0..2000 {
+        let got = max_score(random_case(mut seed));
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: {total} score in all, checksum {check}");
+}
