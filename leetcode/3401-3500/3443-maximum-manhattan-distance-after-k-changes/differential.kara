@@ -1,0 +1,345 @@
+// LeetCode #3443: Maximum Manhattan Distance After
+// K Changes -- differential test of the three arms
+// against a literal oracle, with nine more
+// properties. Cases are random strings from the LCG
+// (1..8 steps over N/S/E/W, k in 0..3 capped at n),
+// the same generation as each arm's harness at a
+// smaller size, plus fixed example and edge cases
+// up front. The oracle is the definition with no
+// count arithmetic: it enumerates every subset of
+// positions of size at most k (a bitmask over the
+// positions), every assignment of replacement
+// directions to the subset (a base-3 counter over
+// the three directions different from the original
+// at each chosen position), builds the changed
+// walk step by step and records the largest prefix
+// distance. No arm enumerates subsets this way: the
+// star scores prefixes from counts, the solution
+// projects onto four quadrants, and the brute
+// recurses position by position.
+
+// ---- maximum_manhattan_distance_after_k_changes.kara ----
+
+fn a0_maximum_manhattan_distance_after_k_changes(s: String, k: i64) -> i64 {
+    let mut north: i64 = 0;
+    let mut south: i64 = 0;
+    let mut east: i64 = 0;
+    let mut west: i64 = 0;
+    let mut best: i64 = 0;
+    for b in s.bytes().iter() {
+        match *b {
+            b'N' => {
+                north += 1;
+            },
+            b'S' => {
+                south += 1;
+            },
+            b'E' => {
+                east += 1;
+            },
+            _ => {
+                west += 1;
+            },
+        }
+        let dist = (north - south).abs() + (east - west).abs();
+        let minorities = north.min(south) + east.min(west);
+        let candidate = dist + 2 * k.min(minorities);
+        if candidate > best {
+            best = candidate;
+        }
+    }
+    best
+}
+
+// ---- maximum_manhattan_distance_after_k_changes_solution.kara ----
+
+struct Solution {}
+
+impl Solution {
+    fn maximum_manhattan_distance_after_k_changes(s: String, k: i64) -> i64 {
+        let mut best: i64 = 0;
+        for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let mut score: i64 = 0;
+            let mut bad: i64 = 0;
+            for b in s.bytes().iter() {
+                let (dx, dy) = match *b {
+                    b'N' => (0, 1),
+                    b'S' => (0, -1),
+                    b'E' => (1, 0),
+                    _ => (-1, 0),
+                };
+                let along = sx * dx + sy * dy;
+                score += along;
+                if along < 0 {
+                    bad += 1;
+                }
+                let candidate = score + 2 * k.min(bad);
+                if candidate > best {
+                    best = candidate;
+                }
+            }
+        }
+        best
+    }
+}
+
+// ---- maximum_manhattan_distance_after_k_changes_brute.kara ----
+
+fn a2_brute_walk(bytes: Slice[u8], i: i64, x: i64, y: i64, used: i64, k: i64, best: mut ref i64) {
+    let dist = x.abs() + y.abs();
+    if dist > *best {
+        *best = dist;
+    }
+    if i >= bytes.len() {
+        return;
+    }
+    for dir in [b'N', b'S', b'E', b'W'] {
+        let cost = if dir == bytes[i] {
+            0
+        } else {
+            1
+        };
+        if used + cost <= k {
+            let (dx, dy) = match dir {
+                b'N' => (0, 1),
+                b'S' => (0, -1),
+                b'E' => (1, 0),
+                _ => (-1, 0),
+            };
+            a2_brute_walk(bytes, i + 1, x + dx, y + dy, used + cost, k, mut best);
+        }
+    }
+}
+
+fn a2_maximum_manhattan_distance_after_k_changes(s: String, k: i64) -> i64 {
+    let mut best: i64 = 0;
+    a2_brute_walk(s.bytes(), 0, 0, 0, 0, k, mut best);
+    best
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the direction reached by skipping `choice` of the
+// three directions different from `orig`, in
+// N, S, E, W order.
+fn other_dir(orig: u8, choice: i64) -> u8 {
+    let mut seen: i64 = 0;
+    for dir in [b'N', b'S', b'E', b'W'] {
+        if dir != orig {
+            if seen == choice {
+                return dir;
+            }
+            seen += 1;
+        }
+    }
+    orig
+}
+
+// the oracle: every subset of at most k positions,
+// every replacement assignment on the subset, the
+// changed walk measured prefix by prefix.
+fn oracle(s: String, k: i64) -> i64 {
+    let bytes = s.bytes();
+    let n = bytes.len();
+    let mut best: i64 = 0;
+    for mask in 0..1 << n {
+        let mut chosen: i64 = 0;
+        for i in 0..n {
+            if mask >> i & 1 == 1 {
+                chosen += 1;
+            }
+        }
+        if chosen <= k {
+            let mut assignments: i64 = 1;
+            for _i in 0..chosen {
+                assignments *= 3;
+            }
+            for code in 0..assignments {
+                let mut rest = code;
+                let mut x: i64 = 0;
+                let mut y: i64 = 0;
+                for i in 0..n {
+                    let mut dir = bytes[i];
+                    if mask >> i & 1 == 1 {
+                        dir = other_dir(dir, rest % 3);
+                        rest = rest / 3;
+                    }
+                    let (dx, dy) = match dir {
+                        b'N' => (0, 1),
+                        b'S' => (0, -1),
+                        b'E' => (1, 0),
+                        _ => (-1, 0),
+                    };
+                    x += dx;
+                    y += dy;
+                    let dist = x.abs() + y.abs();
+                    if dist > best {
+                        best = dist;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// N and S swapped: the walk mirrored in the
+// east-west axis.
+fn flipped(s: String) -> String {
+    String.from_utf8(s.bytes().iter().map(|b| match *b {
+        b'N' => b'S',
+        b'S' => b'N',
+        b'E' => b'E',
+        _ => b'W',
+    }).collect()).unwrap()
+}
+
+// every step rotated a quarter turn clockwise:
+// N -> E -> S -> W -> N.
+fn rotated(s: String) -> String {
+    String.from_utf8(s.bytes().iter().map(|b| match *b {
+        b'N' => b'E',
+        b'E' => b'S',
+        b'S' => b'W',
+        _ => b'N',
+    }).collect()).unwrap()
+}
+
+// "NSNS..." of length n.
+fn alternating(n: i64) -> String {
+    let mut out: Vec[u8] = Vec.new();
+    for i in 0..n {
+        out.push(if i % 2 == 0 {
+            b'N'
+        } else {
+            b'S'
+        });
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// s without its last step.
+fn drop_last(s: String) -> String {
+    let bytes = s.bytes();
+    let mut out: Vec[u8] = Vec.new();
+    for i in 0..bytes.len() - 1 {
+        out.push(bytes[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+struct Tally {
+    checks: i64,
+    failures: i64,
+}
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b {
+            self.failures += 1;
+        }
+    }
+
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond {
+            self.failures += 1;
+        }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64, n: i64) -> String {
+    let dirs = [b'N', b'S', b'E', b'W'];
+    let mut out: Vec[u8] = Vec.new();
+    for _i in 0..n {
+        out.push(dirs[next_random(mut seed) % 4]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let mut t = Tally {
+        checks: 0,
+        failures: 0,
+    };
+    // fixed cases first: the two examples, a single
+    // step with and without a change to spend, the
+    // empty string, cancelling pairs with k below
+    // and at the minority count, a closed loop, a
+    // straight run, and a walk whose best prefix is
+    // not its last, on all three arms and the oracle.
+    let fixed: Vec[(String, i64, i64)] = [("NWSE", 1, 3), ("NSWWEW", 3, 6), ("N", 0, 1), ("N", 1, 1), ("", 0, 0), ("NS", 0, 1), ("NS", 1, 2), ("NSEW", 0, 1), ("NSEW", 2, 4), ("SSSS", 2, 4), ("NENS", 1, 4), ("WWWWNNNN", 4, 8)];
+    for (s, k, want) in fixed.iter() {
+        t.eq(a0_maximum_manhattan_distance_after_k_changes(s, k), want);
+        t.eq(Solution.maximum_manhattan_distance_after_k_changes(s, k), want);
+        t.eq(a2_maximum_manhattan_distance_after_k_changes(s, k), want);
+        t.eq(oracle(s, k), want);
+    }
+    let mut seed = 3443;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 1 + next_random(mut seed) % 8;
+        let mut k = next_random(mut seed) % 4;
+        if k > n {
+            k = n;
+        }
+        let s = random_string(mut seed, n);
+        let want = oracle(s, k);
+        let a0 = a0_maximum_manhattan_distance_after_k_changes(s, k);
+        let a1 = Solution.maximum_manhattan_distance_after_k_changes(s, k);
+        let a2 = a2_maximum_manhattan_distance_after_k_changes(s, k);
+        t.eq(a0, want); // P1 arms = subset oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: no prefix is longer than n, the
+        // unchanged walk is always available, and
+        // each of the k changes adds at most 2.
+        let unchanged = a0_maximum_manhattan_distance_after_k_changes(s, 0);
+        t.yes(want <= n);
+        t.yes(want >= unchanged);
+        t.yes(want <= unchanged + 2 * k);
+        // P3 one more change cannot hurt, and can
+        // help by at most 2.
+        let more = a0_maximum_manhattan_distance_after_k_changes(s, k + 1);
+        t.yes(more >= want);
+        t.yes(more <= want + 2);
+        // P4 with k = n every step can be made to
+        // point the same way, so the answer is n.
+        t.eq(a0_maximum_manhattan_distance_after_k_changes(s, n), n);
+        // P5 mirroring or rotating every step changes
+        // no distance.
+        t.eq(a0_maximum_manhattan_distance_after_k_changes(flipped(s), k), want);
+        t.eq(Solution.maximum_manhattan_distance_after_k_changes(rotated(s), k), want);
+        // P6 appending a cancelling pair keeps every
+        // old prefix, and the two new steps add at
+        // most 2.
+        let appended = a2_maximum_manhattan_distance_after_k_changes(s + "NS", k);
+        t.yes(appended >= want);
+        t.yes(appended <= want + 2);
+        // P7 a straight run already reaches n.
+        t.eq(a0_maximum_manhattan_distance_after_k_changes("N".repeat(n), k), n);
+        // P8 on an alternating walk the first
+        // 2k + 1 steps can be made to agree (change
+        // the k south steps among them), capped at n.
+        t.yes(a0_maximum_manhattan_distance_after_k_changes(alternating(n), k) >= n.min(2 * k + 1));
+        // P9 dropping the last step cannot raise the
+        // answer, and lowers it by at most 1: one
+        // step raises a prefix's candidate by at
+        // most 1 (its distance by 1 with minorities
+        // unchanged, or its minorities by 1 with
+        // distance down 1).
+        let dropped = a0_maximum_manhattan_distance_after_k_changes(drop_last(s), k);
+        t.yes(dropped <= want);
+        t.yes(want <= dropped + 1);
+        t.eq(a0, a1); // P10 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

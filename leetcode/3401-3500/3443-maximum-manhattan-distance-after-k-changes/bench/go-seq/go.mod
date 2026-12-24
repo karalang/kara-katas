@@ -1,0 +1,3 @@
+module maximum_manhattan_distance_after_k_changes_bench
+
+go 1.24
