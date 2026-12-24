@@ -1,0 +1,3 @@
+module find_the_lexicographically_largest_string_from_the_box_i_bench
+
+go 1.24

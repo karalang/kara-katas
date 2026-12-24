@@ -1,0 +1,108 @@
+// LeetCode #3403: Find the Lexicographically Largest String
+// From the Box I -- the star arm: the largest suffix, cut to
+// the longest a piece can be. A piece can have at most
+// limit = n - num_friends + 1 letters (the other friends
+// each need at least one), and the best piece starting at
+// position i is the first limit letters of the suffix there
+// (or the whole suffix, near the end). For num_friends > 1
+// the answer is that cut of the lexicographically largest
+// suffix: any other candidate is a prefix of a smaller
+// suffix, and where it first differs from the largest
+// suffix it is already smaller, while a candidate that had
+// the whole largest suffix as a proper prefix would itself
+// be a larger suffix. The largest suffix is found in one
+// pass with the two-pointer scan (candidates i and j with a
+// matched run of k letters; the loser jumps past the run),
+// comparing bytes, and the answer is one string slice.
+// num_friends == 1 is the whole word, the one case where
+// the largest suffix is not the answer.
+
+fn answer_string(word: String, num_friends: i64) -> String {
+    if num_friends == 1 {
+        return word.clone();
+    }
+    let n = word.len();
+    let limit = n - num_friends + 1;
+    let b = word.bytes();
+    let mut i = 0;
+    let mut j = 1;
+    let mut k = 0;
+    while j + k < n {
+        if b[i + k] == b[j + k] {
+            k += 1;
+        } else if b[i + k] < b[j + k] {
+            i = max(i + k + 1, j);
+            j = i + 1;
+            k = 0;
+        } else {
+            j = j + k + 1;
+            k = 0;
+        }
+    }
+    word[i..min(n, i + limit)].to_string()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_answer(check: i64, ans: String) -> i64 {
+    let mut c = (check * 131 + ans.len()) % 1000000007;
+    for byte in ans.bytes().iter() {
+        c = (c * 131 + byte) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `n` letters drawn from the first `m`.
+fn random_string(seed: mut ref i64, n: i64, m: i64) -> String {
+    String.from_utf8((0..n).map(|_| b'a' + (next_random(mut seed) % m) as u8).collect()).unwrap()
+}
+
+fn main() {
+    let shown: Vec[String] = [
+        answer_string("dbca", 2),
+        answer_string("gggg", 4),
+        answer_string("a", 1),
+        answer_string("z", 1),
+        answer_string("ab", 1),
+        answer_string("ab", 2),
+        answer_string("ba", 2),
+        answer_string("abc", 2),
+        answer_string("abc", 3),
+        answer_string("cba", 2),
+        answer_string("aaaa", 2),
+        answer_string("aaaa", 4),
+        answer_string("dbca", 1),
+        answer_string("dbca", 4),
+        answer_string("azby", 2),
+        answer_string("yaza", 3),
+    ];
+    println(shown.join(" "));
+    // the big line: the alphabet cycled to 5000 letters with
+    // num_friends = 5000, so every piece is a single letter
+    // and the answer is the largest letter present, "z". The
+    // brute arm stays linear here: with as many parts as
+    // letters, each cut is forced.
+    let big = String.from_utf8((0..5000).map(|i| b'a' + (i % 26) as u8).collect()).unwrap();
+    println(f"big case: {answer_string(big, 5000)}");
+    // 2000 random cases: 1..12 letters over the first 1..4
+    // letters of the alphabet (small, so the brute arm's
+    // split enumeration stays cheap, and tie-heavy), with
+    // num_friends in 1..n. The checksum folds each answer's
+    // length, then its bytes one at a time, as
+    // check = (check * 131 + got) % 1000000007.
+    let mut seed = 3403;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let m = 1 + next_random(mut seed) % 4;
+        let num_friends = 1 + next_random(mut seed) % n;
+        let word = random_string(mut seed, n, m);
+        check = fold_answer(check, answer_string(word, num_friends));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
