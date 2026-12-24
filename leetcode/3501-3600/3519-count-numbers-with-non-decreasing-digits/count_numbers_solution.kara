@@ -1,0 +1,410 @@
+// LeetCode #3519: Count Numbers with
+// Non-Decreasing Digits -- the Solution
+// arm: stars and bars. A non-decreasing
+// digit sequence of a fixed length over
+// an ordered digit set is a multiset, so
+// every length shorter than the bound's
+// is counted in closed form: length `len`
+// over the digits 1..b-1 gives
+// C(len + b - 2, b - 2) numbers, plus the
+// number zero. For the bound's own
+// length, walk its digits tightly: at
+// each position, every smaller feasible
+// digit `d` leaves `rem` positions to fill
+// non-decreasingly from the digits
+// d..b-1, which is C(rem + choices - 1,
+// choices - 1) with choices = b - d; then
+// follow the bound digit while it keeps
+// the sequence non-decreasing, counting
+// the bound itself at the end. Binomials
+// come from a Pascal table modulo
+// 1e9 + 7, built once per bound. The
+// decimal-to-base-`b` conversion is the
+// same repeated string division as the
+// star arm; the counting is not.
+
+// Decimal digits of `s` as values 0..9.
+fn decimal_digits(s: ref String) -> Vec[i64] {
+    let b = s.bytes();
+    let mut digits: Vec[i64] = [];
+    for i in 0..b.len() {
+        digits.push(b[i] - 48);
+    }
+    digits
+}
+
+// True when the decimal digit vector is
+// exactly zero.
+fn is_zero_digits(digits: ref Vec[i64]) -> bool {
+    digits.len() == 1 and digits[0] == 0
+}
+
+// Divide a decimal digit vector by the
+// small base `b`: the quotient digits
+// (leading zeros stripped, zero as [0])
+// and the remainder.
+fn divmod_small(digits: ref Vec[i64],
+        b: i64) -> (Vec[i64], i64) {
+    let mut quotient: Vec[i64] = [];
+    let mut rem: i64 = 0;
+    for i in 0..digits.len() {
+        let cur = rem * 10 + digits[i];
+        let q = cur / b;
+        rem = cur % b;
+        if quotient.len() > 0 or q > 0 {
+            quotient.push(q);
+        }
+    }
+    if quotient.len() == 0 {
+        quotient.push(0);
+    }
+    (quotient, rem)
+}
+
+// The base-`b` digits of the decimal
+// string `s`, most significant first, by
+// repeated division of the decimal digit
+// vector by `b`. Zero is [0].
+fn to_base_digits(s: ref String,
+        b: i64) -> Vec[i64] {
+    let mut digits = decimal_digits(s);
+    if is_zero_digits(digits) {
+        return digits;
+    }
+    let mut reversed: Vec[i64] = [];
+    while not is_zero_digits(digits) {
+        let (quotient, rem) =
+            divmod_small(digits, b);
+        reversed.push(rem);
+        digits = quotient;
+    }
+    let mut out: Vec[i64] = [];
+    let mut i = reversed.len() - 1;
+    while i >= 0 {
+        out.push(reversed[i]);
+        i -= 1;
+    }
+    out
+}
+
+// `s` minus one as a decimal string;
+// `s` must not be "0".
+fn decrement_decimal(s: ref String) -> String {
+    let mut digits = decimal_digits(s);
+    let mut i = digits.len() - 1;
+    while digits[i] == 0 {
+        digits[i] = 9;
+        i -= 1;
+    }
+    digits[i] -= 1;
+    let mut start: i64 = 0;
+    while start + 1 < digits.len()
+            and digits[start] == 0 {
+        start += 1;
+    }
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut out = String.new();
+    for j in start..digits.len() {
+        out.push(letters[digits[j]]);
+    }
+    out
+}
+
+// Out-of-constraint guard: a base outside
+// 2..10, an empty bound, or l > r (the
+// bounds have no leading zeros, so length
+// then lexicographic order decides).
+fn bad_input(l: ref String, r: ref String,
+        b: i64) -> bool {
+    if b < 2 or b > 10 {
+        return true;
+    }
+    if l.len() == 0 or r.len() == 0 {
+        return true;
+    }
+    if l.len() != r.len() {
+        return l.len() > r.len();
+    }
+    let lb = l.bytes();
+    let rb = r.bytes();
+    for i in 0..lb.len() {
+        if lb[i] != rb[i] {
+            return lb[i] > rb[i];
+        }
+    }
+    false
+}
+
+// Binomials C[n][k] for n up to `max_n`,
+// modulo 1e9 + 7, by Pascal's rule.
+fn pascal_table(max_n: i64) -> Vec[Vec[i64]] {
+    let mut table: Vec[Vec[i64]] =
+        Vec.filled(max_n + 1,
+            Vec.filled(max_n + 1, 0));
+    for n in 0..max_n + 1 {
+        table[n][0] = 1;
+        table[n][n] = 1;
+        for k in 1..n {
+            table[n][k] = (table[n - 1][k - 1]
+                + table[n - 1][k])
+                % 1000000007;
+        }
+    }
+    table
+}
+
+fn binom(table: ref Vec[Vec[i64]],
+        n: i64, k: i64) -> i64 {
+    if k < 0 or k > n {
+        return 0;
+    }
+    table[n][k]
+}
+
+// Count of integers in [0, bound] with
+// non-decreasing base-`b` digits, modulo
+// 1e9 + 7, where `digits` is the bound in
+// base `b`: zero, the closed-form counts
+// for every shorter length, and the tight
+// walk over the bound's own length.
+fn count_leq_digits_comb(
+        digits: ref Vec[i64], b: i64,
+        table: ref Vec[Vec[i64]]) -> i64 {
+    let n = digits.len();
+    let mut total: i64 = 1;
+    for len in 1..n {
+        total = (total
+            + binom(table, len + b - 2, b - 2))
+            % 1000000007;
+    }
+    let mut prev: i64 = 0;
+    for pos in 0..n {
+        let cur = digits[pos];
+        let mut low = prev;
+        if pos == 0 {
+            low = 1;
+        }
+        let rem = n - pos - 1;
+        for d in low..cur {
+            let choices = b - d;
+            total = (total + binom(table,
+                rem + choices - 1, choices - 1))
+                % 1000000007;
+        }
+        if cur < low {
+            return total;
+        }
+        prev = cur;
+        if pos == n - 1 {
+            total = (total + 1) % 1000000007;
+        }
+    }
+    total
+}
+
+fn count_leq_string_comb(s: ref String,
+        b: i64) -> i64 {
+    let digits = to_base_digits(s, b);
+    let table = pascal_table(
+        digits.len() + b + 2);
+    count_leq_digits_comb(digits, b, table)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_numbers(l: ref String,
+            r: ref String, b: i64) -> i64 {
+        if bad_input(l, r, b) {
+            return 0;
+        }
+        let mut ans = count_leq_string_comb(r, b);
+        if l != "0" {
+            ans -= count_leq_string_comb(
+                decrement_decimal(l), b);
+        }
+        (ans + 1000000007) % 1000000007
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn int_to_string(n: i64) -> String {
+    if n == 0 {
+        return "0";
+    }
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut reversed: Vec[i64] = [];
+    let mut cur = n;
+    while cur > 0 {
+        reversed.push(cur % 10);
+        cur /= 10;
+    }
+    let mut out = String.new();
+    let mut i = reversed.len() - 1;
+    while i >= 0 {
+        out.push(letters[reversed[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// One random case: lo in 0..10000 drawn
+// first, then a width in 0..=100, then a
+// base in 2..=10. The narrow width keeps
+// the brute arm's enumeration feasible on
+// the identical generation.
+fn random_case(seed: mut ref i64)
+        -> (String, String, i64) {
+    let lo = next_random(mut seed) % 10000;
+    let width = next_random(mut seed) % 101;
+    let b = 2 + next_random(mut seed) % 9;
+    (int_to_string(lo),
+        int_to_string(lo + width), b)
+}
+
+// Little-endian decimal digits times a
+// small multiplier plus a small addend,
+// in place.
+fn multiply_add_small(
+        digits: mut ref Vec[i64],
+        mul: i64, add: i64) {
+    let mut carry = add;
+    for i in 0..digits.len() {
+        let v = digits[i] * mul + carry;
+        digits[i] = v % 10;
+        carry = v / 10;
+    }
+    while carry > 0 {
+        digits.push(carry % 10);
+        carry /= 10;
+    }
+}
+
+// Little-endian decimal digits plus a
+// small addend, as a new vector.
+fn add_small(digits: ref Vec[i64],
+        add: i64) -> Vec[i64] {
+    let mut out = digits.clone();
+    let mut carry = add;
+    let mut i: i64 = 0;
+    while carry > 0 {
+        if i == out.len() {
+            out.push(0);
+        }
+        let v = out[i] + carry % 10;
+        out[i] = v % 10;
+        carry = carry / 10 + v / 10;
+        i += 1;
+    }
+    out
+}
+
+// Little-endian decimal digits minus a
+// small subtrahend (the value stays
+// non-negative), as a new vector.
+fn sub_small(digits: ref Vec[i64],
+        sub: i64) -> Vec[i64] {
+    let mut out = digits.clone();
+    let mut borrow = sub;
+    let mut i: i64 = 0;
+    while borrow > 0 {
+        let d = borrow % 10;
+        borrow /= 10;
+        if out[i] >= d {
+            out[i] -= d;
+        } else {
+            out[i] += 10 - d;
+            borrow += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+// A little-endian decimal digit vector as
+// a string, leading zeros stripped.
+fn le_to_string(digits: ref Vec[i64]) -> String {
+    let letters: Vec[char] =
+        "0123456789".chars().collect();
+    let mut top = digits.len() - 1;
+    while top > 0 and digits[top] == 0 {
+        top -= 1;
+    }
+    let mut out = String.new();
+    let mut i = top;
+    while i >= 0 {
+        out.push(letters[digits[i]]);
+        i -= 1;
+    }
+    out
+}
+
+// The big case: the integer whose base-3
+// digits are 105 ones then 105 twos --
+// non-decreasing by construction, and 100
+// decimal digits -- with the range
+// [T - 100, T + 99] in base 3. Long
+// bounds, but only 200 integers wide, so
+// the brute arm's literal enumeration
+// stays feasible on the identical
+// generation; T itself is the one
+// non-decreasing number in the range.
+fn big_case() -> (String, String, i64) {
+    let mut digits: Vec[i64] = [0];
+    for i in 0..210 {
+        let mut d: i64 = 2;
+        if i < 105 {
+            d = 1;
+        }
+        multiply_add_small(mut digits, 3, d);
+    }
+    (le_to_string(sub_small(digits, 100)),
+        le_to_string(add_small(digits, 99)), 3)
+}
+
+fn main() {
+    let cases: Vec[(String, String, i64)] = [
+        ("23", "28", 8),
+        ("2", "7", 2),
+        ("0", "0", 2),
+        ("0", "9", 10),
+        ("10", "19", 10),
+        ("20", "29", 10),
+        ("1", "100", 10),
+        ("0", "100", 2),
+        ("8", "8", 8),
+        ("9", "9", 8),
+        ("100", "200", 3),
+        ("0", "1000", 10),
+        ("5", "5", 2),
+        ("28", "23", 8),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        shown.push(f"{Solution.count_numbers(c.0, c.1, c.2)}");
+    }
+    println(shown.join(" "));
+    let (big_l, big_r, big_b) = big_case();
+    let big_ans = Solution.count_numbers(big_l, big_r, big_b);
+    println(f"big case: checksum {(0 * 131 + big_ans) % 1000000007}");
+    // 1000 random cases from the LCG (seed
+    // 3519), generated as in random_case,
+    // folded as check = (check * 131 + got)
+    // % 1000000007.
+    let mut seed = 3519;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (l, r, b) = random_case(mut seed);
+        let got = Solution.count_numbers(l, r, b);
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"1000 random cases: checksum {check}");
+}
