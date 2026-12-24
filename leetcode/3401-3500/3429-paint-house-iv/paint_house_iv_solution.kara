@@ -1,0 +1,138 @@
+// LeetCode #3429: Paint House IV
+// -- the Solution arm: top-down recursion over
+// equidistant pairs with a memo table. dfs(i,
+// prev_left, prev_right) is the cheapest cost for
+// pairs i, i + 1, ... inward given the colours of
+// the previous (outer) pair; prev colour 3 means
+// "no previous pair" at i = 0 and differs from
+// every real colour, so no special case is needed.
+// A pair (a, b) is allowed when a != b (the
+// equidistant condition, and the centre adjacency
+// for the innermost pair), a != prev_left and
+// b != prev_right (the two adjacencies). The memo
+// is a flat Vec[Option[i64]] indexed by
+// (i * 4 + prev_left) * 4 + prev_right, so no
+// sentinel value is needed and negative costs work
+// unchanged. Extensions beyond the constraints
+// (n even, 2 <= n <= 10^5, costs 0..10^5): n = 0
+// answers 0, n = 1 the cheapest colour, and odd
+// n > 1 paints the middle house the one colour
+// different from both innermost colours
+// (3 - prev_left - prev_right at the base case).
+// O(n) states and time, O(n) memo space; recursion
+// depth is n / 2, which the harness keeps small --
+// at the constraint maximum that depth is 50000,
+// where the star arm's rolling DP is the one to
+// use.
+
+fn dfs(
+    cost: ref Vec[Vec[i64]],
+    n: i64,
+    i: i64,
+    prev_left: i64,
+    prev_right: i64,
+    memo: mut ref Vec[Option[i64]],
+) -> i64 {
+    if i == n / 2 {
+        if n % 2 == 0 {
+            return 0;
+        }
+        if i == 0 {
+            return cost[0][0].min(cost[0][1]).min(cost[0][2]);
+        }
+        return cost[i][3 - prev_left - prev_right];
+    }
+    let idx = (i * 4 + prev_left) * 4 + prev_right;
+    match memo[idx] {
+        Some(saved) => return saved,
+        None => {}
+    }
+    let mut best: Option[i64] = None;
+    for a in 0..3 {
+        for b in 0..3 {
+            if a != b and a != prev_left and b != prev_right {
+                let cand = cost[i][a] + cost[n - 1 - i][b]
+                    + dfs(cost, n, i + 1, a, b, mut memo);
+                best = Some(match best {
+                    Some(x) => x.min(cand),
+                    None => cand,
+                });
+            }
+        }
+    }
+    let ans = best.unwrap();
+    memo[idx] = Some(ans);
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(n: i64, cost: Vec[Vec[i64]]) -> i64 {
+        if n == 0 {
+            return 0;
+        }
+        let mut memo: Vec[Option[i64]] =
+            Vec.filled((n / 2 + 1) * 16, None);
+        dfs(cost, n, 0, 3, 3, mut memo)
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        Solution.min_cost(4, [[3, 5, 7], [6, 2, 9], [4, 8, 1], [7, 3, 5]]),
+        Solution.min_cost(6, [[2, 4, 6], [5, 3, 8], [7, 1, 9], [4, 6, 2], [3, 5, 7], [8, 2, 4]]),
+        Solution.min_cost(0, []),
+        Solution.min_cost(1, [[5, 1, 9]]),
+        Solution.min_cost(2, [[1, 100, 100], [100, 1, 100]]),
+        Solution.min_cost(2, [[0, 0, 0], [0, 0, 0]]),
+        Solution.min_cost(4, [[1, 9, 9], [1, 9, 9], [1, 9, 9], [1, 9, 9]]),
+        Solution.min_cost(4, [[1, 9, 9], [9, 1, 9], [9, 9, 1], [1, 9, 9]]),
+        Solution.min_cost(2, [[-5, 0, 0], [0, -5, 0]]),
+        Solution.min_cost(2, [[100000, 100000, 100000], [100000, 100000, 100000]]),
+        Solution.min_cost(4, [[2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]]),
+        Solution.min_cost(3, [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
+        Solution.min_cost(6, [[3, 1, 2], [2, 3, 1], [1, 2, 3], [3, 1, 2], [2, 3, 1], [1, 2, 3]]),
+        Solution.min_cost(4, [[10, 1, 10], [1, 10, 1], [10, 1, 10], [1, 10, 1]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: n = 12 houses with
+    // cost[i][j] = ((7i + 13j) % 17) + 1, sized so
+    // the brute arm's 3^12 = 531441 colourings stay
+    // feasible.
+    let big: Vec[Vec[i64]] = (0..12).map(|i| {
+        (0..3).map(|j| (7 * i + 13 * j) % 17 + 1).collect()
+    }).collect();
+    println(f"big case: {Solution.min_cost(12, big)}");
+    // 2000 random cases: n even in 2..8 (small
+    // enough for the brute arm to enumerate every
+    // colouring), costs in 0..100000, the constraint
+    // box for the costs.
+    let mut seed = 3429;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let mut cost: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..3 {
+                row.push(next_random(mut seed) % 100001);
+            }
+            cost.push(row);
+        }
+        check = fold_check(check, Solution.min_cost(n, cost));
+    }
+    println(f"2000 random cases: checksum {check}");
+}

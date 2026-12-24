@@ -1,0 +1,115 @@
+// LeetCode #3429: Paint House IV
+// -- the brute arm: enumerate every colouring.
+// The counter code in 0..3^n is decoded in base 3
+// (digit i is house i's colour), each colouring is
+// checked against both conditions literally --
+// adjacent houses differ, and houses i and
+// n - 1 - i differ for i < n - 1 - i -- and the
+// cheapest surviving total wins. No pair structure
+// is used at all, which is what makes it a check on
+// the other two arms. Extensions beyond the
+// constraints (n even, 2 <= n <= 10^5, costs
+// 0..10^5) fall out of the literal check: n = 0
+// answers 0, n = 1 the cheapest colour, odd n
+// leaves the middle house constrained only by its
+// two neighbours (it is equidistant only from
+// itself, and the i < n - 1 - i check never pairs
+// it), and negative costs work unchanged.
+// O(3^n * n) time, O(n) space for the decoded
+// colouring, so this arm only runs small n.
+
+fn min_cost_brute(n: i64, cost: Vec[Vec[i64]]) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let mut combos = 1;
+    for _s in 0..n {
+        combos *= 3;
+    }
+    let mut best: Option[i64] = None;
+    for code in 0..combos {
+        let mut colors: Vec[i64] = Vec.filled(n, 0);
+        let mut rest = code;
+        for i in 0..n {
+            colors[i] = rest % 3;
+            rest /= 3;
+        }
+        let mut ok = true;
+        let mut total = 0;
+        for i in 0..n {
+            total += cost[i][colors[i]];
+            if i + 1 < n and colors[i] == colors[i + 1] {
+                ok = false;
+            }
+            if i < n - 1 - i and colors[i] == colors[n - 1 - i] {
+                ok = false;
+            }
+        }
+        if ok {
+            best = Some(match best {
+                Some(x) => x.min(total),
+                None => total,
+            });
+        }
+    }
+    best.unwrap()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let shown: Vec[i64] = [
+        min_cost_brute(4, [[3, 5, 7], [6, 2, 9], [4, 8, 1], [7, 3, 5]]),
+        min_cost_brute(6, [[2, 4, 6], [5, 3, 8], [7, 1, 9], [4, 6, 2], [3, 5, 7], [8, 2, 4]]),
+        min_cost_brute(0, []),
+        min_cost_brute(1, [[5, 1, 9]]),
+        min_cost_brute(2, [[1, 100, 100], [100, 1, 100]]),
+        min_cost_brute(2, [[0, 0, 0], [0, 0, 0]]),
+        min_cost_brute(4, [[1, 9, 9], [1, 9, 9], [1, 9, 9], [1, 9, 9]]),
+        min_cost_brute(4, [[1, 9, 9], [9, 1, 9], [9, 9, 1], [1, 9, 9]]),
+        min_cost_brute(2, [[-5, 0, 0], [0, -5, 0]]),
+        min_cost_brute(2, [[100000, 100000, 100000], [100000, 100000, 100000]]),
+        min_cost_brute(4, [[2, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]]),
+        min_cost_brute(3, [[1, 2, 3], [1, 2, 3], [1, 2, 3]]),
+        min_cost_brute(6, [[3, 1, 2], [2, 3, 1], [1, 2, 3], [3, 1, 2], [2, 3, 1], [1, 2, 3]]),
+        min_cost_brute(4, [[10, 1, 10], [1, 10, 1], [10, 1, 10], [1, 10, 1]]),
+    ];
+    let parts: Vec[String] = shown.iter().map(|x| f"{x}").collect();
+    println(parts.join(" "));
+    // the big case: n = 12 houses with
+    // cost[i][j] = ((7i + 13j) % 17) + 1, sized so
+    // the brute arm's 3^12 = 531441 colourings stay
+    // feasible.
+    let big: Vec[Vec[i64]] = (0..12).map(|i| {
+        (0..3).map(|j| (7 * i + 13 * j) % 17 + 1).collect()
+    }).collect();
+    println(f"big case: {min_cost_brute(12, big)}");
+    // 2000 random cases: n even in 2..8 (small
+    // enough for the brute arm to enumerate every
+    // colouring), costs in 0..100000, the constraint
+    // box for the costs.
+    let mut seed = 3429;
+    let mut check: i64 = 0;
+    for _ in 0..2000 {
+        let n = 2 * (1 + next_random(mut seed) % 4);
+        let mut cost: Vec[Vec[i64]] = Vec.new();
+        for _i in 0..n {
+            let mut row: Vec[i64] = Vec.new();
+            for _j in 0..3 {
+                row.push(next_random(mut seed) % 100001);
+            }
+            cost.push(row);
+        }
+        check = fold_check(check, min_cost_brute(n, cost));
+    }
+    println(f"2000 random cases: checksum {check}");
+}
