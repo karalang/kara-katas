@@ -1,0 +1,209 @@
+// LeetCode #3468: Find the Number of Copy Arrays --
+// differential test of the three arms against a literal
+// oracle that builds each candidate copy from the
+// adjacent differences, with eleven more properties.
+// Cases are random small arrays from the LCG: n in
+// 2..10, original values in 20..39; one case in four
+// draws its bounds independently (lo in 1..40, width in
+// 0..5, so usually no copy fits), the rest set each
+// bound around a shifted original with slack base
+// (0..3) + 0..2 on each side, so at least one copy fits.
+
+// ---- find_the_number_of_copy_arrays.kara ----
+
+fn a0_count_arrays(original: Vec[i64], bounds: Vec[Vec[i64]]) -> i64 {
+    let (lo, hi) = original.iter().zip(bounds.iter()).fold(
+        (-1000000000000, 1000000000000),
+        |(lo, hi), (x, b)| (lo.max(b[0] - x), hi.min(b[1] - x)),
+    );
+    (hi - lo + 1).max(0)
+}
+
+// ---- find_the_number_of_copy_arrays_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_arrays(original: Vec[i64], bounds: Vec[Vec[i64]]) -> i64 {
+        let mut mn = bounds[0][0];
+        let mut mx = bounds[0][1];
+        for i in 1..original.len() {
+            let diff = original[i] - original[i - 1];
+            mn = (mn + diff).max(bounds[i][0]);
+            mx = (mx + diff).min(bounds[i][1]);
+        }
+        (mx - mn + 1).max(0)
+    }
+}
+
+// ---- find_the_number_of_copy_arrays_brute.kara ----
+
+fn a2_count_arrays(original: Vec[i64], bounds: Vec[Vec[i64]]) -> i64 {
+    let mut count: i64 = 0;
+    for first in bounds[0][0]..=bounds[0][1] {
+        if (0..original.len()).all(|i| {
+            let v = first + original[i] - original[0];
+            bounds[i][0] <= v and v <= bounds[i][1]
+        }) {
+            count += 1;
+        }
+    }
+    count
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: the statement exactly as written -- for
+// every candidate first value in bounds[0], build the
+// copy element by element, each step adding the
+// original's adjacent difference, and count the
+// candidate when every built value lies in its bound.
+// No shift interval, no closed form for copy[i].
+fn oracle(original: Vec[i64], bounds: Vec[Vec[i64]]) -> i64 {
+    let mut count: i64 = 0;
+    for first in bounds[0][0]..=bounds[0][1] {
+        let mut prev = first;
+        let mut ok = true;
+        for i in 1..original.len() {
+            let v = prev + (original[i] - original[i - 1]);
+            if v < bounds[i][0] or v > bounds[i][1] {
+                ok = false;
+            }
+            prev = v;
+        }
+        if ok {
+            count += 1;
+        }
+    }
+    count
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3468;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let n = 2 + next_random(mut seed) % 9;
+        let mode = next_random(mut seed) % 4;
+        let mut original: Vec[i64] = [];
+        let mut bounds: Vec[Vec[i64]] = [];
+        if mode == 0 {
+            for _i in 0..n {
+                original.push(20 + next_random(mut seed) % 20);
+                let lo = 1 + next_random(mut seed) % 40;
+                bounds.push([lo, lo + next_random(mut seed) % 6]);
+            }
+        } else {
+            let shift = next_random(mut seed) % 21 - 10;
+            let base = next_random(mut seed) % 4;
+            for _i in 0..n {
+                let x = 20 + next_random(mut seed) % 20;
+                original.push(x);
+                let a = base + next_random(mut seed) % 3;
+                let c = base + next_random(mut seed) % 3;
+                bounds.push([x + shift - a, x + shift + c]);
+            }
+        }
+        let want = oracle(original, bounds);
+        let a0 = a0_count_arrays(original, bounds);
+        let a1 = Solution1.count_arrays(original, bounds);
+        let a2 = a2_count_arrays(original, bounds);
+        t.eq(a0, want);  // P1 arms = literal oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer lies between 0 and the number of
+        // candidate first values.
+        t.yes(0 <= a0 and a0 <= bounds[0][1] - bounds[0][0] + 1);
+        // P3 no bound is wider than the answer allows:
+        // the answer is at most the narrowest width + 1.
+        let narrowest = bounds.iter().map(|b| b[1] - b[0]).min().unwrap_or(0);
+        t.yes(a0 <= narrowest + 1);
+        // P4 shifting the original and every bound by the
+        // same constant changes nothing.
+        let shifted_original: Vec[i64] = original.iter().map(|x| x + 7).collect();
+        let shifted_bounds: Vec[Vec[i64]] =
+            bounds.iter().map(|b| [b[0] + 7, b[1] + 7]).collect();
+        t.eq(a0_count_arrays(shifted_original, shifted_bounds), want);
+        // P5 widening every bound by 1 on each side (the
+        // lower end clamped at 1) can only add copies,
+        // and at most 2.
+        let widened: Vec[Vec[i64]] =
+            bounds.iter().map(|b| [(b[0] - 1).max(1), b[1] + 1]).collect();
+        let widened_count = a0_count_arrays(original, widened);
+        t.yes(want <= widened_count and widened_count <= want + 2);
+        // P6 raising every lower bound by 1 can only lose
+        // copies, and at most 1.
+        let tightened: Vec[Vec[i64]] =
+            bounds.iter().map(|b| [b[0] + 1, b[1]]).collect();
+        let tightened_count = Solution1.count_arrays(original, tightened);
+        t.yes(want - 1 <= tightened_count and tightened_count <= want);
+        // P7 reversing both arrays preserves the count:
+        // a copy read backwards is a copy of the reversed
+        // original within the reversed bounds.
+        let rev_original: Vec[i64] = original.iter().rev().cloned().collect();
+        let rev_bounds: Vec[Vec[i64]] = bounds.iter().rev().cloned().collect();
+        t.eq(a2_count_arrays(rev_original, rev_bounds), want);
+        // P8 appending a repeat of the last element, with
+        // the last bound again, preserves the count: the
+        // new copy value equals the previous one.
+        let mut grown_original = original.clone();
+        grown_original.push(original[n - 1]);
+        let mut grown_bounds = bounds.clone();
+        grown_bounds.push(bounds[n - 1].clone());
+        t.eq(a0_count_arrays(grown_original, grown_bounds), want);
+        // P9 mirroring around 100 (x -> 100 - x, each
+        // bound flipped) preserves the count.
+        let mirrored_original: Vec[i64] = original.iter().map(|x| 100 - x).collect();
+        let mirrored_bounds: Vec[Vec[i64]] =
+            bounds.iter().map(|b| [100 - b[1], 100 - b[0]]).collect();
+        t.eq(Solution1.count_arrays(mirrored_original, mirrored_bounds), want);
+        // P10 dropping the last position can only add
+        // copies: one constraint fewer.
+        let prefix_original: Vec[i64] =
+            original.iter().take(n - 1).cloned().collect();
+        let prefix_bounds: Vec[Vec[i64]] =
+            bounds.iter().take(n - 1).cloned().collect();
+        t.yes(a0_count_arrays(prefix_original, prefix_bounds) >= want);
+        // P11 widening only the upper bounds by 3 can
+        // only add copies, and at most 3.
+        let raised: Vec[Vec[i64]] =
+            bounds.iter().map(|b| [b[0], b[1] + 3]).collect();
+        let raised_count = a2_count_arrays(original, raised);
+        t.yes(want <= raised_count and raised_count <= want + 3);
+        // P12 the shift interval is a witness: when the
+        // answer is positive its lower end builds a copy
+        // inside every bound, and when the answer is 0
+        // the interval is empty.
+        let (lo, hi) = original.iter().zip(bounds.iter()).fold(
+            (-1000000000000, 1000000000000),
+            |(lo, hi), (x, b)| (lo.max(b[0] - x), hi.min(b[1] - x)),
+        );
+        t.yes((want == 0 and hi < lo)
+            or (want > 0 and (0..n).all(|i| {
+                let v = lo + original[i];
+                bounds[i][0] <= v and v <= bounds[i][1]
+            })));
+        t.eq(a0, a1);  // P13 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
