@@ -1,0 +1,235 @@
+// LeetCode #3513: Number of Unique XOR
+// Triplets I -- differential test of the three
+// arms against an independent oracle, with
+// thirteen more properties. Cases are random
+// permutations from the LCG (seed 3513: length
+// in 1..=12 drawn first, then 1..=n shuffled).
+
+// ---- unique_xor_triplets.kara ----
+
+fn a0_unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n <= 2 {
+        return n;
+    }
+    1 << (n.ilog2() + 1)
+}
+
+// ---- unique_xor_triplets_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+        let n = nums.len();
+        if n <= 2 {
+            return n;
+        }
+        let mut p: i64 = 1;
+        while p <= n {
+            p *= 2;
+        }
+        p
+    }
+}
+
+// ---- unique_xor_triplets_brute.kara ----
+
+fn a2_unique_xor_triplets(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut seen: Set[i64] = Set.new();
+    for i in 0..n {
+        for j in i..n {
+            for k in j..n {
+                seen.insert(nums[i] ^ nums[j] ^ nums[k]);
+            }
+        }
+    }
+    seen.len()
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// the oracle: first the set of pair XORs
+// nums[i] ^ nums[j] over all index pairs
+// (kept deduplicated in a Vec alongside the
+// Set), then the set of triple XORs formed by
+// XORing each pair value with each element.
+// Sorting any three indices gives i <= j <= k
+// with the same XOR, so this unrestricted
+// two-stage set is exactly the statement's
+// set -- reached without the closed form and
+// without the brute arm's ordered triple loop.
+fn oracle_set(nums: ref Vec[i64]) -> Set[i64] {
+    let mut pair_seen: Set[i64] = Set.new();
+    let mut pairs: Vec[i64] = [];
+    for a in nums.iter() {
+        for b in nums.iter() {
+            let p = *a ^ *b;
+            if not pair_seen.contains(p) {
+                pair_seen.insert(p);
+                pairs.push(p);
+            }
+        }
+    }
+    let mut triples: Set[i64] = Set.new();
+    for p in pairs.iter() {
+        for c in nums.iter() {
+            triples.insert(*p ^ *c);
+        }
+    }
+    triples
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    oracle_set(nums).len()
+}
+
+// the sorted permutation 1..=n.
+fn perm(n: i64) -> Vec[i64] {
+    (0..n).map(|i| i + 1).collect()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_perm(seed: mut ref i64, n: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] =
+        (0..n).map(|i| i + 1).collect();
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        nums.swap(i, j);
+        i -= 1;
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3513;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums = random_perm(mut seed, n);
+        let want = oracle(nums);
+        let a0 = a0_unique_xor_triplets(nums);
+        let a1 = Solution1.unique_xor_triplets(nums);
+        let a2 = a2_unique_xor_triplets(nums);
+        t.eqi(a0, want);  // P1 arms = pair/triple oracle
+        t.eqi(a1, want);
+        t.eqi(a2, want);
+        // P2 shape: for n <= 2 the answer is n;
+        // for n >= 3 it is a power of two lying
+        // in (n, 2n].
+        let shape = if n <= 2 {
+            want == n
+        } else {
+            want > n and want <= 2 * n
+                and want & (want - 1) == 0
+        };
+        t.yes(shape);
+        // P3 reversing the permutation changes
+        // nothing: only the value set matters.
+        let reversed: Vec[i64] =
+            (0..n).map(|i| nums[n - 1 - i]).collect();
+        t.eqi(a0_unique_xor_triplets(reversed), want);
+        // P4 the sorted permutation 1..=n answers
+        // the same.
+        t.eqi(a0_unique_xor_triplets(perm(n)), want);
+        // P5 rotating the permutation by one
+        // position answers the same.
+        let rotated: Vec[i64] =
+            (0..n).map(|i| nums[(i + 1) % n]).collect();
+        t.eqi(Solution1.unique_xor_triplets(rotated), want);
+        // P6 the base cases: one element answers
+        // 1, two elements answer 2 either way
+        // round.
+        t.eqi(a2_unique_xor_triplets(perm(1)), 1);
+        t.eqi(a2_unique_xor_triplets([2, 1]), 2);
+        // P7 the two examples.
+        t.eqi(Solution1.unique_xor_triplets([1, 2]), 2);
+        t.eqi(Solution1.unique_xor_triplets([3, 1, 2]), 4);
+        // P8 monotone in n: the permutation one
+        // longer answers at least as much.
+        t.yes(a0_unique_xor_triplets(perm(n + 1)) >= want);
+        // P9 just below the threshold: for
+        // n >= 3, a permutation of length
+        // want - 1 still answers want.
+        let below = if n >= 3 {
+            a0_unique_xor_triplets(perm(want - 1)) == want
+        } else {
+            true
+        };
+        t.yes(below);
+        // P10 at the threshold: for n >= 3, a
+        // permutation of length want answers
+        // exactly twice as much.
+        let at = if n >= 3 {
+            a0_unique_xor_triplets(perm(want)) == 2 * want
+        } else {
+            true
+        };
+        t.yes(at);
+        // P11 completeness: for n >= 3 every
+        // value in 0..want is attained as a
+        // triplet XOR; for n <= 2 every element
+        // is attained and 0 is not.
+        let triples = oracle_set(nums);
+        let mut complete = true;
+        if n >= 3 {
+            for v in 0..want {
+                if not triples.contains(v) {
+                    complete = false;
+                }
+            }
+        } else {
+            for x in nums.iter() {
+                if not triples.contains(*x) {
+                    complete = false;
+                }
+            }
+            if triples.contains(0) {
+                complete = false;
+            }
+        }
+        t.yes(complete);
+        // P12 nothing beyond: for n >= 3 no
+        // value in want..2*want is attained (and
+        // none is negative, by construction of
+        // the scan below over the whole range
+        // the oracle could reach).
+        let mut bounded = true;
+        if n >= 3 {
+            for v in want..2 * want {
+                if triples.contains(v) {
+                    bounded = false;
+                }
+            }
+        }
+        t.yes(bounded);
+        // P13 the empty permutation (out of
+        // constraint) answers 0.
+        let empty: Vec[i64] = [];
+        t.eqi(a0_unique_xor_triplets(empty), 0);
+        t.eqi(a0, a1);  // P14 arms agree
+        t.eqi(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
