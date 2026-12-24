@@ -1,0 +1,224 @@
+// LeetCode #2450: Number of Distinct Binary Strings After
+// Applying Operations -- differential test of the three arms
+// against a choice-mask oracle, with seven more properties.
+// Cases use the harness recipe (1..12 bits, k uniform in
+// 1..n). The oracle assumes neither the closed form nor the
+// free-choice scan nor reachability search: it enumerates
+// every subset of the n - k + 1 windows, applies that subset
+// of flips to a fresh copy of the bits, and counts how many
+// distinct strings result.
+
+// ---- count_distinct_strings.kara ----
+// LeetCode #2450: Number of Distinct Binary Strings After
+// Applying Operations -- the star arm: closed form. There are
+// m = n - k + 1 length-k windows, and each window is flipped
+// an even or an odd number of times in any sequence of
+// operations, so a reachable string is determined by a choice
+// vector in {0,1}^m. Distinct choice vectors give distinct
+// strings: if two differ, look at the first window start i
+// where they differ -- no earlier window differs and no later
+// window covers position i, so the results differ at i. Hence
+// exactly 2^m strings are reachable, whatever the characters
+// of s are; only its length matters. Binary exponentiation
+// modulo 10^9 + 7. O(log n) time, O(1) extra space.
+
+fn a0_count_distinct_strings(s: String, k: i64) -> i64 {
+    let mut exp = s.len() - k + 1;
+    let mut base = 2;
+    let mut ans = 1;
+    while exp > 0 {
+        if exp % 2 == 1 { ans = ans * base % 1000000007; }
+        base = base * base % 1000000007;
+        exp = exp / 2;
+    }
+    ans
+}
+
+
+// ---- count_distinct_strings_solution.kara ----
+// LeetCode #2450: Number of Distinct Binary Strings After
+// Applying Operations -- the Solution arm: a left-to-right
+// free-choice scan. Decide the windows in order of their
+// start i. Window i is the last window covering position i
+// (every later window starts after i), so choosing whether
+// to flip it settles the final character at i, and both
+// choices are genuinely available whatever was decided
+// before: each start i with i + k <= n doubles the number of
+// reachable strings. Once the starts run out, the remaining
+// k - 1 tail characters are already forced by the choices
+// made, so nothing more multiplies. The scan walks the bytes
+// and doubles once per free start, reducing modulo 10^9 + 7
+// as it goes -- no closed form and no exponentiation, and
+// the characters themselves never branch the count. O(n)
+// time, O(1) extra space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn count_distinct_strings(s: String, k: i64) -> i64 {
+        let n = s.len();
+        let mut ans = 1;
+        for i in 0..n {
+            // start i exists exactly when its window fits;
+            // flipping it or not is the last word on s[i]
+            if i + k <= n { ans = ans * 2 % 1000000007; }
+        }
+        ans
+    }
+}
+
+
+// ---- count_distinct_strings_brute.kara ----
+// LeetCode #2450: Number of Distinct Binary Strings After
+// Applying Operations -- the brute arm: the definition,
+// read literally. Encode the string as an n-bit mask (bit i
+// is character i) and breadth-first search the graph whose
+// vertices are all 2^n strings and whose edges flip one
+// length-k window; the answer is how many vertices the
+// search reaches from the starting string. No independence
+// of windows is assumed -- if two operation sequences landed
+// on the same string, the visited table would simply not
+// count it twice. Exponential in n, so the harness keeps
+// n <= 16.
+
+fn a2_count_distinct_strings(s: String, k: i64) -> i64 {
+    let n = s.len();
+    let mut start = 0;
+    let bytes = s.bytes();
+    for i in 0..n {
+        if bytes[i] == b'1' { start += 1 << i; }
+    }
+    let mut states = 1;
+    for _ in 0..n { states = states * 2; }
+    let mut visited: Vec[bool] = Vec.filled(states, false);
+    let mut queue: Vec[i64] = [start];
+    visited[start] = true;
+    let mut head = 0;
+    let mut reached = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        reached += 1;
+        for i in 0..(n - k + 1) {
+            // flip exactly the window starting at i
+            let nxt = cur ^ (((1 << k) - 1) << i);
+            if not visited[nxt] {
+                visited[nxt] = true;
+                queue.push(nxt);
+            }
+        }
+    }
+    reached % 1000000007
+}
+
+
+// ---- oracle + properties --------------------------------------------------
+
+// every subset of windows applied to a fresh copy of the
+// bits, distinct results tabulated by their mask encoding
+fn oracle(s: String, k: i64) -> i64 {
+    let n = s.len();
+    let bytes = s.bytes();
+    let mut states = 1;
+    for _ in 0..n { states = states * 2; }
+    let mut seen: Vec[bool] = Vec.filled(states, false);
+    let mut subsets = 1;
+    for _ in 0..(n - k + 1) { subsets = subsets * 2; }
+    let mut distinct = 0;
+    for mask in 0..subsets {
+        let mut bits: Vec[i64] = Vec.new();
+        for i in 0..n { bits.push(if bytes[i] == b'1' { 1 } else { 0 }); }
+        for i in 0..(n - k + 1) {
+            if mask / (1 << i) % 2 == 1 {
+                for j in i..(i + k) { bits[j] = 1 - bits[j]; }
+            }
+        }
+        let mut code = 0;
+        for i in 0..n { code += bits[i] * (1 << i); }
+        if not seen[code] {
+            seen[code] = true;
+            distinct += 1;
+        }
+    }
+    distinct % 1000000007
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// same recipe as the arm harnesses: 1..12 bits, k in 1..n
+fn random_case(seed: mut ref i64) -> (String, i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let bytes: Vec[u8] = (0..n).map(|_| b'0' + (next_random(mut seed) % 2) as u8).collect();
+    let k = 1 + next_random(mut seed) % n;
+    (String.from_utf8(bytes).unwrap(), k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 2450;
+    let mut check: i64 = 0;
+    for _case in 0..1500 {
+        let (s, k) = random_case(mut seed);
+        let n = s.len();
+        let want = oracle(s, k);
+        let a0 = a0_count_distinct_strings(s, k);
+        let a1 = Solution1.count_distinct_strings(s, k);
+        let a2 = a2_count_distinct_strings(s, k);
+        t.eq(a0, want);  // P1 arms = choice-mask oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the contents do not matter: complementing every
+        // bit, or zeroing the string, changes nothing
+        let comp_bytes: Vec[u8] = s.bytes().iter().map(|b| if b == b'0' { b'1' } else { b'0' }).collect();
+        t.eq(a0_count_distinct_strings(String.from_utf8(comp_bytes).unwrap(), k), a0);
+        t.eq(a0_count_distinct_strings("0".repeat(n), k), a0);
+        // P3 the extremes: k = 1 flips single bits, so all
+        // 2^n strings; k = n flips only the whole string, so 2
+        t.eq(a0_count_distinct_strings(s, 1), 1 << n);
+        t.eq(a0_count_distinct_strings(s, n), 2);
+        // P4 appending a character adds one window start, so
+        // the count doubles
+        t.eq(a0_count_distinct_strings(s + "0", k), a0 * 2 % 1000000007);
+        // P5 widening the window by one removes one start, so
+        // the count halves (at k = n it is already 2)
+        if k < n {
+            t.eq(a0, a0_count_distinct_strings(s, k + 1) * 2 % 1000000007);
+        } else {
+            t.eq(a0, 2);
+        }
+        // P6 reversing the string changes nothing -- windows
+        // map to windows
+        let mut rev_bytes: Vec[u8] = Vec.new();
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            rev_bytes.push(s.bytes()[i]);
+        }
+        t.eq(a0_count_distinct_strings(String.from_utf8(rev_bytes).unwrap(), k), a0);
+        // P7 at this size the count is an exact power of two,
+        // at least 2 (the string and its whole-window flip
+        // are always distinct reachable strings when k = n,
+        // and more starts only add)
+        t.yes(a0 >= 2 and a0 & (a0 - 1) == 0);
+        t.eq(a0, a1);  // P8 arms agree
+        t.eq(a0, a2);
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
