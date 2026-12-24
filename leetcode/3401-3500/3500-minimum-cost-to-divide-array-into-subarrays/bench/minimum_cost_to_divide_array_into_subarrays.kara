@@ -1,0 +1,97 @@
+// LeetCode #3500 bench -- Kara: the star arm
+// (regrouped DP as a monotone convex hull trick,
+// O(n) per case) on 2000 random cases of length
+// 1000 (the constraint maximum) with k, nums and
+// cost values in 1..=1000 from the LCG (seed
+// 3500; k drawn first, then nums, then cost).
+// Generation is inside the timed region. The
+// checksum folds in each answer.
+
+fn eval_line(line: (i64, i64), x: i64) -> i64 {
+    line.0 * x + line.1
+}
+
+// With decreasing slopes, l2 is redundant
+// between l1 and l3 exactly when the l1/l2
+// intersection is at or after the l2/l3
+// intersection:
+//   (b2 - b1) / (m1 - m2) >= (b3 - b2) / (m2 - m3)
+// with both denominators positive.
+fn redundant(l1: (i64, i64), l2: (i64, i64), l3: (i64, i64)) -> bool {
+    (l2.1 - l1.1) as i128 * (l2.0 - l3.0) as i128
+        >= (l3.1 - l2.1) as i128 * (l1.0 - l2.0) as i128
+}
+
+fn minimum_cost(nums: Vec[i64], cost: Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let pref: Vec[i64] = [0]
+        .iter()
+        .cloned()
+        .chain(
+            nums.iter()
+                .scan(0, |acc, x| Some((acc + x, acc + x))),
+        )
+        .collect();
+    // the reversed scan yields suffix[n - 1] down
+    // to suffix[0]; reversing it and appending the
+    // empty suffix gives suffix[0..=n].
+    let mut suffix: Vec[i64] = cost
+        .iter()
+        .rev()
+        .scan(0, |acc, x| Some((acc + x, acc + x)))
+        .collect();
+    suffix = suffix.iter().rev().cloned().collect();
+    suffix.push(0);
+    let mut hull: VecDeque[(i64, i64)] = VecDeque.new();
+    // dp holds dp[j - 1] at the top of each
+    // iteration, which is the split i = j - 1
+    // whose line is inserted before querying.
+    let mut dp = 0;
+    for j in 1..n + 1 {
+        let i = j - 1;
+        let line = (suffix[i], dp + (k - pref[i]) * suffix[i]);
+        while hull.len() >= 2
+            and redundant(
+                hull[hull.len() - 2],
+                hull[hull.len() - 1],
+                line,
+            )
+        {
+            let _ = hull.pop_back();
+        }
+        hull.push_back(line);
+        while hull.len() >= 2
+            and eval_line(hull[0], pref[j])
+                >= eval_line(hull[1], pref[j])
+        {
+            let _ = hull.pop_front();
+        }
+        dp = eval_line(hull[0], pref[j]);
+    }
+    dp
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3500;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let k = 1 + next_random(mut seed) % 1000;
+        let nums: Vec[i64] = (0..1000)
+            .map(|_| 1 + next_random(mut seed) % 1000)
+            .collect();
+        let cost: Vec[i64] = (0..1000)
+            .map(|_| 1 + next_random(mut seed) % 1000)
+            .collect();
+        check = (check * 131 + minimum_cost(nums, cost, k))
+            % 1000000007;
+    }
+    println(f"2000 random cases: checksum {check}");
+}
