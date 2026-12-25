@@ -1,0 +1,804 @@
+// LeetCode #3579: Minimum Steps to
+// Convert String With Operations --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with the star or Solution
+// arms and no table with either: it
+// recurses on the first segment
+// instead of relaxing dp over starts
+// or memoizing over positions, and a
+// segment's cost is a memoized subset
+// recursion over the set of resolved
+// positions -- the first unresolved
+// position is either settled alone
+// (replaced if it mismatches) or
+// swapped with a later unresolved
+// position, paying for whichever of
+// the two endpoints still mismatches
+// after the swap -- tried in both
+// orientations, the reversed one for
+// one extra operation. No mismatch
+// types are counted and no partition
+// subsets are enumerated. Cases are
+// 1000 random cases from the LCG
+// (seed 3579, the same generation as
+// the harness: length 1..7, alphabet
+// size in {2, 3, 5, 26} over a random
+// base letter), an exhaustive sweep
+// of every pair of length-4 strings
+// over "abc", the structured harness
+// cases, and closed forms for
+// singletons, pairs, and long
+// structured words. The checksum
+// folds each oracle answer as check =
+// (check * 131 + got % 1000000007) %
+// 1000000007, matching the harness.
+
+fn min_operations(word1: ref String,
+        word2: ref String) -> i64 {
+    let mut a: Vec[i64] = [];
+    for c in word1.chars() {
+        a.push(c as i64 - 97);
+    }
+    let mut b: Vec[i64] = [];
+    for c in word2.chars() {
+        b.push(c as i64 - 97);
+    }
+    let n = a.len();
+    let mut dp: Vec[i64] =
+        Vec.filled(n + 1, 1000000);
+    dp[0] = 0;
+    let mut wait: Vec[i64] =
+        Vec.filled(676, 0);
+    let mut touched: Vec[i64] = [];
+    let mut rwait: Vec[i64] =
+        Vec.filled(676, 0);
+    let mut rtouched: Vec[i64] = [];
+    for l in 0..n {
+        let mut mism: i64 = 0;
+        let mut pairs: i64 = 0;
+        for r in l + 1..n + 1 {
+            let i = r - 1;
+            if a[i] != b[i] {
+                mism += 1;
+                let rev = b[i] * 26 + a[i];
+                if wait[rev] > 0 {
+                    wait[rev] -= 1;
+                    pairs += 1;
+                } else {
+                    let cell =
+                        a[i] * 26 + b[i];
+                    if wait[cell] == 0 {
+                        touched.push(cell);
+                    }
+                    wait[cell] += 1;
+                }
+            }
+            let mut best = mism - pairs;
+            if best > 1 {
+                let mut rmism: i64 = 0;
+                let mut rpairs: i64 = 0;
+                for t in l..r {
+                    let x = a[l + r - 1 - t];
+                    let y = b[t];
+                    if x != y {
+                        rmism += 1;
+                        let rev = y * 26 + x;
+                        if rwait[rev] > 0 {
+                            rwait[rev] -= 1;
+                            rpairs += 1;
+                        } else {
+                            let cell =
+                                x * 26 + y;
+                            if rwait[cell] == 0 {
+                                rtouched
+                                    .push(cell);
+                            }
+                            rwait[cell] += 1;
+                        }
+                        if 1 + rmism - rpairs
+                                >= best {
+                            break;
+                        }
+                    }
+                }
+                let rcost =
+                    1 + rmism - rpairs;
+                if rcost < best {
+                    best = rcost;
+                }
+                for k in 0..rtouched.len() {
+                    rwait[rtouched[k]] = 0;
+                }
+                rtouched.clear();
+            }
+            let cand = dp[l] + best;
+            if cand < dp[r] {
+                dp[r] = cand;
+            }
+        }
+        for k in 0..touched.len() {
+            wait[touched[k]] = 0;
+        }
+        touched.clear();
+    }
+    dp[n]
+}
+
+struct Solution {}
+
+impl Solution {
+    fn segment_cost(a: ref Vec[i64],
+            b: ref Vec[i64], l: i64,
+            r: i64,
+            cnt: mut ref Vec[i64],
+            touched: mut ref Vec[i64])
+            -> i64 {
+        let mut best = r - l;
+        for rev in 0..2 {
+            let mut mism: i64 = 0;
+            for t in l..r {
+                let x = if rev == 0 {
+                    a[t]
+                } else {
+                    a[l + r - 1 - t]
+                };
+                let y = b[t];
+                if x != y {
+                    mism += 1;
+                    let cell = x * 26 + y;
+                    if cnt[cell] == 0 {
+                        touched.push(cell);
+                    }
+                    cnt[cell] += 1;
+                }
+            }
+            let mut pairs: i64 = 0;
+            for k in 0..touched.len() {
+                let cell = touched[k];
+                let x = cell / 26;
+                let y = cell % 26;
+                if x < y {
+                    pairs += min(cnt[cell],
+                        cnt[y * 26 + x]);
+                }
+            }
+            for k in 0..touched.len() {
+                cnt[touched[k]] = 0;
+            }
+            touched.clear();
+            let cost = mism - pairs + rev;
+            if cost < best {
+                best = cost;
+            }
+        }
+        best
+    }
+
+    fn solve_from(a: ref Vec[i64],
+            b: ref Vec[i64], pos: i64,
+            memo: mut ref Vec[i64],
+            cnt: mut ref Vec[i64],
+            touched: mut ref Vec[i64])
+            -> i64 {
+        if pos == a.len() {
+            return 0;
+        }
+        if memo[pos] >= 0 {
+            return memo[pos];
+        }
+        let mut best: i64 = 1000000;
+        for end in pos + 1..a.len() + 1 {
+            let cand = Solution
+                .segment_cost(a, b, pos,
+                    end, mut cnt,
+                    mut touched)
+                + Solution.solve_from(a, b,
+                    end, mut memo, mut cnt,
+                    mut touched);
+            if cand < best {
+                best = cand;
+            }
+        }
+        memo[pos] = best;
+        best
+    }
+
+    fn min_operations(word1: ref String,
+            word2: ref String) -> i64 {
+        let mut a: Vec[i64] = [];
+        for c in word1.chars() {
+            a.push(c as i64 - 97);
+        }
+        let mut b: Vec[i64] = [];
+        for c in word2.chars() {
+            b.push(c as i64 - 97);
+        }
+        let mut memo: Vec[i64] =
+            Vec.filled(a.len() + 1, -1);
+        let mut cnt: Vec[i64] =
+            Vec.filled(676, 0);
+        let mut touched: Vec[i64] = [];
+        Solution.solve_from(a, b, 0,
+            mut memo, mut cnt,
+            mut touched)
+    }
+}
+
+fn brute_match(cur: mut ref Vec[i64],
+        target: ref Vec[i64], l: i64,
+        r: i64, used: i64, swaps: i64,
+        mism: i64,
+        best: mut ref i64) {
+    if swaps + (mism + 1) / 2 >= *best {
+        return;
+    }
+    let mut i = l;
+    while i < r
+            and (used >> (i - l)) & 1 == 1 {
+        i += 1;
+    }
+    if i == r {
+        let total = swaps + mism;
+        if total < *best {
+            *best = total;
+        }
+        return;
+    }
+    brute_match(mut cur, target, l, r,
+        used | (1 << (i - l)), swaps,
+        mism, mut best);
+    for j in i + 1..r {
+        if (used >> (j - l)) & 1 == 0
+                and cur[i] != cur[j] {
+            let mut nm = mism;
+            if cur[i] != target[i] {
+                nm -= 1;
+            }
+            if cur[j] != target[j] {
+                nm -= 1;
+            }
+            let tmp = cur[i];
+            cur[i] = cur[j];
+            cur[j] = tmp;
+            if cur[i] != target[i] {
+                nm += 1;
+            }
+            if cur[j] != target[j] {
+                nm += 1;
+            }
+            brute_match(mut cur, target, l,
+                r, used | (1 << (i - l))
+                | (1 << (j - l)),
+                swaps + 1, nm, mut best);
+            let tmp2 = cur[i];
+            cur[i] = cur[j];
+            cur[j] = tmp2;
+        }
+    }
+}
+
+fn brute_segment(a: ref Vec[i64],
+        b: ref Vec[i64], l: i64,
+        r: i64) -> i64 {
+    let mut best = r - l;
+    let mut cur = a.clone();
+    let mut mism: i64 = 0;
+    for t in l..r {
+        if cur[t] != b[t] {
+            mism += 1;
+        }
+    }
+    brute_match(mut cur, b, l, r, 0, 0,
+        mism, mut best);
+    let mut rbest = r - l;
+    let mut rcur = a.clone();
+    for t in l..r {
+        rcur[t] = a[l + r - 1 - t];
+    }
+    let mut rmism: i64 = 0;
+    for t in l..r {
+        if rcur[t] != b[t] {
+            rmism += 1;
+        }
+    }
+    brute_match(mut rcur, b, l, r, 0, 0,
+        rmism, mut rbest);
+    min(best, 1 + rbest)
+}
+
+fn min_operations_brute(word1: ref String,
+        word2: ref String) -> i64 {
+    let mut a: Vec[i64] = [];
+    for c in word1.chars() {
+        a.push(c as i64 - 97);
+    }
+    let mut b: Vec[i64] = [];
+    for c in word2.chars() {
+        b.push(c as i64 - 97);
+    }
+    let n = a.len();
+    let mut seg: Vec[i64] =
+        Vec.filled((n + 1) * (n + 1), 0);
+    for l in 0..n {
+        for r in l + 1..n + 1 {
+            seg[l * (n + 1) + r] =
+                brute_segment(a, b, l, r);
+        }
+    }
+    let mut best: i64 = 1000000;
+    let subsets = 1 << (n - 1);
+    for mask in 0..subsets {
+        let mut total: i64 = 0;
+        let mut start: i64 = 0;
+        for i in 0..n {
+            if i == n - 1
+                    or (mask >> i) & 1 == 1 {
+                total += seg[start * (n + 1)
+                    + i + 1];
+                start = i + 1;
+            }
+        }
+        if total < best {
+            best = total;
+        }
+    }
+    best
+}
+
+fn oracle_subset(cur: ref Vec[i64],
+        target: ref Vec[i64], l: i64,
+        r: i64, mask: i64,
+        memo: mut ref Vec[i64]) -> i64 {
+    let mut i = l;
+    while i < r
+            and (mask >> (i - l)) & 1 == 1 {
+        i += 1;
+    }
+    if i == r {
+        return 0;
+    }
+    if memo[mask] >= 0 {
+        return memo[mask];
+    }
+    let alone = if cur[i] != target[i] {
+        1
+    } else {
+        0
+    };
+    let mut best = alone + oracle_subset(
+        cur, target, l, r,
+        mask | (1 << (i - l)), mut memo);
+    for j in i + 1..r {
+        if (mask >> (j - l)) & 1 == 0 {
+            let mut cost: i64 = 1;
+            if cur[j] != target[i] {
+                cost += 1;
+            }
+            if cur[i] != target[j] {
+                cost += 1;
+            }
+            let cand = cost
+                + oracle_subset(cur, target,
+                    l, r, mask
+                    | (1 << (i - l))
+                    | (1 << (j - l)),
+                    mut memo);
+            if cand < best {
+                best = cand;
+            }
+        }
+    }
+    memo[mask] = best;
+    best
+}
+
+fn oracle_segment(a: ref Vec[i64],
+        b: ref Vec[i64], l: i64,
+        r: i64) -> i64 {
+    let size = 1 << (r - l);
+    let mut memo: Vec[i64] =
+        Vec.filled(size, -1);
+    let normal = oracle_subset(a, b, l, r,
+        0, mut memo);
+    let mut cur = a.clone();
+    for t in l..r {
+        cur[t] = a[l + r - 1 - t];
+    }
+    let mut rmemo: Vec[i64] =
+        Vec.filled(size, -1);
+    let reversed = 1 + oracle_subset(cur, b,
+        l, r, 0, mut rmemo);
+    min(normal, reversed)
+}
+
+fn oracle_rec(a: ref Vec[i64],
+        b: ref Vec[i64],
+        start: i64) -> i64 {
+    if start == a.len() {
+        return 0;
+    }
+    let mut best: i64 = 1000000;
+    for end in start + 1..a.len() + 1 {
+        let cand = oracle_segment(a, b,
+            start, end)
+            + oracle_rec(a, b, end);
+        if cand < best {
+            best = cand;
+        }
+    }
+    best
+}
+
+fn oracle(word1: ref String,
+        word2: ref String) -> i64 {
+    let mut a: Vec[i64] = [];
+    for c in word1.chars() {
+        a.push(c as i64 - 97);
+    }
+    let mut b: Vec[i64] = [];
+    for c in word2.chars() {
+        b.push(c as i64 - 97);
+    }
+    oracle_rec(a, b, 0)
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn word_from_code(code: i64, len: i64,
+        alpha: i64) -> String {
+    let mut out = String.new();
+    let mut v = code;
+    for _i in 0..len {
+        out.push(char.try_from(
+            97 + v % alpha).unwrap());
+        v = v / alpha;
+    }
+    out
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, String) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mode = next_random(mut seed) % 4;
+    let alpha = if mode == 0 {
+        2
+    } else if mode == 1 {
+        3
+    } else if mode == 2 {
+        5
+    } else {
+        26
+    };
+    let base = next_random(mut seed) % 26;
+    let mut word1 = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed)
+            % alpha) % 26;
+        word1.push(char.try_from(97 + v)
+            .unwrap());
+    }
+    let mut word2 = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed)
+            % alpha) % 26;
+        word2.push(char.try_from(97 + v)
+            .unwrap());
+    }
+    (word1, word2)
+}
+
+fn codes_of(s: ref String) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for c in s.chars() {
+        out.push(c as i64 - 97);
+    }
+    out
+}
+
+fn reversed_word(s: ref String) -> String {
+    s.chars().rev().collect()
+}
+
+fn relabeled(s: ref String) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        let v = (c as i64 - 97 + 7) % 26;
+        out.push(char.try_from(97 + v)
+            .unwrap());
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(word1: ref String,
+        word2: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(word1, word2);
+    expect(min_operations(word1, word2)
+        == want, mut checks, mut failures);
+    expect(Solution.min_operations(word1,
+            word2) == want,
+        mut checks, mut failures);
+    expect(min_operations_brute(word1,
+            word2) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_operations("abcdf", "dacbe")
+        == 4, mut checks, mut failures);
+    expect(min_operations("abceded",
+            "baecfef") == 4,
+        mut checks, mut failures);
+    expect(min_operations("abcdef",
+            "fedabc") == 2,
+        mut checks, mut failures);
+    // P11: all 'a' against all 'b' needs
+    // every position replaced, up to the
+    // length ceiling; a word against its
+    // own reverse needs the one reverse,
+    // and a word against itself needs
+    // nothing, at length 100.
+    let lens: Vec[i64] = [1, 2, 5, 100];
+    for li in 0..lens.len() {
+        let mut all_a = String.new();
+        let mut all_b = String.new();
+        for _i in 0..lens[li] {
+            all_a.push('a');
+            all_b.push('b');
+        }
+        expect(min_operations(all_a, all_b)
+            == lens[li],
+            mut checks, mut failures);
+    }
+    let mut cycle = String.new();
+    for i in 0..100 {
+        cycle.push(char.try_from(
+            97 + i % 26).unwrap());
+    }
+    expect(min_operations(cycle, cycle) == 0,
+        mut checks, mut failures);
+    expect(min_operations(cycle,
+            reversed_word(cycle)) == 1,
+        mut checks, mut failures);
+    expect(min_operations(
+            "abcdefghijklmnopqrstuvwxyz",
+            "zyxwvutsrqponmlkjihgfedcba")
+        == 1, mut checks, mut failures);
+    // P18: singletons answer 0 or 1 by
+    // equality; every length-2 pair over
+    // "abc" matches its closed form (0 if
+    // equal, 1 if one mismatch or the
+    // pair is a swap/reverse of itself,
+    // else 2 replaces).
+    let singles: Vec[String] =
+        ["a", "b", "z"];
+    for xi in 0..singles.len() {
+        for yi in 0..singles.len() {
+            let want = if singles[xi]
+                    == singles[yi] {
+                0
+            } else {
+                1
+            };
+            expect(min_operations(
+                    singles[xi],
+                    singles[yi]) == want,
+                mut checks, mut failures);
+        }
+    }
+    for code1 in 0..9 {
+        let word1 =
+            word_from_code(code1, 2, 3);
+        for code2 in 0..9 {
+            let word2 =
+                word_from_code(code2, 2, 3);
+            let a = codes_of(word1);
+            let b = codes_of(word2);
+            let mut mism: i64 = 0;
+            for i in 0..2 {
+                if a[i] != b[i] {
+                    mism += 1;
+                }
+            }
+            let want = if mism == 0 {
+                0
+            } else if mism == 1 {
+                1
+            } else if a[0] == b[1]
+                    and a[1] == b[0] {
+                1
+            } else {
+                2
+            };
+            expect(min_operations(word1,
+                    word2) == want,
+                mut checks, mut failures);
+        }
+    }
+    let mut seed = 3579;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (word1, word2) =
+            random_case(mut seed);
+        let snapshot1 = word1.clone();
+        let snapshot2 = word2.clone();
+        let a = codes_of(word1);
+        let b = codes_of(word2);
+        let n = a.len();
+        let want = oracle(word1, word2);
+        let star =
+            min_operations(word1, word2);
+        let sol = Solution.min_operations(
+            word1, word2);
+        let brute = min_operations_brute(
+            word1, word2);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- never negative, and
+        // replacing every mismatching
+        // singleton always works.
+        let mut mism: i64 = 0;
+        for i in 0..n {
+            if a[i] != b[i] {
+                mism += 1;
+            }
+        }
+        expect(star >= 0 and star <= mism,
+            mut checks, mut failures);
+        // P7: swapping the words preserves
+        // the answer.
+        expect(min_operations(word2, word1)
+            == star, mut checks,
+            mut failures);
+        // P8: reversing both words
+        // preserves the answer.
+        expect(min_operations(
+                reversed_word(word1),
+                reversed_word(word2))
+            == star, mut checks,
+            mut failures);
+        // P9: relabeling every letter by
+        // the same shift preserves it.
+        expect(min_operations(
+                relabeled(word1),
+                relabeled(word2)) == star,
+            mut checks, mut failures);
+        // P10: a word against itself
+        // needs no operations.
+        expect(min_operations(word1, word1)
+            == 0, mut checks, mut failures);
+        // P12: concatenating the case with
+        // itself at most doubles the answer
+        // (partition at the join).
+        let mut double1 = word1.clone();
+        for c in word1.chars() {
+            double1.push(c);
+        }
+        let mut double2 = word2.clone();
+        for c in word2.chars() {
+            double2.push(c);
+        }
+        expect(min_operations(double1,
+                double2) <= 2 * star,
+            mut checks, mut failures);
+        // P13: appending the same letter
+        // to both words never raises the
+        // answer (a free singleton) and
+        // lowers it by at most one.
+        let mut grown1 = word1.clone();
+        grown1.push('a');
+        let mut grown2 = word2.clone();
+        grown2.push('a');
+        let grown =
+            min_operations(grown1, grown2);
+        expect(grown <= star
+            and grown >= star - 1,
+            mut checks, mut failures);
+        // P14: no arm mutated the inputs.
+        expect(word1 == snapshot1
+            and word2 == snapshot2,
+            mut checks, mut failures);
+        // P15: the generated case is in
+        // the valid domain.
+        let mut domain = n >= 1 and n <= 7
+            and b.len() == n;
+        for i in 0..n {
+            if a[i] < 0 or a[i] > 25
+                    or b[i] < 0
+                    or b[i] > 25 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks,
+            mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P16: oracle and star checksums
+    // agree (the harness random
+    // checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: exhaustive length-4 pairs over
+    // "abc", plus the structured harness
+    // cases, all arms against the oracle.
+    for code1 in 0..81 {
+        let word1 =
+            word_from_code(code1, 4, 3);
+        for code2 in 0..81 {
+            let word2 =
+                word_from_code(code2, 4, 3);
+            check_case(word1, word2,
+                mut checks, mut failures);
+        }
+    }
+    let cases: Vec[(String, String)] = [
+        ("abcdf", "dacbe"),
+        ("abceded", "baecfef"),
+        ("abcdef", "fedabc"),
+        ("a", "a"),
+        ("a", "b"),
+        ("ab", "ba"),
+        ("ab", "cd"),
+        ("aa", "bb"),
+        ("abc", "cba"),
+        ("abc", "bca"),
+        ("abcd", "dcba"),
+        ("abcd", "badc"),
+        ("aaaa", "bbbb"),
+        ("abcabc", "cbacba"),
+        ("ab", "aa"),
+        ("ba", "aa"),
+        ("abc", "acb"),
+        ("azby", "ybza"),
+        ("abcdef", "cbafed"),
+        ("zyx", "xyz"),
+        ("aab", "baa"),
+        ("abcd", "abce"),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

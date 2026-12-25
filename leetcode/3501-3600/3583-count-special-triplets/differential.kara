@@ -1,0 +1,372 @@
+// LeetCode #3583: Count Special Triplets --
+// differential. Copies of the three arms are
+// checked against an independent oracle and a
+// battery of properties. The oracle shares no
+// mechanism with any arm: instead of fixing the
+// middle, it fixes the outer pair (i, k) with
+// equal even values and literally scans the
+// indices between them for a middle worth half
+// the outer value -- no frequency arrays, no
+// position lists, no triple enumeration. Cases
+// are 1000 random cases from the LCG (seed
+// 3583, the same generation as the harness: n
+// in 3..10, values in 0..8), an exhaustive
+// sweep of every length-4 array over [0,1,2,4],
+// the structured harness cases, all-zero and
+// constant arrays with closed forms, short
+// arrays, and ceiling cases. The checksum folds
+// each oracle answer as check = (check * 131 +
+// got % 1000000007) % 1000000007, matching the
+// harness.
+
+fn special_triplets(nums: ref Vec[i64])
+        -> i64 {
+    let mut mx: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] > mx {
+            mx = nums[i];
+        }
+    }
+    let mut left: Vec[i64] =
+        Vec.filled(mx + 1, 0);
+    let mut right: Vec[i64] =
+        Vec.filled(mx + 1, 0);
+    for i in 0..nums.len() {
+        right[nums[i]] += 1;
+    }
+    let mut ans: i64 = 0;
+    for j in 0..nums.len() {
+        let x = nums[j];
+        right[x] -= 1;
+        if 2 * x <= mx {
+            ans = (ans
+                + left[2 * x] * right[2 * x])
+                % 1000000007;
+        }
+        left[x] += 1;
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn special_triplets(nums: ref Vec[i64])
+            -> i64 {
+        let mut mx: i64 = 0;
+        for i in 0..nums.len() {
+            if nums[i] > mx {
+                mx = nums[i];
+            }
+        }
+        let mut positions: Vec[Vec[i64]] =
+            Vec.filled(mx + 1, []);
+        for i in 0..nums.len() {
+            positions[nums[i]].push(i);
+        }
+        let mut ans: i64 = 0;
+        for j in 0..nums.len() {
+            let target = 2 * nums[j];
+            if target <= mx {
+                let before = positions[target]
+                    .partition_point(
+                        |p| *p < j);
+                let upto = positions[target]
+                    .partition_point(
+                        |p| *p <= j);
+                let after =
+                    positions[target].len()
+                    - upto;
+                ans = (ans + before * after)
+                    % 1000000007;
+            }
+        }
+        ans
+    }
+}
+
+fn special_triplets_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                if nums[i] == 2 * nums[j]
+                        and nums[k]
+                        == 2 * nums[j] {
+                    ans = (ans + 1)
+                        % 1000000007;
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        for k in i + 1..n {
+            if nums[i] == nums[k]
+                    and nums[i] % 2 == 0 {
+                for j in i + 1..k {
+                    if 2 * nums[j] == nums[i] {
+                        ans = (ans + 1)
+                            % 1000000007;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 3 + next_random(mut seed) % 8;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 9);
+    }
+    nums
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(special_triplets(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.special_triplets(nums)
+        == want, mut checks,
+        mut failures);
+    expect(special_triplets_brute(nums)
+        == want, mut checks, mut failures);
+}
+
+fn choose3(n: i64) -> i64 {
+    n * (n - 1) * (n - 2) / 6
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(special_triplets([6, 3, 6]) == 1,
+        mut checks, mut failures);
+    expect(special_triplets([0, 1, 0, 0]) == 1,
+        mut checks, mut failures);
+    expect(special_triplets([8, 4, 2, 8, 4])
+        == 2, mut checks, mut failures);
+    // P11: all-zero arrays answer C(n, 3),
+    // since zero doubles to itself and every
+    // choice of three indices is a triplet.
+    for n in 3..8 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(0);
+        }
+        expect(special_triplets(nums)
+            == choose3(n),
+            mut checks, mut failures);
+    }
+    // P12: a nonzero constant array answers
+    // 0, since x never equals 2 * x for x > 0.
+    let xs: Vec[i64] = [1, 3, 100000];
+    for xi in 0..xs.len() {
+        for n in 3..7 {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..n {
+                nums.push(xs[xi]);
+            }
+            expect(special_triplets(nums) == 0,
+                mut checks, mut failures);
+        }
+    }
+    // P17: fewer than three elements can
+    // hold no triplet at all.
+    let empty: Vec[i64] = [];
+    expect(special_triplets(empty) == 0,
+        mut checks, mut failures);
+    expect(special_triplets([0]) == 0,
+        mut checks, mut failures);
+    expect(special_triplets([0, 0]) == 0,
+        mut checks, mut failures);
+    expect(special_triplets([6, 3]) == 0,
+        mut checks, mut failures);
+    // P18: at the ceiling, a middle of 50000
+    // doubles to 100000 and counts, while a
+    // middle above 50000 would need an outer
+    // value above 100000 and never counts.
+    expect(special_triplets(
+        [100000, 50000, 100000]) == 1,
+        mut checks, mut failures);
+    expect(special_triplets(
+        [100000, 50001, 100000]) == 0,
+        mut checks, mut failures);
+    expect(special_triplets(
+        [100000, 100000, 100000]) == 0,
+        mut checks, mut failures);
+    expect(special_triplets([0, 0, 0]) == 1,
+        mut checks, mut failures);
+    let mut seed = 3583;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums);
+        let star = special_triplets(nums);
+        let sol =
+            Solution.special_triplets(nums);
+        let brute =
+            special_triplets_brute(nums);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- no count is negative
+        // or exceeds all C(n, 3) index
+        // triples (small n, so the modulo
+        // never wraps here).
+        expect(star >= 0
+            and star <= choose3(n),
+            mut checks, mut failures);
+        // P7: reversal preserves the answer:
+        // a triplet read backwards still has
+        // doubled values around its middle.
+        let mut rev: Vec[i64] = [];
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        expect(special_triplets(rev) == star,
+            mut checks, mut failures);
+        // P8: scaling every value by 3
+        // preserves the answer, since
+        // 2 * (3 * x) = 3 * (2 * x).
+        let mut scaled: Vec[i64] = [];
+        for i in 0..n {
+            scaled.push(nums[i] * 3);
+        }
+        expect(special_triplets(scaled)
+            == star, mut checks, mut failures);
+        // P9: appending an element never
+        // hurts -- existing triplets remain,
+        // and the new element can only add
+        // triplets as a right end.
+        let mut appended = nums.clone();
+        appended.push(4);
+        expect(special_triplets(appended)
+            >= star, mut checks, mut failures);
+        // P10: prepending an element never
+        // hurts either, by the same argument
+        // at the left end.
+        let mut prepended: Vec[i64] = [4];
+        for i in 0..n {
+            prepended.push(nums[i]);
+        }
+        expect(special_triplets(prepended)
+            >= star, mut checks, mut failures);
+        // P13: no arm mutated the input.
+        let mut same = nums.len()
+            == snapshot.len();
+        for i in 0..n {
+            if nums[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 3 and n <= 10;
+        for i in 0..n {
+            if nums[i] < 0 or nums[i] > 8 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: exhaustive length-4 arrays over
+    // [0,1,2,4], plus the structured cases,
+    // all arms against the oracle.
+    let vals: Vec[i64] = [0, 1, 2, 4];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    let nums: Vec[i64] =
+                        [vals[a], vals[b],
+                         vals[c], vals[d]];
+                    check_case(nums,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    let cases: Vec[Vec[i64]] = [
+        [6, 3, 6],
+        [0, 1, 0, 0],
+        [8, 4, 2, 8, 4],
+        [0, 0, 0],
+        [0, 0, 0, 0],
+        [1, 2, 3],
+        [2, 1, 2],
+        [2, 1, 2, 1, 2],
+        [4, 2, 1, 2, 4],
+        [100000, 50000, 100000],
+        [100000, 100000, 100000],
+        [50000, 100000, 50000],
+        [3, 3, 3],
+        [6, 6, 3, 6],
+        [1, 1, 1],
+        [2, 2, 1],
+        [1, 2, 2],
+        [10, 5, 10, 5, 10, 5, 10],
+        [0, 0, 1, 0],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

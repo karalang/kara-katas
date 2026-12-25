@@ -1,0 +1,129 @@
+// LeetCode #3581: Count Odd Letters From
+// Number -- the star arm. Spell each digit
+// of n ("zero" .. "nine") and count the
+// distinct letters that occur an odd number
+// of times in the concatenation. Only the
+// parity of each letter's count matters, so
+// one bit per letter is enough: toggle bit
+// (c - 'a') for every spelled letter, and
+// the answer is the number of set bits.
+// Digits are peeled off the right (% 10,
+// / 10); XOR is commutative, so peeling in
+// reverse digit order toggles exactly the
+// same bits as spelling left to right. The
+// do-while shape (loop, break when x hits
+// 0) also handles the out-of-constraint
+// n = 0, spelling it "zero". O(d) words,
+// O(1) space besides the word table.
+//
+// Idiomatic probing: `c - 'a'` is rejected
+// (error[E0208]: type 'char' does not
+// implement trait Sub), so the bit index is
+// spelled `c as i64 - 97`, with 97 the code
+// of 'a'; `c as i64 - 'a' as i64` also works
+// but the table-driven arms in this tree
+// use the numeric form. `mask ^= 1 << k`
+// and `mask.count_ones()` both work as
+// written. The word table is a constant
+// `Array[Str, 10]`: `const WORDS:
+// Vec[String]` and `Array[String, 10]` are
+// both rejected as heap-typed constants
+// (error[E_MODULE_BINDING_HEAP_TYPE]),
+// whose message points at `Str` for
+// constant text -- the form used here.
+
+const WORDS: Array[Str, 10] = [
+    "zero", "one", "two", "three", "four",
+    "five", "six", "seven", "eight", "nine",
+];
+
+fn count_odd_letters(n: i64) -> i64 {
+    let mut mask: i64 = 0;
+    let mut x = n;
+    loop {
+        for c in WORDS[x % 10].chars() {
+            mask ^= 1 << (c as i64 - 97);
+        }
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    mask.count_ones()
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: 41 ("fourone") and 20
+// ("twozero"), both answering 5. Then
+// extras: 1 ("one"); 8 ("eight", five
+// distinct letters); 9 ("nine", the n
+// repeats, leaving i and e); 10
+// ("onezero"); 11 and 22 (the same word
+// twice, every letter even, answering 0);
+// 100 ("onezerozero"); 101
+// ("onezeroone"); 478 ("fourseveneight",
+// every letter odd except the thrice-
+// occurring e, answering 12); 2024; the
+// digit permutations 123456789 and
+// 987654321 (the same digit multiset in
+// both orders); 999999999 (nine copies of
+// "nine"); 1000000000 (the constraint
+// ceiling, "one" followed by nine "zero"s);
+// and 500. The answers are printed
+// space-separated on the first line. Then
+// a big case folding the answer for every
+// n in 1..=20000. And 1000 random cases
+// from the LCG (seed 3581): each n is
+// 1 + (hi * 32768 + lo) % 1000000000 from
+// two draws, covering the full constraint
+// range 1..=10^9. Every checksum folds
+// each answer as check = (check * 131 +
+// got % 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    1 + (hi * 32768 + lo) % 1000000000
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        41, 20, 1, 8, 9, 10, 11, 22, 100,
+        101, 478, 2024, 123456789, 987654321,
+        999999999, 1000000000, 500,
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(count_odd_letters(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for n in 1..20001 {
+        big = fold_check(big,
+            count_odd_letters(n));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3581;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        check = fold_check(check,
+            count_odd_letters(n));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

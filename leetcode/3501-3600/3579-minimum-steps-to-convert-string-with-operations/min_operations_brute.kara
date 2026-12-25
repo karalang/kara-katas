@@ -1,0 +1,329 @@
+// LeetCode #3579: Minimum Steps to
+// Convert String With Operations --
+// the brute arm: the statement
+// literally. Every subset of the
+// n - 1 gaps is enumerated as a
+// bitmask (a set bit is a cut), and
+// each segment's cost is found by
+// exhaustive search over the operation
+// choices: reverse the segment or
+// not, then every set of disjoint
+// swaps (a matching on the segment's
+// positions, enumerated by deciding
+// the first unused position -- leave
+// it, or swap it with a later unused
+// position), after which every
+// position still mismatching the
+// target is replaced. Replacing
+// before a swap instead of after
+// reaches the same strings at the
+// same cost, and replacing a matching
+// position never helps, so the forced
+// replaces lose nothing; swapping two
+// equal letters also never helps and
+// is skipped. A branch is pruned when
+// swaps so far plus half the remaining
+// mismatches (each further operation
+// removes at most two) cannot beat
+// the best complete choice seen.
+// Segment costs are computed once and
+// reused across the partitions that
+// share a segment. No dp table, no
+// pair counting. Exponential in the
+// segment length, small inputs only.
+
+fn brute_match(cur: mut ref Vec[i64],
+        target: ref Vec[i64], l: i64,
+        r: i64, used: i64, swaps: i64,
+        mism: i64,
+        best: mut ref i64) {
+    if swaps + (mism + 1) / 2 >= *best {
+        return;
+    }
+    let mut i = l;
+    while i < r
+            and (used >> (i - l)) & 1 == 1 {
+        i += 1;
+    }
+    if i == r {
+        let total = swaps + mism;
+        if total < *best {
+            *best = total;
+        }
+        return;
+    }
+    brute_match(mut cur, target, l, r,
+        used | (1 << (i - l)), swaps,
+        mism, mut best);
+    for j in i + 1..r {
+        if (used >> (j - l)) & 1 == 0
+                and cur[i] != cur[j] {
+            let mut nm = mism;
+            if cur[i] != target[i] {
+                nm -= 1;
+            }
+            if cur[j] != target[j] {
+                nm -= 1;
+            }
+            let tmp = cur[i];
+            cur[i] = cur[j];
+            cur[j] = tmp;
+            if cur[i] != target[i] {
+                nm += 1;
+            }
+            if cur[j] != target[j] {
+                nm += 1;
+            }
+            brute_match(mut cur, target, l,
+                r, used | (1 << (i - l))
+                | (1 << (j - l)),
+                swaps + 1, nm, mut best);
+            let tmp2 = cur[i];
+            cur[i] = cur[j];
+            cur[j] = tmp2;
+        }
+    }
+}
+
+fn brute_segment(a: ref Vec[i64],
+        b: ref Vec[i64], l: i64,
+        r: i64) -> i64 {
+    let mut best = r - l;
+    let mut cur = a.clone();
+    let mut mism: i64 = 0;
+    for t in l..r {
+        if cur[t] != b[t] {
+            mism += 1;
+        }
+    }
+    brute_match(mut cur, b, l, r, 0, 0,
+        mism, mut best);
+    let mut rbest = r - l;
+    let mut rcur = a.clone();
+    for t in l..r {
+        rcur[t] = a[l + r - 1 - t];
+    }
+    let mut rmism: i64 = 0;
+    for t in l..r {
+        if rcur[t] != b[t] {
+            rmism += 1;
+        }
+    }
+    brute_match(mut rcur, b, l, r, 0, 0,
+        rmism, mut rbest);
+    min(best, 1 + rbest)
+}
+
+fn min_operations_brute(word1: ref String,
+        word2: ref String) -> i64 {
+    let mut a: Vec[i64] = [];
+    for c in word1.chars() {
+        a.push(c as i64 - 97);
+    }
+    let mut b: Vec[i64] = [];
+    for c in word2.chars() {
+        b.push(c as i64 - 97);
+    }
+    let n = a.len();
+    let mut seg: Vec[i64] =
+        Vec.filled((n + 1) * (n + 1), 0);
+    for l in 0..n {
+        for r in l + 1..n + 1 {
+            seg[l * (n + 1) + r] =
+                brute_segment(a, b, l, r);
+        }
+    }
+    let mut best: i64 = 1000000;
+    let subsets = 1 << (n - 1);
+    for mask in 0..subsets {
+        let mut total: i64 = 0;
+        let mut start: i64 = 0;
+        for i in 0..n {
+            if i == n - 1
+                    or (mask >> i) & 1 == 1 {
+                total += seg[start * (n + 1)
+                    + i + 1];
+                start = i + 1;
+            }
+        }
+        if total < best {
+            best = total;
+        }
+    }
+    best
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README:
+// "abcdf"/"dacbe" answering 4,
+// "abceded"/"baecfef" answering 4, and
+// "abcdef"/"fedabc" answering 2
+// (reverse the whole string, then one
+// complementary swap). Then extras:
+// "a"/"a" (already equal); "a"/"b"
+// (one replace); "ab"/"ba" (one swap,
+// or the reverse); "ab"/"cd" (no
+// complementary pair, two replaces);
+// "aa"/"bb" (swapping or reversing
+// equal letters gains nothing);
+// "abc"/"cba" (the reverse alone);
+// "abc"/"bca" (reverse, then a
+// complementary swap); "abcd"/"dcba"
+// (the reverse alone);
+// "abcd"/"badc" (two disjoint swaps,
+// beating reverse-plus-swaps);
+// "aaaa"/"bbbb" (every position
+// replaced); "abcabc"/"cbacba" (the
+// whole reverse); "ab"/"aa" and
+// "ba"/"aa" (one mismatch each);
+// "abc"/"acb" (one swap);
+// "azby"/"ybza" (the reverse alone, at
+// the alphabet's ends);
+// "abcdef"/"cbafed" (partitioning
+// into two reversed halves beats any
+// single segment); "zyx"/"xyz" (the
+// reverse alone); "aab"/"baa" (one
+// swap of the ends, or the reverse);
+// and "abcd"/"abce" (one replace).
+// The answers are printed
+// space-separated on the first line.
+// Then a big case folding the answer
+// for every pair of length-4 strings
+// over "abc" (81 by 81 pairs) and
+// every pair of length-5 strings over
+// "ab" (32 by 32 pairs), strings built
+// from base-alphabet digits, least
+// significant digit first. And 1000
+// random cases from the LCG (seed
+// 3579): length uniform in 1..7, an
+// alphabet size in {2, 3, 5, 26} over
+// a random base letter, both words
+// drawn from that alphabet, small
+// enough for the brute arm's matching
+// enumeration. Every checksum folds
+// each answer as check = (check * 131
+// + got % 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn word_from_code(code: i64, len: i64,
+        alpha: i64) -> String {
+    let mut out = String.new();
+    let mut v = code;
+    for _i in 0..len {
+        out.push(char.try_from(
+            97 + v % alpha).unwrap());
+        v = v / alpha;
+    }
+    out
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, String) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mode = next_random(mut seed) % 4;
+    let alpha = if mode == 0 {
+        2
+    } else if mode == 1 {
+        3
+    } else if mode == 2 {
+        5
+    } else {
+        26
+    };
+    let base = next_random(mut seed) % 26;
+    let mut word1 = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed)
+            % alpha) % 26;
+        word1.push(char.try_from(97 + v)
+            .unwrap());
+    }
+    let mut word2 = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed)
+            % alpha) % 26;
+        word2.push(char.try_from(97 + v)
+            .unwrap());
+    }
+    (word1, word2)
+}
+
+fn main() {
+    let cases: Vec[(String, String)] = [
+        ("abcdf", "dacbe"),
+        ("abceded", "baecfef"),
+        ("abcdef", "fedabc"),
+        ("a", "a"),
+        ("a", "b"),
+        ("ab", "ba"),
+        ("ab", "cd"),
+        ("aa", "bb"),
+        ("abc", "cba"),
+        ("abc", "bca"),
+        ("abcd", "dcba"),
+        ("abcd", "badc"),
+        ("aaaa", "bbbb"),
+        ("abcabc", "cbacba"),
+        ("ab", "aa"),
+        ("ba", "aa"),
+        ("abc", "acb"),
+        ("azby", "ybza"),
+        ("abcdef", "cbafed"),
+        ("zyx", "xyz"),
+        ("aab", "baa"),
+        ("abcd", "abce"),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(min_operations_brute(
+            cases[i].0, cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for code1 in 0..81 {
+        let word1 =
+            word_from_code(code1, 4, 3);
+        for code2 in 0..81 {
+            let word2 =
+                word_from_code(code2, 4, 3);
+            big = fold_check(big,
+                min_operations_brute(word1, word2));
+        }
+    }
+    for code1 in 0..32 {
+        let word1 =
+            word_from_code(code1, 5, 2);
+        for code2 in 0..32 {
+            let word2 =
+                word_from_code(code2, 5, 2);
+            big = fold_check(big,
+                min_operations_brute(word1, word2));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3579;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (word1, word2) =
+            random_case(mut seed);
+        check = fold_check(check,
+            min_operations_brute(word1, word2));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

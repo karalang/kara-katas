@@ -1,0 +1,561 @@
+// LeetCode #3582: Generate Tag for
+// Video Caption -- differential. Copies
+// of the three arms are checked against
+// an independent oracle and a battery
+// of properties. The oracle shares no
+// mechanism with any arm: no scan flags
+// (the star arm), no split into words
+// (the Solution arm), no rule-by-rule
+// rebuilds (the brute arm). It works on
+// the caption as an array of characters
+// and decides each letter's case by a
+// positional characterisation -- a
+// letter is uppercased exactly when it
+// is word-initial (first character, or
+// preceded by a non-letter) and some
+// letter occurs earlier in the caption
+// (so its word is not the first); every
+// other letter is lowercased --
+// rescanning the prefix for that
+// earlier letter at every position.
+// Cases are 1000 random captions from
+// the LCG (seed 3582, the same
+// generation as the harness: length
+// 1..150, a space when a draw t has t %
+// 8 == 0, otherwise letter (t / 8) %
+// 26, uppercase when (t / 208) % 2 ==
+// 1), an exhaustive sweep of every
+// string over {'a', 'B', ' '} of length
+// 1..6, the structured harness cases,
+// and closed forms. The checksum folds
+// each oracle tag as in the harness:
+// its length, then each character's
+// code, every step check = (check * 131
+// + got % 1000000007 + 1) % 1000000007.
+
+fn generate_tag(caption: String) -> String {
+    let mut out = String.new();
+    out.push('#');
+    let mut in_word = false;
+    let mut seen_word = false;
+    for c in caption.chars() {
+        if out.len() >= 100 {
+            break;
+        }
+        if c.is_ascii_alphabetic() {
+            if in_word {
+                out.push(
+                    c.to_ascii_lowercase());
+            } else if seen_word {
+                out.push(
+                    c.to_ascii_uppercase());
+                in_word = true;
+            } else {
+                out.push(
+                    c.to_ascii_lowercase());
+                seen_word = true;
+                in_word = true;
+            }
+        } else {
+            in_word = false;
+        }
+    }
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn generate_tag(caption: String)
+            -> String {
+        let mut parts: Vec[String] = [];
+        for (i, w) in caption
+                .split_whitespace()
+                .enumerate() {
+            if i == 0 {
+                parts.push(w.to_lowercase());
+            } else {
+                let first = w.chars().next()
+                    .unwrap()
+                    .to_ascii_uppercase();
+                let rest = w[1..].to_lowercase();
+                parts.push(f"{first}{rest}");
+            }
+        }
+        let mut out = String.new();
+        out.push('#');
+        out.push_str(parts.join(""));
+        out.truncate(100);
+        out
+    }
+}
+
+fn rebuild_push(s: String, c: char)
+        -> String {
+    let mut next = String.new();
+    next.push_str(s);
+    next.push(c);
+    next
+}
+
+fn generate_tag_brute(caption: String)
+        -> String {
+    // Rule 0: split into words, rebuilding
+    // the current word one letter at a
+    // time; runs of spaces separate words
+    // and contribute nothing.
+    let mut words: Vec[String] = [];
+    let mut word = String.new();
+    for c in caption.chars() {
+        if c.is_ascii_alphabetic() {
+            word = rebuild_push(word, c);
+        } else if word.len() > 0 {
+            words.push(word);
+            word = String.new();
+        }
+    }
+    if word.len() > 0 {
+        words.push(word);
+    }
+    // Rules 1-3: fix each word's case (the
+    // first word all lowercase; later words
+    // first letter uppercase, rest
+    // lowercase), rebuilding it letter by
+    // letter, then combine the words into
+    // one camelCase string, rebuilding the
+    // combination at every word.
+    let mut combined = String.new();
+    for i in 0..words.len() {
+        let mut fixed = String.new();
+        let mut first = true;
+        for c in words[i].chars() {
+            let d = if i > 0 and first {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            };
+            fixed = rebuild_push(fixed, d);
+            first = false;
+        }
+        let mut next = String.new();
+        next.push_str(combined);
+        next.push_str(fixed);
+        combined = next;
+    }
+    // Rule 4: prefix '#', by rebuilding.
+    let mut tagged = String.new();
+    tagged.push('#');
+    tagged.push_str(combined);
+    // Rule 5: remove every non-letter
+    // except the leading '#', rebuilding
+    // the survivor string letter by
+    // letter.
+    let mut cleaned = String.new();
+    let mut pos: i64 = 0;
+    for c in tagged.chars() {
+        if pos == 0
+                or c.is_ascii_alphabetic() {
+            cleaned = rebuild_push(cleaned, c);
+        }
+        pos += 1;
+    }
+    // Rule 6: truncate to 100 characters,
+    // rebuilding the prefix letter by
+    // letter and stopping at the limit.
+    let mut out = String.new();
+    for c in cleaned.chars() {
+        if out.len() >= 100 {
+            break;
+        }
+        out = rebuild_push(out, c);
+    }
+    out
+}
+
+fn oracle(caption: String) -> String {
+    let chars: Vec[char] =
+        caption.chars().collect();
+    let mut out = String.new();
+    out.push('#');
+    for i in 0..chars.len() {
+        if out.len() >= 100 {
+            break;
+        }
+        let c = chars[i];
+        if c.is_ascii_alphabetic() {
+            let mut earlier = false;
+            for j in 0..i {
+                if chars[j]
+                        .is_ascii_alphabetic() {
+                    earlier = true;
+                }
+            }
+            let initial = i == 0
+                or not chars[i - 1]
+                    .is_ascii_alphabetic();
+            if initial and earlier {
+                out.push(
+                    c.to_ascii_uppercase());
+            } else {
+                out.push(
+                    c.to_ascii_lowercase());
+            }
+        }
+    }
+    out
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007 + 1)
+        % 1000000007
+}
+
+fn fold_str(check: i64, got: String) -> i64 {
+    let mut check = fold_check(check,
+        got.len());
+    for c in got.chars() {
+        check = fold_check(check, c as i64);
+    }
+    check
+}
+
+fn repeat_char(c: char, n: i64) -> String {
+    let mut out = String.new();
+    for _i in 0..n {
+        out.push(c);
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_caption(seed: mut ref i64)
+        -> String {
+    let n = 1 + next_random(mut seed) % 150;
+    let mut out = String.new();
+    for _i in 0..n {
+        let t = next_random(mut seed);
+        if t % 8 == 0 {
+            out.push(' ');
+        } else if (t / 208) % 2 == 0 {
+            out.push(char.try_from(
+                97 + (t / 8) % 26).unwrap());
+        } else {
+            out.push(char.try_from(
+                65 + (t / 8) % 26).unwrap());
+        }
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(caption: String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(caption);
+    expect(generate_tag(caption) == want,
+        mut checks, mut failures);
+    expect(Solution.generate_tag(caption)
+        == want, mut checks,
+        mut failures);
+    expect(generate_tag_brute(caption)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(generate_tag(
+        "Leetcode daily streak achieved")
+        == "#leetcodeDailyStreakAchieved",
+        mut checks, mut failures);
+    expect(generate_tag("can I Go There")
+        == "#canIGoThere",
+        mut checks, mut failures);
+    expect(generate_tag(repeat_char('h', 101))
+        == f"#{repeat_char('h', 99)}",
+        mut checks, mut failures);
+    // P18: closed forms -- all-space
+    // captions answer '#', single letters
+    // lowercase behind '#', an 'h' run of
+    // length n answers '#' plus
+    // min(n, 99) copies of 'h', and
+    // two-word captions capitalise exactly
+    // the second word's first letter.
+    for n in 1..5 {
+        expect(generate_tag(
+            repeat_char(' ', n)) == "#",
+            mut checks, mut failures);
+    }
+    expect(generate_tag("q") == "#q",
+        mut checks, mut failures);
+    expect(generate_tag("Q") == "#q",
+        mut checks, mut failures);
+    let runs: Vec[i64] = [
+        1, 2, 98, 99, 100, 101, 150,
+    ];
+    for n in runs.iter() {
+        let keep = if *n < 99 { *n } else { 99 };
+        expect(generate_tag(
+            repeat_char('h', *n))
+            == f"#{repeat_char('h', keep)}",
+            mut checks, mut failures);
+        expect(generate_tag(
+            repeat_char('H', *n))
+            == f"#{repeat_char('h', keep)}",
+            mut checks, mut failures);
+    }
+    expect(generate_tag("ab CD")
+        == "#abCd", mut checks,
+        mut failures);
+    expect(generate_tag("  ab   CD  ")
+        == "#abCd", mut checks,
+        mut failures);
+    expect(generate_tag("a b") == "#aB",
+        mut checks, mut failures);
+    let mut seed = 3582;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let caption = random_caption(mut seed);
+        let want = oracle(caption);
+        let star = generate_tag(caption);
+        let sol =
+            Solution.generate_tag(caption);
+        let brute = generate_tag_brute(caption);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        let mut letters: i64 = 0;
+        for c in caption.chars() {
+            if c.is_ascii_alphabetic() {
+                letters += 1;
+            }
+        }
+        let words =
+            caption.split_whitespace().count();
+        // P6: exactly one '#', at the front,
+        // and the first letter after it (if
+        // any) is lowercase.
+        let mut hashes: i64 = 0;
+        let mut first_tail_lower = true;
+        let mut pos: i64 = 0;
+        for c in star.chars() {
+            if c == '#' {
+                hashes += 1;
+            }
+            if pos == 1
+                    and c.is_ascii_uppercase() {
+                first_tail_lower = false;
+            }
+            pos += 1;
+        }
+        expect(hashes == 1
+            and star.chars().next().unwrap()
+                == '#'
+            and first_tail_lower,
+            mut checks, mut failures);
+        // P7: the length is one plus the
+        // letter count, truncated at 100.
+        let want_len = if letters + 1 < 100 {
+            letters + 1
+        } else {
+            100
+        };
+        expect(star.len() == want_len,
+            mut checks, mut failures);
+        // P8: every character after the '#'
+        // is a letter.
+        let mut tail_letters = true;
+        let mut tpos: i64 = 0;
+        for c in star.chars() {
+            if tpos > 0
+                    and not c
+                        .is_ascii_alphabetic() {
+                tail_letters = false;
+            }
+            tpos += 1;
+        }
+        expect(tail_letters,
+            mut checks, mut failures);
+        // P9: the tail, lowercased, is the
+        // caption's letters lowercased and
+        // truncated to 99 -- case is the
+        // only thing the tag changes.
+        let mut lowered = String.new();
+        for c in caption.chars() {
+            if c.is_ascii_alphabetic()
+                    and lowered.len() < 99 {
+                lowered.push(
+                    c.to_ascii_lowercase());
+            }
+        }
+        let tail: String = star.chars()
+            .skip(1).collect();
+        expect(tail.to_lowercase() == lowered,
+            mut checks, mut failures);
+        // P10: padding with spaces and
+        // doubling every internal space
+        // changes nothing.
+        let mut padded = String.new();
+        padded.push_str("  ");
+        for c in caption.chars() {
+            padded.push(c);
+            if c == ' ' {
+                padded.push(' ');
+            }
+        }
+        padded.push_str("   ");
+        expect(generate_tag(padded) == star,
+            mut checks, mut failures);
+        // P11: the caption's own casing is
+        // irrelevant.
+        expect(generate_tag(
+            caption.to_uppercase()) == star,
+            mut checks, mut failures);
+        expect(generate_tag(
+            caption.to_lowercase()) == star,
+            mut checks, mut failures);
+        // P12: removing every space leaves
+        // one word, so the tag is '#'
+        // followed by the lowered letters
+        // (P9's string), with no uppercase.
+        let mut squashed = String.new();
+        for c in caption.chars() {
+            if c.is_ascii_alphabetic() {
+                squashed.push(c);
+            }
+        }
+        expect(generate_tag(squashed)
+            == f"#{lowered}",
+            mut checks, mut failures);
+        // P13: appending spaces changes
+        // nothing; appending a word appends
+        // it capitalised (truncated at
+        // 100), unless the caption had no
+        // word yet, when it becomes the
+        // first word and stays lowercase.
+        expect(generate_tag(f"{caption}   ")
+            == star, mut checks,
+            mut failures);
+        let grown = generate_tag(
+            f"{caption} Zz");
+        let want_grown = if letters == 0 {
+            "#zz".to_string()
+        } else {
+            let joined = f"{star}Zz";
+            let cut: String = joined.chars()
+                .take(100).collect();
+            cut
+        };
+        expect(grown == want_grown,
+            mut checks, mut failures);
+        // P14: uppercase letters in the tag
+        // are exactly the later words'
+        // initials -- words - 1 of them
+        // when nothing is truncated, and no
+        // more than that when it is.
+        let mut uppers: i64 = 0;
+        for c in star.chars() {
+            if c.is_ascii_uppercase() {
+                uppers += 1;
+            }
+        }
+        if words == 0 {
+            expect(uppers == 0,
+                mut checks, mut failures);
+        } else if letters <= 99 {
+            expect(uppers == words - 1,
+                mut checks, mut failures);
+        } else {
+            expect(uppers <= words - 1,
+                mut checks, mut failures);
+        }
+        // P15: the generated case is in the
+        // valid domain.
+        let mut domain = caption.len() >= 1
+            and caption.len() <= 150;
+        for c in caption.chars() {
+            if not c.is_ascii_alphabetic()
+                    and c != ' ' {
+                domain = false;
+            }
+        }
+        expect(domain,
+            mut checks, mut failures);
+        check_oracle =
+            fold_str(check_oracle, want);
+        check_star =
+            fold_str(check_star, star);
+    }
+    // P16: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: every string over {'a', 'B',
+    // ' '} of length 1..6, plus the
+    // structured harness cases, all arms
+    // against the oracle.
+    let alpha: Vec[char] = ['a', 'B', ' '];
+    for n in 1..7 {
+        let mut total: i64 = 1;
+        for _i in 0..n {
+            total = total * 3;
+        }
+        for mask in 0..total {
+            let mut s = String.new();
+            let mut m = mask;
+            for _i in 0..n {
+                s.push(alpha[m % 3]);
+                m = m / 3;
+            }
+            check_case(s,
+                mut checks, mut failures);
+        }
+    }
+    let mut cases: Vec[String] = [
+        "Leetcode daily streak achieved",
+        "can I Go There",
+    ];
+    cases.push(repeat_char('h', 101));
+    let extras: Vec[String] = [
+        "a", "A", "HELLO WORLD", "hello",
+        "a b c", "  hello   WORLD  again ",
+        " ", "   ", "AbC dEf G", "z Z",
+        "Aa Bb Cc",
+    ];
+    for s in extras.into_iter() {
+        cases.push(s);
+    }
+    cases.push(repeat_char('a', 99));
+    cases.push(repeat_char('a', 100));
+    cases.push(
+        f"{repeat_char('a', 98)} Bcdef");
+    for s in cases.iter() {
+        check_case(*s,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

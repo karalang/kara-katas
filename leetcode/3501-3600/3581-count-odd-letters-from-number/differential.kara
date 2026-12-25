@@ -1,0 +1,419 @@
+// LeetCode #3581: Count Odd Letters From
+// Number -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no counting
+// mechanism with any arm: it histograms the
+// digits of n (how often each digit 0..9
+// occurs), then for each letter a..z
+// multiplies each digit's histogram count
+// by that letter's occurrences in the
+// digit's word and sums -- no parity bits
+// (star), no letter map (Solution), no
+// spelled string or distinct-letter rescan
+// (brute). Cases are 1000 random cases
+// from the LCG (seed 3581, the same
+// generation as the harness: n in
+// 1..=10^9 from two draws), an exhaustive
+// sweep of every n in 1..=999, every
+// digit-parity subset (the answer depends
+// only on which digits occur an odd number
+// of times, since a word spelled twice
+// cancels letter by letter), the
+// structured harness cases, single digits,
+// powers of ten, and repdigits. The
+// checksum folds each oracle answer as
+// check = (check * 131 + got % 1000000007)
+// % 1000000007, matching the harness.
+
+const WORDS: Array[Str, 10] = [
+    "zero", "one", "two", "three", "four",
+    "five", "six", "seven", "eight", "nine",
+];
+
+fn count_odd_letters(n: i64) -> i64 {
+    let mut mask: i64 = 0;
+    let mut x = n;
+    loop {
+        for c in WORDS[x % 10].chars() {
+            mask ^= 1 << (c as i64 - 97);
+        }
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    mask.count_ones()
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_odd_letters(n: i64) -> i64 {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for dc in n.to_string().chars() {
+            let d = dc as i64 - 48;
+            for c in WORDS[d].chars() {
+                counts[c] = counts.get(c)
+                    .unwrap_or(0) + 1;
+            }
+        }
+        let mut odd: i64 = 0;
+        for v in counts.values() {
+            if *v % 2 == 1 {
+                odd += 1;
+            }
+        }
+        odd
+    }
+}
+
+fn count_odd_letters_brute(n: i64) -> i64 {
+    let mut spelled = String.new();
+    for dc in n.to_string().chars() {
+        spelled.push_str(WORDS[dc as i64 - 48]);
+    }
+    let mut distinct: Vec[char] = [];
+    for c in spelled.chars() {
+        if not distinct.contains(c) {
+            distinct.push(c);
+        }
+    }
+    let mut odd: i64 = 0;
+    for i in 0..distinct.len() {
+        let mut count: i64 = 0;
+        for c in spelled.chars() {
+            if c == distinct[i] {
+                count += 1;
+            }
+        }
+        if count % 2 == 1 {
+            odd += 1;
+        }
+    }
+    odd
+}
+
+fn oracle(n: i64) -> i64 {
+    let mut digit_counts: Vec[i64] =
+        Vec.filled(10, 0);
+    let mut x = n;
+    loop {
+        digit_counts[x % 10] += 1;
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    let mut odd: i64 = 0;
+    for letter in 0..26 {
+        let mut total: i64 = 0;
+        for d in 0..10 {
+            let mut occ: i64 = 0;
+            for c in WORDS[d].chars() {
+                if c as i64 - 97 == letter {
+                    occ += 1;
+                }
+            }
+            total += digit_counts[d] * occ;
+        }
+        if total % 2 == 1 {
+            odd += 1;
+        }
+    }
+    odd
+}
+
+fn spelled_len(n: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut x = n;
+    loop {
+        total += WORDS[x % 10].len();
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    total
+}
+
+fn digits_of(n: i64) -> Vec[i64] {
+    let mut digits: Vec[i64] = [];
+    let mut x = n;
+    loop {
+        digits.push(x % 10);
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    digits
+}
+
+fn descending_number(n: i64) -> i64 {
+    let mut digits = digits_of(n);
+    digits.sort();
+    let mut m: i64 = 0;
+    for i in 0..digits.len() {
+        m = m * 10 + digits[digits.len() - 1 - i];
+    }
+    m
+}
+
+fn reverse_number(n: i64) -> i64 {
+    let mut m: i64 = 0;
+    let mut x = n;
+    while x > 0 {
+        m = m * 10 + x % 10;
+        x = x / 10;
+    }
+    m
+}
+
+fn concat_number(a: i64, b: i64) -> i64 {
+    let mut scale: i64 = 1;
+    let mut x = b;
+    loop {
+        scale = scale * 10;
+        x = x / 10;
+        if x == 0 {
+            break;
+        }
+    }
+    a * scale + b
+}
+
+fn abs_i64(x: i64) -> i64 {
+    if x < 0 {
+        -x
+    } else {
+        x
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    1 + (hi * 32768 + lo) % 1000000000
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n);
+    expect(count_odd_letters(n) == want,
+        mut checks, mut failures);
+    expect(Solution.count_odd_letters(n)
+        == want, mut checks, mut failures);
+    expect(count_odd_letters_brute(n) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(count_odd_letters(41) == 5,
+        mut checks, mut failures);
+    expect(count_odd_letters(20) == 5,
+        mut checks, mut failures);
+    // P13: the single-digit table, 0..9
+    // ("zero" 4, "eight" 5, "nine" 2 since
+    // its n repeats, and so on).
+    let table: Vec[i64] =
+        [4, 3, 3, 3, 4, 4, 3, 3, 5, 2];
+    for d in 0..10 {
+        expect(count_odd_letters(d) == table[d],
+            mut checks, mut failures);
+    }
+    // P14: powers of ten spell "one" plus k
+    // copies of "zero"; even k cancels the
+    // zeros outright and odd k leaves
+    // "onezero", both answering 3.
+    let mut power: i64 = 1;
+    for _k in 0..10 {
+        expect(count_odd_letters(power) == 3,
+            mut checks, mut failures);
+        power = power * 10;
+    }
+    // P15: a repdigit spells the same word
+    // m times: even m cancels every letter,
+    // odd m answers as the single digit.
+    for d in 1..10 {
+        let mut n: i64 = 0;
+        for m in 1..7 {
+            n = n * 10 + d;
+            let want = if m % 2 == 1 {
+                table[d]
+            } else {
+                0
+            };
+            expect(count_odd_letters(n) == want,
+                mut checks, mut failures);
+        }
+    }
+    let mut seed = 3581;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        let want = oracle(n);
+        let star = count_odd_letters(n);
+        let sol = Solution.count_odd_letters(n);
+        let brute = count_odd_letters_brute(n);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- only 15 letters ever
+        // appear in the ten words, the
+        // digit-parity sweep below caps the
+        // answer at 13, and 1 never occurs.
+        expect(star >= 0 and star <= 13,
+            mut checks, mut failures);
+        expect(star != 1,
+            mut checks, mut failures);
+        // P7: the odd-count letters and the
+        // even-count letters together make
+        // the spelled length, so the answer
+        // has the spelled length's parity and
+        // never exceeds it.
+        let len = spelled_len(n);
+        expect(star % 2 == len % 2,
+            mut checks, mut failures);
+        expect(star <= len,
+            mut checks, mut failures);
+        // P8: permuting the digits into
+        // descending order keeps the same
+        // digit multiset (zeros included),
+        // so the spelling is the same words
+        // in another order.
+        expect(count_odd_letters(
+                descending_number(n)) == star,
+            mut checks, mut failures);
+        // P9: reversing the digits preserves
+        // the answer whenever the units digit
+        // is nonzero (a trailing zero would
+        // become a dropped leading zero).
+        if n % 10 != 0 {
+            expect(count_odd_letters(
+                    reverse_number(n)) == star,
+                mut checks, mut failures);
+        }
+        // P10: appending two zero digits
+        // spells "zerozero", which cancels.
+        let base = 1 + n % 10000000;
+        expect(count_odd_letters(base * 100)
+                == count_odd_letters(base),
+            mut checks, mut failures);
+        // P11: appending any digit twice
+        // spells its word twice, which
+        // cancels letter by letter.
+        let small = 1 + n % 1000000;
+        let d = n % 10;
+        expect(count_odd_letters(
+                small * 100 + d * 10 + d)
+                == count_odd_letters(small),
+            mut checks, mut failures);
+        // P12: concatenation XORs the two
+        // parity masks, so the joined answer
+        // has the parity of the sum of the
+        // parts and lies between their
+        // difference and their sum.
+        let a = 1 + n % 10000;
+        let b = 1 + (n / 10000) % 10000;
+        let fa = count_odd_letters(a);
+        let fb = count_odd_letters(b);
+        let fc = count_odd_letters(
+            concat_number(a, b));
+        expect(fc % 2 == (fa + fb) % 2,
+            mut checks, mut failures);
+        expect(fc <= fa + fb,
+            mut checks, mut failures);
+        expect(fc >= abs_i64(fa - fb),
+            mut checks, mut failures);
+        // P16: the generated case is in the
+        // valid domain.
+        expect(n >= 1 and n <= 1000000000,
+            mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P17: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P18: exhaustive n in 1..=999, every
+    // digit-parity subset built as a number
+    // with those digits in descending order
+    // (the empty subset as 11, the zero-only
+    // subset as 0), and the structured
+    // harness cases, all arms against the
+    // oracle.
+    for n in 1..1000 {
+        check_case(n, mut checks,
+            mut failures);
+    }
+    for mask in 0..1024 {
+        let mut n: i64 = 0;
+        for d in (0..10).rev() {
+            if (mask >> d) & 1 == 1 {
+                n = n * 10 + d;
+            }
+        }
+        if mask == 0 {
+            n = 11;
+        }
+        check_case(n, mut checks,
+            mut failures);
+        // The subset sweep also backs P6's
+        // cap: every answer is one of these
+        // 1024 subset answers.
+        let subset_ans = count_odd_letters(n);
+        expect(subset_ans <= 13,
+            mut checks, mut failures);
+        expect(subset_ans != 1,
+            mut checks, mut failures);
+    }
+    let cases: Vec[i64] = [
+        41, 20, 1, 8, 9, 10, 11, 22, 100,
+        101, 478, 2024, 123456789, 987654321,
+        999999999, 1000000000, 500,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

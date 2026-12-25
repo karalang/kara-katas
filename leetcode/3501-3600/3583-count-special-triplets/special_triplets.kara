@@ -1,0 +1,161 @@
+// LeetCode #3583: Count Special Triplets -- the
+// star arm. Fix the middle index j: a triplet
+// with that middle chooses any occurrence of 2
+// * nums[j] strictly before j and any
+// occurrence strictly after j, so its count is
+// a product of two frequencies. One pass
+// maintains both: right starts as the frequency
+// of every value and each element is removed
+// from right as the pass reaches it (so right
+// counts only indices after j), while left
+// counts the indices before j and gains nums[j]
+// only after j is scored. Removing before
+// scoring and adding after is what makes zero
+// work, since 2 * 0 = 0 and the middle element
+// must count on neither side. The frequency
+// arrays are sized by the largest value present
+// rather than the 10^5 ceiling, and a middle
+// above half that maximum is skipped because
+// its doubled value cannot occur. O(n + max)
+// time, O(max) space. Counts are modulo 10^9 +
+// 7; each product is at most (10^5)^2, well
+// inside i64.
+
+fn special_triplets(nums: ref Vec[i64])
+        -> i64 {
+    let mut mx: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] > mx {
+            mx = nums[i];
+        }
+    }
+    let mut left: Vec[i64] =
+        Vec.filled(mx + 1, 0);
+    let mut right: Vec[i64] =
+        Vec.filled(mx + 1, 0);
+    for i in 0..nums.len() {
+        right[nums[i]] += 1;
+    }
+    let mut ans: i64 = 0;
+    for j in 0..nums.len() {
+        let x = nums[j];
+        right[x] -= 1;
+        if 2 * x <= mx {
+            ans = (ans
+                + left[2 * x] * right[2 * x])
+                % 1000000007;
+        }
+        left[x] += 1;
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in the
+// README: [6,3,6] answering 1, [0,1,0,0]
+// answering 1, and [8,4,2,8,4] answering 2.
+// Then extras: three zeros (the one triplet);
+// four zeros (every choice of three indices);
+// [1,2,3] (no doubled outer value); [2,1,2];
+// [2,1,2,1,2] (each 1 sees doubled 2s on both
+// sides); [4,2,1,2,4] (a doubling chain, every
+// interior index the middle of one triplet);
+// [100000,50000,100000] at the constraint
+// ceiling; three 100000s and
+// [50000,100000,50000] (a middle above 50000
+// would need an outer value above the ceiling);
+// three 3s (a nonzero constant never doubles
+// itself); [6,6,3,6] (two choices on the left);
+// three 1s; [2,2,1] and [1,2,2] (the doubled
+// value on only one side); [10,5,10,5,10,5,10]
+// alternating; and [0,0,1,0]. The answers are
+// printed space-separated on the first line.
+// Then a big case folding the answer for every
+// length-5 array over the values [0,1,2,4,8]
+// (3125 arrays, a doubling chain plus zero).
+// And 1000 random cases from the LCG (seed
+// 3583): n uniform in 3..10, values uniform in
+// 0..8, small enough for the brute arm's triple
+// loop and dense in doublings. Every checksum
+// folds each answer as check = (check * 131 +
+// got % 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 3 + next_random(mut seed) % 8;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 9);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [6, 3, 6],
+        [0, 1, 0, 0],
+        [8, 4, 2, 8, 4],
+        [0, 0, 0],
+        [0, 0, 0, 0],
+        [1, 2, 3],
+        [2, 1, 2],
+        [2, 1, 2, 1, 2],
+        [4, 2, 1, 2, 4],
+        [100000, 50000, 100000],
+        [100000, 100000, 100000],
+        [50000, 100000, 50000],
+        [3, 3, 3],
+        [6, 6, 3, 6],
+        [1, 1, 1],
+        [2, 2, 1],
+        [1, 2, 2],
+        [10, 5, 10, 5, 10, 5, 10],
+        [0, 0, 1, 0],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(special_triplets(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let vals: Vec[i64] = [0, 1, 2, 4, 8];
+    let mut big: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                for d in 0..5 {
+                    for e in 0..5 {
+                        let nums: Vec[i64] =
+                            [vals[a], vals[b],
+                             vals[c], vals[d],
+                             vals[e]];
+                        big = fold_check(big,
+                            special_triplets(nums));
+                    }
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3583;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold_check(check,
+            special_triplets(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

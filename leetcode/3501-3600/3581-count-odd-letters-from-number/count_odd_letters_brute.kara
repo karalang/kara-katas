@@ -1,0 +1,141 @@
+// LeetCode #3581: Count Odd Letters From
+// Number -- the brute arm: the statement
+// literally. The spelled string is built
+// in digit order by appending each digit's
+// word, the distinct letters are collected
+// in order of first appearance, and each
+// distinct letter is then counted by
+// rescanning the whole spelled string from
+// the start; it contributes exactly when
+// that rescan count is odd. No parity
+// bits, no frequency table, no map, so
+// this arm shares no counting mechanism
+// with the other two, at the cost of
+// O(L^2) rescans for a spelled length L
+// (at most 50 letters here).
+//
+// Idiomatic probing: building the string
+// with `String.new()` plus
+// `s.push_str(WORDS[d])` works as written,
+// as does `seen.contains(c)` on a
+// Vec[char]. Two natural shortcuts do not
+// exist, and the rescan above is the
+// mechanism regardless, not a workaround
+// for them: `s.count('o')` is rejected
+// (error[E0236]: no method 'count' on type
+// 'String'), and `s.contains('o')` is
+// rejected because `contains` takes a Str
+// pattern (error[E0200]; `s.contains("o")`
+// works). Indexing the string, `s[0]`, is
+// also rejected (error[E0268]: String does
+// not support indexing with []), pointing
+// at `char_at` or `bytes()[i]`; this arm
+// iterates `s.chars()` instead.
+
+const WORDS: Array[Str, 10] = [
+    "zero", "one", "two", "three", "four",
+    "five", "six", "seven", "eight", "nine",
+];
+
+fn count_odd_letters_brute(n: i64) -> i64 {
+    let mut spelled = String.new();
+    for dc in n.to_string().chars() {
+        spelled.push_str(WORDS[dc as i64 - 48]);
+    }
+    let mut distinct: Vec[char] = [];
+    for c in spelled.chars() {
+        if not distinct.contains(c) {
+            distinct.push(c);
+        }
+    }
+    let mut odd: i64 = 0;
+    for i in 0..distinct.len() {
+        let mut count: i64 = 0;
+        for c in spelled.chars() {
+            if c == distinct[i] {
+                count += 1;
+            }
+        }
+        if count % 2 == 1 {
+            odd += 1;
+        }
+    }
+    odd
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: 41 ("fourone") and 20
+// ("twozero"), both answering 5. Then
+// extras: 1 ("one"); 8 ("eight", five
+// distinct letters); 9 ("nine", the n
+// repeats, leaving i and e); 10
+// ("onezero"); 11 and 22 (the same word
+// twice, every letter even, answering 0);
+// 100 ("onezerozero"); 101
+// ("onezeroone"); 478 ("fourseveneight",
+// every letter odd except the thrice-
+// occurring e, answering 12); 2024; the
+// digit permutations 123456789 and
+// 987654321 (the same digit multiset in
+// both orders); 999999999 (nine copies of
+// "nine"); 1000000000 (the constraint
+// ceiling, "one" followed by nine "zero"s);
+// and 500. The answers are printed
+// space-separated on the first line. Then
+// a big case folding the answer for every
+// n in 1..=20000. And 1000 random cases
+// from the LCG (seed 3581): each n is
+// 1 + (hi * 32768 + lo) % 1000000000 from
+// two draws, covering the full constraint
+// range 1..=10^9. Every checksum folds
+// each answer as check = (check * 131 +
+// got % 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    1 + (hi * 32768 + lo) % 1000000000
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        41, 20, 1, 8, 9, 10, 11, 22, 100,
+        101, 478, 2024, 123456789, 987654321,
+        999999999, 1000000000, 500,
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            count_odd_letters_brute(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for n in 1..20001 {
+        big = fold_check(big,
+            count_odd_letters_brute(n));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3581;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        check = fold_check(check,
+            count_odd_letters_brute(n));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
