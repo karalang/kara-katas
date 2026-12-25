@@ -1,0 +1,438 @@
+// LeetCode #3577: Count the Number of
+// Computer Unlocking Permutations --
+// differential. Copies of the three arms
+// are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm:
+// it is a DP over subsets of unlocked
+// computers, where dp[mask] counts the
+// valid unlocking orders of exactly the
+// set mask (starting from dp[{0}] = 1),
+// and a computer i outside mask may be
+// added next when some j in mask has
+// j < i and complexity[j] <
+// complexity[i]. The answer is dp over
+// the full set. No unique-minimum test,
+// no factorial, no permutation
+// enumeration. Cases are 1000 random
+// cases from the LCG (seed 3577, the same
+// generation as the harness: n in 2..8,
+// values in 1..4), an exhaustive sweep of
+// every length-5 array over [1,2,3,4],
+// the structured harness cases, strictly
+// increasing / all-equal / strictly
+// decreasing arrays, and two larger
+// factorials on the star arm. The
+// checksum folds each oracle answer as
+// check = (check * 131 + got %
+// 1000000007) % 1000000007, matching the
+// harness.
+
+fn count_permutations(
+        complexity: ref Vec[i64]) -> i64 {
+    let n = complexity.len();
+    for i in 1..n {
+        if complexity[i] <= complexity[0] {
+            return 0;
+        }
+    }
+    let mut ans: i64 = 1;
+    for i in 2..n {
+        ans = ans * i % 1000000007;
+    }
+    ans
+}
+
+fn fact_range(lo: i64, hi: i64) -> i64 {
+    if lo > hi {
+        return 1;
+    }
+    if lo == hi {
+        return lo % 1000000007;
+    }
+    let mid = (lo + hi) / 2;
+    fact_range(lo, mid)
+        * fact_range(mid + 1, hi)
+        % 1000000007
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_permutations(
+            complexity: ref Vec[i64])
+            -> i64 {
+        let n = complexity.len();
+        let mut sorted = complexity.clone();
+        sorted.sort();
+        if sorted[0] != complexity[0]
+                or sorted[1] <= sorted[0] {
+            return 0;
+        }
+        fact_range(2, n - 1)
+    }
+}
+
+fn brute_rec(complexity: ref Vec[i64],
+        used_mask: i64,
+        order: mut ref Vec[i64],
+        count: mut ref i64) {
+    let n = complexity.len();
+    if order.len() == n {
+        if order[0] != 0 {
+            return;
+        }
+        for p in 1..n {
+            let i = order[p];
+            let mut ok = false;
+            for q in 0..p {
+                let j = order[q];
+                if j < i and complexity[j]
+                        < complexity[i] {
+                    ok = true;
+                }
+            }
+            if not ok {
+                return;
+            }
+        }
+        *count += 1;
+        return;
+    }
+    for i in 0..n {
+        if (used_mask >> i) & 1 == 0 {
+            order.push(i);
+            brute_rec(complexity,
+                used_mask | (1 << i),
+                mut order, mut count);
+            let _popped = order.pop();
+        }
+    }
+}
+
+fn count_permutations_brute(
+        complexity: ref Vec[i64]) -> i64 {
+    let mut order: Vec[i64] = [];
+    let mut count: i64 = 0;
+    brute_rec(complexity, 0,
+        mut order, mut count);
+    count % 1000000007
+}
+
+fn oracle(complexity: ref Vec[i64])
+        -> i64 {
+    let n = complexity.len();
+    let subsets = 1 << n;
+    let mut dp: Vec[i64] = [];
+    for _mask in 0..subsets {
+        dp.push(0);
+    }
+    dp[1] = 1;
+    for mask in 0..subsets {
+        if dp[mask] != 0 {
+            for i in 0..n {
+                if (mask >> i) & 1 == 0 {
+                    let mut ok = false;
+                    for j in 0..n {
+                        if (mask >> j) & 1 == 1
+                                and j < i
+                                and complexity[j]
+                                    < complexity[i] {
+                            ok = true;
+                        }
+                    }
+                    if ok {
+                        let next =
+                            mask | (1 << i);
+                        dp[next] = (dp[next]
+                            + dp[mask])
+                            % 1000000007;
+                    }
+                }
+            }
+        }
+    }
+    dp[subsets - 1]
+}
+
+fn factorial_mod(m: i64) -> i64 {
+    let mut ans: i64 = 1;
+    for i in 2..m + 1 {
+        ans = ans * i % 1000000007;
+    }
+    ans
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 7;
+    let mut complexity: Vec[i64] = [];
+    for _i in 0..n {
+        complexity.push(1
+            + next_random(mut seed) % 4);
+    }
+    complexity
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(complexity: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(complexity);
+    expect(count_permutations(complexity)
+        == want, mut checks, mut failures);
+    expect(Solution.count_permutations(
+        complexity) == want,
+        mut checks, mut failures);
+    expect(count_permutations_brute(
+        complexity) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(count_permutations([1, 2, 3])
+        == 2, mut checks, mut failures);
+    expect(count_permutations(
+        [3, 3, 3, 4, 4, 4]) == 0,
+        mut checks, mut failures);
+    // P19: strictly increasing arrays
+    // answer (n - 1)!; all-equal and
+    // strictly decreasing arrays answer 0.
+    for n in 2..9 {
+        let mut inc: Vec[i64] = [];
+        let mut flat: Vec[i64] = [];
+        let mut dec: Vec[i64] = [];
+        for i in 0..n {
+            inc.push(i + 1);
+            flat.push(7);
+            dec.push(n - i);
+        }
+        expect(count_permutations(inc)
+            == factorial_mod(n - 1),
+            mut checks, mut failures);
+        expect(count_permutations(flat) == 0,
+            mut checks, mut failures);
+        expect(count_permutations(dec) == 0,
+            mut checks, mut failures);
+    }
+    // P20: larger factorials modulo
+    // 1000000007 on the star arm: 19! and
+    // 24! for strictly increasing inputs.
+    let mut inc20: Vec[i64] = [];
+    for i in 0..20 {
+        inc20.push(i + 1);
+    }
+    expect(count_permutations(inc20)
+        == 557316307,
+        mut checks, mut failures);
+    let mut inc25: Vec[i64] = [];
+    for i in 0..25 {
+        inc25.push(i + 1);
+    }
+    expect(count_permutations(inc25)
+        == 657629300,
+        mut checks, mut failures);
+    let mut seed = 3577;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let complexity =
+            random_case(mut seed);
+        let n = complexity.len();
+        let snapshot = complexity.clone();
+        let want = oracle(complexity);
+        let star =
+            count_permutations(complexity);
+        let sol = Solution
+            .count_permutations(complexity);
+        let brute =
+            count_permutations_brute(
+                complexity);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is 0 or (n - 1)!.
+        expect(star == 0
+            or star == factorial_mod(n - 1),
+            mut checks, mut failures);
+        // P7: the answer is 0 exactly when
+        // some later complexity is at most
+        // complexity[0].
+        let mut blocked = false;
+        for i in 1..n {
+            if complexity[i]
+                    <= complexity[0] {
+                blocked = true;
+            }
+        }
+        expect((star == 0) == blocked,
+            mut checks, mut failures);
+        // P8: reversing the tail preserves
+        // the answer.
+        let mut rev: Vec[i64] = [];
+        rev.push(complexity[0]);
+        for i in 1..n {
+            rev.push(complexity[n - i]);
+        }
+        expect(count_permutations(rev)
+            == star, mut checks,
+            mut failures);
+        // P9/P10: shifting every value by
+        // 7, and scaling every value by 3,
+        // preserve the answer.
+        let mut shifted: Vec[i64] = [];
+        let mut scaled: Vec[i64] = [];
+        for i in 0..n {
+            shifted.push(complexity[i] + 7);
+            scaled.push(complexity[i] * 3);
+        }
+        expect(count_permutations(shifted)
+            == star, mut checks,
+            mut failures);
+        expect(count_permutations(scaled)
+            == star, mut checks,
+            mut failures);
+        // P11: raising only the tail by 10
+        // (past every possible complexity[0]
+        // here) unblocks everything: the
+        // answer becomes (n - 1)!.
+        let mut raised: Vec[i64] = [];
+        raised.push(complexity[0]);
+        for i in 1..n {
+            raised.push(complexity[i] + 10);
+        }
+        expect(count_permutations(raised)
+            == factorial_mod(n - 1),
+            mut checks, mut failures);
+        // P12: forcing a unique minimum at
+        // index 0 -- head 1, tail raised by
+        // 1 -- also gives (n - 1)!.
+        let mut forced: Vec[i64] = [];
+        forced.push(1);
+        for i in 1..n {
+            forced.push(complexity[i] + 1);
+        }
+        expect(count_permutations(forced)
+            == factorial_mod(n - 1),
+            mut checks, mut failures);
+        // P13: appending a computer above
+        // complexity[0] multiplies a nonzero
+        // answer by n and keeps 0 at 0.
+        let mut appended = complexity.clone();
+        appended.push(complexity[0] + 100);
+        let mut want13: i64 = 0;
+        if star != 0 {
+            want13 = star * n % 1000000007;
+        }
+        expect(count_permutations(appended)
+            == want13, mut checks,
+            mut failures);
+        // P14: appending a computer tied
+        // with complexity[0] blocks all.
+        let mut tied = complexity.clone();
+        tied.push(complexity[0]);
+        expect(count_permutations(tied) == 0,
+            mut checks, mut failures);
+        // P15: no arm mutated the input.
+        let mut same = complexity.len()
+            == snapshot.len();
+        for i in 0..n {
+            if complexity[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P16: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 2 and n <= 8;
+        for i in 0..n {
+            if complexity[i] < 1
+                    or complexity[i] > 4 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P17: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P18: exhaustive length-5 arrays over
+    // [1,2,3,4], plus the structured
+    // harness cases, all arms against the
+    // oracle.
+    let vals: Vec[i64] = [1, 2, 3, 4];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    for e in 0..4 {
+                        let complexity: Vec[i64] =
+                            [vals[a], vals[b],
+                             vals[c], vals[d],
+                             vals[e]];
+                        check_case(complexity,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [3, 3, 3, 4, 4, 4],
+        [1, 2],
+        [2, 1],
+        [1, 1],
+        [2, 3, 4, 5],
+        [1, 3, 2],
+        [5, 6, 7, 8, 9, 10],
+        [1, 1000000000, 999999999],
+        [999999999, 1000000000, 1000000000],
+        [4, 5, 6, 4],
+        [4, 5, 3, 6],
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [2, 3, 3, 3],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

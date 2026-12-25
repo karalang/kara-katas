@@ -1,0 +1,628 @@
+// LeetCode #3575: Maximum Good Subtree
+// Score -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with the star or Solution arms:
+// for each node it collects the subtree by
+// recursion and then recursively enumerates
+// every subset of it, maintaining a literal
+// count of each decimal digit as values are
+// chosen and unchosen (where the brute arm
+// enumerates subsets as bitmasks and
+// recounts from scratch). No digit masks
+// anywhere in the oracle. Cases are 1000
+// random cases from the LCG (seed 3575, the
+// same generation as the harness: n in
+// 1..8, values in 1..99, par[i] in 0..i-1),
+// an exhaustive sweep of every length-5
+// value assignment over [3,12,22,34] on the
+// fixed tree par [-1,0,0,1,2], the
+// structured harness cases, and singletons.
+// The checksum folds each oracle answer as
+// check = (check * 131 + got % 1000000007)
+// % 1000000007, matching the harness.
+
+fn digit_mask(v0: i64) -> i64 {
+    let mut v = v0;
+    let mut m: i64 = 0;
+    while v > 0 {
+        let d = v % 10;
+        if (m >> d) & 1 == 1 {
+            return -1;
+        }
+        m = m | (1 << d);
+        v = v / 10;
+    }
+    m
+}
+
+fn entries_of(m: ref Map[i64, i64])
+        -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = [];
+    for e in m.entries() {
+        out.push(e);
+    }
+    out
+}
+
+fn merge_maps(base: mut ref Map[i64, i64],
+        other: Map[i64, i64]) {
+    let snap = entries_of(base);
+    let others = entries_of(other);
+    for i in 0..snap.len() {
+        for j in 0..others.len() {
+            if snap[i].0 & others[j].0 == 0 {
+                let nm = snap[i].0
+                    | others[j].0;
+                let ns = snap[i].1
+                    + others[j].1;
+                if ns > base.get_or(nm, -1) {
+                    base.insert(nm, ns);
+                }
+            }
+        }
+    }
+}
+
+fn dfs(u: i64, vals: ref Vec[i64],
+        ch: ref Vec[Vec[i64]],
+        total: mut ref i64)
+        -> Map[i64, i64] {
+    let mut base: Map[i64, i64] = Map.new();
+    base.insert(0, 0);
+    let mut have = false;
+    for i in 0..ch[u].len() {
+        let child = dfs(ch[u][i], vals, ch,
+            mut total);
+        if not have {
+            base = child;
+            have = true;
+        } else if child.len() > base.len() {
+            let small = base;
+            base = child;
+            merge_maps(mut base, small);
+        } else {
+            merge_maps(mut base, child);
+        }
+    }
+    let m = digit_mask(vals[u]);
+    if m >= 0 {
+        let snap = entries_of(base);
+        for i in 0..snap.len() {
+            if snap[i].0 & m == 0 {
+                let nm = snap[i].0 | m;
+                let ns = snap[i].1 + vals[u];
+                if ns > base.get_or(nm, -1) {
+                    base.insert(nm, ns);
+                }
+            }
+        }
+    }
+    let mut best: i64 = 0;
+    for e in base.entries() {
+        if e.1 > best {
+            best = e.1;
+        }
+    }
+    *total = (*total + best) % 1000000007;
+    base
+}
+
+fn max_good_subtree_score(vals: ref Vec[i64],
+        par: ref Vec[i64]) -> i64 {
+    let n = vals.len();
+    let mut ch: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        ch.push(empty);
+    }
+    for i in 1..n {
+        ch[par[i]].push(i);
+    }
+    let mut total: i64 = 0;
+    let _root = dfs(0, vals, ch, mut total);
+    total
+}
+
+fn digit_mask_sol(v0: i64) -> i64 {
+    let mut v = v0;
+    let mut m: i64 = 0;
+    while v > 0 {
+        let d = v % 10;
+        if (m >> d) & 1 == 1 {
+            return -1;
+        }
+        m = m | (1 << d);
+        v = v / 10;
+    }
+    m
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_good_subtree_score(
+            vals: ref Vec[i64],
+            par: ref Vec[i64]) -> i64 {
+        let n = vals.len();
+        let mut ch: Vec[Vec[i64]] = [];
+        for _i in 0..n {
+            let empty: Vec[i64] = [];
+            ch.push(empty);
+        }
+        for i in 1..n {
+            ch[par[i]].push(i);
+        }
+        let mut total: i64 = 0;
+        for u in 0..n {
+            let mut sub: Vec[i64] = [];
+            let mut stack: Vec[i64] = [u];
+            while stack.len() > 0 {
+                let x = stack[stack.len() - 1];
+                let _popped = stack.pop();
+                sub.push(x);
+                for i in 0..ch[x].len() {
+                    stack.push(ch[x][i]);
+                }
+            }
+            let mut dp: Vec[i64] =
+                Vec.filled(1024, -1);
+            dp[0] = 0;
+            for t in 0..sub.len() {
+                let m = digit_mask_sol(
+                    vals[sub[t]]);
+                if m >= 0 {
+                    let snap = dp.clone();
+                    for mask in 0..1024 {
+                        if snap[mask] >= 0
+                                and mask & m
+                                    == 0 {
+                            let nm = mask | m;
+                            let ns = snap[mask]
+                                + vals[sub[t]];
+                            if ns > dp[nm] {
+                                dp[nm] = ns;
+                            }
+                        }
+                    }
+                }
+            }
+            let mut best: i64 = 0;
+            for mask in 0..1024 {
+                if dp[mask] > best {
+                    best = dp[mask];
+                }
+            }
+            total = (total + best)
+                % 1000000007;
+        }
+        total
+    }
+}
+
+fn in_subtree_brute(x0: i64, u: i64,
+        par: ref Vec[i64]) -> bool {
+    let mut x = x0;
+    while x != -1 {
+        if x == u {
+            return true;
+        }
+        x = par[x];
+    }
+    false
+}
+
+fn max_good_subtree_score_brute(
+        vals: ref Vec[i64],
+        par: ref Vec[i64]) -> i64 {
+    let n = vals.len();
+    let mut total: i64 = 0;
+    for u in 0..n {
+        let mut sub: Vec[i64] = [];
+        for x in 0..n {
+            if in_subtree_brute(x, u, par) {
+                sub.push(x);
+            }
+        }
+        let s = sub.len();
+        let mut best: i64 = 0;
+        let subsets = 1 << s;
+        for mask in 0..subsets {
+            let mut count: Vec[i64] =
+                Vec.filled(10, 0);
+            let mut sum: i64 = 0;
+            for t in 0..s {
+                if (mask >> t) & 1 == 1 {
+                    sum += vals[sub[t]];
+                    let mut v = vals[sub[t]];
+                    while v > 0 {
+                        count[v % 10] += 1;
+                        v = v / 10;
+                    }
+                }
+            }
+            let mut good = true;
+            for d in 0..10 {
+                if count[d] > 1 {
+                    good = false;
+                }
+            }
+            if good and sum > best {
+                best = sum;
+            }
+        }
+        total = (total + best) % 1000000007;
+    }
+    total
+}
+
+fn collect_oracle(u: i64,
+        ch: ref Vec[Vec[i64]],
+        sub: mut ref Vec[i64]) {
+    sub.push(u);
+    for i in 0..ch[u].len() {
+        collect_oracle(ch[u][i], ch, mut sub);
+    }
+}
+
+fn oracle_rec(vals: ref Vec[i64],
+        sub: ref Vec[i64], idx: i64,
+        count: mut ref Vec[i64], sum: i64,
+        best: mut ref i64) {
+    if idx == sub.len() {
+        let mut good = true;
+        for d in 0..10 {
+            if count[d] > 1 {
+                good = false;
+            }
+        }
+        if good and sum > *best {
+            *best = sum;
+        }
+        return;
+    }
+    oracle_rec(vals, sub, idx + 1,
+        mut count, sum, mut best);
+    let mut v = vals[sub[idx]];
+    while v > 0 {
+        count[v % 10] += 1;
+        v = v / 10;
+    }
+    oracle_rec(vals, sub, idx + 1,
+        mut count, sum + vals[sub[idx]],
+        mut best);
+    let mut w = vals[sub[idx]];
+    while w > 0 {
+        count[w % 10] -= 1;
+        w = w / 10;
+    }
+}
+
+fn oracle(vals: ref Vec[i64],
+        par: ref Vec[i64]) -> i64 {
+    let n = vals.len();
+    let mut ch: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        ch.push(empty);
+    }
+    for i in 1..n {
+        ch[par[i]].push(i);
+    }
+    let mut total: i64 = 0;
+    for u in 0..n {
+        let mut sub: Vec[i64] = [];
+        collect_oracle(u, ch, mut sub);
+        let mut count: Vec[i64] =
+            Vec.filled(10, 0);
+        let mut best: i64 = 0;
+        oracle_rec(vals, sub, 0, mut count, 0,
+            mut best);
+        total = (total + best) % 1000000007;
+    }
+    total
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut vals: Vec[i64] = [];
+    for _i in 0..n {
+        vals.push(1 + next_random(mut seed)
+            % 99);
+    }
+    let mut par: Vec[i64] = [-1];
+    for i in 1..n {
+        par.push(next_random(mut seed) % i);
+    }
+    (vals, par)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(vals: ref Vec[i64],
+        par: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(vals, par);
+    expect(max_good_subtree_score(vals, par)
+        == want, mut checks, mut failures);
+    expect(Solution.max_good_subtree_score(
+        vals, par) == want,
+        mut checks, mut failures);
+    expect(max_good_subtree_score_brute(
+        vals, par) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the four examples, star arm.
+    expect(max_good_subtree_score(
+        [2, 3], [-1, 0]) == 8,
+        mut checks, mut failures);
+    expect(max_good_subtree_score(
+        [1, 5, 2], [-1, 0, 0]) == 15,
+        mut checks, mut failures);
+    expect(max_good_subtree_score(
+        [34, 1, 2], [-1, 0, 1]) == 42,
+        mut checks, mut failures);
+    expect(max_good_subtree_score(
+        [3, 22, 5], [-1, 0, 1]) == 18,
+        mut checks, mut failures);
+    // P11: a singleton scores its value when
+    // its digits differ, and 0 when they do
+    // not.
+    let singles: Vec[i64] = [1, 10, 22, 101,
+        123456789, 1000000000, 987654321];
+    let single_want: Vec[i64] = [1, 10, 0, 0,
+        123456789, 0, 987654321];
+    for i in 0..singles.len() {
+        expect(max_good_subtree_score(
+            [singles[i]], [-1])
+            == single_want[i],
+            mut checks, mut failures);
+    }
+    let mut seed = 3575;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (vals, par) =
+            random_case(mut seed);
+        let n = vals.len();
+        let snap_vals = vals.clone();
+        let snap_par = par.clone();
+        let want = oracle(vals, par);
+        let star =
+            max_good_subtree_score(vals, par);
+        let sol = Solution
+            .max_good_subtree_score(vals, par);
+        let brute =
+            max_good_subtree_score_brute(
+                vals, par);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- the answer is a
+        // residue, at most n times the sum of
+        // all values (no score exceeds the
+        // whole tree's sum, and these small
+        // cases never reach the modulus), and
+        // at least the largest selectable
+        // single value, which the root can
+        // always take.
+        let mut sum_vals: i64 = 0;
+        let mut best_single: i64 = 0;
+        for i in 0..n {
+            sum_vals += vals[i];
+            if digit_mask(vals[i]) >= 0
+                    and vals[i]
+                        > best_single {
+                best_single = vals[i];
+            }
+        }
+        expect(star >= 0
+            and star < 1000000007,
+            mut checks, mut failures);
+        expect(star <= n * sum_vals,
+            mut checks, mut failures);
+        expect(star >= best_single,
+            mut checks, mut failures);
+        // P7: renumbering the non-root nodes
+        // in reverse order (root fixed)
+        // preserves the answer.
+        let mut vals2: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut par2: Vec[i64] =
+            Vec.filled(n, -1);
+        for i in 0..n {
+            let mut mi = 0;
+            if i > 0 {
+                mi = n - i;
+            }
+            vals2[mi] = vals[i];
+            if par[i] >= 0 {
+                let mut mp = 0;
+                if par[i] > 0 {
+                    mp = n - par[i];
+                }
+                par2[mi] = mp;
+            }
+        }
+        expect(max_good_subtree_score(
+            vals2, par2) == star,
+            mut checks, mut failures);
+        // P8: appending a leaf under the root
+        // never hurts: existing scores can
+        // only gain an option, and the new
+        // leaf scores at least 0.
+        let mut vals3 = vals.clone();
+        let mut par3 = par.clone();
+        vals3.push(7);
+        par3.push(0);
+        expect(max_good_subtree_score(
+            vals3, par3) >= star,
+            mut checks, mut failures);
+        // P9: appending an unselectable leaf
+        // (22) changes nothing at all.
+        let mut vals4 = vals.clone();
+        let mut par4 = par.clone();
+        vals4.push(22);
+        par4.push(0);
+        expect(max_good_subtree_score(
+            vals4, par4) == star,
+            mut checks, mut failures);
+        // P10: swapping one unselectable root
+        // value for another (22 for 33)
+        // changes nothing.
+        let mut vals5 = vals.clone();
+        vals5[0] = 22;
+        let mut vals6 = vals.clone();
+        vals6[0] = 33;
+        expect(max_good_subtree_score(
+            vals5, par)
+            == max_good_subtree_score(
+                vals6, par),
+            mut checks, mut failures);
+        // P12: if every value is unselectable
+        // the answer is 0.
+        let mut vals7: Vec[i64] = [];
+        for _i in 0..n {
+            vals7.push(11);
+        }
+        expect(max_good_subtree_score(
+            vals7, par) == 0,
+            mut checks, mut failures);
+        // P13: with distinct single-digit
+        // values 1..n every subset is good,
+        // so each node scores its whole
+        // subtree sum and value i + 1 is
+        // counted once per ancestor
+        // including itself.
+        let mut vals8: Vec[i64] = [];
+        let mut want8: i64 = 0;
+        for i in 0..n {
+            vals8.push(i + 1);
+            let mut depth: i64 = 0;
+            let mut x = i;
+            while par[x] != -1 {
+                depth += 1;
+                x = par[x];
+            }
+            want8 += (i + 1) * (depth + 1);
+        }
+        expect(max_good_subtree_score(
+            vals8, par) == want8,
+            mut checks, mut failures);
+        // P14: no arm mutated the inputs.
+        let mut same = vals.len()
+            == snap_vals.len()
+            and par.len() == snap_par.len();
+        for i in 0..n {
+            if vals[i] != snap_vals[i]
+                    or par[i]
+                        != snap_par[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P15: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 1 and n <= 8
+            and par[0] == -1;
+        for i in 0..n {
+            if vals[i] < 1 or vals[i] > 99 {
+                domain = false;
+            }
+            if i > 0 and (par[i] < 0
+                    or par[i] >= i) {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks,
+            mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P16: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: exhaustive length-5 assignments
+    // over [3,12,22,34] on the fixed tree,
+    // plus the structured harness cases,
+    // all arms against the oracle.
+    let pick: Vec[i64] = [3, 12, 22, 34];
+    let par: Vec[i64] = [-1, 0, 0, 1, 2];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    for e in 0..4 {
+                        let vals: Vec[i64] =
+                            [pick[a], pick[b],
+                             pick[c], pick[d],
+                             pick[e]];
+                        check_case(vals, par,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([2, 3], [-1, 0]),
+        ([1, 5, 2], [-1, 0, 0]),
+        ([34, 1, 2], [-1, 0, 1]),
+        ([3, 22, 5], [-1, 0, 1]),
+        ([22], [-1]),
+        ([10], [-1]),
+        ([101], [-1]),
+        ([12, 34], [-1, 0]),
+        ([12, 23], [-1, 0]),
+        ([1, 2, 3, 4], [-1, 0, 0, 0]),
+        ([5, 5, 5], [-1, 0, 1]),
+        ([1000000000], [-1]),
+        ([123456789], [-1]),
+        ([20, 3], [-1, 0]),
+        ([11, 22, 33], [-1, 0, 1]),
+        ([19, 28, 37, 46], [-1, 0, 0, 0]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

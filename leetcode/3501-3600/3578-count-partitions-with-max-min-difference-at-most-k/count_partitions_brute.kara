@@ -1,0 +1,171 @@
+// LeetCode #3578: Count Partitions With
+// Max-Min Difference at Most K -- the brute
+// arm: the statement literally. Every
+// subset of the n - 1 gaps between elements
+// is enumerated as a bitmask (a set bit is
+// a cut after that element), each resulting
+// segment is rescanned element by element
+// for its literal minimum and maximum, and
+// the partition counts exactly when every
+// segment has max - min at most k. No dp
+// table, no window, no prefix sums, so this
+// arm shares no mechanism with the other
+// two, at the cost of O(2^n * n) work --
+// only small inputs, which is all the
+// harness feeds it. Counts are modulo 10^9
+// + 7.
+
+fn count_partitions_brute(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let n = nums.len();
+    let mut count: i64 = 0;
+    let subsets = 1 << (n - 1);
+    for mask in 0..subsets {
+        let mut start: i64 = 0;
+        let mut ok = true;
+        for i in 0..n {
+            if i == n - 1
+                    or (mask >> i) & 1 == 1 {
+                let mut mn = nums[start];
+                let mut mx = nums[start];
+                for t in start..i + 1 {
+                    if nums[t] < mn {
+                        mn = nums[t];
+                    }
+                    if nums[t] > mx {
+                        mx = nums[t];
+                    }
+                }
+                if mx - mn > k {
+                    ok = false;
+                }
+                start = i + 1;
+            }
+        }
+        if ok {
+            count = (count + 1) % 1000000007;
+        }
+    }
+    count
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: [9,4,1,3,7] with k = 4
+// answering 6, and [3,3,4] with k = 0
+// answering 2. Then extras: the singleton
+// [1] with k = 0; [5,5] with k = 0 (the
+// pair may stay together or split); [5,6]
+// with k = 0 (forced to split) and with k =
+// 1 (either way); [1,2,3] with k = 1 (any
+// pair may stay, the whole may not) and
+// with k = 2 (every partition); [3,1,2]
+// with k = 1 (only the last pair may stay);
+// four 4s with k = 0 (every partition of
+// four equal elements); [1,9,1,9] with k =
+// 0 (only singletons) and with k = 8 (every
+// partition); the first example with k =
+// 100 (every partition of five); [2,2,1,2]
+// with k = 0 (only the leading pair may
+// stay) and with k = 1 (every partition);
+// and [10^9,1] with k one below the
+// difference (forced to split) and with k
+// equal to it (either way), at the
+// constraint ceiling. The answers are
+// printed space-separated on the first
+// line. Then a big case folding the answer
+// for every length-5 array over the values
+// [1,2,4,7,9] (3125 arrays), with k =
+// (a+b+c+d+e) % 7 from the digit indices so
+// every k in 0..6 occurs. And 1000 random
+// cases from the LCG (seed 3578): n uniform
+// in 2..9, k uniform in 0..6, values
+// uniform in 1..9, small enough for the
+// brute arm's subset enumeration. Every
+// checksum folds each answer as check =
+// (check * 131 + got % 1000000007) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 2 + next_random(mut seed) % 8;
+    let k = next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 9);
+    }
+    (nums, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([9, 4, 1, 3, 7], 4),
+        ([3, 3, 4], 0),
+        ([1], 0),
+        ([5, 5], 0),
+        ([5, 6], 0),
+        ([5, 6], 1),
+        ([1, 2, 3], 1),
+        ([1, 2, 3], 2),
+        ([3, 1, 2], 1),
+        ([4, 4, 4, 4], 0),
+        ([1, 9, 1, 9], 0),
+        ([1, 9, 1, 9], 8),
+        ([9, 4, 1, 3, 7], 100),
+        ([2, 2, 1, 2], 0),
+        ([2, 2, 1, 2], 1),
+        ([1000000000, 1], 999999998),
+        ([1000000000, 1], 999999999),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(count_partitions_brute(
+            cases[i].0, cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let vals: Vec[i64] = [1, 2, 4, 7, 9];
+    let mut big: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                for d in 0..5 {
+                    for e in 0..5 {
+                        let nums: Vec[i64] =
+                            [vals[a], vals[b],
+                             vals[c], vals[d],
+                             vals[e]];
+                        let k = (a + b + c
+                            + d + e) % 7;
+                        big = fold_check(big,
+                            count_partitions_brute(nums, k));
+                    }
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3578;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        check = fold_check(check,
+            count_partitions_brute(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

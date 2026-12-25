@@ -1,0 +1,165 @@
+// LeetCode #3576: Transform Array to All
+// Equal Elements -- the Solution template's
+// arm. For each target value, 1 then -1, an
+// explicit copy of the array is made and
+// the forced flips are applied to it in
+// place: scanning left to right, whenever
+// copy[i] is not the target, the pair
+// (copy[i], copy[i+1]) is multiplied by -1
+// -- the only operation that can still fix
+// position i -- and counted. The target
+// succeeds when the last element of the
+// copy ends up equal to it and the flip
+// count fits in the budget k. Unlike the
+// star arm, which tracks only whether the
+// previous flip touched the current
+// position, this arm materializes and
+// mutates the whole array for each target.
+// O(n) time and O(n) extra space.
+
+struct Solution {}
+
+impl Solution {
+    fn can_make_equal(nums: ref Vec[i64],
+            k: i64) -> bool {
+        let n = nums.len();
+        let targets: Vec[i64] = [1, -1];
+        for ti in 0..2 {
+            let target = targets[ti];
+            let mut copy = nums.clone();
+            let mut ops: i64 = 0;
+            for i in 0..n - 1 {
+                if copy[i] != target {
+                    copy[i] = -copy[i];
+                    copy[i + 1] = -copy[i + 1];
+                    ops += 1;
+                }
+            }
+            if copy[n - 1] == target
+                    and ops <= k {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: [1,-1,1,-1,1] with k = 3
+// answering true (two operations suffice)
+// and [-1,-1,-1,1,1,1] with k = 5 answering
+// false. Then extras: the singletons [1]
+// and [-1], already equal; [1,1], already
+// equal; [1,-1] with k = 1 and [-1,1] with
+// k = 2, both false because flipping the
+// only pair preserves the inequality;
+// [1,-1,1] with k = 1 (false, it needs two
+// operations, to all -1) and with k = 2
+// (true); [1,1,-1] with k = 1 (true,
+// flipping the first pair gives all -1);
+// [-1,-1,1] with k = 1 (true, flipping the
+// first pair gives all 1); [1,-1,-1,1] with
+// k = 1 (true, flipping the middle pair
+// gives all 1); [-1,1,1,1] with k = 4
+// (false at any budget: the product is -1
+// and an operation flips two signs, so the
+// product never changes, while an all-equal
+// even-length array has product 1); and the
+// alternating [1,-1,1,-1,1,-1] with k = 6
+// (false for the same product reason). The
+// answers are printed space-separated as
+// true/false on the first line. Then a big
+// case folding the answer for every
+// length-7 array over [1,-1] (128 arrays,
+// enumerated by bitmask, a set bit meaning
+// 1), with k = 1 + mask % 7 so every budget
+// 1..7 occurs. And 1000 random cases from
+// the LCG (seed 3576): n uniform in 1..8, k
+// uniform in 1..n, values uniform in
+// [1,-1], small enough for the brute arm's
+// subset enumeration. Every checksum folds
+// each answer as a bit, got = 1 for true
+// and 0 for false, as check = (check * 131
+// + got % 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn bool_bit(b: bool) -> i64 {
+    if b { 1 } else { 0 }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 8;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 - 2 * (next_random(mut seed)
+            % 2));
+    }
+    (nums, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, -1, 1, -1, 1], 3),
+        ([-1, -1, -1, 1, 1, 1], 5),
+        ([1], 1),
+        ([-1], 1),
+        ([1, 1], 1),
+        ([1, -1], 1),
+        ([-1, 1], 2),
+        ([1, -1, 1], 1),
+        ([1, -1, 1], 2),
+        ([1, 1, -1], 1),
+        ([-1, -1, 1], 1),
+        ([1, -1, -1, 1], 1),
+        ([-1, 1, 1, 1], 4),
+        ([1, -1, 1, -1, 1, -1], 6),
+    ];
+    let mut shown: Vec[bool] = [];
+    for i in 0..cases.len() {
+        shown.push(Solution.can_make_equal(cases[i].0,
+            cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for mask in 0..128 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..7 {
+            if (mask >> i) & 1 == 1 {
+                nums.push(1);
+            } else {
+                nums.push(-1);
+            }
+        }
+        let k = 1 + mask % 7;
+        big = fold_check(big,
+            bool_bit(Solution.can_make_equal(nums,
+            k)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3576;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        check = fold_check(check,
+            bool_bit(Solution.can_make_equal(nums,
+            k)));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

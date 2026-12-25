@@ -1,0 +1,165 @@
+// LeetCode #3577: Count the Number of
+// Computer Unlocking Permutations -- the
+// Solution template's arm. A sorted copy
+// decides validity instead of a scan
+// against complexity[0]: the unlocking
+// orders exist exactly when complexity[0]
+// is the unique minimum, i.e. the sorted
+// copy starts with complexity[0] and its
+// second element is strictly larger. Then
+// computer 0 can unlock every other
+// computer directly, so the tail may be
+// ordered arbitrarily and the count is
+// (n - 1)! modulo 1000000007. The factorial
+// is a recursive range product -- split
+// [2, n - 1] in half, multiply the halves
+// -- so the recursion depth is logarithmic
+// even at n = 100000, unlike a naive
+// one-factor-at-a-time recursion. Sorting
+// a copy is O(n log n); the input is a ref
+// parameter and cannot be sorted in place
+// (probed: v.sort() on a ref parameter is
+// error[E0517]), so the arm clones first
+// and sorts the clone.
+
+fn fact_range(lo: i64, hi: i64) -> i64 {
+    if lo > hi {
+        return 1;
+    }
+    if lo == hi {
+        return lo % 1000000007;
+    }
+    let mid = (lo + hi) / 2;
+    fact_range(lo, mid)
+        * fact_range(mid + 1, hi)
+        % 1000000007
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_permutations(
+            complexity: ref Vec[i64])
+            -> i64 {
+        let n = complexity.len();
+        let mut sorted = complexity.clone();
+        sorted.sort();
+        if sorted[0] != complexity[0]
+                or sorted[1] <= sorted[0] {
+            return 0;
+        }
+        fact_range(2, n - 1)
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: [1,2,3] answering 2 and
+// [3,3,3,4,4,4] answering 0. Then extras:
+// [1,2] (the single remaining computer);
+// [2,1] (the only other computer is
+// simpler than computer 0, so it can never
+// be unlocked); [1,1] (a tie with computer
+// 0 also blocks); [2,3,4,5] (3! orders);
+// [1,3,2] (the tail need not be sorted,
+// only above complexity[0]); [5,6,7,8,9,
+// 10] (5! orders); [1,1000000000,999999999]
+// at the constraint ceiling;
+// [999999999,1000000000,1000000000]
+// (duplicates in the tail are fine);
+// [4,5,6,4] (a late tie with complexity[0]
+// blocks everything); [4,5,3,6] (a late
+// smaller value blocks); [1,2,3,4,5,6,7,8]
+// (7! orders); and [2,3,3,3] (a flat tail
+// above complexity[0]). The answers are
+// printed space-separated on the first
+// line. Then a big case folding the answer
+// for every length-5 array over the values
+// [1,2,3,4] (1024 arrays), where ties and
+// smaller tail values are common. And 1000
+// random cases from the LCG (seed 3577): n
+// uniform in 2..8, values uniform in 1..4,
+// small enough for the brute arm's
+// permutation enumeration and with many
+// zero answers. Every checksum folds each
+// answer as check = (check * 131 + got %
+// 1000000007) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 7;
+    let mut complexity: Vec[i64] = [];
+    for _i in 0..n {
+        complexity.push(1
+            + next_random(mut seed) % 4);
+    }
+    complexity
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [3, 3, 3, 4, 4, 4],
+        [1, 2],
+        [2, 1],
+        [1, 1],
+        [2, 3, 4, 5],
+        [1, 3, 2],
+        [5, 6, 7, 8, 9, 10],
+        [1, 1000000000, 999999999],
+        [999999999, 1000000000, 1000000000],
+        [4, 5, 6, 4],
+        [4, 5, 3, 6],
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [2, 3, 3, 3],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            Solution.count_permutations(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let vals: Vec[i64] = [1, 2, 3, 4];
+    let mut big: i64 = 0;
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    for e in 0..4 {
+                        let complexity: Vec[i64] =
+                            [vals[a], vals[b],
+                             vals[c], vals[d],
+                             vals[e]];
+                        big = fold_check(big,
+                            Solution.count_permutations(
+                                complexity));
+                    }
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3577;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let complexity =
+            random_case(mut seed);
+        check = fold_check(check,
+            Solution.count_permutations(complexity));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

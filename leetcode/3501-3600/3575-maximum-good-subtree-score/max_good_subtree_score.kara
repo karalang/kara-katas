@@ -1,0 +1,250 @@
+// LeetCode #3575: Maximum Good Subtree
+// Score -- the star arm. A selected value
+// contributes the set of its decimal
+// digits, so a good subset is exactly a set
+// of values whose digit masks are pairwise
+// disjoint (a value with a repeated digit
+// has no mask and can never be selected).
+// One depth-first pass returns, for each
+// subtree, a map from digit mask to the
+// best sum of a good subset of that subtree
+// using exactly those digits; there are at
+// most 1024 masks. Children are merged
+// small-to-large: the largest child map
+// becomes the base and every other child
+// map is folded into it by combining
+// disjoint mask pairs, snapshotting the
+// base entries first so a child is never
+// combined with itself. The node's own
+// value is then offered the same way, the
+// map's largest sum is this node's score,
+// and the scores are summed modulo
+// 1000000007. Map is the natural spelling
+// here (probed: Map[i64, i64] with
+// Map.new(), insert, get_or and entries()
+// all work as written; HashMap is an
+// undefined name that suggests Map).
+
+fn digit_mask(v0: i64) -> i64 {
+    let mut v = v0;
+    let mut m: i64 = 0;
+    while v > 0 {
+        let d = v % 10;
+        if (m >> d) & 1 == 1 {
+            return -1;
+        }
+        m = m | (1 << d);
+        v = v / 10;
+    }
+    m
+}
+
+fn entries_of(m: ref Map[i64, i64])
+        -> Vec[(i64, i64)] {
+    let mut out: Vec[(i64, i64)] = [];
+    for e in m.entries() {
+        out.push(e);
+    }
+    out
+}
+
+fn merge_maps(base: mut ref Map[i64, i64],
+        other: Map[i64, i64]) {
+    let snap = entries_of(base);
+    let others = entries_of(other);
+    for i in 0..snap.len() {
+        for j in 0..others.len() {
+            if snap[i].0 & others[j].0 == 0 {
+                let nm = snap[i].0
+                    | others[j].0;
+                let ns = snap[i].1
+                    + others[j].1;
+                if ns > base.get_or(nm, -1) {
+                    base.insert(nm, ns);
+                }
+            }
+        }
+    }
+}
+
+fn dfs(u: i64, vals: ref Vec[i64],
+        ch: ref Vec[Vec[i64]],
+        total: mut ref i64)
+        -> Map[i64, i64] {
+    let mut base: Map[i64, i64] = Map.new();
+    base.insert(0, 0);
+    let mut have = false;
+    for i in 0..ch[u].len() {
+        let child = dfs(ch[u][i], vals, ch,
+            mut total);
+        if not have {
+            base = child;
+            have = true;
+        } else if child.len() > base.len() {
+            let small = base;
+            base = child;
+            merge_maps(mut base, small);
+        } else {
+            merge_maps(mut base, child);
+        }
+    }
+    let m = digit_mask(vals[u]);
+    if m >= 0 {
+        let snap = entries_of(base);
+        for i in 0..snap.len() {
+            if snap[i].0 & m == 0 {
+                let nm = snap[i].0 | m;
+                let ns = snap[i].1 + vals[u];
+                if ns > base.get_or(nm, -1) {
+                    base.insert(nm, ns);
+                }
+            }
+        }
+    }
+    let mut best: i64 = 0;
+    for e in base.entries() {
+        if e.1 > best {
+            best = e.1;
+        }
+    }
+    *total = (*total + best) % 1000000007;
+    base
+}
+
+fn max_good_subtree_score(vals: ref Vec[i64],
+        par: ref Vec[i64]) -> i64 {
+    let n = vals.len();
+    let mut ch: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        ch.push(empty);
+    }
+    for i in 1..n {
+        ch[par[i]].push(i);
+    }
+    let mut total: i64 = 0;
+    let _root = dfs(0, vals, ch, mut total);
+    total
+}
+
+// ---- test harness
+// ------------------------
+// The first four cases are the examples in
+// the README: [2,3] answering 8, [1,5,2]
+// answering 15, the chain [34,1,2]
+// answering 42, and the chain [3,22,5]
+// answering 18 (22 has a repeated digit and
+// can never be selected, so the scores are
+// 8, 5 and 5). Then extras: the
+// unselectable singleton [22]; [10], whose
+// zero digit is fine; [101], unselectable;
+// [12,34], whose digits are disjoint;
+// [12,23], which share the digit 2; a root
+// with three leaf children [1,2,3,4]; a
+// chain of three 5s, where every node
+// scores 5; the ceiling value 10^9 alone,
+// unselectable because its zeros repeat;
+// 123456789 alone, all of whose digits
+// differ; [20,3]; a chain of three
+// unselectable values; and a root with
+// three two-digit leaves whose eight digits
+// are all different. The answers are
+// printed space-separated on the first
+// line. Then a big case folding the answer
+// for every length-5 value assignment over
+// [3,12,22,34] (1024 assignments, including
+// the unselectable 22 and several digit
+// conflicts) on the fixed tree with par
+// [-1,0,0,1,2]. And 1000 random cases from
+// the LCG (seed 3575): n uniform in 1..8,
+// values uniform in 1..99 so digit
+// conflicts are frequent, and par[i]
+// uniform in 0..i-1, small enough for the
+// brute arm's subset enumeration. Every
+// checksum folds each answer as check =
+// (check * 131 + got % 1000000007) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut vals: Vec[i64] = [];
+    for _i in 0..n {
+        vals.push(1 + next_random(mut seed)
+            % 99);
+    }
+    let mut par: Vec[i64] = [-1];
+    for i in 1..n {
+        par.push(next_random(mut seed) % i);
+    }
+    (vals, par)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([2, 3], [-1, 0]),
+        ([1, 5, 2], [-1, 0, 0]),
+        ([34, 1, 2], [-1, 0, 1]),
+        ([3, 22, 5], [-1, 0, 1]),
+        ([22], [-1]),
+        ([10], [-1]),
+        ([101], [-1]),
+        ([12, 34], [-1, 0]),
+        ([12, 23], [-1, 0]),
+        ([1, 2, 3, 4], [-1, 0, 0, 0]),
+        ([5, 5, 5], [-1, 0, 1]),
+        ([1000000000], [-1]),
+        ([123456789], [-1]),
+        ([20, 3], [-1, 0]),
+        ([11, 22, 33], [-1, 0, 1]),
+        ([19, 28, 37, 46], [-1, 0, 0, 0]),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(max_good_subtree_score(cases[i].0,
+            cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let pick: Vec[i64] = [3, 12, 22, 34];
+    let par: Vec[i64] = [-1, 0, 0, 1, 2];
+    let mut big: i64 = 0;
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    for e in 0..4 {
+                        let vals: Vec[i64] =
+                            [pick[a], pick[b],
+                             pick[c], pick[d],
+                             pick[e]];
+                        big = fold_check(big,
+                            max_good_subtree_score(vals, par));
+                    }
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3575;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (vals, par) =
+            random_case(mut seed);
+        check = fold_check(check,
+            max_good_subtree_score(vals, par));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

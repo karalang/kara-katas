@@ -1,0 +1,422 @@
+// LeetCode #3576: Transform Array to All
+// Equal Elements -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it is a breadth-
+// first search over whole array states,
+// encoded as a bitmask (a set bit meaning
+// 1), starting from the given array, where
+// each step flips one adjacent pair of
+// bits, and it answers true exactly when an
+// all-0 or all-1 state is reached within k
+// steps. No greedy forcing, no targets, no
+// parity subsets. Cases are 1000 random
+// cases from the LCG (seed 3576, the same
+// generation as the harness: n in 1..8, k
+// in 1..n, values in [1,-1]), an exhaustive
+// sweep of every array of length 1..6 over
+// [1,-1] at every budget, the structured
+// harness cases, all-equal arrays, length-2
+// arrays and alternating arrays. The
+// checksum folds each oracle answer as a
+// bit, got = 1 for true and 0 for false, as
+// check = (check * 131 + got % 1000000007)
+// % 1000000007, matching the harness.
+
+fn can_make_equal(nums: ref Vec[i64], k: i64)
+        -> bool {
+    let n = nums.len();
+    if n <= 1 {
+        return true;
+    }
+    let targets: Vec[i64] = [1, -1];
+    for ti in 0..2 {
+        let target = targets[ti];
+        let mut carry = false;
+        let mut ops: i64 = 0;
+        for i in 0..n - 1 {
+            let eff = if carry {
+                -nums[i]
+            } else {
+                nums[i]
+            };
+            if eff != target {
+                ops += 1;
+                carry = true;
+            } else {
+                carry = false;
+            }
+        }
+        let last = if carry {
+            -nums[n - 1]
+        } else {
+            nums[n - 1]
+        };
+        if last == target and ops <= k {
+            return true;
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    fn can_make_equal(nums: ref Vec[i64],
+            k: i64) -> bool {
+        let n = nums.len();
+        let targets: Vec[i64] = [1, -1];
+        for ti in 0..2 {
+            let target = targets[ti];
+            let mut copy = nums.clone();
+            let mut ops: i64 = 0;
+            for i in 0..n - 1 {
+                if copy[i] != target {
+                    copy[i] = -copy[i];
+                    copy[i + 1] = -copy[i + 1];
+                    ops += 1;
+                }
+            }
+            if copy[n - 1] == target
+                    and ops <= k {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn can_make_equal_brute(nums: ref Vec[i64],
+        k: i64) -> bool {
+    let n = nums.len();
+    if n <= 1 {
+        return true;
+    }
+    let positions = n - 1;
+    let subsets = 1 << positions;
+    for mask in 0..subsets {
+        let mut used: i64 = 0;
+        for i in 0..positions {
+            if (mask >> i) & 1 == 1 {
+                used += 1;
+            }
+        }
+        if used <= k {
+            let mut copy = nums.clone();
+            for i in 0..positions {
+                if (mask >> i) & 1 == 1 {
+                    copy[i] = -copy[i];
+                    copy[i + 1] = -copy[i + 1];
+                }
+            }
+            let mut equal = true;
+            for i in 1..n {
+                if copy[i] != copy[0] {
+                    equal = false;
+                }
+            }
+            if equal {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn oracle(nums: ref Vec[i64], k: i64) -> bool {
+    let n = nums.len();
+    let mut start: i64 = 0;
+    for i in 0..n {
+        if nums[i] == 1 {
+            start = start | (1 << i);
+        }
+    }
+    let all_ones = (1 << n) - 1;
+    let mut dist: Vec[i64] =
+        Vec.filled(1 << n, -1);
+    let mut queue: Vec[i64] = [start];
+    dist[start] = 0;
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = queue[head];
+        head += 1;
+        if cur == 0 or cur == all_ones {
+            return true;
+        }
+        if dist[cur] < k {
+            for i in 0..n - 1 {
+                let next = cur ^ (1 << i)
+                    ^ (1 << (i + 1));
+                if dist[next] == -1 {
+                    dist[next] = dist[cur] + 1;
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    false
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn bool_bit(b: bool) -> i64 {
+    if b { 1 } else { 0 }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 8;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 - 2 * (next_random(mut seed)
+            % 2));
+    }
+    (nums, k)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(can_make_equal(nums, k) == want,
+        mut checks, mut failures);
+    expect(Solution.can_make_equal(nums, k)
+        == want, mut checks,
+        mut failures);
+    expect(can_make_equal_brute(nums, k)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(can_make_equal([1, -1, 1, -1, 1], 3),
+        mut checks, mut failures);
+    expect(not can_make_equal(
+        [-1, -1, -1, 1, 1, 1], 5),
+        mut checks, mut failures);
+    // P16: all-equal arrays are already
+    // done, at every budget.
+    let xs: Vec[i64] = [1, -1];
+    for xi in 0..xs.len() {
+        for n in 1..7 {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..n {
+                nums.push(xs[xi]);
+            }
+            for k in 1..n + 1 {
+                expect(can_make_equal(nums, k),
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P17: length 2 -- flipping the only
+    // pair preserves equality and
+    // inequality alike.
+    for k in 1..3 {
+        expect(can_make_equal([1, 1], k),
+            mut checks, mut failures);
+        expect(can_make_equal([-1, -1], k),
+            mut checks, mut failures);
+        expect(not can_make_equal([1, -1], k),
+            mut checks, mut failures);
+        expect(not can_make_equal([-1, 1], k),
+            mut checks, mut failures);
+    }
+    // P18: alternating arrays, exact
+    // thresholds and the even-length
+    // product obstruction.
+    expect(not can_make_equal([1, -1, 1], 1),
+        mut checks, mut failures);
+    expect(can_make_equal([1, -1, 1], 2),
+        mut checks, mut failures);
+    expect(not can_make_equal(
+        [1, -1, 1, -1], 1),
+        mut checks, mut failures);
+    expect(can_make_equal([1, -1, 1, -1], 2),
+        mut checks, mut failures);
+    expect(not can_make_equal(
+        [1, -1, 1, -1, 1], 1),
+        mut checks, mut failures);
+    expect(can_make_equal(
+        [1, -1, 1, -1, 1], 2),
+        mut checks, mut failures);
+    expect(not can_make_equal(
+        [1, -1, 1, -1, 1, -1], 6),
+        mut checks, mut failures);
+    let mut seed = 3576;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums, k);
+        let star = can_make_equal(nums, k);
+        let sol =
+            Solution.can_make_equal(nums, k);
+        let brute =
+            can_make_equal_brute(nums, k);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: a larger budget never hurts.
+        let mut k2 = k + 1;
+        if k2 > n {
+            k2 = n;
+        }
+        expect(not star
+            or can_make_equal(nums, k2),
+            mut checks, mut failures);
+        // P7: negating every element
+        // preserves the answer.
+        let mut negated: Vec[i64] = [];
+        for i in 0..n {
+            negated.push(-nums[i]);
+        }
+        expect(can_make_equal(negated, k)
+            == star,
+            mut checks, mut failures);
+        // P8: reversing the array preserves
+        // the answer.
+        let mut rev: Vec[i64] = [];
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        expect(can_make_equal(rev, k) == star,
+            mut checks, mut failures);
+        let mut product: i64 = 1;
+        for i in 0..n {
+            product = product * nums[i];
+        }
+        // P9: the product never changes (an
+        // operation flips two signs), so an
+        // even-length array of product -1 can
+        // never become all equal.
+        expect(not (n % 2 == 0
+            and product == -1) or not star,
+            mut checks, mut failures);
+        // P10: at full budget k = n the
+        // answer is exactly the product
+        // condition -- always true for odd n,
+        // and for even n exactly when the
+        // product is 1.
+        expect(can_make_equal(nums, n)
+            == (n % 2 == 1 or product == 1),
+            mut checks, mut failures);
+        // P11: no answer needs more than
+        // n - 1 operations (each pair flipped
+        // at most once), so budgets n - 1 and
+        // n agree; a singleton is true.
+        if n >= 2 {
+            expect(can_make_equal(nums, n - 1)
+                == can_make_equal(nums, n),
+                mut checks, mut failures);
+        } else {
+            expect(star,
+                mut checks, mut failures);
+        }
+        // P12: no arm mutated the input.
+        let mut same = nums.len()
+            == snapshot.len();
+        for i in 0..n {
+            if nums[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P13: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 1 and n <= 8
+            and k >= 1 and k <= n;
+        for i in 0..n {
+            if nums[i] != 1 and nums[i] != -1 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle = fold_check(check_oracle,
+            bool_bit(want));
+        check_star = fold_check(check_star,
+            bool_bit(star));
+    }
+    // P14: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P15: exhaustive arrays of length
+    // 1..6 over [1,-1] at every budget,
+    // plus the structured harness cases,
+    // all arms against the oracle.
+    for n in 1..7 {
+        let arrays = 1 << n;
+        for mask in 0..arrays {
+            let mut nums: Vec[i64] = [];
+            for i in 0..n {
+                if (mask >> i) & 1 == 1 {
+                    nums.push(1);
+                } else {
+                    nums.push(-1);
+                }
+            }
+            for k in 1..n + 1 {
+                check_case(nums, k,
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, -1, 1, -1, 1], 3),
+        ([-1, -1, -1, 1, 1, 1], 5),
+        ([1], 1),
+        ([-1], 1),
+        ([1, 1], 1),
+        ([1, -1], 1),
+        ([-1, 1], 2),
+        ([1, -1, 1], 1),
+        ([1, -1, 1], 2),
+        ([1, 1, -1], 1),
+        ([-1, -1, 1], 1),
+        ([1, -1, -1, 1], 1),
+        ([-1, 1, 1, 1], 4),
+        ([1, -1, 1, -1, 1, -1], 6),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

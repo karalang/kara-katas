@@ -1,0 +1,430 @@
+// LeetCode #3578: Count Partitions With
+// Max-Min Difference at Most K --
+// differential. Copies of the three arms
+// are checked against an independent oracle
+// and a battery of properties. The oracle
+// shares no mechanism with the star or
+// Solution arms and no dp table with
+// either: it recurses on the first segment
+// instead of the last, trying every end for
+// the segment starting at the current
+// position, rescanning that segment
+// literally for its minimum and maximum
+// (where the brute arm enumerates cut
+// subsets as bitmasks), and counting one
+// for the empty suffix. Cases are 1000
+// random cases from the LCG (seed 3578, the
+// same generation as the harness: n in
+// 2..9, k in 0..6, values in 1..9), an
+// exhaustive sweep of every length-4 array
+// over [1,2,4,7] at every k in 0..6, the
+// structured harness cases, all-equal
+// arrays, and singletons and pairs with
+// closed forms. The checksum folds each
+// oracle answer as check = (check * 131 +
+// got % 1000000007) % 1000000007, matching
+// the harness.
+
+fn count_partitions(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let n = nums.len();
+    let mut pref: Vec[i64] = [1];
+    let mut minq: VecDeque[i64] =
+        VecDeque.new();
+    let mut maxq: VecDeque[i64] =
+        VecDeque.new();
+    let mut left: i64 = 0;
+    let mut dp: i64 = 0;
+    for i in 0..n {
+        while let Some(b) = minq.back() {
+            if nums[*b] >= nums[i] {
+                let _p = minq.pop_back();
+            } else {
+                break;
+            }
+        }
+        minq.push_back(i);
+        while let Some(b) = maxq.back() {
+            if nums[*b] <= nums[i] {
+                let _p = maxq.pop_back();
+            } else {
+                break;
+            }
+        }
+        maxq.push_back(i);
+        while nums[*maxq.front().unwrap()]
+                - nums[*minq.front().unwrap()]
+                > k {
+            if *minq.front().unwrap() == left {
+                let _p = minq.pop_front();
+            }
+            if *maxq.front().unwrap() == left {
+                let _p = maxq.pop_front();
+            }
+            left += 1;
+        }
+        dp = pref[i];
+        if left > 0 {
+            dp = dp - pref[left - 1];
+        }
+        dp = dp % 1000000007;
+        if dp < 0 {
+            dp += 1000000007;
+        }
+        pref.push((pref[i] + dp) % 1000000007);
+    }
+    dp
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_partitions(nums: ref Vec[i64],
+            k: i64) -> i64 {
+        let n = nums.len();
+        let mut dp: Vec[i64] = [1];
+        for i in 1..n + 1 {
+            let mut mn = nums[i - 1];
+            let mut mx = nums[i - 1];
+            let mut total: i64 = 0;
+            for j in (0..i).rev() {
+                mn = min(mn, nums[j]);
+                mx = max(mx, nums[j]);
+                if mx - mn > k {
+                    break;
+                }
+                total = (total + dp[j])
+                    % 1000000007;
+            }
+            dp.push(total);
+        }
+        dp[n]
+    }
+}
+
+fn count_partitions_brute(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let n = nums.len();
+    let mut count: i64 = 0;
+    let subsets = 1 << (n - 1);
+    for mask in 0..subsets {
+        let mut start: i64 = 0;
+        let mut ok = true;
+        for i in 0..n {
+            if i == n - 1
+                    or (mask >> i) & 1 == 1 {
+                let mut mn = nums[start];
+                let mut mx = nums[start];
+                for t in start..i + 1 {
+                    if nums[t] < mn {
+                        mn = nums[t];
+                    }
+                    if nums[t] > mx {
+                        mx = nums[t];
+                    }
+                }
+                if mx - mn > k {
+                    ok = false;
+                }
+                start = i + 1;
+            }
+        }
+        if ok {
+            count = (count + 1) % 1000000007;
+        }
+    }
+    count
+}
+
+fn oracle_rec(nums: ref Vec[i64], k: i64,
+        start: i64) -> i64 {
+    let n = nums.len();
+    if start == n {
+        return 1;
+    }
+    let mut total: i64 = 0;
+    for end in start..n {
+        let mut mn = nums[start];
+        let mut mx = nums[start];
+        for t in start..end + 1 {
+            if nums[t] < mn {
+                mn = nums[t];
+            }
+            if nums[t] > mx {
+                mx = nums[t];
+            }
+        }
+        if mx - mn <= k {
+            total = (total
+                + oracle_rec(nums, k, end + 1))
+                % 1000000007;
+        }
+    }
+    total
+}
+
+fn oracle(nums: ref Vec[i64], k: i64) -> i64 {
+    oracle_rec(nums, k, 0)
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 2 + next_random(mut seed) % 8;
+    let k = next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 9);
+    }
+    (nums, k)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(count_partitions(nums, k) == want,
+        mut checks, mut failures);
+    expect(Solution.count_partitions(nums, k)
+        == want, mut checks,
+        mut failures);
+    expect(count_partitions_brute(nums, k)
+        == want, mut checks, mut failures);
+}
+
+fn pow2(e: i64) -> i64 {
+    let mut r: i64 = 1;
+    for _i in 0..e {
+        r = r * 2;
+    }
+    r
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(count_partitions([9, 4, 1, 3, 7], 4)
+        == 6, mut checks, mut failures);
+    expect(count_partitions([3, 3, 4], 0)
+        == 2, mut checks, mut failures);
+    // P12: all-equal arrays answer 2^(n-1)
+    // at any k, since every segment has
+    // max - min = 0.
+    let xs: Vec[i64] = [1, 5];
+    let ks: Vec[i64] = [0, 3];
+    for xi in 0..xs.len() {
+        for n in 1..7 {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..n {
+                nums.push(xs[xi]);
+            }
+            for ki in 0..ks.len() {
+                expect(count_partitions(nums,
+                        ks[ki]) == pow2(n - 1),
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // P18: singletons answer 1; a pair
+    // answers 2 exactly when k reaches the
+    // pair's difference, and 1 below it.
+    let singles: Vec[i64] =
+        [1, 7, 1000000000];
+    for i in 0..singles.len() {
+        expect(count_partitions([singles[i]], 0)
+            == 1, mut checks, mut failures);
+    }
+    let pair_vals: Vec[i64] = [1, 4, 9];
+    for xi in 0..pair_vals.len() {
+        for yi in 0..pair_vals.len() {
+            let x = pair_vals[xi];
+            let y = pair_vals[yi];
+            let mut diff = x - y;
+            if diff < 0 {
+                diff = -diff;
+            }
+            expect(count_partitions([x, y], diff)
+                == 2, mut checks,
+                mut failures);
+            if diff > 0 {
+                expect(count_partitions([x, y],
+                        diff - 1) == 1,
+                    mut checks, mut failures);
+            }
+        }
+    }
+    let mut seed = 3578;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums, k);
+        let star = count_partitions(nums, k);
+        let sol =
+            Solution.count_partitions(nums, k);
+        let brute =
+            count_partitions_brute(nums, k);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- the all-singletons
+        // partition always counts, and no
+        // count exceeds all 2^(n-1) cut
+        // subsets (small n, so the modulo
+        // never wraps here).
+        expect(star >= 1,
+            mut checks, mut failures);
+        expect(star <= pow2(n - 1),
+            mut checks, mut failures);
+        // P7: reversal preserves the answer.
+        let mut rev: Vec[i64] = [];
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        expect(count_partitions(rev, k) == star,
+            mut checks, mut failures);
+        // P8: a larger k never hurts.
+        expect(count_partitions(nums, k + 1)
+            >= star, mut checks, mut failures);
+        // P9: shifting every value by the
+        // same constant preserves every
+        // segment's max - min.
+        let mut shifted: Vec[i64] = [];
+        for i in 0..n {
+            shifted.push(nums[i] + 10);
+        }
+        expect(count_partitions(shifted, k)
+            == star, mut checks, mut failures);
+        // P10: scaling every value and k by
+        // 3 preserves the answer.
+        let mut scaled: Vec[i64] = [];
+        for i in 0..n {
+            scaled.push(nums[i] * 3);
+        }
+        expect(count_partitions(scaled, k * 3)
+            == star, mut checks, mut failures);
+        // P11: k reaching the whole array's
+        // range makes every partition valid.
+        let mut mn = nums[0];
+        let mut mx = nums[0];
+        for i in 0..n {
+            mn = min(mn, nums[i]);
+            mx = max(mx, nums[i]);
+        }
+        expect(count_partitions(nums, mx - mn)
+            == pow2(n - 1),
+            mut checks, mut failures);
+        // P13: appending an element never
+        // hurts -- every old partition
+        // extends by a singleton segment.
+        let mut appended = nums.clone();
+        appended.push(5);
+        expect(count_partitions(appended, k)
+            >= star, mut checks, mut failures);
+        // P14: no arm mutated the input.
+        let mut same = nums.len()
+            == snapshot.len();
+        for i in 0..n {
+            if nums[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P15: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 2 and n <= 9
+            and k >= 0 and k <= 6;
+        for i in 0..n {
+            if nums[i] < 1 or nums[i] > 9 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P16: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: exhaustive length-4 arrays over
+    // [1,2,4,7] at every k in 0..6, plus
+    // the structured harness cases, all
+    // arms against the oracle.
+    let vals: Vec[i64] = [1, 2, 4, 7];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    let nums: Vec[i64] =
+                        [vals[a], vals[b],
+                         vals[c], vals[d]];
+                    for k in 0..7 {
+                        check_case(nums, k,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([9, 4, 1, 3, 7], 4),
+        ([3, 3, 4], 0),
+        ([1], 0),
+        ([5, 5], 0),
+        ([5, 6], 0),
+        ([5, 6], 1),
+        ([1, 2, 3], 1),
+        ([1, 2, 3], 2),
+        ([3, 1, 2], 1),
+        ([4, 4, 4, 4], 0),
+        ([1, 9, 1, 9], 0),
+        ([1, 9, 1, 9], 8),
+        ([9, 4, 1, 3, 7], 100),
+        ([2, 2, 1, 2], 0),
+        ([2, 2, 1, 2], 1),
+        ([1000000000, 1], 999999998),
+        ([1000000000, 1], 999999999),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
