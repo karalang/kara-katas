@@ -1,0 +1,886 @@
+// LeetCode #3585: Find Weighted Median Node
+// in Tree -- differential. Copies of the three
+// arms are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm: it
+// computes all-pairs distances from u and
+// from v by plain search and uses the
+// characterisation that x lies on the u-v
+// path exactly when dist(u, x) + dist(x, v)
+// == dist(u, v), choosing among those nodes
+// the one closest to u that reaches half the
+// total -- no rooting, no LCA, no path
+// reconstruction, no binary search. Cases are
+// 1000 random cases from the LCG (seed 3585,
+// the same generation as the harness), an
+// exhaustive sweep of every parent-choice
+// tree on 5 nodes, the structured harness
+// cases, closed-form chains and stars, and
+// ceiling cases. The checksum folds each
+// oracle answer as check = (check * 131 +
+// (got + 1) % 1000000007) % 1000000007,
+// matching the harness.
+
+// LeetCode #3585: Find Weighted Median Node
+// in Tree -- the star arm. Root the tree at 0
+// and preprocess binary lifting: depth, the
+// weighted distance from the root, and
+// up[v][k], the 2^k-th ancestor of v (17
+// levels cover depth up to 10^5). For a query
+// (u, v) let w be the lowest common ancestor
+// and total the path length; the answer is
+// the first node x on the path from u with
+// 2 * dist(u, x) >= total, i.e. dist(u, x) >=
+// need where need = (total + 1) / 2. If need
+// is reached on the way up from u to w, greedy
+// lifting climbs from u while the landing node
+// is still strictly short of need, and the
+// answer is that node's parent -- the step
+// that first reaches or crosses the halfway
+// point. Otherwise the answer lies on the way
+// down from w to v, and greedy lifting climbs
+// from v while the landing node still reaches
+// need, stopping at the highest such node. A
+// self-query has total 0 and need 0, so u
+// itself qualifies and is returned at once.
+// O((n + q) log n) time, O(n log n) space.
+// Distances reach 10^5 * 10^9 = 10^14, inside
+// i64 even doubled.
+
+fn star_lca(up: ref Vec[Vec[i64]],
+        depth: ref Vec[i64],
+        a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    if depth[a] < depth[b] {
+        let t = a;
+        a = b;
+        b = t;
+    }
+    let mut diff = depth[a] - depth[b];
+    let mut k: i64 = 0;
+    while diff > 0 {
+        if diff % 2 == 1 {
+            a = up[a][k];
+        }
+        diff = diff / 2;
+        k += 1;
+    }
+    if a == b {
+        return a;
+    }
+    for kk in 0..17 {
+        let j = 16 - kk;
+        if up[a][j] != -1
+                and up[a][j] != up[b][j] {
+            a = up[a][j];
+            b = up[b][j];
+        }
+    }
+    up[a][0]
+}
+
+fn weighted_median(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        return ans;
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let e = ref edges[i];
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut depth: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut dist: Vec[i64] = Vec.filled(n, 0);
+    let mut up: Vec[Vec[i64]] =
+        Vec.filled(n, Vec.filled(17, -1));
+    depth[0] = 0;
+    let mut stack: Vec[i64] = [0];
+    while let Some(cur) = stack.pop() {
+        for i in 0..adj[cur].len() {
+            let e = adj[cur][i];
+            if depth[e.0] == -1 {
+                depth[e.0] = depth[cur] + 1;
+                dist[e.0] = dist[cur] + e.1;
+                up[e.0][0] = cur;
+                stack.push(e.0);
+            }
+        }
+    }
+    for k in 1..17 {
+        for v in 0..n {
+            let mid = up[v][k - 1];
+            if mid != -1 {
+                up[v][k] = up[mid][k - 1];
+            }
+        }
+    }
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let v = queries[qi][1];
+        if u == v {
+            ans.push(u);
+        } else {
+            let w = star_lca(up, depth, u, v);
+            let total = dist[u] + dist[v]
+                - 2 * dist[w];
+            let need = (total + 1) / 2;
+            let up_len = dist[u] - dist[w];
+            if need <= up_len {
+                let mut cur = u;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and dist[u]
+                            - dist[anc] < need {
+                        cur = anc;
+                    }
+                }
+                ans.push(up[cur][0]);
+            } else {
+                let target = dist[w]
+                    + (need - up_len);
+                let mut cur = v;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and depth[anc]
+                            >= depth[w]
+                            and dist[anc]
+                            >= target {
+                        cur = anc;
+                    }
+                }
+                ans.push(cur);
+            }
+        }
+    }
+    ans
+}
+
+// LeetCode #3585: Find Weighted Median Node
+// in Tree -- the Solution template's arm. The
+// lowest common ancestor comes from an Euler
+// tour of the rooted tree plus a sparse table
+// for range-minimum-depth queries: the tour
+// records a node on entry and again after
+// each child returns, so the LCA of u and v
+// is the shallowest tour entry between their
+// first occurrences. Each query is then
+// answered by binary search over the number
+// of edges t walked from u: the node t steps
+// along the path is found by ancestor jumps
+// (up from u, or up from v for the descending
+// half), its distance from u is recomputed
+// from root distances through an LCA, and the
+// search keeps the smallest t whose distance
+// reaches half the path length. No greedy
+// distance lifting is used -- the halfway
+// node is located by the search, not by
+// climbing while short of it. A self-query
+// has total 0, so t = 0 (u itself) qualifies.
+// O((n + q) log n) time, O(n log n) space.
+
+fn sol_lca(euler: ref Vec[i64],
+        edepth: ref Vec[i64],
+        first: ref Vec[i64],
+        st: ref Vec[Vec[i64]],
+        a: i64, b: i64) -> i64 {
+    let mut l = first[a];
+    let mut r = first[b];
+    if l > r {
+        let t = l;
+        l = r;
+        r = t;
+    }
+    let len = r - l + 1;
+    let mut k: i64 = 0;
+    while (1 << (k + 1)) <= len {
+        k += 1;
+    }
+    let x = st[k][l];
+    let y = st[k][r - (1 << k) + 1];
+    if edepth[x] <= edepth[y] {
+        euler[x]
+    } else {
+        euler[y]
+    }
+}
+
+fn sol_kth(up: ref Vec[Vec[i64]],
+        v0: i64, steps0: i64) -> i64 {
+    let mut v = v0;
+    let mut steps = steps0;
+    let mut k: i64 = 0;
+    while steps > 0 {
+        if steps % 2 == 1 {
+            v = up[v][k];
+        }
+        steps = steps / 2;
+        k += 1;
+    }
+    v
+}
+
+struct Solution {}
+
+impl Solution {
+    fn weighted_median(n: i64,
+            edges: ref Vec[Vec[i64]],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let mut ans: Vec[i64] = [];
+        if n == 0 {
+            return ans;
+        }
+        let mut adj: Vec[Vec[(i64, i64)]] =
+            Vec.filled(n, []);
+        for i in 0..edges.len() {
+            let e = ref edges[i];
+            adj[e[0]].push((e[1], e[2]));
+            adj[e[1]].push((e[0], e[2]));
+        }
+        let mut depth: Vec[i64] =
+            Vec.filled(n, -1);
+        let mut dist: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut up: Vec[Vec[i64]] =
+            Vec.filled(n, Vec.filled(17, -1));
+        let mut first: Vec[i64] =
+            Vec.filled(n, -1);
+        let mut euler: Vec[i64] = [];
+        let mut edepth: Vec[i64] = [];
+        depth[0] = 0;
+        first[0] = 0;
+        euler.push(0);
+        edepth.push(0);
+        // Explicit frames (node, parent, next
+        // child index): a recursive tour could
+        // nest 10^5 deep on a chain.
+        let mut stack: Vec[(i64, i64, i64)] =
+            [(0, -1, 0)];
+        while stack.len() > 0 {
+            let top = stack.len() - 1;
+            let frame = stack[top];
+            let node = frame.0;
+            let parent = frame.1;
+            let idx = frame.2;
+            if idx < adj[node].len() {
+                stack[top] =
+                    (node, parent, idx + 1);
+                let e = adj[node][idx];
+                if e.0 != parent {
+                    depth[e.0] =
+                        depth[node] + 1;
+                    dist[e.0] =
+                        dist[node] + e.1;
+                    up[e.0][0] = node;
+                    first[e.0] = euler.len();
+                    euler.push(e.0);
+                    edepth.push(depth[e.0]);
+                    stack.push(
+                        (e.0, node, 0));
+                }
+            } else {
+                stack.pop();
+                if parent != -1 {
+                    euler.push(parent);
+                    edepth.push(depth[parent]);
+                }
+            }
+        }
+        for k in 1..17 {
+            for v in 0..n {
+                let mid = up[v][k - 1];
+                if mid != -1 {
+                    up[v][k] =
+                        up[mid][k - 1];
+                }
+            }
+        }
+        let m = euler.len();
+        let mut levels: i64 = 1;
+        while (1 << levels) <= m {
+            levels += 1;
+        }
+        let mut st: Vec[Vec[i64]] =
+            Vec.filled(levels,
+                Vec.filled(m, 0));
+        for i in 0..m {
+            st[0][i] = i;
+        }
+        for k in 1..levels {
+            let span = 1 << k;
+            let half = span / 2;
+            for i in 0..m - span + 1 {
+                let x = st[k - 1][i];
+                let y = st[k - 1][i + half];
+                if edepth[x] <= edepth[y] {
+                    st[k][i] = x;
+                } else {
+                    st[k][i] = y;
+                }
+            }
+        }
+        for qi in 0..queries.len() {
+            let u = queries[qi][0];
+            let v = queries[qi][1];
+            let w = sol_lca(euler, edepth,
+                first, st, u, v);
+            let total = dist[u] + dist[v]
+                - 2 * dist[w];
+            let up_steps =
+                depth[u] - depth[w];
+            let path_edges = up_steps
+                + depth[v] - depth[w];
+            let mut lo: i64 = 0;
+            let mut hi = path_edges;
+            while lo < hi {
+                let mid = (lo + hi) / 2;
+                let node = if mid <= up_steps {
+                    sol_kth(up, u, mid)
+                } else {
+                    sol_kth(up, v,
+                        path_edges - mid)
+                };
+                let lw = sol_lca(euler,
+                    edepth, first, st,
+                    u, node);
+                let du = dist[u] + dist[node]
+                    - 2 * dist[lw];
+                if 2 * du >= total {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            let node = if lo <= up_steps {
+                sol_kth(up, u, lo)
+            } else {
+                sol_kth(up, v,
+                    path_edges - lo)
+            };
+            ans.push(node);
+        }
+        ans
+    }
+}
+
+// LeetCode #3585: Find Weighted Median Node
+// in Tree -- the brute arm: the statement
+// literally. For each query a depth-first
+// search from u records every node's parent
+// and incoming edge weight, the path to v is
+// reconstructed by walking those parents back
+// from v, and the path is then walked from u
+// accumulating distance until a node first
+// reaches half the total length. No rooting,
+// no ancestors, no binary search, so this arm
+// shares no mechanism with the other two, at
+// the cost of O(n) work per query. A
+// self-query reconstructs the one-node path
+// [u] with total 0, and u qualifies at once
+// because 2 * 0 >= 0.
+
+fn weighted_median_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        return ans;
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let e = ref edges[i];
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let v = queries[qi][1];
+        let mut parent: Vec[i64] =
+            Vec.filled(n, -1);
+        let mut pw: Vec[i64] =
+            Vec.filled(n, 0);
+        parent[u] = u;
+        let mut stack: Vec[i64] = [u];
+        while let Some(cur) = stack.pop() {
+            for i in 0..adj[cur].len() {
+                let e = adj[cur][i];
+                if parent[e.0] == -1 {
+                    parent[e.0] = cur;
+                    pw[e.0] = e.1;
+                    stack.push(e.0);
+                }
+            }
+        }
+        let mut path: Vec[i64] = [];
+        let mut cur = v;
+        while cur != u {
+            path.push(cur);
+            cur = parent[cur];
+        }
+        path.push(u);
+        let mut total: i64 = 0;
+        for i in 0..path.len() {
+            total += pw[path[i]];
+        }
+        let mut acc: i64 = 0;
+        let mut found = v;
+        let mut i = path.len() - 1;
+        let mut done = false;
+        while not done {
+            let node = path[i];
+            acc += pw[node];
+            if 2 * acc >= total {
+                found = node;
+                done = true;
+            } else {
+                i -= 1;
+            }
+        }
+        ans.push(found);
+    }
+    ans
+}
+
+fn oracle_adj(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[(i64, i64)]] {
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let e = ref edges[i];
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    adj
+}
+
+fn oracle_dist(adj: ref Vec[Vec[(i64, i64)]],
+        src: i64) -> Vec[i64] {
+    let mut dist: Vec[i64] =
+        Vec.filled(adj.len(), -1);
+    dist[src] = 0;
+    let mut stack: Vec[i64] = [src];
+    while let Some(cur) = stack.pop() {
+        for i in 0..adj[cur].len() {
+            let e = adj[cur][i];
+            if dist[e.0] == -1 {
+                dist[e.0] = dist[cur] + e.1;
+                stack.push(e.0);
+            }
+        }
+    }
+    dist
+}
+
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let adj = oracle_adj(n, edges);
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let v = queries[qi][1];
+        let du = oracle_dist(adj, u);
+        let dv = oracle_dist(adj, v);
+        let total = du[v];
+        let mut best = v;
+        let mut best_d = total + 1;
+        for x in 0..n {
+            if du[x] + dv[x] == total
+                    and 2 * du[x] >= total
+                    and du[x] < best_d {
+                best = x;
+                best_d = du[x];
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+fn vec_eq(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + (got + 1) % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]],
+            Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let p = next_random(mut seed) % i;
+        let w = 1 + next_random(mut seed) % 9;
+        edges.push([p, i, w]);
+    }
+    let q = 1 + next_random(mut seed) % 8;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        queries.push([u, v]);
+    }
+    (n, edges, queries)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges, queries);
+    expect(vec_eq(
+        weighted_median(n, edges, queries),
+        want), mut checks, mut failures);
+    expect(vec_eq(
+        Solution.weighted_median(n, edges,
+            queries), want),
+        mut checks, mut failures);
+    expect(vec_eq(
+        weighted_median_brute(n, edges,
+            queries), want),
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(vec_eq(weighted_median(2,
+        [[0, 1, 7]], [[1, 0], [0, 1]]),
+        [0, 1]), mut checks, mut failures);
+    expect(vec_eq(weighted_median(3,
+        [[0, 1, 2], [2, 0, 4]],
+        [[0, 1], [2, 0], [1, 2]]),
+        [1, 0, 2]), mut checks, mut failures);
+    expect(vec_eq(weighted_median(5,
+        [[0, 1, 2], [0, 2, 5], [1, 3, 1],
+         [2, 4, 3]], [[3, 4], [1, 2]]),
+        [2, 2]), mut checks, mut failures);
+    // P12: closed forms. A unit chain of n
+    // nodes answers n / 2 from the left end
+    // (the first node at distance at least
+    // (n - 1) / 2) and its mirror from the
+    // right. A star with one long arm answers
+    // the centre between the short leaves, and
+    // the long leaf itself from a short leaf
+    // once the arm outweighs the short edge.
+    for n in 2..12 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..n - 1 {
+            edges.push([i, i + 1, 1]);
+        }
+        expect(vec_eq(weighted_median(n,
+            edges, [[0, n - 1], [n - 1, 0]]),
+            [n / 2, n - 1 - n / 2]),
+            mut checks, mut failures);
+    }
+    let ws: Vec[i64] = [1, 2, 10];
+    for wi in 0..ws.len() {
+        let w = ws[wi];
+        let leaf = if w == 1 { 0 } else { 1 };
+        expect(vec_eq(weighted_median(4,
+            [[0, 1, w], [0, 2, 1], [0, 3, 1]],
+            [[2, 3], [2, 1], [1, 2]]),
+            [0, leaf, 0]),
+            mut checks, mut failures);
+    }
+    // P17: one node, and two nodes including
+    // self-queries.
+    expect(vec_eq(weighted_median(1, [],
+        [[0, 0]]), [0]),
+        mut checks, mut failures);
+    expect(vec_eq(weighted_median(2,
+        [[0, 1, 7]],
+        [[0, 1], [1, 0], [0, 0], [1, 1]]),
+        [1, 0, 0, 1]),
+        mut checks, mut failures);
+    // P18: at the 10^9 weight ceiling, and an
+    // exact halfway node.
+    expect(vec_eq(weighted_median(3,
+        [[0, 1, 1000000000],
+         [1, 2, 1000000000]],
+        [[0, 2], [2, 0]]), [1, 1]),
+        mut checks, mut failures);
+    expect(vec_eq(weighted_median(4,
+        [[0, 1, 1000000000],
+         [1, 2, 1000000000],
+         [2, 3, 1000000000]],
+        [[0, 3], [3, 0]]), [2, 1]),
+        mut checks, mut failures);
+    expect(vec_eq(weighted_median(3,
+        [[0, 1, 5], [1, 2, 5]],
+        [[0, 2], [2, 0]]), [1, 1]),
+        mut checks, mut failures);
+    let mut seed = 3585;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let edges = c.1;
+        let queries = c.2;
+        let snap_e = edges.clone();
+        let snap_q = queries.clone();
+        let want = oracle(n, edges, queries);
+        let star = weighted_median(n, edges,
+            queries);
+        let sol = Solution.weighted_median(
+            n, edges, queries);
+        let brute = weighted_median_brute(
+            n, edges, queries);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(vec_eq(star, want),
+            mut checks, mut failures);
+        expect(vec_eq(sol, want),
+            mut checks, mut failures);
+        expect(vec_eq(brute, want),
+            mut checks, mut failures);
+        expect(vec_eq(star, sol)
+            and vec_eq(sol, brute),
+            mut checks, mut failures);
+        // P6-P7: each answer is a node on the
+        // path, reaches half the total, and
+        // no earlier path node does.
+        let adj = oracle_adj(n, edges);
+        for qi in 0..queries.len() {
+            let u = queries[qi][0];
+            let v = queries[qi][1];
+            let a = star[qi];
+            let du = oracle_dist(adj, u);
+            let dv = oracle_dist(adj, v);
+            let total = du[v];
+            expect(a >= 0 and a < n
+                and du[a] + dv[a] == total,
+                mut checks, mut failures);
+            let mut pred_d: i64 = -1;
+            for x in 0..n {
+                if du[x] + dv[x] == total
+                        and du[x] < du[a]
+                        and du[x] > pred_d {
+                    pred_d = du[x];
+                }
+            }
+            expect(2 * du[a] >= total
+                and (pred_d == -1
+                    or 2 * pred_d < total),
+                mut checks, mut failures);
+        }
+        // P8: self-queries answer the node
+        // itself, total 0.
+        expect(vec_eq(weighted_median(n,
+            edges, [[0, 0], [n - 1, n - 1]]),
+            [0, n - 1]),
+            mut checks, mut failures);
+        // P9: scaling every weight by 3
+        // preserves every answer.
+        let mut scaled: Vec[Vec[i64]] = [];
+        for i in 0..edges.len() {
+            let e = ref edges[i];
+            scaled.push([e[0], e[1], e[2] * 3]);
+        }
+        expect(vec_eq(weighted_median(n,
+            scaled, queries), want),
+            mut checks, mut failures);
+        // P10: reversing the edge list and
+        // swapping every endpoint preserves
+        // every answer.
+        let mut flipped: Vec[Vec[i64]] = [];
+        for i in 0..edges.len() {
+            let e = ref edges[edges.len()
+                - 1 - i];
+            flipped.push([e[1], e[0], e[2]]);
+        }
+        expect(vec_eq(weighted_median(n,
+            flipped, queries), want),
+            mut checks, mut failures);
+        // P11: relabelling x to n - 1 - x
+        // maps answers the same way.
+        let mut redges: Vec[Vec[i64]] = [];
+        for i in 0..edges.len() {
+            let e = ref edges[i];
+            redges.push([n - 1 - e[0],
+                n - 1 - e[1], e[2]]);
+        }
+        let mut rqueries: Vec[Vec[i64]] = [];
+        for i in 0..queries.len() {
+            let qq = ref queries[i];
+            rqueries.push([n - 1 - qq[0],
+                n - 1 - qq[1]]);
+        }
+        let rans = weighted_median(n, redges,
+            rqueries);
+        let mut mapped: Vec[i64] = [];
+        for i in 0..rans.len() {
+            mapped.push(n - 1 - rans[i]);
+        }
+        expect(vec_eq(mapped, want),
+            mut checks, mut failures);
+        // P13: no arm mutated the inputs.
+        let mut same = edges.len()
+            == snap_e.len()
+            and queries.len() == snap_q.len();
+        for i in 0..edges.len() {
+            if not vec_eq(edges[i], snap_e[i]) {
+                same = false;
+            }
+        }
+        for i in 0..queries.len() {
+            if not vec_eq(queries[i],
+                    snap_q[i]) {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 1 and n <= 12
+            and edges.len() == n - 1
+            and queries.len() >= 1
+            and queries.len() <= 8;
+        for i in 0..edges.len() {
+            let e = ref edges[i];
+            if e[0] < 0 or e[0] >= n
+                    or e[1] < 0 or e[1] >= n
+                    or e[2] < 1 or e[2] > 9 {
+                domain = false;
+            }
+        }
+        for i in 0..queries.len() {
+            let qq = ref queries[i];
+            if qq[0] < 0 or qq[0] >= n
+                    or qq[1] < 0 or qq[1] >= n {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        for i in 0..want.len() {
+            check_oracle = fold_check(
+                check_oracle, want[i]);
+            check_star = fold_check(
+                check_star, star[i]);
+        }
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every parent-choice tree on 5
+    // nodes (node i attached to an earlier
+    // node; 1*2*3*4 = 24 trees, fixed weights
+    // 1, 3, 2, 5 by node), every ordered
+    // query pair, plus the structured cases,
+    // all arms against the oracle.
+    let mut all_q: Vec[Vec[i64]] = [];
+    for i in 0..5 {
+        for j in 0..5 {
+            all_q.push([i, j]);
+        }
+    }
+    for p1 in 0..1 {
+        for p2 in 0..2 {
+            for p3 in 0..3 {
+                for p4 in 0..4 {
+                    let edges: Vec[Vec[i64]] = [
+                        [p1, 1, 1],
+                        [p2, 2, 3],
+                        [p3, 3, 2],
+                        [p4, 4, 5],
+                    ];
+                    check_case(5, edges, all_q,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            Vec[Vec[i64]])] = [
+        (2, [[0, 1, 7]],
+            [[1, 0], [0, 1]]),
+        (3, [[0, 1, 2], [2, 0, 4]],
+            [[0, 1], [2, 0], [1, 2]]),
+        (5, [[0, 1, 2], [0, 2, 5],
+             [1, 3, 1], [2, 4, 3]],
+            [[3, 4], [1, 2]]),
+        (1, [], [[0, 0]]),
+        (4, [[0, 1, 1], [1, 2, 1],
+             [2, 3, 1]],
+            [[0, 3], [3, 0], [0, 2],
+             [1, 1]]),
+        (3, [[0, 1, 5], [1, 2, 5]],
+            [[0, 2], [2, 0]]),
+        (4, [[0, 1, 10], [0, 2, 1],
+             [0, 3, 1]],
+            [[1, 2], [2, 3], [2, 1]]),
+        (3, [[0, 1, 1000000000],
+             [1, 2, 1000000000]],
+            [[0, 2], [2, 0]]),
+        (4, [[0, 1, 100], [1, 2, 1],
+             [2, 3, 1]],
+            [[0, 3], [3, 0]]),
+        (3, [[0, 1, 3], [1, 2, 3]],
+            [[0, 2], [2, 0]]),
+        (5, [[0, 1, 2], [0, 2, 5],
+             [1, 3, 1], [2, 4, 3]],
+            [[0, 4], [4, 0], [3, 1],
+             [1, 3], [3, 3]]),
+        (3, [[0, 1, 2], [1, 2, 9]],
+            [[0, 2], [2, 0]]),
+        (6, [[0, 1, 4], [0, 2, 4],
+             [1, 3, 4], [2, 4, 4],
+             [4, 5, 4]],
+            [[3, 5], [5, 3], [3, 4]]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            cases[i].2, mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

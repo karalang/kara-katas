@@ -1,0 +1,504 @@
+// LeetCode #3588: Find Maximum Area of a
+// Triangle -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it fixes each axis-parallel
+// pair of points as a candidate base (not
+// just a group's extreme pair) and literally
+// scans every remaining point as the third
+// vertex, scoring base * perpendicular
+// distance -- no grouping maps, no sorting,
+// no global extremes, and no enumeration of
+// index triples with a cross product. Cases
+// are 1000 random cases from the LCG (seed
+// 3588, the same generation as the harness: n
+// in 3..10, unique points on the 6-by-6 grid
+// 1..6), an exhaustive sweep of every subset
+// of the 3-by-3 grid, the structured harness
+// cases, short and degenerate inputs, and
+// ceiling cases. The checksum folds each
+// oracle answer as check = (check * 131 +
+// (got + 1) % 1000000007) % 1000000007,
+// matching the harness.
+
+fn max_triangle_area(coords: ref Vec[Vec[i64]])
+        -> i64 {
+    if coords.len() < 3 {
+        return -1;
+    }
+    let mut by_x: Map[i64, (i64, i64)] =
+        Map.new();
+    let mut by_y: Map[i64, (i64, i64)] =
+        Map.new();
+    let mut min_x = coords[0][0];
+    let mut max_x = coords[0][0];
+    let mut min_y = coords[0][1];
+    let mut max_y = coords[0][1];
+    for p in coords.iter() {
+        let x = p[0];
+        let y = p[1];
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+        let ex = by_x.entry(x).or_insert((y, y));
+        if y < ex.0 {
+            ex.0 = y;
+        }
+        if y > ex.1 {
+            ex.1 = y;
+        }
+        let ey = by_y.entry(y).or_insert((x, x));
+        if x < ey.0 {
+            ey.0 = x;
+        }
+        if x > ey.1 {
+            ey.1 = x;
+        }
+    }
+    let mut best: i64 = 0;
+    for (x, span) in by_x.iter() {
+        let height =
+            (*x - min_x).max(max_x - *x);
+        let cand = (span.1 - span.0) * height;
+        if cand > best {
+            best = cand;
+        }
+    }
+    for (y, span) in by_y.iter() {
+        let height =
+            (*y - min_y).max(max_y - *y);
+        let cand = (span.1 - span.0) * height;
+        if cand > best {
+            best = cand;
+        }
+    }
+    if best == 0 {
+        -1
+    } else {
+        best
+    }
+}
+
+fn best_from_sorted(pts: ref Vec[(i64, i64)])
+        -> i64 {
+    let lo = pts[0].0;
+    let hi = pts[pts.len() - 1].0;
+    let mut best: i64 = 0;
+    let mut i: i64 = 0;
+    while i < pts.len() {
+        let key = pts[i].0;
+        let first = pts[i].1;
+        let mut last = first;
+        while i < pts.len() and pts[i].0 == key {
+            last = pts[i].1;
+            i += 1;
+        }
+        let height = (key - lo).max(hi - key);
+        let cand = (last - first) * height;
+        if cand > best {
+            best = cand;
+        }
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_triangle_area(
+            coords: ref Vec[Vec[i64]]) -> i64 {
+        if coords.len() < 3 {
+            return -1;
+        }
+        let mut pts: Vec[(i64, i64)] = [];
+        let mut swapped: Vec[(i64, i64)] = [];
+        for p in coords.iter() {
+            pts.push((p[0], p[1]));
+            swapped.push((p[1], p[0]));
+        }
+        pts.sort();
+        swapped.sort();
+        let best = best_from_sorted(pts)
+            .max(best_from_sorted(swapped));
+        if best == 0 {
+            -1
+        } else {
+            best
+        }
+    }
+}
+
+fn max_triangle_area_brute(
+        coords: ref Vec[Vec[i64]]) -> i64 {
+    let n = coords.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            let x1 = coords[i][0];
+            let y1 = coords[i][1];
+            let x2 = coords[j][0];
+            let y2 = coords[j][1];
+            for k in j + 1..n {
+                let x3 = coords[k][0];
+                let y3 = coords[k][1];
+                if x1 == x2 or x1 == x3
+                        or x2 == x3 or y1 == y2
+                        or y1 == y3 or y2 == y3 {
+                    let twice = ((x2 - x1)
+                        * (y3 - y1)
+                        - (x3 - x1) * (y2 - y1))
+                        .abs();
+                    if twice > best {
+                        best = twice;
+                    }
+                }
+            }
+        }
+    }
+    if best == 0 {
+        -1
+    } else {
+        best
+    }
+}
+
+fn oracle(coords: ref Vec[Vec[i64]]) -> i64 {
+    let n = coords.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            if coords[i][0] == coords[j][0] {
+                let base = (coords[i][1]
+                    - coords[j][1]).abs();
+                for k in 0..n {
+                    if k != i and k != j {
+                        let cand = base
+                            * (coords[k][0]
+                            - coords[i][0]).abs();
+                        if cand > best {
+                            best = cand;
+                        }
+                    }
+                }
+            }
+            if coords[i][1] == coords[j][1] {
+                let base = (coords[i][0]
+                    - coords[j][0]).abs();
+                for k in 0..n {
+                    if k != i and k != j {
+                        let cand = base
+                            * (coords[k][1]
+                            - coords[i][1]).abs();
+                        if cand > best {
+                            best = cand;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if best == 0 {
+        -1
+    } else {
+        best
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + (got + 1) % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 3 + next_random(mut seed) % 8;
+    let mut pts: Vec[Vec[i64]] = [];
+    while pts.len() < n {
+        let x = 1 + next_random(mut seed) % 6;
+        let y = 1 + next_random(mut seed) % 6;
+        let mut seen = false;
+        for i in 0..pts.len() {
+            if pts[i][0] == x
+                    and pts[i][1] == y {
+                seen = true;
+            }
+        }
+        if not seen {
+            pts.push([x, y]);
+        }
+    }
+    pts
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(coords: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(coords);
+    expect(max_triangle_area(coords) == want,
+        mut checks, mut failures);
+    expect(Solution.max_triangle_area(coords)
+        == want, mut checks,
+        mut failures);
+    expect(max_triangle_area_brute(coords)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(max_triangle_area(
+        [[1, 1], [1, 2], [3, 2], [3, 3]]) == 2,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 1], [2, 2], [3, 3]]) == -1,
+        mut checks, mut failures);
+    // P17: fewer than three points, collinear
+    // points on either axis, and points with no
+    // shared x or y all answer -1 -- an
+    // axis-parallel side alone is not enough
+    // when every third point lies on its line
+    // (zero area is invalid).
+    let empty: Vec[Vec[i64]] = [];
+    expect(max_triangle_area(empty) == -1,
+        mut checks, mut failures);
+    expect(max_triangle_area([[5, 5]]) == -1,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 1], [1, 2]]) == -1,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[2, 1], [2, 5], [2, 9], [2, 3]]) == -1,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 2], [5, 2], [9, 2], [3, 2]]) == -1,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 1], [2, 3], [4, 4], [5, 6]]) == -1,
+        mut checks, mut failures);
+    // P18: at the ceiling, a base of 999999
+    // with height 999999 answers 999999^2, a
+    // unit-wide ceiling-tall triangle answers
+    // 999999, and the full ceiling square
+    // answers 999999^2 either way.
+    expect(max_triangle_area(
+        [[1, 1], [1, 1000000], [1000000, 1]])
+        == 999998000001,
+        mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 1], [2, 1], [2, 1000000]])
+        == 999999, mut checks, mut failures);
+    expect(max_triangle_area(
+        [[1, 1], [1, 1000000], [1000000, 1],
+         [1000000, 1000000]])
+        == 999998000001,
+        mut checks, mut failures);
+    let mut seed = 3588;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let pts = random_case(mut seed);
+        let n = pts.len();
+        let snapshot = pts.clone();
+        let want = oracle(pts);
+        let star = max_triangle_area(pts);
+        let sol =
+            Solution.max_triangle_area(pts);
+        let brute =
+            max_triangle_area_brute(pts);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- the answer is -1 or a
+        // positive twice-area no larger than
+        // the bounding box's span product
+        // (base and height each fit inside one
+        // span), and never the invalid 0.
+        let mut min_x = pts[0][0];
+        let mut max_x = pts[0][0];
+        let mut min_y = pts[0][1];
+        let mut max_y = pts[0][1];
+        for i in 0..n {
+            min_x = min_x.min(pts[i][0]);
+            max_x = max_x.max(pts[i][0]);
+            min_y = min_y.min(pts[i][1]);
+            max_y = max_y.max(pts[i][1]);
+        }
+        expect(star == -1
+            or (star >= 1
+            and star <= (max_x - min_x)
+            * (max_y - min_y)),
+            mut checks, mut failures);
+        // P7: reversing the point order
+        // preserves the answer.
+        let mut rev: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            rev.push(pts[n - 1 - i].clone());
+        }
+        expect(max_triangle_area(rev) == star,
+            mut checks, mut failures);
+        // P8: translating every point by
+        // (+7, +11) preserves the answer.
+        let mut moved: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            moved.push([pts[i][0] + 7,
+                pts[i][1] + 11]);
+        }
+        expect(max_triangle_area(moved) == star,
+            mut checks, mut failures);
+        // P9: scaling x by 3 and y by 2
+        // multiplies a positive answer by 6
+        // and keeps -1 at -1.
+        let mut scaled: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            scaled.push([pts[i][0] * 3,
+                pts[i][1] * 2]);
+        }
+        let mut want_scaled: i64 = -1;
+        if star > 0 {
+            want_scaled = star * 6;
+        }
+        expect(max_triangle_area(scaled)
+            == want_scaled,
+            mut checks, mut failures);
+        // P10: reflecting x to 100 - x
+        // preserves the answer.
+        let mut flipped: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            flipped.push([100 - pts[i][0],
+                pts[i][1]]);
+        }
+        expect(max_triangle_area(flipped)
+            == star, mut checks, mut failures);
+        // P11: swapping x and y (transposing
+        // the plane) preserves the answer,
+        // vertical and horizontal sides
+        // exchanging roles.
+        let mut swapped: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            swapped.push([pts[i][1], pts[i][0]]);
+        }
+        expect(max_triangle_area(swapped)
+            == star, mut checks, mut failures);
+        // P12: appending a point never hurts
+        // -- every old triangle remains, so
+        // the answer can only grow (or leave
+        // -1 behind).
+        let mut appended = pts.clone();
+        appended.push([100, 101]);
+        expect(max_triangle_area(appended)
+            >= star, mut checks, mut failures);
+        // P13: no arm mutated the input.
+        let mut same = pts.len()
+            == snapshot.len();
+        for i in 0..n {
+            if pts[i][0] != snapshot[i][0]
+                    or pts[i][1]
+                    != snapshot[i][1] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain: n in 3..10, unique
+        // points with coordinates in 1..6.
+        let mut domain = n >= 3 and n <= 10;
+        for i in 0..n {
+            if pts[i][0] < 1 or pts[i][0] > 6
+                    or pts[i][1] < 1
+                    or pts[i][1] > 6 {
+                domain = false;
+            }
+            for j in i + 1..n {
+                if pts[i][0] == pts[j][0]
+                        and pts[i][1]
+                        == pts[j][1] {
+                    domain = false;
+                }
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every subset of the 3-by-3 grid,
+    // plus the structured cases, all arms
+    // against the oracle.
+    let mut grid: Vec[Vec[i64]] = [];
+    for gy in 1..4 {
+        for gx in 1..4 {
+            grid.push([gx, gy]);
+        }
+    }
+    for mask in 0..512 {
+        let mut pts: Vec[Vec[i64]] = [];
+        let mut m = mask;
+        for b in 0..9 {
+            if m % 2 == 1 {
+                pts.push(grid[b].clone());
+            }
+            m = m / 2;
+        }
+        check_case(pts, mut checks,
+            mut failures);
+    }
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 1], [1, 2], [3, 2], [3, 3]],
+        [[1, 1], [2, 2], [3, 3]],
+        [[1, 1], [1, 4], [5, 1]],
+        [[1, 1], [6, 1], [3, 4]],
+        [[2, 1], [2, 5], [2, 9]],
+        [[1, 2], [5, 2], [9, 2]],
+        [[1, 1], [2, 3], [4, 4]],
+        [[1, 1], [1, 3], [2, 1]],
+        [[1, 1], [1, 3], [3, 1], [3, 3]],
+        [[1, 1], [1, 2], [11, 1], [11, 2]],
+        [[1, 1], [1, 11], [2, 6], [4, 6]],
+        [[1, 1], [3, 1], [3, 4], [6, 2]],
+        [[1, 1], [1, 1000000], [1000000, 1]],
+        [[1, 1], [2, 1], [2, 1000000]],
+        [[1, 2], [3, 2], [2, 5], [2, 6]],
+        [[5, 1], [5, 2], [5, 9], [1, 5]],
+        [[1, 1], [1, 5], [4, 1], [4, 5], [2, 3]],
+        [[1, 1], [1, 11], [10, 1], [10, 2],
+         [6, 6]],
+        [[1, 1], [1, 2]],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,287 @@
+// LeetCode #3585: Find Weighted Median Node
+// in Tree -- the star arm. Root the tree at 0
+// and preprocess binary lifting: depth, the
+// weighted distance from the root, and
+// up[v][k], the 2^k-th ancestor of v (17
+// levels cover depth up to 10^5). For a query
+// (u, v) let w be the lowest common ancestor
+// and total the path length; the answer is
+// the first node x on the path from u with
+// 2 * dist(u, x) >= total, i.e. dist(u, x) >=
+// need where need = (total + 1) / 2. If need
+// is reached on the way up from u to w, greedy
+// lifting climbs from u while the landing node
+// is still strictly short of need, and the
+// answer is that node's parent -- the step
+// that first reaches or crosses the halfway
+// point. Otherwise the answer lies on the way
+// down from w to v, and greedy lifting climbs
+// from v while the landing node still reaches
+// need, stopping at the highest such node. A
+// self-query has total 0 and need 0, so u
+// itself qualifies and is returned at once.
+// O((n + q) log n) time, O(n log n) space.
+// Distances reach 10^5 * 10^9 = 10^14, inside
+// i64 even doubled.
+
+fn star_lca(up: ref Vec[Vec[i64]],
+        depth: ref Vec[i64],
+        a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    if depth[a] < depth[b] {
+        let t = a;
+        a = b;
+        b = t;
+    }
+    let mut diff = depth[a] - depth[b];
+    let mut k: i64 = 0;
+    while diff > 0 {
+        if diff % 2 == 1 {
+            a = up[a][k];
+        }
+        diff = diff / 2;
+        k += 1;
+    }
+    if a == b {
+        return a;
+    }
+    for kk in 0..17 {
+        let j = 16 - kk;
+        if up[a][j] != -1
+                and up[a][j] != up[b][j] {
+            a = up[a][j];
+            b = up[b][j];
+        }
+    }
+    up[a][0]
+}
+
+fn weighted_median(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        return ans;
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let e = ref edges[i];
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut depth: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut dist: Vec[i64] = Vec.filled(n, 0);
+    let mut up: Vec[Vec[i64]] =
+        Vec.filled(n, Vec.filled(17, -1));
+    depth[0] = 0;
+    let mut stack: Vec[i64] = [0];
+    while let Some(cur) = stack.pop() {
+        for i in 0..adj[cur].len() {
+            let e = adj[cur][i];
+            if depth[e.0] == -1 {
+                depth[e.0] = depth[cur] + 1;
+                dist[e.0] = dist[cur] + e.1;
+                up[e.0][0] = cur;
+                stack.push(e.0);
+            }
+        }
+    }
+    for k in 1..17 {
+        for v in 0..n {
+            let mid = up[v][k - 1];
+            if mid != -1 {
+                up[v][k] = up[mid][k - 1];
+            }
+        }
+    }
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let v = queries[qi][1];
+        if u == v {
+            ans.push(u);
+        } else {
+            let w = star_lca(up, depth, u, v);
+            let total = dist[u] + dist[v]
+                - 2 * dist[w];
+            let need = (total + 1) / 2;
+            let up_len = dist[u] - dist[w];
+            if need <= up_len {
+                let mut cur = u;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and dist[u]
+                            - dist[anc] < need {
+                        cur = anc;
+                    }
+                }
+                ans.push(up[cur][0]);
+            } else {
+                let target = dist[w]
+                    + (need - up_len);
+                let mut cur = v;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and depth[anc]
+                            >= depth[w]
+                            and dist[anc]
+                            >= target {
+                        cur = anc;
+                    }
+                }
+                ans.push(cur);
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README. Then extras: a single node
+// queried against itself (total 0, so the
+// node itself qualifies); a unit chain of
+// four in both directions, a length-2 query,
+// and a self-query; two edges of 5 meeting
+// exactly at the halfway node; a star whose
+// long arm crosses the halfway point in one
+// step; two edges at the 10^9 weight ceiling;
+// a long first edge that swallows the halfway
+// point from one side and not the other; two
+// edges of 3 meeting exactly in the middle;
+// the third example's tree with ancestor,
+// descendant and self queries; an odd total
+// whose halfway point falls inside an edge;
+// and a balanced tree where the answer is the
+// root from one side and off-root from the
+// other. Answers are flattened across cases
+// and printed space-separated on the first
+// line. Then a big case: a chain of 90 nodes
+// with weights cycling 1..7, every ordered
+// pair queried (8100 answers folded). And
+// 1000 random cases from the LCG (seed 3585):
+// n uniform in 1..12, each node i > 0 attached
+// to a uniform earlier node with weight
+// uniform in 1..9, and 1..8 queries with
+// uniform endpoints (self-queries included).
+// Every checksum folds each answer as check =
+// (check * 131 + (got + 1) % 1000000007) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + (got + 1) % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]],
+            Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let p = next_random(mut seed) % i;
+        let w = 1 + next_random(mut seed) % 9;
+        edges.push([p, i, w]);
+    }
+    let q = 1 + next_random(mut seed) % 8;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        queries.push([u, v]);
+    }
+    (n, edges, queries)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            Vec[Vec[i64]])] = [
+        (2, [[0, 1, 7]],
+            [[1, 0], [0, 1]]),
+        (3, [[0, 1, 2], [2, 0, 4]],
+            [[0, 1], [2, 0], [1, 2]]),
+        (5, [[0, 1, 2], [0, 2, 5],
+             [1, 3, 1], [2, 4, 3]],
+            [[3, 4], [1, 2]]),
+        (1, [], [[0, 0]]),
+        (4, [[0, 1, 1], [1, 2, 1],
+             [2, 3, 1]],
+            [[0, 3], [3, 0], [0, 2],
+             [1, 1]]),
+        (3, [[0, 1, 5], [1, 2, 5]],
+            [[0, 2], [2, 0]]),
+        (4, [[0, 1, 10], [0, 2, 1],
+             [0, 3, 1]],
+            [[1, 2], [2, 3], [2, 1]]),
+        (3, [[0, 1, 1000000000],
+             [1, 2, 1000000000]],
+            [[0, 2], [2, 0]]),
+        (4, [[0, 1, 100], [1, 2, 1],
+             [2, 3, 1]],
+            [[0, 3], [3, 0]]),
+        (3, [[0, 1, 3], [1, 2, 3]],
+            [[0, 2], [2, 0]]),
+        (5, [[0, 1, 2], [0, 2, 5],
+             [1, 3, 1], [2, 4, 3]],
+            [[0, 4], [4, 0], [3, 1],
+             [1, 3], [3, 3]]),
+        (3, [[0, 1, 2], [1, 2, 9]],
+            [[0, 2], [2, 0]]),
+        (6, [[0, 1, 4], [0, 2, 4],
+             [1, 3, 4], [2, 4, 4],
+             [4, 5, 4]],
+            [[3, 5], [5, 3], [3, 4]]),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let got = weighted_median(cases[i].0,
+            cases[i].1, cases[i].2);
+        for j in 0..got.len() {
+            shown.push(got[j]);
+        }
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big_edges: Vec[Vec[i64]] = [];
+    for i in 0..89 {
+        big_edges.push([i, i + 1, i % 7 + 1]);
+    }
+    let mut big_queries: Vec[Vec[i64]] = [];
+    for i in 0..90 {
+        for j in 0..90 {
+            big_queries.push([i, j]);
+        }
+    }
+    let big_got = weighted_median(90, big_edges,
+        big_queries);
+    let mut big: i64 = 0;
+    for i in 0..big_got.len() {
+        big = fold_check(big, big_got[i]);
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3585;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let got = weighted_median(c.0, c.1, c.2);
+        for i in 0..got.len() {
+            check = fold_check(check, got[i]);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,170 @@
+// Bench for LeetCode #3585: the star arm on 5 cases of
+// n = 20000 nodes with 20000 queries each,
+// generated in the loop from the LCG (seed
+// 3585, continuing across cases): node i > 0
+// attaches to a uniform earlier node with
+// weight uniform in 1..1000000 (a random
+// recursive tree, expected depth O(log n)),
+// and query endpoints are uniform. Generation
+// is inside the timed region for every
+// implementation. The sink folds every answer
+// as check = (check * 131 + (got + 1) %
+// 1000000007) % 1000000007 and prints
+// "5 cases: checksum N".
+
+fn star_lca(up: ref Vec[Vec[i64]],
+        depth: ref Vec[i64],
+        a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    if depth[a] < depth[b] {
+        let t = a;
+        a = b;
+        b = t;
+    }
+    let mut diff = depth[a] - depth[b];
+    let mut k: i64 = 0;
+    while diff > 0 {
+        if diff % 2 == 1 {
+            a = up[a][k];
+        }
+        diff = diff / 2;
+        k += 1;
+    }
+    if a == b {
+        return a;
+    }
+    for kk in 0..17 {
+        let j = 16 - kk;
+        if up[a][j] != -1
+                and up[a][j] != up[b][j] {
+            a = up[a][j];
+            b = up[b][j];
+        }
+    }
+    up[a][0]
+}
+
+fn weighted_median(n: i64,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    if n == 0 {
+        return ans;
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let e = ref edges[i];
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], e[2]));
+    }
+    let mut depth: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut dist: Vec[i64] = Vec.filled(n, 0);
+    let mut up: Vec[Vec[i64]] =
+        Vec.filled(n, Vec.filled(17, -1));
+    depth[0] = 0;
+    let mut stack: Vec[i64] = [0];
+    while let Some(cur) = stack.pop() {
+        for i in 0..adj[cur].len() {
+            let e = adj[cur][i];
+            if depth[e.0] == -1 {
+                depth[e.0] = depth[cur] + 1;
+                dist[e.0] = dist[cur] + e.1;
+                up[e.0][0] = cur;
+                stack.push(e.0);
+            }
+        }
+    }
+    for k in 1..17 {
+        for v in 0..n {
+            let mid = up[v][k - 1];
+            if mid != -1 {
+                up[v][k] = up[mid][k - 1];
+            }
+        }
+    }
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let v = queries[qi][1];
+        if u == v {
+            ans.push(u);
+        } else {
+            let w = star_lca(up, depth, u, v);
+            let total = dist[u] + dist[v]
+                - 2 * dist[w];
+            let need = (total + 1) / 2;
+            let up_len = dist[u] - dist[w];
+            if need <= up_len {
+                let mut cur = u;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and dist[u]
+                            - dist[anc] < need {
+                        cur = anc;
+                    }
+                }
+                ans.push(up[cur][0]);
+            } else {
+                let target = dist[w]
+                    + (need - up_len);
+                let mut cur = v;
+                for kk in 0..17 {
+                    let j = 16 - kk;
+                    let anc = up[cur][j];
+                    if anc != -1
+                            and depth[anc]
+                            >= depth[w]
+                            and dist[anc]
+                            >= target {
+                        cur = anc;
+                    }
+                }
+                ans.push(cur);
+            }
+        }
+    }
+    ans
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 3585;
+    let mut check: i64 = 0;
+    for _case in 0..5 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 1..20000 {
+            let p = next_random(mut seed) % i;
+            let w = 1
+                + next_random(mut seed)
+                % 1000000;
+            edges.push([p, i, w]);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for _i in 0..20000 {
+            let u = next_random(mut seed)
+                % 20000;
+            let v = next_random(mut seed)
+                % 20000;
+            queries.push([u, v]);
+        }
+        let got = weighted_median(20000,
+            edges, queries);
+        for i in 0..got.len() {
+            check = (check * 131
+                + (got[i] + 1) % 1000000007)
+                % 1000000007;
+        }
+    }
+    println(f"5 cases: checksum {check}");
+}
