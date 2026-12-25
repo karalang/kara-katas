@@ -1,0 +1,518 @@
+// LeetCode #3597: Partition String --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it keeps the
+// seen segments in a sorted list and
+// decides membership by binary search,
+// inserting each newly emitted segment
+// at its sorted position -- no hashing
+// as in the star arm's Set[String], no
+// trie walk as in the Solution arm, and
+// no front-to-back scan as in the brute
+// arm. Cases are 1000 random cases from
+// the LCG (seed 3597, the same
+// generation as the harness: length
+// uniform in 1..40, letters uniform in
+// "a".."d"), an exhaustive sweep of
+// every string over "a".."b" of length
+// 1..8 and over "a".."c" of length
+// 1..6, the structured harness cases
+// including the empty string, and
+// ceiling-length inputs (the star and
+// Solution arms only -- the brute arm
+// and the oracle are not fed those).
+// The checksum folds each oracle answer
+// as in the harness.
+
+fn partition_string(s: String) -> Vec[String] {
+    let mut seen: Set[String] = Set.new();
+    let mut ans: Vec[String] = [];
+    let mut cur = String.new();
+    for c in s.chars() {
+        cur.push(c);
+        if not seen.contains(cur) {
+            seen.insert(cur.clone());
+            ans.push(cur.clone());
+            cur = String.new();
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn partition_string(s: String)
+            -> Vec[String] {
+        let mut children: Vec[Vec[i64]] =
+            [Vec.filled(26, -1)];
+        let mut terminal: Vec[bool] = [false];
+        let mut ans: Vec[String] = [];
+        let chars: Vec[char] =
+            s.chars().collect();
+        let mut node: i64 = 0;
+        let mut start: i64 = 0;
+        for i in 0..chars.len() {
+            let k = chars[i] as i64 - 97;
+            if children[node][k] == -1 {
+                children[node][k] =
+                    children.len();
+                children.push(Vec.filled(26, -1));
+                terminal.push(false);
+            }
+            node = children[node][k];
+            if not terminal[node] {
+                terminal[node] = true;
+                ans.push(
+                    s[start..i + 1].to_string());
+                node = 0;
+                start = i + 1;
+            }
+        }
+        ans
+    }
+}
+
+fn partition_string_brute(s: String)
+        -> Vec[String] {
+    let mut seen: Vec[String] = [];
+    let mut ans: Vec[String] = [];
+    let mut cur = String.new();
+    for c in s.chars() {
+        cur.push(c);
+        let mut found = false;
+        for prev in seen.iter() {
+            if *prev == cur {
+                found = true;
+            }
+        }
+        if not found {
+            seen.push(cur.clone());
+            ans.push(cur.clone());
+            cur = String.new();
+        }
+    }
+    ans
+}
+
+fn oracle(s: String) -> Vec[String] {
+    let mut seen: Vec[String] = [];
+    let mut ans: Vec[String] = [];
+    let mut cur = String.new();
+    for c in s.chars() {
+        cur.push(c);
+        let mut lo: i64 = 0;
+        let mut hi = seen.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if seen[mid] < cur {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let found = lo < seen.len()
+            and seen[lo] == cur;
+        if not found {
+            seen.insert(lo, cur.clone());
+            ans.push(cur.clone());
+            cur = String.new();
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_ans(check: i64,
+        ans: ref Vec[String]) -> i64 {
+    let mut c = fold(check, ans.len());
+    for seg in ans.iter() {
+        c = fold(c, seg.len());
+        for ch in seg.chars() {
+            c = fold(c, ch as i64 - 96);
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 40;
+    let mut s = String.new();
+    for _i in 0..n {
+        let k = next_random(mut seed) % 4;
+        s.push(char.try_from(97 + k).unwrap());
+    }
+    s
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s);
+    expect(partition_string(s) == want,
+        mut checks, mut failures);
+    expect(Solution.partition_string(s)
+        == want, mut checks, mut failures);
+    expect(partition_string_brute(s) == want,
+        mut checks, mut failures);
+}
+
+fn concat(ans: ref Vec[String]) -> String {
+    let mut out = String.new();
+    for seg in ans.iter() {
+        out.push_str(seg);
+    }
+    out
+}
+
+fn total_len(ans: ref Vec[String]) -> i64 {
+    let mut total: i64 = 0;
+    for seg in ans.iter() {
+        total += seg.len();
+    }
+    total
+}
+
+fn distinct(ans: ref Vec[String]) -> bool {
+    for i in 0..ans.len() {
+        for j in i + 1..ans.len() {
+            if ans[i] == ans[j] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn nonempty_lowercase(
+        ans: ref Vec[String]) -> bool {
+    for seg in ans.iter() {
+        if seg.len() == 0 {
+            return false;
+        }
+        for ch in seg.chars() {
+            if ch < 'a' or ch > 'z' {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn proper_prefixes_seen(
+        ans: ref Vec[String]) -> bool {
+    for i in 0..ans.len() {
+        let seg = ans[i].clone();
+        for l in 1..seg.len() {
+            let prefix =
+                seg[0..l].to_string();
+            let mut found = false;
+            for j in 0..i {
+                if ans[j] == prefix {
+                    found = true;
+                }
+            }
+            if not found {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn tail_empty_or_seen(s: ref String,
+        ans: ref Vec[String]) -> bool {
+    let used = total_len(ans);
+    if used == s.len() {
+        return true;
+    }
+    let tail = s[used..s.len()].to_string();
+    for seg in ans.iter() {
+        if *seg == tail {
+            return true;
+        }
+    }
+    false
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(partition_string(
+        "abbccccd".to_string())
+        == ["a".to_string(), "b".to_string(),
+            "bc".to_string(), "c".to_string(),
+            "cc".to_string(), "d".to_string()],
+        mut checks, mut failures);
+    expect(partition_string("aaaa".to_string())
+        == ["a".to_string(), "aa".to_string()],
+        mut checks, mut failures);
+    let mut seed = 3597;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        let want = oracle(s);
+        let star = partition_string(s);
+        let sol = Solution.partition_string(
+            s);
+        let brute = partition_string_brute(
+            s);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: segments are pairwise distinct
+        // -- a segment is emitted only when
+        // unseen.
+        expect(distinct(star),
+            mut checks, mut failures);
+        // P7: the segments concatenate to a
+        // prefix of the input, in order.
+        let joined = concat(star);
+        expect(joined.len() <= s.len()
+            and s[0..joined.len()].to_string()
+                == joined,
+            mut checks, mut failures);
+        // P8: the dropped trailing partial
+        // segment is empty or was already
+        // seen -- had it been unseen, its
+        // last character would have emitted
+        // it.
+        expect(tail_empty_or_seen(s, star),
+            mut checks, mut failures);
+        // P9: every segment is nonempty and
+        // lowercase.
+        expect(nonempty_lowercase(star),
+            mut checks, mut failures);
+        // P10: segment lengths sum to at most
+        // the input length, and there are at
+        // most as many segments as letters.
+        expect(total_len(star) <= s.len()
+            and star.len() <= s.len(),
+            mut checks, mut failures);
+        // P11: the first segment is the first
+        // letter alone -- nothing has been
+        // seen yet, so it is emitted at once.
+        expect(star.len() >= 1
+            and star[0].len() == 1
+            and star[0]
+                == s[0..1].to_string(),
+            mut checks, mut failures);
+        // P12: every proper prefix of every
+        // segment is an earlier segment -- it
+        // was the current segment at some
+        // step and was not emitted then
+        // because it had been seen.
+        expect(proper_prefixes_seen(star),
+            mut checks, mut failures);
+        // P13: boundary metamorphism -- the
+        // concatenation of the segments ends
+        // exactly at a segment boundary, and
+        // appending the first segment (already
+        // seen, with all its proper prefixes
+        // seen) there emits nothing new: it
+        // is built and dropped as the tail.
+        let mut boundary = joined.clone();
+        let first = star[0].clone();
+        boundary.push_str(first);
+        expect(partition_string(boundary)
+            == star,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain, length 1..40 over
+        // "a".."d".
+        let mut in_domain = s.len() >= 1
+            and s.len() <= 40;
+        for ch in s.chars() {
+            if ch < 'a' or ch > 'd' {
+                in_domain = false;
+            }
+        }
+        expect(in_domain,
+            mut checks, mut failures);
+        check_oracle = fold_ans(check_oracle, want);
+        check_star = fold_ans(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: exhaustive sweeps -- every string
+    // over "a".."b" of length 1..8, and
+    // every string over "a".."c" of length
+    // 1..6, all arms against the oracle.
+    for len in 1..9 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 2;
+        }
+        for mask in 0..total {
+            let mut s = String.new();
+            let mut rest = mask;
+            for _i in 0..len {
+                let k = rest % 2;
+                rest /= 2;
+                s.push(char.try_from(97 + k)
+                    .unwrap());
+            }
+            check_case(s, mut checks,
+                mut failures);
+        }
+    }
+    for len in 1..7 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut s = String.new();
+            let mut rest = code;
+            for _i in 0..len {
+                let k = rest % 3;
+                rest /= 3;
+                s.push(char.try_from(97 + k)
+                    .unwrap());
+            }
+            check_case(s, mut checks,
+                mut failures);
+        }
+    }
+    // P17 (structured half): the harness
+    // cases, the empty string included, all
+    // arms against the oracle.
+    let cases: Vec[String] = [
+        "abbccccd".to_string(),
+        "aaaa".to_string(),
+        "a".to_string(),
+        "z".to_string(),
+        "aa".to_string(),
+        "aaa".to_string(),
+        "abc".to_string(),
+        "abca".to_string(),
+        "abab".to_string(),
+        "aaaaa".to_string(),
+        "aaaaaa".to_string(),
+        "abcab".to_string(),
+        "zyx".to_string(),
+        "".to_string(),
+        "aab".to_string(),
+        "aaabaaa".to_string(),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].clone(),
+            mut checks, mut failures);
+    }
+    // P17 (ceiling half): a ceiling-length
+    // input, 100000 letters uniform in
+    // "a".."z" from the LCG seeded 3597 (the
+    // bench workload's first case), on the
+    // star and Solution arms -- they agree,
+    // the segments concatenate to a prefix
+    // with an empty-or-seen tail, and the
+    // segment count is the bench case's
+    // 28780. The brute arm and oracle are
+    // not fed this input.
+    let mut ceil_seed = 3597;
+    let mut ceiling = String.new();
+    for _i in 0..100000 {
+        let k = next_random(mut ceil_seed) % 26;
+        ceiling.push(char.try_from(97 + k)
+            .unwrap());
+    }
+    let ceil_star = partition_string(
+        ceiling);
+    let ceil_sol = Solution.partition_string(
+        ceiling);
+    expect(ceil_star == ceil_sol,
+        mut checks, mut failures);
+    expect(ceil_star.len() == 28780,
+        mut checks, mut failures);
+    let ceil_joined = concat(ceil_star);
+    expect(ceil_joined.len() <= ceiling.len()
+        and ceiling[0..ceil_joined.len()]
+            .to_string() == ceil_joined,
+        mut checks, mut failures);
+    expect(tail_empty_or_seen(ceiling,
+        ceil_star), mut checks, mut failures);
+    // P17 (ceiling, single letter): "a"
+    // repeated 100000 times on the Solution
+    // arm -- segments of lengths 1, 2, ...,
+    // 446 (their lengths sum to 99681), the
+    // trailing 319 letters dropped. The
+    // star arm is not fed this input: it
+    // hashes a current segment hundreds of
+    // letters long at every step.
+    let mut a_ceiling = String.new();
+    for _i in 0..100000 {
+        a_ceiling.push('a');
+    }
+    let a_ans = Solution.partition_string(
+        a_ceiling);
+    expect(a_ans.len() == 446,
+        mut checks, mut failures);
+    expect(total_len(a_ans) == 99681,
+        mut checks, mut failures);
+    expect(a_ans[445].len() == 446,
+        mut checks, mut failures);
+    // P18: structured exact answers -- "a"
+    // repeated 500 times gives 31 segments
+    // of lengths 1..31; the alphabet once
+    // gives its 26 letters as singles;
+    // "abc" repeated 300 times gives 71
+    // segments.
+    let mut a500 = String.new();
+    for _i in 0..500 {
+        a500.push('a');
+    }
+    let a500_ans = partition_string(a500);
+    let mut triangular = a500_ans.len() == 31;
+    for i in 0..a500_ans.len() {
+        if a500_ans[i].len() != i + 1 {
+            triangular = false;
+        }
+    }
+    expect(triangular, mut checks, mut failures);
+    let alphabet = partition_string(
+        "abcdefghijklmnopqrstuvwxyz"
+            .to_string());
+    expect(alphabet.len() == 26
+        and total_len(alphabet) == 26,
+        mut checks, mut failures);
+    let mut abc = String.new();
+    for _i in 0..300 {
+        abc.push_str("abc");
+    }
+    expect(partition_string(abc).len() == 71,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

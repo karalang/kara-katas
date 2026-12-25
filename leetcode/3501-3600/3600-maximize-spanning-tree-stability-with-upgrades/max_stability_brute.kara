@@ -1,0 +1,326 @@
+// LeetCode #3600: Maximize Spanning
+// Tree Stability with Upgrades -- the
+// brute arm: the statement literally.
+// Edges are [u, v, s, must]: must
+// edges are in every spanning tree
+// and cannot be upgraded; up to k
+// optional edges of the tree may be
+// doubled, each at most once;
+// maximize the tree's minimum
+// strength after upgrades, or -1 when
+// no spanning tree contains the must
+// edges.
+//
+// Enumerate every subset of the
+// optional edges of the size a tree
+// still needs (n - 1 minus the must
+// count) as a bitmask. A subset
+// together with all must edges is a
+// spanning tree exactly when it has
+// n - 1 edges -- which the size
+// already guarantees -- and connects
+// all n nodes, checked by a stack
+// walk over the adjacency of the
+// chosen edges; a must cycle or a
+// disconnected choice fails that walk
+// or the edge count. For each tree,
+// enumerate every upgrade subset of
+// the chosen optional edges with at
+// most k bits, as submasks of the
+// tree mask, and score the tree by
+// its weakest edge after doubling
+// the upgraded ones (must edges are
+// never doubled). The best score over
+// all trees and upgrade subsets is
+// the answer, -1 when no subset
+// forms a tree. Nothing about
+// thresholds, Kruskal order, or
+// greedy upgrade spending is assumed.
+// Exponential in the optional edge
+// count -- only small graphs, which
+// is all the harness feeds it. Inputs
+// below the constraint floor (n < 2
+// or k < 0) answer -1.
+
+fn brute_bits(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut count: i64 = 0;
+    while x > 0 {
+        count += x % 2;
+        x /= 2;
+    }
+    count
+}
+
+fn max_stability_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n < 2 or k < 0 {
+        return -1;
+    }
+    let mut must_idx: Vec[i64] = [];
+    let mut opt_idx: Vec[i64] = [];
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            must_idx.push(i);
+        } else {
+            opt_idx.push(i);
+        }
+    }
+    let need = n - 1 - must_idx.len();
+    if need < 0 or need > opt_idx.len() {
+        return -1;
+    }
+    let mut best: i64 = -1;
+    let total = 1 << opt_idx.len();
+    for mask in 0..total {
+        if brute_bits(mask) != need {
+            continue;
+        }
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for t in 0..must_idx.len() {
+            let e = must_idx[t];
+            adj[edges[e][0]].push(edges[e][1]);
+            adj[edges[e][1]].push(edges[e][0]);
+        }
+        for t in 0..opt_idx.len() {
+            if (mask >> t) % 2 == 1 {
+                let e = opt_idx[t];
+                adj[edges[e][0]]
+                    .push(edges[e][1]);
+                adj[edges[e][1]]
+                    .push(edges[e][0]);
+            }
+        }
+        let mut seen: Vec[bool] =
+            Vec.filled(n, false);
+        let mut stack: Vec[i64] = [0];
+        seen[0] = true;
+        let mut reached: i64 = 0;
+        while stack.len() > 0 {
+            let u = stack[stack.len() - 1];
+            stack.pop();
+            reached += 1;
+            for t in 0..adj[u].len() {
+                let v = adj[u][t];
+                if not seen[v] {
+                    seen[v] = true;
+                    stack.push(v);
+                }
+            }
+        }
+        if reached != n {
+            continue;
+        }
+        let mut sub = mask;
+        while true {
+            if brute_bits(sub) <= k {
+                // Above twice the strength
+                // ceiling; the tree has
+                // n - 1 >= 1 edges, so a
+                // real strength lowers it.
+                let mut weakest: i64 =
+                    2000000000;
+                for t in 0..must_idx.len() {
+                    let s = edges[must_idx[t]][2];
+                    if s < weakest {
+                        weakest = s;
+                    }
+                }
+                for t in 0..opt_idx.len() {
+                    if (mask >> t) % 2 == 1 {
+                        let mut s =
+                            edges[opt_idx[t]][2];
+                        if (sub >> t) % 2 == 1 {
+                            s = 2 * s;
+                        }
+                        if s < weakest {
+                            weakest = s;
+                        }
+                    }
+                }
+                if weakest > best {
+                    best = weakest;
+                }
+            }
+            if sub == 0 {
+                break;
+            }
+            sub = (sub - 1) & mask;
+        }
+    }
+    best
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: the must edge of
+// strength 2 caps the first at 2; the
+// second upgrades both tree edges (4
+// and 3, doubled to 8 and 6) for 6;
+// the third is a must cycle, -1. Then
+// extras: a lone optional edge plain
+// (5) and upgraded (10), a lone must
+// edge that k cannot upgrade (5), no
+// edges at all (-1), a forced chain
+// with a must 7 and optional 3 and 4
+// at k = 1, 2, 0 (4, 6, 3 -- at k = 1
+// upgrading the 3 beats upgrading
+// the 4), a square whose weak edge
+// the tree drops (100), a square of
+// 1, 2, 3, 4 at k = 1 (3: drop the
+// 1, upgrade the 2), a triangle with
+// an isolated node (-1), a must
+// triangle with an optional tail
+// (-1), two must pairs bridged by
+// optional 3 or 4 at k = 1 and k = 0
+// (8, the upgraded 4 meeting the
+// must cap, and 4), the second
+// example with k = n (still 6), the
+// strength ceiling upgraded (200000)
+// and capped by a must edge
+// (100000), a triangle where the two
+// 5s beat upgrading the 1 (5), and a
+// forced chain 2, 3, 100 at k = 1
+// (3: upgrade the 2, not the 3).
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic graphs on n = 6
+// nodes, pair (i, j) present when
+// (i + j + t) % 4 != 0 with strength
+// 1 + (7i + 11j + 5t) % 9, must when
+// (2i + j + t) % 7 == 0, and k = t %
+// 4, for t in 0..200. And 1000 random
+// cases from the LCG (seed 3600): n
+// uniform in 2..7, each pair present
+// with probability 45/100, strength
+// uniform in 1..8, must with
+// probability 1/4, and k uniform in
+// 0..n -- small enough for the brute
+// arm's subset enumeration, with must
+// cycles and disconnected graphs
+// recurring. Every checksum folds an
+// answer as check = (check * 131 +
+// ans + 2) % 1000000007, the +2
+// keeping the -1 answers positive in
+// the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if (i + j + t) % 4 != 0 {
+                let s = 1
+                    + (i * 7 + j * 11
+                        + t * 5) % 9;
+                let must =
+                    if (i * 2 + j + t) % 7 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    (n, edges, t % 4)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 100
+                    < 45 {
+                let s = 1
+                    + next_random(mut seed) % 8;
+                let must =
+                    if next_random(mut seed)
+                            % 4 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % (n + 1);
+    (n, edges, k)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            i64)] = [
+        (3, [[0, 1, 2, 1], [1, 2, 3, 0]], 1),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 2),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1],
+             [2, 0, 1, 1]], 0),
+        (2, [[0, 1, 5, 0]], 0),
+        (2, [[0, 1, 5, 0]], 1),
+        (2, [[0, 1, 5, 1]], 1),
+        (2, [], 0),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 1),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 2),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 0),
+        (4, [[0, 1, 1, 0], [1, 2, 100, 0],
+             [2, 3, 100, 0], [3, 0, 100, 0]],
+            0),
+        (4, [[0, 1, 1, 0], [1, 2, 2, 0],
+             [2, 3, 3, 0], [3, 0, 4, 0]], 1),
+        (4, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [2, 0, 5, 0]], 3),
+        (4, [[0, 1, 5, 1], [1, 2, 5, 1],
+             [2, 0, 5, 1], [2, 3, 9, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 0),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 3),
+        (2, [[0, 1, 100000, 0]], 1),
+        (3, [[0, 1, 100000, 1],
+             [1, 2, 100000, 0]], 1),
+        (3, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [0, 2, 1, 0]], 1),
+        (4, [[0, 1, 2, 0], [1, 2, 3, 0],
+             [2, 3, 100, 0]], 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = max_stability_brute(
+            cases[i].0, cases[i].1,
+            cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, max_stability_brute(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3600;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            max_stability_brute(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

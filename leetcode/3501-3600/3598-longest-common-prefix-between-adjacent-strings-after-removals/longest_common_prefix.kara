@@ -1,0 +1,209 @@
+// LeetCode #3598: Longest Common Prefix
+// Between Adjacent Strings After Removals
+// -- the star arm: prefix and suffix
+// maxima of the adjacent LCPs, plus the
+// bridge pair. Let adj[i] be the LCP
+// length of words[i] and words[i + 1].
+// Removing words[i] destroys adj[i - 1]
+// and adj[i], keeps every other adjacent
+// pair, and (for an interior i) creates
+// exactly one new adjacent pair, the
+// bridge words[i - 1] / words[i + 1]. So
+// answer[i] is the max of three things:
+// the best surviving pair to the left,
+// adj[0..i - 2]; the best surviving pair
+// to the right, adj[i + 1..]; and the
+// bridge LCP. Prefix maxima pref[k] =
+// max(adj[0..=k]) and suffix maxima
+// suff[k] = max(adj[k..]) answer the left
+// and right parts in O(1) each: the left
+// part is pref[i - 2] when i >= 2, the
+// right part suff[i + 1] when i + 1 is
+// still an adj index. With at most one
+// word left after any removal (n <= 2)
+// every answer is 0, as is the empty
+// array's empty answer. O(total length +
+// n) time: each word is collected into
+// chars once, and the 2n - 3 LCP scans
+// (adjacent plus bridges) each stop at
+// the first mismatch.
+
+fn lcp_len(a: Vec[char], b: Vec[char]) -> i64 {
+    let mut k: i64 = 0;
+    while k < a.len() and k < b.len()
+            and a[k] == b[k] {
+        k += 1;
+    }
+    k
+}
+
+fn longest_common_prefix(
+        words: Vec[String]) -> Vec[i64] {
+    let n = words.len();
+    if n <= 1 {
+        return Vec.filled(n, 0);
+    }
+    let mut chars: Vec[Vec[char]] = [];
+    for i in 0..n {
+        chars.push(words[i].chars().collect());
+    }
+    let m = n - 1;
+    let mut adj: Vec[i64] = [];
+    for i in 0..m {
+        adj.push(lcp_len(chars[i],
+            chars[i + 1]));
+    }
+    let mut pref: Vec[i64] = Vec.filled(m, 0);
+    let mut cur: i64 = 0;
+    for i in 0..m {
+        cur = cur.max(adj[i]);
+        pref[i] = cur;
+    }
+    let mut suff: Vec[i64] = Vec.filled(m, 0);
+    cur = 0;
+    for i in (0..m).rev() {
+        cur = cur.max(adj[i]);
+        suff[i] = cur;
+    }
+    let mut ans: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..n {
+        let mut best: i64 = 0;
+        if i >= 2 {
+            best = best.max(pref[i - 2]);
+        }
+        if i + 1 < m {
+            best = best.max(suff[i + 1]);
+        }
+        if i > 0 and i < n - 1 {
+            best = best.max(lcp_len(
+                chars[i - 1], chars[i + 1]));
+        }
+        ans[i] = best;
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README. Then extras: a single word
+// and a pair (removing anything leaves at
+// most one word, so every answer is 0); a
+// strong pair on the left and on the right
+// with a bridge that does not reproduce it
+// and one that does; a descending run of
+// adjacent LCPs (3, 2, 0); equal adjacent
+// LCPs with a dead last pair; three
+// identical words; a one-letter word among
+// its extensions; the classic
+// flower/flow/flight; and the empty array,
+// below the constraint floor. Each case's
+// answer vector prints bracketed and
+// space-separated on the first line. Then
+// a big case: 400 words, word i being
+// (i * 7) % 13 copies of 'a', then a letter
+// cycling b/c/d, then i % 5 copies of 'c',
+// so adjacent and bridge LCPs vary with
+// the run lengths. And 1000 random cases
+// from the LCG (seed 3598): n uniform in
+// 1..9, an alphabet of 2..4 letters from
+// 'a', word lengths uniform in 1..7, so
+// shared prefixes are common and the
+// n <= 2 all-zero cases recur. Every
+// checksum folds the answer length first
+// and then each answer as check = (check *
+// 131 + ans + 1) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn fold_vec(check: i64,
+        ans: Vec[i64]) -> i64 {
+    let mut check = fold(check, ans.len());
+    for i in 0..ans.len() {
+        check = fold(check, ans[i]);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_words(
+        seed: mut ref i64) -> Vec[String] {
+    let n = 1 + next_random(mut seed) % 9;
+    let alpha = 2 + next_random(mut seed) % 3;
+    let mut words: Vec[String] = [];
+    for _i in 0..n {
+        let len = 1 + next_random(mut seed) % 7;
+        let mut w = "".to_string();
+        for _j in 0..len {
+            let pick = next_random(mut seed)
+                % alpha;
+            w.push(char.try_from(97 + pick)
+                .unwrap());
+        }
+        words.push(w);
+    }
+    words
+}
+
+fn big_words() -> Vec[String] {
+    let mut words: Vec[String] = [];
+    for i in 0..400 {
+        let mut w = "".to_string();
+        for _j in 0..((i * 7) % 13) {
+            w.push('a');
+        }
+        w.push(char.try_from(98 + i % 3)
+            .unwrap());
+        for _j in 0..(i % 5) {
+            w.push('c');
+        }
+        words.push(w);
+    }
+    words
+}
+
+fn format_ans(ans: Vec[i64]) -> String {
+    let mut parts: Vec[String] = [];
+    for i in 0..ans.len() {
+        parts.push(f"{ans[i]}");
+    }
+    f"[{parts.join(" ")}]"
+}
+
+fn main() {
+    let cases: Vec[Vec[String]] = [
+        ["jump", "run", "run", "jump", "run"],
+        ["dog", "racer", "car"],
+        ["a"],
+        ["ab", "ac"],
+        ["abc", "abd", "xyz"],
+        ["abc", "xyz", "abd"],
+        ["abcd", "abce", "abxy", "wxyz"],
+        ["aaaa", "aaab", "aaac", "bbbb"],
+        ["ab", "ab", "ab"],
+        ["z", "za", "zb", "zc"],
+        ["flower", "flow", "flight"],
+        [],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(format_ans(longest_common_prefix(cases[i])));
+    }
+    println(shown.join(" "));
+    let big = fold_vec(0, longest_common_prefix(big_words()));
+    println(f"big case: checksum {big}");
+    let mut seed = 3598;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let words = random_words(mut seed);
+        check = fold_vec(check, longest_common_prefix(words));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

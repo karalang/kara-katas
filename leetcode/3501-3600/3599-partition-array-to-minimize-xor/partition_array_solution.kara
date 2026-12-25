@@ -1,0 +1,165 @@
+// LeetCode #3599: Partition Array to
+// Minimize XOR -- the Solution template's
+// arm, by binary search on the answer
+// instead of the star arm's minimax DP.
+// Partition nums into exactly k non-empty
+// contiguous subarrays minimizing the
+// largest subarray XOR. For a candidate
+// limit, feasibility is a reachable-set
+// sweep: after t subarrays some set of cut
+// positions is reachable using only
+// subarrays whose XOR is at most the limit,
+// and the next set extends each reachable
+// start rightward, accumulating the running
+// XOR element by element (no prefix XORs)
+// and marking every end whose subarray XOR
+// stays within the limit. The limit is
+// feasible exactly when position n is
+// reachable after k subarrays. Feasibility
+// is monotone in the limit, values are at
+// most 10^9 < 2^30 so every subarray XOR
+// is below 2^30, and the search therefore
+// runs between the infeasible -1 and the
+// feasible 2^30 - 1, halving 30 times.
+// O(30 * k * n^2) time, O(n) space. Inputs
+// outside the constraints (empty nums,
+// k < 1, or k > n) answer -1.
+
+fn can_partition(nums: ref Vec[i64],
+        k: i64, limit: i64) -> bool {
+    let n = nums.len();
+    let mut reach: Vec[bool] =
+        Vec.filled(n + 1, false);
+    reach[0] = true;
+    for _part in 1..k + 1 {
+        let mut next: Vec[bool] =
+            Vec.filled(n + 1, false);
+        for start in 0..n {
+            if reach[start] {
+                let mut x: i64 = 0;
+                for end in start..n {
+                    x = x ^ nums[end];
+                    if x <= limit {
+                        next[end + 1] = true;
+                    }
+                }
+            }
+        }
+        reach = next;
+    }
+    reach[n]
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_xor(nums: ref Vec[i64],
+            k: i64) -> i64 {
+        let n = nums.len();
+        if k < 1 or k > n {
+            return -1;
+        }
+        let mut lo: i64 = -1;
+        let mut hi: i64 = 1073741823;
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if can_partition(nums, k, mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        hi
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README: [1, 2, 3] with k = 2 answering
+// 1, [2, 3, 3, 2] with k = 3 answering 2,
+// and [1, 1, 2, 3, 1] with k = 2 answering
+// 0. Then extras: [5] with k = 1 (5); [5, 5]
+// with k = 2 (5, each element alone) and
+// k = 1 (0 -- more parts can be worse);
+// [8, 2, 4] with k = 3, 1 and 2 (8, 14 and
+// 8); [7, 7, 7, 7] with k = 2 (0, two
+// cancelling pairs) and k = 3 (7); the
+// ceiling value twice, [1000000000,
+// 1000000000] with k = 1 (0) and
+// [1000000000, 1] with k = 2 (1000000000);
+// [3, 1, 4, 1, 5, 9] with k = 3 (9);
+// [10, 20, 30, 40] with k = 2 (34); [8, 7,
+// 8] with k = 2 (15, above every element);
+// and the degenerate inputs [], [1, 2] with
+// k = 0 and [1, 2] with k = 3, outside the
+// constraints (-1 each). Answers are printed
+// space-separated on the first line. Then a
+// big case folding the answer for every
+// length n in 1..16 and every k in 1..n,
+// the array being (i * 37 + n * 11) % 29 + 1
+// at each index i (136 cases; the sweep
+// stops at 16 because the brute arm
+// enumerates every choice of cuts). And
+// 1000 random cases from the LCG (seed
+// 3599): length uniform in 1..12, values
+// uniform in 1..16, then k uniform in 1..n.
+// Every checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3], [2, 3, 3, 2],
+        [1, 1, 2, 3, 1], [5], [5, 5], [5, 5],
+        [8, 2, 4], [8, 2, 4], [8, 2, 4],
+        [7, 7, 7, 7], [7, 7, 7, 7],
+        [1000000000, 1000000000],
+        [1000000000, 1], [3, 1, 4, 1, 5, 9],
+        [10, 20, 30, 40], [8, 7, 8], [],
+        [1, 2], [1, 2],
+    ];
+    let ks: Vec[i64] = [
+        2, 3, 2, 1, 2, 1, 3, 1, 2, 2, 3, 1,
+        2, 3, 2, 2, 1, 0, 3,
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.min_xor(cases[i], ks[i]);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for n in 1..17 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..n {
+            nums.push((i * 37 + n * 11) % 29 + 1);
+        }
+        for k in 1..n + 1 {
+            big = fold(big, Solution.min_xor(nums, k));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3599;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                1 + next_random(mut seed) % 16);
+        }
+        let k = 1 + next_random(mut seed) % n;
+        check = fold(check, Solution.min_xor(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

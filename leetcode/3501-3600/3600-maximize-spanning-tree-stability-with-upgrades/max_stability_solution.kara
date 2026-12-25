@@ -1,0 +1,325 @@
+// LeetCode #3600: Maximize Spanning
+// Tree Stability with Upgrades -- the
+// Solution template's arm, by Kruskal
+// maximum spanning tree plus upgrade
+// allocation instead of the star
+// arm's threshold search. Edges are
+// [u, v, s, must]: must edges are in
+// every spanning tree and cannot be
+// upgraded; up to k optional edges of
+// the tree may be doubled, each at
+// most once; maximize the tree's
+// minimum strength after upgrades, or
+// -1 when no spanning tree contains
+// the must edges.
+//
+// Contract the must edges first (a
+// must cycle answers -1, and the
+// weakest must edge caps the answer),
+// then run Kruskal over the optional
+// edges strongest-first. The maximum
+// spanning tree this builds is not
+// just bottleneck-optimal: its sorted
+// strengths are componentwise at
+// least those of any other spanning
+// tree, so it simultaneously
+// maximizes the weakest edge, the
+// second-weakest, and so on. That is
+// exactly what upgrade allocation
+// needs. In the chosen tree the best
+// use of k upgrades is to double the
+// k weakest selected edges, leaving
+// the (k + 1)-th weakest undoubled,
+// so the stability is the minimum of
+// the must cap, that undoubled edge
+// (when one remains), and twice the
+// weakest selected edge (when any
+// upgrade is spent). No other tree
+// can beat either term, by the
+// componentwise maximality above, so
+// no threshold is ever searched. If
+// Kruskal cannot connect the graph,
+// the answer is -1. O(m log m) time
+// for the sort, O(n + m) space.
+// Inputs below the constraint floor
+// (n < 2, k < 0, or no edges) answer
+// -1.
+
+fn sol_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn sol_union(parent: mut ref Vec[i64],
+        a: i64, b: i64) -> bool {
+    let ra = sol_find(mut parent, a);
+    let rb = sol_find(mut parent, b);
+    if ra == rb {
+        return false;
+    }
+    parent[ra] = rb;
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_stability(n: i64,
+            edges: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if n < 2 or k < 0
+                or edges.len() == 0 {
+            return -1;
+        }
+        let mut parent: Vec[i64] =
+            Vec.filled(n, 0);
+        for i in 0..n {
+            parent[i] = i;
+        }
+        let mut unions: i64 = 0;
+        let mut has_must = false;
+        let mut min_must: i64 = 0;
+        for i in 0..edges.len() {
+            if edges[i][3] == 1 {
+                if not has_must
+                        or edges[i][2]
+                            < min_must {
+                    min_must = edges[i][2];
+                }
+                has_must = true;
+                if not sol_union(mut parent,
+                        edges[i][0],
+                        edges[i][1]) {
+                    return -1;
+                }
+                unions += 1;
+            }
+        }
+        let mut opt: Vec[(i64, i64, i64)] =
+            [];
+        for i in 0..edges.len() {
+            if edges[i][3] != 1 {
+                opt.push((edges[i][2],
+                    edges[i][0], edges[i][1]));
+            }
+        }
+        opt.sort_by(|a, b| b.0.cmp(a.0));
+        let mut selected: Vec[i64] = [];
+        for i in 0..opt.len() {
+            if sol_union(mut parent,
+                    opt[i].1, opt[i].2) {
+                selected.push(opt[i].0);
+                unions += 1;
+            }
+        }
+        if unions != n - 1 {
+            return -1;
+        }
+        // Above twice the strength
+        // ceiling, so only real terms
+        // can lower it.
+        let mut ans: i64 = 2000000000;
+        let t = selected.len();
+        let up = if k < t { k } else { t };
+        if up < t {
+            // Selected strengths are in
+            // descending order; this is
+            // the (up + 1)-th weakest,
+            // the weakest left undoubled.
+            let plain = selected[t - up - 1];
+            if plain < ans {
+                ans = plain;
+            }
+        }
+        if up > 0 {
+            let doubled = 2 * selected[t - 1];
+            if doubled < ans {
+                ans = doubled;
+            }
+        }
+        if has_must and min_must < ans {
+            ans = min_must;
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: the must edge of
+// strength 2 caps the first at 2; the
+// second upgrades both tree edges (4
+// and 3, doubled to 8 and 6) for 6;
+// the third is a must cycle, -1. Then
+// extras: a lone optional edge plain
+// (5) and upgraded (10), a lone must
+// edge that k cannot upgrade (5), no
+// edges at all (-1), a forced chain
+// with a must 7 and optional 3 and 4
+// at k = 1, 2, 0 (4, 6, 3 -- at k = 1
+// upgrading the 3 beats upgrading
+// the 4), a square whose weak edge
+// the tree drops (100), a square of
+// 1, 2, 3, 4 at k = 1 (3: drop the
+// 1, upgrade the 2), a triangle with
+// an isolated node (-1), a must
+// triangle with an optional tail
+// (-1), two must pairs bridged by
+// optional 3 or 4 at k = 1 and k = 0
+// (8, the upgraded 4 meeting the
+// must cap, and 4), the second
+// example with k = n (still 6), the
+// strength ceiling upgraded (200000)
+// and capped by a must edge
+// (100000), a triangle where the two
+// 5s beat upgrading the 1 (5), and a
+// forced chain 2, 3, 100 at k = 1
+// (3: upgrade the 2, not the 3).
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic graphs on n = 6
+// nodes, pair (i, j) present when
+// (i + j + t) % 4 != 0 with strength
+// 1 + (7i + 11j + 5t) % 9, must when
+// (2i + j + t) % 7 == 0, and k = t %
+// 4, for t in 0..200. And 1000 random
+// cases from the LCG (seed 3600): n
+// uniform in 2..7, each pair present
+// with probability 45/100, strength
+// uniform in 1..8, must with
+// probability 1/4, and k uniform in
+// 0..n -- small enough for the brute
+// arm's subset enumeration, with must
+// cycles and disconnected graphs
+// recurring. Every checksum folds an
+// answer as check = (check * 131 +
+// ans + 2) % 1000000007, the +2
+// keeping the -1 answers positive in
+// the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if (i + j + t) % 4 != 0 {
+                let s = 1
+                    + (i * 7 + j * 11
+                        + t * 5) % 9;
+                let must =
+                    if (i * 2 + j + t) % 7 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    (n, edges, t % 4)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 100
+                    < 45 {
+                let s = 1
+                    + next_random(mut seed) % 8;
+                let must =
+                    if next_random(mut seed)
+                            % 4 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % (n + 1);
+    (n, edges, k)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            i64)] = [
+        (3, [[0, 1, 2, 1], [1, 2, 3, 0]], 1),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 2),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1],
+             [2, 0, 1, 1]], 0),
+        (2, [[0, 1, 5, 0]], 0),
+        (2, [[0, 1, 5, 0]], 1),
+        (2, [[0, 1, 5, 1]], 1),
+        (2, [], 0),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 1),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 2),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 0),
+        (4, [[0, 1, 1, 0], [1, 2, 100, 0],
+             [2, 3, 100, 0], [3, 0, 100, 0]],
+            0),
+        (4, [[0, 1, 1, 0], [1, 2, 2, 0],
+             [2, 3, 3, 0], [3, 0, 4, 0]], 1),
+        (4, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [2, 0, 5, 0]], 3),
+        (4, [[0, 1, 5, 1], [1, 2, 5, 1],
+             [2, 0, 5, 1], [2, 3, 9, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 0),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 3),
+        (2, [[0, 1, 100000, 0]], 1),
+        (3, [[0, 1, 100000, 1],
+             [1, 2, 100000, 0]], 1),
+        (3, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [0, 2, 1, 0]], 1),
+        (4, [[0, 1, 2, 0], [1, 2, 3, 0],
+             [2, 3, 100, 0]], 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.max_stability(
+            cases[i].0, cases[i].1,
+            cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big,
+            Solution.max_stability(c.0, c.1,
+                c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3600;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            Solution.max_stability(c.0, c.1,
+                c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

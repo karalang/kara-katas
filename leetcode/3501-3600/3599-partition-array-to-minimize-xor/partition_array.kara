@@ -1,0 +1,146 @@
+// LeetCode #3599: Partition Array to
+// Minimize XOR -- the star arm. Partition
+// nums into exactly k non-empty contiguous
+// subarrays so that the largest subarray
+// XOR is as small as possible, and return
+// that largest XOR. Prefix XORs make every
+// subarray XOR one operation: with pref[i]
+// the XOR of nums[0..i], the subarray
+// nums[j..i] XORs to pref[i] ^ pref[j].
+// The DP then runs over part counts: prev[j]
+// is the best (smallest possible largest
+// XOR) way to partition the first j
+// elements into part - 1 subarrays, and
+// cur[i] extends it with a last subarray
+// nums[j..i], costing the larger of prev[j]
+// and that subarray's XOR, minimized over
+// every legal last cut j. Two rows suffice
+// because cur only reads prev. O(k * n^2)
+// time, O(n) space. Values are at most
+// 10^9 < 2^30, so every subarray XOR is
+// below 2^30 and the 2000000000 sentinel
+// sits safely above any real answer.
+// Inputs outside the constraints (empty
+// nums, k < 1, or k > n) answer -1.
+
+fn min_xor(nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    if k < 1 or k > n {
+        return -1;
+    }
+    let mut pref: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pref[i + 1] = pref[i] ^ nums[i];
+    }
+    let inf: i64 = 2000000000;
+    let mut prev: Vec[i64] =
+        Vec.filled(n + 1, inf);
+    prev[0] = 0;
+    for part in 1..k + 1 {
+        let mut cur: Vec[i64] =
+            Vec.filled(n + 1, inf);
+        for i in part..n + 1 {
+            let mut best = inf;
+            for j in part - 1..i {
+                let cand = prev[j].max(
+                    pref[i] ^ pref[j]);
+                best = best.min(cand);
+            }
+            cur[i] = best;
+        }
+        prev = cur;
+    }
+    prev[n]
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README: [1, 2, 3] with k = 2 answering
+// 1, [2, 3, 3, 2] with k = 3 answering 2,
+// and [1, 1, 2, 3, 1] with k = 2 answering
+// 0. Then extras: [5] with k = 1 (5); [5, 5]
+// with k = 2 (5, each element alone) and
+// k = 1 (0 -- more parts can be worse);
+// [8, 2, 4] with k = 3, 1 and 2 (8, 14 and
+// 8); [7, 7, 7, 7] with k = 2 (0, two
+// cancelling pairs) and k = 3 (7); the
+// ceiling value twice, [1000000000,
+// 1000000000] with k = 1 (0) and
+// [1000000000, 1] with k = 2 (1000000000);
+// [3, 1, 4, 1, 5, 9] with k = 3 (9);
+// [10, 20, 30, 40] with k = 2 (34); [8, 7,
+// 8] with k = 2 (15, above every element);
+// and the degenerate inputs [], [1, 2] with
+// k = 0 and [1, 2] with k = 3, outside the
+// constraints (-1 each). Answers are printed
+// space-separated on the first line. Then a
+// big case folding the answer for every
+// length n in 1..16 and every k in 1..n,
+// the array being (i * 37 + n * 11) % 29 + 1
+// at each index i (136 cases; the sweep
+// stops at 16 because the brute arm
+// enumerates every choice of cuts). And
+// 1000 random cases from the LCG (seed
+// 3599): length uniform in 1..12, values
+// uniform in 1..16, then k uniform in 1..n.
+// Every checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3], [2, 3, 3, 2],
+        [1, 1, 2, 3, 1], [5], [5, 5], [5, 5],
+        [8, 2, 4], [8, 2, 4], [8, 2, 4],
+        [7, 7, 7, 7], [7, 7, 7, 7],
+        [1000000000, 1000000000],
+        [1000000000, 1], [3, 1, 4, 1, 5, 9],
+        [10, 20, 30, 40], [8, 7, 8], [],
+        [1, 2], [1, 2],
+    ];
+    let ks: Vec[i64] = [
+        2, 3, 2, 1, 2, 1, 3, 1, 2, 2, 3, 1,
+        2, 3, 2, 2, 1, 0, 3,
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_xor(cases[i], ks[i]);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for n in 1..17 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..n {
+            nums.push((i * 37 + n * 11) % 29 + 1);
+        }
+        for k in 1..n + 1 {
+            big = fold(big, min_xor(nums, k));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3599;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                1 + next_random(mut seed) % 16);
+        }
+        let k = 1 + next_random(mut seed) % n;
+        check = fold(check, min_xor(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,927 @@
+// LeetCode #3600: Maximize Spanning
+// Tree Stability with Upgrades --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it
+// enumerates the candidate thresholds
+// (every s and every doubled optional
+// 2s) in descending order and tests
+// each by breadth-first component
+// labeling -- no binary search with
+// union-find as in the star arm, no
+// Kruskal maximum spanning tree as in
+// the Solution arm, and no subset
+// enumeration as in the brute arm.
+// Cases are 1000 random cases from
+// the LCG (seed 3600, the same
+// generation as the harness), the 200
+// deterministic big-case graphs, the
+// structured harness cases, degenerate
+// inputs, and strength-ceiling chains
+// (star and Solution arms only -- the
+// brute arm enumerates subsets and
+// the oracle enumerates thresholds).
+// The checksum folds each oracle
+// answer as in the harness.
+
+fn uf_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn uf_union(parent: mut ref Vec[i64],
+        a: i64, b: i64) -> bool {
+    let ra = uf_find(mut parent, a);
+    let rb = uf_find(mut parent, b);
+    if ra == rb {
+        return false;
+    }
+    parent[ra] = rb;
+    true
+}
+
+fn star_feasible(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, lim: i64) -> bool {
+    let mut parent: Vec[i64] =
+        Vec.filled(n, 0);
+    for i in 0..n {
+        parent[i] = i;
+    }
+    let mut unions: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            if edges[i][2] < lim {
+                return false;
+            }
+            if not uf_union(mut parent,
+                    edges[i][0], edges[i][1]) {
+                return false;
+            }
+            unions += 1;
+        }
+    }
+    for i in 0..edges.len() {
+        if edges[i][3] != 1
+                and edges[i][2] >= lim {
+            if uf_union(mut parent,
+                    edges[i][0], edges[i][1]) {
+                unions += 1;
+            }
+        }
+    }
+    let mut used: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] != 1
+                and edges[i][2] < lim
+                and 2 * edges[i][2] >= lim {
+            if uf_union(mut parent,
+                    edges[i][0], edges[i][1]) {
+                unions += 1;
+                used += 1;
+                if used > k {
+                    return false;
+                }
+            }
+        }
+    }
+    unions == n - 1
+}
+
+fn max_stability(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n < 2 or k < 0 or edges.len() == 0 {
+        return -1;
+    }
+    let mut has_must = false;
+    let mut min_must: i64 = 0;
+    let mut max_opt: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            if not has_must
+                    or edges[i][2] < min_must {
+                min_must = edges[i][2];
+            }
+            has_must = true;
+        } else if edges[i][2] > max_opt {
+            max_opt = edges[i][2];
+        }
+    }
+    let mut hi = if has_must { min_must }
+        else { 2 * max_opt };
+    let mut lo: i64 = 1;
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if star_feasible(n, edges, k, mid) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    ans
+}
+
+fn sol_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn sol_union(parent: mut ref Vec[i64],
+        a: i64, b: i64) -> bool {
+    let ra = sol_find(mut parent, a);
+    let rb = sol_find(mut parent, b);
+    if ra == rb {
+        return false;
+    }
+    parent[ra] = rb;
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_stability(n: i64,
+            edges: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if n < 2 or k < 0
+                or edges.len() == 0 {
+            return -1;
+        }
+        let mut parent: Vec[i64] =
+            Vec.filled(n, 0);
+        for i in 0..n {
+            parent[i] = i;
+        }
+        let mut unions: i64 = 0;
+        let mut has_must = false;
+        let mut min_must: i64 = 0;
+        for i in 0..edges.len() {
+            if edges[i][3] == 1 {
+                if not has_must
+                        or edges[i][2]
+                            < min_must {
+                    min_must = edges[i][2];
+                }
+                has_must = true;
+                if not sol_union(mut parent,
+                        edges[i][0],
+                        edges[i][1]) {
+                    return -1;
+                }
+                unions += 1;
+            }
+        }
+        let mut opt: Vec[(i64, i64, i64)] =
+            [];
+        for i in 0..edges.len() {
+            if edges[i][3] != 1 {
+                opt.push((edges[i][2],
+                    edges[i][0], edges[i][1]));
+            }
+        }
+        opt.sort_by(|a, b| b.0.cmp(a.0));
+        let mut selected: Vec[i64] = [];
+        for i in 0..opt.len() {
+            if sol_union(mut parent,
+                    opt[i].1, opt[i].2) {
+                selected.push(opt[i].0);
+                unions += 1;
+            }
+        }
+        if unions != n - 1 {
+            return -1;
+        }
+        // Above twice the strength
+        // ceiling, so only real terms
+        // can lower it.
+        let mut ans: i64 = 2000000000;
+        let t = selected.len();
+        let up = if k < t { k } else { t };
+        if up < t {
+            // Selected strengths are in
+            // descending order; this is
+            // the (up + 1)-th weakest,
+            // the weakest left undoubled.
+            let plain = selected[t - up - 1];
+            if plain < ans {
+                ans = plain;
+            }
+        }
+        if up > 0 {
+            let doubled = 2 * selected[t - 1];
+            if doubled < ans {
+                ans = doubled;
+            }
+        }
+        if has_must and min_must < ans {
+            ans = min_must;
+        }
+        ans
+    }
+}
+
+fn brute_bits(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut count: i64 = 0;
+    while x > 0 {
+        count += x % 2;
+        x /= 2;
+    }
+    count
+}
+
+fn max_stability_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n < 2 or k < 0 {
+        return -1;
+    }
+    let mut must_idx: Vec[i64] = [];
+    let mut opt_idx: Vec[i64] = [];
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            must_idx.push(i);
+        } else {
+            opt_idx.push(i);
+        }
+    }
+    let need = n - 1 - must_idx.len();
+    if need < 0 or need > opt_idx.len() {
+        return -1;
+    }
+    let mut best: i64 = -1;
+    let total = 1 << opt_idx.len();
+    for mask in 0..total {
+        if brute_bits(mask) != need {
+            continue;
+        }
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for t in 0..must_idx.len() {
+            let e = must_idx[t];
+            adj[edges[e][0]].push(edges[e][1]);
+            adj[edges[e][1]].push(edges[e][0]);
+        }
+        for t in 0..opt_idx.len() {
+            if (mask >> t) % 2 == 1 {
+                let e = opt_idx[t];
+                adj[edges[e][0]]
+                    .push(edges[e][1]);
+                adj[edges[e][1]]
+                    .push(edges[e][0]);
+            }
+        }
+        let mut seen: Vec[bool] =
+            Vec.filled(n, false);
+        let mut stack: Vec[i64] = [0];
+        seen[0] = true;
+        let mut reached: i64 = 0;
+        while stack.len() > 0 {
+            let u = stack[stack.len() - 1];
+            stack.pop();
+            reached += 1;
+            for t in 0..adj[u].len() {
+                let v = adj[u][t];
+                if not seen[v] {
+                    seen[v] = true;
+                    stack.push(v);
+                }
+            }
+        }
+        if reached != n {
+            continue;
+        }
+        let mut sub = mask;
+        while true {
+            if brute_bits(sub) <= k {
+                // Above twice the strength
+                // ceiling; the tree has
+                // n - 1 >= 1 edges, so a
+                // real strength lowers it.
+                let mut weakest: i64 =
+                    2000000000;
+                for t in 0..must_idx.len() {
+                    let s = edges[must_idx[t]][2];
+                    if s < weakest {
+                        weakest = s;
+                    }
+                }
+                for t in 0..opt_idx.len() {
+                    if (mask >> t) % 2 == 1 {
+                        let mut s =
+                            edges[opt_idx[t]][2];
+                        if (sub >> t) % 2 == 1 {
+                            s = 2 * s;
+                        }
+                        if s < weakest {
+                            weakest = s;
+                        }
+                    }
+                }
+                if weakest > best {
+                    best = weakest;
+                }
+            }
+            if sub == 0 {
+                break;
+            }
+            sub = (sub - 1) & mask;
+        }
+    }
+    best
+}
+
+// ---- independent oracle
+// ------------------------
+// Enumerate the candidate thresholds
+// -- every strength s and every
+// doubled optional strength 2s -- in
+// descending order, and return the
+// first one that is feasible. The
+// optimum is always one of those
+// values: it is the weakest edge of
+// some tree after upgrades. A must
+// cycle is ruled out up front by
+// counting must edges against the
+// components they form. Feasibility
+// at a threshold is decided by
+// breadth-first component labeling,
+// never by union-find: label the
+// components joined by must edges and
+// free optional edges (s >= lim),
+// then label the component graph
+// whose edges are the upgradeable
+// optional edges (s < lim <= 2s).
+// The threshold is feasible exactly
+// when that component graph is
+// connected and joining its
+// components needs at most k
+// upgrades. No binary search, no
+// Kruskal order, no subset
+// enumeration.
+
+fn oracle_label(n: i64,
+        adj: ref Vec[Vec[i64]])
+        -> (Vec[i64], i64) {
+    let mut lab: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut comp: i64 = 0;
+    for start in 0..n {
+        if lab[start] != -1 {
+            continue;
+        }
+        let mut queue: Vec[i64] = [start];
+        lab[start] = comp;
+        let mut head: i64 = 0;
+        while head < queue.len() {
+            let u = queue[head];
+            head += 1;
+            for t in 0..adj[u].len() {
+                let v = adj[u][t];
+                if lab[v] == -1 {
+                    lab[v] = comp;
+                    queue.push(v);
+                }
+            }
+        }
+        comp += 1;
+    }
+    (lab, comp)
+}
+
+fn oracle_feasible(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64, lim: i64) -> bool {
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            if edges[i][2] < lim {
+                return false;
+            }
+            adj[edges[i][0]].push(edges[i][1]);
+            adj[edges[i][1]].push(edges[i][0]);
+        } else if edges[i][2] >= lim {
+            adj[edges[i][0]].push(edges[i][1]);
+            adj[edges[i][1]].push(edges[i][0]);
+        }
+    }
+    let labelled = oracle_label(n, adj);
+    let lab = labelled.0;
+    let comp = labelled.1;
+    if comp == 1 {
+        return true;
+    }
+    if comp - 1 > k {
+        return false;
+    }
+    let mut cadj: Vec[Vec[i64]] =
+        Vec.filled(comp, []);
+    for i in 0..edges.len() {
+        if edges[i][3] != 1
+                and edges[i][2] < lim
+                and 2 * edges[i][2] >= lim {
+            let a = lab[edges[i][0]];
+            let b = lab[edges[i][1]];
+            if a != b {
+                cadj[a].push(b);
+                cadj[b].push(a);
+            }
+        }
+    }
+    oracle_label(comp, cadj).1 == 1
+}
+
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n < 2 or k < 0 or edges.len() == 0 {
+        return -1;
+    }
+    let mut madj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    let mut must_count: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            must_count += 1;
+            madj[edges[i][0]].push(edges[i][1]);
+            madj[edges[i][1]].push(edges[i][0]);
+        }
+    }
+    let must_comp = oracle_label(n, madj).1;
+    if must_count > n - must_comp {
+        return -1;
+    }
+    let mut cand: Vec[i64] = [];
+    for i in 0..edges.len() {
+        cand.push(edges[i][2]);
+        if edges[i][3] != 1 {
+            cand.push(2 * edges[i][2]);
+        }
+    }
+    cand.sort_by(|a, b| b.cmp(a));
+    let mut prev: i64 = -1;
+    for i in 0..cand.len() {
+        if cand[i] == prev {
+            continue;
+        }
+        prev = cand[i];
+        if oracle_feasible(n, edges, k,
+                cand[i]) {
+            return cand[i];
+        }
+    }
+    -1
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if (i + j + t) % 4 != 0 {
+                let s = 1
+                    + (i * 7 + j * 11
+                        + t * 5) % 9;
+                let must =
+                    if (i * 2 + j + t) % 7 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    (n, edges, t % 4)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 100
+                    < 45 {
+                let s = 1
+                    + next_random(mut seed) % 8;
+                let must =
+                    if next_random(mut seed)
+                            % 4 == 0
+                        { 1 } else { 0 };
+                edges.push([i, j, s, must]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % (n + 1);
+    (n, edges, k)
+}
+
+fn answer_bound(edges: ref Vec[Vec[i64]])
+        -> i64 {
+    if edges.len() == 0 {
+        return -1;
+    }
+    let mut has_must = false;
+    let mut min_must: i64 = 0;
+    let mut max_opt: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] == 1 {
+            if not has_must
+                    or edges[i][2] < min_must {
+                min_must = edges[i][2];
+            }
+            has_must = true;
+        } else if edges[i][2] > max_opt {
+            max_opt = edges[i][2];
+        }
+    }
+    if has_must { min_must }
+        else { 2 * max_opt }
+}
+
+fn must_min(edges: ref Vec[Vec[i64]])
+        -> i64 {
+    let mut best: i64 = -1;
+    for i in 0..edges.len() {
+        if edges[i][3] == 1
+                and (best == -1
+                    or edges[i][2] < best) {
+            best = edges[i][2];
+        }
+    }
+    best
+}
+
+fn is_candidate(edges: ref Vec[Vec[i64]],
+        ans: i64) -> bool {
+    for i in 0..edges.len() {
+        if edges[i][2] == ans {
+            return true;
+        }
+        if edges[i][3] != 1
+                and 2 * edges[i][2] == ans {
+            return true;
+        }
+    }
+    false
+}
+
+fn valid_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if n < 2 or n > 7 or k < 0 or k > n {
+        return false;
+    }
+    for i in 0..edges.len() {
+        if edges[i][0] < 0
+                or edges[i][0] >= edges[i][1]
+                or edges[i][1] >= n
+                or edges[i][2] < 1
+                or edges[i][2] > 8
+                or (edges[i][3] != 0
+                    and edges[i][3] != 1) {
+            return false;
+        }
+        for j in i + 1..edges.len() {
+            if edges[i][0] == edges[j][0]
+                    and edges[i][1]
+                        == edges[j][1] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn reversed_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3]]);
+        i -= 1;
+    }
+    out
+}
+
+fn swapped_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][1], edges[i][0],
+            edges[i][2], edges[i][3]]);
+    }
+    out
+}
+
+fn relabeled_edges(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([n - 1 - edges[i][0],
+            n - 1 - edges[i][1],
+            edges[i][2], edges[i][3]]);
+    }
+    out
+}
+
+fn scaled_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            2 * edges[i][2], edges[i][3]]);
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        edges: ref Vec[Vec[i64]], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges, k);
+    expect(max_stability(n, edges, k)
+        == want, mut checks, mut failures);
+    expect(Solution.max_stability(n, edges,
+        k) == want,
+        mut checks, mut failures);
+    expect(max_stability_brute(n, edges, k)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    let ex1: Vec[Vec[i64]] =
+        [[0, 1, 2, 1], [1, 2, 3, 0]];
+    expect(max_stability(3, ex1, 1) == 2,
+        mut checks, mut failures);
+    let ex2: Vec[Vec[i64]] =
+        [[0, 1, 4, 0], [1, 2, 3, 0],
+         [0, 2, 1, 0]];
+    expect(max_stability(3, ex2, 2) == 6,
+        mut checks, mut failures);
+    let ex3: Vec[Vec[i64]] =
+        [[0, 1, 1, 1], [1, 2, 1, 1],
+         [2, 0, 1, 1]];
+    expect(max_stability(3, ex3, 0) == -1,
+        mut checks, mut failures);
+    // P18 (structured part): the harness
+    // cases, all arms against the oracle.
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            i64)] = [
+        (3, [[0, 1, 2, 1], [1, 2, 3, 0]], 1),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 2),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1],
+             [2, 0, 1, 1]], 0),
+        (2, [[0, 1, 5, 0]], 0),
+        (2, [[0, 1, 5, 0]], 1),
+        (2, [[0, 1, 5, 1]], 1),
+        (2, [], 0),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 1),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 2),
+        (4, [[0, 1, 7, 1], [1, 2, 3, 0],
+             [2, 3, 4, 0]], 0),
+        (4, [[0, 1, 1, 0], [1, 2, 100, 0],
+             [2, 3, 100, 0], [3, 0, 100, 0]],
+            0),
+        (4, [[0, 1, 1, 0], [1, 2, 2, 0],
+             [2, 3, 3, 0], [3, 0, 4, 0]], 1),
+        (4, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [2, 0, 5, 0]], 3),
+        (4, [[0, 1, 5, 1], [1, 2, 5, 1],
+             [2, 0, 5, 1], [2, 3, 9, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 1),
+        (4, [[0, 1, 8, 1], [2, 3, 9, 1],
+             [1, 2, 3, 0], [0, 3, 4, 0]], 0),
+        (3, [[0, 1, 4, 0], [1, 2, 3, 0],
+             [0, 2, 1, 0]], 3),
+        (2, [[0, 1, 100000, 0]], 1),
+        (3, [[0, 1, 100000, 1],
+             [1, 2, 100000, 0]], 1),
+        (3, [[0, 1, 5, 0], [1, 2, 5, 0],
+             [0, 2, 1, 0]], 1),
+        (4, [[0, 1, 2, 0], [1, 2, 3, 0],
+             [2, 3, 100, 0]], 1),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            cases[i].2,
+            mut checks, mut failures);
+    }
+    // P18 (degenerate part): below the
+    // constraint floor every arm and the
+    // oracle answer -1.
+    let degenerate: Vec[(i64,
+            Vec[Vec[i64]], i64)] = [
+        (1, [], 0),
+        (0, [], 0),
+        (3, [[0, 1, 5, 0], [1, 2, 5, 0]], -1),
+        (2, [], 5),
+        (2, [[0, 1, 5, 1]], -1),
+        (4, [[0, 1, 5, 0]], 2),
+    ];
+    for i in 0..degenerate.len() {
+        check_case(degenerate[i].0,
+            degenerate[i].1, degenerate[i].2,
+            mut checks, mut failures);
+    }
+    // P18 (ceiling part): strength-
+    // ceiling chains on 2000 nodes, star
+    // and Solution arms only. An optional
+    // chain at the ceiling with one
+    // upgrade still answers the ceiling
+    // (the undoubled edges cap it); a
+    // must chain answers its strength
+    // however large k is.
+    let mut chain: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        chain.push([i, i + 1, 100000, 0]);
+    }
+    expect(max_stability(2000, chain, 1)
+        == 100000, mut checks, mut failures);
+    expect(Solution.max_stability(2000,
+        chain, 1) == 100000,
+        mut checks, mut failures);
+    let mut must_chain: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        must_chain.push([i, i + 1, 99999, 1]);
+    }
+    expect(max_stability(2000, must_chain,
+        2000) == 99999,
+        mut checks, mut failures);
+    expect(Solution.max_stability(2000,
+        must_chain, 2000) == 99999,
+        mut checks, mut failures);
+    // P19: the 200 big-case graphs, star
+    // arm against the oracle, folding to
+    // the harness big checksum.
+    let mut big_fold: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        let want = oracle(c.0, c.1, c.2);
+        expect(max_stability(c.0, c.1, c.2)
+            == want,
+            mut checks, mut failures);
+        big_fold = fold(big_fold, want);
+    }
+    expect(big_fold == 618577460,
+        mut checks, mut failures);
+    let mut seed = 3600;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut feasible: i64 = 0;
+    let mut infeasible: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let edges = c.1;
+        let k = c.2;
+        let want = oracle(n, edges, k);
+        let star = max_stability(n, edges, k);
+        let sol =
+            Solution.max_stability(n, edges, k);
+        let brute =
+            max_stability_brute(n, edges, k);
+        if star == -1 {
+            infeasible += 1;
+        } else {
+            feasible += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1 or between
+        // 1 and the bound -- the weakest
+        // must strength, or twice the
+        // strongest optional strength.
+        expect(star == -1
+            or (star >= 1
+                and star <= answer_bound(edges)),
+            mut checks, mut failures);
+        // P7: one more upgrade never hurts
+        // (and never rescues a must cycle
+        // or a disconnected graph).
+        expect(max_stability(n, edges, k + 1)
+            >= star, mut checks, mut failures);
+        // P8: with no upgrades the answer
+        // is no better, and feasibility is
+        // the same -- upgrades never add
+        // edges or break a must cycle.
+        let plain = max_stability(n, edges, 0);
+        expect(plain <= star
+            and (plain == -1) == (star == -1),
+            mut checks, mut failures);
+        // P9: with k = n upgrades -- more
+        // than any tree can spend -- the
+        // answer is at least as good, with
+        // the same feasibility.
+        let plenty = max_stability(n, edges, n);
+        expect(plenty >= star
+            and (plenty == -1) == (star == -1),
+            mut checks, mut failures);
+        // P10: reversing the edge order
+        // changes nothing.
+        expect(max_stability(n,
+            reversed_edges(edges), k) == star,
+            mut checks, mut failures);
+        // P11: swapping every edge's
+        // endpoints changes nothing.
+        expect(max_stability(n,
+            swapped_edges(edges), k) == star,
+            mut checks, mut failures);
+        // P12: relabeling node i as
+        // n - 1 - i changes nothing.
+        expect(max_stability(n,
+            relabeled_edges(n, edges), k)
+            == star, mut checks, mut failures);
+        // P13: doubling every strength
+        // doubles a feasible answer and
+        // keeps -1 at -1.
+        let scaled = max_stability(n,
+            scaled_edges(edges), k);
+        expect(scaled == -1 and star == -1
+            or scaled == 2 * star,
+            mut checks, mut failures);
+        // P14: a feasible answer is some
+        // edge's strength or some optional
+        // edge's doubled strength.
+        expect(star == -1
+            or is_candidate(edges, star),
+            mut checks, mut failures);
+        // P15: a must edge caps the answer
+        // at the weakest must strength.
+        expect(star == -1
+            or must_min(edges) == -1
+            or star <= must_min(edges),
+            mut checks, mut failures);
+        // P16: the generated case is in
+        // the valid domain.
+        expect(valid_case(n, edges, k),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P17: oracle and star checksums
+    // agree (the harness random
+    // checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P20: both feasible and infeasible
+    // random cases actually occur.
+    expect(feasible > 0,
+        mut checks, mut failures);
+    expect(infeasible > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

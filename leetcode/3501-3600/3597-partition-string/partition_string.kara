@@ -1,0 +1,172 @@
+// LeetCode #3597: Partition String --
+// the star arm. Build the current
+// segment one character at a time; the
+// moment it is a string that has not
+// been seen before, emit it, mark it
+// seen, and start a fresh segment. A
+// trailing partial segment at the end
+// of the input is dropped, because it
+// never became unseen (or the input
+// simply ran out mid-segment). The seen
+// segments live in a Set[String]: one
+// membership test per character,
+// hashing the current segment, and one
+// insert per emitted segment. Segments
+// are pairwise distinct by
+// construction, and every proper prefix
+// of an emitted segment was seen
+// earlier -- it was the current segment
+// at some earlier step and was not
+// emitted then. The empty string, below
+// the constraint floor, answers no
+// segments.
+
+fn partition_string(s: String) -> Vec[String] {
+    let mut seen: Set[String] = Set.new();
+    let mut ans: Vec[String] = [];
+    let mut cur = String.new();
+    for c in s.chars() {
+        cur.push(c);
+        if not seen.contains(cur) {
+            seen.insert(cur.clone());
+            ans.push(cur.clone());
+            cur = String.new();
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: "abbccccd" answering
+// a,b,bc,c,cc,d and "aaaa" answering
+// a,aa. Then extras: "a" and "z",
+// single letters, each emitted at once;
+// "aa", whose second "a" is already
+// seen and is dropped as the trailing
+// partial segment; "aaa" (a,aa, nothing
+// left over); "abc" (three singles);
+// "abca" (a,b,c, the trailing "a" seen
+// and dropped); "abab" (a,b,ab);
+// "aaaaa" (a,aa, the trailing "aa" seen
+// and dropped); "aaaaaa" (a,aa,aaa);
+// "abcab" (a,b,c,ab); "zyx" (three
+// singles from the far end of the
+// alphabet); the empty string, below
+// the constraint floor, answering no
+// segments and shown as "-"; "aab"
+// (a,ab -- the second "a" is seen, so
+// the segment grows through it); and
+// "aaabaaa" (a,aa,b,aaa). Answers are
+// printed on the first line, segments
+// joined by commas and cases separated
+// by spaces. Then a big case folding
+// three structured inputs: the alphabet
+// repeated 40 times (1040 letters), "a"
+// repeated 500 times (segments of
+// lengths 1 to 31, a trailing "aaaa"
+// dropped), and "abc" repeated 300
+// times (900 letters). And 1000 random
+// cases from the LCG (seed 3597): each
+// case draws a length uniform in 1..40,
+// then that many letters uniform in
+// "a".."d", a small alphabet so
+// segments repeat and grow. Every
+// checksum folds an answer segment by
+// segment as check = (check * 131 +
+// got) % 1000000007, folding first the
+// segment count, then for each segment
+// its length and its letter codes ("a"
+// is 1, up to "z" is 26).
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_ans(check: i64,
+        ans: ref Vec[String]) -> i64 {
+    let mut c = fold(check, ans.len());
+    for seg in ans.iter() {
+        c = fold(c, seg.len());
+        for ch in seg.chars() {
+            c = fold(c, ch as i64 - 96);
+        }
+    }
+    c
+}
+
+fn show(ans: ref Vec[String]) -> String {
+    if ans.len() == 0 {
+        return "-".to_string();
+    }
+    ans.join(",")
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 40;
+    let mut s = String.new();
+    for _i in 0..n {
+        let k = next_random(mut seed) % 4;
+        s.push(char.try_from(97 + k).unwrap());
+    }
+    s
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "abbccccd".to_string(),
+        "aaaa".to_string(),
+        "a".to_string(),
+        "z".to_string(),
+        "aa".to_string(),
+        "aaa".to_string(),
+        "abc".to_string(),
+        "abca".to_string(),
+        "abab".to_string(),
+        "aaaaa".to_string(),
+        "aaaaaa".to_string(),
+        "abcab".to_string(),
+        "zyx".to_string(),
+        "".to_string(),
+        "aab".to_string(),
+        "aaabaaa".to_string(),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = partition_string(cases[i].clone());
+        shown.push(show(ans));
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    let mut alpha = String.new();
+    for _i in 0..40 {
+        alpha.push_str(
+            "abcdefghijklmnopqrstuvwxyz");
+    }
+    big = fold_ans(big, partition_string(alpha));
+    let mut a500 = String.new();
+    for _i in 0..500 {
+        a500.push('a');
+    }
+    big = fold_ans(big, partition_string(a500));
+    let mut abc = String.new();
+    for _i in 0..300 {
+        abc.push_str("abc");
+    }
+    big = fold_ans(big, partition_string(abc));
+    println(f"big case: checksum {big}");
+    let mut seed = 3597;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold_ans(check, partition_string(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
