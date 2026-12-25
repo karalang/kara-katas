@@ -1,0 +1,515 @@
+// LeetCode #3592: Inverse Coin Change --
+// differential. Copies of the three arms are
+// checked against an independent oracle and a
+// battery of properties. The oracle shares no
+// mechanism with any arm: it enumerates every
+// subset of {1, ..., n} and, for each amount,
+// counts combinations by plain recursion over
+// the subset's denominations (take another
+// coin of this denomination, or move to the
+// next) -- no knapsack table, no forced
+// greedy step, no divisor sums. The first
+// subset whose recursive counts match every
+// entry is the answer, [] if none does (the
+// empty subset matches exactly the all-zero
+// input). Cases are 1000 random cases from
+// the LCG (seed 3592, the same generation as
+// the harness: n in 1..9, denominations
+// included with probability 1/3, one entry
+// nudged with probability 1/4), an exhaustive
+// sweep of every array of length at most 5
+// with entries in 0..3, the structured
+// harness cases, degenerate inputs, and the
+// n = 100 ceiling. The checksum folds each
+// oracle answer list as in the harness.
+
+fn find_coins(num_ways: ref Vec[i64])
+        -> Vec[i64] {
+    let n = num_ways.len();
+    let mut dp: Vec[i64] = Vec.filled(n + 1, 0);
+    dp[0] = 1;
+    let mut coins: Vec[i64] = [];
+    for i in 1..n + 1 {
+        let gap = num_ways[i - 1] - dp[i];
+        if gap == 1 {
+            coins.push(i);
+            for a in i..n + 1 {
+                dp[a] += dp[a - i];
+            }
+        } else if gap != 0 {
+            return [];
+        }
+    }
+    coins
+}
+
+struct Solution {}
+
+impl Solution {
+    fn find_coins(num_ways: ref Vec[i64])
+            -> Vec[i64] {
+        let n = num_ways.len();
+        let mut dp: Vec[i64] =
+            Vec.filled(n + 1, 0);
+        dp[0] = 1;
+        for a in 1..n + 1 {
+            dp[a] = num_ways[a - 1];
+        }
+        let mut s: Vec[i64] =
+            Vec.filled(n + 1, 0);
+        let mut is_coin: Vec[bool] =
+            Vec.filled(n + 1, false);
+        let mut coins: Vec[i64] = [];
+        for m in 1..n + 1 {
+            let mut sm = m * dp[m];
+            for k in 1..m {
+                sm -= s[k] * dp[m - k];
+            }
+            s[m] = sm;
+            let mut proper: i64 = 0;
+            for c in 1..m {
+                if m % c == 0 and is_coin[c] {
+                    proper += c;
+                }
+            }
+            let rest = sm - proper;
+            if rest == m {
+                is_coin[m] = true;
+                coins.push(m);
+            } else if rest != 0 {
+                return [];
+            }
+        }
+        coins
+    }
+}
+
+fn find_coins_brute(num_ways: ref Vec[i64])
+        -> Vec[i64] {
+    let n = num_ways.len();
+    let mut masks: i64 = 1;
+    for _i in 0..n {
+        masks *= 2;
+    }
+    let mut dp: Vec[i64] = Vec.filled(n + 1, 0);
+    for mask in 0..masks {
+        for a in 0..n + 1 {
+            dp[a] = 0;
+        }
+        dp[0] = 1;
+        let mut rest = mask;
+        for c in 1..n + 1 {
+            if rest % 2 == 1 {
+                for a in c..n + 1 {
+                    dp[a] += dp[a - c];
+                }
+            }
+            rest = rest / 2;
+        }
+        let mut matches = true;
+        for a in 1..n + 1 {
+            if dp[a] != num_ways[a - 1] {
+                matches = false;
+            }
+        }
+        if matches {
+            let mut coins: Vec[i64] = [];
+            let mut bits = mask;
+            for c in 1..n + 1 {
+                if bits % 2 == 1 {
+                    coins.push(c);
+                }
+                bits = bits / 2;
+            }
+            return coins;
+        }
+    }
+    []
+}
+
+fn count_combos(coins: ref Vec[i64], idx: i64,
+        rem: i64) -> i64 {
+    if rem == 0 {
+        return 1;
+    }
+    if idx == coins.len() {
+        return 0;
+    }
+    let c = coins[idx];
+    if c > rem {
+        return count_combos(coins, idx + 1, rem);
+    }
+    count_combos(coins, idx, rem - c)
+        + count_combos(coins, idx + 1, rem)
+}
+
+fn oracle(num_ways: ref Vec[i64]) -> Vec[i64] {
+    let n = num_ways.len();
+    let mut masks: i64 = 1;
+    for _i in 0..n {
+        masks *= 2;
+    }
+    for mask in 0..masks {
+        let mut coins: Vec[i64] = [];
+        let mut bits = mask;
+        for c in 1..n + 1 {
+            if bits % 2 == 1 {
+                coins.push(c);
+            }
+            bits = bits / 2;
+        }
+        let mut matches = true;
+        for a in 1..n + 1 {
+            if count_combos(coins, 0, a)
+                    != num_ways[a - 1] {
+                matches = false;
+            }
+        }
+        if matches {
+            return coins;
+        }
+    }
+    []
+}
+
+fn fold_list(check: i64, got: ref Vec[i64])
+        -> i64 {
+    let mut check = (check * 131
+        + got.len() + 1) % 1000000007;
+    for coin in got.iter() {
+        check = (check * 131 + *coin)
+            % 1000000007;
+    }
+    check
+}
+
+fn ways_from_coins(coins: ref Vec[i64],
+        n: i64) -> Vec[i64] {
+    let mut dp: Vec[i64] = Vec.filled(n + 1, 0);
+    dp[0] = 1;
+    for coin in coins.iter() {
+        for a in *coin..n + 1 {
+            dp[a] += dp[a - *coin];
+        }
+    }
+    let mut ways: Vec[i64] = [];
+    for a in 1..n + 1 {
+        ways.push(dp[a]);
+    }
+    ways
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut coins: Vec[i64] = [];
+    for c in 1..n + 1 {
+        if next_random(mut seed) % 3 == 0 {
+            coins.push(c);
+        }
+    }
+    let mut ways = ways_from_coins(coins, n);
+    if next_random(mut seed) % 4 == 0 {
+        let idx = next_random(mut seed) % n;
+        if next_random(mut seed) % 2 == 0 {
+            ways[idx] += 1;
+        } else if ways[idx] > 0 {
+            ways[idx] -= 1;
+        } else {
+            ways[idx] += 1;
+        }
+    }
+    ways
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(num_ways: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(num_ways);
+    expect(find_coins(num_ways) == want,
+        mut checks, mut failures);
+    expect(Solution.find_coins(num_ways)
+        == want, mut checks, mut failures);
+    expect(find_coins_brute(num_ways) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(find_coins(
+        [0, 1, 0, 2, 0, 3, 0, 4, 0, 5])
+        == [2, 4, 6], mut checks, mut failures);
+    expect(find_coins([1, 2, 2, 3, 4])
+        == [1, 2, 5], mut checks, mut failures);
+    expect(find_coins([1, 2, 3, 4, 15]) == [],
+        mut checks, mut failures);
+    // P18 (degenerate half): the empty input,
+    // all-zero inputs (the empty coin set), and
+    // small impossible inputs all answer [].
+    let empty: Vec[i64] = [];
+    expect(find_coins(empty) == [],
+        mut checks, mut failures);
+    expect(find_coins([0]) == [],
+        mut checks, mut failures);
+    expect(find_coins([0, 0, 0]) == [],
+        mut checks, mut failures);
+    expect(find_coins([2]) == [],
+        mut checks, mut failures);
+    expect(find_coins([3]) == [],
+        mut checks, mut failures);
+    expect(find_coins([0, 2]) == [],
+        mut checks, mut failures);
+    expect(find_coins([1, 0]) == [],
+        mut checks, mut failures);
+    expect(find_coins([0, 0, 2]) == [],
+        mut checks, mut failures);
+    // P18 (ceiling half): every denomination
+    // 1..100 at n = 100, whose last entry is
+    // the partition number p(100) = 190569292,
+    // inside the 2 * 10^8 entry ceiling; the
+    // star and Solution arms recover all 100
+    // coins, bumping the last entry by one
+    // makes it impossible for both (the gap at
+    // amount 100 becomes two), and 100 zeros
+    // answer [] on both. The brute arm is not
+    // fed n = 100 -- it enumerates 2^n subsets.
+    let mut all_coins: Vec[i64] = [];
+    for c in 1..101 {
+        all_coins.push(c);
+    }
+    let mut ceiling =
+        ways_from_coins(all_coins, 100);
+    expect(ceiling[99] == 190569292,
+        mut checks, mut failures);
+    expect(find_coins(ceiling) == all_coins,
+        mut checks, mut failures);
+    expect(Solution.find_coins(ceiling)
+        == all_coins, mut checks, mut failures);
+    ceiling[99] += 1;
+    expect(find_coins(ceiling) == [],
+        mut checks, mut failures);
+    expect(Solution.find_coins(ceiling) == [],
+        mut checks, mut failures);
+    let zeros: Vec[i64] = Vec.filled(100, 0);
+    expect(find_coins(zeros) == [],
+        mut checks, mut failures);
+    expect(Solution.find_coins(zeros) == [],
+        mut checks, mut failures);
+    let mut seed = 3592;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let ways = random_case(mut seed);
+        let n = ways.len();
+        let snapshot = ways.clone();
+        let want = oracle(ways);
+        let star = find_coins(ways);
+        let sol = Solution.find_coins(ways);
+        let brute = find_coins_brute(ways);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is strictly
+        // increasing with every coin in 1..n.
+        let mut sorted = true;
+        for i in 0..star.len() {
+            if star[i] < 1 or star[i] > n {
+                sorted = false;
+            }
+            if i > 0 and star[i] <= star[i - 1] {
+                sorted = false;
+            }
+        }
+        expect(sorted, mut checks, mut failures);
+        // P7: a non-empty answer regenerates
+        // the input exactly, and an all-zero
+        // input answers [] (the empty set).
+        let mut all_zero = true;
+        for i in 0..n {
+            if ways[i] != 0 {
+                all_zero = false;
+            }
+        }
+        expect(star.len() == 0
+            or ways_from_coins(star, n) == ways,
+            mut checks, mut failures);
+        expect(not all_zero or star.len() == 0,
+            mut checks, mut failures);
+        // P8: truncating a solvable input to
+        // its first m entries keeps exactly
+        // the coins at most m -- later coins
+        // cannot affect earlier amounts.
+        let m = n / 2;
+        let mut prefix: Vec[i64] = [];
+        for i in 0..m {
+            prefix.push(ways[i]);
+        }
+        let mut prefix_coins: Vec[i64] = [];
+        for i in 0..star.len() {
+            if star[i] <= m {
+                prefix_coins.push(star[i]);
+            }
+        }
+        expect(star.len() == 0
+            or find_coins(prefix) == prefix_coins,
+            mut checks, mut failures);
+        // P9: an impossible prefix (empty
+        // answer, but not all zero) makes the
+        // whole input impossible -- a coin set
+        // for the whole would restrict to one
+        // for the prefix.
+        let mut prefix_zero = true;
+        for i in 0..m {
+            if prefix[i] != 0 {
+                prefix_zero = false;
+            }
+        }
+        expect(find_coins(prefix).len() != 0
+            or prefix_zero or star.len() == 0,
+            mut checks, mut failures);
+        // P10: doubling every denomination
+        // doubles the answer: the scaled
+        // input has the original ways at even
+        // amounts and zero at odd amounts, so
+        // its coins are exactly the doubled
+        // originals (and [] stays []).
+        let mut scaled: Vec[i64] =
+            Vec.filled(2 * n, 0);
+        for a in 1..n + 1 {
+            scaled[2 * a - 1] = ways[a - 1];
+        }
+        let mut doubled: Vec[i64] = [];
+        for i in 0..star.len() {
+            doubled.push(2 * star[i]);
+        }
+        expect(find_coins(scaled) == doubled,
+            mut checks, mut failures);
+        // P11: extending a solvable input by
+        // the correct next entry leaves the
+        // answer unchanged (no coin n + 1 is
+        // forced), and extending an all-zero
+        // input by zero stays [].
+        if star.len() != 0 {
+            let mut extended = ways.clone();
+            extended.push(
+                ways_from_coins(star, n + 1)[n]);
+            expect(find_coins(extended) == star,
+                mut checks, mut failures);
+        } else if all_zero {
+            let mut extended = ways.clone();
+            extended.push(0);
+            expect(find_coins(extended).len()
+                == 0, mut checks, mut failures);
+        }
+        // P12: the smallest coin is the first
+        // amount with a positive entry, and
+        // that entry is exactly 1 (the single
+        // coin itself).
+        if star.len() != 0 {
+            let mut first: i64 = 0;
+            for a in 1..n + 1 {
+                if first == 0 and ways[a - 1] > 0 {
+                    first = a;
+                }
+            }
+            expect(first == star[0]
+                and ways[first - 1] == 1,
+                mut checks, mut failures);
+        }
+        // P13: no arm mutated the input.
+        expect(ways == snapshot,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain: n in 1..9 and every
+        // entry between 0 and the partition
+        // ceiling p(9) = 30, plus the nudge.
+        let mut domain = n >= 1 and n <= 9;
+        for i in 0..n {
+            if ways[i] < 0 or ways[i] > 31 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_list(check_oracle, want);
+        check_star = fold_list(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every array of length at most 5
+    // with entries in 0..3, all arms against
+    // the oracle.
+    for len in 0..6 {
+        let mut codes: i64 = 1;
+        for _i in 0..len {
+            codes *= 4;
+        }
+        for code in 0..codes {
+            let mut ways: Vec[i64] = [];
+            let mut rest = code;
+            for _pos in 0..len {
+                ways.push(rest % 4);
+                rest = rest / 4;
+            }
+            check_case(ways, mut checks,
+                mut failures);
+        }
+    }
+    // P17: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [0, 1, 0, 2, 0, 3, 0, 4, 0, 5],
+        [1, 2, 2, 3, 4],
+        [1, 2, 3, 4, 15],
+        [0],
+        [1],
+        [2],
+        [0, 0, 0, 0],
+        [0, 0, 1],
+        [1, 1, 1, 1],
+        [1, 2, 3, 4, 5, 7],
+        [0, 0, 1, 0, 1, 1, 0, 1, 1, 1],
+        [1, 1, 1, 1, 2, 2, 2, 2, 2, 4],
+        [1, 2, 2, 3, 5],
+        [0, 2],
+        [1, 0],
+        [0, 1, 1],
+        [1, 2, 3, 5, 7, 10, 13, 18, 23, 30],
+        [0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 2],
+        [0, 1, 0, 2, 0, 3, 0, 4, 0, 6],
+        [],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 2],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

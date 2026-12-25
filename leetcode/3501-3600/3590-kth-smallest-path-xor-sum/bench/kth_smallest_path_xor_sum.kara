@@ -1,0 +1,126 @@
+// Bench for LeetCode #3590: the star arm on
+// 10 cases of n = q = 20000, generated in
+// the loop. For case c and node i >= 1,
+// par[i] = ((i * 2654435761 + c * 40503) /
+// 65536) % i -- a hash-shaped tree about 13
+// deep on average, so the small-to-large
+// merging moves sets through many levels --
+// vals[i] = (i * 37 + c * 101) % 100001, and
+// query i is [u, k] with u = (i * 104729 +
+// c * 7919) % 20000 and k = 1 + (i * 31 + c)
+// % 8. Generation is inside the timed region
+// for every implementation. The sink folds
+// every answer as check = (check * 131 +
+// (got + 1) % 1000000007) % 1000000007 and
+// prints "10 cases: checksum N".
+
+fn kth_smallest_path_xor_sum(par: ref Vec[i64],
+        vals: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = par.len();
+    let mut ans: Vec[i64] =
+        Vec.filled(queries.len(), -1);
+    if n == 0 {
+        return ans;
+    }
+    let mut children: Vec[Vec[i64]] =
+        (0..n).map(|_| Vec.new()).collect();
+    for i in 1..n {
+        children[par[i]].push(i);
+    }
+    let mut queries_at: Vec[Vec[(i64, i64)]] =
+        (0..n).map(|_| Vec.new()).collect();
+    for qi in 0..queries.len() {
+        queries_at[queries[qi][0]].push(
+            (queries[qi][1], qi));
+    }
+    let mut pref: Vec[i64] = Vec.filled(n, 0);
+    pref[0] = vals[0];
+    let mut order: Vec[i64] = [];
+    let mut stack: Vec[i64] = [0];
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            pref[child] = pref[u] ^ vals[child];
+            stack.push(child);
+        }
+    }
+    let mut sets: Vec[SortedSet[i64]] =
+        Vec.filled(n, SortedSet.new());
+    let mut oi = order.len();
+    while oi > 0 {
+        oi -= 1;
+        let u = order[oi];
+        let mut big: i64 = -1;
+        let mut big_size: i64 = -1;
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            if sets[child].len() > big_size {
+                big_size = sets[child].len();
+                big = child;
+            }
+        }
+        if big >= 0 {
+            sets.swap(u, big);
+        }
+        sets[u].insert(pref[u]);
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            if child != big {
+                let elems: Vec[i64] =
+                    sets[child].iter()
+                        .map(|x| *x)
+                        .collect();
+                for x in elems.iter() {
+                    sets[u].insert(*x);
+                }
+                sets[child] = SortedSet.new();
+            }
+        }
+        if queries_at[u].len() > 0 {
+            let mut qs = queries_at[u].clone();
+            qs.sort();
+            let mut qi: i64 = 0;
+            let mut rank: i64 = 0;
+            for x in sets[u].iter() {
+                rank += 1;
+                while qi < qs.len()
+                        and qs[qi].0 == rank {
+                    ans[qs[qi].1] = *x;
+                    qi += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn main() {
+    let mut check: i64 = 0;
+    for c in 0..10 {
+        let mut par: Vec[i64] = [-1];
+        let mut vals: Vec[i64] = [(c * 101) % 100001];
+        for i in 1..20000 {
+            par.push(((i * 2654435761
+                + c * 40503) / 65536) % i);
+            vals.push((i * 37 + c * 101)
+                % 100001);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for i in 0..20000 {
+            queries.push([(i * 104729
+                + c * 7919) % 20000,
+                1 + (i * 31 + c) % 8]);
+        }
+        let ans = kth_smallest_path_xor_sum(
+            par, vals, queries);
+        for a in ans.iter() {
+            check = (check * 131
+                + (*a + 1) % 1000000007)
+                % 1000000007;
+        }
+    }
+    println(f"10 cases: checksum {check}");
+}

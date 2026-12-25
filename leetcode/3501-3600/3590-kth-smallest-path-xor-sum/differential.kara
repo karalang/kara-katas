@@ -1,0 +1,752 @@
+// LeetCode #3590: Kth Smallest Path XOR
+// Sum -- differential. Copies of the three
+// arms are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm:
+// for each query it walks down from u
+// carrying the path XOR, collects the
+// subtree's path XORs in a plain hash Set,
+// and then extracts the k-th smallest by
+// repeatedly scanning the set for the
+// smallest value above the previous one --
+// no small-to-large merging, no Euler tour
+// or Mo's sliding range, no sorting, and no
+// per-node ancestor walks. Cases are 1000
+// random cases from the LCG (seed 3590, the
+// same generation as the harness: n in
+// 1..12, par[i] in 0..i, vals in 0..15, q in
+// 1..12), the structured harness cases, the
+// three big trees, and degenerate and
+// ceiling cases. The checksum folds each
+// oracle answer as check = (check * 131 +
+// (got + 1) % 1000000007) % 1000000007,
+// matching the harness.
+
+fn kth_smallest_path_xor_sum(par: ref Vec[i64],
+        vals: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = par.len();
+    let mut ans: Vec[i64] =
+        Vec.filled(queries.len(), -1);
+    if n == 0 {
+        return ans;
+    }
+    let mut children: Vec[Vec[i64]] =
+        (0..n).map(|_| Vec.new()).collect();
+    for i in 1..n {
+        children[par[i]].push(i);
+    }
+    let mut queries_at: Vec[Vec[(i64, i64)]] =
+        (0..n).map(|_| Vec.new()).collect();
+    for qi in 0..queries.len() {
+        queries_at[queries[qi][0]].push(
+            (queries[qi][1], qi));
+    }
+    let mut pref: Vec[i64] = Vec.filled(n, 0);
+    pref[0] = vals[0];
+    let mut order: Vec[i64] = [];
+    let mut stack: Vec[i64] = [0];
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            pref[child] = pref[u] ^ vals[child];
+            stack.push(child);
+        }
+    }
+    let mut sets: Vec[SortedSet[i64]] =
+        Vec.filled(n, SortedSet.new());
+    let mut oi = order.len();
+    while oi > 0 {
+        oi -= 1;
+        let u = order[oi];
+        let mut big: i64 = -1;
+        let mut big_size: i64 = -1;
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            if sets[child].len() > big_size {
+                big_size = sets[child].len();
+                big = child;
+            }
+        }
+        if big >= 0 {
+            sets.swap(u, big);
+        }
+        sets[u].insert(pref[u]);
+        for ci in 0..children[u].len() {
+            let child = children[u][ci];
+            if child != big {
+                let elems: Vec[i64] =
+                    sets[child].iter()
+                        .map(|x| *x)
+                        .collect();
+                for x in elems.iter() {
+                    sets[u].insert(*x);
+                }
+                sets[child] = SortedSet.new();
+            }
+        }
+        if queries_at[u].len() > 0 {
+            let mut qs = queries_at[u].clone();
+            qs.sort();
+            let mut qi: i64 = 0;
+            let mut rank: i64 = 0;
+            for x in sets[u].iter() {
+                rank += 1;
+                while qi < qs.len()
+                        and qs[qi].0 == rank {
+                    ans[qs[qi].1] = *x;
+                    qi += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn kth_smallest_path_xor_sum(
+            par: ref Vec[i64],
+            vals: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = par.len();
+        let mut ans: Vec[i64] =
+            Vec.filled(queries.len(), -1);
+        if n == 0 {
+            return ans;
+        }
+        let mut children: Vec[Vec[i64]] =
+            (0..n).map(|_| Vec.new()).collect();
+        for i in 1..n {
+            children[par[i]].push(i);
+        }
+        let mut pref: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut tin: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut tout: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut euler: Vec[i64] = [];
+        pref[0] = vals[0];
+        let mut stack: Vec[(i64, bool)] =
+            [(0, false)];
+        while let Some((u, exit)) =
+                stack.pop() {
+            if exit {
+                tout[u] = euler.len() - 1;
+            } else {
+                tin[u] = euler.len();
+                euler.push(u);
+                stack.push((u, true));
+                let mut ci = children[u].len();
+                while ci > 0 {
+                    ci -= 1;
+                    let child = children[u][ci];
+                    pref[child] =
+                        pref[u] ^ vals[child];
+                    stack.push((child, false));
+                }
+            }
+        }
+        let mut tour: Vec[i64] = [];
+        for i in 0..n {
+            tour.push(pref[euler[i]]);
+        }
+        let mut block: i64 = 1;
+        while block * block < n {
+            block += 1;
+        }
+        // (block, signed right end, query index)
+        let mut order: Vec[(i64, i64, i64)] = [];
+        for qi in 0..queries.len() {
+            let u = queries[qi][0];
+            let b = tin[u] / block;
+            let r = tout[u] + 1;
+            let signed_r = if b % 2 == 0 {
+                r
+            } else {
+                -r
+            };
+            order.push((b, signed_r, qi));
+        }
+        order.sort();
+        let mut freq: Map[i64, i64] = Map.new();
+        let mut present: SortedSet[i64] =
+            SortedSet.new();
+        let mut cur_l: i64 = 0;
+        let mut cur_r: i64 = 0;
+        for oi in 0..order.len() {
+            let qi = order[oi].2;
+            let u = queries[qi][0];
+            let k = queries[qi][1];
+            let l = tin[u];
+            let r = tout[u] + 1;
+            while cur_l > l {
+                cur_l -= 1;
+                let v = tour[cur_l];
+                let c = if freq.contains_key(v) {
+                    *freq.get(v).unwrap()
+                } else {
+                    0
+                };
+                if c == 0 {
+                    present.insert(v);
+                }
+                freq.insert(v, c + 1);
+            }
+            while cur_r < r {
+                let v = tour[cur_r];
+                let c = if freq.contains_key(v) {
+                    *freq.get(v).unwrap()
+                } else {
+                    0
+                };
+                if c == 0 {
+                    present.insert(v);
+                }
+                freq.insert(v, c + 1);
+                cur_r += 1;
+            }
+            while cur_l < l {
+                let v = tour[cur_l];
+                let c = *freq.get(v).unwrap();
+                if c == 1 {
+                    present.remove(v);
+                }
+                freq.insert(v, c - 1);
+                cur_l += 1;
+            }
+            while cur_r > r {
+                cur_r -= 1;
+                let v = tour[cur_r];
+                let c = *freq.get(v).unwrap();
+                if c == 1 {
+                    present.remove(v);
+                }
+                freq.insert(v, c - 1);
+            }
+            if k >= 1 and k <= present.len() {
+                let mut rank: i64 = 0;
+                for x in present.iter() {
+                    rank += 1;
+                    if rank == k {
+                        ans[qi] = *x;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn kth_smallest_path_xor_sum_brute(
+        par: ref Vec[i64],
+        vals: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = par.len();
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let k = queries[qi][1];
+        let mut found: Vec[i64] = [];
+        for v in 0..n {
+            let mut x: i64 = 0;
+            let mut in_subtree = false;
+            let mut cur = v;
+            while cur >= 0 {
+                x = x ^ vals[cur];
+                if cur == u {
+                    in_subtree = true;
+                }
+                cur = par[cur];
+            }
+            if in_subtree {
+                found.push(x);
+            }
+        }
+        found.sort();
+        let mut rank: i64 = 0;
+        let mut got: i64 = -1;
+        for i in 0..found.len() {
+            if i == 0 or found[i] != found[i - 1] {
+                rank += 1;
+                if rank == k {
+                    got = found[i];
+                }
+            }
+        }
+        ans.push(got);
+    }
+    ans
+}
+
+fn oracle(par: ref Vec[i64],
+        vals: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = par.len();
+    let mut children: Vec[Vec[i64]] =
+        (0..n).map(|_| Vec.new()).collect();
+    for i in 1..n {
+        children[par[i]].push(i);
+    }
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let u = queries[qi][0];
+        let k = queries[qi][1];
+        let mut root_xor: i64 = 0;
+        let mut cur = u;
+        while cur >= 0 {
+            root_xor = root_xor ^ vals[cur];
+            cur = par[cur];
+        }
+        let mut seen: Set[i64] = Set.new();
+        let mut stack: Vec[(i64, i64)] =
+            [(u, root_xor)];
+        while let Some((node, x)) = stack.pop() {
+            seen.insert(x);
+            for ci in 0..children[node].len() {
+                let child = children[node][ci];
+                stack.push((child,
+                    x ^ vals[child]));
+            }
+        }
+        let mut prev: i64 = -1;
+        let mut got: i64 = -1;
+        let mut exhausted = false;
+        for _rank in 0..k {
+            let mut best: i64 = -1;
+            for x in seen.iter() {
+                if *x > prev
+                        and (best < 0
+                        or *x < best) {
+                    best = *x;
+                }
+            }
+            if exhausted or best < 0 {
+                got = -1;
+                exhausted = true;
+            } else {
+                got = best;
+                prev = best;
+            }
+        }
+        ans.push(got);
+    }
+    ans
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + (got + 1) % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut par: Vec[i64] = [-1];
+    let mut vals: Vec[i64] =
+        [next_random(mut seed) % 16];
+    for i in 1..n {
+        par.push(next_random(mut seed) % i);
+        vals.push(next_random(mut seed) % 16);
+    }
+    let q = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _qi in 0..q {
+        let u = next_random(mut seed) % n;
+        let k = 1 + next_random(mut seed) % n;
+        queries.push([u, k]);
+    }
+    (par, vals, queries)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(par: ref Vec[i64],
+        vals: ref Vec[i64],
+        queries: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(par, vals, queries);
+    expect(kth_smallest_path_xor_sum(
+        par, vals, queries) == want,
+        mut checks, mut failures);
+    expect(Solution.kth_smallest_path_xor_sum(
+        par, vals, queries) == want,
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum_brute(
+        par, vals, queries) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 0], [1, 1, 1],
+        [[0, 1], [0, 2], [0, 3]])
+        == [0, 1, -1],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 1], [5, 2, 7],
+        [[0, 1], [1, 2], [1, 3], [2, 1]])
+        == [0, 7, -1, 0],
+        mut checks, mut failures);
+    // P18: degenerate and ceiling cases -- a
+    // single zero root, a single root at the
+    // value ceiling, an all-zero tree (one
+    // distinct path XOR however many nodes),
+    // and a ceiling chain whose path XORs are
+    // 100000, 0, 1.
+    expect(kth_smallest_path_xor_sum(
+        [-1], [0], [[0, 1]]) == [0],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1], [100000], [[0, 1]]) == [100000],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 0, 1], [0, 0, 0, 0],
+        [[0, 1], [0, 2]]) == [0, -1],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 1], [100000, 100000, 1],
+        [[0, 1], [0, 2], [0, 3]])
+        == [0, 1, 100000],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 1, 2], [5, 5, 5, 5],
+        [[0, 1], [0, 2], [0, 3]])
+        == [0, 5, -1],
+        mut checks, mut failures);
+    expect(kth_smallest_path_xor_sum(
+        [-1, 0, 0], [0, 7, 7],
+        [[0, 1], [0, 2], [0, 3]])
+        == [0, 7, -1],
+        mut checks, mut failures);
+    let mut seed = 3590;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (par, vals, queries) =
+            random_case(mut seed);
+        let n = par.len();
+        let par_snapshot = par.clone();
+        let vals_snapshot = vals.clone();
+        let queries_snapshot = queries.clone();
+        let want = oracle(par, vals, queries);
+        let star = kth_smallest_path_xor_sum(
+            par, vals, queries);
+        let sol =
+            Solution.kth_smallest_path_xor_sum(
+                par, vals, queries);
+        let brute =
+            kth_smallest_path_xor_sum_brute(
+                par, vals, queries);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- every answer is -1 or
+        // a path XOR of values below 16, hence
+        // itself below 16.
+        let mut bounded = true;
+        for a in star.iter() {
+            if *a != -1
+                    and (*a < 0 or *a >= 16) {
+                bounded = false;
+            }
+        }
+        expect(bounded, mut checks,
+            mut failures);
+        // P7: at the root, answers for
+        // k = 1..n strictly increase while
+        // they exist and are -1 thereafter --
+        // distinct values in ascending order,
+        // exhausted exactly once.
+        let mut root_queries: Vec[Vec[i64]] = [];
+        for k in 1..n + 1 {
+            root_queries.push([0, k]);
+        }
+        let root_ans =
+            kth_smallest_path_xor_sum(
+                par, vals, root_queries);
+        let mut monotone = true;
+        let mut exhausted = false;
+        for i in 0..root_ans.len() {
+            if root_ans[i] == -1 {
+                exhausted = true;
+            } else if exhausted {
+                monotone = false;
+            } else if i > 0
+                    and root_ans[i - 1] != -1
+                    and root_ans[i]
+                        <= root_ans[i - 1] {
+                monotone = false;
+            }
+        }
+        expect(monotone, mut checks,
+            mut failures);
+        // P8: a leaf's subtree is itself, so
+        // k = 1 answers its own path XOR
+        // (walked up the parents here) and
+        // k = 2 answers -1.
+        let mut is_parent: Vec[bool] =
+            Vec.filled(n, false);
+        for i in 1..n {
+            is_parent[par[i]] = true;
+        }
+        let mut leaf: i64 = 0;
+        for i in 0..n {
+            if not is_parent[i] {
+                leaf = i;
+            }
+        }
+        let mut leaf_xor: i64 = 0;
+        let mut cur = leaf;
+        while cur >= 0 {
+            leaf_xor = leaf_xor ^ vals[cur];
+            cur = par[cur];
+        }
+        expect(kth_smallest_path_xor_sum(
+            par, vals, [[leaf, 1]])
+            == [leaf_xor],
+            mut checks, mut failures);
+        expect(kth_smallest_path_xor_sum(
+            par, vals, [[leaf, 2]]) == [-1],
+            mut checks, mut failures);
+        // P9: reversing the query order
+        // reverses the answers.
+        let q = queries.len();
+        let mut rev_queries: Vec[Vec[i64]] = [];
+        for i in 0..q {
+            rev_queries.push(
+                queries[q - 1 - i].clone());
+        }
+        let rev_ans =
+            kth_smallest_path_xor_sum(
+                par, vals, rev_queries);
+        let mut rev_ok = rev_ans.len() == q;
+        for i in 0..q {
+            if rev_ans[i] != star[q - 1 - i] {
+                rev_ok = false;
+            }
+        }
+        expect(rev_ok, mut checks,
+            mut failures);
+        // P10: duplicating every query
+        // duplicates every answer.
+        let mut dup_queries = queries.clone();
+        for i in 0..q {
+            dup_queries.push(queries[i].clone());
+        }
+        let dup_ans =
+            kth_smallest_path_xor_sum(
+                par, vals, dup_queries);
+        let mut dup_ok = dup_ans.len() == 2 * q;
+        for i in 0..q {
+            if dup_ans[i] != star[i]
+                    or dup_ans[q + i] != star[i] {
+                dup_ok = false;
+            }
+        }
+        expect(dup_ok, mut checks,
+            mut failures);
+        // P11: appending a query leaves the
+        // earlier answers untouched.
+        let mut ext_queries = queries.clone();
+        ext_queries.push([0, 1]);
+        let ext_ans =
+            kth_smallest_path_xor_sum(
+                par, vals, ext_queries);
+        let mut ext_ok =
+            ext_ans.len() == q + 1;
+        for i in 0..q {
+            if ext_ans[i] != star[i] {
+                ext_ok = false;
+            }
+        }
+        expect(ext_ok, mut checks,
+            mut failures);
+        // P12: doubling every value shifts
+        // every path XOR left by one bit, so
+        // positive answers double and -1
+        // stays -1.
+        let mut doubled: Vec[i64] = [];
+        for i in 0..n {
+            doubled.push(vals[i] * 2);
+        }
+        let doubled_ans =
+            kth_smallest_path_xor_sum(
+                par, doubled, queries);
+        let mut doubled_ok =
+            doubled_ans.len() == q;
+        for i in 0..q {
+            let want_i = if star[i] == -1 {
+                -1
+            } else {
+                star[i] * 2
+            };
+            if doubled_ans[i] != want_i {
+                doubled_ok = false;
+            }
+        }
+        expect(doubled_ok, mut checks,
+            mut failures);
+        // P13: XOR-ing the root's value with 9
+        // XORs every path XOR with 9; the
+        // transformed case still agrees with
+        // the oracle (the k-th smallest moves
+        // nontrivially, so this is not a
+        // relabeling of the same answers).
+        let mut shifted = vals.clone();
+        shifted[0] = shifted[0] ^ 9;
+        expect(kth_smallest_path_xor_sum(
+            par, shifted, queries)
+            == oracle(par, shifted, queries),
+            mut checks, mut failures);
+        // P14: no arm mutated the inputs.
+        expect(par == par_snapshot
+            and vals == vals_snapshot
+            and queries == queries_snapshot,
+            mut checks, mut failures);
+        // P15: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 1 and n <= 12
+            and par[0] == -1 and q >= 1
+            and q <= 12;
+        for i in 1..n {
+            if par[i] < 0 or par[i] >= i {
+                domain = false;
+            }
+        }
+        for i in 0..n {
+            if vals[i] < 0 or vals[i] >= 16 {
+                domain = false;
+            }
+        }
+        for i in 0..q {
+            if queries[i][0] < 0
+                    or queries[i][0] >= n
+                    or queries[i][1] < 1
+                    or queries[i][1] > n {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks,
+            mut failures);
+        for a in want.iter() {
+            check_oracle =
+                fold_check(check_oracle, *a);
+        }
+        for a in star.iter() {
+            check_star =
+                fold_check(check_star, *a);
+        }
+    }
+    // P16: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: the structured harness cases and
+    // the three big trees, all arms against
+    // the oracle.
+    let pars: Vec[Vec[i64]] = [
+        [-1, 0, 0],
+        [-1, 0, 1],
+        [-1],
+        [-1],
+        [-1, 0, 1, 2],
+        [-1, 0, 0, 0],
+        [-1, 0, 0, 1],
+        [-1, 0, 0, 1, 2],
+        [-1, 0, 1],
+        [-1, 0, 1],
+        [-1, 0, 1, 1, 3],
+        [-1, 0, 0],
+    ];
+    let valss: Vec[Vec[i64]] = [
+        [1, 1, 1],
+        [5, 2, 7],
+        [0],
+        [100000],
+        [5, 5, 5, 5],
+        [8, 1, 2, 3],
+        [0, 0, 0, 0],
+        [4, 1, 2, 1, 2],
+        [100000, 100000, 1],
+        [5, 2, 7],
+        [2, 3, 4, 5, 6],
+        [0, 7, 7],
+    ];
+    let querieses: Vec[Vec[Vec[i64]]] = [
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [1, 2], [1, 3], [2, 1]],
+        [[0, 1]],
+        [[0, 1]],
+        [[0, 1], [0, 2], [0, 3], [1, 1],
+         [1, 2], [3, 1]],
+        [[0, 1], [0, 4], [1, 1], [2, 1]],
+        [[0, 1], [0, 2]],
+        [[0, 1], [0, 2], [0, 3], [1, 2],
+         [2, 2]],
+        [[0, 1], [0, 2], [0, 3], [1, 1]],
+        [[2, 1], [0, 3], [0, 1], [2, 1]],
+        [[0, 1], [0, 4], [1, 3], [3, 2]],
+        [[0, 2], [1, 1], [0, 3]],
+    ];
+    for i in 0..pars.len() {
+        check_case(pars[i], valss[i],
+            querieses[i], mut checks,
+            mut failures);
+    }
+    for shape in 0..3 {
+        let mut par: Vec[i64] = [-1];
+        let mut vals: Vec[i64] = [11];
+        for i in 1..64 {
+            if shape == 0 {
+                par.push(i - 1);
+            } else if shape == 1 {
+                par.push(0);
+            } else {
+                par.push((i - 1) / 2);
+            }
+            vals.push((i * 37 + 11) % 128);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for u in 0..64 {
+            queries.push([u, 1 + (u * 7) % 8]);
+            queries.push([u, 1 + (u * 13) % 32]);
+        }
+        check_case(par, vals, queries,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

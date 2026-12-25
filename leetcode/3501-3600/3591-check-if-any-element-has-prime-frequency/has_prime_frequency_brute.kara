@@ -1,0 +1,166 @@
+// LeetCode #3591: Check if Any Element Has
+// Prime Frequency -- the brute arm: the
+// statement literally, with nothing shared
+// between positions. For every position i,
+// recount from scratch how many positions
+// hold the same value as nums[i] (the same
+// value is recounted once per occurrence),
+// and decide primality of that count by
+// counting its divisors over the whole range
+// 1..count: prime means exactly two
+// divisors, 1 and the count itself, so 0 and
+// 1 (zero and one divisors) and every
+// composite (three or more) all fail the
+// same test. No frequency table, no sorting,
+// no sieve, no trial-division shortcut, and
+// no use of the 0..100 value bound, so this
+// arm shares no mechanism with the other
+// two, at the cost of O(n^2) work -- only
+// small inputs, which is all the harness
+// feeds it.
+
+fn has_prime_frequency_brute(
+        nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    for i in 0..n {
+        let mut count: i64 = 0;
+        for j in 0..n {
+            if nums[j] == nums[i] {
+                count += 1;
+            }
+        }
+        let mut divisors: i64 = 0;
+        for d in 1..count + 1 {
+            if count % d == 0 {
+                divisors += 1;
+            }
+        }
+        if divisors == 2 {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README: [1,2,3,4,5,4] answering true
+// (4 occurs twice), [1,2,3,4,5] answering
+// false (every frequency is 1), and
+// [2,2,2,4,4] answering true (frequencies 3
+// and 2, both prime). Then extras: a single
+// element (false); a pair (true, frequency
+// 2); four 0s (false, 4 is composite, and 0
+// is the value floor); five 100s (true, 5 is
+// prime, and 100 is the value ceiling); six
+// 0s (false); two values four times each
+// (false); four of one value and three of
+// another (true -- one prime frequency among
+// composites is enough); seven of a value
+// (true) and nine of a value (false); four
+// values twice each (true); three values
+// four times each (false); the two extreme
+// values once each (false); 0 twice with 100
+// four times (true); ten of a value (false)
+// and eleven of a value (true); frequencies
+// 2, 4 and 6 together (true); and the empty
+// array (false, below the constraint floor).
+// The answers are printed space-separated on
+// the first line. Then a big case folding the
+// answer for one value repeated f times for
+// every f in 0..100 (the whole frequency
+// range at the constraint ceiling), followed
+// by two values repeated f and g times for
+// every f and g in 0..20. And 1000 random
+// cases from the LCG (seed 3591): n uniform
+// in 1..20, values uniform in 0..9, dense
+// enough in repeats that both answers occur
+// often. Every checksum folds each answer
+// as check = (check * 131 + bit) %
+// 1000000007, where bit is 1 for true and 0
+// for false.
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let bit = if got { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 20;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 10);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4, 5, 4],
+        [1, 2, 3, 4, 5],
+        [2, 2, 2, 4, 4],
+        [7],
+        [7, 7],
+        [0, 0, 0, 0],
+        [100, 100, 100, 100, 100],
+        [0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 2, 2, 2, 2],
+        [1, 1, 1, 1, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3, 3],
+        [3, 3, 3, 3, 3, 3, 3, 3, 3],
+        [1, 1, 2, 2, 3, 3, 4, 4],
+        [1, 1, 1, 1, 2, 2, 2, 2,
+         3, 3, 3, 3],
+        [0, 100],
+        [0, 0, 100, 100, 100, 100],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [9, 9, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7],
+        [],
+    ];
+    let mut shown: Vec[bool] = [];
+    for i in 0..cases.len() {
+        shown.push(has_prime_frequency_brute(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for f in 0..101 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..f {
+            nums.push(42);
+        }
+        big = fold_check(big, has_prime_frequency_brute(nums));
+    }
+    for f in 0..21 {
+        for g in 0..21 {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..f {
+                nums.push(1);
+            }
+            for _j in 0..g {
+                nums.push(2);
+            }
+            big = fold_check(big,
+                has_prime_frequency_brute(nums));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3591;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold_check(check,
+            has_prime_frequency_brute(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

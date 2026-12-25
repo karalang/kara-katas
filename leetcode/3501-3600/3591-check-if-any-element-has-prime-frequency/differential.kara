@@ -1,0 +1,452 @@
+// LeetCode #3591: Check if Any Element Has
+// Prime Frequency -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it counts frequencies in a
+// Map keyed by value (not the star arm's
+// 101-slot array, not the Solution arm's
+// sort runs, not the brute arm's per-position
+// recount), then judges each count by
+// looking for a divisor over the whole range
+// 2..count (not a sieve, not trial division
+// to the square root, not a divisor count).
+// Cases are 1000 random cases from the LCG
+// (seed 3591, the same generation as the
+// harness: n in 1..20, values in 0..9), an
+// exhaustive sweep of every array over
+// {0, 1, 2} of length 0..7, the structured
+// harness cases, and degenerate and ceiling
+// inputs. The checksum folds each oracle
+// answer as check = (check * 131 + bit) %
+// 1000000007, bit 1 for true and 0 for
+// false, matching the harness.
+
+fn has_prime_frequency(nums: ref Vec[i64])
+        -> bool {
+    let n = nums.len();
+    let mut is_prime: Vec[bool] =
+        Vec.filled(n + 1, true);
+    is_prime[0] = false;
+    if n >= 1 {
+        is_prime[1] = false;
+    }
+    let mut p: i64 = 2;
+    while p * p <= n {
+        if is_prime[p] {
+            let mut m = p * p;
+            while m <= n {
+                is_prime[m] = false;
+                m += p;
+            }
+        }
+        p += 1;
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(101, 0);
+    for x in nums.iter() {
+        counts[*x] += 1;
+    }
+    for c in counts.iter() {
+        if *c >= 2 and is_prime[*c] {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_prime_trial(count: i64) -> bool {
+    if count < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= count {
+        if count % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn has_prime_frequency(
+            nums: ref Vec[i64]) -> bool {
+        let mut sorted = nums.clone();
+        sorted.sort();
+        let mut i: i64 = 0;
+        while i < sorted.len() {
+            let mut j = i;
+            while j < sorted.len()
+                    and sorted[j] == sorted[i] {
+                j += 1;
+            }
+            if is_prime_trial(j - i) {
+                return true;
+            }
+            i = j;
+        }
+        false
+    }
+}
+
+fn has_prime_frequency_brute(
+        nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    for i in 0..n {
+        let mut count: i64 = 0;
+        for j in 0..n {
+            if nums[j] == nums[i] {
+                count += 1;
+            }
+        }
+        let mut divisors: i64 = 0;
+        for d in 1..count + 1 {
+            if count % d == 0 {
+                divisors += 1;
+            }
+        }
+        if divisors == 2 {
+            return true;
+        }
+    }
+    false
+}
+
+fn oracle_is_prime(count: i64) -> bool {
+    if count < 2 {
+        return false;
+    }
+    for d in 2..count {
+        if count % d == 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn oracle(nums: ref Vec[i64]) -> bool {
+    let mut freq: Map[i64, i64] = Map.new();
+    for x in nums.iter() {
+        let e = freq.entry(*x).or_insert(0);
+        *e += 1;
+    }
+    for (value, count) in freq.iter() {
+        if oracle_is_prime(*count) {
+            return true;
+        }
+    }
+    false
+}
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let bit = if got { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 20;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 10);
+    }
+    nums
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(has_prime_frequency(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.has_prime_frequency(nums)
+        == want, mut checks,
+        mut failures);
+    expect(has_prime_frequency_brute(nums)
+        == want, mut checks, mut failures);
+}
+
+fn repeated(value: i64, f: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..f {
+        nums.push(value);
+    }
+    nums
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(has_prime_frequency(
+        [1, 2, 3, 4, 5, 4]),
+        mut checks, mut failures);
+    expect(not has_prime_frequency(
+        [1, 2, 3, 4, 5]),
+        mut checks, mut failures);
+    expect(has_prime_frequency(
+        [2, 2, 2, 4, 4]),
+        mut checks, mut failures);
+    // P19: degenerate and ceiling inputs --
+    // the empty array and a single element
+    // answer false; 97 copies of the ceiling
+    // value 100 answer true (97 is prime)
+    // while 99 and 100 copies answer false
+    // (both composite, at the n ceiling);
+    // the 100 distinct values 0..99 answer
+    // false (every frequency 1); replacing
+    // the last of those with a second 0
+    // answers true; and two 0s answer true.
+    let empty: Vec[i64] = [];
+    expect(not has_prime_frequency(empty),
+        mut checks, mut failures);
+    expect(not has_prime_frequency([42]),
+        mut checks, mut failures);
+    expect(has_prime_frequency(
+        repeated(100, 97)),
+        mut checks, mut failures);
+    expect(not has_prime_frequency(
+        repeated(100, 99)),
+        mut checks, mut failures);
+    expect(not has_prime_frequency(
+        repeated(100, 100)),
+        mut checks, mut failures);
+    let mut distinct: Vec[i64] = [];
+    for v in 0..100 {
+        distinct.push(v);
+    }
+    expect(not has_prime_frequency(distinct),
+        mut checks, mut failures);
+    let mut dup_zero: Vec[i64] = [];
+    for v in 0..99 {
+        dup_zero.push(v);
+    }
+    dup_zero.push(0);
+    expect(has_prime_frequency(dup_zero),
+        mut checks, mut failures);
+    expect(has_prime_frequency([0, 0]),
+        mut checks, mut failures);
+    let mut seed = 3591;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums);
+        let star = has_prime_frequency(nums);
+        let sol =
+            Solution.has_prime_frequency(nums);
+        let brute =
+            has_prime_frequency_brute(nums);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: a true answer needs a repeated
+        // value -- a prime frequency is at
+        // least 2, so some value occurs at
+        // least twice (equivalently, an
+        // all-distinct array answers false).
+        let mut has_repeat = false;
+        let mut has_singleton = false;
+        for i in 0..n {
+            let mut seen_elsewhere = false;
+            for j in 0..n {
+                if j != i and nums[j] == nums[i] {
+                    seen_elsewhere = true;
+                }
+            }
+            if seen_elsewhere {
+                has_repeat = true;
+            } else {
+                has_singleton = true;
+            }
+        }
+        expect(not star or has_repeat,
+            mut checks, mut failures);
+        // P7: reversing the order preserves
+        // every frequency, so the answer.
+        let mut rev: Vec[i64] = [];
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        expect(has_prime_frequency(rev) == star,
+            mut checks, mut failures);
+        // P8: relabelling each value x to
+        // 100 - x is a bijection on 0..100, so
+        // frequencies are preserved.
+        let mut reflected: Vec[i64] = [];
+        for i in 0..n {
+            reflected.push(100 - nums[i]);
+        }
+        expect(has_prime_frequency(reflected)
+            == star, mut checks, mut failures);
+        // P9: relabelling each value x to
+        // (x + 37) % 101 is likewise a
+        // bijection on 0..100.
+        let mut rotated: Vec[i64] = [];
+        for i in 0..n {
+            rotated.push((nums[i] + 37) % 101);
+        }
+        expect(has_prime_frequency(rotated)
+            == star, mut checks, mut failures);
+        // P10: appending one copy of a value
+        // that does not occur (100; the random
+        // values are in 0..9) adds a frequency
+        // of 1, which is not prime, and leaves
+        // every other frequency alone.
+        let mut appended_one = nums.clone();
+        appended_one.push(100);
+        expect(has_prime_frequency(appended_one)
+            == star, mut checks, mut failures);
+        // P11: appending four copies of an
+        // absent value adds a composite
+        // frequency of 4, so the answer is
+        // preserved.
+        let mut appended_four = nums.clone();
+        for _i in 0..4 {
+            appended_four.push(99);
+        }
+        expect(has_prime_frequency(appended_four)
+            == star, mut checks, mut failures);
+        // P12: appending two copies of an
+        // absent value adds a prime frequency
+        // of 2, so the answer becomes true
+        // whatever it was.
+        let mut appended_two = nums.clone();
+        appended_two.push(98);
+        appended_two.push(98);
+        expect(has_prime_frequency(appended_two),
+            mut checks, mut failures);
+        // P13: duplicating every element
+        // doubles every frequency f to 2f,
+        // which is prime exactly when f is 1
+        // (giving 2); for f >= 2, 2f is an
+        // even number above 2. So the doubled
+        // array answers true exactly when the
+        // original has a singleton value.
+        let mut doubled: Vec[i64] = [];
+        for i in 0..n {
+            doubled.push(nums[i]);
+            doubled.push(nums[i]);
+        }
+        expect(has_prime_frequency(doubled)
+            == has_singleton,
+            mut checks, mut failures);
+        // P14: deleting every copy of the
+        // first value removes one frequency
+        // and leaves the rest untouched, so a
+        // false answer stays false.
+        let mut deleted: Vec[i64] = [];
+        for i in 0..n {
+            if nums[i] != nums[0] {
+                deleted.push(nums[i]);
+            }
+        }
+        expect(star
+            or not has_prime_frequency(deleted),
+            mut checks, mut failures);
+        // P15: no arm mutated the input.
+        let mut same = nums.len()
+            == snapshot.len();
+        for i in 0..n {
+            if nums[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P16: the generated case is in the
+        // valid domain: n in 1..20, values in
+        // 0..9.
+        let mut domain = n >= 1 and n <= 20;
+        for i in 0..n {
+            if nums[i] < 0 or nums[i] > 9 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P17: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P18: every array over {0, 1, 2} of
+    // length 0..7, plus the structured
+    // harness cases, all arms against the
+    // oracle.
+    for len in 0..8 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut t = code;
+            for _i in 0..len {
+                nums.push(t % 3);
+                t = t / 3;
+            }
+            check_case(nums, mut checks,
+                mut failures);
+        }
+    }
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4, 5, 4],
+        [1, 2, 3, 4, 5],
+        [2, 2, 2, 4, 4],
+        [7],
+        [7, 7],
+        [0, 0, 0, 0],
+        [100, 100, 100, 100, 100],
+        [0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 2, 2, 2, 2],
+        [1, 1, 1, 1, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3, 3],
+        [3, 3, 3, 3, 3, 3, 3, 3, 3],
+        [1, 1, 2, 2, 3, 3, 4, 4],
+        [1, 1, 1, 1, 2, 2, 2, 2,
+         3, 3, 3, 3],
+        [0, 100],
+        [0, 0, 100, 100, 100, 100],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [9, 9, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7],
+        [],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

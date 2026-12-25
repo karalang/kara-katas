@@ -1,0 +1,325 @@
+// LeetCode #3590: Kth Smallest Path XOR
+// Sum -- the Solution template's arm. An
+// Euler tour flattens each subtree to a
+// contiguous range [tin[u], tout[u]] of the
+// tour array of path XORs, turning every
+// query into a distinct-values-in-a-range
+// question, and Mo's algorithm answers the
+// ranges offline: queries are sorted by
+// block of their left end (block size about
+// sqrt(n)), right ends ascending in even
+// blocks and descending in odd ones, and a
+// current range [cur_l, cur_r) is slid from
+// query to query, adding and removing tour
+// positions at its ends. A frequency map
+// plus a SortedSet of the values currently
+// present maintain the range's distinct set
+// under those moves; a query's answer is
+// the k-th element of that set, or -1 when
+// k exceeds its size. No subtree sets are
+// ever merged -- the same range state is
+// mutated in place as the ends move. The
+// tour is iterative, so a chain never
+// recurses. O((n + q) sqrt(n) log n) pointer
+// moves, plus one ascending scan of the
+// distinct set per query up to its k.
+
+struct Solution {}
+
+impl Solution {
+    fn kth_smallest_path_xor_sum(
+            par: ref Vec[i64],
+            vals: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = par.len();
+        let mut ans: Vec[i64] =
+            Vec.filled(queries.len(), -1);
+        if n == 0 {
+            return ans;
+        }
+        let mut children: Vec[Vec[i64]] =
+            (0..n).map(|_| Vec.new()).collect();
+        for i in 1..n {
+            children[par[i]].push(i);
+        }
+        let mut pref: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut tin: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut tout: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut euler: Vec[i64] = [];
+        pref[0] = vals[0];
+        let mut stack: Vec[(i64, bool)] =
+            [(0, false)];
+        while let Some((u, exit)) =
+                stack.pop() {
+            if exit {
+                tout[u] = euler.len() - 1;
+            } else {
+                tin[u] = euler.len();
+                euler.push(u);
+                stack.push((u, true));
+                let mut ci = children[u].len();
+                while ci > 0 {
+                    ci -= 1;
+                    let child = children[u][ci];
+                    pref[child] =
+                        pref[u] ^ vals[child];
+                    stack.push((child, false));
+                }
+            }
+        }
+        let mut tour: Vec[i64] = [];
+        for i in 0..n {
+            tour.push(pref[euler[i]]);
+        }
+        let mut block: i64 = 1;
+        while block * block < n {
+            block += 1;
+        }
+        // (block, signed right end, query index)
+        let mut order: Vec[(i64, i64, i64)] = [];
+        for qi in 0..queries.len() {
+            let u = queries[qi][0];
+            let b = tin[u] / block;
+            let r = tout[u] + 1;
+            let signed_r = if b % 2 == 0 {
+                r
+            } else {
+                -r
+            };
+            order.push((b, signed_r, qi));
+        }
+        order.sort();
+        let mut freq: Map[i64, i64] = Map.new();
+        let mut present: SortedSet[i64] =
+            SortedSet.new();
+        let mut cur_l: i64 = 0;
+        let mut cur_r: i64 = 0;
+        for oi in 0..order.len() {
+            let qi = order[oi].2;
+            let u = queries[qi][0];
+            let k = queries[qi][1];
+            let l = tin[u];
+            let r = tout[u] + 1;
+            while cur_l > l {
+                cur_l -= 1;
+                let v = tour[cur_l];
+                let c = if freq.contains_key(v) {
+                    *freq.get(v).unwrap()
+                } else {
+                    0
+                };
+                if c == 0 {
+                    present.insert(v);
+                }
+                freq.insert(v, c + 1);
+            }
+            while cur_r < r {
+                let v = tour[cur_r];
+                let c = if freq.contains_key(v) {
+                    *freq.get(v).unwrap()
+                } else {
+                    0
+                };
+                if c == 0 {
+                    present.insert(v);
+                }
+                freq.insert(v, c + 1);
+                cur_r += 1;
+            }
+            while cur_l < l {
+                let v = tour[cur_l];
+                let c = *freq.get(v).unwrap();
+                if c == 1 {
+                    present.remove(v);
+                }
+                freq.insert(v, c - 1);
+                cur_l += 1;
+            }
+            while cur_r > r {
+                cur_r -= 1;
+                let v = tour[cur_r];
+                let c = *freq.get(v).unwrap();
+                if c == 1 {
+                    present.remove(v);
+                }
+                freq.insert(v, c - 1);
+            }
+            if k >= 1 and k <= present.len() {
+                let mut rank: i64 = 0;
+                for x in present.iter() {
+                    rank += 1;
+                    if rank == k {
+                        ans[qi] = *x;
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in the
+// README, then extras (each case's answers
+// are flattened into the first line, in
+// order): a single zero-valued root; a single
+// root at the value ceiling 100000; a chain
+// of 5s whose path XORs alternate 5, 0, 5, 0
+// (duplicates collapse, and k past the
+// distinct count answers -1); a star with
+// distinct path XORs 8, 9, 10, 11; an
+// all-zero tree (one distinct value); two
+// subtrees both reaching path XOR 4, so the
+// root sees {4, 5, 6} once each; a chain at
+// the ceiling whose path XORs are 100000, 0,
+// 1; the second example's tree with queries
+// out of order and repeated (answers follow
+// query order); an unbalanced tree with a
+// repeated path XOR; and a zero root with
+// two equal children. Then a big case: three
+// trees of 64 nodes (a chain, a star, and a
+// binary tree), vals[i] = (i * 37 + 11) %
+// 128, two queries per node, k = 1 + (u * 7)
+// % 8 and k = 1 + (u * 13) % 32, every answer
+// folded into one checksum. And 1000 random
+// cases from the LCG (seed 3590): n uniform
+// in 1..12, par[i] uniform in 0..i, vals
+// uniform in 0..15 (dense in duplicate path
+// XORs), q uniform in 1..12, each query's u
+// uniform in 0..n and k uniform in 1..n.
+// Every checksum folds each answer as check =
+// (check * 131 + (got + 1) % 1000000007) %
+// 1000000007, the +1 keeping the -1 answers
+// distinct from a genuine 0 answer.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + (got + 1) % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut par: Vec[i64] = [-1];
+    let mut vals: Vec[i64] =
+        [next_random(mut seed) % 16];
+    for i in 1..n {
+        par.push(next_random(mut seed) % i);
+        vals.push(next_random(mut seed) % 16);
+    }
+    let q = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _qi in 0..q {
+        let u = next_random(mut seed) % n;
+        let k = 1 + next_random(mut seed) % n;
+        queries.push([u, k]);
+    }
+    (par, vals, queries)
+}
+
+fn main() {
+    let pars: Vec[Vec[i64]] = [
+        [-1, 0, 0],
+        [-1, 0, 1],
+        [-1],
+        [-1],
+        [-1, 0, 1, 2],
+        [-1, 0, 0, 0],
+        [-1, 0, 0, 1],
+        [-1, 0, 0, 1, 2],
+        [-1, 0, 1],
+        [-1, 0, 1],
+        [-1, 0, 1, 1, 3],
+        [-1, 0, 0],
+    ];
+    let valss: Vec[Vec[i64]] = [
+        [1, 1, 1],
+        [5, 2, 7],
+        [0],
+        [100000],
+        [5, 5, 5, 5],
+        [8, 1, 2, 3],
+        [0, 0, 0, 0],
+        [4, 1, 2, 1, 2],
+        [100000, 100000, 1],
+        [5, 2, 7],
+        [2, 3, 4, 5, 6],
+        [0, 7, 7],
+    ];
+    let querieses: Vec[Vec[Vec[i64]]] = [
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [1, 2], [1, 3], [2, 1]],
+        [[0, 1]],
+        [[0, 1]],
+        [[0, 1], [0, 2], [0, 3], [1, 1],
+         [1, 2], [3, 1]],
+        [[0, 1], [0, 4], [1, 1], [2, 1]],
+        [[0, 1], [0, 2]],
+        [[0, 1], [0, 2], [0, 3], [1, 2],
+         [2, 2]],
+        [[0, 1], [0, 2], [0, 3], [1, 1]],
+        [[2, 1], [0, 3], [0, 1], [2, 1]],
+        [[0, 1], [0, 4], [1, 3], [3, 2]],
+        [[0, 2], [1, 1], [0, 3]],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..pars.len() {
+        let ans = Solution.kth_smallest_path_xor_sum(
+            pars[i], valss[i], querieses[i]);
+        for a in ans.iter() {
+            shown.push(*a);
+        }
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for shape in 0..3 {
+        let mut par: Vec[i64] = [-1];
+        let mut vals: Vec[i64] = [11];
+        for i in 1..64 {
+            if shape == 0 {
+                par.push(i - 1);
+            } else if shape == 1 {
+                par.push(0);
+            } else {
+                par.push((i - 1) / 2);
+            }
+            vals.push((i * 37 + 11) % 128);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for u in 0..64 {
+            queries.push([u, 1 + (u * 7) % 8]);
+            queries.push([u, 1 + (u * 13) % 32]);
+        }
+        let ans = Solution.kth_smallest_path_xor_sum(
+            par, vals, queries);
+        for a in ans.iter() {
+            big = fold_check(big, *a);
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3590;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (par, vals, queries) =
+            random_case(mut seed);
+        let ans = Solution.kth_smallest_path_xor_sum(
+            par, vals, queries);
+        for a in ans.iter() {
+            check = fold_check(check, *a);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}

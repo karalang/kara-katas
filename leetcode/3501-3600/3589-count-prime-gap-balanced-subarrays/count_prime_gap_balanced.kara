@@ -1,0 +1,240 @@
+// LeetCode #3589: Count Prime-Gap Balanced
+// Subarrays -- the star arm. Only the primes
+// matter, so sieve up to the largest value
+// and keep the prime positions pos and values
+// val. A subarray is determined by its first
+// prime l and its last prime r (l < r): the
+// start may sit anywhere after the previous
+// prime up to pos[l], giving pos[l] -
+// pos[l-1] choices (pos[-1] read as -1), and
+// the end anywhere from pos[r] up to the next
+// prime, giving the symmetric right gap. For
+// a fixed r the balanced l form a suffix
+// window [left, r]: as r advances, left only
+// moves forward, and two monotonic deques
+// over the prime values (increasing for the
+// minimum, decreasing for the maximum, each a
+// Vec with a head index) keep the window's
+// extremes in amortised O(1). While the
+// extremes differ by more than k, left
+// advances past the offending end. Every l in
+// [left, r-1] then pairs with this r, so the
+// contribution is right_gap(r) times the sum
+// of left gaps over that range, read off a
+// prefix sum of the left gaps. O(n + maxv log
+// log maxv) time, O(n + maxv) space. The
+// answer is at most n(n+1)/2, about 1.25e9 at
+// the ceiling, well inside i64.
+
+fn sieve(maxv: i64) -> Vec[bool] {
+    let mut is_prime: Vec[bool] =
+        Vec.filled(maxv + 1, true);
+    is_prime[0] = false;
+    if maxv >= 1 {
+        is_prime[1] = false;
+    }
+    let mut i: i64 = 2;
+    while i * i <= maxv {
+        if is_prime[i] {
+            let mut j = i * i;
+            while j <= maxv {
+                is_prime[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    is_prime
+}
+
+fn count_prime_gap_balanced(
+        nums: ref Vec[i64], k: i64) -> i64 {
+    if nums.len() < 2 or k < 0 {
+        return 0;
+    }
+    let mut maxv: i64 = 2;
+    for i in 0..nums.len() {
+        if nums[i] > maxv {
+            maxv = nums[i];
+        }
+    }
+    let is_prime = sieve(maxv);
+    let mut pos: Vec[i64] = [];
+    let mut val: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if nums[i] >= 2 and is_prime[nums[i]] {
+            pos.push(i);
+            val.push(nums[i]);
+        }
+    }
+    let m = pos.len();
+    if m < 2 {
+        return 0;
+    }
+    let mut pref: Vec[i64] = [0];
+    for i in 0..m {
+        let prev = if i == 0 {
+            -1
+        } else {
+            pos[i - 1]
+        };
+        pref.push(pref[i] + pos[i] - prev);
+    }
+    let mut min_dq: Vec[i64] = [];
+    let mut max_dq: Vec[i64] = [];
+    let mut min_head: i64 = 0;
+    let mut max_head: i64 = 0;
+    let mut left: i64 = 0;
+    let mut ans: i64 = 0;
+    for r in 0..m {
+        while min_dq.len() > min_head
+                and val[min_dq[min_dq.len() - 1]]
+                >= val[r] {
+            min_dq.pop();
+        }
+        min_dq.push(r);
+        while max_dq.len() > max_head
+                and val[max_dq[max_dq.len() - 1]]
+                <= val[r] {
+            max_dq.pop();
+        }
+        max_dq.push(r);
+        while val[max_dq[max_head]]
+                - val[min_dq[min_head]] > k {
+            if min_dq[min_head] == left {
+                min_head += 1;
+            }
+            if max_dq[max_head] == left {
+                max_head += 1;
+            }
+            left += 1;
+        }
+        if r >= 1 and left <= r - 1 {
+            let right_gap = if r + 1 < m {
+                pos[r + 1]
+            } else {
+                nums.len()
+            } - pos[r];
+            ans += right_gap
+                * (pref[r] - pref[left]);
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in the
+// README: [1,2,3] with k = 1 answering 2 and
+// [2,3,5,7] with k = 3 answering 4. Then
+// extras: an equal prime pair at k = 0 (1); an
+// unequal pair at k = 0 (0); no primes at all
+// (0); a single prime (0); the empty array
+// (0, below the constraint floor); composites
+// only, 9 included (0); two primes with a
+// composite between them (1); the same pair
+// padded with non-primes on both sides, two
+// choices of start times two of end (4); a
+// large prime between two small ones poisoning
+// every subarray at k = 1 (0) and none of them
+// at k = 9 (3); four primes whose triples just
+// fit k = 4 but whose whole span does not (4);
+// three equal primes at k = 0, every subarray
+// of length at least 2 (3); the ceiling prime
+// 49999 against 2 at exactly k = 49997 (1) and
+// one less (0); the first six primes at k = 2
+// (4); descending primes spanning exactly
+// k = 5, every subarray with two primes (6); a
+// composite among three primes at k = 3 (4);
+// non-prime padding around a close pair (4);
+// equal primes separated by a larger equal
+// pair, only the inner pair counting at k = 0
+// (1) and everything counting at k = 5 (6);
+// and four primes whose triples span exactly
+// k = 6 (5). The answers are printed
+// space-separated on the first line. Then a
+// big case folding the answer for every array
+// of length 5 over the values 1..5 (3125
+// arrays, decoded base 5), with k = code % 7.
+// And 1000 random cases from the LCG (seed
+// 3589): n uniform in 1..12, values uniform in
+// 1..30, then k uniform in 0..15. Every
+// checksum folds each answer as check =
+// (check * 131 + got) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 30);
+    }
+    let k = next_random(mut seed) % 16;
+    (nums, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 3], 1),
+        ([2, 3, 5, 7], 3),
+        ([2, 2], 0),
+        ([2, 3], 0),
+        ([1, 1, 1], 10),
+        ([2], 10),
+        ([], 5),
+        ([4, 6, 8, 9], 5),
+        ([2, 4, 3], 1),
+        ([1, 2, 4, 3, 1], 1),
+        ([2, 11, 3], 1),
+        ([2, 11, 3], 9),
+        ([3, 5, 7, 11], 4),
+        ([5, 5, 5], 0),
+        ([2, 49999], 49997),
+        ([2, 49999], 49996),
+        ([1, 2, 3, 5, 7, 11], 2),
+        ([7, 5, 3, 2], 5),
+        ([2, 3, 4, 5], 3),
+        ([10, 2, 10, 3, 10], 1),
+        ([2, 7, 7, 2], 0),
+        ([2, 7, 7, 2], 5),
+        ([13, 17, 19, 23], 6),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(count_prime_gap_balanced(cases[i].0,
+            cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for code in 0..3125 {
+        let mut nums: Vec[i64] = [];
+        let mut tmp = code;
+        for _pos in 0..5 {
+            nums.push(tmp % 5 + 1);
+            tmp = tmp / 5;
+        }
+        big = fold_check(big, count_prime_gap_balanced(nums,
+            code % 7));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3589;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) = random_case(mut seed);
+        check = fold_check(check, count_prime_gap_balanced(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
