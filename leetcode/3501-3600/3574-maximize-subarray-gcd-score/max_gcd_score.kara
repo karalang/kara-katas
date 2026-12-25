@@ -1,0 +1,197 @@
+// LeetCode #3574: Maximize Subarray GCD
+// Score -- the star arm. Doubling an
+// element can only multiply a subarray's
+// gcd by 2, and it does so exactly when
+// every element attaining the minimum
+// 2-adic valuation in the subarray is
+// doubled: the odd part of the gcd is
+// untouched by doubling, and the power of
+// two dividing the gcd is the minimum
+// valuation, which rises by one exactly
+// when all minimum-valuation elements are
+// doubled (doubling any others is wasted).
+// So for each left end, expand the right
+// end while maintaining the running gcd,
+// the minimum valuation seen, and how many
+// elements attain it; the subarray's best
+// achievable gcd is twice the running gcd
+// when that count fits in the budget k, and
+// the running gcd otherwise. The score is
+// length times that gcd. O(n^2) gcd steps
+// after an O(n) valuation precompute. There
+// is no standard-library gcd to call
+// (probed: a bare gcd(12, 18) is an
+// undefined name and x.gcd(18) has no
+// method on i64), so Euclid's algorithm is
+// written out by hand, as in every arm.
+
+fn gcd2(a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn valuation(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut v: i64 = 0;
+    while x % 2 == 0 {
+        x = x / 2;
+        v += 1;
+    }
+    v
+}
+
+fn max_gcd_score(nums: ref Vec[i64], k: i64)
+        -> i64 {
+    let n = nums.len();
+    let mut vals: Vec[i64] = [];
+    for i in 0..n {
+        vals.push(valuation(nums[i]));
+    }
+    let mut best: i64 = 0;
+    for i in 0..n {
+        let mut g: i64 = 0;
+        let mut minv: i64 = 64;
+        let mut cnt: i64 = 0;
+        for j in i..n {
+            g = gcd2(g, nums[j]);
+            if vals[j] < minv {
+                minv = vals[j];
+                cnt = 1;
+            } else if vals[j] == minv {
+                cnt += 1;
+            }
+            let mut gg = g;
+            if cnt <= k {
+                gg = g * 2;
+            }
+            let score = (j - i + 1) * gg;
+            if score > best {
+                best = score;
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README: [2,4] with k = 1 answering 8,
+// [3,5,7] with k = 2 answering 14, and
+// [5,5,5] with k = 1 answering 15. Then
+// extras: the singleton [1]; [2,2] with k =
+// 1 (only one of the two minimum-valuation
+// elements can be doubled, so the whole
+// array keeps gcd 2) and with k = 2 (both
+// doubled, gcd 4); [6,6,6] with k = 2 (a
+// doubled pair beats the whole array) and k
+// = 3; [4,4,4,4] with k = 1; [12,18,24]
+// with k = 1 (doubling 18 alone would
+// double the whole gcd, but a doubled
+// singleton still wins); five 3s with k = 2
+// (the whole array wins); [10,15,20,25]
+// with k = 3 (two minimum-valuation
+// elements, 15 and 25); [8,12,20,28] with k
+// = 2 (three minimum-valuation elements,
+// more than the budget); and two copies of
+// 10^9 with k = 1, at the constraint
+// ceiling. The answers are printed space-
+// separated on the first line. Then a big
+// case folding the answer for every
+// length-5 array over the values
+// [1,2,3,4,6] (3125 arrays), with k = 1 +
+// (a+b+c+d+e) % 5 from the digit indices so
+// every budget 1..5 occurs. And 1000 random
+// cases from the LCG (seed 3574): n uniform
+// in 1..8, k uniform in 1..n, values
+// uniform in 1..24, small enough for the
+// brute arm's subset enumeration. Every
+// checksum folds each answer as check =
+// (check * 131 + got % 1000000007) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 8;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 24);
+    }
+    (nums, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([2, 4], 1),
+        ([3, 5, 7], 2),
+        ([5, 5, 5], 1),
+        ([1], 1),
+        ([2, 2], 1),
+        ([2, 2], 2),
+        ([6, 6, 6], 2),
+        ([6, 6, 6], 3),
+        ([4, 4, 4, 4], 1),
+        ([12, 18, 24], 1),
+        ([3, 3, 3, 3, 3], 2),
+        ([10, 15, 20, 25], 3),
+        ([8, 12, 20, 28], 2),
+        ([1000000000, 1000000000], 1),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(max_gcd_score(cases[i].0,
+            cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let vals: Vec[i64] = [1, 2, 3, 4, 6];
+    let mut big: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                for d in 0..5 {
+                    for e in 0..5 {
+                        let nums: Vec[i64] =
+                            [vals[a], vals[b],
+                             vals[c], vals[d],
+                             vals[e]];
+                        let k = 1 + (a + b + c
+                            + d + e) % 5;
+                        big = fold_check(big,
+                            max_gcd_score(nums, k));
+                    }
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3574;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        check = fold_check(check,
+            max_gcd_score(nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,513 @@
+// LeetCode #3572: Maximize Y-Sum by
+// Picking a Triplet of Distinct
+// X-Values -- differential test of
+// the three arms against an
+// independent oracle, with fourteen
+// more properties. The oracle sorts
+// a copy of the (x, y) pairs by x
+// ascending and, within one x, y
+// descending, then scans the groups:
+// the first pair of each x group
+// carries that x's best y, and the
+// answer is the sum of the three
+// largest group bests, or -1 when
+// there are fewer than three groups.
+// No Map (the star arm), no
+// descending-y greedy scan (the
+// Solution arm), no triple loop (the
+// brute arm). Cases are 1000 random
+// inputs from the LCG (seed 3572),
+// generated exactly as in the arms'
+// harness (length 1..12, x in
+// 1..modulus for a per-case modulus
+// of 2..4, y in 1..50), plus an
+// exhaustive sweep of every input of
+// length at most 5 over four (x, y)
+// options and the structured big-case
+// families, each checked against the
+// oracle on all three arms.
+
+// ---- max_y_sum.kara ----
+
+// LeetCode #3572: Maximize Y-Sum by
+// Picking a Triplet of Distinct
+// X-Values -- the star arm: best y
+// per x in a Map, then the top three.
+// Only the largest y for each distinct
+// x value can ever be picked, so one
+// pass keeps, in a Map[i64, i64] keyed
+// by x, the maximum y seen for that x
+// (entry/or_insert, raised in place
+// when a larger y arrives). The per-x
+// bests are then collected, sorted,
+// and the three largest summed; fewer
+// than three distinct x values means
+// no triplet exists and the answer is
+// -1. Sorting the bests also makes
+// the result independent of the Map's
+// iteration order. O(n + d log d)
+// time for d distinct x values, O(d)
+// space.
+
+fn a0_max_y_sum(x: ref Vec[i64],
+        y: ref Vec[i64]) -> i64 {
+    let mut best: Map[i64, i64] =
+        Map.new();
+    for i in 0..x.len() {
+        let slot =
+            best.entry(x[i]).or_insert(0);
+        if y[i] > *slot {
+            *slot = y[i];
+        }
+    }
+    let mut vals: Vec[i64] = [];
+    for (_xv, yv) in best.iter() {
+        vals.push(*yv);
+    }
+    if vals.len() < 3 {
+        return -1;
+    }
+    vals.sort();
+    let m = vals.len();
+    vals[m - 1] + vals[m - 2] + vals[m - 3]
+}
+
+// ---- max_y_sum_solution.kara ----
+
+// LeetCode #3572: Maximize Y-Sum by
+// Picking a Triplet of Distinct
+// X-Values -- the Solution1 arm: sort
+// by y descending, greedily pick
+// distinct x. The (y, x) pairs are
+// sorted largest y first; scanning
+// them, the first pair seen for an x
+// carries that x's best y, and taking
+// pairs whose x is not yet picked
+// collects the three largest per-x
+// bests in order, so the scan stops
+// as soon as three are picked. If
+// the scan ends with fewer than three
+// distinct x values picked, no
+// triplet exists and the answer is
+// -1. No Map: distinctness is a
+// linear contains check against the
+// at most three picked x values.
+// O(n log n) time, O(n) space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_y_sum(x: ref Vec[i64],
+            y: ref Vec[i64]) -> i64 {
+        let mut pairs: Vec[(i64, i64)] =
+            [];
+        for i in 0..x.len() {
+            pairs.push((y[i], x[i]));
+        }
+        pairs.sort_by(|a, b| b.0.cmp(a.0));
+        let mut picked: Vec[i64] = [];
+        let mut total: i64 = 0;
+        for pair in pairs.iter() {
+            if not picked.contains(pair.1) {
+                picked.push(pair.1);
+                total += pair.0;
+                if picked.len() == 3 {
+                    return total;
+                }
+            }
+        }
+        -1
+    }
+}
+
+// ---- max_y_sum_brute.kara ----
+
+// LeetCode #3572: Maximize Y-Sum by
+// Picking a Triplet of Distinct
+// X-Values -- the brute arm: the
+// statement literally. Every triple
+// of indices i < j < k is tried; when
+// the three x values are pairwise
+// distinct, the y sum competes for
+// the maximum, which starts at -1 so
+// an input with fewer than three
+// distinct x values (or fewer than
+// three indices) answers -1. No
+// per-x reduction and no sorting,
+// which is what makes it a check on
+// the other arms. O(n^3) time, O(1)
+// space; the harness keeps its big
+// and random cases small enough for
+// the triple loop.
+
+fn a2_max_y_sum_brute(x: ref Vec[i64],
+        y: ref Vec[i64]) -> i64 {
+    let mut best: i64 = -1;
+    for i in 0..x.len() {
+        for j in i + 1..x.len() {
+            for k in j + 1..x.len() {
+                if x[i] != x[j]
+                        and x[i] != x[k]
+                        and x[j] != x[k] {
+                    let total =
+                        y[i] + y[j] + y[k];
+                    if total > best {
+                        best = total;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle and helpers ----
+
+// Independent oracle: sort a copy of
+// the (x, y) pairs by x ascending,
+// y descending within one x, and
+// take the first y of each x group
+// as that x's best; sum the three
+// largest bests, or -1 with fewer
+// than three groups. x values are at
+// least 1, so 0 is a safe
+// no-group-yet sentinel.
+fn oracle(x: ref Vec[i64],
+        y: ref Vec[i64]) -> i64 {
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..x.len() {
+        pairs.push((x[i], y[i]));
+    }
+    pairs.sort_by(|a, b| {
+        if a.0 != b.0 {
+            a.0.cmp(b.0)
+        } else {
+            b.1.cmp(a.1)
+        }
+    });
+    let mut bests: Vec[i64] = [];
+    let mut prev_x: i64 = 0;
+    for pair in pairs.iter() {
+        if pair.0 != prev_x {
+            bests.push(pair.1);
+            prev_x = pair.0;
+        }
+    }
+    if bests.len() < 3 {
+        return -1;
+    }
+    bests.sort();
+    let m = bests.len();
+    bests[m - 1] + bests[m - 2]
+        + bests[m - 3]
+}
+
+// Distinct x count, by sorting a copy
+// of x and counting value changes.
+fn distinct_count(x: ref Vec[i64]) -> i64 {
+    let mut sorted = x.clone();
+    sorted.sort();
+    let mut count: i64 = 0;
+    for i in 0..sorted.len() {
+        if i == 0 or sorted[i] != sorted[i - 1] {
+            count += 1;
+        }
+    }
+    count
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        xs: mut ref Vec[i64],
+        ys: mut ref Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let xmod = 2 + next_random(mut seed) % 3;
+    for _i in 0..n {
+        xs.push(1
+            + next_random(mut seed) % xmod);
+        ys.push(1
+            + next_random(mut seed) % 50);
+    }
+}
+
+// All three arms against the oracle
+// on one input (P1 / P15).
+fn check_all(t: mut ref Tally,
+        x: ref Vec[i64], y: ref Vec[i64]) {
+    let want = oracle(x, y);
+    t.eq(a0_max_y_sum(x, y), want);
+    t.eq(Solution1.max_y_sum(x, y), want);
+    t.eq(a2_max_y_sum_brute(x, y), want);
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every input
+    // of length 0..5 over four (x, y)
+    // options -- two y values for x = 1
+    // (so the per-x best matters) and
+    // one each for x = 2 and x = 3 --
+    // decoded from a base-4 counter,
+    // then the structured big-case
+    // families from the harness: the
+    // distinct-count sweep, one repeated
+    // x at nine lengths, the
+    // two-distinct array with a planted
+    // third x, and the twenty patterns.
+    // All arms against the oracle.
+    let opt_x: Vec[i64] = [1, 1, 2, 3];
+    let opt_y: Vec[i64] = [1, 9, 5, 7];
+    for len in 0..6 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut xs: Vec[i64] = [];
+            let mut ys: Vec[i64] = [];
+            let mut rest = code;
+            for _pos in 0..len {
+                xs.push(opt_x[rest % 4]);
+                ys.push(opt_y[rest % 4]);
+                rest /= 4;
+            }
+            check_all(mut t, xs, ys);
+        }
+    }
+    let distincts: Vec[i64] =
+        [1, 2, 3, 4, 5, 10, 20, 40];
+    for di in 0..distincts.len() {
+        let d = distincts[di];
+        let mut xs: Vec[i64] = [];
+        let mut ys: Vec[i64] = [];
+        for i in 0..60 {
+            xs.push(1 + i % d);
+            ys.push(1 + (i * 37) % 1000);
+        }
+        check_all(mut t, xs, ys);
+    }
+    let lengths: Vec[i64] =
+        [0, 1, 2, 3, 4, 5, 10, 30, 60];
+    for li in 0..lengths.len() {
+        let mut xs: Vec[i64] = [];
+        let mut ys: Vec[i64] = [];
+        for i in 0..lengths[li] {
+            xs.push(7);
+            ys.push(i + 1);
+        }
+        check_all(mut t, xs, ys);
+    }
+    let mut base_x: Vec[i64] = [];
+    let mut base_y: Vec[i64] = [];
+    for i in 0..50 {
+        base_x.push(1 + i % 2);
+        base_y.push(1 + (i * 91) % 500);
+    }
+    check_all(mut t, base_x, base_y);
+    let plants: Vec[i64] = [0, 1, 25, 49];
+    for pi in 0..plants.len() {
+        let mut xs = base_x.clone();
+        let mut ys = base_y.clone();
+        xs[plants[pi]] = 3;
+        ys[plants[pi]] = 999;
+        check_all(mut t, xs, ys);
+    }
+    for tt in 0..20 {
+        let mut xs: Vec[i64] = [];
+        let mut ys: Vec[i64] = [];
+        for i in 0..30 {
+            xs.push(1 + i % 5);
+            ys.push(1 + (i * 13 + tt * 7) % 97);
+        }
+        check_all(mut t, xs, ys);
+    }
+    let mut seed = 3572;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let mut xs: Vec[i64] = [];
+        let mut ys: Vec[i64] = [];
+        random_case(mut seed, mut xs,
+            mut ys);
+        let want = oracle(xs, ys);
+        let a0 = a0_max_y_sum(xs, ys);
+        let a1 = Solution1.max_y_sum(xs, ys);
+        let a2 = a2_max_y_sum_brute(xs, ys);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let distinct = distinct_count(xs);
+        let mut max_y: i64 = 0;
+        for v in ys.iter() {
+            if *v > max_y { max_y = *v; }
+        }
+        // P2 the answer is -1 or a sum of
+        // three y values, each at least 1
+        // and at most the largest y.
+        t.yes(want == -1
+            or (want >= 3
+                and want <= 3 * max_y));
+        // P3 the answer is -1 exactly when
+        // fewer than three distinct x
+        // values occur.
+        t.yes((want == -1) == (distinct < 3));
+        // P4 the answer never beats the
+        // three largest y values overall
+        // (distinctness only restricts);
+        // with fewer than three indices it
+        // is -1.
+        let mut ys_sorted = ys.clone();
+        ys_sorted.sort();
+        let m = ys_sorted.len();
+        let mut top3_ok = want == -1;
+        if m >= 3 and want >= 0 {
+            top3_ok = want <= ys_sorted[m - 1]
+                + ys_sorted[m - 2]
+                + ys_sorted[m - 3];
+        }
+        t.yes(top3_ok);
+        // P5 reversing both arrays (a
+        // permutation of the indices)
+        // preserves the answer.
+        let mut rev_x: Vec[i64] = [];
+        let mut rev_y: Vec[i64] = [];
+        let mut i = xs.len() - 1;
+        while i >= 0 {
+            rev_x.push(xs[i]);
+            rev_y.push(ys[i]);
+            i -= 1;
+        }
+        t.eq(a0_max_y_sum(rev_x, rev_y), want);
+        // P6 appending a duplicate of the
+        // first element preserves it: no
+        // per-x best changes.
+        let mut dup_x = xs.clone();
+        let mut dup_y = ys.clone();
+        dup_x.push(xs[0]);
+        dup_y.push(ys[0]);
+        t.eq(Solution1.max_y_sum(dup_x, dup_y),
+            want);
+        // P7 appending (x[0], 1) preserves
+        // it: that x's best is already at
+        // least 1, and no new distinct x
+        // appears.
+        let mut low_x = xs.clone();
+        let mut low_y = ys.clone();
+        low_x.push(xs[0]);
+        low_y.push(1);
+        t.eq(a2_max_y_sum_brute(low_x, low_y),
+            want);
+        // P8 doubling every y doubles a
+        // real answer and keeps -1 at -1.
+        let mut dbl_y: Vec[i64] = [];
+        for v in ys.iter() {
+            dbl_y.push(*v * 2);
+        }
+        let mut dbl_want = want;
+        if want >= 0 {
+            dbl_want = want * 2;
+        }
+        t.eq(a0_max_y_sum(xs, dbl_y), dbl_want);
+        // P9 shifting every x by 1000 (a
+        // relabelling) preserves it.
+        let mut shift_x: Vec[i64] = [];
+        for v in xs.iter() {
+            shift_x.push(*v + 1000);
+        }
+        t.eq(Solution1.max_y_sum(shift_x, ys),
+            want);
+        // P10 the two examples, on every
+        // arm.
+        let ex1_x: Vec[i64] = [1, 2, 1, 3, 2];
+        let ex1_y: Vec[i64] = [5, 3, 4, 6, 2];
+        let ex2_x: Vec[i64] = [1, 2, 1, 2];
+        let ex2_y: Vec[i64] = [4, 5, 6, 7];
+        t.eq(a0_max_y_sum(ex1_x, ex1_y), 14);
+        t.eq(Solution1.max_y_sum(ex1_x, ex1_y),
+            14);
+        t.eq(a2_max_y_sum_brute(ex1_x, ex1_y),
+            14);
+        t.eq(a0_max_y_sum(ex2_x, ex2_y), -1);
+        t.eq(Solution1.max_y_sum(ex2_x, ex2_y),
+            -1);
+        t.eq(a2_max_y_sum_brute(ex2_x, ex2_y),
+            -1);
+        // P11 the generated case is in the
+        // harness domain: equal lengths
+        // 1..12, x in 1..4, y in 1..50.
+        let mut in_domain =
+            xs.len() == ys.len()
+                and xs.len() >= 1
+                and xs.len() <= 12;
+        for v in xs.iter() {
+            if *v < 1 or *v > 4 {
+                in_domain = false;
+            }
+        }
+        for v in ys.iter() {
+            if *v < 1 or *v > 50 {
+                in_domain = false;
+            }
+        }
+        t.yes(in_domain);
+        // P12 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P13 appending a brand-new x with
+        // y = 1000000: with at least two
+        // distinct x already, the answer
+        // jumps past 1000000 (the new best
+        // plus two positive bests) but by
+        // at most twice the largest y;
+        // with fewer, still no triplet.
+        let mut new_x = xs.clone();
+        let mut new_y = ys.clone();
+        new_x.push(999999);
+        new_y.push(1000000);
+        let new_ans = a0_max_y_sum(new_x, new_y);
+        let mut new_ok = new_ans == -1;
+        if distinct >= 2 {
+            new_ok = new_ans > 1000000
+                and new_ans
+                    <= 1000000 + 2 * max_y;
+        }
+        t.yes(new_ok);
+        // P14 dropping every element whose
+        // x equals x[0] never raises the
+        // answer, and a -1 stays -1.
+        let mut drop_x: Vec[i64] = [];
+        let mut drop_y: Vec[i64] = [];
+        for j in 0..xs.len() {
+            if xs[j] != xs[0] {
+                drop_x.push(xs[j]);
+                drop_y.push(ys[j]);
+            }
+        }
+        let dropped =
+            Solution1.max_y_sum(drop_x, drop_y);
+        t.yes(dropped == -1
+            or (want >= 0 and dropped <= want));
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

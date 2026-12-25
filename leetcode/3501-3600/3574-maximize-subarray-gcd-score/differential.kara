@@ -1,0 +1,479 @@
+// LeetCode #3574: Maximize Subarray GCD
+// Score -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with the star or Solution arms:
+// it recursively enumerates every choice of
+// at most k positions to double (building
+// the modified array one element at a time,
+// unlike the brute arm's bitmask over
+// subsets), and at each complete choice
+// scores every contiguous subarray by its
+// literal running gcd. No valuations
+// anywhere in the oracle. Cases are 1000
+// random cases from the LCG (seed 3574, the
+// same generation as the harness: n in
+// 1..8, k in 1..n, values in 1..24), an
+// exhaustive sweep of every length-4 array
+// over [1,2,3,4,6] at every budget k in
+// 1..4, the structured harness cases, all-
+// equal arrays, and singletons. The
+// checksum folds each oracle answer as
+// check = (check * 131 + got % 1000000007)
+// % 1000000007, matching the harness.
+
+fn gcd2(a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn valuation(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut v: i64 = 0;
+    while x % 2 == 0 {
+        x = x / 2;
+        v += 1;
+    }
+    v
+}
+
+fn max_gcd_score(nums: ref Vec[i64], k: i64)
+        -> i64 {
+    let n = nums.len();
+    let mut vals: Vec[i64] = [];
+    for i in 0..n {
+        vals.push(valuation(nums[i]));
+    }
+    let mut best: i64 = 0;
+    for i in 0..n {
+        let mut g: i64 = 0;
+        let mut minv: i64 = 64;
+        let mut cnt: i64 = 0;
+        for j in i..n {
+            g = gcd2(g, nums[j]);
+            if vals[j] < minv {
+                minv = vals[j];
+                cnt = 1;
+            } else if vals[j] == minv {
+                cnt += 1;
+            }
+            let mut gg = g;
+            if cnt <= k {
+                gg = g * 2;
+            }
+            let score = (j - i + 1) * gg;
+            if score > best {
+                best = score;
+            }
+        }
+    }
+    best
+}
+
+fn gcd_sol(a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn valuation_sol(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut v: i64 = 0;
+    while x % 2 == 0 {
+        x = x / 2;
+        v += 1;
+    }
+    v
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_gcd_score(nums: ref Vec[i64],
+            k: i64) -> i64 {
+        let n = nums.len();
+        let mut best: i64 = 0;
+        for i in 0..n {
+            for j in i..n {
+                let mut minv: i64 = 64;
+                for t in i..j + 1 {
+                    let v =
+                        valuation_sol(nums[t]);
+                    if v < minv {
+                        minv = v;
+                    }
+                }
+                let mut cnt: i64 = 0;
+                for t in i..j + 1 {
+                    if valuation_sol(nums[t])
+                            == minv {
+                        cnt += 1;
+                    }
+                }
+                let mut copy: Vec[i64] = [];
+                for t in i..j + 1 {
+                    let mut x = nums[t];
+                    if cnt <= k
+                            and valuation_sol(x)
+                                == minv {
+                        x = x * 2;
+                    }
+                    copy.push(x);
+                }
+                let mut g: i64 = 0;
+                for t in 0..copy.len() {
+                    g = gcd_sol(g, copy[t]);
+                }
+                let score =
+                    (j - i + 1) * g;
+                if score > best {
+                    best = score;
+                }
+            }
+        }
+        best
+    }
+}
+
+fn gcd_brute(a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn max_gcd_score_brute(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let n = nums.len();
+    let mut best: i64 = 0;
+    let subsets = 1 << n;
+    for mask in 0..subsets {
+        let mut used: i64 = 0;
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                used += 1;
+            }
+        }
+        if used <= k {
+            let mut a: Vec[i64] = [];
+            for i in 0..n {
+                let mut x = nums[i];
+                if (mask >> i) & 1 == 1 {
+                    x = x * 2;
+                }
+                a.push(x);
+            }
+            for i in 0..n {
+                let mut g: i64 = 0;
+                for j in i..n {
+                    g = gcd_brute(g, a[j]);
+                    let score =
+                        (j - i + 1) * g;
+                    if score > best {
+                        best = score;
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn gcd_oracle(a0: i64, b0: i64) -> i64 {
+    let mut a = a0;
+    let mut b = b0;
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn oracle_rec(nums: ref Vec[i64], k: i64,
+        idx: i64, used: i64,
+        cur: mut ref Vec[i64],
+        best: mut ref i64) {
+    let n = nums.len();
+    if idx == n {
+        for i in 0..n {
+            let mut g: i64 = 0;
+            for j in i..n {
+                g = gcd_oracle(g, cur[j]);
+                let score = (j - i + 1) * g;
+                if score > *best {
+                    *best = score;
+                }
+            }
+        }
+        return;
+    }
+    cur.push(nums[idx]);
+    oracle_rec(nums, k, idx + 1, used,
+        mut cur, mut best);
+    let _popped = cur.pop();
+    if used < k {
+        cur.push(nums[idx] * 2);
+        oracle_rec(nums, k, idx + 1,
+            used + 1, mut cur, mut best);
+        let _popped2 = cur.pop();
+    }
+}
+
+fn oracle(nums: ref Vec[i64], k: i64) -> i64 {
+    let mut cur: Vec[i64] = [];
+    let mut best: i64 = 0;
+    oracle_rec(nums, k, 0, 0,
+        mut cur, mut best);
+    best
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 8;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 24);
+    }
+    (nums, k)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(max_gcd_score(nums, k) == want,
+        mut checks, mut failures);
+    expect(Solution.max_gcd_score(nums, k)
+        == want, mut checks,
+        mut failures);
+    expect(max_gcd_score_brute(nums, k)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(max_gcd_score([2, 4], 1) == 8,
+        mut checks, mut failures);
+    expect(max_gcd_score([3, 5, 7], 2) == 14,
+        mut checks, mut failures);
+    expect(max_gcd_score([5, 5, 5], 1) == 15,
+        mut checks, mut failures);
+    // P16: all-equal arrays answer
+    // x * max(n, 2k).
+    let xs: Vec[i64] = [3, 6];
+    for xi in 0..xs.len() {
+        for n in 1..7 {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..n {
+                nums.push(xs[xi]);
+            }
+            for k in 1..n + 1 {
+                let mut want = n * xs[xi];
+                if 2 * k * xs[xi] > want {
+                    want = 2 * k * xs[xi];
+                }
+                expect(max_gcd_score(nums, k)
+                    == want,
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // P17: a singleton doubles.
+    let singles: Vec[i64] =
+        [1, 2, 7, 1000000000];
+    for i in 0..singles.len() {
+        expect(max_gcd_score([singles[i]], 1)
+            == 2 * singles[i],
+            mut checks, mut failures);
+    }
+    let mut seed = 3574;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums, k);
+        let star = max_gcd_score(nums, k);
+        let sol =
+            Solution.max_gcd_score(nums, k);
+        let brute =
+            max_gcd_score_brute(nums, k);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- a doubled singleton
+        // and the undoubled whole array are
+        // both achievable, and no score
+        // exceeds n times twice the maximum.
+        let mut mx: i64 = 0;
+        let mut whole: i64 = 0;
+        for i in 0..n {
+            if nums[i] > mx {
+                mx = nums[i];
+            }
+            whole = gcd_oracle(whole, nums[i]);
+        }
+        expect(star >= 2 * mx,
+            mut checks, mut failures);
+        expect(star >= n * whole,
+            mut checks, mut failures);
+        expect(star <= 2 * n * mx,
+            mut checks, mut failures);
+        // P7: reversal preserves the answer.
+        let mut rev: Vec[i64] = [];
+        for i in 0..n {
+            rev.push(nums[n - 1 - i]);
+        }
+        expect(max_gcd_score(rev, k) == star,
+            mut checks, mut failures);
+        // P8: a larger budget never hurts.
+        let mut k2 = k + 1;
+        if k2 > n {
+            k2 = n;
+        }
+        expect(max_gcd_score(nums, k2) >= star,
+            mut checks, mut failures);
+        // P9/P10: scaling by 3, and by 2,
+        // scales the answer.
+        let mut scaled3: Vec[i64] = [];
+        let mut scaled2: Vec[i64] = [];
+        for i in 0..n {
+            scaled3.push(nums[i] * 3);
+            scaled2.push(nums[i] * 2);
+        }
+        expect(max_gcd_score(scaled3, k)
+            == 3 * star,
+            mut checks, mut failures);
+        expect(max_gcd_score(scaled2, k)
+            == 2 * star,
+            mut checks, mut failures);
+        // P11: appending an element never
+        // hurts.
+        let mut appended = nums.clone();
+        appended.push(6);
+        expect(max_gcd_score(appended, k)
+            >= star,
+            mut checks, mut failures);
+        // P12: no arm mutated the input.
+        let mut same = nums.len()
+            == snapshot.len();
+        for i in 0..n {
+            if nums[i] != snapshot[i] {
+                same = false;
+            }
+        }
+        expect(same, mut checks, mut failures);
+        // P13: the generated case is in the
+        // valid domain.
+        let mut domain = n >= 1 and n <= 8
+            and k >= 1 and k <= n;
+        for i in 0..n {
+            if nums[i] < 1 or nums[i] > 24 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_check(check_oracle, want);
+        check_star =
+            fold_check(check_star, star);
+    }
+    // P14: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P15: exhaustive length-4 arrays over
+    // [1,2,3,4,6] at every budget, plus the
+    // structured harness cases, all arms
+    // against the oracle.
+    let vals: Vec[i64] = [1, 2, 3, 4, 6];
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                for d in 0..5 {
+                    let nums: Vec[i64] =
+                        [vals[a], vals[b],
+                         vals[c], vals[d]];
+                    for k in 1..5 {
+                        check_case(nums, k,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([2, 4], 1),
+        ([3, 5, 7], 2),
+        ([5, 5, 5], 1),
+        ([1], 1),
+        ([2, 2], 1),
+        ([2, 2], 2),
+        ([6, 6, 6], 2),
+        ([6, 6, 6], 3),
+        ([4, 4, 4, 4], 1),
+        ([12, 18, 24], 1),
+        ([3, 3, 3, 3, 3], 2),
+        ([10, 15, 20, 25], 3),
+        ([8, 12, 20, 28], 2),
+        ([1000000000, 1000000000], 1),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
