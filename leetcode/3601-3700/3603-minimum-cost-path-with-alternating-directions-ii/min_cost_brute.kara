@@ -1,0 +1,190 @@
+// LeetCode #3603: Minimum Cost Path with
+// Alternating Directions II -- the brute
+// arm: the statement literally, enumerating
+// every right/down path and simulating the
+// seconds one by one. The walk starts by
+// entering (0, 0) and paying its entry
+// cost 1. The recursion stands on a cell
+// about to spend an odd-numbered second:
+// it moves right or down, paying the entry
+// cost (i + 1) * (j + 1) of the cell it
+// steps into, and then, unless that cell
+// is the destination, spends the following
+// even-numbered second waiting there and
+// paying wait[i][j]. No wait is paid at
+// the start -- the first second is a move
+// -- and none at the destination, where
+// the walk ends on arrival and the total
+// is recorded. Every path is tried and the
+// cheapest total kept; nothing about
+// optimal substructure, edge weights, or
+// cheapest-first settling is assumed,
+// which is what makes it a check on the
+// other two arms. There are binomial(m + n
+// - 2, m - 1) paths, so only small grids
+// -- which is all the harness feeds it.
+// Degenerate inputs -- m < 1, n < 1, or a
+// wait grid whose shape is not m by n --
+// answer -1; the 1x1 grid answers 1, the
+// start already being the destination.
+
+fn walk(i: i64, j: i64, second: i64,
+        m: i64, n: i64,
+        wait: ref Vec[Vec[i64]],
+        cost: i64, best: mut ref i64) {
+    if i == m - 1 and j == n - 1 {
+        *best = (*best).min(cost);
+        return;
+    }
+    // Odd second: move right or down,
+    // paying the entry cost of the cell
+    // stepped into. Even second second + 1:
+    // wait there, paying its wait cost --
+    // unless it is the destination, where
+    // the walk ends with no wait.
+    if j + 1 < n {
+        let mut nc = cost + (i + 1) * (j + 2);
+        if i != m - 1 or j + 1 != n - 1 {
+            nc += wait[i][j + 1];
+        }
+        walk(i, j + 1, second + 2, m, n,
+            wait, nc, mut best);
+    }
+    if i + 1 < m {
+        let mut nc = cost + (i + 2) * (j + 1);
+        if i + 1 != m - 1 or j != n - 1 {
+            nc += wait[i + 1][j];
+        }
+        walk(i + 1, j, second + 2, m, n,
+            wait, nc, mut best);
+    }
+}
+
+fn min_cost_brute(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> i64 {
+    if m < 1 or n < 1 or wait.len() != m {
+        return -1;
+    }
+    for i in 0..m {
+        if wait[i].len() != n {
+            return -1;
+        }
+    }
+    let mut best: i64 = 1000000000000;
+    walk(0, 0, 1, m, n, wait, 1, mut best);
+    best
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: (1, 2, [[1, 2]]) answering
+// 3, (2, 2, [[3, 5], [2, 4]]) answering 9,
+// and (2, 3, [[6, 1, 4], [3, 2, 5]])
+// answering 16. Then extras: the 1x1 grid
+// [[7]] (1 -- start is destination, no
+// wait); (2, 1, [[5], [9]]) (3 -- one move,
+// no intermediate cell, neither wait
+// paid); a single row and a single column
+// with a wait of 10 in the middle (16
+// each: entry 1 + 2 + 3 plus the wait);
+// 2x2 with all waits zero (7); 2x2 with a
+// wait of 100 on one intermediate cell and
+// 0 on the other, both ways round (7 each
+// -- the cheap side is taken); 3x3 with
+// all waits zero (21); 3x3 with a wait of
+// 100 at the centre (21 -- the walk goes
+// around it); (1, 2, [[100, 100]]) (3 --
+// start and destination waits are never
+// paid); (3, 2, [[1, 9], [9, 1], [1, 1]])
+// (22); and the degenerate inputs (0, 2,
+// []), (2, 0, [[], []]), (-1, 2, [[1, 2]]),
+// a short row (2, 2, [[1, 2], [3]]), and a
+// missing row (3, 2, [[1, 2], [3, 4]]),
+// all -1. Answers are printed
+// space-separated on the first line. Then
+// a big case folding the answer for every
+// (m, n) with m and n in 1..10 (100 grids,
+// wait[i][j] = (i * 13 + j * 29 + m * 3 +
+// n * 5) % 40). And 1000 random cases from
+// the LCG (seed 3603): m and n uniform in
+// 1..6, each wait uniform in 0..30. Every
+// checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007,
+// the +2 keeping the -1 answers positive
+// in the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[(i64, i64, Vec[Vec[i64]])] = [
+        (1, 2, [[1, 2]]),
+        (2, 2, [[3, 5], [2, 4]]),
+        (2, 3, [[6, 1, 4], [3, 2, 5]]),
+        (1, 1, [[7]]),
+        (2, 1, [[5], [9]]),
+        (1, 3, [[0, 10, 0]]),
+        (3, 1, [[0], [10], [0]]),
+        (2, 2, [[0, 0], [0, 0]]),
+        (2, 2, [[0, 0], [100, 0]]),
+        (2, 2, [[0, 100], [0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 0, 0],
+            [0, 0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 100, 0],
+            [0, 0, 0]]),
+        (1, 2, [[100, 100]]),
+        (3, 2, [[1, 9], [9, 1], [1, 1]]),
+        (0, 2, []),
+        (2, 0, [[], []]),
+        (-1, 2, [[1, 2]]),
+        (2, 2, [[1, 2], [3]]),
+        (3, 2, [[1, 2], [3, 4]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = min_cost_brute(c.0, c.1, c.2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for m in 1..11 {
+        for n in 1..11 {
+            let mut wait: Vec[Vec[i64]] = [];
+            for i in 0..m {
+                let mut row: Vec[i64] = [];
+                for j in 0..n {
+                    row.push((i * 13 + j * 29
+                        + m * 3 + n * 5) % 40);
+                }
+                wait.push(row);
+            }
+            big = fold(big, min_cost_brute(m, n, wait));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3603;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut wait: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let mut row: Vec[i64] = [];
+            for _j in 0..n {
+                row.push(next_random(mut seed)
+                    % 31);
+            }
+            wait.push(row);
+        }
+        check = fold(check, min_cost_brute(m, n, wait));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

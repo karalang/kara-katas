@@ -1,0 +1,210 @@
+// LeetCode #3603: Minimum Cost Path with
+// Alternating Directions II -- the
+// Solution template's arm, Dijkstra over
+// the cells. Entering (i, j) costs
+// (i + 1) * (j + 1); the walk starts by
+// entering (0, 0) and paying 1, moves
+// right or down on odd-numbered seconds,
+// and must wait on even-numbered seconds,
+// paying wait[i][j] where it stands. No
+// wait is paid at the start or at the
+// destination, so leaving a cell other
+// than the start costs that cell's wait
+// (the even second spent there) plus the
+// entry cost of the cell stepped into
+// (the next odd second), and leaving the
+// start costs only the entry cost. That
+// makes every right/down step an edge
+// whose weight is the source's wait --
+// waived for the start -- plus the
+// destination's entry cost, all weights
+// non-negative, so Dijkstra settles cells
+// cheapest-first from a smallest-first
+// PriorityQueue of (distance, cell id)
+// pairs, tuple order popping the cheapest
+// unsettled cell first. Stale queue
+// entries (a cell pushed again at a lower
+// distance) are skipped by comparing
+// against the distance table. The first
+// time the destination cell is settled
+// its distance is the answer -- no wait
+// is ever added for it, because waits are
+// charged on leaving a cell and the walk
+// stops on arrival. The 1x1 grid settles
+// the start, which is the destination, at
+// distance 1. O(m * n * log(m * n)) time,
+// O(m * n) space. Degenerate inputs --
+// m < 1, n < 1, or a wait grid whose shape
+// is not m by n -- answer -1 before any
+// table is allocated.
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(m: i64, n: i64,
+            wait: ref Vec[Vec[i64]]) -> i64 {
+        if m < 1 or n < 1 or wait.len() != m {
+            return -1;
+        }
+        for i in 0..m {
+            if wait[i].len() != n {
+                return -1;
+            }
+        }
+        let inf: i64 = 1000000000000;
+        let mut dist: Vec[i64] =
+            Vec.filled(m * n, inf);
+        dist[0] = 1;
+        let mut heap: PriorityQueue[(i64, i64)] =
+            PriorityQueue.new();
+        heap.push((1, 0));
+        while not heap.is_empty() {
+            let (d, u) = heap.pop().unwrap();
+            if d == dist[u] {
+                if u == m * n - 1 {
+                    return d;
+                }
+                let i = u / n;
+                let j = u % n;
+                let w = if u == 0 {
+                    0
+                } else {
+                    wait[i][j]
+                };
+                if j + 1 < n {
+                    let v = u + 1;
+                    let nd = d + w
+                        + (i + 1) * (j + 2);
+                    if nd < dist[v] {
+                        dist[v] = nd;
+                        heap.push((nd, v));
+                    }
+                }
+                if i + 1 < m {
+                    let v = u + n;
+                    let nd = d + w
+                        + (i + 2) * (j + 1);
+                    if nd < dist[v] {
+                        dist[v] = nd;
+                        heap.push((nd, v));
+                    }
+                }
+            }
+        }
+        dist[m * n - 1]
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: (1, 2, [[1, 2]]) answering
+// 3, (2, 2, [[3, 5], [2, 4]]) answering 9,
+// and (2, 3, [[6, 1, 4], [3, 2, 5]])
+// answering 16. Then extras: the 1x1 grid
+// [[7]] (1 -- start is destination, no
+// wait); (2, 1, [[5], [9]]) (3 -- one move,
+// no intermediate cell, neither wait
+// paid); a single row and a single column
+// with a wait of 10 in the middle (16
+// each: entry 1 + 2 + 3 plus the wait);
+// 2x2 with all waits zero (7); 2x2 with a
+// wait of 100 on one intermediate cell and
+// 0 on the other, both ways round (7 each
+// -- the cheap side is taken); 3x3 with
+// all waits zero (21); 3x3 with a wait of
+// 100 at the centre (21 -- the walk goes
+// around it); (1, 2, [[100, 100]]) (3 --
+// start and destination waits are never
+// paid); (3, 2, [[1, 9], [9, 1], [1, 1]])
+// (22); and the degenerate inputs (0, 2,
+// []), (2, 0, [[], []]), (-1, 2, [[1, 2]]),
+// a short row (2, 2, [[1, 2], [3]]), and a
+// missing row (3, 2, [[1, 2], [3, 4]]),
+// all -1. Answers are printed
+// space-separated on the first line. Then
+// a big case folding the answer for every
+// (m, n) with m and n in 1..10 (100 grids,
+// wait[i][j] = (i * 13 + j * 29 + m * 3 +
+// n * 5) % 40). And 1000 random cases from
+// the LCG (seed 3603): m and n uniform in
+// 1..6, each wait uniform in 0..30. Every
+// checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007,
+// the +2 keeping the -1 answers positive
+// in the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[(i64, i64, Vec[Vec[i64]])] = [
+        (1, 2, [[1, 2]]),
+        (2, 2, [[3, 5], [2, 4]]),
+        (2, 3, [[6, 1, 4], [3, 2, 5]]),
+        (1, 1, [[7]]),
+        (2, 1, [[5], [9]]),
+        (1, 3, [[0, 10, 0]]),
+        (3, 1, [[0], [10], [0]]),
+        (2, 2, [[0, 0], [0, 0]]),
+        (2, 2, [[0, 0], [100, 0]]),
+        (2, 2, [[0, 100], [0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 0, 0],
+            [0, 0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 100, 0],
+            [0, 0, 0]]),
+        (1, 2, [[100, 100]]),
+        (3, 2, [[1, 9], [9, 1], [1, 1]]),
+        (0, 2, []),
+        (2, 0, [[], []]),
+        (-1, 2, [[1, 2]]),
+        (2, 2, [[1, 2], [3]]),
+        (3, 2, [[1, 2], [3, 4]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = Solution.min_cost(c.0, c.1, c.2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for m in 1..11 {
+        for n in 1..11 {
+            let mut wait: Vec[Vec[i64]] = [];
+            for i in 0..m {
+                let mut row: Vec[i64] = [];
+                for j in 0..n {
+                    row.push((i * 13 + j * 29
+                        + m * 3 + n * 5) % 40);
+                }
+                wait.push(row);
+            }
+            big = fold(big, Solution.min_cost(m, n, wait));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3603;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut wait: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let mut row: Vec[i64] = [];
+            for _j in 0..n {
+                row.push(next_random(mut seed)
+                    % 31);
+            }
+            wait.push(row);
+        }
+        check = fold(check, Solution.min_cost(m, n, wait));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

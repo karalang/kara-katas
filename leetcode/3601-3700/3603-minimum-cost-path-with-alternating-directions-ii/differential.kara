@@ -1,0 +1,586 @@
+// LeetCode #3603: Minimum Cost Path with
+// Alternating Directions II --
+// differential. Copies of the three arms
+// are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm:
+// it relaxes every right/down edge of the
+// cell graph Bellman-Ford style, round
+// after round in reverse cell order until
+// nothing changes -- no row-by-row dynamic
+// program as in the star arm, no
+// cheapest-first settling as in the
+// Solution arm's Dijkstra, and no path
+// enumeration as in the brute arm. An edge
+// from a cell to its right or down
+// neighbour weighs the source's wait
+// (waived for the start, which never
+// waits) plus the neighbour's entry cost
+// (i + 1) * (j + 1); the start distance is
+// its entry cost 1, and the destination's
+// distance is the answer, no wait ever
+// charged for it. Cases are 1000 random
+// cases from the LCG (seed 3603, the same
+// generation as the harness: m and n
+// uniform in 1..6, each wait uniform in
+// 0..30), the structured harness cases,
+// degenerate inputs, a 100x100 pattern
+// grid, and the 10^5 ceiling lines (star
+// and Solution arms against a closed form
+// -- the brute arm would enumerate
+// binomially many paths and the oracle
+// would relax for 10^5 rounds). The
+// checksum folds each oracle answer as in
+// the harness.
+
+fn min_cost(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> i64 {
+    if m < 1 or n < 1 or wait.len() != m {
+        return -1;
+    }
+    for i in 0..m {
+        if wait[i].len() != n {
+            return -1;
+        }
+    }
+    let inf: i64 = 1000000000000;
+    let mut dp: Vec[i64] = Vec.filled(n, inf);
+    for i in 0..m {
+        for j in 0..n {
+            if i == 0 and j == 0 {
+                dp[j] = 1;
+                continue;
+            }
+            let mut best = inf;
+            if i > 0 {
+                let w = if i == 1 and j == 0 {
+                    0
+                } else {
+                    wait[i - 1][j]
+                };
+                best = best.min(dp[j] + w);
+            }
+            if j > 0 {
+                let w = if i == 0 and j == 1 {
+                    0
+                } else {
+                    wait[i][j - 1]
+                };
+                best = best.min(dp[j - 1] + w);
+            }
+            dp[j] = best + (i + 1) * (j + 1);
+        }
+    }
+    dp[n - 1]
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(m: i64, n: i64,
+            wait: ref Vec[Vec[i64]]) -> i64 {
+        if m < 1 or n < 1 or wait.len() != m {
+            return -1;
+        }
+        for i in 0..m {
+            if wait[i].len() != n {
+                return -1;
+            }
+        }
+        let inf: i64 = 1000000000000;
+        let mut dist: Vec[i64] =
+            Vec.filled(m * n, inf);
+        dist[0] = 1;
+        let mut heap: PriorityQueue[(i64, i64)] =
+            PriorityQueue.new();
+        heap.push((1, 0));
+        while not heap.is_empty() {
+            let (d, u) = heap.pop().unwrap();
+            if d == dist[u] {
+                if u == m * n - 1 {
+                    return d;
+                }
+                let i = u / n;
+                let j = u % n;
+                let w = if u == 0 {
+                    0
+                } else {
+                    wait[i][j]
+                };
+                if j + 1 < n {
+                    let v = u + 1;
+                    let nd = d + w
+                        + (i + 1) * (j + 2);
+                    if nd < dist[v] {
+                        dist[v] = nd;
+                        heap.push((nd, v));
+                    }
+                }
+                if i + 1 < m {
+                    let v = u + n;
+                    let nd = d + w
+                        + (i + 2) * (j + 1);
+                    if nd < dist[v] {
+                        dist[v] = nd;
+                        heap.push((nd, v));
+                    }
+                }
+            }
+        }
+        dist[m * n - 1]
+    }
+}
+
+fn walk(i: i64, j: i64, second: i64,
+        m: i64, n: i64,
+        wait: ref Vec[Vec[i64]],
+        cost: i64, best: mut ref i64) {
+    if i == m - 1 and j == n - 1 {
+        *best = (*best).min(cost);
+        return;
+    }
+    // Odd second: move right or down,
+    // paying the entry cost of the cell
+    // stepped into. Even second second + 1:
+    // wait there, paying its wait cost --
+    // unless it is the destination, where
+    // the walk ends with no wait.
+    if j + 1 < n {
+        let mut nc = cost + (i + 1) * (j + 2);
+        if i != m - 1 or j + 1 != n - 1 {
+            nc += wait[i][j + 1];
+        }
+        walk(i, j + 1, second + 2, m, n,
+            wait, nc, mut best);
+    }
+    if i + 1 < m {
+        let mut nc = cost + (i + 2) * (j + 1);
+        if i + 1 != m - 1 or j != n - 1 {
+            nc += wait[i + 1][j];
+        }
+        walk(i + 1, j, second + 2, m, n,
+            wait, nc, mut best);
+    }
+}
+
+fn min_cost_brute(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> i64 {
+    if m < 1 or n < 1 or wait.len() != m {
+        return -1;
+    }
+    for i in 0..m {
+        if wait[i].len() != n {
+            return -1;
+        }
+    }
+    let mut best: i64 = 1000000000000;
+    walk(0, 0, 1, m, n, wait, 1, mut best);
+    best
+}
+
+fn oracle(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> i64 {
+    if m < 1 or n < 1 or wait.len() != m {
+        return -1;
+    }
+    for i in 0..m {
+        if wait[i].len() != n {
+            return -1;
+        }
+    }
+    let inf: i64 = 1000000000000;
+    let mut dist: Vec[i64] =
+        Vec.filled(m * n, inf);
+    dist[0] = 1;
+    for _round in 0..m * n {
+        let mut changed = false;
+        for s in 0..m * n {
+            let u = m * n - 1 - s;
+            if dist[u] == inf {
+                continue;
+            }
+            let i = u / n;
+            let j = u % n;
+            let w = if u == 0 {
+                0
+            } else {
+                wait[i][j]
+            };
+            if j + 1 < n {
+                let nd = dist[u] + w
+                    + (i + 1) * (j + 2);
+                if nd < dist[u + 1] {
+                    dist[u + 1] = nd;
+                    changed = true;
+                }
+            }
+            if i + 1 < m {
+                let nd = dist[u] + w
+                    + (i + 2) * (j + 1);
+                if nd < dist[u + n] {
+                    dist[u + n] = nd;
+                    changed = true;
+                }
+            }
+        }
+        if not changed {
+            break;
+        }
+    }
+    dist[m * n - 1]
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(m, n, wait);
+    expect(min_cost(m, n, wait) == want,
+        mut checks, mut failures);
+    expect(Solution.min_cost(m, n, wait)
+        == want, mut checks, mut failures);
+    expect(min_cost_brute(m, n, wait) == want,
+        mut checks, mut failures);
+}
+
+// The transposed grid: entry costs are
+// symmetric in i and j, so the answer is
+// unchanged.
+fn transposed(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(wait[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// Every wait shifted by c, scaled by k,
+// or zeroed, for the monotonicity and
+// shift properties.
+fn remapped(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]],
+        k: i64, c: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..m {
+        let mut row: Vec[i64] = [];
+        for j in 0..n {
+            row.push(wait[i][j] * k + c);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// The cost of one boundary path: all the
+// way right then all the way down, or the
+// reverse. Entry costs of the cells on it
+// plus waits of its intermediate cells.
+fn boundary_cost(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]],
+        right_first: bool) -> i64 {
+    let mut cost: i64 = 1;
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i != m - 1 or j != n - 1 {
+        if right_first and j + 1 < n {
+            j += 1;
+        } else if not right_first
+                and i + 1 < m {
+            i += 1;
+        } else if j + 1 < n {
+            j += 1;
+        } else {
+            i += 1;
+        }
+        cost += (i + 1) * (j + 1);
+        if i != m - 1 or j != n - 1 {
+            cost += wait[i][j];
+        }
+    }
+    cost
+}
+
+// The forced cost of a single row or
+// column: entry costs along the line plus
+// waits of the intermediate cells.
+fn line_cost(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> i64 {
+    let mut cost: i64 = 0;
+    if m == 1 {
+        for j in 0..n {
+            cost += j + 1;
+            if j > 0 and j < n - 1 {
+                cost += wait[0][j];
+            }
+        }
+    } else {
+        for i in 0..m {
+            cost += i + 1;
+            if i > 0 and i < m - 1 {
+                cost += wait[i][0];
+            }
+        }
+    }
+    cost
+}
+
+fn valid_case(m: i64, n: i64,
+        wait: ref Vec[Vec[i64]]) -> bool {
+    if m < 1 or m > 6 or n < 1 or n > 6 {
+        return false;
+    }
+    if wait.len() != m {
+        return false;
+    }
+    for i in 0..m {
+        if wait[i].len() != n {
+            return false;
+        }
+        for j in 0..n {
+            if wait[i][j] < 0
+                    or wait[i][j] > 30 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_cost(1, 2, [[1, 2]]) == 3,
+        mut checks, mut failures);
+    expect(min_cost(2, 2, [[3, 5], [2, 4]])
+        == 9, mut checks, mut failures);
+    expect(min_cost(2, 3,
+            [[6, 1, 4], [3, 2, 5]]) == 16,
+        mut checks, mut failures);
+    // P16 (structured part): the harness
+    // cases, degenerate inputs included, all
+    // arms against the oracle.
+    let cases: Vec[(i64, i64, Vec[Vec[i64]])] = [
+        (1, 2, [[1, 2]]),
+        (2, 2, [[3, 5], [2, 4]]),
+        (2, 3, [[6, 1, 4], [3, 2, 5]]),
+        (1, 1, [[7]]),
+        (2, 1, [[5], [9]]),
+        (1, 3, [[0, 10, 0]]),
+        (3, 1, [[0], [10], [0]]),
+        (2, 2, [[0, 0], [0, 0]]),
+        (2, 2, [[0, 0], [100, 0]]),
+        (2, 2, [[0, 100], [0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 0, 0],
+            [0, 0, 0]]),
+        (3, 3, [[0, 0, 0], [0, 100, 0],
+            [0, 0, 0]]),
+        (1, 2, [[100, 100]]),
+        (3, 2, [[1, 9], [9, 1], [1, 1]]),
+        (0, 2, []),
+        (2, 0, [[], []]),
+        (-1, 2, [[1, 2]]),
+        (2, 2, [[1, 2], [3]]),
+        (3, 2, [[1, 2], [3, 4]]),
+    ];
+    for c in cases.iter() {
+        check_case(c.0, c.1, c.2,
+            mut checks, mut failures);
+    }
+    let mut seed = 3603;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut line_cases: i64 = 0;
+    let mut grid_cases: i64 = 0;
+    for _case in 0..1000 {
+        let m = 1 + next_random(mut seed) % 6;
+        let n = 1 + next_random(mut seed) % 6;
+        let mut wait: Vec[Vec[i64]] = [];
+        for _i in 0..m {
+            let mut row: Vec[i64] = [];
+            for _j in 0..n {
+                row.push(next_random(mut seed)
+                    % 31);
+            }
+            wait.push(row);
+        }
+        if m == 1 or n == 1 {
+            line_cases += 1;
+        } else {
+            grid_cases += 1;
+        }
+        let want = oracle(m, n, wait);
+        let star = min_cost(m, n, wait);
+        let sol = Solution.min_cost(m, n, wait);
+        let brute = min_cost_brute(m, n, wait);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer pays the start entry
+        // 1 and, unless start is destination,
+        // the destination entry m * n, and
+        // everything else is non-negative.
+        let floor = if m * n == 1 {
+            1
+        } else {
+            1 + m * n
+        };
+        expect(star >= floor,
+            mut checks, mut failures);
+        // P7: the answer is no more than
+        // either boundary path.
+        expect(star <= boundary_cost(m, n,
+                wait, true)
+            and star <= boundary_cost(m, n,
+                wait, false),
+            mut checks, mut failures);
+        // P8: transposing the grid leaves the
+        // answer unchanged.
+        expect(min_cost(n, m,
+                transposed(m, n, wait)) == star,
+            mut checks, mut failures);
+        // P9: the start and destination waits
+        // are never paid, so inflating them
+        // changes nothing.
+        let mut inflated = wait.clone();
+        inflated[0][0] = 99999;
+        inflated[m - 1][n - 1] = 88888;
+        expect(min_cost(m, n, inflated) == star,
+            mut checks, mut failures);
+        // P10: adding 7 to every wait adds 7
+        // per intermediate cell on any path,
+        // m + n - 3 of them (the 1x1 grid has
+        // none and is unchanged).
+        let shifted = min_cost(m, n,
+            remapped(m, n, wait, 1, 7));
+        if m * n == 1 {
+            expect(shifted == star,
+                mut checks, mut failures);
+        } else {
+            expect(shifted
+                == star + 7 * (m + n - 3),
+                mut checks, mut failures);
+        }
+        // P11: doubling every wait at least
+        // keeps the answer and at most doubles
+        // it less the entry floor, since the
+        // entry part of the total is fixed.
+        let doubled = min_cost(m, n,
+            remapped(m, n, wait, 2, 0));
+        expect(doubled >= star
+            and doubled <= 2 * star - floor,
+            mut checks, mut failures);
+        // P12: zeroing every wait never raises
+        // the answer, and the zero-wait answer
+        // still pays the entry floor.
+        let zeroed = min_cost(m, n,
+            remapped(m, n, wait, 0, 0));
+        expect(zeroed <= star
+            and zeroed >= floor,
+            mut checks, mut failures);
+        // P13: a single row or column has one
+        // forced path, costed in closed form.
+        expect(m > 1 and n > 1
+            or star == line_cost(m, n, wait),
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain.
+        expect(valid_case(m, n, wait),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P17: a 100x100 pattern grid, star and
+    // Solution arms against the oracle (the
+    // brute arm is not fed it -- it would
+    // enumerate binomial(198, 99) paths).
+    let mut big_wait: Vec[Vec[i64]] = [];
+    for i in 0..100 {
+        let mut row: Vec[i64] = [];
+        for j in 0..100 {
+            row.push((i * 37 + j * 17) % 1000);
+        }
+        big_wait.push(row);
+    }
+    let big_want = oracle(100, 100, big_wait);
+    expect(min_cost(100, 100, big_wait)
+        == big_want, mut checks, mut failures);
+    expect(Solution.min_cost(100, 100,
+            big_wait) == big_want,
+        mut checks, mut failures);
+    // P18: the 10^5 ceiling lines. A single
+    // row of 100000 cells (wait[j] = j % 7)
+    // and its transpose as a single column
+    // have one forced path, costed by the
+    // line closed form; star and Solution
+    // arms must match it.
+    let mut row_wait: Vec[Vec[i64]] = [];
+    let mut only_row: Vec[i64] = [];
+    for j in 0..100000 {
+        only_row.push(j % 7);
+    }
+    row_wait.push(only_row);
+    let row_want = line_cost(1, 100000,
+        row_wait);
+    expect(min_cost(1, 100000, row_wait)
+        == row_want, mut checks, mut failures);
+    expect(Solution.min_cost(1, 100000,
+            row_wait) == row_want,
+        mut checks, mut failures);
+    let mut col_wait: Vec[Vec[i64]] = [];
+    for i in 0..100000 {
+        col_wait.push([i % 7]);
+    }
+    let col_want = line_cost(100000, 1,
+        col_wait);
+    expect(min_cost(100000, 1, col_wait)
+        == col_want, mut checks, mut failures);
+    expect(Solution.min_cost(100000, 1,
+            col_wait) == col_want,
+        mut checks, mut failures);
+    // P19/P20: both single-line and genuine
+    // grid random cases actually occur.
+    expect(line_cases > 0,
+        mut checks, mut failures);
+    expect(grid_cases > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

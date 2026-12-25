@@ -1,0 +1,682 @@
+// LeetCode #3604: Minimum Time to
+// Reach Destination in Directed Graph
+// -- differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it simulates
+// the traveller second by second,
+// carrying the set of nodes reachable
+// by each integer time forward --
+// waiting keeps a node reachable, and
+// an edge whose window contains the
+// current time adds its head to the
+// next second's set -- and answers the
+// first time the destination is in the
+// set. No priority queue as in the
+// star arm, no label correcting as in
+// the Solution arm, and no path
+// enumeration as in the brute arm.
+// Cases are 1000 random cases from the
+// LCG (seed 3604, the same generation
+// as the harness), the 200
+// deterministic big-case graphs, the
+// structured harness cases, degenerate
+// inputs, and long chains. The one
+// harness case the oracle cannot
+// simulate -- the window at the time
+// ceiling, a billion seconds of
+// frontier -- is checked on the three
+// arms alone. The checksum folds each
+// oracle answer as in the harness.
+
+fn min_time(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push((edges[i][1],
+            edges[i][2], edges[i][3]));
+    }
+    // Above the time ceiling plus the
+    // one-unit traversal, so only a real
+    // arrival can lower a label.
+    let mut dist: Vec[i64] =
+        Vec.filled(n, 4000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((t, u)) = queue.pop() {
+        if t != dist[u] {
+            continue;
+        }
+        if u == n - 1 {
+            return t;
+        }
+        for i in 0..adj[u].len() {
+            let v = adj[u][i].0;
+            let depart = t.max(adj[u][i].1);
+            if depart <= adj[u][i].2
+                    and depart + 1 < dist[v] {
+                dist[v] = depart + 1;
+                queue.push((depart + 1, v));
+            }
+        }
+    }
+    -1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_time(n: i64,
+            edges: ref Vec[Vec[i64]])
+            -> i64 {
+        if n < 1 {
+            return -1;
+        }
+        if n == 1 {
+            return 0;
+        }
+        let mut adj:
+                Vec[Vec[(i64, i64, i64)]] =
+            Vec.filled(n, []);
+        for i in 0..edges.len() {
+            adj[edges[i][0]].push(
+                (edges[i][1], edges[i][2],
+                 edges[i][3]));
+        }
+        // Above the time ceiling plus
+        // the one-unit traversal, so
+        // only a real arrival can lower
+        // a label.
+        let mut dist: Vec[i64] =
+            Vec.filled(n, 4000000000);
+        let mut in_queue: Vec[bool] =
+            Vec.filled(n, false);
+        dist[0] = 0;
+        let mut queue: VecDeque[i64] =
+            VecDeque.new();
+        queue.push_back(0);
+        in_queue[0] = true;
+        while let Some(u) = queue.pop_front() {
+            in_queue[u] = false;
+            for i in 0..adj[u].len() {
+                let v = adj[u][i].0;
+                let depart =
+                    dist[u].max(adj[u][i].1);
+                if depart <= adj[u][i].2
+                        and depart + 1
+                            < dist[v] {
+                    dist[v] = depart + 1;
+                    if not in_queue[v] {
+                        in_queue[v] = true;
+                        queue.push_back(v);
+                    }
+                }
+            }
+        }
+        if dist[n - 1] == 4000000000 {
+            -1
+        } else {
+            dist[n - 1]
+        }
+    }
+}
+
+fn brute_dfs(u: i64, t: i64, target: i64,
+        adj: ref Vec[Vec[(i64, i64, i64)]],
+        visited: mut ref Vec[bool],
+        best: mut ref i64) {
+    if u == target {
+        if *best == -1 or t < *best {
+            *best = t;
+        }
+        return;
+    }
+    for i in 0..adj[u].len() {
+        let v = adj[u][i].0;
+        if not visited[v] {
+            let depart = t.max(adj[u][i].1);
+            if depart <= adj[u][i].2 {
+                visited[v] = true;
+                brute_dfs(v, depart + 1,
+                    target, adj,
+                    mut visited, mut best);
+                visited[v] = false;
+            }
+        }
+    }
+}
+
+fn min_time_brute(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push((edges[i][1],
+            edges[i][2], edges[i][3]));
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(n, false);
+    visited[0] = true;
+    let mut best: i64 = -1;
+    brute_dfs(0, 0, n - 1, adj,
+        mut visited, mut best);
+    best
+}
+
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    let mut max_end: i64 = 0;
+    for i in 0..edges.len() {
+        if edges[i][3] > max_end {
+            max_end = edges[i][3];
+        }
+    }
+    let mut reach: Vec[bool] =
+        Vec.filled(n, false);
+    reach[0] = true;
+    let mut t: i64 = 0;
+    while t <= max_end + 1 {
+        if reach[n - 1] {
+            return t;
+        }
+        let mut next: Vec[bool] =
+            Vec.filled(n, false);
+        for i in 0..n {
+            next[i] = reach[i];
+        }
+        for i in 0..edges.len() {
+            if reach[edges[i][0]]
+                    and edges[i][2] <= t
+                    and t <= edges[i][3] {
+                next[edges[i][1]] = true;
+            }
+        }
+        reach = next;
+        t += 1;
+    }
+    -1
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and (i * 3 + j * 5 + t)
+                        % 5 != 0 {
+                let start = (i * 7 + j * 11
+                    + t * 5) % 9;
+                let end = start
+                    + (i + j + t) % 3;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and next_random(mut seed)
+                        % 100 < 30 {
+                let start =
+                    next_random(mut seed) % 8;
+                let end = start
+                    + next_random(mut seed) % 4;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn max_end(edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut best: i64 = -1;
+    for i in 0..edges.len() {
+        if edges[i][3] > best {
+            best = edges[i][3];
+        }
+    }
+    best
+}
+
+fn widened_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3] + 2]);
+    }
+    out
+}
+
+fn opened_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            0, edges[i][3]]);
+    }
+    out
+}
+
+fn shifted_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2] + 5, edges[i][3] + 5]);
+    }
+    out
+}
+
+fn reversed_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3]]);
+        i -= 1;
+    }
+    out
+}
+
+fn duplicated_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3]]);
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3]]);
+    }
+    out
+}
+
+fn with_edge(edges: ref Vec[Vec[i64]],
+        u: i64, v: i64, start: i64,
+        end: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2], edges[i][3]]);
+    }
+    out.push([u, v, start, end]);
+    out
+}
+
+fn final_window_ok(n: i64,
+        edges: ref Vec[Vec[i64]],
+        ans: i64) -> bool {
+    for i in 0..edges.len() {
+        if edges[i][1] == n - 1
+                and edges[i][2] <= ans - 1
+                and ans - 1 <= edges[i][3] {
+            return true;
+        }
+    }
+    false
+}
+
+// Fewest hops from node 0 to node
+// n - 1 ignoring every window, or -1
+// when no directed path exists at all.
+fn hop_distance(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push(edges[i][1]);
+    }
+    let mut hops: Vec[i64] =
+        Vec.filled(n, -1);
+    hops[0] = 0;
+    let mut queue: VecDeque[i64] =
+        VecDeque.new();
+    queue.push_back(0);
+    while let Some(u) = queue.pop_front() {
+        for i in 0..adj[u].len() {
+            let v = adj[u][i];
+            if hops[v] == -1 {
+                hops[v] = hops[u] + 1;
+                queue.push_back(v);
+            }
+        }
+    }
+    hops[n - 1]
+}
+
+fn valid_case(n: i64,
+        edges: ref Vec[Vec[i64]]) -> bool {
+    if n < 2 or n > 7 {
+        return false;
+    }
+    for i in 0..edges.len() {
+        if edges[i][0] < 0
+                or edges[i][0] >= n
+                or edges[i][1] < 0
+                or edges[i][1] >= n
+                or edges[i][0] == edges[i][1]
+                or edges[i][2] < 0
+                or edges[i][2] > 7
+                or edges[i][3] < edges[i][2]
+                or edges[i][3] > 10 {
+            return false;
+        }
+        for j in i + 1..edges.len() {
+            if edges[i][0] == edges[j][0]
+                    and edges[i][1]
+                        == edges[j][1] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges);
+    expect(min_time(n, edges) == want,
+        mut checks, mut failures);
+    expect(Solution.min_time(n, edges)
+        == want, mut checks, mut failures);
+    expect(min_time_brute(n, edges) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    let ex1: Vec[Vec[i64]] =
+        [[0, 1, 0, 1], [1, 2, 2, 5]];
+    expect(min_time(3, ex1) == 3,
+        mut checks, mut failures);
+    let ex2: Vec[Vec[i64]] =
+        [[0, 1, 0, 3], [1, 3, 7, 8],
+         [0, 2, 1, 5], [2, 3, 4, 7]];
+    expect(min_time(4, ex2) == 5,
+        mut checks, mut failures);
+    let ex3: Vec[Vec[i64]] =
+        [[1, 0, 1, 3], [1, 2, 3, 5]];
+    expect(min_time(3, ex3) == -1,
+        mut checks, mut failures);
+    // P17 (structured part): the harness
+    // cases except the time-ceiling one,
+    // all arms against the oracle.
+    let cases: Vec[(i64, Vec[Vec[i64]])] = [
+        (3, [[0, 1, 0, 1], [1, 2, 2, 5]]),
+        (4, [[0, 1, 0, 3], [1, 3, 7, 8],
+             [0, 2, 1, 5], [2, 3, 4, 7]]),
+        (3, [[1, 0, 1, 3], [1, 2, 3, 5]]),
+        (1, []),
+        (2, [[0, 1, 0, 0]]),
+        (2, [[0, 1, 5, 5]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 1]]),
+        (3, [[0, 2, 10, 10], [0, 1, 0, 0],
+             [1, 2, 1, 1]]),
+        (3, [[0, 2, 3, 3], [0, 1, 0, 5],
+             [1, 2, 5, 9]]),
+        (3, [[0, 1, 0, 0], [1, 2, 1, 1]]),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1]]),
+        (2, [[0, 1, 7, 9], [0, 1, 2, 3]]),
+        (3, [[0, 1, 0, 0], [1, 0, 1, 1],
+             [0, 2, 5, 5], [1, 2, 2, 2]]),
+        (4, [[0, 1, 0, 10], [1, 2, 0, 10]]),
+        (2, [[1, 0, 0, 10]]),
+        (4, [[0, 1, 0, 0], [1, 2, 5, 5],
+             [2, 3, 9, 9]]),
+        (4, [[0, 1, 0, 0], [1, 3, 100, 100],
+             [0, 2, 0, 0], [2, 3, 1, 50]]),
+        (3, [[0, 1, 0, 10], [1, 2, 0, 0]]),
+        (3, [[0, 1, 3, 3], [1, 2, 0, 10],
+             [0, 1, 0, 0]]),
+        (5, [[0, 1, 0, 0], [1, 2, 1, 1],
+             [2, 3, 2, 2], [3, 4, 3, 3]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 100]]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P17 (ceiling part): the window at
+    // the time ceiling, on the three
+    // arms alone -- the oracle would
+    // simulate a billion seconds.
+    let ceiling: Vec[Vec[i64]] =
+        [[0, 1, 1000000000, 1000000000]];
+    expect(min_time(2, ceiling)
+        == 1000000001,
+        mut checks, mut failures);
+    expect(Solution.min_time(2, ceiling)
+        == 1000000001,
+        mut checks, mut failures);
+    expect(min_time_brute(2, ceiling)
+        == 1000000001,
+        mut checks, mut failures);
+    // P17 (degenerate part): below the
+    // constraint floor, already there,
+    // and no usable edge.
+    let degenerate: Vec[(i64,
+            Vec[Vec[i64]])] = [
+        (0, []),
+        (1, []),
+        (2, []),
+        (3, [[0, 1, 0, 0]]),
+        (2, [[1, 0, 0, 0]]),
+    ];
+    for i in 0..degenerate.len() {
+        check_case(degenerate[i].0,
+            degenerate[i].1,
+            mut checks, mut failures);
+    }
+    // P17 (chain part): long chains on
+    // 2000 nodes, star and Solution arms
+    // only -- the brute arm enumerates
+    // paths. Windows exactly on schedule
+    // arrive at 1999; windows every other
+    // second make the traveller wait at
+    // every hop and arrive at 3997.
+    let mut chain: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        chain.push([i, i + 1, i, i]);
+    }
+    expect(min_time(2000, chain) == 1999,
+        mut checks, mut failures);
+    expect(Solution.min_time(2000, chain)
+        == 1999, mut checks, mut failures);
+    let mut waiting: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        waiting.push([i, i + 1, 2 * i, 2 * i]);
+    }
+    expect(min_time(2000, waiting) == 3997,
+        mut checks, mut failures);
+    expect(Solution.min_time(2000, waiting)
+        == 3997, mut checks, mut failures);
+    // P18: the 200 big-case graphs, star
+    // arm against the oracle, folding to
+    // the harness big checksum.
+    let mut big_fold: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        let want = oracle(c.0, c.1);
+        expect(min_time(c.0, c.1) == want,
+            mut checks, mut failures);
+        big_fold = fold(big_fold, want);
+    }
+    expect(big_fold == 389623486,
+        mut checks, mut failures);
+    let mut seed = 3604;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut feasible: i64 = 0;
+    let mut infeasible: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let edges = c.1;
+        let want = oracle(n, edges);
+        let star = min_time(n, edges);
+        let sol = Solution.min_time(n, edges);
+        let brute = min_time_brute(n, edges);
+        if star == -1 {
+            infeasible += 1;
+        } else {
+            feasible += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1, or between
+        // 1 and one past the latest window
+        // end -- the last departure is
+        // inside some window.
+        expect(star == -1
+            or (star >= 1
+                and star <= max_end(edges) + 1),
+            mut checks, mut failures);
+        // P7: widening every window's end
+        // by 2 never makes a feasible
+        // answer worse.
+        let widened = min_time(n,
+            widened_edges(edges));
+        expect(star == -1
+            or (widened != -1
+                and widened <= star),
+            mut checks, mut failures);
+        // P8: a direct edge departing at
+        // time 0 answers exactly 1.
+        expect(min_time(n,
+            with_edge(edges, 0, n - 1, 0, 0))
+            == 1, mut checks, mut failures);
+        // P9: reversing the edge order
+        // changes nothing.
+        expect(min_time(n,
+            reversed_edges(edges)) == star,
+            mut checks, mut failures);
+        // P10: shifting every window 5
+        // units later shifts a feasible
+        // answer by exactly 5 -- wait 5,
+        // then copy the schedule; and no
+        // shifted schedule can do better,
+        // since shifting it back is a
+        // schedule for the original.
+        let shifted = min_time(n,
+            shifted_edges(edges));
+        expect(shifted
+            == if star == -1 { -1 }
+               else { star + 5 },
+            mut checks, mut failures);
+        // P11: duplicating every edge
+        // changes nothing.
+        expect(min_time(n,
+            duplicated_edges(edges)) == star,
+            mut checks, mut failures);
+        // P12: an edge back from the
+        // destination to node 0 changes
+        // nothing -- reaching its tail is
+        // already arriving.
+        expect(min_time(n,
+            with_edge(edges, n - 1, 0, 0, 100))
+            == star, mut checks, mut failures);
+        // P13: a feasible answer departs
+        // its final edge at ans - 1, inside
+        // that edge's window.
+        expect(star == -1
+            or final_window_ok(n, edges, star),
+            mut checks, mut failures);
+        // P14: ignoring windows, the hop
+        // distance lower-bounds a feasible
+        // answer, and no directed path at
+        // all means -1.
+        let hops = hop_distance(n, edges);
+        expect((hops != -1 or star == -1)
+            and (star == -1 or star >= hops),
+            mut checks, mut failures);
+        // P15: the generated case is in
+        // the valid domain.
+        expect(valid_case(n, edges),
+            mut checks, mut failures);
+        // P20: opening every window at
+        // time 0 never makes a feasible
+        // answer worse.
+        let opened = min_time(n,
+            opened_edges(edges));
+        expect(star == -1
+            or (opened != -1
+                and opened <= star),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P16: oracle and star checksums
+    // agree (the harness random
+    // checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P19: both feasible and infeasible
+    // random cases actually occur.
+    expect(feasible > 0,
+        mut checks, mut failures);
+    expect(infeasible > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

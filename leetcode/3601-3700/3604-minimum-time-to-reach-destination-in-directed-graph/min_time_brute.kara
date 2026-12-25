@@ -1,0 +1,246 @@
+// LeetCode #3604: Minimum Time to
+// Reach Destination in Directed Graph
+// -- the brute arm: the statement
+// literally. Edges are directed [u, v,
+// start, end]: depart u at an integer
+// time inside [start, end], traverse
+// in one unit, waiting allowed; answer
+// the earliest arrival at node n - 1
+// from node 0 at time 0, or -1.
+//
+// Depth-first search enumerates every
+// simple path out of node 0 -- a
+// visited set forbids revisiting a
+// node, which loses nothing because
+// waiting dominates any cycle: a
+// traveller who loops back to a node
+// arrives no earlier than when they
+// first left it and could have waited
+// there instead. Along a path the
+// schedule is computed literally, hop
+// by hop: depart at max(arrival,
+// start), abandon the path when that
+// departure is past end, arrive one
+// unit later. Every time the search
+// reaches the destination its arrival
+// time competes for the best, and the
+// best over all simple paths is the
+// answer, -1 when no path completes.
+// Nothing about earliest labels,
+// settling order, or relaxation fixed
+// points is assumed. Exponential in n
+// -- only small graphs, which is all
+// the harness feeds it. Node 0 is
+// already the destination when n = 1,
+// answering 0; n < 1 answers -1.
+
+fn brute_dfs(u: i64, t: i64, target: i64,
+        adj: ref Vec[Vec[(i64, i64, i64)]],
+        visited: mut ref Vec[bool],
+        best: mut ref i64) {
+    if u == target {
+        if *best == -1 or t < *best {
+            *best = t;
+        }
+        return;
+    }
+    for i in 0..adj[u].len() {
+        let v = adj[u][i].0;
+        if not visited[v] {
+            let depart = t.max(adj[u][i].1);
+            if depart <= adj[u][i].2 {
+                visited[v] = true;
+                brute_dfs(v, depart + 1,
+                    target, adj,
+                    mut visited, mut best);
+                visited[v] = false;
+            }
+        }
+    }
+}
+
+fn min_time_brute(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push((edges[i][1],
+            edges[i][2], edges[i][3]));
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(n, false);
+    visited[0] = true;
+    let mut best: i64 = -1;
+    brute_dfs(0, 0, n - 1, adj,
+        mut visited, mut best);
+    best
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: wait at node 1 until
+// time 2 and arrive at 3; the route
+// through node 2 arrives at 5 while the
+// route through node 1 waits until 7;
+// and no edge leaves node 0, so -1.
+// Then extras: already at the
+// destination (0), a window that is
+// exactly time 0 (1), waiting for a
+// window at time 5 (6), a window missed
+// by arriving at 3 for a departure by 1
+// (-1), a detour arriving at 2 beating
+// a direct window at 10, a direct
+// window at 3 beating a detour that
+// waits until 5 (4), departing exactly
+// at a window's end (2) and arriving
+// one unit too late for it (-1),
+// parallel edges taking the earlier
+// window (3), a cycle back to node 0
+// that waiting makes useless (3), an
+// isolated destination (-1), an edge
+// pointing the wrong way (-1), the
+// time ceiling (1000000001), waiting at
+// every hop of a chain (10), the
+// earliest first hop leading to a
+// window at 100 while another route
+// arrives at 2, a window that closed
+// at time 0 before the traveller could
+// arrive (-1), two disjoint windows on
+// the same pair taking the earlier (2),
+// a chain of windows exactly on the
+// traveller's schedule (4), and a
+// window that opened before the
+// traveller arrived (4). Answers are
+// printed space-separated on the first
+// line. Then a big case: 200
+// deterministic graphs on n = 6 nodes,
+// ordered pair (i, j) present when
+// (3i + 5j + t) % 5 != 0 with window
+// start (7i + 11j + 5t) % 9 and end
+// start + (i + j + t) % 3, for t in
+// 0..200. And 1000 random cases from
+// the LCG (seed 3604): n uniform in
+// 2..7, each ordered pair present with
+// probability 30/100, window start
+// uniform in 0..7 and end start plus a
+// uniform 0..3 -- small enough for the
+// brute arm's path enumeration, with
+// missed windows and unreachable
+// destinations recurring. Every
+// checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007,
+// the +2 keeping the -1 answers
+// positive in the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and (i * 3 + j * 5 + t)
+                        % 5 != 0 {
+                let start = (i * 7 + j * 11
+                    + t * 5) % 9;
+                let end = start
+                    + (i + j + t) % 3;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and next_random(mut seed)
+                        % 100 < 30 {
+                let start =
+                    next_random(mut seed) % 8;
+                let end = start
+                    + next_random(mut seed) % 4;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]])] = [
+        (3, [[0, 1, 0, 1], [1, 2, 2, 5]]),
+        (4, [[0, 1, 0, 3], [1, 3, 7, 8],
+             [0, 2, 1, 5], [2, 3, 4, 7]]),
+        (3, [[1, 0, 1, 3], [1, 2, 3, 5]]),
+        (1, []),
+        (2, [[0, 1, 0, 0]]),
+        (2, [[0, 1, 5, 5]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 1]]),
+        (3, [[0, 2, 10, 10], [0, 1, 0, 0],
+             [1, 2, 1, 1]]),
+        (3, [[0, 2, 3, 3], [0, 1, 0, 5],
+             [1, 2, 5, 9]]),
+        (3, [[0, 1, 0, 0], [1, 2, 1, 1]]),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1]]),
+        (2, [[0, 1, 7, 9], [0, 1, 2, 3]]),
+        (3, [[0, 1, 0, 0], [1, 0, 1, 1],
+             [0, 2, 5, 5], [1, 2, 2, 2]]),
+        (4, [[0, 1, 0, 10], [1, 2, 0, 10]]),
+        (2, [[1, 0, 0, 10]]),
+        (2, [[0, 1, 1000000000,
+              1000000000]]),
+        (4, [[0, 1, 0, 0], [1, 2, 5, 5],
+             [2, 3, 9, 9]]),
+        (4, [[0, 1, 0, 0], [1, 3, 100, 100],
+             [0, 2, 0, 0], [2, 3, 1, 50]]),
+        (3, [[0, 1, 0, 10], [1, 2, 0, 0]]),
+        (3, [[0, 1, 3, 3], [1, 2, 0, 10],
+             [0, 1, 0, 0]]),
+        (5, [[0, 1, 0, 0], [1, 2, 1, 1],
+             [2, 3, 2, 2], [3, 4, 3, 3]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 100]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_time_brute(cases[i].0, cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, min_time_brute(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3604;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check, min_time_brute(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

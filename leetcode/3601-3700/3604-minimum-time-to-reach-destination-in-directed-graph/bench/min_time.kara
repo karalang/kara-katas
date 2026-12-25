@@ -1,0 +1,109 @@
+// Bench for LeetCode #3604: the star
+// arm on 120 cases generated in the
+// loop. Each case has n = 1000 nodes
+// and m = 6999 edges drawn from the
+// LCG seeded 3604 -- state = (state *
+// 1103515245 + 12345) % 2147483648,
+// draw = state / 65536 -- continuing
+// across cases. First a chain of 999
+// edges (i, i + 1) with window [4i,
+// 4i + 3], which the traveller rides
+// arriving at node i at time 4i - 3
+// and at the destination at 3993.
+// Then 6000 random edges: u uniform in
+// 0..999, v = (u + 1 + draw % 999) %
+// 1000 so v != u, window start max(0,
+// 4v - 10 + draw % 8) and end start +
+// draw % 64. Windows open in node
+// order, a little before the chain
+// reaches their head, so earliest
+// arrivals sweep essentially the whole
+// graph before the destination settles
+// and the random edges compete with
+// the chain for every label.
+// Generation is inside the timed
+// region for every implementation.
+// The sink folds every answer as
+// check = (check * 131 + ans + 2) %
+// 1000000007 and prints "120 cases:
+// checksum N".
+
+fn min_time(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push((edges[i][1],
+            edges[i][2], edges[i][3]));
+    }
+    // Above the time ceiling plus the
+    // one-unit traversal, so only a real
+    // arrival can lower a label.
+    let mut dist: Vec[i64] =
+        Vec.filled(n, 4000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((t, u)) = queue.pop() {
+        if t != dist[u] {
+            continue;
+        }
+        if u == n - 1 {
+            return t;
+        }
+        for i in 0..adj[u].len() {
+            let v = adj[u][i].0;
+            let depart = t.max(adj[u][i].1);
+            if depart <= adj[u][i].2
+                    and depart + 1 < dist[v] {
+                dist[v] = depart + 1;
+                queue.push((depart + 1, v));
+            }
+        }
+    }
+    -1
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let n: i64 = 1000;
+    let mut state: i64 = 3604;
+    let mut check: i64 = 0;
+    for _case in 0..120 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..999 {
+            edges.push([i, i + 1,
+                4 * i, 4 * i + 3]);
+        }
+        for _e in 0..6000 {
+            let u = next_random(mut state)
+                % 1000;
+            let v = (u + 1
+                + next_random(mut state)
+                    % 999) % 1000;
+            let raw = 4 * v - 10
+                + next_random(mut state) % 8;
+            let start =
+                if raw < 0 { 0 } else { raw };
+            let end = start
+                + next_random(mut state) % 64;
+            edges.push([u, v, start, end]);
+        }
+        let ans = min_time(n, edges);
+        check = (check * 131 + ans + 2)
+            % 1000000007;
+    }
+    println(f"120 cases: checksum {check}");
+}

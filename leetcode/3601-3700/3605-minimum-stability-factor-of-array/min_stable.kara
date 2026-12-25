@@ -1,0 +1,296 @@
+// LeetCode #3605: Minimum Stability
+// Factor of Array -- the star arm.
+// A subarray is stable when the gcd
+// of its elements is at least 2 (a
+// lone element is stable exactly
+// when it is at least 2), the
+// stability factor of an array is
+// the length of its longest stable
+// subarray, or 0 when there is none,
+// and up to max_c elements may be
+// changed to any integer. Return
+// the smallest stability factor
+// reachable.
+//
+// A changed element is best spent
+// as a breaker: setting it to 1
+// makes every subarray through it
+// have gcd 1, so no other value
+// can destroy more stable
+// subarrays. The answer is at most
+// K exactly when at most max_c
+// breakers hit every stable window
+// of length K + 1: after the
+// changes no stable window of that
+// length survives, and a longer
+// stable subarray would contain
+// one (a subarray of a stable
+// subarray is stable, its gcd a
+// multiple of the whole's). That
+// test is monotone in K, so binary
+// search K and decide each test by
+// greedy interval hitting -- scan
+// the length-(K + 1) windows left
+// to right, and whenever a stable
+// window is not already hit, put
+// the breaker at its right end,
+// which hits every later window
+// any other choice inside it
+// could. Window gcds come from a
+// sparse table: st[j][i] is the gcd
+// of the 2^j elements starting at
+// i, and a length-L window is the
+// gcd of two overlapping blocks.
+// O(n log n) time and space. An
+// empty array answers 0 and a
+// negative max_c is treated as 0.
+// There is no std gcd in kara
+// (probed: gcd(a, b), a.gcd(b),
+// i64.gcd(a, b) and math.gcd(a, b)
+// are all undefined -- known
+// duplicate gap B-2026-12-21-3),
+// so Euclid's algorithm is spelled
+// out in star_gcd.
+
+fn star_gcd(a0: i64, b0: i64) -> i64 {
+    let mut a = if a0 < 0 { -a0 }
+        else { a0 };
+    let mut b = if b0 < 0 { -b0 }
+        else { b0 };
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn star_feasible(st: ref Vec[Vec[i64]],
+        logs: ref Vec[i64], n: i64,
+        max_c: i64, k: i64) -> bool {
+    if k >= n {
+        return true;
+    }
+    let len = k + 1;
+    let j = logs[len];
+    let span = 1 << j;
+    let mut used: i64 = 0;
+    let mut last: i64 = -1;
+    for l in 0..n - k {
+        if last >= l {
+            continue;
+        }
+        let g = star_gcd(st[j][l],
+            st[j][l + len - span]);
+        if g >= 2 {
+            used += 1;
+            if used > max_c {
+                return false;
+            }
+            last = l + k;
+        }
+    }
+    true
+}
+
+fn min_stable(nums: ref Vec[i64],
+        max_c: i64) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let budget = if max_c < 0 { 0 }
+        else { max_c };
+    let mut logs: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 2..n + 1 {
+        logs[i] = logs[i / 2] + 1;
+    }
+    let mut st: Vec[Vec[i64]] = [];
+    let mut row0: Vec[i64] = [];
+    for i in 0..n {
+        row0.push(nums[i]);
+    }
+    st.push(row0);
+    let mut j: i64 = 1;
+    while (1 << j) <= n {
+        let span = 1 << j;
+        let half = span / 2;
+        let mut row: Vec[i64] = [];
+        for i in 0..n - span + 1 {
+            row.push(star_gcd(
+                st[j - 1][i],
+                st[j - 1][i + half]));
+        }
+        st.push(row);
+        j += 1;
+    }
+    let mut lo: i64 = 0;
+    let mut hi: i64 = n;
+    let mut ans: i64 = n;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if star_feasible(st, logs, n,
+                budget, mid) {
+            ans = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README:
+// [3, 5, 10] with one change (the
+// whole array has gcd 1, the pair
+// [5, 10] is stable, and one
+// breaker leaves a stable single),
+// [2, 6, 8] with two changes (two
+// breakers still leave one stable
+// single, and 0 would need all
+// three changed), and [2, 4, 9, 6]
+// with one change (breaking the 9
+// leaves [2, 4] and [6], and one
+// breaker cannot hit both stable
+// pairs [2, 4] and [9, 6]). Then
+// extras: a lone 1 (0), a lone 2
+// plain (1) and changed (0), all
+// ones (0), [6, 10, 15] plain (2:
+// the pairs are stable, the triple
+// has gcd 1) and with one change
+// (1: break the middle), four
+// evens at max_c = 0, 1, 2, 3, 4
+// (4, 2, 1, 1, 0 -- 0 needs every
+// element changed), three distinct
+// primes plain (1: only the
+// singles are stable) and with one
+// change (still 1), [30, 42, 70,
+// 105] plain (3) and with one
+// change (2: the three stable
+// pairs need two breakers to hit
+// them all), a pair at the value
+// ceiling plain (2) and changed
+// (1), two stable pairs fenced by
+// ones at max_c = 0, 1, 2 (2, 2, 1:
+// one breaker cannot hit both
+// pairs), [9, 6, 4] plain (2) and
+// with the middle broken (1), the
+// empty array (0), five primes
+// with two changes (1), [4, 6, 9,
+// 12] with one change (2: breaking
+// the 9 leaves [4, 6]), a pair
+// sharing a nine-digit factor (2),
+// and [6, 35, 10, 15] plain (3:
+// [35, 10, 15] has gcd 5) and with
+// one change (1: break the 10).
+// Answers are printed
+// space-separated on the first
+// line. Then a big case: 200
+// deterministic arrays of length 9,
+// nums[i] = 1 + (3i^2 + 7i + 5t)
+// % 12 and max_c = t % 4, for t in
+// 0..200. And 1000 random cases
+// from the LCG (seed 3605): n
+// uniform in 1..9, values uniform
+// in 1..12, and max_c uniform in
+// 0..n -- small enough for the
+// brute arm's subset enumeration,
+// with answers 0, 1 and at least 2
+// all recurring. Every checksum
+// folds an answer as check =
+// (check * 131 + ans) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (Vec[i64], i64) {
+    let mut nums: Vec[i64] = [];
+    for i in 0..9 {
+        nums.push(1
+            + (i * i * 3 + i * 7 + t * 5)
+                % 12);
+    }
+    (nums, t % 4)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 12);
+    }
+    let max_c = next_random(mut seed)
+        % (n + 1);
+    (nums, max_c)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([3, 5, 10], 1),
+        ([2, 6, 8], 2),
+        ([2, 4, 9, 6], 1),
+        ([1], 0),
+        ([2], 0),
+        ([2], 1),
+        ([1, 1, 1], 0),
+        ([6, 10, 15], 0),
+        ([6, 10, 15], 1),
+        ([2, 4, 6, 8], 0),
+        ([2, 4, 6, 8], 1),
+        ([2, 4, 6, 8], 2),
+        ([2, 4, 6, 8], 3),
+        ([2, 4, 6, 8], 4),
+        ([7, 11, 13], 0),
+        ([7, 11, 13], 1),
+        ([30, 42, 70, 105], 0),
+        ([30, 42, 70, 105], 1),
+        ([1000000000, 999999998], 0),
+        ([1000000000, 999999998], 1),
+        ([1, 2, 4, 1, 8, 16, 1], 0),
+        ([1, 2, 4, 1, 8, 16, 1], 1),
+        ([1, 2, 4, 1, 8, 16, 1], 2),
+        ([9, 6, 4], 0),
+        ([9, 6, 4], 1),
+        ([], 0),
+        ([2, 3, 5, 7, 11], 2),
+        ([4, 6, 9, 12], 1),
+        ([999999999, 333333333], 0),
+        ([6, 35, 10, 15], 0),
+        ([6, 35, 10, 15], 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_stable(cases[i].0,
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, min_stable(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3605;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            min_stable(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

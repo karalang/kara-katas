@@ -1,0 +1,243 @@
+// LeetCode #3604: Minimum Time to
+// Reach Destination in Directed Graph
+// -- the star arm. Edges are directed
+// [u, v, start, end]: the edge can be
+// traversed only by departing u at an
+// integer time t with start <= t <=
+// end, the traversal takes one unit,
+// and waiting at a node is allowed.
+// Starting at node 0 at time 0, answer
+// the earliest arrival at node n - 1,
+// or -1 when no schedule of departures
+// inside their windows reaches it.
+//
+// Waiting is what makes this Dijkstra.
+// Departing an edge at max(t, start)
+// (when that is at most end) arrives
+// at max(t, start) + 1, a
+// non-decreasing function of the
+// arrival time t at u: arriving
+// earlier at a node can never hurt,
+// because the earlier traveller can
+// simply wait and copy any later
+// schedule. So earliest arrival times
+// obey the same label-setting argument
+// as ordinary shortest paths -- pop
+// the smallest tentative arrival from
+// a min-first priority queue, settle
+// it, relax its outgoing edges, and
+// the first time node n - 1 is popped
+// its label is the answer. Stale queue
+// entries, superseded by a better
+// label before they surface, are
+// skipped by comparing against the
+// recorded distance. O((n + m) log n)
+// time, O(n + m) space. Node 0 is
+// already the destination when n = 1,
+// answering 0; n < 1 answers -1.
+
+fn min_time(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64, i64)]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        adj[edges[i][0]].push((edges[i][1],
+            edges[i][2], edges[i][3]));
+    }
+    // Above the time ceiling plus the
+    // one-unit traversal, so only a real
+    // arrival can lower a label.
+    let mut dist: Vec[i64] =
+        Vec.filled(n, 4000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((t, u)) = queue.pop() {
+        if t != dist[u] {
+            continue;
+        }
+        if u == n - 1 {
+            return t;
+        }
+        for i in 0..adj[u].len() {
+            let v = adj[u][i].0;
+            let depart = t.max(adj[u][i].1);
+            if depart <= adj[u][i].2
+                    and depart + 1 < dist[v] {
+                dist[v] = depart + 1;
+                queue.push((depart + 1, v));
+            }
+        }
+    }
+    -1
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: wait at node 1 until
+// time 2 and arrive at 3; the route
+// through node 2 arrives at 5 while the
+// route through node 1 waits until 7;
+// and no edge leaves node 0, so -1.
+// Then extras: already at the
+// destination (0), a window that is
+// exactly time 0 (1), waiting for a
+// window at time 5 (6), a window missed
+// by arriving at 3 for a departure by 1
+// (-1), a detour arriving at 2 beating
+// a direct window at 10, a direct
+// window at 3 beating a detour that
+// waits until 5 (4), departing exactly
+// at a window's end (2) and arriving
+// one unit too late for it (-1),
+// parallel edges taking the earlier
+// window (3), a cycle back to node 0
+// that waiting makes useless (3), an
+// isolated destination (-1), an edge
+// pointing the wrong way (-1), the
+// time ceiling (1000000001), waiting at
+// every hop of a chain (10), the
+// earliest first hop leading to a
+// window at 100 while another route
+// arrives at 2, a window that closed
+// at time 0 before the traveller could
+// arrive (-1), two disjoint windows on
+// the same pair taking the earlier (2),
+// a chain of windows exactly on the
+// traveller's schedule (4), and a
+// window that opened before the
+// traveller arrived (4). Answers are
+// printed space-separated on the first
+// line. Then a big case: 200
+// deterministic graphs on n = 6 nodes,
+// ordered pair (i, j) present when
+// (3i + 5j + t) % 5 != 0 with window
+// start (7i + 11j + 5t) % 9 and end
+// start + (i + j + t) % 3, for t in
+// 0..200. And 1000 random cases from
+// the LCG (seed 3604): n uniform in
+// 2..7, each ordered pair present with
+// probability 30/100, window start
+// uniform in 0..7 and end start plus a
+// uniform 0..3 -- small enough for the
+// brute arm's path enumeration, with
+// missed windows and unreachable
+// destinations recurring. Every
+// checksum folds an answer as check =
+// (check * 131 + ans + 2) % 1000000007,
+// the +2 keeping the -1 answers
+// positive in the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and (i * 3 + j * 5 + t)
+                        % 5 != 0 {
+                let start = (i * 7 + j * 11
+                    + t * 5) % 9;
+                let end = start
+                    + (i + j + t) % 3;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and next_random(mut seed)
+                        % 100 < 30 {
+                let start =
+                    next_random(mut seed) % 8;
+                let end = start
+                    + next_random(mut seed) % 4;
+                edges.push([i, j, start, end]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]])] = [
+        (3, [[0, 1, 0, 1], [1, 2, 2, 5]]),
+        (4, [[0, 1, 0, 3], [1, 3, 7, 8],
+             [0, 2, 1, 5], [2, 3, 4, 7]]),
+        (3, [[1, 0, 1, 3], [1, 2, 3, 5]]),
+        (1, []),
+        (2, [[0, 1, 0, 0]]),
+        (2, [[0, 1, 5, 5]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 1]]),
+        (3, [[0, 2, 10, 10], [0, 1, 0, 0],
+             [1, 2, 1, 1]]),
+        (3, [[0, 2, 3, 3], [0, 1, 0, 5],
+             [1, 2, 5, 9]]),
+        (3, [[0, 1, 0, 0], [1, 2, 1, 1]]),
+        (3, [[0, 1, 1, 1], [1, 2, 1, 1]]),
+        (2, [[0, 1, 7, 9], [0, 1, 2, 3]]),
+        (3, [[0, 1, 0, 0], [1, 0, 1, 1],
+             [0, 2, 5, 5], [1, 2, 2, 2]]),
+        (4, [[0, 1, 0, 10], [1, 2, 0, 10]]),
+        (2, [[1, 0, 0, 10]]),
+        (2, [[0, 1, 1000000000,
+              1000000000]]),
+        (4, [[0, 1, 0, 0], [1, 2, 5, 5],
+             [2, 3, 9, 9]]),
+        (4, [[0, 1, 0, 0], [1, 3, 100, 100],
+             [0, 2, 0, 0], [2, 3, 1, 50]]),
+        (3, [[0, 1, 0, 10], [1, 2, 0, 0]]),
+        (3, [[0, 1, 3, 3], [1, 2, 0, 10],
+             [0, 1, 0, 0]]),
+        (5, [[0, 1, 0, 0], [1, 2, 1, 1],
+             [2, 3, 2, 2], [3, 4, 3, 3]]),
+        (3, [[0, 1, 2, 2], [1, 2, 0, 100]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_time(cases[i].0, cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, min_time(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3604;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check, min_time(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

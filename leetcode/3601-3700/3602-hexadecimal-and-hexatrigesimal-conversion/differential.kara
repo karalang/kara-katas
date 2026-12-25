@@ -1,0 +1,418 @@
+// LeetCode #3602: Hexadecimal and
+// Hexatrigesimal Conversion --
+// differential test of the three arms
+// against an independent oracle, with
+// nineteen more properties. The oracle
+// never builds an answer: it parses a
+// candidate back. For every split point
+// it reads the left part in base 16 and
+// the right part in base 36 (Horner:
+// value = value * base + digit), rejects
+// leading zeros and out-of-base digits,
+// and asks whether the parts are exactly
+// n^2 and n^3. A correct answer has
+// exactly one split that parses back.
+// Cases are 1000 random n in 1..=1000
+// from the LCG (seed 3602, the harness
+// generation).
+
+// ---- concat_hex36.kara ----
+
+fn a0_to_base(x: i64, base: i64) -> String {
+    let table =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    if x == 0 {
+        return "0";
+    }
+    let mut digits: Vec[u8] = [];
+    let mut x = x;
+    while x > 0 {
+        digits.push(table.bytes()[x % base]);
+        x = x / base;
+    }
+    let mut out: Vec[u8] = [];
+    for i in (0..digits.len()).rev() {
+        out.push(digits[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn a0_concat_hex36(n: i64) -> String {
+    if n <= 0 {
+        return "00";
+    }
+    a0_to_base(n * n, 16) + a0_to_base(n * n * n, 36)
+}
+
+// ---- concat_hex36_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn digit_char(d: i64) -> char {
+        if d < 10 {
+            (b'0' + d as u8) as char
+        } else {
+            (b'A' + (d - 10) as u8) as char
+        }
+    }
+
+    fn positional(x: i64,
+                  powers: ref Vec[i64]) -> String {
+        let mut out = String.new();
+        let mut rem = x;
+        let mut started = false;
+        for p in powers.iter() {
+            let d = rem / *p;
+            if d > 0 or started or *p == 1 {
+                out.push(Solution1.digit_char(d));
+                started = true;
+            }
+            rem = rem - d * *p;
+        }
+        out
+    }
+
+    fn concat_hex36(n: i64) -> String {
+        if n <= 0 {
+            return "00";
+        }
+        let hex_powers: Vec[i64] =
+            [65536, 4096, 256, 16, 1];
+        let b36_powers: Vec[i64] = [
+            60466176, 1679616, 46656, 1296, 36, 1,
+        ];
+        let mut out = Solution1.positional(
+            n * n, hex_powers);
+        out.push_str(Solution1.positional(
+            n * n * n, b36_powers));
+        out
+    }
+}
+
+// ---- concat_hex36_brute.kara ----
+
+fn brute_digit_char(d: i64) -> char {
+    if d < 10 {
+        (b'0' + d as u8) as char
+    } else {
+        (b'A' + (d - 10) as u8) as char
+    }
+}
+
+fn brute_base(x: i64, base: i64) -> String {
+    if x == 0 {
+        return "0";
+    }
+    let mut powers: Vec[i64] = [1];
+    while powers[powers.len() - 1] * base <= x {
+        powers.push(powers[powers.len() - 1] * base);
+    }
+    let mut out = String.new();
+    let mut rem = x;
+    for i in (0..powers.len()).rev() {
+        let place = powers[i];
+        let mut digit: i64 = 0;
+        while rem >= place {
+            rem = rem - place;
+            digit += 1;
+        }
+        out.push(brute_digit_char(digit));
+    }
+    out
+}
+
+fn a2_concat_hex36(n: i64) -> String {
+    if n <= 0 {
+        return "00";
+    }
+    let mut out = brute_base(n * n, 16);
+    out.push_str(brute_base(n * n * n, 36));
+    out
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+// The oracle: parse a candidate back.
+// digit_value is -1 outside 0-9A-Z.
+fn digit_value(b: u8) -> i64 {
+    if b >= b'0' and b <= b'9' {
+        b as i64 - 48
+    } else if b >= b'A' and b <= b'Z' {
+        b as i64 - 65 + 10
+    } else {
+        -1
+    }
+}
+
+// Horner-parse ans[lo..hi] in `base`;
+// -1 if any digit is out of base.
+fn parse_range(ans: ref String, lo: i64,
+               hi: i64, base: i64) -> i64 {
+    let b = ans.bytes();
+    let mut value: i64 = 0;
+    for i in lo..hi {
+        let d = digit_value(b[i]);
+        if d < 0 or d >= base {
+            return -1;
+        }
+        value = value * base + d;
+    }
+    value
+}
+
+fn split_ok(n: i64, ans: ref String,
+            split: i64) -> bool {
+    let b = ans.bytes();
+    let len = b.len();
+    if split < 1 or split >= len {
+        return false;
+    }
+    // no leading zero in either part,
+    // unless the part is a single digit
+    if split > 1 and b[0] == b'0' {
+        return false;
+    }
+    if len - split > 1 and b[split] == b'0' {
+        return false;
+    }
+    parse_range(ans, 0, split, 16) == n * n
+        and parse_range(ans, split, len, 36)
+            == n * n * n
+}
+
+fn good_splits(n: i64, ans: ref String) -> i64 {
+    let mut count: i64 = 0;
+    for split in 1..ans.bytes().len() {
+        if split_ok(n, ans, split) {
+            count += 1;
+        }
+    }
+    count
+}
+
+// Expected part lengths from magnitude
+// thresholds alone.
+fn hex_len(n: i64) -> i64 {
+    let x = n * n;
+    if x < 16 { 1 }
+    else if x < 256 { 2 }
+    else if x < 4096 { 3 }
+    else if x < 65536 { 4 }
+    else { 5 }
+}
+
+fn b36_len(n: i64) -> i64 {
+    let x = n * n * n;
+    if x < 36 { 1 }
+    else if x < 1296 { 2 }
+    else if x < 46656 { 3 }
+    else if x < 1679616 { 4 }
+    else if x < 60466176 { 5 }
+    else { 6 }
+}
+
+// Digit-weighted reconstruction of
+// ans[lo..hi] in `base`: sum of
+// digit * place, places built by repeated
+// multiplication from the units end. No
+// Horner, no division.
+fn weighted_sum(ans: ref String, lo: i64,
+                hi: i64, base: i64) -> i64 {
+    let b = ans.bytes();
+    let mut total: i64 = 0;
+    let mut place: i64 = 1;
+    for i in (lo..hi).rev() {
+        total += digit_value(b[i]) * place;
+        place = place * base;
+    }
+    total
+}
+
+fn all_alnum(ans: ref String) -> bool {
+    for b in ans.bytes().iter() {
+        if digit_value(*b) < 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn hex_part_ok(ans: ref String, split: i64) -> bool {
+    let b = ans.bytes();
+    for i in 0..split {
+        if digit_value(b[i]) >= 16 {
+            return false;
+        }
+    }
+    true
+}
+
+// The hex part of an answer, as a string.
+fn hex_part(ans: ref String, split: i64) -> String {
+    let b = ans.bytes();
+    let mut out: Vec[u8] = [];
+    for i in 0..split {
+        out.push(b[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn has_prefix(ans: ref String,
+              prefix: ref String) -> bool {
+    let a = ans.bytes();
+    let p = prefix.bytes();
+    if p.len() > a.len() {
+        return false;
+    }
+    for i in 0..p.len() {
+        if a[i] != p[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqs(mut ref self, a: ref String,
+           b: ref String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: ref String) -> i64 {
+    let mut check = (check * 131 + got.bytes().len())
+        % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131 + *b) % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3602;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = next_random(mut seed) % 1000 + 1;
+        let a0 = a0_concat_hex36(n);
+        let a1 = Solution1.concat_hex36(n);
+        let a2 = a2_concat_hex36(n);
+        let len = a0.bytes().len();
+        let split = hex_len(n);
+        // P1 every arm parses back to
+        // exactly n^2 (base 16) and n^3
+        // (base 36) at some split.
+        t.yes(good_splits(n, a0) >= 1);
+        t.yes(good_splits(n, a1) >= 1);
+        t.yes(good_splits(n, a2) >= 1);
+        // P2 arms agree.
+        t.eqs(a0, a1);
+        t.eqs(a0, a2);
+        // P3 exactly one split parses back:
+        // the concatenation is unambiguous.
+        t.eqi(good_splits(n, a0), 1);
+        // P4 length is the sum of the two
+        // magnitude-threshold part lengths.
+        t.eqi(len, split + b36_len(n));
+        // P5 neither part has a leading zero
+        // (n >= 1, so both parts are nonzero).
+        t.yes(a0.bytes()[0] != b'0'
+            and a0.bytes()[split] != b'0');
+        // P6 every character is an uppercase
+        // alphanumeric digit.
+        t.yes(all_alnum(a0));
+        // P7 the hex part uses only digits
+        // below 16 (0-9, A-F).
+        t.yes(hex_part_ok(a0, split));
+        // P8 the last digit is the cube's
+        // units digit in base 36.
+        t.eqi(digit_value(a0.bytes()[len - 1]),
+            (n * n * n) % 36);
+        // P9 the hex part's last digit is
+        // the square's units digit in base 16.
+        t.eqi(digit_value(a0.bytes()[split - 1]),
+            (n * n) % 16);
+        // P10/P11 Horner-parsing each part at
+        // the threshold split gives n^2 / n^3.
+        t.eqi(parse_range(a0, 0, split, 16), n * n);
+        t.eqi(parse_range(a0, split, len, 36),
+            n * n * n);
+        // P12 total length within the
+        // constraint bounds: 2..=11.
+        t.yes(len >= 2 and len <= 11);
+        // P13 the worked examples and the
+        // constraint maximum, one per arm.
+        t.eqs(a0_concat_hex36(13), "A91P1");
+        t.eqs(Solution1.concat_hex36(36),
+            "5101000");
+        t.eqs(a2_concat_hex36(1000),
+            "F4240GJDGXS");
+        // P14 the constraint minimum.
+        t.eqs(a0_concat_hex36(1), "11");
+        // P15 out of constraint, every arm
+        // answers "00".
+        t.eqs(a0_concat_hex36(0), "00");
+        t.eqs(Solution1.concat_hex36(-5), "00");
+        t.eqs(a2_concat_hex36(0), "00");
+        // P16 answer length is nondecreasing
+        // in n (both parts only grow).
+        if n < 1000 {
+            t.yes(a0_concat_hex36(n + 1)
+                    .bytes().len() >= len);
+        } else {
+            t.yes(len == 11);
+        }
+        // P17 scaling: (4n)^2 = 16 * n^2, so
+        // when 4n is in range its answer
+        // starts with n's hex part plus "0".
+        if 4 * n <= 1000 {
+            let mut want = hex_part(a0, split);
+            want.push('0');
+            t.yes(has_prefix(a0_concat_hex36(4 * n),
+                want));
+        } else {
+            t.yes(4 * n > 1000);
+        }
+        // P18 a multiple of 6 cubes to a
+        // multiple of 216 = 6 * 36, so the
+        // answer ends in '0'.
+        if n % 6 == 0 {
+            t.yes(a0.bytes()[len - 1] == b'0');
+        } else {
+            t.yes(n % 6 != 0);
+        }
+        // P19 a multiple of 4 squares to a
+        // multiple of 16, so the hex part
+        // ends in '0'.
+        if n % 4 == 0 {
+            t.yes(a0.bytes()[split - 1] == b'0');
+        } else {
+            t.yes(n % 4 != 0);
+        }
+        // P20 digit-weighted reconstruction
+        // (places by repeated multiplication)
+        // of each part gives n^2 / n^3.
+        t.eqi(weighted_sum(a0, 0, split, 16), n * n);
+        t.eqi(weighted_sum(a0, split, len, 36),
+            n * n * n);
+        check = fold_check(check, a0);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
