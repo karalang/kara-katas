@@ -1,0 +1,369 @@
+// LeetCode #3607: Power Grid
+// Maintenance -- the Solution
+// template's arm, by component
+// labelling and a SortedSet per
+// grid instead of the star arm's
+// union-find and pointer. There
+// are c stations numbered 1..c
+// joined by undirected
+// connections; each connected
+// component is a power grid and
+// never changes. Every station
+// starts online. A query [1, x]
+// answers x itself when x is
+// online, otherwise the smallest
+// online station id in x's grid,
+// or -1 when the whole grid is
+// offline; a query [2, x] takes
+// x offline. Return the type-1
+// answers in order.
+//
+// Build the adjacency lists, then
+// label every grid with an
+// explicit-stack DFS (the stack
+// is walked by a head index, so
+// it doubles as the visit order).
+// Each grid's online stations
+// live in a SortedSet: every
+// station is inserted as it is
+// labelled, removed when a
+// type-2 query takes it offline,
+// and a type-1 query for an
+// offline x reads the set's
+// minimum -- kara's SortedSet
+// spells that min(), not
+// first(): first() was probed
+// and draws error[E0236] "no
+// method 'first' on type
+// 'SortedSet': Kara's is `min()`",
+// the intended name, so no gap.
+// The set does the ordering work
+// the star arm's sorted member
+// list and lazy pointer do by
+// hand, at O(log size) per
+// removal. A negative c is
+// treated as 0, connections or
+// queries naming a station
+// outside 1..c join nothing and
+// are ignored (a type-1 query
+// there answers -1), and an
+// unknown query type is ignored,
+// in every arm.
+
+struct Solution {}
+
+impl Solution {
+    fn process_queries(c: i64,
+            connections: ref Vec[Vec[i64]],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = if c < 0 { 0 } else { c };
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n + 1, []);
+        for e in 0..connections.len() {
+            if connections[e].len() < 2 {
+                continue;
+            }
+            let a = connections[e][0];
+            let b = connections[e][1];
+            if a < 1 or a > n or b < 1
+                    or b > n or a == b {
+                continue;
+            }
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+        let mut comp: Vec[i64] =
+            Vec.filled(n + 1, -1);
+        let mut sets: Vec[SortedSet[i64]] = [];
+        for s in 1..n + 1 {
+            if comp[s] != -1 {
+                continue;
+            }
+            let id = sets.len();
+            let mut set: SortedSet[i64] =
+                SortedSet.new();
+            let mut stack: Vec[i64] = [s];
+            comp[s] = id;
+            let mut head: i64 = 0;
+            while head < stack.len() {
+                let u = stack[head];
+                head += 1;
+                set.insert(u);
+                for t in 0..adj[u].len() {
+                    let v = adj[u][t];
+                    if comp[v] == -1 {
+                        comp[v] = id;
+                        stack.push(v);
+                    }
+                }
+            }
+            sets.push(set);
+        }
+        let mut online: Vec[bool] =
+            Vec.filled(n + 1, true);
+        let mut ans: Vec[i64] = [];
+        for q in 0..queries.len() {
+            if queries[q].len() < 2 {
+                continue;
+            }
+            let typ = queries[q][0];
+            let x = queries[q][1];
+            if x < 1 or x > n {
+                if typ == 1 {
+                    ans.push(-1);
+                }
+                continue;
+            }
+            if typ == 2 {
+                if online[x] {
+                    online[x] = false;
+                    sets[comp[x]].remove(x);
+                }
+            } else if typ == 1 {
+                if online[x] {
+                    ans.push(x);
+                } else {
+                    match sets[comp[x]].min() {
+                        Some(v) => ans.push(v),
+                        None => ans.push(-1),
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README: a chain
+// of five where the answers are
+// 3 (itself, online), then 2
+// (1 is offline, 2 the smallest
+// online in the grid), then 3
+// (2 offline too); and three
+// isolated stations where 1
+// answers itself, goes offline,
+// and then answers -1. Then
+// extras: a lone station queried,
+// taken offline, and queried
+// twice more (repeated type-2 is
+// a no-op); a lone station taken
+// offline before any query; a
+// pair whose larger station is
+// offline (the smaller answers)
+// and online (itself answers);
+// two isolated stations; two
+// pairs and an isolated station
+// drained one by one; a reversed
+// chain whose smallest online
+// station steps 3, 4, -1; a star
+// centred on 3, taken offline
+// first, so the leaves answer in
+// turn; duplicate edges and
+// self-loops; two interleaved
+// grids {1, 3, 6} and {2, 5} plus
+// isolated 4; a whole grid taken
+// offline before querying; no
+// queries at all; queries with no
+// type-1 among them; an online
+// station answering itself even
+// though a smaller station is
+// online, then falling back once
+// offline; c = 0; station ids
+// outside 1..c (type-1 answers
+// -1, type-2 is ignored, and an
+// out-of-range connection joins
+// nothing); an unknown query
+// type, ignored; three grids and
+// an isolated station; a chain
+// whose fallback pointer steps
+// 4, 5, -1; taking the larger
+// station of each pair offline;
+// a grid {1, 4, 6, 7} answering
+// 1, 4, 6 for offline 7; the
+// same offline station queried
+// repeatedly; a grid reached by
+// a detour, answering 2, 3, 4,
+// -1; two pairs and an isolated
+// station interleaved; and a
+// pair answering itself, itself,
+// the survivor, then -1. Each
+// case's answers print as a
+// bracketed comma list, cases
+// space-separated on the first
+// line. Then a big case: 200
+// deterministic grids with
+// c = 12, a path edge [i, i + 1]
+// kept when (3i + t) % 4 != 0,
+// a closing edge [1, 12] when
+// t % 3 == 0 and a chord
+// [2, 11] when t % 5 == 0, and
+// 40 queries whose type is 2
+// exactly when (k + t) % 3 == 2
+// and whose station is
+// 1 + (5k + 3t) % 12, for t in
+// 0..200. And 1000 random cases
+// from the LCG (seed 3607): c
+// uniform in 1..10, up to 2c - 1
+// connections with both ends
+// uniform in 1..c (self-loops
+// and duplicates allowed), and
+// 1..30 queries of uniform type
+// and station -- small enough
+// for the brute arm's per-query
+// scan of every connection, with
+// self answers, fallbacks to a
+// gridmate, and -1 all recurring.
+// Every checksum folds each
+// answer as check = (check * 131
+// + ans + 1) % 1000000007, the
+// +1 keeping -1 nonnegative.
+
+fn fold_answers(check0: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut check = check0;
+    for i in 0..ans.len() {
+        check = (check * 131 + ans[i] + 1)
+            % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]],
+            Vec[Vec[i64]]) {
+    let c: i64 = 12;
+    let mut connections: Vec[Vec[i64]] = [];
+    for i in 1..c {
+        if (i * 3 + t) % 4 != 0 {
+            connections.push([i, i + 1]);
+        }
+    }
+    if t % 3 == 0 {
+        connections.push([1, c]);
+    }
+    if t % 5 == 0 {
+        connections.push([2, c - 1]);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for k in 0..40 {
+        let typ = if (k + t) % 3 == 2 { 2 }
+            else { 1 };
+        queries.push([typ,
+            1 + (k * 5 + t * 3) % c]);
+    }
+    (c, connections, queries)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]],
+            Vec[Vec[i64]]) {
+    let c = 1 + next_random(mut seed) % 10;
+    let m = next_random(mut seed) % (2 * c);
+    let mut connections: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        connections.push([
+            1 + next_random(mut seed) % c,
+            1 + next_random(mut seed) % c]);
+    }
+    let qn = 1 + next_random(mut seed) % 30;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..qn {
+        queries.push([
+            1 + next_random(mut seed) % 2,
+            1 + next_random(mut seed) % c]);
+    }
+    (c, connections, queries)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            Vec[Vec[i64]])] = [
+        (5, [[1, 2], [2, 3], [3, 4], [4, 5]],
+            [[1, 3], [2, 1], [1, 1], [2, 2], [1, 2]]),
+        (3, [],
+            [[1, 1], [2, 1], [1, 1]]),
+        (1, [],
+            [[1, 1], [2, 1], [1, 1], [2, 1], [1, 1]]),
+        (1, [],
+            [[2, 1], [1, 1]]),
+        (2, [[1, 2]],
+            [[2, 2], [1, 2], [1, 1]]),
+        (2, [],
+            [[2, 1], [1, 2], [1, 1]]),
+        (5, [[1, 2], [3, 4]],
+            [[2, 1], [1, 1], [2, 3], [1, 4], [2, 5], [1, 5], [2, 2], [1, 1]]),
+        (4, [[4, 3], [3, 2], [2, 1]],
+            [[2, 1], [2, 2], [1, 1], [2, 3], [1, 2], [2, 4], [1, 3]]),
+        (5, [[3, 1], [3, 2], [3, 4], [3, 5]],
+            [[2, 3], [1, 3], [2, 1], [1, 3], [2, 2], [2, 4], [1, 5], [2, 5], [1, 3]]),
+        (3, [[1, 1], [1, 2], [2, 1], [2, 2]],
+            [[2, 1], [1, 1], [1, 3]]),
+        (6, [[1, 6], [2, 5], [6, 3]],
+            [[2, 6], [1, 6], [2, 1], [1, 6], [2, 5], [1, 5], [1, 4]]),
+        (3, [[1, 2], [2, 3]],
+            [[2, 1], [2, 2], [2, 3], [1, 1], [1, 2], [1, 3]]),
+        (3, [[1, 2]],
+            []),
+        (2, [[1, 2]],
+            [[2, 1], [2, 2]]),
+        (3, [[1, 2], [2, 3]],
+            [[1, 3], [1, 2], [2, 3], [1, 3]]),
+        (0, [],
+            [[1, 1], [2, 1], [1, 1]]),
+        (2, [[1, 2], [2, 9], [0, 1]],
+            [[1, 9], [2, 9], [1, 0], [2, 1], [1, 1]]),
+        (2, [[1, 2]],
+            [[3, 1], [1, 2], [0, 1]]),
+        (8, [[1, 2], [2, 3], [4, 5], [5, 6], [6, 7]],
+            [[2, 1], [2, 2], [1, 1], [2, 4], [2, 5], [1, 6], [1, 8], [2, 3], [1, 2]]),
+        (6, [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6]],
+            [[2, 1], [2, 2], [2, 3], [1, 1], [2, 4], [1, 1], [2, 5], [2, 6], [1, 1]]),
+        (4, [[1, 2], [3, 4]],
+            [[2, 2], [2, 4], [1, 2], [1, 4]]),
+        (7, [[7, 1], [1, 4], [4, 6]],
+            [[2, 7], [1, 7], [2, 1], [1, 7], [2, 4], [1, 7], [1, 2]]),
+        (3, [[1, 2]],
+            [[2, 1], [1, 1], [1, 1], [2, 2], [1, 1]]),
+        (4, [[1, 3], [3, 2], [2, 4]],
+            [[2, 1], [1, 1], [2, 2], [1, 1], [2, 3], [1, 4], [2, 4], [1, 1]]),
+        (5, [[2, 3], [4, 5]],
+            [[1, 5], [2, 5], [1, 5], [2, 4], [1, 5], [1, 1], [2, 2], [1, 2]]),
+        (2, [[1, 2]],
+            [[1, 1], [1, 2], [2, 1], [1, 1], [2, 2], [1, 2]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.process_queries(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push(f"[{ans.join(",")}]");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let case = big_case(t);
+        big = fold_answers(big,
+            Solution.process_queries(case.0, case.1,
+                case.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3607;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        check = fold_answers(check,
+            Solution.process_queries(case.0, case.1,
+                case.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

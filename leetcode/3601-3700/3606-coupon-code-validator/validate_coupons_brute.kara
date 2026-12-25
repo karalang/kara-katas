@@ -1,0 +1,337 @@
+// LeetCode #3606: Coupon Code
+// Validator -- the brute arm: the
+// statement literally, by repeated
+// selection. A coupon is valid when
+// its code is non-empty and all
+// alphanumeric or '_', its business
+// line is one of electronics,
+// grocery, pharmacy, restaurant, and
+// it is active; return the valid
+// codes sorted by business line in
+// that order, then lexicographically
+// by code.
+//
+// No sort and no buckets: scan every
+// entry, take the smallest remaining
+// valid coupon under the (category
+// order, code) comparison spelled out
+// by hand, emit it, mark it used, and
+// repeat until no valid coupon
+// remains. Validity is also literal
+// -- every character is looked up in
+// the allowed alphabet string. Only
+// the first min(len) entries of the
+// three arrays are considered; the
+// empty input answers []. O(n^2)
+// scans, O(n) space.
+
+fn brute_rank(line: ref String) -> i64 {
+    if line == "electronics" {
+        0
+    } else if line == "grocery" {
+        1
+    } else if line == "pharmacy" {
+        2
+    } else if line == "restaurant" {
+        3
+    } else {
+        -1
+    }
+}
+
+fn brute_valid_code(code: ref String)
+        -> bool {
+    if code.is_empty() {
+        return false;
+    }
+    let allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        + "abcdefghijklmnopqrstuvwxyz"
+        + "0123456789_";
+    for c in code.chars() {
+        if not allowed.chars()
+                .any(|a| a == c) {
+            return false;
+        }
+    }
+    true
+}
+
+fn validate_coupons_brute(
+        code: ref Vec[String],
+        business_line: ref Vec[String],
+        is_active: ref Vec[bool])
+        -> Vec[String] {
+    let mut n = code.len();
+    if business_line.len() < n {
+        n = business_line.len();
+    }
+    if is_active.len() < n {
+        n = is_active.len();
+    }
+    let mut used: Vec[bool] =
+        Vec.filled(n, false);
+    let mut out: Vec[String] = [];
+    loop {
+        let mut best: i64 = -1;
+        let mut best_rank: i64 = 0;
+        for i in 0..n {
+            if used[i] or not is_active[i] {
+                continue;
+            }
+            let rank = brute_rank(
+                business_line[i]);
+            if rank < 0
+                    or not brute_valid_code(
+                        code[i]) {
+                continue;
+            }
+            if best < 0
+                    or rank < best_rank
+                    or (rank == best_rank
+                        and code[i]
+                            < code[best]) {
+                best = i;
+                best_rank = rank;
+            }
+        }
+        if best < 0 {
+            break;
+        }
+        used[best] = true;
+        out.push(code[best].clone());
+    }
+    out
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README. Then
+// extras: all four categories
+// shuffled (electronics first,
+// restaurant last), one category in
+// raw ASCII order (digits before
+// capitals before '_' before
+// lowercase), prefix codes (A before
+// AB before ABC before A_, since 'B'
+// < '_'), a duplicate code kept twice
+// across categories, everything
+// inactive, invalid codes (empty,
+// space, '-', '.', '@') beside one
+// good code, invalid business lines
+// (trailing space, capitalised,
+// truncated, empty, unknown) beside
+// one good line, underscore/digit-
+// only codes, the empty input, a lone
+// valid and a lone inactive coupon,
+// category order beating
+// lexicographic order, case-sensitive
+// ordering of SAVE20 variants,
+// numeric suffixes in lexicographic
+// (not numeric) order, a mixed
+// active/inactive shuffle, a lone
+// invalid line, an empty code beside
+// a good one, and a long code. Each
+// answer prints as [code,code,...]
+// (empty as []), space-separated on
+// the first line. Then a big case:
+// 200 deterministic arrays, t in
+// 0..200, n = 1 + t % 12, code i of
+// length 1 + (i + t) % 6 over a
+// 16-char alphabet including '@',
+// '-', and space (char j is
+// alphabet[(5i + 7j + 3t) % 16]),
+// business line options[(2i + t) % 7]
+// over the four valid lines plus
+// "invalid", "Electronics" and "",
+// active exactly when (i + t) % 3 !=
+// 0. And 1000 random cases from the
+// LCG (seed 3606): n uniform in
+// 1..10, code length uniform in 0..6
+// over a 12-char alphabet including
+// '@', '-' and space, business line
+// uniform over the same 7 options,
+// active with probability 3/4. Every
+// checksum folds a result list as
+// check = fold(check, len), then per
+// code fold(check, code length) and
+// fold(check, char code) per
+// character, where fold(check, v) =
+// (check * 131 + v) % 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref Vec[String]) -> i64 {
+    let mut check = fold(check0, ans.len());
+    for i in 0..ans.len() {
+        check = fold(check, ans[i].len());
+        for c in ans[i].chars() {
+            check = fold(check, c as i64);
+        }
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn line_options() -> Vec[String] {
+    ["electronics", "grocery",
+     "pharmacy", "restaurant",
+     "invalid", "Electronics", ""]
+}
+
+fn big_case(t: i64)
+        -> (Vec[String], Vec[String],
+            Vec[bool]) {
+    let alphabet: Vec[char] = ['A', 'B',
+        'Z', 'a', 'b', 'z', '0', '9', '_',
+        '@', '-', 'M', 'm', 'Q', 'q', ' '];
+    let options = line_options();
+    let n = 1 + t % 12;
+    let mut code: Vec[String] = [];
+    let mut line: Vec[String] = [];
+    let mut active: Vec[bool] = [];
+    for i in 0..n {
+        let len = 1 + (i + t) % 6;
+        let mut cs: Vec[char] = [];
+        for j in 0..len {
+            cs.push(alphabet[
+                (i * 5 + j * 7 + t * 3)
+                    % 16]);
+        }
+        let s: String = cs.iter()
+            .map(|c| *c).collect();
+        code.push(s);
+        line.push(options[(i * 2 + t) % 7]
+            .clone());
+        active.push((i + t) % 3 != 0);
+    }
+    (code, line, active)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], Vec[String],
+            Vec[bool]) {
+    let alphabet: Vec[char] = ['A', 'B',
+        'Z', 'a', 'b', 'z', '0', '9', '_',
+        '@', '-', ' '];
+    let options = line_options();
+    let n = 1 + next_random(mut seed) % 10;
+    let mut code: Vec[String] = [];
+    let mut line: Vec[String] = [];
+    let mut active: Vec[bool] = [];
+    for _i in 0..n {
+        let len = next_random(mut seed) % 7;
+        let mut cs: Vec[char] = [];
+        for _j in 0..len {
+            cs.push(alphabet[
+                next_random(mut seed) % 12]);
+        }
+        let s: String = cs.iter()
+            .map(|c| *c).collect();
+        code.push(s);
+        line.push(options[
+            next_random(mut seed) % 7]
+            .clone());
+        active.push(
+            next_random(mut seed) % 4 != 0);
+    }
+    (code, line, active)
+}
+
+fn main() {
+    let cases: Vec[(Vec[String],
+            Vec[String], Vec[bool])] = [
+        (["SAVE20", "", "PHARMA5", "SAVE@20"],
+         ["restaurant", "grocery", "pharmacy", "restaurant"],
+         [true, true, true, true]),
+        (["GROCERY15", "ELECTRONICS_50", "DISCOUNT10"],
+         ["grocery", "electronics", "invalid"],
+         [false, true, true]),
+        (["R1", "P1", "G1", "E1"],
+         ["restaurant", "pharmacy", "grocery", "electronics"],
+         [true, true, true, true]),
+        (["b", "A", "a", "_", "0", "Z"],
+         ["grocery", "grocery", "grocery", "grocery", "grocery", "grocery"],
+         [true, true, true, true, true, true]),
+        (["AB", "A", "ABC", "A_"],
+         ["electronics", "electronics", "electronics", "electronics"],
+         [true, true, true, true]),
+        (["X", "X"],
+         ["grocery", "electronics"],
+         [true, true]),
+        (["A1", "B2"],
+         ["electronics", "grocery"],
+         [false, false]),
+        (["", "A B", "A-B", "A.B", "A@", "-", "OK1"],
+         ["grocery", "grocery", "grocery", "grocery", "grocery", "grocery", "grocery"],
+         [true, true, true, true, true, true, true]),
+        (["C1", "C2", "C3", "C4", "C5", "C6"],
+         ["electronics ", "Electronics", "electronic", "", "food", "pharmacy"],
+         [true, true, true, true, true, true]),
+        (["___", "123", "_9a"],
+         ["pharmacy", "pharmacy", "pharmacy"],
+         [true, true, true]),
+        ([],
+         [],
+         []),
+        (["ONLY"],
+         ["restaurant"],
+         [true]),
+        (["ONLY"],
+         ["restaurant"],
+         [false]),
+        (["z9", "A9", "m9"],
+         ["restaurant", "restaurant", "electronics"],
+         [true, true, true]),
+        (["SAVE20", "save20", "Save20"],
+         ["grocery", "grocery", "grocery"],
+         [true, true, true]),
+        (["E2", "E10", "E1"],
+         ["electronics", "electronics", "electronics"],
+         [true, true, true]),
+        (["G1", "E1", "G0", "E0", "P1", "R1"],
+         ["grocery", "electronics", "grocery", "electronics", "pharmacy", "restaurant"],
+         [true, true, false, true, true, false]),
+        (["A"],
+         ["invalid"],
+         [true]),
+        (["", "A"],
+         ["electronics", "electronics"],
+         [true, true]),
+        (["long_code_0123456789", "A"],
+         ["restaurant", "restaurant"],
+         [true, true]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = validate_coupons_brute(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push("[" + ans.join(",")
+            + "]");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold_result(big,
+            validate_coupons_brute(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3606;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold_result(check,
+            validate_coupons_brute(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

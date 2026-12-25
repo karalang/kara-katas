@@ -1,0 +1,667 @@
+// LeetCode #3609: Minimum Moves
+// to Reach Target in Grid --
+// differential. Copies of the
+// three arms are checked against
+// an independent oracle and a
+// battery of properties. The
+// oracle shares no mechanism with
+// the reverse arms: it is a
+// forward breadth-first search
+// from the start, a queue of
+// states with a parallel distance
+// list, expanding both moves and
+// pruning states that overshoot
+// the target -- no predecessor
+// analysis, no forced chain, no
+// diagonal branching, no batched
+// halvings. It also differs from
+// the brute arm's level-by-level
+// frontier expansion. Cases are
+// 1000 random cases from the LCG
+// (seed 3609, the same generation
+// as the harness), the 200
+// constructed big cases, the
+// structured harness cases, and
+// an exhaustive sweep of every
+// start and target with
+// coordinates in 0..12. The
+// checksum folds each oracle
+// answer as in the harness.
+
+fn star_batch(v: i64, other: i64,
+        sv: i64, capped: bool) -> i64 {
+    let mut k = v.trailing_zeros();
+    let mut phase: i64 = 0;
+    let mut t = v;
+    while t >= 2 * other {
+        t /= 2;
+        phase += 1;
+    }
+    if phase < k {
+        k = phase;
+    }
+    if capped and sv > 0 {
+        let mut cap: i64 = 0;
+        let mut u = v;
+        while u / 2 >= sv {
+            u /= 2;
+            cap += 1;
+        }
+        if cap < k {
+            k = cap;
+        }
+    }
+    k
+}
+
+fn star_reverse(sx: i64, sy: i64,
+        x0: i64, y0: i64) -> i64 {
+    let mut x = x0;
+    let mut y = y0;
+    let mut moves: i64 = 0;
+    while true {
+        if x == sx and y == sy {
+            return moves;
+        }
+        if x < sx or y < sy {
+            return -1;
+        }
+        if x == y {
+            let a = star_reverse(sx, sy,
+                x, 0);
+            let b = star_reverse(sx, sy,
+                0, x);
+            let mut best: i64 = -1;
+            if a >= 0 {
+                best = moves + 1 + a;
+            }
+            if b >= 0 and (best < 0
+                    or moves + 1 + b
+                        < best) {
+                best = moves + 1 + b;
+            }
+            return best;
+        }
+        if x > y {
+            if y == 0 {
+                if sx == 0 or x % sx != 0 {
+                    return -1;
+                }
+                let mut q = x / sx;
+                let mut k: i64 = 0;
+                while q % 2 == 0 {
+                    q /= 2;
+                    k += 1;
+                }
+                if q != 1 {
+                    return -1;
+                }
+                return moves + k;
+            }
+            if x < 2 * y {
+                x -= y;
+                moves += 1;
+                continue;
+            }
+            let k = star_batch(x, y, sx,
+                y == sy);
+            if k == 0 {
+                return -1;
+            }
+            x = x >> k;
+            moves += k;
+        } else {
+            if x == 0 {
+                if sy == 0 or y % sy != 0 {
+                    return -1;
+                }
+                let mut q = y / sy;
+                let mut k: i64 = 0;
+                while q % 2 == 0 {
+                    q /= 2;
+                    k += 1;
+                }
+                if q != 1 {
+                    return -1;
+                }
+                return moves + k;
+            }
+            if y < 2 * x {
+                y -= x;
+                moves += 1;
+                continue;
+            }
+            let k = star_batch(y, x, sy,
+                x == sx);
+            if k == 0 {
+                return -1;
+            }
+            y = y >> k;
+            moves += k;
+        }
+    }
+    -1
+}
+
+fn min_moves(sx: i64, sy: i64,
+        tx: i64, ty: i64) -> i64 {
+    if sx == tx and sy == ty {
+        return 0;
+    }
+    if sx == 0 and sy == 0 {
+        return -1;
+    }
+    star_reverse(sx, sy, tx, ty)
+}
+
+fn sol_reverse(sx: i64, sy: i64,
+        x: i64, y: i64) -> i64 {
+    if x == sx and y == sy {
+        return 0;
+    }
+    if x < sx or y < sy {
+        return -1;
+    }
+    if x == y {
+        let a = sol_reverse(sx, sy, x, 0);
+        let b = sol_reverse(sx, sy, 0, x);
+        let mut best: i64 = -1;
+        if a >= 0 {
+            best = 1 + a;
+        }
+        if b >= 0 and (best < 0
+                or 1 + b < best) {
+            best = 1 + b;
+        }
+        return best;
+    }
+    let mut r: i64 = -1;
+    if x > y {
+        if x < 2 * y {
+            r = sol_reverse(sx, sy,
+                x - y, y);
+        } else if x % 2 == 0 {
+            r = sol_reverse(sx, sy,
+                x / 2, y);
+        }
+    } else {
+        if y < 2 * x {
+            r = sol_reverse(sx, sy,
+                x, y - x);
+        } else if y % 2 == 0 {
+            r = sol_reverse(sx, sy,
+                x, y / 2);
+        }
+    }
+    if r < 0 {
+        return -1;
+    }
+    r + 1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_moves(sx: i64, sy: i64,
+            tx: i64, ty: i64) -> i64 {
+        if sx == tx and sy == ty {
+            return 0;
+        }
+        if sx == 0 and sy == 0 {
+            return -1;
+        }
+        sol_reverse(sx, sy, tx, ty)
+    }
+}
+
+fn brute_seen(seen: ref Vec[(i64, i64)],
+        x: i64, y: i64) -> bool {
+    for i in 0..seen.len() {
+        if seen[i].0 == x
+                and seen[i].1 == y {
+            return true;
+        }
+    }
+    false
+}
+
+fn min_moves_brute(sx: i64, sy: i64,
+        tx: i64, ty: i64) -> i64 {
+    if sx == tx and sy == ty {
+        return 0;
+    }
+    if tx < sx or ty < sy {
+        return -1;
+    }
+    let mut seen: Vec[(i64, i64)] =
+        [(sx, sy)];
+    let mut frontier: Vec[(i64, i64)] =
+        [(sx, sy)];
+    let mut dist: i64 = 0;
+    while frontier.len() > 0 {
+        dist += 1;
+        let mut next: Vec[(i64, i64)] =
+            [];
+        for i in 0..frontier.len() {
+            let x = frontier[i].0;
+            let y = frontier[i].1;
+            let m = max(x, y);
+            if m == 0 {
+                continue;
+            }
+            let nbrs: Vec[(i64, i64)] =
+                [(x + m, y), (x, y + m)];
+            for j in 0..2 {
+                let nx = nbrs[j].0;
+                let ny = nbrs[j].1;
+                if nx > tx or ny > ty {
+                    continue;
+                }
+                if nx == tx and ny == ty {
+                    return dist;
+                }
+                if not brute_seen(seen,
+                        nx, ny) {
+                    seen.push((nx, ny));
+                    next.push((nx, ny));
+                }
+            }
+        }
+        frontier = next;
+    }
+    -1
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn constructed(seed: mut ref i64,
+        smod: i64, kbase: i64,
+        kmod: i64)
+        -> (i64, i64, i64, i64) {
+    let sx = next_random(mut seed) % smod;
+    let mut sy = next_random(mut seed)
+        % smod;
+    if sx == 0 and sy == 0 {
+        sy = 1;
+    }
+    let mut x = sx;
+    let mut y = sy;
+    let k = kbase
+        + next_random(mut seed) % kmod;
+    for _i in 0..k {
+        let m = max(x, y);
+        if next_random(mut seed) % 2 == 0 {
+            x += m;
+        } else {
+            y += m;
+        }
+    }
+    (sx, sy, x, y)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64, i64, i64) {
+    constructed(mut seed, 21, 4, 5)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64, i64) {
+    if next_random(mut seed) % 2 == 0 {
+        return constructed(mut seed, 7,
+            0, 7);
+    }
+    let sx = next_random(mut seed) % 13;
+    let sy = next_random(mut seed) % 13;
+    let tx = sx + next_random(mut seed)
+        % 13;
+    let ty = sy + next_random(mut seed)
+        % 13;
+    (sx, sy, tx, ty)
+}
+
+fn oracle_seen(queue: ref Vec[(i64, i64)],
+        x: i64, y: i64) -> bool {
+    for i in 0..queue.len() {
+        if queue[i].0 == x
+                and queue[i].1 == y {
+            return true;
+        }
+    }
+    false
+}
+
+fn oracle(sx: i64, sy: i64,
+        tx: i64, ty: i64) -> i64 {
+    if sx == tx and sy == ty {
+        return 0;
+    }
+    if tx < sx or ty < sy {
+        return -1;
+    }
+    let mut queue: Vec[(i64, i64)] =
+        [(sx, sy)];
+    let mut dist: Vec[i64] = [0];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let x = queue[head].0;
+        let y = queue[head].1;
+        let d = dist[head];
+        head += 1;
+        let m = max(x, y);
+        if m == 0 {
+            continue;
+        }
+        let nbrs: Vec[(i64, i64)] =
+            [(x + m, y), (x, y + m)];
+        for j in 0..2 {
+            let nx = nbrs[j].0;
+            let ny = nbrs[j].1;
+            if nx > tx or ny > ty {
+                continue;
+            }
+            if nx == tx and ny == ty {
+                return d + 1;
+            }
+            if not oracle_seen(queue,
+                    nx, ny) {
+                queue.push((nx, ny));
+                dist.push(d + 1);
+            }
+        }
+    }
+    -1
+}
+
+fn axis_expected(s: i64, t: i64) -> i64 {
+    if s == 0 {
+        if t == 0 {
+            return 0;
+        }
+        return -1;
+    }
+    if t < s or t % s != 0 {
+        return -1;
+    }
+    let mut q = t / s;
+    let mut k: i64 = 0;
+    while q % 2 == 0 {
+        q /= 2;
+        k += 1;
+    }
+    if q != 1 {
+        return -1;
+    }
+    k
+}
+
+fn valid_case(sx: i64, sy: i64,
+        tx: i64, ty: i64) -> bool {
+    sx >= 0 and sy >= 0
+        and tx >= sx and ty >= sy
+        and tx <= 384 and ty <= 384
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(sx: i64, sy: i64,
+        tx: i64, ty: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(sx, sy, tx, ty);
+    expect(min_moves(sx, sy, tx, ty)
+        == want, mut checks,
+        mut failures);
+    expect(Solution.min_moves(sx, sy,
+        tx, ty) == want, mut checks,
+        mut failures);
+    expect(min_moves_brute(sx, sy,
+        tx, ty) == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_moves(1, 2, 5, 4) == 2,
+        mut checks, mut failures);
+    expect(min_moves(0, 1, 2, 3) == 3,
+        mut checks, mut failures);
+    expect(min_moves(1, 1, 2, 2) == -1,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle. The two axis cases at
+    // 536870912 stay one-dimensional
+    // under the overshoot prune, so
+    // the oracle's queue holds only
+    // the 30 axis states.
+    let cases: Vec[(i64, i64, i64,
+            i64)] = [
+        (1, 2, 5, 4),
+        (0, 1, 2, 3),
+        (1, 1, 2, 2),
+        (0, 0, 0, 0),
+        (0, 0, 1, 1),
+        (0, 0, 3, 0),
+        (1, 1, 1, 1),
+        (0, 1, 1, 1),
+        (1, 0, 1, 1),
+        (0, 2, 2, 2),
+        (2, 0, 2, 2),
+        (1, 0, 8, 0),
+        (0, 1, 0, 8),
+        (1, 0, 7, 0),
+        (3, 0, 12, 0),
+        (3, 0, 24, 24),
+        (0, 3, 24, 24),
+        (5, 0, 40, 40),
+        (0, 5, 40, 40),
+        (2, 2, 8, 8),
+        (1, 1, 4, 4),
+        (0, 1, 0, 7),
+        (6, 1, 24, 1),
+        (6, 1, 36, 1),
+        (3, 1, 12, 1),
+        (1, 2, 3, 4),
+        (2, 3, 5, 5),
+        (4, 6, 10, 6),
+        (4, 6, 4, 12),
+        (4, 6, 16, 6),
+        (10, 15, 25, 15),
+        (1, 0, 536870912, 0),
+        (0, 1, 0, 536870912),
+    ];
+    for i in 0..cases.len() {
+        let c = cases[i];
+        check_case(c.0, c.1, c.2, c.3,
+            mut checks, mut failures);
+    }
+    // P17: the 200 constructed big
+    // cases, star arm against the
+    // oracle, each answer between 0
+    // and the 8 moves it was built
+    // with, folding to the harness
+    // big checksum.
+    let mut seed = 3609;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        let want = oracle(c.0, c.1,
+            c.2, c.3);
+        expect(min_moves(c.0, c.1,
+            c.2, c.3) == want,
+            mut checks, mut failures);
+        expect(want >= 0 and want <= 8,
+            mut checks, mut failures);
+        big_fold = fold(big_fold, want);
+    }
+    expect(big_fold == 968692410,
+        mut checks, mut failures);
+    // P18: exhaustive -- every start
+    // and target with coordinates in
+    // 0..12, all three arms against
+    // the oracle.
+    for sx in 0..13 {
+        for sy in 0..13 {
+            for tx in sx..13 {
+                for ty in sy..13 {
+                    let want = oracle(sx,
+                        sy, tx, ty);
+                    expect(min_moves(sx,
+                        sy, tx, ty)
+                        == want
+                        and Solution
+                            .min_moves(sx,
+                                sy, tx, ty)
+                            == want
+                        and min_moves_brute(
+                            sx, sy, tx, ty)
+                            == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    let mut seed2 = 3609;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut neg: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut big_ans: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        let sx = c.0;
+        let sy = c.1;
+        let tx = c.2;
+        let ty = c.3;
+        let want = oracle(sx, sy, tx, ty);
+        let star = min_moves(sx, sy,
+            tx, ty);
+        let sol = Solution.min_moves(sx,
+            sy, tx, ty);
+        let brute = min_moves_brute(sx,
+            sy, tx, ty);
+        if star < 0 {
+            neg += 1;
+        } else if star == 0 {
+            zeros += 1;
+        } else if star >= 2 {
+            big_ans += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1 or a
+        // plausible move count.
+        expect(star >= -1 and star <= 40,
+            mut checks, mut failures);
+        // P7: swapping the coordinates
+        // changes nothing.
+        expect(min_moves(sy, sx, ty, tx)
+            == star, mut checks,
+            mut failures);
+        // P8: scaling every coordinate
+        // by 2 changes nothing -- each
+        // move scales with the state.
+        expect(min_moves(2 * sx, 2 * sy,
+            2 * tx, 2 * ty) == star,
+            mut checks, mut failures);
+        // P9: the start is its own
+        // target in 0 moves.
+        expect(min_moves(sx, sy, sx, sy)
+            == 0, mut checks,
+            mut failures);
+        // P10: one forward move from the
+        // start is exactly 1 move away,
+        // either direction.
+        let m = max(sx, sy);
+        expect(m == 0
+            or (min_moves(sx, sy,
+                    sx + m, sy) == 1
+                and min_moves(sx, sy,
+                    sx, sy + m) == 1),
+            mut checks, mut failures);
+        // P11: a diagonal target above a
+        // both-positive start is
+        // unreachable -- its only
+        // predecessors sit on an axis,
+        // below the start.
+        let t = max(tx, ty) + 1;
+        expect(sx == 0 or sy == 0
+            or min_moves(sx, sy, t, t)
+                == -1,
+            mut checks, mut failures);
+        // P12: the stuck start reaches
+        // only itself.
+        let stuck = if tx == 0
+                and ty == 0 {
+            0
+        } else {
+            -1
+        };
+        expect(min_moves(0, 0, tx, ty)
+            == stuck, mut checks,
+            mut failures);
+        // P13: on an axis the answer is
+        // the power-of-two rule,
+        // computed literally.
+        expect(min_moves(sx, 0, tx, 0)
+            == axis_expected(sx, tx),
+            mut checks, mut failures);
+        expect(min_moves(0, sy, 0, ty)
+            == axis_expected(sy, ty),
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        expect(valid_case(sx, sy, tx, ty),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star,
+            star);
+    }
+    // P15: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 440111033,
+        mut checks, mut failures);
+    // P19: answers -1, 0 and at
+    // least 2 all actually occur
+    // among the random cases.
+    expect(neg > 0,
+        mut checks, mut failures);
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(big_ans > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

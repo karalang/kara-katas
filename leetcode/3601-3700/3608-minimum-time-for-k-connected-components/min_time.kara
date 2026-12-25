@@ -1,0 +1,321 @@
+// LeetCode #3608: Minimum Time for
+// K Connected Components -- the
+// star arm. There are n nodes
+// 0..n-1 and undirected edges
+// [u, v, time]. Removing every
+// edge with time <= t leaves the
+// edges with time > t; return the
+// smallest t at which that graph
+// has at least k connected
+// components, or 0 when it already
+// does at t = 0.
+//
+// Run time backwards. Start with
+// no edges at all -- n components,
+// which is at least k -- and add
+// edges in decreasing time. Just
+// before the group of edges with
+// time T is added, the graph holds
+// exactly the edges with time > T,
+// which is the graph that removing
+// time <= T leaves, and it still
+// has at least k components. Just
+// after the group is added, the
+// graph holds the edges with time
+// >= T, which is what any t < T
+// leaves a superset of. So the
+// first group whose addition drops
+// the component count below k
+// names the answer: its time T
+// works, and every smaller t
+// leaves that whole group in place
+// and has fewer than k components.
+// Equal times must be added as one
+// group before the count is
+// tested, because removal at t = T
+// takes all of them together; a
+// drop in the middle of a group is
+// not a state any t produces. If
+// no group drops the count below
+// k, even the full graph has at
+// least k components and the
+// answer is 0. A union-find over
+// the descending edges tracks the
+// count. O(m log m) time for the
+// sort, O(n + m) space. k <= 1
+// answers 0, k above n is treated
+// as n, and self-loops and edges
+// with an endpoint outside 0..n-1
+// are ignored, in every arm.
+
+fn star_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn min_time(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n <= 0 or k <= 1 {
+        return 0;
+    }
+    let target = if k > n { n }
+        else { k };
+    let mut sorted: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v {
+            sorted.push([u, v,
+                edges[i][2]]);
+        }
+    }
+    sorted.sort_by(|a, b| b[2].cmp(a[2]));
+    let mut parent: Vec[i64] = [];
+    for i in 0..n {
+        parent.push(i);
+    }
+    let mut size: Vec[i64] =
+        Vec.filled(n, 1);
+    let mut comps = n;
+    let mut i: i64 = 0;
+    while i < sorted.len() {
+        let t = sorted[i][2];
+        let mut j = i;
+        while j < sorted.len()
+                and sorted[j][2] == t {
+            let ru = star_find(mut parent,
+                sorted[j][0]);
+            let rv = star_find(mut parent,
+                sorted[j][1]);
+            if ru != rv {
+                if size[ru] < size[rv] {
+                    parent[ru] = rv;
+                    size[rv] += size[ru];
+                } else {
+                    parent[rv] = ru;
+                    size[ru] += size[rv];
+                }
+                comps -= 1;
+            }
+            j += 1;
+        }
+        i = j;
+        if comps < target {
+            return if t < 0 { 0 }
+                else { t };
+        }
+    }
+    0
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README: one edge
+// of time 3 that must go to split
+// two nodes (3), a path of times 2
+// and 4 that must lose both edges
+// to isolate three nodes (4), and
+// one edge on three nodes, already
+// two components (0). Then extras:
+// a lone node (0), two nodes with
+// no edges (0), k = 1, which needs
+// no split at all (0), a triangle
+// whose edges all share time 5 at
+// k = 2 and k = 3 (5 and 5: below
+// 5 nothing is removed, at 5
+// everything is -- equal times go
+// together), a path of times 1, 2,
+// 3 at k = 2, 3, 4 (1, 2, 3: cut
+// the cheapest edges first), two
+// disjoint edges of times 10 and 1
+// at k = 2, 3, 4 (0 already, then
+// 1, then 10), a 4-cycle of time 4
+// with a diagonal of time 9 at
+// k = 2, 3, 4 (4, 4, 9: removing
+// the cycle leaves the diagonal
+// pair plus two singletons), a
+// star with times 5, 4, 3, 2 at
+// k = 3 (3: the two cheapest arms
+// go), a path at the time ceiling
+// at k = 2 and k = 3 (999999999
+// and 1000000000), a triangle with
+// an isolated node, times 6, 6, 1,
+// at k = 2 and k = 3 (0 already,
+// then 6), two triangles of times
+// 8 and 2 joined by a bridge of
+// time 5 at k = 2, 4, 6 (2, 5, 8),
+// a triangle of times 1, 100, 50
+// at k = 2 and k = 3 (50 and 100:
+// removing the cheap edge alone
+// splits nothing, the 50 edge is
+// the one that matters), a single
+// edge of time 1 (1), five nodes
+// with no edges at k = 5 (0), a
+// path whose four edges all share
+// time 7 at k = 2 and k = 5 (7 and
+// 7), and two disjoint edges at
+// k = 3, equal times 3 and 3 (3:
+// both go at once, jumping from
+// two components to four) and
+// times 3 and 4 (3). Answers are
+// printed space-separated on the
+// first line. Then a big case: 200
+// deterministic graphs on 9 nodes,
+// an edge i-j whenever (i*i + 3j +
+// t) % 3 != 0 with time 1 + (7i +
+// 11j + 5t) % 20, and k = 1 + t %
+// 9, for t in 0..200. And 1000
+// random cases from the LCG (seed
+// 3608): n uniform in 1..9, each
+// pair present with probability
+// one half and time uniform in
+// 1..10 (so equal times are
+// common), and k uniform in 1..n,
+// with answers 0, positive, and
+// equal to the largest edge time
+// all recurring. Every checksum
+// folds an answer as check =
+// (check * 131 + ans) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..9 {
+        for j in i + 1..9 {
+            if (i * i + j * 3 + t) % 3
+                    != 0 {
+                edges.push([i, j,
+                    1 + (i * 7 + j * 11
+                        + t * 5) % 20]);
+            }
+        }
+    }
+    (9, edges, 1 + t % 9)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 2
+                    == 0 {
+                edges.push([i, j,
+                    1 + next_random(mut seed)
+                        % 10]);
+            }
+        }
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (n, edges, k)
+}
+
+fn main() {
+    let cases: Vec[(i64,
+            Vec[Vec[i64]], i64)] = [
+        (2, [[0, 1, 3]], 2),
+        (3, [[0, 1, 2], [1, 2, 4]], 3),
+        (3, [[0, 2, 5]], 2),
+        (1, [], 1),
+        (2, [], 2),
+        (2, [[0, 1, 7]], 1),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 2),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 2),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 4),
+        (4, [[0, 1, 10], [2, 3, 1]], 2),
+        (4, [[0, 1, 10], [2, 3, 1]], 3),
+        (4, [[0, 1, 10], [2, 3, 1]], 4),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 2),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 3),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 4),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]], 3),
+        (3, [[0, 1, 1000000000],
+            [1, 2, 999999999]], 2),
+        (3, [[0, 1, 1000000000],
+            [1, 2, 999999999]], 3),
+        (4, [[0, 1, 6], [1, 2, 6],
+            [0, 2, 1]], 2),
+        (4, [[0, 1, 6], [1, 2, 6],
+            [0, 2, 1]], 3),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 2),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 4),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 6),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 2),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 3),
+        (2, [[0, 1, 1]], 2),
+        (5, [], 5),
+        (5, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7], [3, 4, 7]], 2),
+        (5, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7], [3, 4, 7]], 5),
+        (4, [[0, 1, 3], [2, 3, 3]], 3),
+        (4, [[0, 1, 3], [2, 3, 4]], 3),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_time(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big,
+            min_time(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3608;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            min_time(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
