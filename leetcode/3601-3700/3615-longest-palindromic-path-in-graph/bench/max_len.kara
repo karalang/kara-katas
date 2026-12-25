@@ -1,0 +1,138 @@
+// Bench for LeetCode #3615: the
+// star arm on 100 queries, each
+// n = 14 with labels over
+// {a, b, c, d} and each pair an
+// edge with probability 35/100,
+// generated in the loop from the
+// LCG seeded 3615 -- state =
+// (state * 1103515245 + 12345) %
+// 2147483648, draw = state /
+// 65536 -- continuing across
+// queries. Labels are drawn
+// first (draw % 4), then one
+// draw per pair i < j in order
+// (edge when draw % 100 < 35).
+// Generation is inside the timed
+// region for every
+// implementation. The sink folds
+// every answer as check =
+// (check * 131 + ans) %
+// 1000000007 and prints
+// "100 cases: checksum N".
+
+fn star_push(seen: mut ref Vec[bool],
+        queue: mut ref Vec[(i64, i64, i64)],
+        n: i64, mask: i64, u: i64,
+        v: i64) {
+    let x = u.min(v);
+    let y = u.max(v);
+    let idx = (mask * n + x) * n + y;
+    if not seen[idx] {
+        seen[idx] = true;
+        queue.push((mask, x, y));
+    }
+}
+
+fn max_len(n: i64, edges: Vec[Vec[i64]],
+        label: String) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    let cs: Vec[char] = label.chars().collect();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let total = 1 << n;
+    let mut seen: Vec[bool] =
+        Vec.filled(total * n * n, false);
+    let mut queue: Vec[(i64, i64, i64)] = [];
+    for u in 0..n {
+        star_push(mut seen, mut queue, n,
+            1 << u, u, u);
+    }
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        if cs[u] == cs[v] {
+            star_push(mut seen, mut queue, n,
+                (1 << u) | (1 << v), u, v);
+        }
+    }
+    let mut ans: i64 = 1;
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let state = queue[head];
+        head += 1;
+        let mask = state.0;
+        let u = state.1;
+        let v = state.2;
+        let mut pc: i64 = 0;
+        for i in 0..n {
+            if mask & (1 << i) != 0 {
+                pc += 1;
+            }
+        }
+        if pc > ans {
+            ans = pc;
+        }
+        for ai in 0..adj[u].len() {
+            let a = adj[u][ai];
+            if mask & (1 << a) == 0 {
+                for bi in 0..adj[v].len() {
+                    let b = adj[v][bi];
+                    if b != a
+                            and mask & (1 << b)
+                                == 0
+                            and cs[a] == cs[b] {
+                        star_push(mut seen,
+                            mut queue, n,
+                            mask | (1 << a)
+                                | (1 << b),
+                            a, b);
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut state: i64 = 3615;
+    let mut check: i64 = 0;
+    for _q in 0..100 {
+        let n: i64 = 14;
+        let mut label: String = "";
+        for _i in 0..n {
+            let d = next_random(mut state) % 4;
+            label.push(
+                alpha.char_at(d).unwrap());
+        }
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..n {
+            for j in i + 1..n {
+                if next_random(mut state) % 100
+                        < 35 {
+                    edges.push([i, j]);
+                }
+            }
+        }
+        check = (check * 131
+            + max_len(n, edges, label))
+            % 1000000007;
+    }
+    println(f"100 cases: checksum {check}");
+}

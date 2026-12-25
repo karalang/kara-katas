@@ -1,0 +1,757 @@
+// LeetCode #3619: Count Islands
+// With Total Value Divisible by
+// K -- differential. Copies of
+// the three arms are checked
+// against an independent oracle
+// and a battery of properties.
+// The oracle shares no mechanism
+// with any arm: it union-finds
+// every land cell with its
+// positive right and down
+// neighbours (path-halving
+// find), then aggregates each
+// cell's value into its root's
+// sum and counts roots whose sum
+// is divisible by k -- no flood
+// fill, no recursion, no
+// reflooding. Cases are 1000
+// random cases from the LCG
+// (seed 3619, the same
+// generation as the harness),
+// the 100 constructed big grids,
+// the structured harness cases,
+// exhaustive sweeps (every 2x3
+// grid over {0, 1, 2} at k =
+// 1..4, and every 3x3 grid over
+// {0, 2} at k = 1..3), a 1x1000
+// snake, and a 100x100 block of
+// 10^6 cells where only the star
+// arm and the oracle run (the
+// Solution arm would recurse
+// 10000 deep and the brute arm
+// would reflood 10000 cells
+// 10000 times). The checksum
+// folds each oracle answer as in
+// the harness.
+
+fn star_shape_ok(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+    }
+    true
+}
+
+fn count_islands(grid: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if not star_shape_ok(grid, k) {
+        return 0;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let dirs: Vec[(i64, i64)] =
+        [(-1, 0), (1, 0), (0, -1), (0, 1)];
+    let mut seen: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut ans: i64 = 0;
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] <= 0 or seen[i * n + j] {
+                continue;
+            }
+            let mut sum_mod: i64 = 0;
+            let mut stack: Vec[i64] = [i * n + j];
+            seen[i * n + j] = true;
+            while stack.len() > 0 {
+                let cur = stack.pop().unwrap();
+                let x = cur / n;
+                let y = cur % n;
+                sum_mod = (sum_mod
+                    + grid[x][y] % k) % k;
+                for d in dirs.iter() {
+                    let a = x + d.0;
+                    let b = y + d.1;
+                    if a >= 0 and a < m
+                            and b >= 0 and b < n
+                            and grid[a][b] > 0
+                            and not seen[a * n + b] {
+                        seen[a * n + b] = true;
+                        stack.push(a * n + b);
+                    }
+                }
+            }
+            if sum_mod == 0 {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+fn sol_shape_ok(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+    }
+    true
+}
+
+fn sol_dfs(grid: ref Vec[Vec[i64]],
+        seen: mut ref Vec[bool],
+        i: i64, j: i64,
+        m: i64, n: i64) -> i64 {
+    seen[i * n + j] = true;
+    let mut sum = grid[i][j];
+    let dirs: Vec[(i64, i64)] =
+        [(-1, 0), (1, 0), (0, -1), (0, 1)];
+    for d in dirs.iter() {
+        let a = i + d.0;
+        let b = j + d.1;
+        if a >= 0 and a < m and b >= 0
+                and b < n and grid[a][b] > 0
+                and not seen[a * n + b] {
+            sum += sol_dfs(grid, mut seen,
+                a, b, m, n);
+        }
+    }
+    sum
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_islands(grid: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if not sol_shape_ok(grid, k) {
+            return 0;
+        }
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut seen: Vec[bool] =
+            Vec.filled(m * n, false);
+        let mut ans: i64 = 0;
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] > 0
+                        and not seen[i * n + j]
+                        and sol_dfs(grid,
+                            mut seen, i, j, m, n)
+                            % k == 0 {
+                    ans += 1;
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn brute_shape_ok(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+    }
+    true
+}
+
+fn brute_flood(grid: ref Vec[Vec[i64]],
+        i: i64, j: i64,
+        m: i64, n: i64) -> (i64, i64) {
+    let mut seen: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut stack: Vec[i64] = [i * n + j];
+    seen[i * n + j] = true;
+    let mut least = i * n + j;
+    let mut sum: i64 = 0;
+    while stack.len() > 0 {
+        let cur = stack.pop().unwrap();
+        if cur < least {
+            least = cur;
+        }
+        let x = cur / n;
+        let y = cur % n;
+        sum += grid[x][y];
+        if x > 0 and grid[x - 1][y] > 0
+                and not seen[cur - n] {
+            seen[cur - n] = true;
+            stack.push(cur - n);
+        }
+        if x + 1 < m and grid[x + 1][y] > 0
+                and not seen[cur + n] {
+            seen[cur + n] = true;
+            stack.push(cur + n);
+        }
+        if y > 0 and grid[x][y - 1] > 0
+                and not seen[cur - 1] {
+            seen[cur - 1] = true;
+            stack.push(cur - 1);
+        }
+        if y + 1 < n and grid[x][y + 1] > 0
+                and not seen[cur + 1] {
+            seen[cur + 1] = true;
+            stack.push(cur + 1);
+        }
+    }
+    (least, sum)
+}
+
+fn count_islands_brute(grid: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if not brute_shape_ok(grid, k) {
+        return 0;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: i64 = 0;
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                let r = brute_flood(grid, i, j, m, n);
+                if r.0 == i * n + j and r.1 % k == 0 {
+                    ans += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            let v = next_random(mut seed) % 12;
+            if v < 4 {
+                row.push(0);
+            } else {
+                row.push(v - 3);
+            }
+        }
+        grid.push(row);
+    }
+    let k = 1 + next_random(mut seed) % 7;
+    (grid, k)
+}
+
+fn oracle_shape_ok(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+    }
+    true
+}
+
+fn oracle_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn oracle(grid: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if not oracle_shape_ok(grid, k) {
+        return 0;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut parent: Vec[i64] = [];
+    for idx in 0..m * n {
+        parent.push(idx);
+    }
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] <= 0 {
+                continue;
+            }
+            if i + 1 < m and grid[i + 1][j] > 0 {
+                let a = oracle_find(mut parent,
+                    i * n + j);
+                let b = oracle_find(mut parent,
+                    (i + 1) * n + j);
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+            if j + 1 < n and grid[i][j + 1] > 0 {
+                let a = oracle_find(mut parent,
+                    i * n + j);
+                let b = oracle_find(mut parent,
+                    i * n + j + 1);
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+    }
+    let mut sums: Vec[i64] =
+        Vec.filled(m * n, 0);
+    let mut has: Vec[bool] =
+        Vec.filled(m * n, false);
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                let r = oracle_find(mut parent,
+                    i * n + j);
+                sums[r] += grid[i][j];
+                has[r] = true;
+            }
+        }
+    }
+    let mut ans: i64 = 0;
+    for idx in 0..m * n {
+        if has[idx] and sums[idx] % k == 0 {
+            ans += 1;
+        }
+    }
+    ans
+}
+
+fn land_cells(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] > 0 {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+fn valid_case(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+        for j in 0..n {
+            if grid[i][j] < 0
+                    or grid[i][j] > 1000000 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn transposed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn flipped(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len();
+    while i > 0 {
+        i -= 1;
+        out.push(grid[i].clone());
+    }
+    out
+}
+
+fn bordered(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    out.push(Vec.filled(n + 2, 0));
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [0];
+        for j in 0..n {
+            row.push(grid[i][j]);
+        }
+        row.push(0);
+        out.push(row);
+    }
+    out.push(Vec.filled(n + 2, 0));
+    out
+}
+
+fn scaled(grid: ref Vec[Vec[i64]],
+        factor: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[i].len() {
+            row.push(grid[i][j] * factor);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn zeroed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _i in 0..grid.len() {
+        out.push(Vec.filled(grid[0].len(), 0));
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(grid: ref Vec[Vec[i64]],
+        k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(grid, k);
+    expect(count_islands(grid, k) == want,
+        mut checks, mut failures);
+    expect(Solution.count_islands(grid, k)
+        == want, mut checks,
+        mut failures);
+    expect(count_islands_brute(grid, k)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(count_islands(
+        [[0, 2, 1, 0, 0], [0, 5, 0, 0, 5],
+            [0, 0, 1, 0, 0], [0, 1, 4, 7, 0],
+            [0, 2, 0, 0, 8]], 5) == 2,
+        mut checks, mut failures);
+    expect(count_islands(
+        [[3, 0, 3, 0], [0, 3, 0, 3],
+            [3, 0, 3, 0]], 3) == 6,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[0, 2, 1, 0, 0], [0, 5, 0, 0, 5],
+            [0, 0, 1, 0, 0], [0, 1, 4, 7, 0],
+            [0, 2, 0, 0, 8]], 5),
+        ([[3, 0, 3, 0], [0, 3, 0, 3],
+            [3, 0, 3, 0]], 3),
+        ([[0]], 1),
+        ([[5]], 5),
+        ([[5]], 3),
+        ([[0, 0], [0, 0]], 4),
+        ([[1, 0], [0, 1]], 1),
+        ([[1, 0], [0, 1]], 2),
+        ([[1, 2], [3, 4]], 5),
+        ([[1, 2], [3, 4]], 3),
+        ([[2, 0, 3, 0, 5]], 5),
+        ([[2, 0, 3, 0, 5]], 1),
+        ([[2], [0], [3]], 3),
+        ([[1, 1, 1], [1, 0, 1],
+            [1, 1, 1]], 4),
+        ([[1, 1, 1], [1, 0, 1],
+            [1, 1, 1]], 3),
+        ([[2, 0, 2], [0, 2, 0],
+            [2, 0, 2]], 2),
+        ([[1000000, 1000000]], 1000000),
+        ([[1000000, 0, 1000000]], 1000000),
+        ([[1000000, 0, 1000000]], 999983),
+        ([[4, 0, 6], [0, 0, 0],
+            [9, 0, 10]], 2),
+        ([[1, 1, 0, 2], [0, 1, 0, 2],
+            [3, 0, 0, 0]], 3),
+        ([], 3),
+        ([[]], 3),
+        ([[1, 2], [3]], 1),
+        ([[5]], 0),
+        ([[-5, 5]], 5),
+    ];
+    for c in cases.iter() {
+        check_case(c.0, c.1,
+            mut checks, mut failures);
+    }
+    // P17: the 100 constructed big
+    // grids, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for m in 1..11 {
+        for n in 1..11 {
+            let mut grid: Vec[Vec[i64]] = [];
+            for i in 0..m {
+                let mut row: Vec[i64] = [];
+                for j in 0..n {
+                    row.push((i * 13 + j * 29
+                        + m * 3 + n * 5) % 7);
+                }
+                grid.push(row);
+            }
+            let k = 1 + (m + n) % 5;
+            check_case(grid, k,
+                mut checks, mut failures);
+            big_fold = fold(big_fold,
+                oracle(grid, k));
+        }
+    }
+    expect(big_fold == 627122246,
+        mut checks, mut failures);
+    // P18: exhaustive -- every 2x3
+    // grid over {0, 1, 2} at every
+    // k in 1..4, all three arms
+    // against the oracle.
+    for code in 0..729 {
+        let mut grid: Vec[Vec[i64]] = [];
+        let mut t = code;
+        for _i in 0..2 {
+            let mut row: Vec[i64] = [];
+            for _j in 0..3 {
+                row.push(t % 3);
+                t /= 3;
+            }
+            grid.push(row);
+        }
+        for k in 1..5 {
+            let want = oracle(grid, k);
+            expect(count_islands(grid, k)
+                    == want
+                and Solution.count_islands(
+                    grid, k) == want
+                and count_islands_brute(
+                    grid, k) == want,
+                mut checks, mut failures);
+        }
+    }
+    // P19: exhaustive -- every 3x3
+    // grid over {0, 2} at every k
+    // in 1..3, all three arms
+    // against the oracle.
+    for code in 0..512 {
+        let mut grid: Vec[Vec[i64]] = [];
+        let mut t = code;
+        for _i in 0..3 {
+            let mut row: Vec[i64] = [];
+            for _j in 0..3 {
+                if (t / 1) % 2 == 1 {
+                    row.push(2);
+                } else {
+                    row.push(0);
+                }
+                t /= 2;
+            }
+            grid.push(row);
+        }
+        for k in 1..4 {
+            let want = oracle(grid, k);
+            expect(count_islands(grid, k)
+                    == want
+                and Solution.count_islands(
+                    grid, k) == want
+                and count_islands_brute(
+                    grid, k) == want,
+                mut checks, mut failures);
+        }
+    }
+    // P20: a 1x1000 snake of 1s is
+    // one island summing to 1000,
+    // divisible by 8 and by 1000
+    // but not by 7; all arms run
+    // it (the Solution arm recurses
+    // 1000 deep).
+    let snake: Vec[Vec[i64]] =
+        [Vec.filled(1000, 1)];
+    expect(count_islands(snake, 7) == 0,
+        mut checks, mut failures);
+    expect(count_islands(snake, 8) == 1,
+        mut checks, mut failures);
+    check_case(snake, 1000,
+        mut checks, mut failures);
+    // P21: a 100x100 block of 10^6
+    // cells is one island summing
+    // to 10^10; star against the
+    // oracle only.
+    let mut block: Vec[Vec[i64]] = [];
+    for _i in 0..100 {
+        block.push(Vec.filled(100, 1000000));
+    }
+    expect(count_islands(block, 1000000)
+            == 1
+        and oracle(block, 1000000) == 1,
+        mut checks, mut failures);
+    expect(count_islands(block, 999983)
+            == oracle(block, 999983),
+        mut checks, mut failures);
+    expect(count_islands(block, 7)
+            == oracle(block, 7),
+        mut checks, mut failures);
+    let mut seed = 3619;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let grid = c.0;
+        let k = c.1;
+        let want = oracle(grid, k);
+        let star = count_islands(grid, k);
+        let sol = Solution.count_islands(
+            grid, k);
+        let brute = count_islands_brute(
+            grid, k);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is between 0
+        // and the number of land
+        // cells.
+        expect(star >= 0
+            and star <= land_cells(grid),
+            mut checks, mut failures);
+        // P7: k = 1 counts every
+        // island, so no k counts more.
+        expect(star <= oracle(grid, 1),
+            mut checks, mut failures);
+        // P8: a zero border changes
+        // nothing.
+        expect(count_islands(bordered(grid), k)
+            == star, mut checks,
+            mut failures);
+        // P9: transposing changes
+        // nothing.
+        expect(count_islands(
+                transposed(grid), k) == star,
+            mut checks, mut failures);
+        // P10: flipping the row order
+        // changes nothing.
+        expect(count_islands(flipped(grid), k)
+            == star, mut checks,
+            mut failures);
+        // P11: scaling every cell by k
+        // makes every island
+        // divisible.
+        expect(count_islands(scaled(grid, k), k)
+            == oracle(grid, 1),
+            mut checks, mut failures);
+        // P12: the zeroed grid has no
+        // islands at any k.
+        expect(count_islands(zeroed(grid), k)
+            == 0, mut checks,
+            mut failures);
+        // P13: appending a zero row
+        // changes nothing.
+        let mut grown = grid.clone();
+        grown.push(Vec.filled(grid[0].len(), 0));
+        expect(count_islands(grown, k) == star,
+            mut checks, mut failures);
+        // P14: the generated case is
+        // in the valid domain.
+        expect(valid_case(grid, k),
+            mut checks, mut failures);
+        // P15: the star arm is
+        // deterministic.
+        expect(count_islands(grid, k) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P22: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 605088619,
+        mut checks, mut failures);
+    // P23: zero and positive answers
+    // both actually occur among
+    // the random cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

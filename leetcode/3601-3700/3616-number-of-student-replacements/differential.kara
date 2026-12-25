@@ -1,0 +1,439 @@
+// LeetCode #3616: Number of Student
+// Replacements -- differential.
+// Copies of the three arms are
+// checked against an independent
+// oracle and a battery of
+// properties. The oracle shares no
+// mechanism with the fold or the
+// prefix minima: it materializes
+// the list of selected ranks
+// literally -- a rank is appended
+// exactly when it is the first
+// arrival or strictly better than
+// the last selected rank -- and
+// answers one less than the list
+// length; it also differs from the
+// brute arm, which rescans all
+// earlier ranks per student and
+// keeps no selection list. Cases
+// are 1000 random cases from the
+// LCG (seed 3616, the same
+// generation as the harness), the
+// 200 constructed big cases, the
+// structured harness cases, an
+// exhaustive sweep of every array
+// over {1, 2, 3} of length at most
+// 6, and maximum-size decreasing,
+// increasing and all-equal arrays
+// of 100000 ranks where only the
+// star, Solution and oracle arms
+// run -- the brute arm's rescans
+// are quadratic. The checksum folds
+// each oracle answer as in the
+// harness.
+
+fn total_replacements(ranks: Vec[i64])
+        -> i64 {
+    if ranks.is_empty() {
+        return 0;
+    }
+    let state = ranks.iter().skip(1)
+        .fold((ranks[0], 0), |st, x| {
+            if *x < st.0 {
+                (*x, st.1 + 1)
+            } else {
+                st
+            }
+        });
+    state.1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn total_replacements(
+            ranks: Vec[i64]) -> i64 {
+        let mins: Vec[i64] = ranks.iter()
+            .scan(9223372036854775807,
+                |cur, x| {
+                    let m = if *x < cur {
+                        *x
+                    } else {
+                        cur
+                    };
+                    Some((m, m))
+                })
+            .collect();
+        let mut ans: i64 = 0;
+        for i in 1..mins.len() {
+            if mins[i] < mins[i - 1] {
+                ans += 1;
+            }
+        }
+        ans
+    }
+}
+
+fn total_replacements_brute(
+        ranks: Vec[i64]) -> i64 {
+    let mut ans: i64 = 0;
+    for i in 1..ranks.len() {
+        let mut best = ranks[0];
+        for j in 1..i {
+            if ranks[j] < best {
+                best = ranks[j];
+            }
+        }
+        if ranks[i] < best {
+            ans += 1;
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64,
+        n: i64, modulus: i64)
+        -> Vec[i64] {
+    let mut ranks: Vec[i64] = [];
+    for _i in 0..n {
+        ranks.push(
+            next_random(mut seed)
+                % modulus + 1);
+    }
+    ranks
+}
+
+fn big_case(seed: mut ref i64)
+        -> Vec[i64] {
+    gen_case(mut seed, 200, 1000)
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = next_random(mut seed) % 13;
+    gen_case(mut seed, n, 10)
+}
+
+fn oracle_selected(ranks: Vec[i64])
+        -> Vec[i64] {
+    let mut sel: Vec[i64] = [];
+    for i in 0..ranks.len() {
+        if sel.is_empty() {
+            sel.push(ranks[i]);
+        } else if ranks[i]
+                < sel[sel.len() - 1] {
+            sel.push(ranks[i]);
+        }
+    }
+    sel
+}
+
+fn oracle(ranks: Vec[i64]) -> i64 {
+    let sel = oracle_selected(ranks);
+    if sel.is_empty() {
+        0
+    } else {
+        sel.len() - 1
+    }
+}
+
+fn oracle_min(ranks: Vec[i64]) -> i64 {
+    let sel = oracle_selected(ranks);
+    if sel.is_empty() {
+        0
+    } else {
+        sel[sel.len() - 1]
+    }
+}
+
+fn valid_case(ranks: Vec[i64]) -> bool {
+    if ranks.len() > 12 {
+        return false;
+    }
+    for i in 0..ranks.len() {
+        if ranks[i] < 1 or ranks[i] > 10 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(ranks: Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(ranks);
+    expect(total_replacements(ranks)
+        == want, mut checks,
+        mut failures);
+    expect(Solution.total_replacements(
+            ranks) == want,
+        mut checks, mut failures);
+    expect(total_replacements_brute(ranks)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(total_replacements([4, 1, 2]) == 1,
+        mut checks, mut failures);
+    expect(total_replacements([2, 2, 3]) == 0,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [4, 1, 2],
+        [2, 2, 3],
+        [],
+        [1],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5],
+        [3, 3, 3],
+        [2, 1, 1],
+        [5, 2, 6, 1, 3],
+        [3, 1, 4, 2],
+        [100000, 99999, 100000, 1],
+        [1, 100000],
+        [7, 7, 6, 6, 5],
+        [10, 9, 10, 8, 10, 7],
+        [4, 3, 2, 2, 1, 1],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].clone(),
+            mut checks, mut failures);
+    }
+    // P17: the 200 constructed big
+    // cases, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3616;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        check_case(c, mut checks,
+            mut failures);
+        big_fold = fold(big_fold, oracle(c));
+    }
+    expect(big_fold == 963183607,
+        mut checks, mut failures);
+    // P18: exhaustive -- every array
+    // over {1, 2, 3} of length at
+    // most 6, all three arms
+    // against the oracle.
+    for n in 0..7 {
+        let mut total: i64 = 1;
+        for _j in 0..n {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut ranks: Vec[i64] = [];
+            let mut t = code;
+            for _pos in 0..n {
+                ranks.push(t % 3 + 1);
+                t /= 3;
+            }
+            check_case(ranks, mut checks,
+                mut failures);
+        }
+    }
+    // P20: maximum size, 100000
+    // ranks -- strictly decreasing
+    // (every arrival replaces),
+    // strictly increasing and
+    // all-equal (none does); star,
+    // Solution and oracle only, the
+    // brute arm is quadratic.
+    let mut decreasing: Vec[i64] = [];
+    let mut increasing: Vec[i64] = [];
+    let mut equal: Vec[i64] = [];
+    for i in 0..100000 {
+        decreasing.push(100000 - i);
+        increasing.push(i + 1);
+        equal.push(50000);
+    }
+    expect(total_replacements(
+            decreasing) == 99999
+        and Solution.total_replacements(
+            decreasing) == 99999
+        and oracle(decreasing) == 99999,
+        mut checks, mut failures);
+    expect(total_replacements(
+            increasing) == 0
+        and Solution.total_replacements(
+            increasing) == 0
+        and oracle(increasing) == 0,
+        mut checks, mut failures);
+    expect(total_replacements(equal)
+            == 0
+        and Solution.total_replacements(
+            equal) == 0
+        and oracle(equal) == 0,
+        mut checks, mut failures);
+    let mut seed2 = 3616;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut at_least_two: i64 = 0;
+    for _case in 0..1000 {
+        let ranks = random_case(mut seed2);
+        let want = oracle(ranks);
+        let star = total_replacements(
+            ranks);
+        let sol = Solution
+            .total_replacements(ranks);
+        let brute = total_replacements_brute(
+            ranks);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        if star >= 2 {
+            at_least_two += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is in bounds:
+        // 0 for the empty array, else
+        // below the number of students.
+        expect(star >= 0
+            and (ranks.is_empty()
+                or star < ranks.len()),
+            mut checks, mut failures);
+        // P7: appending rank 1 adds a
+        // replacement exactly when the
+        // current best is worse than 1.
+        let mut appended_one = ranks.clone();
+        appended_one.push(1);
+        let mut want_one = star;
+        if not ranks.is_empty()
+                and oracle_min(ranks)
+                    > 1 {
+            want_one += 1;
+        }
+        expect(total_replacements(
+                appended_one) == want_one,
+            mut checks, mut failures);
+        // P8: appending the worst
+        // allowed rank changes nothing.
+        let mut appended_worst =
+            ranks.clone();
+        appended_worst.push(100000);
+        expect(total_replacements(
+                appended_worst) == star,
+            mut checks, mut failures);
+        // P9: repeating the whole array
+        // adds nothing: its best rank
+        // was already selected.
+        let mut doubled = ranks.clone();
+        doubled.extend(ranks.clone());
+        expect(total_replacements(doubled)
+            == star, mut checks,
+            mut failures);
+        // P10: rank 1 arriving first is
+        // never replaced.
+        let mut front_one: Vec[i64] = [1];
+        front_one.extend(ranks.clone());
+        expect(total_replacements(front_one)
+            == 0, mut checks,
+            mut failures);
+        // P11: a worst-rank student in
+        // front is replaced by the
+        // original first selection, so
+        // the count grows by one
+        // whenever the original best
+        // beats 100000.
+        let mut front_worst: Vec[i64] =
+            [100000];
+        front_worst.extend(ranks.clone());
+        let mut want_front = star;
+        if not ranks.is_empty()
+                and oracle_min(ranks)
+                    < 100000 {
+            want_front += 1;
+        }
+        expect(total_replacements(
+                front_worst) == want_front,
+            mut checks, mut failures);
+        // P12: doubling every rank
+        // preserves every comparison.
+        let scaled: Vec[i64] = ranks.iter()
+            .map(|x| *x * 2).collect();
+        expect(total_replacements(scaled)
+            == star, mut checks,
+            mut failures);
+        // P13: shifting every rank by
+        // the same amount preserves
+        // every comparison.
+        let shifted: Vec[i64] = ranks.iter()
+            .map(|x| *x + 7).collect();
+        expect(total_replacements(shifted)
+            == star, mut checks,
+            mut failures);
+        // P14: the generated case is
+        // in the valid domain.
+        expect(valid_case(ranks),
+            mut checks, mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(total_replacements(
+                ranks) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P15: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 355446547,
+        mut checks, mut failures);
+    // P21: zero, positive and
+    // at-least-two answers all
+    // actually occur among the
+    // random cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(at_least_two > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,290 @@
+// LeetCode #3619: Count Islands
+// With Total Value Divisible by
+// K -- the brute arm: no shared
+// visited state at all. An
+// island is a group of positive
+// cells connected
+// 4-directionally; return how
+// many islands have a total
+// value divisible by k.
+//
+// Every land cell, in turn,
+// floods its whole island from
+// scratch with a fresh seen
+// array, collecting the island's
+// full sum and the least flat
+// index in it. The cell counts
+// its island only when it is
+// that least index -- the
+// island's canonical
+// representative -- so each
+// island is counted exactly
+// once, by its first cell in
+// row-major order, and only when
+// its sum is divisible by k.
+// Nothing is remembered between
+// cells: the same island is
+// reflooded once per cell it
+// contains, O((m * n)^2) time in
+// the worst case (one island
+// filling the grid), O(m * n)
+// space per flood. That is the
+// point of the arm -- it assumes
+// no scan invariant, so the
+// differential can check the
+// cleverer arms against it.
+// Degenerate inputs answer 0 and
+// nonpositive cells are water,
+// as in the star arm. Idiomatic
+// probing: returning a (i64,
+// i64) tuple from the flood and
+// reading r.0 / r.1, and the
+// four explicit neighbour checks
+// on flat indices, all checked
+// and ran as written. No gaps
+// (classification: none in this
+// arm).
+
+fn brute_shape_ok(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if k < 1 or grid.len() == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n == 0 {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+    }
+    true
+}
+
+fn brute_flood(grid: ref Vec[Vec[i64]],
+        i: i64, j: i64,
+        m: i64, n: i64) -> (i64, i64) {
+    let mut seen: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut stack: Vec[i64] = [i * n + j];
+    seen[i * n + j] = true;
+    let mut least = i * n + j;
+    let mut sum: i64 = 0;
+    while stack.len() > 0 {
+        let cur = stack.pop().unwrap();
+        if cur < least {
+            least = cur;
+        }
+        let x = cur / n;
+        let y = cur % n;
+        sum += grid[x][y];
+        if x > 0 and grid[x - 1][y] > 0
+                and not seen[cur - n] {
+            seen[cur - n] = true;
+            stack.push(cur - n);
+        }
+        if x + 1 < m and grid[x + 1][y] > 0
+                and not seen[cur + n] {
+            seen[cur + n] = true;
+            stack.push(cur + n);
+        }
+        if y > 0 and grid[x][y - 1] > 0
+                and not seen[cur - 1] {
+            seen[cur - 1] = true;
+            stack.push(cur - 1);
+        }
+        if y + 1 < n and grid[x][y + 1] > 0
+                and not seen[cur + 1] {
+            seen[cur + 1] = true;
+            stack.push(cur + 1);
+        }
+    }
+    (least, sum)
+}
+
+fn count_islands_brute(grid: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if not brute_shape_ok(grid, k) {
+        return 0;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: i64 = 0;
+    for i in 0..m {
+        for j in 0..n {
+            if grid[i][j] > 0 {
+                let r = brute_flood(grid, i, j, m, n);
+                if r.0 == i * n + j and r.1 % k == 0 {
+                    ans += 1;
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README: the
+// 5x5 grid at k = 5 answering 2
+// (island sums 8, 5, 15, 8), and
+// the 3x3 checkerboard of 3s at
+// k = 3 answering 6 (six
+// diagonally-touching
+// singletons,
+// diagonals do not connect).
+// Then extras: a single water
+// cell; a single land cell
+// divisible and not; all water;
+// two diagonal cells at k = 1
+// (two islands) and k = 2 (none
+// divisible); one 2x2 island
+// summing to 10 at k = 5 and
+// k = 3; a single row 2, 3, 5
+// separated by water at k = 5
+// and k = 1; a single column;
+// a ring around a hole summing
+// to 8 at k = 4 and k = 3; a 3x3
+// checkerboard of 2s (five
+// islands, all divisible by 2);
+// cells at the 10^6 ceiling
+// joined and separated, at
+// k = 10^6 and at k = 999983;
+// two rows of islands split by
+// a water row; a mixed 3x4; and
+// the degenerate inputs -- no
+// rows, an empty row, a ragged
+// grid, k = 0, and a negative
+// cell treated as water -- all
+// answering 0 except the last,
+// whose lone 5 is divisible by
+// 5. Answers are printed
+// space-separated on the first
+// line: 2 6 0 1 0 0 2 0 1 0 1 3
+// 1 1 0 5 1 2 0 3 2 0 0 0 0 1.
+// Then a big case folding the
+// answer for every (m, n) with m
+// and n in 1..10 (100 grids,
+// cell (i, j) is (i * 13 + j *
+// 29
+// + m * 3 + n * 5) % 7, so zeros
+// split islands, and k is
+// 1 + (m + n) % 5). And 1000
+// random cases from the LCG
+// (seed 3619): m and n uniform
+// in 1..6, each cell 0 with
+// probability 1/3 and otherwise
+// uniform in 1..8, k uniform in
+// 1..7, so divisible and
+// indivisible islands both
+// recur. Every checksum folds an
+// answer as check = (check * 131
+// + ans + 1) % 1000000007, the
+// +1 keeping a 0 answer visible
+// in the fold.
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            let v = next_random(mut seed) % 12;
+            if v < 4 {
+                row.push(0);
+            } else {
+                row.push(v - 3);
+            }
+        }
+        grid.push(row);
+    }
+    let k = 1 + next_random(mut seed) % 7;
+    (grid, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[0, 2, 1, 0, 0], [0, 5, 0, 0, 5],
+            [0, 0, 1, 0, 0], [0, 1, 4, 7, 0],
+            [0, 2, 0, 0, 8]], 5),
+        ([[3, 0, 3, 0], [0, 3, 0, 3],
+            [3, 0, 3, 0]], 3),
+        ([[0]], 1),
+        ([[5]], 5),
+        ([[5]], 3),
+        ([[0, 0], [0, 0]], 4),
+        ([[1, 0], [0, 1]], 1),
+        ([[1, 0], [0, 1]], 2),
+        ([[1, 2], [3, 4]], 5),
+        ([[1, 2], [3, 4]], 3),
+        ([[2, 0, 3, 0, 5]], 5),
+        ([[2, 0, 3, 0, 5]], 1),
+        ([[2], [0], [3]], 3),
+        ([[1, 1, 1], [1, 0, 1],
+            [1, 1, 1]], 4),
+        ([[1, 1, 1], [1, 0, 1],
+            [1, 1, 1]], 3),
+        ([[2, 0, 2], [0, 2, 0],
+            [2, 0, 2]], 2),
+        ([[1000000, 1000000]], 1000000),
+        ([[1000000, 0, 1000000]], 1000000),
+        ([[1000000, 0, 1000000]], 999983),
+        ([[4, 0, 6], [0, 0, 0],
+            [9, 0, 10]], 2),
+        ([[1, 1, 0, 2], [0, 1, 0, 2],
+            [3, 0, 0, 0]], 3),
+        ([], 3),
+        ([[]], 3),
+        ([[1, 2], [3]], 1),
+        ([[5]], 0),
+        ([[-5, 5]], 5),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = count_islands_brute(c.0, c.1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for m in 1..11 {
+        for n in 1..11 {
+            let mut grid: Vec[Vec[i64]] = [];
+            for i in 0..m {
+                let mut row: Vec[i64] = [];
+                for j in 0..n {
+                    row.push((i * 13 + j * 29
+                        + m * 3 + n * 5) % 7);
+                }
+                grid.push(row);
+            }
+            let k = 1 + (m + n) % 5;
+            big = fold(big,
+                count_islands_brute(grid, k));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3619;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            count_islands_brute(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

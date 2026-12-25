@@ -1,0 +1,325 @@
+// LeetCode #3615: Longest
+// Palindromic Path in Graph --
+// the Solution template's arm,
+// by top-down memoized recursion
+// instead of the star arm's
+// queue of reachable states.
+// Given n nodes 0..n-1,
+// undirected edges, and a label
+// character per node, return
+// the maximum length of a
+// simple path whose labels read
+// as a palindrome.
+//
+// sol_expand(adj, cs, memo, n,
+// mask, u, v) answers a
+// different question from the
+// star arm: not "is this state
+// reachable" but "what is the
+// longest palindromic path
+// reachable by growing this
+// one", where (mask, u, v) is a
+// palindromic simple path on
+// exactly the visited set mask
+// with ends u <= v. The value
+// is popcount(mask) when no
+// growth is possible, else the
+// best value over attaching an
+// unvisited neighbour a of u
+// and an unvisited neighbour b
+// of v, a != b, with equal
+// labels. Mask gains two bits
+// per recursive call, so the
+// recursion is acyclic and at
+// most n / 2 deep; results are
+// memoized in a flattened table
+// indexed (mask * n + u) * n + v
+// with -1 for unknown, so each
+// state is solved once. The
+// answer is the best value over
+// the seeds: every single node
+// and every equal-labelled
+// edge. Same state count as the
+// star arm, O(2^n * n^4) worst
+// case, but computed on demand
+// from the seeds down rather
+// than by flooding every
+// reachable state through a
+// queue. Idiomatic probing: a
+// mut ref Vec[i64] memo threaded
+// through recursion, ref
+// Vec[Vec[i64]] adjacency and
+// ref Vec[char] labels read
+// inside the recursion, and
+// best.max(cand) all checked
+// and ran as written. No gaps
+// (classification: none in this
+// arm).
+
+fn sol_expand(adj: ref Vec[Vec[i64]],
+        cs: ref Vec[char],
+        memo: mut ref Vec[i64], n: i64,
+        mask: i64, u: i64, v: i64) -> i64 {
+    let idx = (mask * n + u) * n + v;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let mut pc: i64 = 0;
+    for i in 0..n {
+        if mask & (1 << i) != 0 {
+            pc += 1;
+        }
+    }
+    let mut best = pc;
+    for ai in 0..adj[u].len() {
+        let a = adj[u][ai];
+        if mask & (1 << a) == 0 {
+            for bi in 0..adj[v].len() {
+                let b = adj[v][bi];
+                if b != a
+                        and mask & (1 << b) == 0
+                        and cs[a] == cs[b] {
+                    let cand = sol_expand(adj,
+                        cs, mut memo, n,
+                        mask | (1 << a)
+                            | (1 << b),
+                        a.min(b), a.max(b));
+                    best = best.max(cand);
+                }
+            }
+        }
+    }
+    memo[idx] = best;
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_len(n: i64,
+            edges: Vec[Vec[i64]],
+            label: String) -> i64 {
+        if n < 1 {
+            return 0;
+        }
+        let cs: Vec[char] =
+            label.chars().collect();
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            adj[u].push(v);
+            adj[v].push(u);
+        }
+        let total = 1 << n;
+        let mut memo: Vec[i64] =
+            Vec.filled(total * n * n, -1);
+        let mut ans: i64 = 1;
+        for u in 0..n {
+            let cand = sol_expand(adj, cs,
+                mut memo, n, 1 << u, u, u);
+            ans = ans.max(cand);
+        }
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            if cs[u] == cs[v] {
+                let cand = sol_expand(adj, cs,
+                    mut memo, n,
+                    (1 << u) | (1 << v),
+                    u.min(v), u.max(v));
+                ans = ans.max(cand);
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README. Then
+// extras: a single node, the
+// empty graph (outside the
+// constraints, answering 0), an
+// equal-label edge and an
+// unequal one, equal labels with
+// no edge between them, paths
+// whose labels are and are not
+// palindromes, complete graphs
+// where only the label counts
+// bind, a star and a cycle, a
+// long palindromic path, a
+// palindromic middle inside a
+// longer path, two components
+// whose labels would palindrome
+// only across the gap, a
+// complete graph one label short
+// of using every node, and a
+// diamond. Answers are printed
+// space-separated on the first
+// line. Then a big case: 200
+// cases built by construction
+// from the LCG (seed 3615) --
+// n = 10, labels over {a, b, c},
+// each pair an edge with
+// probability 30/100 -- and 1000
+// random cases from the LCG
+// (seed 3615): n uniform in
+// 1..8, labels over {a, b, c},
+// each pair an edge with
+// probability 35/100. In
+// gen_case the labels are drawn
+// first, then one draw per pair
+// i < j in order. Every checksum
+// folds an answer as check =
+// (check * 131 + ans) %
+// 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64, n: i64,
+        alpha_size: i64, edge_pct: i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut label: String = "";
+    for _i in 0..n {
+        let d = next_random(mut seed)
+            % alpha_size;
+        label.push(alpha.char_at(d).unwrap());
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 100
+                    < edge_pct {
+                edges.push([i, j]);
+            }
+        }
+    }
+    (n, edges, label)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    gen_case(mut seed, 10, 3, 30)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    let n = 1 + next_random(mut seed) % 8;
+    gen_case(mut seed, n, 3, 35)
+}
+
+fn main() {
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            String)] = [
+        (3, [[0, 1], [1, 2]], "aba"),
+        (3, [[0, 1], [0, 2]], "abc"),
+        (4, [[0, 2], [0, 3], [3, 1]],
+            "bbac"),
+        (1, [], "a"),
+        (0, [], ""),
+        (2, [[0, 1]], "aa"),
+        (2, [[0, 1]], "ab"),
+        (2, [], "aa"),
+        (4, [[0, 1], [1, 2], [2, 3]],
+            "abca"),
+        (4, [[0, 1], [1, 2], [2, 3]],
+            "abba"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4]], "abcba"),
+        (4, [[0, 1], [0, 2], [0, 3],
+            [1, 2], [1, 3], [2, 3]],
+            "aabb"),
+        (4, [[0, 1], [0, 2], [0, 3],
+            [1, 2], [1, 3], [2, 3]],
+            "aaab"),
+        (5, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [1, 2], [1, 3],
+            [1, 4], [2, 3], [2, 4],
+            [3, 4]], "abcab"),
+        (4, [[0, 1], [0, 2], [0, 3]],
+            "baab"),
+        (4, [[0, 1], [1, 2], [2, 3],
+            [3, 0]], "abac"),
+        (7, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6]],
+            "aaabaaa"),
+        (6, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5]], "abccbx"),
+        (4, [[0, 1], [2, 3]], "abba"),
+        (4, [[0, 1], [2, 3]], "aaaa"),
+        (6, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5], [1, 2],
+            [1, 3], [1, 4], [1, 5],
+            [2, 3], [2, 4], [2, 5],
+            [3, 4], [3, 5], [4, 5]],
+            "aaaaab"),
+        (6, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5]], "abcddc"),
+        (8, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6],
+            [6, 7]], "abcaabca"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [0, 4]], "aaaba"),
+        (3, [[0, 1], [1, 2], [0, 2]],
+            "aab"),
+        (3, [[0, 1], [1, 2], [0, 2]],
+            "abc"),
+        (4, [[0, 1], [0, 2], [1, 3],
+            [2, 3]], "abba"),
+        (7, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5], [0, 6],
+            [1, 2], [1, 3], [1, 4],
+            [1, 5], [1, 6], [2, 3],
+            [2, 4], [2, 5], [2, 6],
+            [3, 4], [3, 5], [3, 6],
+            [4, 5], [4, 6], [5, 6]],
+            "aabbccd"),
+        (7, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6]],
+            "aaaaaaa"),
+        (6, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5]], "ababaa"),
+        (4, [[0, 1], [2, 3], [1, 2]],
+            "baab"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4]], "ababa"),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.max_len(cases[i].0,
+            cases[i].1.clone(),
+            cases[i].2.clone());
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3615;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big,
+            Solution.max_len(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3615;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        check = fold(check,
+            Solution.max_len(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

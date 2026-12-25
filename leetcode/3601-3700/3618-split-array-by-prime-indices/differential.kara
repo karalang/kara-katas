@@ -1,0 +1,463 @@
+// LeetCode #3618: Split Array by Prime
+// Indices -- differential. Copies of
+// the three arms are checked against
+// an independent oracle and a battery
+// of properties. The oracle shares no
+// mechanism with any arm: primality of
+// an index i is decided by Wilson's
+// theorem -- for i >= 2, i is prime
+// exactly when (i - 1)! mod i == i - 1
+// -- with no sieve, no trial division
+// and no divisor counting, and the two
+// sums are accumulated over
+// nums.iter().enumerate(). Wilson's
+// factorial is O(i) modular
+// multiplications per index, so the
+// oracle only runs on the small and
+// medium cases; the length-100000
+// cases check the star and Solution
+// arms against hand-computed prime
+// counts (pi(99999) = 9592). Cases are
+// 1000 random cases from the LCG (seed
+// 3618, the same generation as the
+// harness), the 200 constructed big
+// cases, the structured harness cases,
+// an exhaustive sweep of every array
+// of length at most 6 over {-1, 0, 2},
+// all-ones arrays of every length up
+// to 50, and the length-100000
+// structured cases. The checksum folds
+// each oracle answer as in the
+// harness.
+
+fn split_array(nums: Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut is_prime: Vec[bool] =
+        Vec.filled(n, true);
+    if n > 0 {
+        is_prime[0] = false;
+    }
+    if n > 1 {
+        is_prime[1] = false;
+    }
+    let mut p: i64 = 2;
+    while p * p < n {
+        if is_prime[p] {
+            let mut j = p * p;
+            while j < n {
+                is_prime[j] = false;
+                j += p;
+            }
+        }
+        p += 1;
+    }
+    let mut diff: i64 = 0;
+    for i in 0..n {
+        if is_prime[i] {
+            diff += nums[i];
+        } else {
+            diff -= nums[i];
+        }
+    }
+    diff.abs()
+}
+
+fn sol_is_prime(i: i64) -> bool {
+    if i < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= i {
+        if i % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn split_array(nums: Vec[i64]) -> i64 {
+        let mut sum_a: i64 = 0;
+        let mut sum_b: i64 = 0;
+        for i in 0..nums.len() {
+            if sol_is_prime(i) {
+                sum_a += nums[i];
+            } else {
+                sum_b += nums[i];
+            }
+        }
+        (sum_a - sum_b).abs()
+    }
+}
+
+fn brute_is_prime(i: i64) -> bool {
+    let mut divisors: i64 = 0;
+    for d in 1..=i {
+        if i % d == 0 {
+            divisors += 1;
+        }
+    }
+    divisors == 2
+}
+
+fn split_array_brute(nums: Vec[i64]) -> i64 {
+    let mut a: Vec[i64] = [];
+    let mut b: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if brute_is_prime(i) {
+            a.push(nums[i]);
+        } else {
+            b.push(nums[i]);
+        }
+    }
+    (a.iter().sum() - b.iter().sum()).abs()
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 150 + next_random(mut seed) % 101;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        let v = (next_random(mut seed) * 32768
+            + next_random(mut seed))
+            % 2000000001 - 1000000000;
+        nums.push(v);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = next_random(mut seed) % 31;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 41 - 20);
+    }
+    nums
+}
+
+fn oracle_is_prime(i: i64) -> bool {
+    if i < 2 {
+        return false;
+    }
+    let mut fact: i64 = 1;
+    for k in 2..i {
+        fact = fact * k % i;
+    }
+    fact == i - 1
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut sum_a: i64 = 0;
+    let mut sum_b: i64 = 0;
+    for (i, x) in nums.iter().enumerate() {
+        if oracle_is_prime(i) {
+            sum_a += *x;
+        } else {
+            sum_b += *x;
+        }
+    }
+    (sum_a - sum_b).abs()
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(split_array(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.split_array(nums)
+        == want, mut checks,
+        mut failures);
+    expect(split_array_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(split_array([2, 3, 4]) == 1,
+        mut checks, mut failures);
+    expect(split_array([-1, 5, 7, 0]) == 3,
+        mut checks, mut failures);
+    // P12: empty, singleton and pair
+    // formulas (indices 0 and 1 are
+    // never prime).
+    expect(split_array([]) == 0,
+        mut checks, mut failures);
+    expect(split_array([7]) == 7
+        and split_array([-7]) == 7,
+        mut checks, mut failures);
+    expect(split_array([7, -2]) == 5
+        and split_array([7, 2]) == 9,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 3, 4],
+        [-1, 5, 7, 0],
+        [],
+        [5],
+        [-5],
+        [5, 7],
+        [5, 7, 11],
+        [0, 0, 0, 0],
+        [10, 20, 30, 40, 50, 60],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [-10, -20, -30, -40],
+        [1000000000, 1000000000, 1000000000],
+        [-1000000000, 0, 1000000000, 1000000000],
+        [3, 1, 4, 1, 5, 9, 2, 6],
+        [0, 0, 100],
+        [100, 0, 0],
+        [-1, -1, -1, -1, -1, -1],
+        [7, -7, 7, -7, 7, -7, 7],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        [0, 0, -9, 0, 0, -9],
+        [1000000000, -1000000000, 1000000000,
+            -1000000000, 1000000000],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].clone(),
+            mut checks, mut failures);
+    }
+    // P13: all-ones arrays of every
+    // length up to 50: the answer is
+    // |pi(n - 1) - (n - pi(n - 1))|,
+    // pi counted by the oracle.
+    for n in 0..51 {
+        let mut ones: Vec[i64] = [];
+        let mut pi: i64 = 0;
+        for i in 0..n {
+            ones.push(1);
+            if oracle_is_prime(i) {
+                pi += 1;
+            }
+        }
+        expect(split_array(ones)
+            == (2 * pi - n).abs(),
+            mut checks, mut failures);
+    }
+    // P17: the 200 constructed big
+    // cases, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3618;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let nums = big_case(mut seed);
+        big_fold = fold(big_fold,
+            oracle(nums));
+        check_case(nums, mut checks,
+            mut failures);
+    }
+    expect(big_fold == 32257318,
+        mut checks, mut failures);
+    // P18: exhaustive -- every array
+    // of length at most 6 over
+    // {-1, 0, 2}, all three arms
+    // against the oracle.
+    let vals: Vec[i64] = [-1, 0, 2];
+    for n in 0..7 {
+        let mut total: i64 = 1;
+        for _j in 0..n {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut t = code;
+            for _pos in 0..n {
+                nums.push(vals[t % 3]);
+                t /= 3;
+            }
+            let want = oracle(nums);
+            expect(split_array(nums)
+                == want
+                and Solution.split_array(
+                    nums) == want
+                and split_array_brute(nums)
+                    == want,
+                mut checks, mut failures);
+        }
+    }
+    // P20: length 100000, star and
+    // Solution only (the brute arm
+    // is O(n^2) and Wilson's
+    // factorial is O(n^2) too).
+    // pi(99999) = 9592, so all-ones
+    // gives |9592 - 90408| = 80816,
+    // and all-10^9 scales that by
+    // 10^9.
+    let mut ones: Vec[i64] = [];
+    let mut big_pos: Vec[i64] = [];
+    let mut big_neg: Vec[i64] = [];
+    let mut spikes: Vec[i64] = [];
+    for _i in 0..100000 {
+        ones.push(1);
+        big_pos.push(1000000000);
+        big_neg.push(-1000000000);
+        spikes.push(0);
+    }
+    spikes[99991] = 5;
+    spikes[99999] = 7;
+    expect(split_array(ones) == 80816,
+        mut checks, mut failures);
+    expect(Solution.split_array(ones)
+        == 80816, mut checks,
+        mut failures);
+    expect(split_array(big_pos)
+        == 80816000000000,
+        mut checks, mut failures);
+    expect(split_array(big_neg)
+        == 80816000000000,
+        mut checks, mut failures);
+    // 99991 is prime and 99999 is
+    // not, so A = 5 and B = 7.
+    expect(split_array(spikes) == 2,
+        mut checks, mut failures);
+    expect(Solution.split_array(spikes) == 2,
+        mut checks, mut failures);
+    // P21: length 1000 all-ones on
+    // all three arms: pi(999) = 168,
+    // |168 - 832| = 664.
+    let mut ones1000: Vec[i64] = [];
+    for _i in 0..1000 {
+        ones1000.push(1);
+    }
+    expect(split_array(ones1000)
+        == 664, mut checks,
+        mut failures);
+    expect(Solution.split_array(
+        ones1000) == 664,
+        mut checks, mut failures);
+    expect(split_array_brute(ones1000) == 664,
+        mut checks, mut failures);
+    let mut seed2 = 3618;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut nonzeros: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed2);
+        let want = oracle(nums);
+        let star = split_array(nums);
+        let sol = Solution.split_array(nums);
+        let brute = split_array_brute(nums);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            nonzeros += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is nonnegative.
+        expect(star >= 0,
+            mut checks, mut failures);
+        // P7: the answer is at most the
+        // sum of absolute values.
+        let mut abs_sum: i64 = 0;
+        let mut total: i64 = 0;
+        for i in 0..nums.len() {
+            abs_sum += nums[i].abs();
+            total += nums[i];
+        }
+        expect(star <= abs_sum,
+            mut checks, mut failures);
+        // P8: parity -- sum(A) - sum(B)
+        // and sum(A) + sum(B) differ by
+        // 2 * sum(B), an even number.
+        expect((star - total) % 2 == 0,
+            mut checks, mut failures);
+        // P9: negating every element
+        // changes nothing.
+        let neg: Vec[i64] = nums.iter()
+            .map(|x| -*x).collect();
+        expect(split_array(neg) == star,
+            mut checks, mut failures);
+        // P10: scaling every element
+        // by 3 scales the answer by 3.
+        let scaled: Vec[i64] = nums.iter()
+            .map(|x| *x * 3).collect();
+        expect(split_array(scaled)
+            == star * 3,
+            mut checks, mut failures);
+        // P11: appending a zero element
+        // changes nothing, whichever
+        // side its index lands on.
+        let mut with_zero = nums.clone();
+        with_zero.push(0);
+        expect(split_array(with_zero) == star,
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        let mut valid = nums.len() <= 30;
+        for i in 0..nums.len() {
+            if nums[i] < -20
+                    or nums[i] > 20 {
+                valid = false;
+            }
+        }
+        expect(valid, mut checks,
+            mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(split_array(nums) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P15: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 872068189,
+        mut checks, mut failures);
+    // P22: zero and nonzero answers
+    // both actually occur among the
+    // random cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(nonzeros > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

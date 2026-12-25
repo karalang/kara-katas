@@ -1,0 +1,847 @@
+// LeetCode #3615: Longest
+// Palindromic Path in Graph --
+// differential. Copies of the
+// three arms are checked against
+// an independent oracle and a
+// battery of properties. The
+// oracle shares no mechanism
+// with the centre-out arms and
+// does not walk paths the way
+// the brute arm does: for every
+// subset mask of nodes it
+// generates every ordering of
+// exactly those nodes, and
+// keeps |mask| when some
+// ordering is a valid path
+// (consecutive nodes adjacent
+// in an adjacency matrix built
+// straight from the edge list)
+// whose labels are a palindrome
+// -- the statement's "set of
+// unique nodes along a valid
+// path" taken literally. That
+// is factorial, so the oracle
+// runs on the structured cases,
+// the exhaustive small graphs,
+// and the random cases with
+// n <= 6; the 200 big cases
+// (n = 10) check the three arms
+// against each other and fold
+// to the harness big checksum.
+// Cases are 1000 random cases
+// from the LCG (seed 3615, the
+// same generation as the
+// harness), the 200 constructed
+// big cases, the structured
+// harness cases, an exhaustive
+// sweep of every graph on 4
+// nodes with every labelling
+// over {a, b}, and a sampled
+// sweep on 5 nodes (32 graphs
+// spread over the graph codes,
+// every labelling over {a, b}).
+// The checksum folds each
+// answer as in the harness.
+
+fn star_push(seen: mut ref Vec[bool],
+        queue: mut ref Vec[(i64, i64, i64)],
+        n: i64, mask: i64, u: i64,
+        v: i64) {
+    let x = u.min(v);
+    let y = u.max(v);
+    let idx = (mask * n + x) * n + y;
+    if not seen[idx] {
+        seen[idx] = true;
+        queue.push((mask, x, y));
+    }
+}
+
+fn max_len(n: i64, edges: Vec[Vec[i64]],
+        label: String) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    let cs: Vec[char] = label.chars().collect();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let total = 1 << n;
+    let mut seen: Vec[bool] =
+        Vec.filled(total * n * n, false);
+    let mut queue: Vec[(i64, i64, i64)] = [];
+    for u in 0..n {
+        star_push(mut seen, mut queue, n,
+            1 << u, u, u);
+    }
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        if cs[u] == cs[v] {
+            star_push(mut seen, mut queue, n,
+                (1 << u) | (1 << v), u, v);
+        }
+    }
+    let mut ans: i64 = 1;
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let state = queue[head];
+        head += 1;
+        let mask = state.0;
+        let u = state.1;
+        let v = state.2;
+        let mut pc: i64 = 0;
+        for i in 0..n {
+            if mask & (1 << i) != 0 {
+                pc += 1;
+            }
+        }
+        if pc > ans {
+            ans = pc;
+        }
+        for ai in 0..adj[u].len() {
+            let a = adj[u][ai];
+            if mask & (1 << a) == 0 {
+                for bi in 0..adj[v].len() {
+                    let b = adj[v][bi];
+                    if b != a
+                            and mask & (1 << b)
+                                == 0
+                            and cs[a] == cs[b] {
+                        star_push(mut seen,
+                            mut queue, n,
+                            mask | (1 << a)
+                                | (1 << b),
+                            a, b);
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn sol_expand(adj: ref Vec[Vec[i64]],
+        cs: ref Vec[char],
+        memo: mut ref Vec[i64], n: i64,
+        mask: i64, u: i64, v: i64) -> i64 {
+    let idx = (mask * n + u) * n + v;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let mut pc: i64 = 0;
+    for i in 0..n {
+        if mask & (1 << i) != 0 {
+            pc += 1;
+        }
+    }
+    let mut best = pc;
+    for ai in 0..adj[u].len() {
+        let a = adj[u][ai];
+        if mask & (1 << a) == 0 {
+            for bi in 0..adj[v].len() {
+                let b = adj[v][bi];
+                if b != a
+                        and mask & (1 << b) == 0
+                        and cs[a] == cs[b] {
+                    let cand = sol_expand(adj,
+                        cs, mut memo, n,
+                        mask | (1 << a)
+                            | (1 << b),
+                        a.min(b), a.max(b));
+                    best = best.max(cand);
+                }
+            }
+        }
+    }
+    memo[idx] = best;
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_len(n: i64,
+            edges: Vec[Vec[i64]],
+            label: String) -> i64 {
+        if n < 1 {
+            return 0;
+        }
+        let cs: Vec[char] =
+            label.chars().collect();
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            adj[u].push(v);
+            adj[v].push(u);
+        }
+        let total = 1 << n;
+        let mut memo: Vec[i64] =
+            Vec.filled(total * n * n, -1);
+        let mut ans: i64 = 1;
+        for u in 0..n {
+            let cand = sol_expand(adj, cs,
+                mut memo, n, 1 << u, u, u);
+            ans = ans.max(cand);
+        }
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            if cs[u] == cs[v] {
+                let cand = sol_expand(adj, cs,
+                    mut memo, n,
+                    (1 << u) | (1 << v),
+                    u.min(v), u.max(v));
+                ans = ans.max(cand);
+            }
+        }
+        ans
+    }
+}
+
+fn brute_dfs(adj: ref Vec[Vec[i64]],
+        cs: ref Vec[char],
+        path: mut ref Vec[i64],
+        seen: mut ref Vec[bool],
+        best: mut ref i64) {
+    let mut pal = true;
+    for i in 0..path.len() / 2 {
+        if cs[path[i]]
+                != cs[path[path.len() - 1 - i]] {
+            pal = false;
+        }
+    }
+    if pal and path.len() > *best {
+        *best = path.len();
+    }
+    let last = path[path.len() - 1];
+    for wi in 0..adj[last].len() {
+        let w = adj[last][wi];
+        if not seen[w] {
+            seen[w] = true;
+            path.push(w);
+            brute_dfs(adj, cs, mut path,
+                mut seen, mut best);
+            path.pop();
+            seen[w] = false;
+        }
+    }
+}
+
+fn max_len_brute(n: i64,
+        edges: Vec[Vec[i64]],
+        label: String) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    let cs: Vec[char] = label.chars().collect();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut best: i64 = 0;
+    for s in 0..n {
+        let mut path: Vec[i64] = [s];
+        let mut seen: Vec[bool] =
+            Vec.filled(n, false);
+        seen[s] = true;
+        brute_dfs(adj, cs, mut path,
+            mut seen, mut best);
+    }
+    best
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64, n: i64,
+        alpha_size: i64, edge_pct: i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut label: String = "";
+    for _i in 0..n {
+        let d = next_random(mut seed)
+            % alpha_size;
+        label.push(alpha.char_at(d).unwrap());
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            if next_random(mut seed) % 100
+                    < edge_pct {
+                edges.push([i, j]);
+            }
+        }
+    }
+    (n, edges, label)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    gen_case(mut seed, 10, 3, 30)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], String) {
+    let n = 1 + next_random(mut seed) % 8;
+    gen_case(mut seed, n, 3, 35)
+}
+
+fn oracle_choose(mat: ref Vec[bool],
+        cs: ref Vec[char], n: i64,
+        mask: i64, target: i64,
+        order: mut ref Vec[i64],
+        used: mut ref Vec[bool],
+        best: mut ref i64) {
+    if order.len() == target {
+        let mut ok = true;
+        for i in 0..target - 1 {
+            if not mat[order[i] * n
+                    + order[i + 1]] {
+                ok = false;
+            }
+        }
+        for i in 0..target / 2 {
+            if cs[order[i]]
+                    != cs[order[target - 1 - i]] {
+                ok = false;
+            }
+        }
+        if ok and target > *best {
+            *best = target;
+        }
+        return;
+    }
+    for w in 0..n {
+        if mask & (1 << w) != 0
+                and not used[w] {
+            used[w] = true;
+            order.push(w);
+            oracle_choose(mat, cs, n, mask,
+                target, mut order,
+                mut used, mut best);
+            order.pop();
+            used[w] = false;
+        }
+    }
+}
+
+fn oracle(n: i64, edges: Vec[Vec[i64]],
+        label: String) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    let cs: Vec[char] = label.chars().collect();
+    let mut mat: Vec[bool] =
+        Vec.filled(n * n, false);
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        mat[u * n + v] = true;
+        mat[v * n + u] = true;
+    }
+    let mut best: i64 = 0;
+    for mask in 1..(1 << n) {
+        let mut target: i64 = 0;
+        for i in 0..n {
+            if mask & (1 << i) != 0 {
+                target += 1;
+            }
+        }
+        if target > best {
+            let mut order: Vec[i64] = [];
+            let mut used: Vec[bool] =
+                Vec.filled(n, false);
+            oracle_choose(mat, cs, n, mask,
+                target, mut order,
+                mut used, mut best);
+        }
+    }
+    best
+}
+
+fn theoretical_max(label: String) -> i64 {
+    let mut count: Vec[i64] =
+        Vec.filled(26, 0);
+    for c in label.chars() {
+        count[(c as i64) - 97] += 1;
+    }
+    let mut total: i64 = 0;
+    let mut odd = false;
+    for i in 0..26 {
+        total += (count[i] / 2) * 2;
+        if count[i] % 2 == 1 {
+            odd = true;
+        }
+    }
+    if odd {
+        total += 1;
+    }
+    total
+}
+
+fn complete_edges(n: i64)
+        -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            edges.push([i, j]);
+        }
+    }
+    edges
+}
+
+fn path_edges(n: i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n - 1 {
+        edges.push([i, i + 1]);
+    }
+    edges
+}
+
+fn rotated_label(label: String,
+        shift: i64) -> String {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut out: String = "";
+    for c in label.chars() {
+        let d = ((c as i64) - 97 + shift) % 26;
+        out.push(alpha.char_at(d).unwrap());
+    }
+    out
+}
+
+fn repeated_label(n: i64, c: char)
+        -> String {
+    let mut out: String = "";
+    for _i in 0..n {
+        out.push(c);
+    }
+    out
+}
+
+fn prefix_label(n: i64) -> String {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut out: String = "";
+    for i in 0..n {
+        out.push(alpha.char_at(i).unwrap());
+    }
+    out
+}
+
+fn swapped_edges(edges: Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len();
+    while i > 0 {
+        i -= 1;
+        out.push([edges[i][1], edges[i][0]]);
+    }
+    out
+}
+
+fn reversed_case(n: i64,
+        edges: Vec[Vec[i64]], label: String)
+        -> (i64, Vec[Vec[i64]], String) {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..edges.len() {
+        out.push([n - 1 - edges[i][0],
+            n - 1 - edges[i][1]]);
+    }
+    let rev: String =
+        label.chars().rev().collect();
+    (n, out, rev)
+}
+
+fn valid_case(n: i64, edges: Vec[Vec[i64]],
+        label: String) -> bool {
+    if label.len() != n {
+        return false;
+    }
+    for c in label.chars() {
+        let code = c as i64;
+        if code < 97 or code > 122 {
+            return false;
+        }
+    }
+    for i in 0..edges.len() {
+        if edges[i].len() != 2 {
+            return false;
+        }
+        let u = edges[i][0];
+        let v = edges[i][1];
+        if u < 0 or v >= n or u >= v {
+            return false;
+        }
+        for j in i + 1..edges.len() {
+            if edges[j][0] == u
+                    and edges[j][1] == v {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, edges: Vec[Vec[i64]],
+        label: String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges,
+        label);
+    expect(max_len(n, edges,
+            label) == want,
+        mut checks, mut failures);
+    expect(Solution.max_len(n, edges,
+            label) == want,
+        mut checks, mut failures);
+    expect(max_len_brute(n, edges, label)
+            == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(max_len(3, [[0, 1], [1, 2]],
+            "aba") == 3,
+        mut checks, mut failures);
+    expect(max_len(3, [[0, 1], [0, 2]],
+            "abc") == 1,
+        mut checks, mut failures);
+    expect(max_len(4,
+            [[0, 2], [0, 3], [3, 1]],
+            "bbac") == 3,
+        mut checks, mut failures);
+    // P18: the structured harness
+    // cases, all arms against the
+    // oracle, and the star answers
+    // against the known list.
+    let cases: Vec[(i64, Vec[Vec[i64]],
+            String)] = [
+        (3, [[0, 1], [1, 2]], "aba"),
+        (3, [[0, 1], [0, 2]], "abc"),
+        (4, [[0, 2], [0, 3], [3, 1]],
+            "bbac"),
+        (1, [], "a"),
+        (0, [], ""),
+        (2, [[0, 1]], "aa"),
+        (2, [[0, 1]], "ab"),
+        (2, [], "aa"),
+        (4, [[0, 1], [1, 2], [2, 3]],
+            "abca"),
+        (4, [[0, 1], [1, 2], [2, 3]],
+            "abba"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4]], "abcba"),
+        (4, [[0, 1], [0, 2], [0, 3],
+            [1, 2], [1, 3], [2, 3]],
+            "aabb"),
+        (4, [[0, 1], [0, 2], [0, 3],
+            [1, 2], [1, 3], [2, 3]],
+            "aaab"),
+        (5, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [1, 2], [1, 3],
+            [1, 4], [2, 3], [2, 4],
+            [3, 4]], "abcab"),
+        (4, [[0, 1], [0, 2], [0, 3]],
+            "baab"),
+        (4, [[0, 1], [1, 2], [2, 3],
+            [3, 0]], "abac"),
+        (7, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6]],
+            "aaabaaa"),
+        (6, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5]], "abccbx"),
+        (4, [[0, 1], [2, 3]], "abba"),
+        (4, [[0, 1], [2, 3]], "aaaa"),
+        (6, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5], [1, 2],
+            [1, 3], [1, 4], [1, 5],
+            [2, 3], [2, 4], [2, 5],
+            [3, 4], [3, 5], [4, 5]],
+            "aaaaab"),
+        (6, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5]], "abcddc"),
+        (8, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6],
+            [6, 7]], "abcaabca"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [0, 4]], "aaaba"),
+        (3, [[0, 1], [1, 2], [0, 2]],
+            "aab"),
+        (3, [[0, 1], [1, 2], [0, 2]],
+            "abc"),
+        (4, [[0, 1], [0, 2], [1, 3],
+            [2, 3]], "abba"),
+        (7, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5], [0, 6],
+            [1, 2], [1, 3], [1, 4],
+            [1, 5], [1, 6], [2, 3],
+            [2, 4], [2, 5], [2, 6],
+            [3, 4], [3, 5], [3, 6],
+            [4, 5], [4, 6], [5, 6]],
+            "aabbccd"),
+        (7, [[0, 1], [1, 2], [2, 3],
+            [3, 4], [4, 5], [5, 6]],
+            "aaaaaaa"),
+        (6, [[0, 1], [0, 2], [0, 3],
+            [0, 4], [0, 5]], "ababaa"),
+        (4, [[0, 1], [2, 3], [1, 2]],
+            "baab"),
+        (5, [[0, 1], [1, 2], [2, 3],
+            [3, 4]], "ababa"),
+    ];
+    let want: Vec[i64] = [
+        3, 1, 3, 1, 0, 2, 1, 1, 1, 4,
+        5, 4, 3, 5, 3, 3, 7, 4, 1, 2,
+        5, 4, 2, 5, 3, 1, 3, 7, 7, 3,
+        4, 5,
+    ];
+    for i in 0..cases.len() {
+        expect(max_len(cases[i].0,
+                cases[i].1.clone(),
+                cases[i].2.clone())
+                == want[i],
+            mut checks, mut failures);
+        check_case(cases[i].0,
+            cases[i].1.clone(),
+            cases[i].2.clone(),
+            mut checks, mut failures);
+    }
+    // P19: the 200 constructed big
+    // cases, arms against each
+    // other, folding to the harness
+    // big checksum. The oracle is
+    // factorial and does not run
+    // at n = 10.
+    let mut seed = 3615;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        let star = max_len(c.0, c.1,
+            c.2);
+        expect(star == Solution.max_len(c.0,
+                c.1, c.2)
+            and star == max_len_brute(c.0,
+                c.1, c.2),
+            mut checks, mut failures);
+        big_fold = fold(big_fold, star);
+    }
+    expect(big_fold == 26210021,
+        mut checks, mut failures);
+    // P20: exhaustive -- every graph
+    // on 4 nodes (64 edge subsets of
+    // the 6 pairs) with every
+    // labelling over {a, b} (16), all
+    // three arms against the oracle.
+    let pairs4: Vec[(i64, i64)] = [
+        (0, 1), (0, 2), (0, 3),
+        (1, 2), (1, 3), (2, 3),
+    ];
+    let ab: Vec[char] = ['a', 'b'];
+    for graph in 0..64 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..6 {
+            if graph & (1 << i) != 0 {
+                edges.push([pairs4[i].0,
+                    pairs4[i].1]);
+            }
+        }
+        for code in 0..16 {
+            let mut label: String = "";
+            let mut t = code;
+            for _pos in 0..4 {
+                label.push(ab[t % 2]);
+                t /= 2;
+            }
+            check_case(4, edges,
+                label, mut checks,
+                mut failures);
+        }
+    }
+    // P20 (continued): sampled sweep
+    // on 5 nodes -- 32 graphs spread
+    // over the 1024 graph codes,
+    // every labelling over {a, b}.
+    let pairs5: Vec[(i64, i64)] = [
+        (0, 1), (0, 2), (0, 3), (0, 4),
+        (1, 2), (1, 3), (1, 4), (2, 3),
+        (2, 4), (3, 4),
+    ];
+    for g in 0..32 {
+        let graph = g * 32 + 7;
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..10 {
+            if graph & (1 << i) != 0 {
+                edges.push([pairs5[i].0,
+                    pairs5[i].1]);
+            }
+        }
+        for code in 0..32 {
+            let mut label: String = "";
+            let mut t = code;
+            for _pos in 0..5 {
+                label.push(ab[t % 2]);
+                t /= 2;
+            }
+            check_case(5, edges,
+                label, mut checks,
+                mut failures);
+        }
+    }
+    let mut seed2 = 3615;
+    let mut check_star: i64 = 0;
+    let mut sub_oracle: i64 = 0;
+    let mut sub_star: i64 = 0;
+    let mut ones: i64 = 0;
+    let mut ge3: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        let n = c.0;
+        let edges = c.1;
+        let label = c.2;
+        let star = max_len(n, edges,
+            label);
+        let sol = Solution.max_len(n,
+            edges, label);
+        let brute = max_len_brute(n,
+            edges, label);
+        if star == 1 {
+            ones += 1;
+        }
+        if star >= 3 {
+            ge3 += 1;
+        }
+        // P4: the arms agree.
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is in bounds.
+        expect(star >= 1 and star <= n,
+            mut checks, mut failures);
+        // P7: the label counts bound
+        // any palindrome.
+        expect(star
+                <= theoretical_max(
+                    label),
+            mut checks, mut failures);
+        // P8: renaming the alphabet
+        // changes nothing.
+        expect(max_len(n, edges,
+                rotated_label(label, 5))
+                == star,
+            mut checks, mut failures);
+        // P9: edge order and endpoint
+        // order change nothing.
+        expect(max_len(n,
+                swapped_edges(edges),
+                label) == star,
+            mut checks, mut failures);
+        // P10: relabelling nodes in
+        // reverse order changes
+        // nothing.
+        let rc = reversed_case(n,
+            edges, label);
+        expect(max_len(rc.0, rc.1, rc.2)
+                == star,
+            mut checks, mut failures);
+        // P11: an extra isolated node
+        // changes nothing.
+        expect(max_len(n + 1, edges,
+                label.clone() + "z") == star,
+            mut checks, mut failures);
+        // P12: on a complete graph the
+        // label-count bound is exact.
+        expect(max_len(n, complete_edges(n),
+                label)
+                == theoretical_max(
+                    label),
+            mut checks, mut failures);
+        // P13: all one label on a path
+        // uses every node.
+        expect(max_len(n, path_edges(n),
+                repeated_label(n, 'a')) == n,
+            mut checks, mut failures);
+        // P14: all distinct labels
+        // answer 1 on any graph.
+        expect(max_len(n, edges,
+                prefix_label(n)) == 1,
+            mut checks, mut failures);
+        // P16: the star arm is
+        // deterministic.
+        expect(max_len(n, edges,
+                label) == star,
+            mut checks, mut failures);
+        // P17: the generated case is
+        // in the valid domain.
+        expect(valid_case(n, edges,
+                label),
+            mut checks, mut failures);
+        // P1-P3: arms against the
+        // oracle where it is feasible
+        // (n <= 6), folding both
+        // checksums over that subset.
+        if n <= 6 {
+            let want = oracle(n,
+                edges, label);
+            expect(star == want,
+                mut checks, mut failures);
+            expect(sol == want,
+                mut checks, mut failures);
+            expect(brute == want,
+                mut checks, mut failures);
+            sub_oracle = fold(sub_oracle, want);
+            sub_star = fold(sub_star, star);
+        }
+        check_star = fold(check_star, star);
+    }
+    // P15: the star checksum over
+    // the 1000 random cases is the
+    // harness checksum, and the
+    // oracle and star checksums
+    // agree over the n <= 6 subset.
+    expect(check_star == 709450584,
+        mut checks, mut failures);
+    expect(sub_oracle == sub_star,
+        mut checks, mut failures);
+    // P21: answers of 1 and answers
+    // of at least 3 both actually
+    // occur among the random cases.
+    expect(ones > 0, mut checks,
+        mut failures);
+    expect(ge3 > 0, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check_star}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
