@@ -1,0 +1,724 @@
+// LeetCode #3544: Subtree Inversion
+// Sum -- differential test of the
+// three arms against an independent
+// oracle, with fifteen more
+// properties. Cases are 1000 random
+// trees from the LCG (seed 3544),
+// generated exactly as in the arms'
+// harness: n in 1..=10, each node i
+// >= 1 drawing its parent in 0..i,
+// values in -10..=10, k in 1..=5.
+// The oracle looks downward instead
+// of upward: for each node it
+// computes two profiles indexed by
+// t, the distance from the node down
+// to the nearest inverted node in
+// its subtree (t = k means none
+// within k - 1 edges). One profile
+// holds the best subtree total for
+// each t under even incoming parity,
+// the other the worst, because a
+// parent that inverts turns a
+// child's best into the negation of
+// its worst. Inverting the node
+// fills t = 0 and forces every child
+// to t >= k - 1; not inverting
+// merges the children's profiles by
+// the minimum t among them. No since
+// or cooldown state (the star and
+// Solution arms), no subset
+// enumeration (the brute arm).
+
+// ---- subtree_inversion.kara ----
+
+// LeetCode #3544: Subtree Inversion
+// Sum -- the star arm: memoized DFS
+// over (node, since, parity). since
+// is the distance from node up to
+// the nearest inverted ancestor,
+// capped at k, so since == k means
+// "no inverted ancestor within
+// reach" and inverting node is legal
+// exactly then; parity is whether
+// the inverted ancestors flip node's
+// own value. Not inverting passes
+// min(k, since + 1) and the same
+// parity to the children; inverting
+// (only when since == k) flips the
+// parity and resets since to min(k,
+// 1) for the children, since node
+// itself is now the nearest inverted
+// ancestor, one edge above them. The
+// answer is the state at the root
+// with since == k and even parity.
+// There are n * (k + 1) * 2 states,
+// each summing over its children
+// once, so O(n * k) time and space;
+// the recursion depth is the tree
+// height.
+
+fn a0_best_subtree(node: i64, parent: i64,
+        since: i64, parity: i64,
+        adj: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64,
+        memo: mut ref Vec[i64],
+        seen: mut ref Vec[bool]) -> i64 {
+    let idx = (node * (k + 1) + since) * 2
+        + parity;
+    if seen[idx] {
+        return memo[idx];
+    }
+    let own = if parity == 1 {
+        0 - nums[node]
+    } else {
+        nums[node]
+    };
+    let child_since = (since + 1).min(k);
+    let mut best = own;
+    for nb in adj[node].iter() {
+        if *nb != parent {
+            best += a0_best_subtree(*nb, node,
+                child_since, parity, adj, nums,
+                k, mut memo, mut seen);
+        }
+    }
+    if since >= k {
+        let inv_since = 1.min(k);
+        let mut flipped = 0 - own;
+        for nb in adj[node].iter() {
+            if *nb != parent {
+                flipped += a0_best_subtree(*nb,
+                    node, inv_since, 1 - parity,
+                    adj, nums, k, mut memo,
+                    mut seen);
+            }
+        }
+        if flipped > best {
+            best = flipped;
+        }
+    }
+    memo[idx] = best;
+    seen[idx] = true;
+    best
+}
+
+fn a0_subtree_inversion_sum(
+        edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut memo = Vec.filled(n * (k + 1) * 2, 0);
+    let mut seen =
+        Vec.filled(n * (k + 1) * 2, false);
+    a0_best_subtree(0, 0 - 1, k, 0, adj, nums, k,
+        mut memo, mut seen)
+}
+
+
+// ---- subtree_inversion_solution.kara ----
+
+// LeetCode #3544: Subtree Inversion
+// Sum -- the Solution arm: an
+// iterative postorder DP table, no
+// recursion. The state is (node,
+// cooldown, parity), where cooldown
+// in 0..k is how many more edges
+// must pass before an inversion is
+// allowed again: cooldown == 0 means
+// node may invert, and inverting
+// sets the children's cooldown to k
+// - 1 (they are one edge below an
+// inverted node, so the next
+// inversion on their path is at
+// least k - 1 edges further down),
+// while not inverting ticks the
+// cooldown down toward 0. Nodes are
+// listed parent-first by walking the
+// adjacency from the root (the order
+// list doubles as the queue), then
+// the table is filled in reverse
+// order, so every child row is final
+// before its parent reads it. The
+// answer is the root row at cooldown
+// 0, even parity. O(n * k) time and
+// space, and a chain of 50000 nodes
+// costs no call stack. k is raised
+// to at least 1: at k = 0 the
+// spacing rule binds nothing,
+// exactly as at k = 1, since
+// distinct nodes are at distance at
+// least 1.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn subtree_inversion_sum(
+            edges: ref Vec[Vec[i64]],
+            nums: ref Vec[i64],
+            k: i64) -> i64 {
+        let kk = k.max(1);
+        let n = nums.len();
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut parent = Vec.filled(n, 0 - 1);
+        let mut order: Vec[i64] = [0];
+        let mut head = 0;
+        while head < order.len() {
+            let node = order[head];
+            head += 1;
+            for nb in adj[node].iter() {
+                if *nb != parent[node] {
+                    parent[*nb] = node;
+                    order.push(*nb);
+                }
+            }
+        }
+        let mut dp = Vec.filled(n * kk * 2, 0);
+        let mut at = order.len();
+        while at > 0 {
+            at -= 1;
+            let node = order[at];
+            for cooldown in 0..kk {
+                for parity in 0..2 {
+                    let own = if parity == 1 {
+                        0 - nums[node]
+                    } else {
+                        nums[node]
+                    };
+                    let child_cd =
+                        (cooldown - 1).max(0);
+                    let mut best = own;
+                    for nb in adj[node].iter() {
+                        if *nb != parent[node] {
+                            best += dp[(*nb * kk
+                                + child_cd) * 2
+                                + parity];
+                        }
+                    }
+                    if cooldown == 0 {
+                        let mut flipped = 0 - own;
+                        for nb in adj[node].iter() {
+                            if *nb != parent[node] {
+                                flipped += dp[(*nb
+                                    * kk + kk - 1)
+                                    * 2
+                                    + (1 - parity)];
+                            }
+                        }
+                        if flipped > best {
+                            best = flipped;
+                        }
+                    }
+                    dp[(node * kk + cooldown) * 2
+                        + parity] = best;
+                }
+            }
+        }
+        dp[0]
+    }
+}
+
+
+// ---- subtree_inversion_brute.kara ----
+
+// LeetCode #3544: Subtree Inversion
+// Sum -- the brute arm: the
+// statement literally. Every subset
+// of nodes is enumerated as a
+// bitmask; for each one the nodes
+// are walked parent-first (the order
+// list from the root doubles as the
+// queue), carrying each node's flip
+// parity (its parent's parity,
+// toggled when the node itself is in
+// the subset) and its distance to
+// the nearest chosen ancestor. A
+// subset is rejected the moment a
+// chosen node sits less than k edges
+// below a chosen ancestor, and an
+// accepted subset scores the sum of
+// the values under their parities.
+// No memo, no sharing between
+// subsets: 2^n subsets at O(n) each,
+// which is why the harness keeps its
+// trees small.
+
+fn a2_subtree_inversion_sum_brute(
+        edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, 0 - 1);
+    let mut order: Vec[i64] = [0];
+    let mut head = 0;
+    while head < order.len() {
+        let node = order[head];
+        head += 1;
+        for nb in adj[node].iter() {
+            if *nb != parent[node] {
+                parent[*nb] = node;
+                order.push(*nb);
+            }
+        }
+    }
+    let mut bound: i64 = 0;
+    for v in nums.iter() {
+        bound += (*v).abs();
+    }
+    let mut best = 0 - bound - 1;
+    let mut parity = Vec.filled(n, 0);
+    let mut dist = Vec.filled(n, n + k + 1);
+    for mask in 0..(1 << n) {
+        let mut ok = true;
+        let mut total: i64 = 0;
+        for node in order.iter() {
+            let sel = (mask >> *node) & 1;
+            let p = parent[*node];
+            if p >= 0 {
+                if sel == 1 and dist[p] + 1 < k {
+                    ok = false;
+                    break;
+                }
+                parity[*node] = parity[p] ^ sel;
+            } else {
+                parity[*node] = sel;
+            }
+            if sel == 1 {
+                dist[*node] = 0;
+            } else if p >= 0 {
+                dist[*node] = dist[p] + 1;
+            } else {
+                dist[*node] = n + k + 1;
+            }
+            total += if parity[*node] == 1 {
+                0 - nums[*node]
+            } else {
+                nums[*node]
+            };
+        }
+        if ok and total > best {
+            best = total;
+        }
+    }
+    best
+}
+
+
+// ---- oracle and helpers ----
+
+// Profile oracle: (mx, mn) for the
+// subtree at node, indexed by t in
+// 0..=k, the distance down to the
+// nearest inverted node in the
+// subtree, capped at k. mx[t] is the
+// largest subtree total with that
+// nearest distance under even
+// incoming parity, mn[t] the
+// smallest; unreachable t (a leaf
+// has no t strictly between 0 and k)
+// keeps the sentinel. Inverting node
+// fills t = 0: children must sit at
+// t >= k - 1, and their flipped
+// parity turns mx into the negation
+// of mn and vice versa. Not
+// inverting merges children by m,
+// the minimum capped child t, and
+// lands at t = m + 1.
+fn oracle_profiles(node: i64, parent: i64,
+        adj: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64)
+        -> (Vec[i64], Vec[i64]) {
+    let inf: i64 = 400000000000000;
+    let mut child_mxs: Vec[Vec[i64]] = [];
+    let mut child_mns: Vec[Vec[i64]] = [];
+    for nb in adj[node].iter() {
+        if *nb != parent {
+            let (cmx, cmn) = oracle_profiles(
+                *nb, node, adj, nums, k);
+            child_mxs.push(cmx);
+            child_mns.push(cmn);
+        }
+    }
+    let mut mx = Vec.filled(k + 1, 0 - inf);
+    let mut mn = Vec.filled(k + 1, inf);
+    let mut sel_mx = 0 - nums[node];
+    let mut sel_mn = 0 - nums[node];
+    for ci in 0..child_mxs.len() {
+        let mut up = 0 - inf;
+        let mut down = inf;
+        for t in k - 1..k + 1 {
+            if child_mns[ci][t] < inf / 2
+                    and 0 - child_mns[ci][t]
+                        > up {
+                up = 0 - child_mns[ci][t];
+            }
+            if child_mxs[ci][t] > 0 - inf / 2
+                    and 0 - child_mxs[ci][t]
+                        < down {
+                down = 0 - child_mxs[ci][t];
+            }
+        }
+        sel_mx += up;
+        sel_mn += down;
+    }
+    mx[0] = sel_mx;
+    mn[0] = sel_mn;
+    let mut dmx = Vec.filled(k, 0 - inf);
+    let mut dmn = Vec.filled(k, inf);
+    dmx[k - 1] = nums[node];
+    dmn[k - 1] = nums[node];
+    for ci in 0..child_mxs.len() {
+        let mut cap_mx = Vec.filled(k, 0 - inf);
+        let mut cap_mn = Vec.filled(k, inf);
+        for t in 0..k + 1 {
+            let mc = t.min(k - 1);
+            if child_mxs[ci][t] > cap_mx[mc] {
+                cap_mx[mc] = child_mxs[ci][t];
+            }
+            if child_mns[ci][t] < cap_mn[mc] {
+                cap_mn[mc] = child_mns[ci][t];
+            }
+        }
+        let mut ndmx = Vec.filled(k, 0 - inf);
+        let mut ndmn = Vec.filled(k, inf);
+        for m in 0..k {
+            for mc in 0..k {
+                let nm = m.min(mc);
+                if dmx[m] > 0 - inf / 2
+                        and cap_mx[mc]
+                            > 0 - inf / 2
+                        and dmx[m] + cap_mx[mc]
+                            > ndmx[nm] {
+                    ndmx[nm] = dmx[m] + cap_mx[mc];
+                }
+                if dmn[m] < inf / 2
+                        and cap_mn[mc] < inf / 2
+                        and dmn[m] + cap_mn[mc]
+                            < ndmn[nm] {
+                    ndmn[nm] = dmn[m] + cap_mn[mc];
+                }
+            }
+        }
+        dmx = ndmx;
+        dmn = ndmn;
+    }
+    for m in 0..k {
+        if dmx[m] > 0 - inf / 2 {
+            mx[m + 1] = dmx[m];
+        }
+        if dmn[m] < inf / 2 {
+            mn[m + 1] = dmn[m];
+        }
+    }
+    (mx, mn)
+}
+
+fn oracle(edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let (mx, _mn) =
+        oracle_profiles(0, 0 - 1, adj, nums, k);
+    let mut best = mx[0];
+    for t in 1..k + 1 {
+        if mx[t] > best {
+            best = mx[t];
+        }
+    }
+    best
+}
+
+// Every value mapped by a sign
+// choice: mode 0 doubles, mode 1
+// zeroes, mode 2 takes absolute
+// values, mode 3 negates the
+// absolute values.
+fn mapped_nums(nums: ref Vec[i64], mode: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for v in nums.iter() {
+        if mode == 0 {
+            out.push(2 * *v);
+        } else if mode == 1 {
+            out.push(0);
+        } else if mode == 2 {
+            out.push((*v).abs());
+        } else {
+            out.push(0 - (*v).abs());
+        }
+    }
+    out
+}
+
+// The same tree with the root fixed
+// and every other label i sent to n
+// - i: a relabelling, so the answer
+// is the same.
+fn relabelled(edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64])
+        -> (Vec[Vec[i64]], Vec[i64]) {
+    let n = nums.len();
+    let mut perm = Vec.filled(n, 0);
+    for i in 1..n {
+        perm[i] = n - i;
+    }
+    let mut out_edges: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out_edges.push([perm[e[0]], perm[e[1]]]);
+    }
+    let mut out_nums = Vec.filled(n, 0);
+    for i in 0..n {
+        out_nums[perm[i]] = nums[i];
+    }
+    (out_edges, out_nums)
+}
+
+// The best total from inverting at
+// most one node: the plain total, or
+// the total with one subtree's
+// contribution negated.
+fn best_single(edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent = Vec.filled(n, 0 - 1);
+    let mut order: Vec[i64] = [0];
+    let mut head = 0;
+    while head < order.len() {
+        let node = order[head];
+        head += 1;
+        for nb in adj[node].iter() {
+            if *nb != parent[node] {
+                parent[*nb] = node;
+                order.push(*nb);
+            }
+        }
+    }
+    let mut sub: Vec[i64] = [];
+    for v in nums.iter() {
+        sub.push(*v);
+    }
+    let mut at = order.len();
+    while at > 0 {
+        at -= 1;
+        let node = order[at];
+        if parent[node] >= 0 {
+            sub[parent[node]] += sub[node];
+        }
+    }
+    let total = sub[0];
+    let mut best = total;
+    for u in 0..n {
+        let cand = total - 2 * sub[u];
+        if cand > best {
+            best = cand;
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 10;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        edges.push([parent, i]);
+    }
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 21 - 10);
+    }
+    let k = 1 + next_random(mut seed) % 5;
+    (edges, nums, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3544;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (edges, nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(edges, nums, k);
+        let a0 = a0_subtree_inversion_sum(
+            edges, nums, k);
+        let a1 = Solution1.subtree_inversion_sum(
+            edges, nums, k);
+        let a2 = a2_subtree_inversion_sum_brute(
+            edges, nums, k);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let mut sum_abs: i64 = 0;
+        let mut total: i64 = 0;
+        for v in nums.iter() {
+            sum_abs += (*v).abs();
+            total += *v;
+        }
+        // P2 no choice beats flipping every
+        // value to its absolute value, and
+        // the answer is never negative.
+        t.yes(want <= sum_abs);
+        t.yes(want >= 0);
+        // P3 at k = 1 every pair of distinct
+        // nodes is far enough apart, so each
+        // negative value flips alone.
+        t.eq(a0_subtree_inversion_sum(
+            edges, nums, 1), sum_abs);
+        // P4 once k passes the height, no
+        // ancestor pair may both invert, and
+        // raising k further changes nothing.
+        t.eq(a0_subtree_inversion_sum(
+            edges, nums, n + 1),
+            a0_subtree_inversion_sum(
+                edges, nums, n + 2));
+        // P5 a larger k only forbids more
+        // subsets, a smaller k fewer.
+        t.yes(a0_subtree_inversion_sum(
+            edges, nums, k + 1) <= want);
+        t.yes(a0_subtree_inversion_sum(
+            edges, nums, (k - 1).max(1))
+            >= want);
+        // P6 doubling every value doubles
+        // every subset's total.
+        let doubled = mapped_nums(nums, 0);
+        t.eq(a0_subtree_inversion_sum(
+            edges, doubled, k), 2 * want);
+        // P7 all zeroes answer 0.
+        let zeroes = mapped_nums(nums, 1);
+        t.eq(Solution1.subtree_inversion_sum(
+            edges, zeroes, k), 0);
+        // P8 all nonnegative: invert nothing.
+        let absvals = mapped_nums(nums, 2);
+        t.eq(a0_subtree_inversion_sum(
+            edges, absvals, k), sum_abs);
+        // P9 all nonpositive: invert the
+        // root and flip everything at once.
+        let negabs = mapped_nums(nums, 3);
+        t.eq(Solution1.subtree_inversion_sum(
+            edges, negabs, k), sum_abs);
+        // P10 an extra zero leaf on the root
+        // changes nothing.
+        let mut leaf_edges: Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            leaf_edges.push([e[0], e[1]]);
+        }
+        leaf_edges.push([0, n]);
+        let mut leaf_nums: Vec[i64] = [];
+        for v in nums.iter() {
+            leaf_nums.push(*v);
+        }
+        leaf_nums.push(0);
+        t.eq(Solution1.subtree_inversion_sum(
+            leaf_edges, leaf_nums, k), want);
+        // P11 relabelling away from the root
+        // changes nothing.
+        let (re_edges, re_nums) =
+            relabelled(edges, nums);
+        t.eq(a0_subtree_inversion_sum(
+            re_edges, re_nums, k), want);
+        // P12 the three examples, on every
+        // arm.
+        let ex1: Vec[Vec[i64]] = [[0, 1],
+            [0, 2], [1, 3], [1, 4], [2, 5],
+            [2, 6]];
+        let ex1_nums: Vec[i64] =
+            [4, 0 - 8, 0 - 6, 3, 7, 0 - 2, 5];
+        let ex2: Vec[Vec[i64]] = [[0, 1],
+            [1, 2], [2, 3], [3, 4]];
+        let ex2_nums: Vec[i64] =
+            [0 - 1, 3, 0 - 2, 4, 0 - 5];
+        let ex3: Vec[Vec[i64]] =
+            [[0, 1], [0, 2]];
+        let ex3_nums: Vec[i64] =
+            [0, 0 - 1, 0 - 2];
+        t.eq(a0_subtree_inversion_sum(
+            ex1, ex1_nums, 2), 27);
+        t.eq(Solution1.subtree_inversion_sum(
+            ex1, ex1_nums, 2), 27);
+        t.eq(a2_subtree_inversion_sum_brute(
+            ex1, ex1_nums, 2), 27);
+        t.eq(a0_subtree_inversion_sum(
+            ex2, ex2_nums, 2), 9);
+        t.eq(Solution1.subtree_inversion_sum(
+            ex2, ex2_nums, 2), 9);
+        t.eq(a2_subtree_inversion_sum_brute(
+            ex2, ex2_nums, 2), 9);
+        t.eq(a0_subtree_inversion_sum(
+            ex3, ex3_nums, 3), 3);
+        t.eq(Solution1.subtree_inversion_sum(
+            ex3, ex3_nums, 3), 3);
+        t.eq(a2_subtree_inversion_sum_brute(
+            ex3, ex3_nums, 3), 3);
+        // P13 a single node answers its
+        // absolute value, on every arm.
+        let no_edges: Vec[Vec[i64]] = [];
+        let single: Vec[i64] = [nums[0]];
+        t.eq(a0_subtree_inversion_sum(
+            no_edges, single, k),
+            nums[0].abs());
+        let neg_seven: Vec[i64] = [0 - 7];
+        t.eq(Solution1.subtree_inversion_sum(
+            no_edges, neg_seven, 3), 7);
+        let seven: Vec[i64] = [7];
+        t.eq(a2_subtree_inversion_sum_brute(
+            no_edges, seven, 50), 7);
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        // P15 inverting at most one node is
+        // always available, so the answer is
+        // at least the best single inversion.
+        t.yes(want >= best_single(edges, nums));
+        // P16 the empty set and the root
+        // alone give the total and its
+        // negation.
+        t.yes(want >= total.abs());
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

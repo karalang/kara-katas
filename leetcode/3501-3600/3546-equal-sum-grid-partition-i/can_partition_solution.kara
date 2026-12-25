@@ -1,0 +1,217 @@
+// LeetCode #3546: Equal Sum Grid
+// Partition I -- the Solution arm: row
+// and column sums first, then a set of
+// prefixes. One pass builds the m row
+// sums and the n column sums; the total
+// is the sum of the row sums, and an odd
+// total answers false at once. Every
+// horizontal cut's top section is a
+// prefix of the row sums and every
+// vertical cut's left section is a prefix
+// of the column sums, so collect both
+// prefix lists into one Set -- excluding
+// each full prefix, since a cut must
+// leave both sections non-empty -- and
+// answer whether half the total is in the
+// set. Unlike the star arm's running
+// walks this never stops early: both sum
+// arrays and the whole prefix set are
+// built whatever the answer. O(m * n)
+// time, O(m + n) extra space; sums are
+// i64, since m * n <= 10^5 entries of up
+// to 10^5 reach 10^10 in total.
+
+struct Solution {}
+
+impl Solution {
+    fn can_partition(grid: ref Vec[Vec[i64]])
+            -> bool {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut row_sums = Vec.filled(m, 0);
+        let mut col_sums = Vec.filled(n, 0);
+        for i in 0..m {
+            for j in 0..n {
+                row_sums[i] += grid[i][j];
+                col_sums[j] += grid[i][j];
+            }
+        }
+        let mut total: i64 = 0;
+        for i in 0..m {
+            total += row_sums[i];
+        }
+        if total % 2 == 1 {
+            return false;
+        }
+        let mut prefixes: Set[i64] = Set.new();
+        let mut prefix: i64 = 0;
+        for i in 0..m - 1 {
+            prefix += row_sums[i];
+            prefixes.insert(prefix);
+        }
+        prefix = 0;
+        for j in 0..n - 1 {
+            prefix += col_sums[j];
+            prefixes.insert(prefix);
+        }
+        prefixes.contains(total / 2)
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples, then extras: a 1-row
+// grid cut after two cells and one with
+// an odd total, 1-column grids cut
+// between rows (one with an odd total),
+// a single cell (no cut leaves both
+// sections non-empty), all-ones, an odd
+// total, a vertical-only partition, an
+// even total with no working cut, a
+// diagonal-symmetric grid, tens, the
+// value maximum 100000 in a 1-row true
+// case and an odd 1-column case, a 1-row
+// grid whose half is no prefix, four 5s,
+// rows summing to 4, 6, 10, and a 4x3
+// all-ones grid, in order:
+// 1 0 1 0 1 1 0 0 1 0 1 0 1 0 1 0 0 1
+// 1 1. Then a big case (below) and 1000
+// random cases from the LCG (seed 3546).
+// Answers fold into checksums as bits:
+// check = (check * 131 + bit) %
+// 1000000007, with bit 1 for true and 0
+// for false.
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let mut bit: i64 = 0;
+    if got {
+        bit = 1;
+    }
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: m and n in 1..=6 drawn
+// first (so 1-row and 1-column grids
+// occur), then m * n entries in row-major
+// order, each 1..=3. Small entries keep
+// equal cuts common enough to exercise
+// the true path, and the small grid keeps
+// the brute arm's from-scratch section
+// sums feasible on the identical
+// generation.
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(
+                1 + next_random(mut seed) % 3);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+// The big case: 40 grids of 30x40 entries
+// 1..=9 from the LCG (seed 1234567, one
+// stream across all 40). Every fifth grid
+// (index 4, 9, ...) is planted: only its
+// top 15 rows are drawn and the bottom 15
+// are those rows mirrored back, so the
+// horizontal cut after row 15 certainly
+// partitions it. The other grids are
+// drawn whole and usually answer false,
+// by an odd total or by no prefix hitting
+// half. Large enough that the brute arm
+// sums each section from scratch over
+// 1200 cells for each of 69 cuts, small
+// enough for it to finish.
+fn big_grid(seed: mut ref i64, planted: bool)
+        -> Vec[Vec[i64]] {
+    let mut drawn = 30;
+    if planted {
+        drawn = 15;
+    }
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..drawn {
+        let mut row: Vec[i64] = [];
+        for _j in 0..40 {
+            row.push(
+                1 + next_random(mut seed) % 9);
+        }
+        grid.push(row);
+    }
+    if planted {
+        for i in 0..15 {
+            let mut row: Vec[i64] = [];
+            for j in 0..40 {
+                row.push(grid[14 - i][j]);
+            }
+            grid.push(row);
+        }
+    }
+    grid
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 4], [2, 3]],
+        [[1, 3], [2, 4]],
+        [[1, 2, 3]],
+        [[1, 2, 4]],
+        [[2], [2]],
+        [[1], [2], [3]],
+        [[1], [1], [1]],
+        [[5]],
+        [[1, 1], [1, 1]],
+        [[2, 1], [1, 1]],
+        [[1, 2], [4, 3]],
+        [[1, 2], [3, 4]],
+        [[3, 1], [1, 3]],
+        [[10, 20], [30, 40]],
+        [[100000, 100000]],
+        [[100000], [99999]],
+        [[1, 2, 3, 4]],
+        [[5, 5, 5, 5]],
+        [[2, 2], [3, 3], [5, 5]],
+        [[1, 1, 1], [1, 1, 1], [1, 1, 1],
+            [1, 1, 1]],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let mut bit: i64 = 0;
+        if Solution.can_partition(cases[i]) {
+            bit = 1;
+        }
+        shown.push(bit);
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big_seed = 1234567;
+    let mut big: i64 = 0;
+    for idx in 0..40 {
+        let grid = big_grid(mut big_seed,
+            idx % 5 == 4);
+        big = fold_check(big,
+            Solution.can_partition(grid));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3546;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        check = fold_check(check,
+            Solution.can_partition(grid));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

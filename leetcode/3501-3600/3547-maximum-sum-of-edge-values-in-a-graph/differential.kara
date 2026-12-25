@@ -1,0 +1,592 @@
+// LeetCode #3547: Maximum Sum of Edge
+// Values in a Graph -- differential
+// test of the three arms against an
+// independent oracle, with fourteen
+// more properties. The oracle is a
+// literal permutation enumeration: it
+// steps the values [1..n] through every
+// permutation in lexicographic order
+// (next-permutation) and scores each
+// complete assignment directly over
+// the edge list, sharing no path-or-
+// cycle, closed-form or pendulum
+// reasoning with any arm. Cases are
+// 1000 random connected path/cycle
+// graphs from the LCG (seed 3547),
+// generated exactly as in the arms'
+// harness (n in 1..=8, a cycle when
+// n >= 3 and the kind draw is 0 mod 3,
+// node order relabelled by a
+// Fisher-Yates shuffle), plus an
+// exhaustive sweep of every connected
+// shape with at most 8 nodes -- path
+// and cycle on 1..=8 nodes, each with
+// identity, reversed and rotated
+// labels -- each checked against the
+// oracle on all three arms.
+
+// ---- max_score.kara ----
+
+// LeetCode #3547: Maximum Sum of Edge
+// Values in a Graph -- the star arm:
+// closed form. The graph is connected
+// with degree at most 2, so it is a
+// single path (m = n - 1 edges) or a
+// single cycle (m = n edges, n >= 3).
+// With Q = 1^2 + ... + n^2 the maximum
+// score is Q - (2n - 1) on a path and
+// Q - (2n - 3) on a cycle: the pendulum
+// arrangement 1, 3, 5, ..., 6, 4, 2 along
+// the path makes the edge products
+// x * (x + 2) for x = 1..n - 2 plus
+// (n - 1) * n, which sums to Q - (2n - 1),
+// and closing the cycle joins the two
+// smallest values for 1 * 2 = 2 more.
+// Only n and the edge count are read, so
+// the arm is O(1) time and space. The
+// degenerate n = 1 (no edges) scores 0
+// and n = 2 (one edge) scores 2, as the
+// path formula gives.
+
+fn a0_max_score(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    let q = n * (n + 1) * (2 * n + 1) / 6;
+    if edges.len() == n {
+        return q - (2 * n - 3);
+    }
+    q - (2 * n - 1)
+}
+
+// ---- max_score_solution.kara ----
+
+// LeetCode #3547: Maximum Sum of Edge
+// Values in a Graph -- the Solution1
+// arm: constructive pendulum assignment.
+// The graph is connected with degree at
+// most 2, so it is one path or one
+// cycle. The arm walks it in order (from
+// an endpoint for a path, from anywhere
+// for a cycle) and fills the values
+// 1..n in from both ends of that order
+// -- 1 at one end, 2 at the other, 3
+// next to 1, and so on -- so the largest
+// values sit in the middle, adjacent to
+// each other, and the two smallest
+// values are the ends (joined by the
+// closing edge on a cycle). The answer
+// is then read off literally as the sum
+// over edges of the product of its
+// endpoint values, with no closed form
+// anywhere. O(n + m) time and space.
+
+fn a1_assign_pendulum(order: ref Vec[i64],
+        values: mut ref Vec[i64]) {
+    let mut left: i64 = 0;
+    let mut right = order.len() - 1;
+    let mut v: i64 = 1;
+    while left <= right {
+        values[order[left]] = v;
+        v += 1;
+        if left < right {
+            values[order[right]] = v;
+            v += 1;
+        }
+        left += 1;
+        right -= 1;
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_score(n: i64,
+            edges: ref Vec[Vec[i64]])
+            -> i64 {
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        // Start at an endpoint of the path
+        // (degree below 2); on a cycle every
+        // degree is 2 and node 0 will do.
+        let mut first: i64 = 0;
+        for node in 0..n {
+            if adj[node].len() < 2 {
+                first = node;
+            }
+        }
+        // Order the nodes by walking the
+        // path or cycle from `first`.
+        let mut order: Vec[i64] = [];
+        let mut prev: i64 = 0 - 1;
+        let mut cur = first;
+        for _step in 0..n {
+            order.push(cur);
+            let mut next: i64 = 0 - 1;
+            for nb in adj[cur].iter() {
+                if *nb != prev {
+                    next = *nb;
+                }
+            }
+            prev = cur;
+            cur = next;
+        }
+        let mut values = Vec.filled(n, 0);
+        a1_assign_pendulum(order, mut values);
+        let mut total: i64 = 0;
+        for e in edges.iter() {
+            total += values[e[0]]
+                * values[e[1]];
+        }
+        total
+    }
+}
+
+// ---- max_score_brute.kara ----
+
+// LeetCode #3547: Maximum Sum of Edge
+// Values in a Graph -- the brute arm:
+// the statement literally. Values
+// 1..n are assigned to nodes 0..n - 1
+// in order, every permutation is
+// tried by plain recursion, and the
+// score of a complete assignment is
+// accumulated edge by edge as the
+// second endpoint of each edge is
+// placed. The best score seen is the
+// answer. No path-or-cycle structure,
+// no closed form and no pendulum
+// arrangement is assumed, which is
+// what makes it a check on the other
+// arms; the cost is n! assignments,
+// so the harness keeps n <= 8.
+
+fn a2_assign_values(pos: i64, n: i64,
+        adj: ref Vec[Vec[i64]],
+        values: mut ref Vec[i64],
+        used: mut ref Vec[bool],
+        best: mut ref i64,
+        partial: i64) {
+    if pos == n {
+        if partial > *best {
+            *best = partial;
+        }
+        return;
+    }
+    for v in 1..n + 1 {
+        if used[v] {
+            continue;
+        }
+        used[v] = true;
+        values[pos] = v;
+        let mut add: i64 = 0;
+        for nb in adj[pos].iter() {
+            if *nb < pos {
+                add += v * values[*nb];
+            }
+        }
+        a2_assign_values(pos + 1, n, adj,
+            mut values, mut used, mut best,
+            partial + add);
+        used[v] = false;
+    }
+}
+
+fn a2_max_score_brute(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut values = Vec.filled(n, 0);
+    let mut used = Vec.filled(n + 1, false);
+    let mut best: i64 = 0;
+    a2_assign_values(0, n, adj, mut values,
+        mut used, mut best, 0);
+    best
+}
+
+// ---- oracle and helpers ----
+
+// Advance `values` to the next
+// lexicographic permutation in place;
+// false when it was the last one.
+fn next_permutation(values: mut ref Vec[i64])
+        -> bool {
+    let n = values.len();
+    let mut i = n - 2;
+    while i >= 0 and values[i] >= values[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while values[j] <= values[i] {
+        j -= 1;
+    }
+    let tmp = values[i];
+    values[i] = values[j];
+    values[j] = tmp;
+    let mut a = i + 1;
+    let mut b = n - 1;
+    while a < b {
+        let t = values[a];
+        values[a] = values[b];
+        values[b] = t;
+        a += 1;
+        b -= 1;
+    }
+    true
+}
+
+// Permutation oracle: score every
+// assignment of 1..n over the edge
+// list and keep the best.
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut values: Vec[i64] = [];
+    for v in 1..n + 1 {
+        values.push(v);
+    }
+    // Flat endpoint arrays, so scoring a
+    // permutation is one tight loop.
+    let mut us: Vec[i64] = [];
+    let mut vs: Vec[i64] = [];
+    for e in edges.iter() {
+        us.push(e[0]);
+        vs.push(e[1]);
+    }
+    let mut best: i64 = 0;
+    let mut more = true;
+    while more {
+        let mut score: i64 = 0;
+        for i in 0..us.len() {
+            score += values[us[i]]
+                * values[vs[i]];
+        }
+        if score > best {
+            best = score;
+        }
+        more = next_permutation(mut values);
+    }
+    best
+}
+
+// Node label at position i of a size-node
+// path or cycle: mode 0 is the identity,
+// mode 1 reverses the labels and mode 2
+// rotates them by one.
+fn label_of(i: i64, size: i64,
+        mode: i64) -> i64 {
+    if mode == 1 {
+        return size - 1 - i;
+    }
+    if mode == 2 {
+        return (i + 1) % size;
+    }
+    i
+}
+
+fn shape_edges(edges: mut ref Vec[Vec[i64]],
+        size: i64, is_cycle: bool,
+        mode: i64) {
+    for i in 0..size - 1 {
+        edges.push([label_of(i, size, mode),
+            label_of(i + 1, size, mode)]);
+    }
+    if is_cycle and size >= 3 {
+        edges.push([label_of(size - 1, size,
+            mode), label_of(0, size, mode)]);
+    }
+}
+
+// The pendulum score by the defining
+// loop: edge products x * (x + 2) for
+// x = 1..n - 2 plus (n - 1) * n, plus
+// the closing edge 1 * 2 on a cycle.
+// No square-sum closed form.
+fn pendulum_loop(n: i64,
+        is_cycle: bool) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    if n == 2 {
+        return 2;
+    }
+    let mut score: i64 = 0;
+    for x in 1..n - 1 {
+        score += x * (x + 2);
+    }
+    score += (n - 1) * n;
+    if is_cycle {
+        score += 2;
+    }
+    score
+}
+
+// Relabel node i to n - 1 - i.
+fn relabelled(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out.push([n - 1 - e[0],
+            n - 1 - e[1]]);
+    }
+    out
+}
+
+// Rotate node labels by one.
+fn rotated(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out.push([(e[0] + 1) % n,
+            (e[1] + 1) % n]);
+    }
+    out
+}
+
+// The same edges backwards, endpoints
+// swapped.
+fn flipped(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push([edges[i][1], edges[i][0]]);
+        i -= 1;
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let kind = next_random(mut seed) % 3;
+    let mut perm: Vec[i64] = [];
+    for i in 0..n {
+        perm.push(i);
+    }
+    let mut i = n - 1;
+    while i >= 1 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        let tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+        i -= 1;
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for k in 0..n - 1 {
+        edges.push([perm[k], perm[k + 1]]);
+    }
+    if n >= 3 and kind == 0 {
+        edges.push([perm[n - 1], perm[0]]);
+    }
+    (n, edges)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive connected shapes,
+    // n <= 8: path and cycle under
+    // identity, reversed and rotated
+    // labels, all arms against the
+    // oracle.
+    for s in 1..9 {
+        for mode in 0..3 {
+            let mut edges: Vec[Vec[i64]] = [];
+            shape_edges(mut edges, s, false,
+                mode);
+            let want = oracle(s, edges);
+            t.eq(a0_max_score(s, edges), want);
+            t.eq(Solution1.max_score(s,
+                edges), want);
+            t.eq(a2_max_score_brute(s, edges),
+                want);
+            if s >= 3 {
+                let mut cyc: Vec[Vec[i64]] =
+                    [];
+                shape_edges(mut cyc, s, true,
+                    mode);
+                let cyc_want = oracle(s, cyc);
+                t.eq(a0_max_score(s, cyc),
+                    cyc_want);
+                t.eq(Solution1.max_score(s,
+                    cyc), cyc_want);
+                t.eq(a2_max_score_brute(s,
+                    cyc), cyc_want);
+            }
+        }
+    }
+    let mut seed = 3547;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges) =
+            random_case(mut seed);
+        let want = oracle(n, edges);
+        let a0 = a0_max_score(n, edges);
+        let a1 = Solution1.max_score(n,
+            edges);
+        let a2 = a2_max_score_brute(n,
+            edges);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is 0 exactly for
+        // the single node, positive from
+        // two nodes on, never negative.
+        t.yes(want >= 0
+            and ((want == 0) == (n == 1)));
+        // P3 the answer is at most the sum
+        // of squares Q = 1^2 + ... + n^2.
+        let mut q: i64 = 0;
+        for v in 1..n + 1 {
+            q += v * v;
+        }
+        t.yes(want <= q);
+        // P4 the answer beats the identity
+        // assignment (node i gets i + 1)
+        // and the reversed assignment.
+        let mut ident: i64 = 0;
+        let mut rev: i64 = 0;
+        for e in edges.iter() {
+            ident += (e[0] + 1) * (e[1] + 1);
+            rev += (n - e[0]) * (n - e[1]);
+        }
+        t.yes(want >= ident and want >= rev);
+        // P5 relabelling i to n - 1 - i
+        // changes nothing.
+        let rel = relabelled(n, edges);
+        t.eq(a0_max_score(n, rel), want);
+        // P6 rotating labels by one changes
+        // nothing.
+        let rot = rotated(n, edges);
+        t.eq(Solution1.max_score(n, rot),
+            want);
+        // P7 reversing the edge list and
+        // swapping endpoints changes
+        // nothing.
+        let flip = flipped(edges);
+        t.eq(Solution1.max_score(n, flip),
+            want);
+        // P8 the pendulum score by the
+        // defining loop (no closed form)
+        // gives the answer; a cycle is
+        // exactly the case m == n.
+        t.eq(pendulum_loop(n,
+            edges.len() == n), want);
+        // P9 the two examples, on every
+        // arm.
+        let ex1: Vec[Vec[i64]] =
+            [[0, 1], [1, 2], [2, 3]];
+        let ex2: Vec[Vec[i64]] =
+            [[0, 3], [4, 5], [2, 0], [1, 3],
+                [2, 4], [1, 5]];
+        t.eq(a0_max_score(4, ex1), 23);
+        t.eq(Solution1.max_score(4, ex1),
+            23);
+        t.eq(a2_max_score_brute(4, ex1),
+            23);
+        t.eq(a0_max_score(6, ex2), 82);
+        t.eq(Solution1.max_score(6, ex2),
+            82);
+        t.eq(a2_max_score_brute(6, ex2),
+            82);
+        // P10 a path on n nodes scores
+        // Q - (2n - 1) with Q the square
+        // sum above (n = 1 gives 0).
+        let mut path: Vec[Vec[i64]] = [];
+        shape_edges(mut path, n, false, 0);
+        t.eq(a0_max_score(n, path),
+            q - (2 * n - 1));
+        // P11 closing that path into a
+        // cycle (n >= 3) adds exactly the
+        // closing edge 1 * 2 = 2, giving
+        // Q - (2n - 3).
+        if n >= 3 {
+            let mut cyc: Vec[Vec[i64]] = [];
+            shape_edges(mut cyc, n, true, 0);
+            t.eq(a0_max_score(n, cyc),
+                q - (2 * n - 3));
+            t.eq(a0_max_score(n, cyc)
+                - a0_max_score(n, path), 2);
+        }
+        // P12 the generated case is in the
+        // connected domain: m is n - 1
+        // (path) or n (cycle), every
+        // degree is at most 2, and the
+        // walk from node 0 reaches all n
+        // nodes.
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut max_deg: i64 = 0;
+        for node in 0..n {
+            if adj[node].len() > max_deg {
+                max_deg = adj[node].len();
+            }
+        }
+        let mut seen = Vec.filled(n, false);
+        let mut stack: Vec[i64] = [0];
+        seen[0] = true;
+        let mut reached: i64 = 0;
+        while let Some(node) = stack.pop() {
+            reached += 1;
+            for nb in adj[node].iter() {
+                if not seen[*nb] {
+                    seen[*nb] = true;
+                    stack.push(*nb);
+                }
+            }
+        }
+        t.yes((edges.len() == n - 1
+                or edges.len() == n)
+            and max_deg <= 2
+            and reached == n);
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 no edge can contribute more
+        // than n * (n - 1).
+        t.yes(want
+            <= edges.len() * n * (n - 1));
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

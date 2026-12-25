@@ -1,0 +1,544 @@
+// LeetCode #3546: Equal Sum Grid
+// Partition I -- differential test of the
+// three arms against an independent
+// oracle, with fourteen more properties.
+// Cases are 1000 random grids from the
+// LCG (seed 3546), generated exactly as
+// in the arms' harness: m and n in 1..=6
+// drawn first, then m * n entries 1..=3
+// in row-major order. The oracle builds a
+// 2D prefix-sum table and reads each
+// cut's two section sums off it as
+// rectangle sums. No running row/column
+// prefix walk (the star arm), no row and
+// column sum arrays with a prefix set
+// (the Solution arm), no from-scratch
+// section summation (the brute arm).
+
+// ---- can_partition.kara ----
+
+// LeetCode #3546: Equal Sum Grid
+// Partition I -- the star arm: total
+// plus running prefixes. One cut, either
+// horizontal between two rows or vertical
+// between two columns, must split the
+// grid into two non-empty sections of
+// equal sum, so each section sums to half
+// the total and an odd total answers
+// false at once. Otherwise walk a running
+// prefix down the rows -- after each row
+// but the last (the cut needs a non-empty
+// bottom section) the prefix is exactly
+// the top section's sum -- and then
+// across the columns the same way,
+// answering true the moment a prefix
+// equals half. Entries are positive, so
+// each prefix only grows and a walk can
+// stop once it passes half. O(m * n)
+// time, O(1) extra space; sums are i64,
+// since m * n <= 10^5 entries of up to
+// 10^5 reach 10^10 in total.
+
+fn a0_can_partition(grid: ref Vec[Vec[i64]])
+        -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut total: i64 = 0;
+    for i in 0..m {
+        for j in 0..n {
+            total += grid[i][j];
+        }
+    }
+    if total % 2 == 1 {
+        return false;
+    }
+    let half = total / 2;
+    let mut prefix: i64 = 0;
+    for i in 0..m - 1 {
+        for j in 0..n {
+            prefix += grid[i][j];
+        }
+        if prefix == half {
+            return true;
+        }
+        if prefix > half {
+            break;
+        }
+    }
+    prefix = 0;
+    for j in 0..n - 1 {
+        for i in 0..m {
+            prefix += grid[i][j];
+        }
+        if prefix == half {
+            return true;
+        }
+        if prefix > half {
+            break;
+        }
+    }
+    false
+}
+
+// ---- can_partition_solution.kara ----
+
+// LeetCode #3546: Equal Sum Grid
+// Partition I -- the Solution arm: row
+// and column sums first, then a set of
+// prefixes. One pass builds the m row
+// sums and the n column sums; the total
+// is the sum of the row sums, and an odd
+// total answers false at once. Every
+// horizontal cut's top section is a
+// prefix of the row sums and every
+// vertical cut's left section is a prefix
+// of the column sums, so collect both
+// prefix lists into one Set -- excluding
+// each full prefix, since a cut must
+// leave both sections non-empty -- and
+// answer whether half the total is in the
+// set. Unlike the star arm's running
+// walks this never stops early: both sum
+// arrays and the whole prefix set are
+// built whatever the answer. O(m * n)
+// time, O(m + n) extra space; sums are
+// i64, since m * n <= 10^5 entries of up
+// to 10^5 reach 10^10 in total.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn can_partition(grid: ref Vec[Vec[i64]])
+            -> bool {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut row_sums = Vec.filled(m, 0);
+        let mut col_sums = Vec.filled(n, 0);
+        for i in 0..m {
+            for j in 0..n {
+                row_sums[i] += grid[i][j];
+                col_sums[j] += grid[i][j];
+            }
+        }
+        let mut total: i64 = 0;
+        for i in 0..m {
+            total += row_sums[i];
+        }
+        if total % 2 == 1 {
+            return false;
+        }
+        let mut prefixes: Set[i64] = Set.new();
+        let mut prefix: i64 = 0;
+        for i in 0..m - 1 {
+            prefix += row_sums[i];
+            prefixes.insert(prefix);
+        }
+        prefix = 0;
+        for j in 0..n - 1 {
+            prefix += col_sums[j];
+            prefixes.insert(prefix);
+        }
+        prefixes.contains(total / 2)
+    }
+}
+
+// ---- can_partition_brute.kara ----
+
+// LeetCode #3546: Equal Sum Grid
+// Partition I -- the brute arm: the
+// statement literally. Every legal cut is
+// tried in turn -- each horizontal cut
+// between two rows, then each vertical
+// cut between two columns -- and for each
+// cut both sections are summed from
+// scratch, cell by cell, with no prefix,
+// total, or parity shortcut shared
+// between cuts. The answer is true the
+// moment one cut's two section sums are
+// equal. A 1-row grid has only vertical
+// cuts, a 1-column grid only horizontal
+// ones, and a single cell has no legal
+// cut at all, so it answers false. The
+// cost is O((m + n) * m * n), which is
+// why the harness keeps its grids small;
+// sums are i64, since m * n <= 10^5
+// entries of up to 10^5 reach 10^10.
+
+fn a2_can_partition_brute(grid: ref Vec[Vec[i64]])
+        -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    for cut in 1..m {
+        let mut top: i64 = 0;
+        for i in 0..cut {
+            for j in 0..n {
+                top += grid[i][j];
+            }
+        }
+        let mut bottom: i64 = 0;
+        for i in cut..m {
+            for j in 0..n {
+                bottom += grid[i][j];
+            }
+        }
+        if top == bottom {
+            return true;
+        }
+    }
+    for cut in 1..n {
+        let mut left: i64 = 0;
+        for i in 0..m {
+            for j in 0..cut {
+                left += grid[i][j];
+            }
+        }
+        let mut right: i64 = 0;
+        for i in 0..m {
+            for j in cut..n {
+                right += grid[i][j];
+            }
+        }
+        if left == right {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- oracle and helpers ----
+
+// 2D-prefix oracle: pref[(i + 1) * (n + 1)
+// + (j + 1)] is the sum of the rectangle
+// rows 0..=i, cols 0..=j. A horizontal
+// cut after row `cut - 1` has top sum
+// pref[cut * (n + 1) + n] and bottom sum
+// total minus that; a vertical cut is
+// the same reading down the last row of
+// the table. Both sections are non-empty
+// because cut ranges over 1..m and 1..n.
+fn oracle(grid: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let w = n + 1;
+    let mut pref = Vec.filled((m + 1) * w, 0);
+    for i in 0..m {
+        let mut row_run: i64 = 0;
+        for j in 0..n {
+            row_run += grid[i][j];
+            pref[(i + 1) * w + j + 1] =
+                pref[i * w + j + 1] + row_run;
+        }
+    }
+    let total = pref[m * w + n];
+    for cut in 1..m {
+        let top = pref[cut * w + n];
+        if top == total - top {
+            return true;
+        }
+    }
+    for cut in 1..n {
+        let left = pref[m * w + cut];
+        if left == total - left {
+            return true;
+        }
+    }
+    false
+}
+
+fn total_of(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            total += grid[i][j];
+        }
+    }
+    total
+}
+
+// A fresh copy of one row.
+fn copy_row(grid: ref Vec[Vec[i64]], i: i64)
+        -> Vec[i64] {
+    let mut row: Vec[i64] = [];
+    for j in 0..grid[0].len() {
+        row.push(grid[i][j]);
+    }
+    row
+}
+
+fn transposed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..grid[0].len() {
+        let mut row: Vec[i64] = [];
+        for i in 0..grid.len() {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn rows_reversed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(copy_row(grid, i));
+        i -= 1;
+    }
+    out
+}
+
+fn cols_reversed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        let mut j = grid[0].len() - 1;
+        while j >= 0 {
+            row.push(grid[i][j]);
+            j -= 1;
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn scaled(grid: ref Vec[Vec[i64]], f: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[0].len() {
+            row.push(f * grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// The grid stacked on a copy of itself:
+// the seam between the copies is a
+// horizontal cut with equal sections.
+fn stacked(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _copy in 0..2 {
+        for i in 0..grid.len() {
+            out.push(copy_row(grid, i));
+        }
+    }
+    out
+}
+
+// The grid joined side by side to a copy
+// of itself: the seam is a vertical cut
+// with equal sections.
+fn joined(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for _copy in 0..2 {
+            for j in 0..grid[0].len() {
+                row.push(grid[i][j]);
+            }
+        }
+        out.push(row);
+    }
+    out
+}
+
+// The grid with a mirrored copy below it
+// (rows in reverse order): the seam is
+// again an equal horizontal cut.
+fn mirrored_below(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        out.push(copy_row(grid, i));
+    }
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(copy_row(grid, i));
+        i -= 1;
+    }
+    out
+}
+
+// A constant grid of the same shape: a
+// cut works exactly when the cut
+// direction's dimension is even.
+fn constant_like(grid: ref Vec[Vec[i64]],
+        v: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _i in 0..grid.len() {
+        out.push(Vec.filled(grid[0].len(), v));
+    }
+    out
+}
+
+// The first row alone, read as a 1D
+// partition problem by a plain prefix
+// scan written out here.
+fn first_row_partition(grid: ref Vec[Vec[i64]])
+        -> bool {
+    let mut total: i64 = 0;
+    for j in 0..grid[0].len() {
+        total += grid[0][j];
+    }
+    if total % 2 == 1 {
+        return false;
+    }
+    let mut prefix: i64 = 0;
+    for j in 0..grid[0].len() - 1 {
+        prefix += grid[0][j];
+        if prefix == total / 2 {
+            return true;
+        }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(
+                1 + next_random(mut seed) % 3);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3546;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = oracle(grid);
+        let a0 = a0_can_partition(grid);
+        let a1 = Solution1.can_partition(grid);
+        let a2 = a2_can_partition_brute(grid);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 an odd total cannot split into
+        // two equal integer sections.
+        t.yes(total_of(grid) % 2 == 0
+            or not want);
+        // P3 transposing swaps the two cut
+        // directions and changes nothing.
+        t.eq(a0_can_partition(
+            transposed(grid)), want);
+        // P4 reversing the row order maps
+        // each horizontal cut to the cut the
+        // same distance from the bottom, with
+        // sections swapped; vertical cuts are
+        // untouched.
+        t.eq(Solution1.can_partition(
+            rows_reversed(grid)), want);
+        // P5 reversing the column order, the
+        // same argument across.
+        t.eq(a2_can_partition_brute(
+            cols_reversed(grid)), want);
+        // P6 a half-turn is both reversals.
+        t.eq(a0_can_partition(rows_reversed(
+            cols_reversed(grid))), want);
+        // P7 scaling every entry by 3 scales
+        // every section sum by 3, so equality
+        // is preserved.
+        t.eq(Solution1.can_partition(
+            scaled(grid, 3)), want);
+        // P8 the grid stacked on itself
+        // partitions at the seam.
+        t.yes(a0_can_partition(stacked(grid)));
+        // P9 the grid joined to itself side
+        // by side partitions at the seam.
+        t.yes(a2_can_partition_brute(
+            joined(grid)));
+        // P10 a constant grid of this shape
+        // partitions exactly when m or n is
+        // even (cut the even dimension in
+        // half; with both odd every section
+        // pair has unequal cell counts).
+        t.eq(a0_can_partition(constant_like(
+            grid, grid[0][0])),
+            m % 2 == 0 or n % 2 == 0);
+        // P11 the smallest shapes: one cell
+        // has no legal cut, while two equal
+        // cells in a row or a column split
+        // between them.
+        let v = grid[0][0];
+        let single: Vec[Vec[i64]] = [[v]];
+        let pair_row: Vec[Vec[i64]] = [[v, v]];
+        let pair_col: Vec[Vec[i64]] =
+            [[v], [v]];
+        t.eq(a0_can_partition(single), false);
+        t.eq(Solution1.can_partition(pair_row),
+            true);
+        t.eq(a2_can_partition_brute(pair_col),
+            true);
+        // P12 the two examples, on every arm.
+        let ex1: Vec[Vec[i64]] =
+            [[1, 4], [2, 3]];
+        let ex2: Vec[Vec[i64]] =
+            [[1, 3], [2, 4]];
+        t.eq(a0_can_partition(ex1), true);
+        t.eq(Solution1.can_partition(ex1), true);
+        t.eq(a2_can_partition_brute(ex1), true);
+        t.eq(a0_can_partition(ex2), false);
+        t.eq(Solution1.can_partition(ex2),
+            false);
+        t.eq(a2_can_partition_brute(ex2),
+            false);
+        // P13 the first row on its own is a
+        // 1D partition problem; the oracle on
+        // that single row agrees with a plain
+        // prefix scan of it.
+        let first_row: Vec[Vec[i64]] =
+            [copy_row(grid, 0)];
+        t.eq(oracle(first_row),
+            first_row_partition(grid));
+        t.eq(a0, a1);  // P14 arms agree
+        t.eq(a0, a2);
+        // P15 a mirrored copy below also
+        // partitions at the seam, whatever
+        // the grid itself answered.
+        t.yes(Solution1.can_partition(
+            mirrored_below(grid)));
+        let mut bit: i64 = 0;
+        if want {
+            bit = 1;
+        }
+        check = (check * 131 + bit)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

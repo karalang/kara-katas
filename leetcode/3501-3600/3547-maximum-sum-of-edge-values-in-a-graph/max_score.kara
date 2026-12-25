@@ -1,0 +1,194 @@
+// LeetCode #3547: Maximum Sum of Edge
+// Values in a Graph -- the star arm:
+// closed form. The graph is connected
+// with degree at most 2, so it is a
+// single path (m = n - 1 edges) or a
+// single cycle (m = n edges, n >= 3).
+// With Q = 1^2 + ... + n^2 the maximum
+// score is Q - (2n - 1) on a path and
+// Q - (2n - 3) on a cycle: the pendulum
+// arrangement 1, 3, 5, ..., 6, 4, 2 along
+// the path makes the edge products
+// x * (x + 2) for x = 1..n - 2 plus
+// (n - 1) * n, which sums to Q - (2n - 1),
+// and closing the cycle joins the two
+// smallest values for 1 * 2 = 2 more.
+// Only n and the edge count are read, so
+// the arm is O(1) time and space. The
+// degenerate n = 1 (no edges) scores 0
+// and n = 2 (one edge) scores 2, as the
+// path formula gives.
+
+fn max_score(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    let q = n * (n + 1) * (2 * n + 1) / 6;
+    if edges.len() == n {
+        return q - (2 * n - 3);
+    }
+    q - (2 * n - 1)
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples (the n = 4 path, 23,
+// and the n = 6 cycle, 82), then extras,
+// all connected: a single node (0), a
+// single edge (2), a path and a triangle
+// on three nodes (9, 11), a 4-cycle (25),
+// a path and a cycle on five nodes (46,
+// 48), a path on six nodes (80), a path
+// and a cycle on seven nodes (127, 129),
+// a path and a cycle on eight nodes
+// (189, 191), a relabelled 5-path (46)
+// and a relabelled 4-path (23). Then a
+// big case sweeping every connected
+// shape with at most 8 nodes -- the path
+// and (from 3 nodes) the cycle on
+// 1..=8 nodes, each also with reversed
+// and rotated labels -- and 1000 random
+// cases from the LCG (seed 3547): n in
+// 1..=8, a cycle when n >= 3 and the
+// kind draw is 0 mod 3 and a path
+// otherwise, with the node order along
+// the path or cycle relabelled by a
+// Fisher-Yates shuffle driven by the
+// same LCG, so the brute arm's
+// permutation enumeration stays feasible
+// on the identical generation. Every
+// checksum folds as check =
+// (check * 131 + got + 1) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+// Node label at position i of a size-node
+// path or cycle: mode 0 is the identity,
+// mode 1 reverses the labels and mode 2
+// rotates them by one.
+fn label_of(i: i64, size: i64,
+        mode: i64) -> i64 {
+    if mode == 1 {
+        return size - 1 - i;
+    }
+    if mode == 2 {
+        return (i + 1) % size;
+    }
+    i
+}
+
+fn shape_edges(edges: mut ref Vec[Vec[i64]],
+        size: i64, is_cycle: bool,
+        mode: i64) {
+    for i in 0..size - 1 {
+        edges.push([label_of(i, size, mode),
+            label_of(i + 1, size, mode)]);
+    }
+    if is_cycle and size >= 3 {
+        edges.push([label_of(size - 1, size,
+            mode), label_of(0, size, mode)]);
+    }
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let kind = next_random(mut seed) % 3;
+    let mut perm: Vec[i64] = [];
+    for i in 0..n {
+        perm.push(i);
+    }
+    let mut i = n - 1;
+    while i >= 1 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        let tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+        i -= 1;
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for k in 0..n - 1 {
+        edges.push([perm[k], perm[k + 1]]);
+    }
+    if n >= 3 and kind == 0 {
+        edges.push([perm[n - 1], perm[0]]);
+    }
+    (n, edges)
+}
+
+fn main() {
+    let ns: Vec[i64] = [4, 6, 1, 2, 3, 3, 4,
+        5, 5, 6, 7, 7, 8, 8, 5, 4];
+    let edge_cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 1], [1, 2], [2, 3]],
+        [[0, 3], [4, 5], [2, 0], [1, 3],
+            [2, 4], [1, 5]],
+        [],
+        [[0, 1]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [1, 2], [2, 0]],
+        [[0, 1], [1, 2], [2, 3], [3, 0]],
+        [[0, 1], [1, 2], [2, 3], [3, 4]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 0]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5], [5, 6]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5], [5, 6], [6, 0]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5], [5, 6], [6, 7]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5], [5, 6], [6, 7], [7, 0]],
+        [[2, 0], [0, 4], [4, 1], [1, 3]],
+        [[3, 1], [1, 0], [0, 2]],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..ns.len() {
+        shown.push(max_score(ns[i],
+            edge_cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for s in 1..9 {
+        for mode in 0..3 {
+            let mut edges: Vec[Vec[i64]] = [];
+            shape_edges(mut edges, s, false,
+                mode);
+            big = fold_check(big,
+                max_score(s, edges));
+            if s >= 3 {
+                let mut cyc: Vec[Vec[i64]] =
+                    [];
+                shape_edges(mut cyc, s, true,
+                    mode);
+                big = fold_check(big,
+                    max_score(s, cyc));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3547;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, edges) =
+            random_case(mut seed);
+        check = fold_check(check,
+            max_score(n, edges));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

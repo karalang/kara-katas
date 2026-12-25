@@ -1,0 +1,258 @@
+// LeetCode #3544: Subtree Inversion
+// Sum -- the star arm: memoized DFS
+// over (node, since, parity). since
+// is the distance from node up to
+// the nearest inverted ancestor,
+// capped at k, so since == k means
+// "no inverted ancestor within
+// reach" and inverting node is legal
+// exactly then; parity is whether
+// the inverted ancestors flip node's
+// own value. Not inverting passes
+// min(k, since + 1) and the same
+// parity to the children; inverting
+// (only when since == k) flips the
+// parity and resets since to min(k,
+// 1) for the children, since node
+// itself is now the nearest inverted
+// ancestor, one edge above them. The
+// answer is the state at the root
+// with since == k and even parity.
+// There are n * (k + 1) * 2 states,
+// each summing over its children
+// once, so O(n * k) time and space;
+// the recursion depth is the tree
+// height.
+
+fn best_subtree(node: i64, parent: i64,
+        since: i64, parity: i64,
+        adj: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64,
+        memo: mut ref Vec[i64],
+        seen: mut ref Vec[bool]) -> i64 {
+    let idx = (node * (k + 1) + since) * 2
+        + parity;
+    if seen[idx] {
+        return memo[idx];
+    }
+    let own = if parity == 1 {
+        0 - nums[node]
+    } else {
+        nums[node]
+    };
+    let child_since = (since + 1).min(k);
+    let mut best = own;
+    for nb in adj[node].iter() {
+        if *nb != parent {
+            best += best_subtree(*nb, node,
+                child_since, parity, adj, nums,
+                k, mut memo, mut seen);
+        }
+    }
+    if since >= k {
+        let inv_since = 1.min(k);
+        let mut flipped = 0 - own;
+        for nb in adj[node].iter() {
+            if *nb != parent {
+                flipped += best_subtree(*nb,
+                    node, inv_since, 1 - parity,
+                    adj, nums, k, mut memo,
+                    mut seen);
+            }
+        }
+        if flipped > best {
+            best = flipped;
+        }
+    }
+    memo[idx] = best;
+    seen[idx] = true;
+    best
+}
+
+fn subtree_inversion_sum(
+        edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut memo = Vec.filled(n * (k + 1) * 2, 0);
+    let mut seen =
+        Vec.filled(n * (k + 1) * 2, false);
+    best_subtree(0, 0 - 1, k, 0, adj, nums, k,
+        mut memo, mut seen)
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples, then extras: a
+// single node at -7, 7 and 0 (the
+// answer is its absolute value), a
+// 2-node chain whose leaf inverts
+// alone, a 3-node chain [-10, -10,
+// 100] at k = 2 (invert the root and
+// the leaf, distance 2, for 120), at
+// k = 3 and at k = 50 (that pair is
+// now too close, so the empty set's
+// 80 stands), a root with three
+// leaves at k = 50 (siblings never
+// constrain each other, so each
+// negative leaf inverts alone), all-
+// positive and all-negative chains
+// (invert nothing, invert the root),
+// a root at -10 with two leaves at 6
+// at k = 1 (invert all three, 22)
+// and at k = 2 (the root and a leaf
+// are too close, so 2 stands), the
+// first example with every value
+// negated, a 6-node alternating
+// chain at k = 3, and a root with a
+// chain branch and a leaf branch at
+// k = 2. Then a big case (below)
+// sweeping k, and 1000 random cases
+// from the LCG (seed 3544). Every
+// checksum folds as check = (check *
+// 131 + got + 1) % 1000000007; the
+// answer is never negative (the
+// empty set and the root alone give
+// the total and its negation), and
+// the +1 keeps a zero answer folding
+// in as a positive term.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: n in 1..=10 drawn
+// first, then for each node i >= 1
+// one draw for its parent in 0..i (a
+// random recursive tree, already
+// rooted at 0), then n values in
+// -10..=10, then k in 1..=5. The
+// small n keeps the brute arm's
+// subset enumeration (2^n) feasible
+// on the identical generation.
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 10;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        edges.push([parent, i]);
+    }
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 21 - 10);
+    }
+    let k = 1 + next_random(mut seed) % 5;
+    (edges, nums, k)
+}
+
+// The big case: one tree on n = 16
+// nodes from the LCG (seed 1234567),
+// parents drawn as in the random
+// cases, then values in -20..=20.
+// The harness sweeps k over 1..=16
+// and folds every answer, so the
+// spacing constraint tightens from
+// "any subset" to "one inversion per
+// root path" across the sweep. n =
+// 16 keeps the brute arm's 2^16
+// subsets per k feasible on the same
+// input.
+fn big_case() -> (Vec[Vec[i64]], Vec[i64]) {
+    let n = 16;
+    let mut seed = 1234567;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        edges.push([parent, i]);
+    }
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 41 - 20);
+    }
+    (edges, nums)
+}
+
+fn main() {
+    let edge_cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 1], [0, 2], [1, 3], [1, 4],
+            [2, 5], [2, 6]],
+        [[0, 1], [1, 2], [2, 3], [3, 4]],
+        [[0, 1], [0, 2]],
+        [],
+        [],
+        [],
+        [[0, 1]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [1, 2]],
+        [[0, 1], [0, 2]],
+        [[0, 1], [0, 2]],
+        [[0, 1], [0, 2], [1, 3], [1, 4],
+            [2, 5], [2, 6]],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5]],
+        [[0, 1], [1, 2], [0, 3]],
+    ];
+    let num_cases: Vec[Vec[i64]] = [
+        [4, -8, -6, 3, 7, -2, 5],
+        [-1, 3, -2, 4, -5],
+        [0, -1, -2],
+        [0 - 7],
+        [7],
+        [0],
+        [5, 0 - 1],
+        [0 - 10, 0 - 10, 100],
+        [0 - 10, 0 - 10, 100],
+        [0 - 10, 0 - 10, 100],
+        [1, 0 - 2, 0 - 3, 4],
+        [3, 4, 5],
+        [0 - 3, 0 - 4, 0 - 5],
+        [0 - 10, 6, 6],
+        [0 - 10, 6, 6],
+        [0 - 4, 8, 6, 0 - 3, 0 - 7, 2,
+            0 - 5],
+        [8, 0 - 3, 0 - 3, 8, 0 - 3, 0 - 3],
+        [0 - 6, 0 - 6, 10, 0 - 6],
+    ];
+    let ks: Vec[i64] = [2, 2, 3, 1, 50, 3, 2,
+        2, 3, 50, 50, 2, 2, 1, 2, 2, 3, 2];
+    let mut shown: Vec[i64] = [];
+    for i in 0..ks.len() {
+        shown.push(subtree_inversion_sum(edge_cases[i],
+            num_cases[i], ks[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let (big_edges, big_nums) = big_case();
+    let mut big: i64 = 0;
+    for k in 1..17 {
+        big = fold_check(big,
+            subtree_inversion_sum(big_edges, big_nums, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3544;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (edges, nums, k) =
+            random_case(mut seed);
+        check = fold_check(check,
+            subtree_inversion_sum(edges, nums, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

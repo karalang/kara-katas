@@ -1,0 +1,105 @@
+// LeetCode #3544 bench -- Kara: the
+// star arm (memoized DFS over (node,
+// since, parity)) on 12 random
+// recursive trees generated in the
+// loop from the LCG (seed 3544).
+// Each case has n = 20000: for i >=
+// 1 one draw for the parent in 0..i,
+// then n values in -50000..=50000;
+// the arm is asked k = 50, so its
+// table is n * 51 * 2 states.
+// Generation is inside the timed
+// region. The checksum folds in
+// every answer as check = (check *
+// 131 + got + 1) % 1000000007.
+
+fn best_subtree(node: i64, parent: i64,
+        since: i64, parity: i64,
+        adj: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64,
+        memo: mut ref Vec[i64],
+        seen: mut ref Vec[bool]) -> i64 {
+    let idx = (node * (k + 1) + since) * 2
+        + parity;
+    if seen[idx] {
+        return memo[idx];
+    }
+    let own = if parity == 1 {
+        0 - nums[node]
+    } else {
+        nums[node]
+    };
+    let child_since = (since + 1).min(k);
+    let mut best = own;
+    for nb in adj[node].iter() {
+        if *nb != parent {
+            best += best_subtree(*nb, node,
+                child_since, parity, adj, nums,
+                k, mut memo, mut seen);
+        }
+    }
+    if since >= k {
+        let inv_since = 1.min(k);
+        let mut flipped = 0 - own;
+        for nb in adj[node].iter() {
+            if *nb != parent {
+                flipped += best_subtree(*nb,
+                    node, inv_since, 1 - parity,
+                    adj, nums, k, mut memo,
+                    mut seen);
+            }
+        }
+        if flipped > best {
+            best = flipped;
+        }
+    }
+    memo[idx] = best;
+    seen[idx] = true;
+    best
+}
+
+fn subtree_inversion_sum(
+        edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut memo = Vec.filled(n * (k + 1) * 2, 0);
+    let mut seen =
+        Vec.filled(n * (k + 1) * 2, false);
+    best_subtree(0, 0 - 1, k, 0, adj, nums, k,
+        mut memo, mut seen)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let n = 20000;
+    let mut seed = 3544;
+    let mut check: i64 = 0;
+    for _case in 0..12 {
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 1..n {
+            let parent =
+                next_random(mut seed) % i;
+            edges.push([parent, i]);
+        }
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(next_random(mut seed)
+                % 100001 - 50000);
+        }
+        let got =
+            subtree_inversion_sum(edges, nums, 50);
+        check = (check * 131 + got + 1)
+            % 1000000007;
+    }
+    println(f"12 cases: checksum {check}");
+}

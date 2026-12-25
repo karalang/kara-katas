@@ -1,0 +1,463 @@
+// LeetCode #3545: Minimum Deletions
+// for At Most K Distinct Characters
+// -- differential test of the three
+// arms against an independent oracle,
+// with fourteen more properties.
+// Cases are 1000 random strings from
+// the LCG (seed 3545), generated
+// exactly as in the arms' harness:
+// length 1..=16, an alphabet size
+// 2..=9, letters drawn modulo the
+// alphabet size, then k in 1..=10.
+// The oracle reads the answer off a
+// frequency-of-frequencies histogram:
+// each letter's frequency is counted
+// by rescanning s for that letter,
+// hist[f] counts the letters occurring
+// f times, and walking f downward
+// while taking up to k letters gives
+// the most characters any k distinct
+// letters can keep; the answer is
+// len(s) minus that. No sorted
+// frequency list (the star arm), no
+// map with extract-min (the Solution
+// arm), no subset enumeration (the
+// brute arm).
+
+// ---- min_deletion.kara ----
+
+// LeetCode #3545: Minimum Deletions
+// for At Most K Distinct Characters
+// -- the star arm: count into a
+// 26-slot frequency array, collect the
+// nonzero frequencies, sort them, and
+// delete every occurrence of the
+// smallest (distinct - k) letters
+// whole. Deleting part of a letter
+// never helps: a letter counts as
+// distinct until its last copy goes,
+// so an optimal deletion set is a set
+// of whole letters, and keeping the k
+// most frequent letters deletes the
+// fewest characters. When distinct
+// <= k nothing is deleted. The arms
+// are general in the length of s and
+// in k, past the stated constraints.
+// O(n + 26 log 26) time, O(26) space.
+
+fn a0_min_deletion(s: String, k: i64) -> i64 {
+    let mut counts = Vec.filled(26, 0);
+    for c in s.chars() {
+        counts[c as i64 - 97] += 1;
+    }
+    let mut freqs: Vec[i64] = [];
+    for i in 0..26 {
+        if counts[i] > 0 {
+            freqs.push(counts[i]);
+        }
+    }
+    freqs.sort();
+    let excess = freqs.len() - k;
+    if excess <= 0 {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for i in 0..excess {
+        ans += freqs[i];
+    }
+    ans
+}
+
+// ---- min_deletion_solution.kara ----
+
+// LeetCode #3545: Minimum Deletions
+// for At Most K Distinct Characters
+// -- the Solution arm: count into a
+// Map[char, i64] through
+// entry/or_insert, so only letters
+// that occur get an entry, then
+// repeatedly extract the smallest
+// remaining frequency without sorting
+// the whole list: each extraction
+// scans for the minimum, adds it to
+// the answer, and overwrites its slot
+// with a sentinel larger than any
+// real frequency (len(s) + 1). After
+// (distinct - k) extractions the
+// deleted letters are exactly the
+// least frequent ones; when distinct
+// <= k nothing is deleted. The arms
+// are general in the length of s and
+// in k, past the stated constraints.
+// O(n + 26^2) time, O(distinct) space.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_deletion(s: String,
+            k: i64) -> i64 {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for c in s.chars() {
+            *counts.entry(c).or_insert(0) += 1;
+        }
+        let mut freqs: Vec[i64] = [];
+        for (_letter, count) in counts.iter() {
+            freqs.push(*count);
+        }
+        let mut excess = freqs.len() - k;
+        if excess <= 0 {
+            return 0;
+        }
+        let sentinel = s.len() + 1;
+        let mut ans: i64 = 0;
+        while excess > 0 {
+            let mut at: i64 = 0;
+            for i in 1..freqs.len() {
+                if freqs[i] < freqs[at] {
+                    at = i;
+                }
+            }
+            ans += freqs[at];
+            freqs[at] = sentinel;
+            excess -= 1;
+        }
+        ans
+    }
+}
+
+// ---- min_deletion_brute.kara ----
+
+// LeetCode #3545: Minimum Deletions
+// for At Most K Distinct Characters
+// -- the brute arm: the statement
+// literally. The distinct letters of
+// s are listed in first-appearance
+// order, each letter's frequency is
+// counted by rescanning s, and plain
+// recursion enumerates every subset
+// of letters to keep: at each letter
+// it branches keep (spending one of
+// the k distinct slots, so only
+// while a slot is free) and delete
+// (paying that letter's whole
+// frequency). A leaf that kept at
+// most k letters records its deletion
+// count, and the answer is the
+// smallest recorded. No sorting, no
+// greedy choice of which letters go
+// -- every keep/delete subset is
+// tried, which is why the harness
+// keeps its alphabets small enough
+// for 2^distinct leaves. The arms are
+// general in the length of s and in
+// k, past the stated constraints.
+
+fn a2_choose(idx: i64, kept: i64,
+        deleted: i64, k: i64,
+        freqs: ref Vec[i64],
+        best: mut ref i64) {
+    if idx == freqs.len() {
+        if kept <= k and deleted < *best {
+            *best = deleted;
+        }
+        return;
+    }
+    if kept < k {
+        a2_choose(idx + 1, kept + 1, deleted, k,
+            freqs, mut best);
+    }
+    a2_choose(idx + 1, kept,
+        deleted + freqs[idx], k, freqs,
+        mut best);
+}
+
+fn a2_min_deletion_brute(s: String,
+        k: i64) -> i64 {
+    let mut seen = Vec.filled(26, false);
+    let mut letters: Vec[char] = [];
+    for c in s.chars() {
+        if not seen[c as i64 - 97] {
+            seen[c as i64 - 97] = true;
+            letters.push(c);
+        }
+    }
+    let mut freqs: Vec[i64] = [];
+    for letter in letters.iter() {
+        let mut n: i64 = 0;
+        for c in s.chars() {
+            if c == *letter {
+                n += 1;
+            }
+        }
+        freqs.push(n);
+    }
+    let mut best = s.len();
+    a2_choose(0, 0, 0, k, freqs, mut best);
+    best
+}
+
+// ---- oracle and helpers ----
+
+// Frequency-of-frequencies oracle, as
+// described in the header.
+fn oracle(s: ref String, k: i64) -> i64 {
+    let n = s.len();
+    let mut hist = Vec.filled(n + 1, 0);
+    for letter in 0..26 {
+        let mut f: i64 = 0;
+        for c in s.chars() {
+            if c as i64 - 97 == letter {
+                f += 1;
+            }
+        }
+        if f > 0 {
+            hist[f] += 1;
+        }
+    }
+    let mut take = k;
+    let mut kept: i64 = 0;
+    let mut f = n;
+    while f >= 1 and take > 0 {
+        let use_n = hist[f].min(take);
+        kept += use_n * f;
+        take -= use_n;
+        f -= 1;
+    }
+    n - kept
+}
+
+fn counts_of(s: ref String) -> Vec[i64] {
+    let mut counts = Vec.filled(26, 0);
+    for c in s.chars() {
+        counts[c as i64 - 97] += 1;
+    }
+    counts
+}
+
+fn distinct_of(counts: ref Vec[i64]) -> i64 {
+    let mut d: i64 = 0;
+    for i in 0..26 {
+        if counts[i] > 0 {
+            d += 1;
+        }
+    }
+    d
+}
+
+fn reversed(s: ref String) -> String {
+    String.from_utf8(
+        s.bytes().iter().rev().collect())
+        .unwrap()
+}
+
+// Every letter shifted by one, z -> a:
+// a relabelling of the alphabet.
+fn shifted(s: ref String) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        let code = 97
+            + (c as i64 - 97 + 1) % 26;
+        out.push(char.try_from(code).unwrap());
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let len = 1 + next_random(mut seed) % 16;
+    let alpha = 2 + next_random(mut seed) % 8;
+    let mut s = String.new();
+    for _pos in 0..len {
+        let pick = next_random(mut seed) % alpha;
+        s.push(char.try_from(97 + pick)
+            .unwrap());
+    }
+    let k = 1 + next_random(mut seed) % 10;
+    (s, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3545;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (s, k) = random_case(mut seed);
+        let want = oracle(s, k);
+        let a0 = a0_min_deletion(s, k);
+        let a1 = Solution1.min_deletion(
+            s, k);
+        let a2 = a2_min_deletion_brute(
+            s, k);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let counts = counts_of(s);
+        let distinct = distinct_of(counts);
+        let n = s.len();
+        // P2 the answer deletes between
+        // nothing and everything, and is 0
+        // exactly when distinct <= k.
+        t.yes(want >= 0 and want <= n);
+        t.yes((want == 0) == (distinct <= k));
+        // P3 at k = 26 and at k = distinct
+        // every letter may stay.
+        t.eq(a0_min_deletion(s, 26), 0);
+        t.eq(a0_min_deletion(s, distinct), 0);
+        // P4 at k = 1 only the most
+        // frequent letter stays.
+        let mut max_freq: i64 = 0;
+        let mut min_freq = n;
+        for i in 0..26 {
+            if counts[i] > max_freq {
+                max_freq = counts[i];
+            }
+            if counts[i] > 0
+                    and counts[i] < min_freq {
+                min_freq = counts[i];
+            }
+        }
+        t.eq(Solution1.min_deletion(s, 1),
+            n - max_freq);
+        // P5 one more distinct slot never
+        // deletes more.
+        t.yes(a0_min_deletion(s, k + 1)
+            <= want);
+        // P6 while distinct > k the extra
+        // slot strictly helps (it saves a
+        // whole letter, at least one
+        // character); otherwise the answer
+        // is already 0.
+        t.yes(distinct <= k
+            or a0_min_deletion(s, k + 1)
+                < want);
+        // P7 reversing the string changes
+        // no frequency.
+        t.eq(a0_min_deletion(reversed(s), k),
+            want);
+        // P8 relabelling every letter by a
+        // cyclic shift changes nothing.
+        t.eq(Solution1.min_deletion(
+            shifted(s), k), want);
+        // P9 doubling the string doubles
+        // every frequency, so it doubles
+        // the deletions.
+        let mut doubled = s.clone();
+        doubled.push_str(s);
+        t.eq(a0_min_deletion(doubled, k),
+            2 * want);
+        // P10 appending a letter that
+        // already occurs moves the answer
+        // by at most one, and never down:
+        // the appended copy is deleted
+        // exactly when its letter is among
+        // the deleted ones after the
+        // append.
+        let mut first: i64 = 0;
+        for i in 0..26 {
+            if counts[i] > 0 and first == 0 {
+                first = 97 + i;
+            }
+        }
+        let mut appended = s.clone();
+        appended.push(
+            char.try_from(first).unwrap());
+        let after = a0_min_deletion(
+            appended, k);
+        t.yes(after == want
+            or after == want + 1);
+        // P11 appending a brand-new letter
+        // costs exactly one more deletion
+        // when distinct >= k (the new
+        // singleton is among the deleted,
+        // or pushes another letter out),
+        // and nothing when a slot is free.
+        // With all 26 letters present there
+        // is no new letter; the check then
+        // asks P3's question again.
+        let mut absent: i64 = 0 - 1;
+        for i in 0..26 {
+            if counts[i] == 0 and absent < 0 {
+                absent = 97 + i;
+            }
+        }
+        if absent >= 0 {
+            let mut grown = s.clone();
+            grown.push(
+                char.try_from(absent).unwrap());
+            let mut expect = want;
+            if distinct >= k {
+                expect = want + 1;
+            }
+            t.eq(a0_min_deletion(grown, k),
+                expect);
+        } else {
+            t.eq(a0_min_deletion(s, 26),
+                0);
+        }
+        // P12 the three examples, on every
+        // arm.
+        t.eq(a0_min_deletion("abc", 2), 1);
+        t.eq(Solution1.min_deletion("abc", 2),
+            1);
+        t.eq(a2_min_deletion_brute("abc", 2),
+            1);
+        t.eq(a0_min_deletion("aabb", 2), 0);
+        t.eq(Solution1.min_deletion("aabb", 2),
+            0);
+        t.eq(a2_min_deletion_brute("aabb", 2),
+            0);
+        t.eq(a0_min_deletion("yyyzz", 1), 2);
+        t.eq(Solution1.min_deletion("yyyzz", 1),
+            2);
+        t.eq(a2_min_deletion_brute("yyyzz", 1),
+            2);
+        // P13 a string of one repeated
+        // letter needs no deletions at any
+        // k >= 1.
+        let mut same = String.new();
+        for _pos in 0..n {
+            same.push('q');
+        }
+        t.eq(a2_min_deletion_brute(same, 1), 0);
+        // P14 the arms agree with each
+        // other, not only with the oracle.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P15 one slot short of distinct
+        // deletes exactly the least
+        // frequent letter whole (or nothing
+        // when there is only one letter).
+        let mut short: i64 = 0;
+        if distinct >= 2 {
+            short = min_freq;
+        }
+        let mut ask = distinct - 1;
+        if ask < 1 {
+            ask = 1;
+        }
+        t.eq(a0_min_deletion(s, ask),
+            short);
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

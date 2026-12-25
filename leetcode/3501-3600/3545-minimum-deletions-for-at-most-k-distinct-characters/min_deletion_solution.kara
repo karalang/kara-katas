@@ -1,0 +1,180 @@
+// LeetCode #3545: Minimum Deletions
+// for At Most K Distinct Characters
+// -- the Solution arm: count into a
+// Map[char, i64] through
+// entry/or_insert, so only letters
+// that occur get an entry, then
+// repeatedly extract the smallest
+// remaining frequency without sorting
+// the whole list: each extraction
+// scans for the minimum, adds it to
+// the answer, and overwrites its slot
+// with a sentinel larger than any
+// real frequency (len(s) + 1). After
+// (distinct - k) extractions the
+// deleted letters are exactly the
+// least frequent ones; when distinct
+// <= k nothing is deleted. The arms
+// are general in the length of s and
+// in k, past the stated constraints.
+// O(n + 26^2) time, O(distinct) space.
+
+struct Solution {}
+
+impl Solution {
+    fn min_deletion(s: String,
+            k: i64) -> i64 {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for c in s.chars() {
+            *counts.entry(c).or_insert(0) += 1;
+        }
+        let mut freqs: Vec[i64] = [];
+        for (_letter, count) in counts.iter() {
+            freqs.push(*count);
+        }
+        let mut excess = freqs.len() - k;
+        if excess <= 0 {
+            return 0;
+        }
+        let sentinel = s.len() + 1;
+        let mut ans: i64 = 0;
+        while excess > 0 {
+            let mut at: i64 = 0;
+            for i in 1..freqs.len() {
+                if freqs[i] < freqs[at] {
+                    at = i;
+                }
+            }
+            ans += freqs[at];
+            freqs[at] = sentinel;
+            excess -= 1;
+        }
+        ans
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples, then extras: a
+// single letter at k = 1 and at the
+// k maximum 16, two distinct letters
+// at k = 1 and k = 2, "abc" at k = 3
+// (nothing to delete) and k = 1 (two
+// of the three letters go whole),
+// "aabbc" at k = 2 and k = 1, three
+// letter groups of sizes 3, 3, 2 at
+// k = 1 and k = 2, nine distinct
+// letters twice at the k maximum 16
+// and three distinct letters at
+// k = 26 (past the stated k range;
+// the arms are general -- both ask
+// for more slots than there are
+// letters, so nothing is deleted, and
+// keeping the distinct count small
+// keeps the brute arm's subsets
+// feasible), "mississippi"
+// at k = 2 and k = 3, "bookkeeper" at
+// k = 2, three groups of four at
+// k = 2, "abacaba" at k = 1 and
+// k = 2, and one letter repeated at
+// k = 1. Then a big case (below)
+// sweeping k, and 1000 random cases
+// from the LCG (seed 3545). Every
+// checksum folds as check = (check *
+// 131 + got + 1) % 1000000007, the
+// same fold in every arm, the Python
+// mirror and the differential.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: length 1..=16 drawn
+// first, then an alphabet size
+// 2..=9, then that many letters
+// drawn modulo the alphabet size (so
+// small alphabets give repeated
+// letters and large ones mostly
+// distinct letters), then k in
+// 1..=10. Length and k stay inside
+// the stated constraints; the
+// alphabet cap keeps the brute arm's
+// subset enumeration (at most 2^9
+// leaves) feasible on the identical
+// generation.
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let len = 1 + next_random(mut seed) % 16;
+    let alpha = 2 + next_random(mut seed) % 8;
+    let mut s = String.new();
+    for _pos in 0..len {
+        let pick = next_random(mut seed) % alpha;
+        s.push(char.try_from(97 + pick)
+            .unwrap());
+    }
+    let k = 1 + next_random(mut seed) % 10;
+    (s, k)
+}
+
+// The big case: one string of length
+// 120 over a 10-letter alphabet, LCG
+// seed 1234567, longer than the stated
+// length cap -- the arms are general
+// in the length, and 10 letters keep
+// the brute arm's 2^10 subsets
+// feasible. The harness sweeps k over
+// 1..=11 and folds every answer, so
+// the boundary where distinct crosses
+// k is crossed wherever it falls.
+fn big_case() -> String {
+    let mut seed = 1234567;
+    let mut s = String.new();
+    for _pos in 0..120 {
+        let pick = next_random(mut seed) % 10;
+        s.push(char.try_from(97 + pick)
+            .unwrap());
+    }
+    s
+}
+
+fn main() {
+    let cases: Vec[String] = ["abc",
+        "aabb", "yyyzz", "a", "z", "ab",
+        "ab", "abc", "abc", "aabbc",
+        "aabbc", "aaabbbcc", "aaabbbcc",
+        "abcdefghiabcdefghi", "abcabc",
+        "mississippi", "mississippi",
+        "bookkeeper", "zzzzyyyyxxxx",
+        "abacaba", "abacaba", "aaaa"];
+    let ks: Vec[i64] = [2, 2, 1, 1, 16, 1,
+        2, 3, 1, 2, 1, 1, 2, 16, 26, 2, 3,
+        2, 2, 1, 2, 1];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(Solution.min_deletion(cases[i], ks[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let big_s = big_case();
+    let mut big: i64 = 0;
+    for k in 1..12 {
+        big = fold_check(big,
+            Solution.min_deletion(big_s, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3545;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (s, k) = random_case(mut seed);
+        check = fold_check(check, Solution.min_deletion(s, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
