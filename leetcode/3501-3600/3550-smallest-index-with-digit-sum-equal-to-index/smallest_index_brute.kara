@@ -1,0 +1,189 @@
+// LeetCode #3550: Smallest Index With
+// Digit Sum Equal to Index -- the
+// brute arm: the statement literally,
+// with no early exit. Every index is
+// tested, each digit sum is computed
+// from the value's decimal string
+// (summing `ch - '0'` over its
+// characters, so "0" sums to 0), all
+// matching indices are collected, and
+// the answer is their minimum, or -1
+// when the collection is empty. No
+// first-match shortcut and no
+// arithmetic digit peeling, which is
+// what makes it a check on the other
+// arms. O(n) time and O(n) space in
+// the worst case.
+
+fn digit_sum_string(x: i64) -> i64 {
+    let mut total: i64 = 0;
+    for ch in f"{x}".chars() {
+        total += ch as i64 - 48;
+    }
+    total
+}
+
+fn smallest_index_brute(nums: ref Vec[i64])
+        -> i64 {
+    let mut hits: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if digit_sum_string(nums[i]) == i {
+            hits.push(i);
+        }
+    }
+    match hits.iter().min() {
+        Some(m) => *m,
+        None => -1,
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples ([1, 3, 2] -> 2,
+// [1, 10, 11] -> 1, [1, 2, 3] -> -1),
+// then extras: a lone 0 matching at
+// index 0, a lone 1 and a lone 1000
+// matching nowhere, [5, 10, 999]
+// matching at 1 (999's digit sum 27
+// is not 2), [9, 19, 29] matching
+// nowhere (digit sums 9, 10, 11),
+// [2, 2, 2] matching at 2, [0, 10, 20]
+// matching everywhere so the smallest
+// index 0 wins, three 999s matching
+// nowhere, [10, 10] matching at 1,
+// [100, 200, 2] matching at 2,
+// [100, 200, 300] matching nowhere
+// (digit sums 1, 2, 3, each one past
+// its index), six 5s matching at 5,
+// and a non-matching filler prefix
+// (1000s, with a 0 at index 1) ending
+// in 18, whose digit sum 9 matches
+// index 9. Then a big case: for every
+// target index 0..27 a length-100
+// filler array whose only match is
+// planted at that target (a value
+// with digit sum exactly the target),
+// every same-value array for eleven
+// values at lengths 5 and 100 (a match
+// exactly when the digit sum is a
+// valid index), and the non-matching
+// filler at lengths 1, 2, 28 and 100.
+// And 1000 random cases from the LCG
+// (seed 3550): length 1..100, each
+// value 0..1000. Every checksum folds
+// as check = (check * 131 + got + 2) %
+// 1000000007 (the +2 keeps the -1
+// answer's contribution positive).
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+// A value in 0..1000 whose digit sum
+// is exactly t, for t in 0..27: t
+// itself up to 9, then 19, 29, ..., 99,
+// then 199, 299, ..., 999.
+fn value_with_digit_sum(t: i64) -> i64 {
+    if t <= 9 {
+        return t;
+    }
+    if t <= 18 {
+        return 9 + 10 * (t - 9);
+    }
+    99 + 100 * (t - 18)
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 100;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed)
+            % 1001);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 3, 2],
+        [1, 10, 11],
+        [1, 2, 3],
+        [0],
+        [1],
+        [1000],
+        [5, 10, 999],
+        [9, 19, 29],
+        [2, 2, 2],
+        [0, 10, 20],
+        [999, 999, 999],
+        [10, 10],
+        [100, 200, 2],
+        [100, 200, 300],
+        [5, 5, 5, 5, 5, 5],
+        [1000, 0, 1000, 1000, 1000, 1000,
+            1000, 1000, 1000, 18],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(smallest_index_brute(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..28 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..100 {
+            if i == 1 {
+                nums.push(0);
+            } else {
+                nums.push(1000);
+            }
+        }
+        nums[t] = value_with_digit_sum(t);
+        big = fold_check(big, smallest_index_brute(nums));
+    }
+    let same_values: Vec[i64] = [0, 1, 9,
+        10, 19, 99, 199, 999, 1000, 123, 500];
+    let same_lengths: Vec[i64] = [5, 100];
+    for vi in 0..same_values.len() {
+        for li in 0..same_lengths.len() {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..same_lengths[li] {
+                nums.push(same_values[vi]);
+            }
+            big = fold_check(big,
+                smallest_index_brute(nums));
+        }
+    }
+    let filler_lengths: Vec[i64] =
+        [1, 2, 28, 100];
+    for li in 0..filler_lengths.len() {
+        let mut nums: Vec[i64] = [];
+        for i in 0..filler_lengths[li] {
+            if i == 1 {
+                nums.push(0);
+            } else {
+                nums.push(1000);
+            }
+        }
+        big = fold_check(big, smallest_index_brute(nums));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3550;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold_check(check,
+            smallest_index_brute(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,473 @@
+// LeetCode #3550: Smallest Index With
+// Digit Sum Equal to Index --
+// differential test of the three arms
+// against an independent oracle, with
+// fourteen more properties. The oracle
+// scans the indices in reverse,
+// overwriting its answer at every
+// match so the smallest index is what
+// survives, and computes each digit
+// sum by place value (thousands +
+// hundreds + tens + ones) -- no
+// enumerate/position (the star arm),
+// no forward early-exit scan with an
+// arithmetic peel loop (the Solution
+// arm), no string digit sum or
+// collect-then-min (the brute arm).
+// Cases are 1000 random arrays from
+// the LCG (seed 3550), generated
+// exactly as in the arms' harness
+// (length 1..100, values 0..1000),
+// plus an exhaustive sweep of every
+// array of length at most 3 over nine
+// representative values, the planted
+// match-at-every-target arrays, and
+// the same-value arrays from the big
+// case, each checked against the
+// oracle on all three arms.
+
+// ---- smallest_index.kara ----
+
+// LeetCode #3550: Smallest Index With
+// Digit Sum Equal to Index -- the star
+// arm: idiomatic iterator search. The
+// enumerated iterator pairs each index
+// with its value, and `position` finds
+// the first pair whose value's digit
+// sum equals its index -- the answer
+// is that position itself, so no
+// separate index bookkeeping is
+// needed, and `unwrap_or(-1)` covers
+// the no-match case. The digit sum is
+// the plain arithmetic peel-the-last-
+// digit loop (0 sums to 0, matching
+// index 0). O(n) time, O(1) space; the
+// scan stops at the first match, and
+// since values are at most 1000 the
+// digit sum is at most 27, so no index
+// past 27 can ever match.
+
+fn a0_digit_sum(x: i64) -> i64 {
+    let mut x = x;
+    let mut total: i64 = 0;
+    while x > 0 {
+        total += x % 10;
+        x /= 10;
+    }
+    total
+}
+
+fn a0_smallest_index(nums: ref Vec[i64])
+        -> i64 {
+    nums.iter().enumerate()
+        .position(|(i, x)| a0_digit_sum(*x) == i)
+        .unwrap_or(-1)
+}
+
+// ---- smallest_index_solution.kara ----
+
+// LeetCode #3550: Smallest Index With
+// Digit Sum Equal to Index -- the
+// Solution1 arm: plain index scan. Walk
+// the indices from 0 upward, compute
+// each value's digit sum arithmetically
+// inline (peel the last digit with
+// % 10, drop it with / 10, so 0 sums
+// to 0), and return the first index
+// whose digit sum equals it; -1 if the
+// scan finishes without a match. No
+// iterator adapters, no helper, no
+// collected state. O(n) time, O(1)
+// space, stopping at the first match.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn smallest_index(nums: ref Vec[i64])
+            -> i64 {
+        for i in 0..nums.len() {
+            let mut x = nums[i];
+            let mut total: i64 = 0;
+            while x > 0 {
+                total += x % 10;
+                x /= 10;
+            }
+            if total == i {
+                return i;
+            }
+        }
+        -1
+    }
+}
+
+// ---- smallest_index_brute.kara ----
+
+// LeetCode #3550: Smallest Index With
+// Digit Sum Equal to Index -- the
+// brute arm: the statement literally,
+// with no early exit. Every index is
+// tested, each digit sum is computed
+// from the value's decimal string
+// (summing `ch - '0'` over its
+// characters, so "0" sums to 0), all
+// matching indices are collected, and
+// the answer is their minimum, or -1
+// when the collection is empty. No
+// first-match shortcut and no
+// arithmetic digit peeling, which is
+// what makes it a check on the other
+// arms. O(n) time and O(n) space in
+// the worst case.
+
+fn a2_digit_sum_string(x: i64) -> i64 {
+    let mut total: i64 = 0;
+    for ch in f"{x}".chars() {
+        total += ch as i64 - 48;
+    }
+    total
+}
+
+fn a2_smallest_index_brute(nums: ref Vec[i64])
+        -> i64 {
+    let mut hits: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if a2_digit_sum_string(nums[i]) == i {
+            hits.push(i);
+        }
+    }
+    match hits.iter().min() {
+        Some(m) => *m,
+        None => -1,
+    }
+}
+
+// ---- oracle and helpers ----
+
+// Digit sum by place value: the
+// thousands, hundreds, tens and ones
+// digits read off directly. Values
+// are at most 1000, so four places
+// cover every case and the sum is at
+// most 27 (for 999).
+fn place_digit_sum(x: i64) -> i64 {
+    x / 1000 + (x / 100) % 10
+        + (x / 10) % 10 + x % 10
+}
+
+// Reverse-scan oracle: walk the
+// indices from last to first,
+// overwriting the answer at every
+// match, so the smallest matching
+// index is what remains; -1 when no
+// index matches.
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut best: i64 = -1;
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        if place_digit_sum(nums[i]) == i {
+            best = i;
+        }
+        i -= 1;
+    }
+    best
+}
+
+// A value in 0..1000 whose digit sum
+// is exactly t, for t in 0..27, as in
+// the arms' harness.
+fn value_with_digit_sum(t: i64) -> i64 {
+    if t <= 9 {
+        return t;
+    }
+    if t <= 18 {
+        return 9 + 10 * (t - 9);
+    }
+    99 + 100 * (t - 18)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 100;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed)
+            % 1001);
+    }
+    nums
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every array
+    // of length 1..3 over nine
+    // representative values (0, small
+    // digits, two- and three-digit sums,
+    // 999 and the 1000 cap), the planted
+    // match at every target index
+    // 0..27 in a length-100 filler, and
+    // the same-value arrays at lengths
+    // 5 and 100 -- all arms against the
+    // oracle.
+    let values: Vec[i64] = [0, 1, 2, 9,
+        10, 19, 99, 999, 1000];
+    for a in 0..values.len() {
+        let one: Vec[i64] = [values[a]];
+        let want1 = oracle(one);
+        t.eq(a0_smallest_index(one), want1);
+        t.eq(Solution1.smallest_index(one),
+            want1);
+        t.eq(a2_smallest_index_brute(one),
+            want1);
+        for b in 0..values.len() {
+            let two: Vec[i64] =
+                [values[a], values[b]];
+            let want2 = oracle(two);
+            t.eq(a0_smallest_index(two),
+                want2);
+            t.eq(Solution1.smallest_index(
+                two), want2);
+            t.eq(a2_smallest_index_brute(
+                two), want2);
+            for c in 0..values.len() {
+                let three: Vec[i64] =
+                    [values[a], values[b],
+                        values[c]];
+                let want3 = oracle(three);
+                t.eq(a0_smallest_index(
+                    three), want3);
+                t.eq(Solution1
+                    .smallest_index(three),
+                    want3);
+                t.eq(a2_smallest_index_brute(
+                    three), want3);
+            }
+        }
+    }
+    for target in 0..28 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..100 {
+            if i == 1 {
+                nums.push(0);
+            } else {
+                nums.push(1000);
+            }
+        }
+        nums[target] =
+            value_with_digit_sum(target);
+        let want = oracle(nums);
+        t.eq(a0_smallest_index(nums), want);
+        t.eq(Solution1.smallest_index(nums),
+            want);
+        t.eq(a2_smallest_index_brute(nums),
+            want);
+    }
+    let same_values: Vec[i64] = [0, 1, 9,
+        10, 19, 99, 199, 999, 1000, 123, 500];
+    let same_lengths: Vec[i64] = [5, 100];
+    for vi in 0..same_values.len() {
+        for li in 0..same_lengths.len() {
+            let mut nums: Vec[i64] = [];
+            for _i in 0..same_lengths[li] {
+                nums.push(same_values[vi]);
+            }
+            let want = oracle(nums);
+            t.eq(a0_smallest_index(nums),
+                want);
+            t.eq(Solution1.smallest_index(
+                nums), want);
+            t.eq(a2_smallest_index_brute(
+                nums), want);
+        }
+    }
+    let mut seed = 3550;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let a0 = a0_smallest_index(nums);
+        let a1 = Solution1.smallest_index(
+            nums);
+        let a2 = a2_smallest_index_brute(
+            nums);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // Every matching index, by place
+        // value, for P3 and P10.
+        let mut matches: Vec[i64] = [];
+        for i in 0..nums.len() {
+            if place_digit_sum(nums[i]) == i {
+                matches.push(i);
+            }
+        }
+        // P2 the answer is -1 or a valid
+        // index, and never past 27, the
+        // largest digit sum up to 1000.
+        t.yes(want == -1
+            or (want >= 0 and want <= 27
+                and want < nums.len()));
+        // P3 the answer is -1 exactly when
+        // no index matches.
+        t.yes((want == -1)
+            == (matches.len() == 0));
+        // P4 a non-negative answer really
+        // matches at its own index.
+        let mut at_answer = true;
+        if want >= 0 {
+            at_answer =
+                place_digit_sum(nums[want])
+                    == want;
+        }
+        t.yes(at_answer);
+        // P5 no index before the answer
+        // matches (and none anywhere when
+        // the answer is -1).
+        let mut limit = nums.len();
+        if want >= 0 {
+            limit = want;
+        }
+        let mut none_before = true;
+        for i in 0..limit {
+            if place_digit_sum(nums[i]) == i {
+                none_before = false;
+            }
+        }
+        t.yes(none_before);
+        // P6 the three examples, on every
+        // arm.
+        let ex1: Vec[i64] = [1, 3, 2];
+        let ex2: Vec[i64] = [1, 10, 11];
+        let ex3: Vec[i64] = [1, 2, 3];
+        t.eq(a0_smallest_index(ex1), 2);
+        t.eq(Solution1.smallest_index(ex1),
+            2);
+        t.eq(a2_smallest_index_brute(ex1),
+            2);
+        t.eq(a0_smallest_index(ex2), 1);
+        t.eq(Solution1.smallest_index(ex2),
+            1);
+        t.eq(a2_smallest_index_brute(ex2),
+            1);
+        t.eq(a0_smallest_index(ex3), -1);
+        t.eq(Solution1.smallest_index(ex3),
+            -1);
+        t.eq(a2_smallest_index_brute(ex3),
+            -1);
+        // P7 truncating just past the
+        // answer keeps it; with no match,
+        // any prefix still has none.
+        let mut prefix_len =
+            (nums.len() + 1) / 2;
+        if want >= 0 {
+            prefix_len = want + 1;
+        }
+        let mut prefix: Vec[i64] = [];
+        for i in 0..prefix_len {
+            prefix.push(nums[i]);
+        }
+        t.eq(Solution1.smallest_index(
+            prefix), want);
+        // P8 appending ten non-matching
+        // filler values (1000, whose digit
+        // sum 1 matches only index 1, with
+        // a 0 planted if an appended index
+        // is 1) changes nothing.
+        let mut extended: Vec[i64] = [];
+        for v in nums.iter() {
+            extended.push(*v);
+        }
+        for j in 0..10 {
+            let idx = nums.len() + j;
+            let mut filler: i64 = 1000;
+            if idx == 1 {
+                filler = 0;
+            }
+            extended.push(filler);
+        }
+        t.eq(a2_smallest_index_brute(
+            extended), want);
+        // P9 overwriting everything after
+        // the answer with 999s changes
+        // nothing.
+        let mut tail_changed: Vec[i64] = [];
+        for v in nums.iter() {
+            tail_changed.push(*v);
+        }
+        if want >= 0 {
+            for i in want + 1..nums.len() {
+                tail_changed[i] = 999;
+            }
+        }
+        t.eq(a0_smallest_index(
+            tail_changed), want);
+        // P10 the answer is the minimum
+        // matching index, or -1 when there
+        // are none.
+        let mut smallest_match: i64 = -1;
+        for m in matches.iter() {
+            if smallest_match == -1
+                    or *m < smallest_match {
+                smallest_match = *m;
+            }
+        }
+        t.eq(smallest_match, want);
+        // P11 every digit sum is at most
+        // 27, so no index past 27 matches.
+        let mut bounded = true;
+        for i in 0..nums.len() {
+            if place_digit_sum(nums[i]) > 27 {
+                bounded = false;
+            }
+            if i > 27
+                    and place_digit_sum(
+                        nums[i]) == i {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        // P12 the generated case is in the
+        // constraint domain: length
+        // 1..100, values 0..1000.
+        let mut in_domain =
+            nums.len() >= 1
+                and nums.len() <= 100;
+        for v in nums.iter() {
+            if *v < 0 or *v > 1000 {
+                in_domain = false;
+            }
+        }
+        t.yes(in_domain);
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 index 0 matches exactly when
+        // the first value is 0 (the only
+        // value with digit sum 0), and then
+        // it is the answer.
+        t.yes((nums[0] == 0) == (want == 0));
+        check = (check * 131 + want + 2)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -1,0 +1,533 @@
+// LeetCode #3549: Multiply Two
+// Polynomials -- differential test of
+// the three arms against a per-output-
+// coefficient convolution oracle, with
+// fourteen more properties. Cases are
+// random polynomial pairs from the LCG
+// (seed 3549: lengths in 1..=40 drawn
+// first, then coefficients in -5..=5,
+// an all-zero draw's first coefficient
+// set to 1), the same generation as the
+// harness.
+
+// ---- multiply.kara ----
+
+fn a0_fft(re: mut ref Vec[f64],
+        im: mut ref Vec[f64],
+        invert: bool) {
+    let n = re.len();
+    // Bit-reversal permutation.
+    let mut j: i64 = 0;
+    for i in 1..n {
+        let mut bit = n / 2;
+        while (j & bit) != 0 {
+            j ^= bit;
+            bit /= 2;
+        }
+        j ^= bit;
+        if i < j {
+            let tmp_re = re[i];
+            re[i] = re[j];
+            re[j] = tmp_re;
+            let tmp_im = im[i];
+            im[i] = im[j];
+            im[j] = tmp_im;
+        }
+    }
+    // Butterfly stages.
+    let mut len: i64 = 2;
+    while len <= n {
+        let ang = 2.0 * f64.PI / (len as f64)
+            * if invert { 1.0 } else { -1.0 };
+        let wlen_re = ang.cos();
+        let wlen_im = ang.sin();
+        let mut i: i64 = 0;
+        while i < n {
+            let mut w_re = 1.0;
+            let mut w_im = 0.0;
+            for k in 0..len / 2 {
+                let u_re = re[i + k];
+                let u_im = im[i + k];
+                let v_re = re[i + k + len / 2]
+                        * w_re
+                    - im[i + k + len / 2] * w_im;
+                let v_im = re[i + k + len / 2]
+                        * w_im
+                    + im[i + k + len / 2] * w_re;
+                re[i + k] = u_re + v_re;
+                im[i + k] = u_im + v_im;
+                re[i + k + len / 2] = u_re - v_re;
+                im[i + k + len / 2] = u_im - v_im;
+                let next_w_re = w_re * wlen_re
+                    - w_im * wlen_im;
+                w_im = w_re * wlen_im
+                    + w_im * wlen_re;
+                w_re = next_w_re;
+            }
+            i += len;
+        }
+        len *= 2;
+    }
+    if invert {
+        for i in 0..n {
+            re[i] /= n as f64;
+            im[i] /= n as f64;
+        }
+    }
+}
+
+fn a0_multiply(poly1: ref Vec[i64],
+        poly2: ref Vec[i64]) -> Vec[i64] {
+    if poly1.len() == 0 or poly2.len() == 0 {
+        return [];
+    }
+    let need = poly1.len() + poly2.len() - 1;
+    let mut size: i64 = 1;
+    while size < need {
+        size *= 2;
+    }
+    let mut fa_re = Vec.filled(size, 0.0);
+    let mut fa_im = Vec.filled(size, 0.0);
+    for i in 0..poly1.len() {
+        fa_re[i] = poly1[i] as f64;
+    }
+    let mut fb_re = Vec.filled(size, 0.0);
+    let mut fb_im = Vec.filled(size, 0.0);
+    for i in 0..poly2.len() {
+        fb_re[i] = poly2[i] as f64;
+    }
+    a0_fft(mut fa_re, mut fa_im, false);
+    a0_fft(mut fb_re, mut fb_im, false);
+    for i in 0..size {
+        let prod_re = fa_re[i] * fb_re[i]
+            - fa_im[i] * fb_im[i];
+        fa_im[i] = fa_re[i] * fb_im[i]
+            + fa_im[i] * fb_re[i];
+        fa_re[i] = prod_re;
+    }
+    a0_fft(mut fa_re, mut fa_im, true);
+    let mut ans: Vec[i64] = [];
+    for i in 0..need {
+        ans.push(fa_re[i].round() as i64);
+    }
+    ans
+}
+
+// ---- multiply_solution.kara ----
+
+fn a1_add_polys(a: ref Vec[i64],
+        b: ref Vec[i64]) -> Vec[i64] {
+    let n = if a.len() > b.len() {
+        a.len()
+    } else {
+        b.len()
+    };
+    let mut ans = Vec.filled(n, 0);
+    for i in 0..a.len() {
+        ans[i] += a[i];
+    }
+    for i in 0..b.len() {
+        ans[i] += b[i];
+    }
+    ans
+}
+
+fn a1_sub_polys(a: ref Vec[i64],
+        b: ref Vec[i64]) -> Vec[i64] {
+    let n = if a.len() > b.len() {
+        a.len()
+    } else {
+        b.len()
+    };
+    let mut ans = Vec.filled(n, 0);
+    for i in 0..a.len() {
+        ans[i] += a[i];
+    }
+    for i in 0..b.len() {
+        ans[i] -= b[i];
+    }
+    ans
+}
+
+fn a1_slice_poly(poly: ref Vec[i64], off: i64,
+        len: i64) -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    for i in 0..len {
+        ans.push(poly[off + i]);
+    }
+    ans
+}
+
+fn a1_karatsuba(a: ref Vec[i64], a_off: i64,
+        a_len: i64, b: ref Vec[i64],
+        b_off: i64, b_len: i64)
+        -> Vec[i64] {
+    if a_len == 0 or b_len == 0 {
+        return [];
+    }
+    let shorter = if a_len < b_len {
+        a_len
+    } else {
+        b_len
+    };
+    if shorter < 16 {
+        let mut ans =
+            Vec.filled(a_len + b_len - 1, 0);
+        for i in 0..a_len {
+            for j in 0..b_len {
+                ans[i + j] += a[a_off + i]
+                    * b[b_off + j];
+            }
+        }
+        return ans;
+    }
+    let longer = if a_len > b_len {
+        a_len
+    } else {
+        b_len
+    };
+    let half = longer / 2;
+    let a_low = if a_len < half {
+        a_len
+    } else {
+        half
+    };
+    let b_low = if b_len < half {
+        b_len
+    } else {
+        half
+    };
+    let a_high = a_len - a_low;
+    let b_high = b_len - b_low;
+    let z0 = a1_karatsuba(a, a_off, a_low,
+        b, b_off, b_low);
+    let z2 = a1_karatsuba(a, a_off + a_low,
+        a_high, b, b_off + b_low, b_high);
+    let a_sum = a1_add_polys(
+        a1_slice_poly(a, a_off, a_low),
+        a1_slice_poly(a, a_off + a_low, a_high));
+    let b_sum = a1_add_polys(
+        a1_slice_poly(b, b_off, b_low),
+        a1_slice_poly(b, b_off + b_low, b_high));
+    let z1 = a1_sub_polys(
+        a1_sub_polys(
+            a1_karatsuba(a_sum, 0, a_sum.len(),
+                b_sum, 0, b_sum.len()),
+            z0),
+        z2);
+    let mut ans =
+        Vec.filled(a_len + b_len - 1, 0);
+    for i in 0..z0.len() {
+        ans[i] += z0[i];
+    }
+    for i in 0..z1.len() {
+        if i + half < ans.len() {
+            ans[i + half] += z1[i];
+        }
+    }
+    for i in 0..z2.len() {
+        if i + 2 * half < ans.len() {
+            ans[i + 2 * half] += z2[i];
+        }
+    }
+    ans
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn multiply(poly1: ref Vec[i64],
+            poly2: ref Vec[i64])
+            -> Vec[i64] {
+        a1_karatsuba(poly1, 0, poly1.len(),
+            poly2, 0, poly2.len())
+    }
+}
+
+// ---- multiply_brute.kara ----
+
+fn a2_multiply(poly1: ref Vec[i64],
+        poly2: ref Vec[i64]) -> Vec[i64] {
+    if poly1.len() == 0 or poly2.len() == 0 {
+        return [];
+    }
+    let mut ans = Vec.filled(
+        poly1.len() + poly2.len() - 1, 0);
+    for i in 0..poly1.len() {
+        for j in 0..poly2.len() {
+            ans[i + j] += poly1[i] * poly2[j];
+        }
+    }
+    ans
+}
+
+
+// ---- oracle + properties -----------------
+// ---------------------------------
+
+// The oracle: each output coefficient
+// computed from scratch as the sum over
+// i + j == k, gathered per k. No FFT
+// (the star arm), no Karatsuba splitting
+// (the Solution arm), no scatter into
+// the answer (the brute arm).
+fn oracle(poly1: ref Vec[i64],
+        poly2: ref Vec[i64]) -> Vec[i64] {
+    if poly1.len() == 0 or poly2.len() == 0 {
+        return [];
+    }
+    let mut ans: Vec[i64] = [];
+    for k in 0..poly1.len() + poly2.len() - 1 {
+        let mut total: i64 = 0;
+        for i in 0..poly1.len() {
+            let j = k - i;
+            if j >= 0 and j < poly2.len() {
+                total += poly1[i] * poly2[j];
+            }
+        }
+        ans.push(total);
+    }
+    ans
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: ref Vec[i64],
+            b: ref Vec[i64]) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_poly(seed: mut ref i64,
+        n: i64) -> Vec[i64] {
+    let mut poly: Vec[i64] = [];
+    let mut any_nonzero = false;
+    for _i in 0..n {
+        let c = next_random(mut seed) % 11 - 5;
+        if c != 0 {
+            any_nonzero = true;
+        }
+        poly.push(c);
+    }
+    if not any_nonzero {
+        poly[0] = 1;
+    }
+    poly
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 40;
+    let m = 1 + next_random(mut seed) % 40;
+    let poly1 = random_poly(mut seed, n);
+    let poly2 = random_poly(mut seed, m);
+    (poly1, poly2)
+}
+
+fn poly_sum(poly: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for c in poly.iter() {
+        total += *c;
+    }
+    total
+}
+
+fn poly_alt_sum(poly: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..poly.len() {
+        if i % 2 == 0 {
+            total += poly[i];
+        } else {
+            total -= poly[i];
+        }
+    }
+    total
+}
+
+// Evaluation at x modulo 1000003 (a
+// prime), by Horner from the top
+// coefficient; exact evaluation at
+// |x| >= 2 would overflow i64 at these
+// lengths, the residue does not.
+fn poly_eval_mod(poly: ref Vec[i64],
+        x: i64) -> i64 {
+    let mut acc: i64 = 0;
+    let mut i = poly.len() - 1;
+    while i >= 0 {
+        acc = ((acc * x + poly[i]) % 1000003
+            + 1000003) % 1000003;
+        i -= 1;
+    }
+    acc
+}
+
+fn reversed(poly: ref Vec[i64]) -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    let mut i = poly.len() - 1;
+    while i >= 0 {
+        ans.push(poly[i]);
+        i -= 1;
+    }
+    ans
+}
+
+fn scaled(poly: ref Vec[i64],
+        factor: i64) -> Vec[i64] {
+    poly.iter().map(|c| *c * factor).collect()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P14 the three examples, every arm.
+    let examples: Vec[(Vec[i64], Vec[i64],
+            Vec[i64])] = [
+        ([3, 2, 5], [1, 4], [3, 14, 13, 20]),
+        ([1, 0, -2], [-1], [-1, 0, 2]),
+        ([1, 5, -3], [-4, 2, 0],
+            [-4, -18, 22, -6, 0]),
+    ];
+    for i in 0..examples.len() {
+        t.eq(a0_multiply(examples[i].0,
+            examples[i].1), examples[i].2);
+        t.eq(Solution1.multiply(examples[i].0,
+            examples[i].1), examples[i].2);
+        t.eq(a2_multiply(examples[i].0,
+            examples[i].1), examples[i].2);
+    }
+    // P15 empty and zero generality, every
+    // arm: an empty factor gives [], a
+    // zero factor gives zeros of length
+    // n + m - 1.
+    let empty: Vec[i64] = [];
+    t.eq(a0_multiply(empty, [1]), empty);
+    t.eq(Solution1.multiply([1, 2], empty),
+        empty);
+    t.eq(a2_multiply(empty, empty), empty);
+    t.eq(a0_multiply([1, 2], [0]), [0, 0]);
+    t.eq(Solution1.multiply([0], [3, -1, 2]),
+        [0, 0, 0]);
+    t.eq(a2_multiply([5], [0, 0]), [0, 0]);
+    let mut seed = 3549;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (poly1, poly2) =
+            random_case(mut seed);
+        let n = poly1.len();
+        let m = poly2.len();
+        let want = oracle(poly1, poly2);
+        let a0 = a0_multiply(poly1, poly2);
+        let a1 = Solution1.multiply(poly1,
+            poly2);
+        let a2 = a2_multiply(poly1, poly2);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 shape: length n + m - 1, and a
+        // nonzero leading coefficient on
+        // both sides gives a nonzero one in
+        // the product.
+        t.eqi(want.len(), n + m - 1);
+        t.yes(poly1[n - 1] == 0
+            or poly2[m - 1] == 0
+            or want[n + m - 2] != 0);
+        // P3 commutativity.
+        t.eq(a0_multiply(poly2, poly1), want);
+        // P4 evaluation at x = 1: coefficient
+        // sums multiply.
+        t.eqi(poly_sum(want),
+            poly_sum(poly1) * poly_sum(poly2));
+        // P5 evaluation at x = -1:
+        // alternating sums multiply.
+        t.eqi(poly_alt_sum(want),
+            poly_alt_sum(poly1)
+                * poly_alt_sum(poly2));
+        // P6 evaluation at x = 2 and x = 3
+        // modulo 1000003.
+        t.eqi(poly_eval_mod(want, 2),
+            poly_eval_mod(poly1, 2)
+                * poly_eval_mod(poly2, 2)
+                % 1000003);
+        t.eqi(poly_eval_mod(want, 3),
+            poly_eval_mod(poly1, 3)
+                * poly_eval_mod(poly2, 3)
+                % 1000003);
+        // P7 constant and leading
+        // coefficients are the products of
+        // the factors'.
+        t.eqi(want[0], poly1[0] * poly2[0]);
+        t.eqi(want[n + m - 2],
+            poly1[n - 1] * poly2[m - 1]);
+        // P8 identity and shift by x.
+        t.eq(a0_multiply(poly1, [1]), poly1);
+        let mut shifted: Vec[i64] = [0];
+        for c in poly1.iter() {
+            shifted.push(*c);
+        }
+        t.eq(a0_multiply(poly1, [0, 1]),
+            shifted);
+        // P9 scaling either factor scales
+        // the product.
+        t.eq(Solution1.multiply(
+            scaled(poly1, 3), poly2),
+            scaled(want, 3));
+        t.eq(a2_multiply(poly1,
+            scaled(poly2, -2)),
+            scaled(want, -2));
+        // P10 reversal: reversing both
+        // factors reverses the product.
+        t.eq(a0_multiply(reversed(poly1),
+            reversed(poly2)), reversed(want));
+        // P11 associativity against the
+        // fixed third factor 2 - x + x^2.
+        let third: Vec[i64] = [2, -1, 1];
+        t.eq(a0_multiply(want, third),
+            a0_multiply(poly1,
+                a0_multiply(poly2, third)));
+        // P12 distributivity: adding 1 to
+        // poly2's constant term adds poly1
+        // (zero-padded) to the product.
+        let mut poly2_plus = poly2.clone();
+        poly2_plus[0] += 1;
+        let mut want_plus = want.clone();
+        for i in 0..n {
+            want_plus[i] += poly1[i];
+        }
+        t.eq(Solution1.multiply(poly1,
+            poly2_plus), want_plus);
+        // P13 coefficient bound: each answer
+        // coefficient sums at most min(n, m)
+        // products of coefficients in
+        // -5..=5.
+        let shorter = if n < m { n } else { m };
+        let mut bounded = true;
+        for c in want.iter() {
+            let mag = if *c < 0 { -*c } else { *c };
+            if mag > shorter * 25 {
+                bounded = false;
+            }
+        }
+        t.yes(bounded);
+        for c in want.iter() {
+            check = (check * 131 + *c + 1000000)
+                % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

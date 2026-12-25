@@ -1,0 +1,293 @@
+// LeetCode #3548: Equal Sum Grid
+// Partition II -- the Solution arm:
+// normalize by symmetry variants, then
+// scan directly. Only one situation is
+// ever checked -- a horizontal cut
+// whose top section is the larger side
+// (or the sections are already equal)
+// -- and the four variants of the grid
+// cover every case: the grid itself
+// (discount above a horizontal cut),
+// the grid with rows reversed
+// (discount below one), the transpose
+// (discount left of a vertical cut) and
+// the transpose with rows reversed
+// (discount right of one). For each
+// horizontal cut of a variant the top
+// sum is a running prefix, and when the
+// top is larger by `diff` its cells are
+// scanned one by one for a cell of
+// value `diff` in a removable
+// position: any position when the top
+// section has at least two rows and two
+// columns (one removal cannot
+// disconnect such a rectangle), only
+// the two end cells of a one-row or
+// one-column strip, and no position in
+// a single cell. No frequency maps are
+// built; the scan is repeated per cut,
+// so the arm costs O((m + n) * m * n)
+// time and O(m * n) space for the
+// variants.
+
+fn transpose_grid(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn reverse_rows(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(grid[i].clone());
+        i -= 1;
+    }
+    out
+}
+
+// Horizontal cuts of one variant,
+// succeeding on an equal cut or on a
+// discount of exactly the difference
+// from the top section when the top is
+// the larger side.
+fn top_discount_works(
+        grid: ref Vec[Vec[i64]],
+        total: i64) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut top_sum: i64 = 0;
+    for k in 1..m {
+        for j in 0..n {
+            top_sum += grid[k - 1][j];
+        }
+        let bottom_sum = total - top_sum;
+        if top_sum == bottom_sum {
+            return true;
+        }
+        if top_sum > bottom_sum {
+            let diff = top_sum - bottom_sum;
+            for i in 0..k {
+                for j in 0..n {
+                    if grid[i][j] != diff {
+                        continue;
+                    }
+                    let eligible =
+                        (k >= 2 and n >= 2)
+                        or (k == 1 and n >= 2
+                            and (j == 0
+                                or j == n - 1))
+                        or (n == 1 and k >= 2
+                            and (i == 0
+                                or i == k - 1));
+                    if eligible {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    fn can_partition_grid(
+            grid: ref Vec[Vec[i64]])
+            -> bool {
+        if grid.len() == 0 {
+            return false;
+        }
+        let mut total: i64 = 0;
+        for row in grid.iter() {
+            for x in row.iter() {
+                total += *x;
+            }
+        }
+        if top_discount_works(grid, total) {
+            return true;
+        }
+        let flipped = reverse_rows(grid);
+        if top_discount_works(flipped, total) {
+            return true;
+        }
+        let transposed = transpose_grid(grid);
+        if top_discount_works(transposed,
+                total) {
+            return true;
+        }
+        let flipped_t =
+            reverse_rows(transposed);
+        top_discount_works(flipped_t, total)
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The four examples (true, true, false,
+// false -- the fourth grid has no cut
+// whose difference is a removable cell
+// of the larger side), then extras: an
+// equal pair (true); a pair whose
+// larger side is a single cell, which
+// cannot be discounted away (false);
+// one-row strips decided by an equal
+// cut, by discounting an end cell, and
+// one false strip; the same for
+// one-column strips; a discount of a
+// strip end in two rows, equal 2x2 and
+// a discounted end there; a one-row
+// strip whose needed value sits in the
+// interior, so it stays false; a 4x3
+// grid whose needed value is the centre
+// of a 3x3 section, removable because
+// the section has two rows and columns
+// to spare (true); a 2x2 whose large
+// corner is not the difference (false);
+// an equal two-row split, an equal
+// pair of fives, the all-ones 3x3
+// (false: every cut differs by a whole
+// row or column of three, and no cell
+// is worth three) and an equal column
+// pair. The answers in order are
+// 1 1 0 0 1 0 1 1 1 1 1 0 0 1 1 1 1 0
+// 1 0 1 1 0 1, with 1 for true. Then a
+// big case sweeping every shape from
+// 1x2 to 5x5 (both dimensions 1..=5,
+// skipping 1x1) under sixteen value
+// patterns 1 + (3i + 5j + 7v + ij) % 6,
+// folding every answer, and 1000 random
+// cases from the LCG (seed 3548):
+// dimensions 1..=5 each (a 1x1 draw
+// becomes 1x2, keeping at least two
+// cells), values 1..=6 row by row, so
+// the brute arm's enumeration stays
+// feasible on the identical generation.
+// Every checksum folds the answer bit
+// (1 for true, 0 for false) as
+// check = (check * 131 + bit + 1) %
+// 1000000007.
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let mut bit: i64 = 0;
+    if got {
+        bit = 1;
+    }
+    (check * 131 + bit + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let m = 1 + next_random(mut seed) % 5;
+    let mut n = 1 + next_random(mut seed) % 5;
+    if m == 1 and n == 1 {
+        n = 2;
+    }
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(1
+                + next_random(mut seed) % 6);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+// One grid of the big-case sweep: shape
+// m x n under value pattern v.
+fn sweep_grid(m: i64, n: i64, v: i64)
+        -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..m {
+        let mut row: Vec[i64] = [];
+        for j in 0..n {
+            row.push(1 + (i * 3 + j * 5
+                + v * 7 + i * j) % 6);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 4], [2, 3]],
+        [[1, 2], [3, 4]],
+        [[1, 2, 4], [2, 3, 5]],
+        [[4, 1, 8], [3, 2, 6]],
+        [[2, 2]],
+        [[1, 3]],
+        [[3, 1, 2]],
+        [[2, 1, 3]],
+        [[1, 2, 3]],
+        [[3, 1, 1]],
+        [[1, 3, 1]],
+        [[2, 3, 1]],
+        [[1], [3]],
+        [[3], [1], [1]],
+        [[1, 2], [3, 5]],
+        [[2, 2], [2, 2]],
+        [[1, 1], [1, 2]],
+        [[1, 4, 1, 2]],
+        [[1, 1, 1], [1, 6, 1], [1, 1, 1],
+            [3, 3, 2]],
+        [[10, 1], [1, 1]],
+        [[1, 2, 3], [3, 2, 1]],
+        [[5, 5]],
+        [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+        [[2], [2]],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let mut bit: i64 = 0;
+        if Solution.can_partition_grid(cases[i]) {
+            bit = 1;
+        }
+        shown.push(bit);
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for m in 1..6 {
+        for n in 1..6 {
+            if m == 1 and n == 1 {
+                continue;
+            }
+            for v in 0..16 {
+                let grid = sweep_grid(m, n, v);
+                big = fold_check(big,
+                    Solution.can_partition_grid(grid));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3548;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        check = fold_check(check,
+            Solution.can_partition_grid(grid));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

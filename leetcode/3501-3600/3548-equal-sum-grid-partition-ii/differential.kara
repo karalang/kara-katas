@@ -1,0 +1,981 @@
+// LeetCode #3548: Equal Sum Grid
+// Partition II -- differential test of
+// the three arms against an independent
+// oracle, with fourteen more properties.
+// The oracle is a literal formulation
+// of the statement, written separately
+// from every arm: each cut (horizontal
+// or vertical) is paired with each
+// discount choice encoded as a single
+// cell index (or none), both section
+// sums are totalled cell by cell with
+// the discounted cell omitted, and on
+// a match BOTH sections -- the
+// discounted remainder and the
+// untouched section alike -- must be
+// non-empty and connected, checked by
+// a breadth-first queue walk over a
+// flat visited array. No prefix sweep
+// or frequency map (the star arm), no
+// symmetry variants or position scan
+// (the Solution arm), and no
+// depth-first stack walk of only the
+// discounted section (the brute arm).
+// Cases are 1000 random grids from the
+// LCG (seed 3548), generated exactly as
+// in the arms' harness (dimensions
+// 1..=5, a 1x1 draw becoming 1x2,
+// values 1..=6), plus a sweep of every
+// shape from 1x2 to 5x5 under eight
+// value patterns, each checked against
+// the oracle on all three arms.
+
+// ---- can_partition_grid.kara ----
+
+// LeetCode #3548: Equal Sum Grid
+// Partition II -- the star arm: prefix
+// sums swept in both cut directions,
+// with a value-frequency Map for each
+// side of the cut. Moving the cut one
+// row (then, in a second sweep, one
+// column) at a time transfers that
+// line's cells between the two maps
+// and updates the running side sum, so
+// every cut is examined with its exact
+// section sums and cell multisets. A
+// cut already equal succeeds. Otherwise
+// only the larger side can be
+// discounted (values are positive), by
+// exactly the difference, and the
+// question is whether a cell of that
+// value can be removed while the
+// section stays connected. That has a
+// closed characterization for a
+// rectangle: with at least two rows
+// and two columns any single removal
+// leaves the rest connected, so the
+// frequency map decides; a one-row or
+// one-column strip of length at least
+// two can only lose an end cell, so
+// the two end values decide; a single
+// cell can lose nothing, since the
+// remainder would be empty. O(m * n)
+// expected time (map operations),
+// O(m * n) space for the two maps.
+
+fn a0_bump_freq(freq: mut ref Map[i64, i64],
+        value: i64, delta: i64) {
+    freq.insert(value,
+        freq.get(value).unwrap_or(0) + delta);
+}
+
+// Can a cell of value `diff` be removed
+// from the rectangle rows r0..r1,
+// columns c0..c1 (whose cell values are
+// counted in `freq`) leaving a non-empty
+// connected remainder?
+fn a0_removable(grid: ref Vec[Vec[i64]],
+        r0: i64, r1: i64, c0: i64, c1: i64,
+        freq: ref Map[i64, i64],
+        diff: i64) -> bool {
+    let rows = r1 - r0;
+    let cols = c1 - c0;
+    if rows >= 2 and cols >= 2 {
+        return freq.get(diff).unwrap_or(0) > 0;
+    }
+    if rows == 1 and cols >= 2 {
+        return grid[r0][c0] == diff
+            or grid[r0][c1 - 1] == diff;
+    }
+    if cols == 1 and rows >= 2 {
+        return grid[r0][c0] == diff
+            or grid[r1 - 1][c0] == diff;
+    }
+    false
+}
+
+fn a0_can_partition_grid(
+        grid: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    if m == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    let mut total: i64 = 0;
+    for row in grid.iter() {
+        for x in row.iter() {
+            total += *x;
+        }
+    }
+    // Horizontal cuts: the top section
+    // grows one row at a time.
+    let mut top_freq: Map[i64, i64] =
+        Map.new();
+    let mut bottom_freq: Map[i64, i64] =
+        Map.new();
+    for row in grid.iter() {
+        for x in row.iter() {
+            a0_bump_freq(mut bottom_freq, *x, 1);
+        }
+    }
+    let mut top_sum: i64 = 0;
+    for k in 1..m {
+        for j in 0..n {
+            let v = grid[k - 1][j];
+            a0_bump_freq(mut top_freq, v, 1);
+            a0_bump_freq(mut bottom_freq, v, 0 - 1);
+            top_sum += v;
+        }
+        let bottom_sum = total - top_sum;
+        if top_sum == bottom_sum {
+            return true;
+        }
+        if top_sum > bottom_sum
+                and a0_removable(grid, 0, k, 0, n,
+                    top_freq,
+                    top_sum - bottom_sum) {
+            return true;
+        }
+        if bottom_sum > top_sum
+                and a0_removable(grid, k, m, 0, n,
+                    bottom_freq,
+                    bottom_sum - top_sum) {
+            return true;
+        }
+    }
+    // Vertical cuts: the left section
+    // grows one column at a time.
+    let mut left_freq: Map[i64, i64] =
+        Map.new();
+    let mut right_freq: Map[i64, i64] =
+        Map.new();
+    for row in grid.iter() {
+        for x in row.iter() {
+            a0_bump_freq(mut right_freq, *x, 1);
+        }
+    }
+    let mut left_sum: i64 = 0;
+    for k in 1..n {
+        for i in 0..m {
+            let v = grid[i][k - 1];
+            a0_bump_freq(mut left_freq, v, 1);
+            a0_bump_freq(mut right_freq, v, 0 - 1);
+            left_sum += v;
+        }
+        let right_sum = total - left_sum;
+        if left_sum == right_sum {
+            return true;
+        }
+        if left_sum > right_sum
+                and a0_removable(grid, 0, m, 0, k,
+                    left_freq,
+                    left_sum - right_sum) {
+            return true;
+        }
+        if right_sum > left_sum
+                and a0_removable(grid, 0, m, k, n,
+                    right_freq,
+                    right_sum - left_sum) {
+            return true;
+        }
+    }
+    false
+}
+
+
+// ---- can_partition_grid_solution.kara ----
+
+// LeetCode #3548: Equal Sum Grid
+// Partition II -- the Solution1 arm:
+// normalize by symmetry variants, then
+// scan directly. Only one situation is
+// ever checked -- a horizontal cut
+// whose top section is the larger side
+// (or the sections are already equal)
+// -- and the four variants of the grid
+// cover every case: the grid itself
+// (discount above a horizontal cut),
+// the grid with rows reversed
+// (discount below one), the transpose
+// (discount left of a vertical cut) and
+// the transpose with rows reversed
+// (discount right of one). For each
+// horizontal cut of a variant the top
+// sum is a running prefix, and when the
+// top is larger by `diff` its cells are
+// scanned one by one for a cell of
+// value `diff` in a removable
+// position: any position when the top
+// section has at least two rows and two
+// columns (one removal cannot
+// disconnect such a rectangle), only
+// the two end cells of a one-row or
+// one-column strip, and no position in
+// a single cell. No frequency maps are
+// built; the scan is repeated per cut,
+// so the arm costs O((m + n) * m * n)
+// time and O(m * n) space for the
+// variants.
+
+fn a1_transpose_grid(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn a1_reverse_rows(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(grid[i].clone());
+        i -= 1;
+    }
+    out
+}
+
+// Horizontal cuts of one variant,
+// succeeding on an equal cut or on a
+// discount of exactly the difference
+// from the top section when the top is
+// the larger side.
+fn a1_top_discount_works(
+        grid: ref Vec[Vec[i64]],
+        total: i64) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut top_sum: i64 = 0;
+    for k in 1..m {
+        for j in 0..n {
+            top_sum += grid[k - 1][j];
+        }
+        let bottom_sum = total - top_sum;
+        if top_sum == bottom_sum {
+            return true;
+        }
+        if top_sum > bottom_sum {
+            let diff = top_sum - bottom_sum;
+            for i in 0..k {
+                for j in 0..n {
+                    if grid[i][j] != diff {
+                        continue;
+                    }
+                    let eligible =
+                        (k >= 2 and n >= 2)
+                        or (k == 1 and n >= 2
+                            and (j == 0
+                                or j == n - 1))
+                        or (n == 1 and k >= 2
+                            and (i == 0
+                                or i == k - 1));
+                    if eligible {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn can_partition_grid(
+            grid: ref Vec[Vec[i64]])
+            -> bool {
+        if grid.len() == 0 {
+            return false;
+        }
+        let mut total: i64 = 0;
+        for row in grid.iter() {
+            for x in row.iter() {
+                total += *x;
+            }
+        }
+        if a1_top_discount_works(grid, total) {
+            return true;
+        }
+        let flipped = a1_reverse_rows(grid);
+        if a1_top_discount_works(flipped, total) {
+            return true;
+        }
+        let transposed = a1_transpose_grid(grid);
+        if a1_top_discount_works(transposed,
+                total) {
+            return true;
+        }
+        let flipped_t =
+            a1_reverse_rows(transposed);
+        a1_top_discount_works(flipped_t, total)
+    }
+}
+
+
+// ---- can_partition_grid_brute.kara ----
+
+// LeetCode #3548: Equal Sum Grid
+// Partition II -- the brute arm: the
+// statement literally. Every legal cut
+// is tried in turn -- each horizontal
+// cut between two rows and each
+// vertical cut between two columns --
+// and for each cut every choice of
+// discounted cell is tried, including
+// discounting no cell at all. Both
+// section sums are recomputed from
+// scratch with the discounted cell left
+// out, and when the sums match, the
+// remainder of the discounted section
+// is checked for connectedness by an
+// explicit stack walk (depth-first)
+// over its cells: the remainder must be
+// non-empty and every one of its cells
+// reachable from the first through
+// 4-directional steps that stay inside
+// the section and avoid the discounted
+// cell. No prefix sums, no frequency
+// maps, no characterization of which
+// removals keep a rectangle connected,
+// and no observation that only the
+// larger side can be discounted. The
+// cost is O((m + n) * (m * n)^2), so
+// the harness keeps grids small.
+
+fn a2_in_first(i: i64, j: i64, orient: i64,
+        pos: i64) -> bool {
+    if orient == 0 {
+        return i < pos;
+    }
+    j < pos
+}
+
+// Is the section containing the
+// discounted cell (di, dj), with that
+// cell removed, non-empty and
+// connected? orient 0 is a horizontal
+// cut after row pos - 1, orient 1 a
+// vertical cut after column pos - 1.
+fn a2_remainder_connected(
+        grid: ref Vec[Vec[i64]],
+        orient: i64, pos: i64,
+        di: i64, dj: i64) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let side = a2_in_first(di, dj, orient, pos);
+    let mut count: i64 = 0;
+    let mut start: i64 = 0 - 1;
+    for i in 0..m {
+        for j in 0..n {
+            if a2_in_first(i, j, orient, pos)
+                    == side
+                    and not (i == di
+                        and j == dj) {
+                count += 1;
+                if start < 0 {
+                    start = i * n + j;
+                }
+            }
+        }
+    }
+    if count == 0 {
+        return false;
+    }
+    let mut visited: Vec[Vec[bool]] = [];
+    for _i in 0..m {
+        visited.push(Vec.filled(n, false));
+    }
+    let dr: Vec[i64] = [0 - 1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, 0 - 1, 1];
+    let mut stack: Vec[i64] = [start];
+    visited[start / n][start % n] = true;
+    let mut reached: i64 = 0;
+    while let Some(code) = stack.pop() {
+        reached += 1;
+        let i = code / n;
+        let j = code % n;
+        for d in 0..4 {
+            let ni = i + dr[d];
+            let nj = j + dc[d];
+            if ni >= 0 and ni < m
+                    and nj >= 0 and nj < n
+                    and not visited[ni][nj]
+                    and a2_in_first(ni, nj,
+                        orient, pos) == side
+                    and not (ni == di
+                        and nj == dj) {
+                visited[ni][nj] = true;
+                stack.push(ni * n + nj);
+            }
+        }
+    }
+    reached == count
+}
+
+fn a2_can_partition_grid_brute(
+        grid: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    if m == 0 {
+        return false;
+    }
+    let n = grid[0].len();
+    for orient in 0..2 {
+        let mut limit = m;
+        if orient == 1 {
+            limit = n;
+        }
+        for pos in 1..limit {
+            for di in (0 - 1)..m {
+                for dj in (0 - 1)..n {
+                    if (di == 0 - 1)
+                            != (dj == 0 - 1) {
+                        continue;
+                    }
+                    let mut first_sum: i64 = 0;
+                    let mut second_sum: i64 = 0;
+                    for i in 0..m {
+                        for j in 0..n {
+                            if i == di and j == dj {
+                                continue;
+                            }
+                            if a2_in_first(i, j,
+                                    orient, pos) {
+                                first_sum +=
+                                    grid[i][j];
+                            } else {
+                                second_sum +=
+                                    grid[i][j];
+                            }
+                        }
+                    }
+                    if first_sum == second_sum
+                            and (di < 0
+                                or a2_remainder_connected(
+                                    grid, orient,
+                                    pos, di, dj)) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+
+// ---- oracle ------------------------------
+
+fn oracle_in_first(i: i64, j: i64,
+        orient: i64, pos: i64) -> bool {
+    if orient == 0 {
+        return i < pos;
+    }
+    j < pos
+}
+
+// Is one section of the cut (the first
+// when want_first, else the second),
+// with the discounted cell (di, dj)
+// removed if it lies in this section,
+// non-empty and connected? Breadth-
+// first over a flat visited array.
+fn oracle_section_connected(
+        grid: ref Vec[Vec[i64]],
+        orient: i64, pos: i64,
+        di: i64, dj: i64,
+        want_first: bool) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut count: i64 = 0;
+    let mut start: i64 = 0 - 1;
+    for i in 0..m {
+        for j in 0..n {
+            if oracle_in_first(i, j, orient,
+                    pos) == want_first
+                    and not (i == di
+                        and j == dj) {
+                count += 1;
+                if start < 0 {
+                    start = i * n + j;
+                }
+            }
+        }
+    }
+    if count == 0 {
+        return false;
+    }
+    let mut visited = Vec.filled(m * n, false);
+    let mut queue: Vec[i64] = [start];
+    visited[start] = true;
+    let mut head: i64 = 0;
+    let mut reached: i64 = 0;
+    while head < queue.len() {
+        let code = queue[head];
+        head += 1;
+        reached += 1;
+        let i = code / n;
+        let j = code % n;
+        if i > 0
+                and not visited[code - n]
+                and oracle_in_first(i - 1, j,
+                    orient, pos) == want_first
+                and not (i - 1 == di
+                    and j == dj) {
+            visited[code - n] = true;
+            queue.push(code - n);
+        }
+        if i + 1 < m
+                and not visited[code + n]
+                and oracle_in_first(i + 1, j,
+                    orient, pos) == want_first
+                and not (i + 1 == di
+                    and j == dj) {
+            visited[code + n] = true;
+            queue.push(code + n);
+        }
+        if j > 0
+                and not visited[code - 1]
+                and oracle_in_first(i, j - 1,
+                    orient, pos) == want_first
+                and not (i == di
+                    and j - 1 == dj) {
+            visited[code - 1] = true;
+            queue.push(code - 1);
+        }
+        if j + 1 < n
+                and not visited[code + 1]
+                and oracle_in_first(i, j + 1,
+                    orient, pos) == want_first
+                and not (i == di
+                    and j + 1 == dj) {
+            visited[code + 1] = true;
+            queue.push(code + 1);
+        }
+    }
+    reached == count
+}
+
+fn oracle(grid: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    for orient in 0..2 {
+        let mut limit = m;
+        if orient == 1 {
+            limit = n;
+        }
+        for pos in 1..limit {
+            for d in (0 - 1)..(m * n) {
+                let mut di: i64 = 0 - 1;
+                let mut dj: i64 = 0 - 1;
+                if d >= 0 {
+                    di = d / n;
+                    dj = d % n;
+                }
+                let mut first_sum: i64 = 0;
+                let mut second_sum: i64 = 0;
+                for i in 0..m {
+                    for j in 0..n {
+                        if i == di and j == dj {
+                            continue;
+                        }
+                        if oracle_in_first(i, j,
+                                orient, pos) {
+                            first_sum +=
+                                grid[i][j];
+                        } else {
+                            second_sum +=
+                                grid[i][j];
+                        }
+                    }
+                }
+                if first_sum == second_sum
+                        and oracle_section_connected(
+                            grid, orient, pos,
+                            di, dj, true)
+                        and oracle_section_connected(
+                            grid, orient, pos,
+                            di, dj, false) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+// ---- property helpers --------------------
+
+fn diff_transpose(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn diff_reverse_rows(
+        grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(grid[i].clone());
+        i -= 1;
+    }
+    out
+}
+
+fn diff_reverse_cols(
+        grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for row in grid.iter() {
+        let mut flipped: Vec[i64] = [];
+        let mut j = n - 1;
+        while j >= 0 {
+            flipped.push(row[j]);
+            j -= 1;
+        }
+        out.push(flipped);
+    }
+    out
+}
+
+fn scaled_grid(grid: ref Vec[Vec[i64]],
+        factor: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for row in grid.iter() {
+        let mut scaled: Vec[i64] = [];
+        for x in row.iter() {
+            scaled.push(*x * factor);
+        }
+        out.push(scaled);
+    }
+    out
+}
+
+fn ones_grid(m: i64, n: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        out.push(Vec.filled(n, 1));
+    }
+    out
+}
+
+// The grid stacked on top of itself:
+// the horizontal cut between the two
+// copies has equal sections.
+fn stacked_grid(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _copy in 0..2 {
+        for row in grid.iter() {
+            out.push(row.clone());
+        }
+    }
+    out
+}
+
+// The grid beside itself: the vertical
+// cut between the two copies has equal
+// sections.
+fn side_grid(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for row in grid.iter() {
+        let mut doubled: Vec[i64] = [];
+        for _copy in 0..2 {
+            for x in row.iter() {
+                doubled.push(*x);
+            }
+        }
+        out.push(doubled);
+    }
+    out
+}
+
+// Does some cut already split the grid
+// into equal sums, with no discount?
+fn has_equal_cut(grid: ref Vec[Vec[i64]])
+        -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut total: i64 = 0;
+    for row in grid.iter() {
+        for x in row.iter() {
+            total += *x;
+        }
+    }
+    let mut top_sum: i64 = 0;
+    for k in 1..m {
+        for j in 0..n {
+            top_sum += grid[k - 1][j];
+        }
+        if top_sum * 2 == total {
+            return true;
+        }
+    }
+    let mut left_sum: i64 = 0;
+    for k in 1..n {
+        for i in 0..m {
+            left_sum += grid[i][k - 1];
+        }
+        if left_sum * 2 == total {
+            return true;
+        }
+    }
+    false
+}
+
+// The necessary condition ignoring
+// connectedness: some cut is equal, or
+// differs by exactly the value of some
+// cell in its larger section.
+fn necessary_condition(
+        grid: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    for orient in 0..2 {
+        let mut limit = m;
+        if orient == 1 {
+            limit = n;
+        }
+        for pos in 1..limit {
+            let mut first_sum: i64 = 0;
+            let mut second_sum: i64 = 0;
+            for i in 0..m {
+                for j in 0..n {
+                    if oracle_in_first(i, j,
+                            orient, pos) {
+                        first_sum += grid[i][j];
+                    } else {
+                        second_sum += grid[i][j];
+                    }
+                }
+            }
+            if first_sum == second_sum {
+                return true;
+            }
+            let mut diff = first_sum - second_sum;
+            let mut larger_first = true;
+            if diff < 0 {
+                diff = 0 - diff;
+                larger_first = false;
+            }
+            for i in 0..m {
+                for j in 0..n {
+                    if oracle_in_first(i, j,
+                            orient, pos)
+                            == larger_first
+                            and grid[i][j] == diff {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let m = 1 + next_random(mut seed) % 5;
+    let mut n = 1 + next_random(mut seed) % 5;
+    if m == 1 and n == 1 {
+        n = 2;
+    }
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(1
+                + next_random(mut seed) % 6);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn sweep_grid(m: i64, n: i64, v: i64)
+        -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..m {
+        let mut row: Vec[i64] = [];
+        for j in 0..n {
+            row.push(1 + (i * 3 + j * 5
+                + v * 7 + i * j) % 6);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P6 the four examples, on every arm
+    // (the fourth answer is false).
+    let examples: Vec[Vec[Vec[i64]]] = [
+        [[1, 4], [2, 3]],
+        [[1, 2], [3, 4]],
+        [[1, 2, 4], [2, 3, 5]],
+        [[4, 1, 8], [3, 2, 6]],
+    ];
+    let answers: Vec[bool] =
+        [true, true, false, false];
+    for e in 0..4 {
+        t.yes(a0_can_partition_grid(
+            examples[e]) == answers[e]);
+        t.yes(Solution1.can_partition_grid(
+            examples[e]) == answers[e]);
+        t.yes(a2_can_partition_grid_brute(
+            examples[e]) == answers[e]);
+    }
+    // P13 sweep: every shape 1x2..5x5
+    // under eight value patterns, all
+    // arms against the oracle.
+    for m in 1..6 {
+        for n in 1..6 {
+            if m == 1 and n == 1 {
+                continue;
+            }
+            for v in 0..8 {
+                let grid = sweep_grid(m, n, v);
+                let want = oracle(grid);
+                t.yes(a0_can_partition_grid(
+                    grid) == want);
+                t.yes(Solution1
+                    .can_partition_grid(grid)
+                    == want);
+                t.yes(a2_can_partition_grid_brute(
+                    grid) == want);
+            }
+        }
+    }
+    let mut seed = 3548;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = oracle(grid);
+        let a0 = a0_can_partition_grid(grid);
+        let a1 = Solution1
+            .can_partition_grid(grid);
+        let a2 = a2_can_partition_grid_brute(
+            grid);
+        // P1 arms = oracle.
+        t.yes(a0 == want);
+        t.yes(a1 == want);
+        t.yes(a2 == want);
+        // P2 transposing changes nothing.
+        let transposed = diff_transpose(grid);
+        t.yes(a0_can_partition_grid(
+            transposed) == want);
+        // P3 reversing the row order
+        // changes nothing.
+        let rows_flipped =
+            diff_reverse_rows(grid);
+        t.yes(Solution1.can_partition_grid(
+            rows_flipped) == want);
+        // P4 reversing the column order
+        // changes nothing.
+        let cols_flipped =
+            diff_reverse_cols(grid);
+        t.yes(a2_can_partition_grid_brute(
+            cols_flipped) == want);
+        // P5 rotating by 180 degrees
+        // changes nothing.
+        let rotated = diff_reverse_cols(
+            diff_reverse_rows(grid));
+        t.yes(a0_can_partition_grid(rotated)
+            == want);
+        // P7 an already-equal cut makes
+        // the answer true.
+        t.yes(not has_equal_cut(grid)
+            or want);
+        // P8 scaling every value by three
+        // changes nothing.
+        let scaled = scaled_grid(grid, 3);
+        t.yes(a0_can_partition_grid(scaled)
+            == want);
+        // P9 the generated case is in the
+        // stated domain: dimensions 1..=5,
+        // at least two cells, values 1..=6.
+        let mut in_domain = m >= 1 and m <= 5
+            and n >= 1 and n <= 5
+            and m * n >= 2;
+        for row in grid.iter() {
+            for x in row.iter() {
+                if *x < 1 or *x > 6 {
+                    in_domain = false;
+                }
+            }
+        }
+        t.yes(in_domain);
+        // P10 the arms agree with each
+        // other.
+        t.yes(a0 == a1);
+        t.yes(a0 == a2);
+        // P11 a true answer needs a cut
+        // that is equal or differs by a
+        // cell value in its larger section
+        // (connectedness aside).
+        t.yes(not want
+            or necessary_condition(grid));
+        // P12 the all-ones grid of the same
+        // shape: star against oracle.
+        let ones = ones_grid(m, n);
+        t.yes(a0_can_partition_grid(ones)
+            == oracle(ones));
+        // P14 the grid stacked on itself
+        // is true by the middle cut.
+        let stacked = stacked_grid(grid);
+        t.yes(a0_can_partition_grid(stacked));
+        // P15 the grid beside itself is
+        // true by the middle cut.
+        let side = side_grid(grid);
+        t.yes(Solution1.can_partition_grid(
+            side));
+        let mut bit: i64 = 0;
+        if want {
+            bit = 1;
+        }
+        check = (check * 131 + bit + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

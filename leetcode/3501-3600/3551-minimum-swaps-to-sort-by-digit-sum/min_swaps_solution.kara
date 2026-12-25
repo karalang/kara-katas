@@ -1,0 +1,235 @@
+// LeetCode #3551: Minimum Swaps to
+// Sort by Digit Sum -- the Solution
+// arm: greedy swap-into-place with a
+// position Map. The target array is a
+// clone sorted by a comparator --
+// digit sum first, the value itself
+// breaking ties, each compared with
+// `cmp` so the closure returns an
+// Ordering. A Map from each value to
+// its current index in a working copy
+// then lets the scan fix one position
+// at a time: when position i holds
+// the wrong value, swap in the value
+// that belongs there (looked up in
+// the Map) and update both entries.
+// Each swap puts at least one more
+// element in its final place and no
+// swap ever disturbs an earlier
+// position, so the swap count is
+// minimal. No cycle counting.
+// O(n log n) time for the sort, O(n)
+// space. The out-of-constraint empty
+// array answers 0.
+
+fn digit_sum(x: i64) -> i64 {
+    let mut x = x;
+    let mut total: i64 = 0;
+    while x > 0 {
+        total += x % 10;
+        x /= 10;
+    }
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_swaps(nums: ref Vec[i64])
+            -> i64 {
+        let mut target = nums.clone();
+        target.sort_by(|a, b| {
+            let by_sum =
+                digit_sum(a).cmp(digit_sum(b));
+            if by_sum != Ordering.Equal {
+                by_sum
+            } else {
+                a.cmp(b)
+            }
+        });
+        let mut cur = nums.clone();
+        let mut pos: Map[i64, i64] =
+            Map.new();
+        for i in 0..cur.len() {
+            pos.insert(cur[i], i);
+        }
+        let mut swaps: i64 = 0;
+        for i in 0..cur.len() {
+            if cur[i] != target[i] {
+                let j =
+                    pos.get(target[i]) ?? i;
+                let displaced = cur[i];
+                cur.swap(i, j);
+                pos.insert(target[i], i);
+                pos.insert(displaced, j);
+                swaps += 1;
+            }
+        }
+        swaps
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples ([37, 100] -> 1,
+// [22, 14, 33, 7] -> 0, [18, 43, 34,
+// 16] -> 2), then extras: a lone 1
+// and a lone 1000000000 (digit sum 1)
+// already in place, [100, 37] sorted
+// by digit sum (1 before 10) despite
+// the values, [10, 2, 100] needing
+// one swap of the last two, four and
+// five values all with digit sum 9
+// ascending (0) and descending (2 and
+// 2), [5, 4, 3, 2, 1] descending (2),
+// the rotation [2, 3, 4, 5, 1] -- one
+// 5-cycle, so 4 swaps -- five values
+// with digit sum 10 ascending (0) and
+// descending (2), [100, 20, 3] sorted
+// by digit sum (1, 2, 3) despite the
+// descending values and its reverse
+// [3, 20, 100] (1), [999999999, 1]
+// with digit sums 81 and 1 (1), and
+// 123456789 with 987654321, both
+// digit sum 45, ascending (0) and
+// descending (1). Then a big case:
+// every permutation of [9, 18, 81,
+// 90, 100] (four digit-sum-9 values
+// and a digit-sum-1 value), plus
+// every rotation, the reversal and
+// every single swap of the sorted
+// seven [100, 2, 11, 20, 3, 12, 30]
+// (digit sums 1, 2, 2, 2, 3, 3, 3).
+// And 1000 random cases from the LCG
+// (seed 3551): length 1..7 drawn
+// first, then a Fisher-Yates shuffle
+// of a fixed pool of twenty distinct
+// values whose digit sums tie in
+// groups (four 1s, four 2s, five 3s,
+// four 9s, three 10s), taking the
+// first length-many -- small enough
+// for the brute arm's BFS. Every
+// checksum folds as check = (check *
+// 131 + got + 1) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut pool: Vec[i64] = [100, 1000,
+        1000000000, 10, 2, 20, 200, 11, 3,
+        30, 300, 12, 21, 18, 81, 90, 9,
+        37, 73, 46];
+    let mut i = pool.len() - 1;
+    while i >= 1 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        pool.swap(i, j);
+        i -= 1;
+    }
+    let mut nums: Vec[i64] = [];
+    for k in 0..n {
+        nums.push(pool[k]);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [37, 100],
+        [22, 14, 33, 7],
+        [18, 43, 34, 16],
+        [1],
+        [1000000000],
+        [100, 37],
+        [10, 2, 100],
+        [9, 18, 27, 36],
+        [36, 27, 18, 9],
+        [90, 81, 72, 63, 54],
+        [5, 4, 3, 2, 1],
+        [2, 3, 4, 5, 1],
+        [19, 28, 37, 46, 55],
+        [55, 46, 37, 28, 19],
+        [100, 20, 3],
+        [3, 20, 100],
+        [999999999, 1],
+        [123456789, 987654321],
+        [987654321, 123456789],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(Solution.min_swaps(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    let five: Vec[i64] = [9, 18, 81, 90, 100];
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                for d in 0..5 {
+                    for e in 0..5 {
+                        if a != b and a != c
+                                and a != d
+                                and a != e
+                                and b != c
+                                and b != d
+                                and b != e
+                                and c != d
+                                and c != e
+                                and d != e {
+                            let nums: Vec[i64] =
+                                [five[a], five[b],
+                                 five[c], five[d],
+                                 five[e]];
+                            big = fold_check(big,
+                                Solution.min_swaps(nums));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let seven: Vec[i64] =
+        [100, 2, 11, 20, 3, 12, 30];
+    for k in 0..7 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..7 {
+            nums.push(seven[(i + k) % 7]);
+        }
+        big = fold_check(big, Solution.min_swaps(nums));
+    }
+    let mut reversed: Vec[i64] = [];
+    for i in 0..7 {
+        reversed.push(seven[6 - i]);
+    }
+    big = fold_check(big, Solution.min_swaps(reversed));
+    for i in 0..7 {
+        for j in i + 1..7 {
+            let mut nums = seven.clone();
+            nums.swap(i, j);
+            big = fold_check(big,
+                Solution.min_swaps(nums));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3551;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold_check(check,
+            Solution.min_swaps(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

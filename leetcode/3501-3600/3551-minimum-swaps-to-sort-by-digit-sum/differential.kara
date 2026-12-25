@@ -1,0 +1,691 @@
+// LeetCode #3551: Minimum Swaps to
+// Sort by Digit Sum -- differential
+// test of the three arms against an
+// independent oracle, with fourteen
+// more properties. The oracle builds
+// the target array by insertion sort
+// (digit sums read off the decimal
+// string), finds each element's
+// destination by linear search, and
+// sums (length - 1) over the cycles
+// longer than one -- no sorted pairs
+// or destination Map with n - cycles
+// (the star arm), no comparator sort
+// or greedy swap-into-place (the
+// Solution arm), no BFS over
+// permutations (the brute arm). Cases
+// are 1000 random arrays from the LCG
+// (seed 3551), generated exactly as
+// in the arms' harness (length 1..7
+// from a shuffled pool of twenty
+// distinct values with tied digit
+// sums), plus an exhaustive sweep of
+// every permutation of six values
+// with four digit-sum ties, and the
+// rotations, reversal and single
+// swaps of a sorted seven, each
+// checked against the oracle on all
+// three arms.
+
+// ---- min_swaps.kara ----
+
+// LeetCode #3551: Minimum Swaps to
+// Sort by Digit Sum -- the star arm:
+// sort pairs, map destinations, count
+// cycles. Each value becomes the pair
+// (digit sum, value); sorting the
+// pairs puts them in target order,
+// digit sum first and the value itself
+// breaking ties, because tuple order
+// is lexicographic. A Map from each
+// value to its index in that sorted
+// order says where the element now at
+// position i belongs, so following
+// those destinations walks the cycles
+// of the permutation that sorts the
+// array. A cycle of length L takes
+// L - 1 swaps and fixed points take
+// none, so the answer is n minus the
+// number of cycles. O(n log n) time
+// for the sort, O(n) space. The
+// out-of-constraint empty array
+// answers 0.
+
+fn a0_digit_sum(x: i64) -> i64 {
+    let mut x = x;
+    let mut total: i64 = 0;
+    while x > 0 {
+        total += x % 10;
+        x /= 10;
+    }
+    total
+}
+
+fn a0_min_swaps(nums: ref Vec[i64]) -> i64 {
+    let mut pairs: Vec[(i64, i64)] = [];
+    for v in nums.iter() {
+        pairs.push((a0_digit_sum(*v), *v));
+    }
+    pairs.sort();
+    let mut dest: Map[i64, i64] = Map.new();
+    for i in 0..pairs.len() {
+        dest.insert(pairs[i].1, i);
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(nums.len(), false);
+    let mut cycles: i64 = 0;
+    for i in 0..nums.len() {
+        if not visited[i] {
+            cycles += 1;
+            let mut j = i;
+            while not visited[j] {
+                visited[j] = true;
+                j = dest.get(nums[j]) ?? j;
+            }
+        }
+    }
+    nums.len() - cycles
+}
+
+
+// ---- min_swaps_solution.kara ----
+
+// LeetCode #3551: Minimum Swaps to
+// Sort by Digit Sum -- the Solution
+// arm: greedy swap-into-place with a
+// position Map. The target array is a
+// clone sorted by a comparator --
+// digit sum first, the value itself
+// breaking ties, each compared with
+// `cmp` so the closure returns an
+// Ordering. A Map from each value to
+// its current index in a working copy
+// then lets the scan fix one position
+// at a time: when position i holds
+// the wrong value, swap in the value
+// that belongs there (looked up in
+// the Map) and update both entries.
+// Each swap puts at least one more
+// element in its final place and no
+// swap ever disturbs an earlier
+// position, so the swap count is
+// minimal. No cycle counting.
+// O(n log n) time for the sort, O(n)
+// space. The out-of-constraint empty
+// array answers 0.
+
+fn a1_digit_sum(x: i64) -> i64 {
+    let mut x = x;
+    let mut total: i64 = 0;
+    while x > 0 {
+        total += x % 10;
+        x /= 10;
+    }
+    total
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_swaps(nums: ref Vec[i64])
+            -> i64 {
+        let mut target = nums.clone();
+        target.sort_by(|a, b| {
+            let by_sum =
+                a1_digit_sum(a).cmp(a1_digit_sum(b));
+            if by_sum != Ordering.Equal {
+                by_sum
+            } else {
+                a.cmp(b)
+            }
+        });
+        let mut cur = nums.clone();
+        let mut pos: Map[i64, i64] =
+            Map.new();
+        for i in 0..cur.len() {
+            pos.insert(cur[i], i);
+        }
+        let mut swaps: i64 = 0;
+        for i in 0..cur.len() {
+            if cur[i] != target[i] {
+                let j =
+                    pos.get(target[i]) ?? i;
+                let displaced = cur[i];
+                cur.swap(i, j);
+                pos.insert(target[i], i);
+                pos.insert(displaced, j);
+                swaps += 1;
+            }
+        }
+        swaps
+    }
+}
+
+
+// ---- min_swaps_brute.kara ----
+
+// LeetCode #3551: Minimum Swaps to
+// Sort by Digit Sum -- the brute arm:
+// the statement literally, as a
+// breadth-first search over
+// permutations. Each element is first
+// replaced by its target rank: the
+// number of elements whose (digit
+// sum, value) key is smaller, counted
+// by direct pairwise comparison, so
+// the sorted array is the identity
+// permutation and a swap of any two
+// positions is an edge between
+// permutation states. BFS layers are
+// swap counts, so the first time the
+// identity is reached is the minimum.
+// States are stored as their
+// Lehmer-code rank, which indexes the
+// distance table directly. No cycle
+// structure and no greedy choice is
+// assumed. Factorial state space, so
+// the harness keeps n <= 7; the
+// out-of-constraint empty array and
+// singletons answer 0.
+
+fn a2_digit_sum(x: i64) -> i64 {
+    let mut x = x;
+    let mut total: i64 = 0;
+    while x > 0 {
+        total += x % 10;
+        x /= 10;
+    }
+    total
+}
+
+fn a2_factorial_of(n: i64) -> i64 {
+    let mut f: i64 = 1;
+    for i in 2..n + 1 {
+        f *= i;
+    }
+    f
+}
+
+fn a2_rank_of(a: ref Vec[i64]) -> i64 {
+    let n = a.len();
+    let mut rank: i64 = 0;
+    for i in 0..n {
+        let mut smaller: i64 = 0;
+        for j in i + 1..n {
+            if a[j] < a[i] {
+                smaller += 1;
+            }
+        }
+        rank += smaller
+            * a2_factorial_of(n - 1 - i);
+    }
+    rank
+}
+
+fn a2_unrank(code: i64, n: i64) -> Vec[i64] {
+    let mut available: Vec[i64] = [];
+    for i in 0..n {
+        available.push(i);
+    }
+    let mut a: Vec[i64] = [];
+    let mut rest = code;
+    for i in 0..n {
+        let f = a2_factorial_of(n - 1 - i);
+        let idx = rest / f;
+        rest %= f;
+        a.push(available.remove(idx));
+    }
+    a
+}
+
+fn a2_min_swaps_brute(nums: ref Vec[i64])
+        -> i64 {
+    let n = nums.len();
+    if n <= 1 {
+        return 0;
+    }
+    // Target ranks by pairwise key
+    // comparison: rank[i] counts the
+    // elements that sort before
+    // nums[i].
+    let mut ranks: Vec[i64] = [];
+    for i in 0..n {
+        let mut rank: i64 = 0;
+        for j in 0..n {
+            let ds_i = a2_digit_sum(nums[i]);
+            let ds_j = a2_digit_sum(nums[j]);
+            if ds_j < ds_i
+                    or (ds_j == ds_i
+                        and nums[j]
+                            < nums[i]) {
+                rank += 1;
+            }
+        }
+        ranks.push(rank);
+    }
+    let mut dist: Vec[i64] =
+        Vec.filled(a2_factorial_of(n), -1);
+    let mut queue: Vec[i64] = [];
+    let start = a2_rank_of(ranks);
+    dist[start] = 0;
+    queue.push(start);
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let code = queue[head];
+        head += 1;
+        if code == 0 {
+            return dist[code];
+        }
+        let a = a2_unrank(code, n);
+        for i in 0..n {
+            for j in i + 1..n {
+                let mut b = a.clone();
+                b.swap(i, j);
+                let next = a2_rank_of(b);
+                if dist[next] < 0 {
+                    dist[next] =
+                        dist[code] + 1;
+                    queue.push(next);
+                }
+            }
+        }
+    }
+    -1
+}
+
+
+// ---- oracle and helpers ----
+
+// Digit sum from the decimal string:
+// summing `ch - '0'` over its
+// characters.
+fn oracle_digit_sum(x: i64) -> i64 {
+    let mut total: i64 = 0;
+    for ch in f"{x}".chars() {
+        total += ch as i64 - 48;
+    }
+    total
+}
+
+// Does a sort strictly before b, by
+// digit sum then value?
+fn key_before(a: i64, b: i64) -> bool {
+    let ds_a = oracle_digit_sum(a);
+    let ds_b = oracle_digit_sum(b);
+    ds_a < ds_b or (ds_a == ds_b and a < b)
+}
+
+// The target array by insertion sort:
+// each element bubbles left past
+// every element whose key is larger.
+fn target_of(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut target = nums.clone();
+    for i in 1..target.len() {
+        let mut j = i;
+        while j > 0
+                and key_before(target[j],
+                    target[j - 1]) {
+            target.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+    target
+}
+
+// Where each element belongs: the
+// index of nums[i] in the target,
+// found by linear search.
+fn dest_of(nums: ref Vec[i64],
+        target: ref Vec[i64]) -> Vec[i64] {
+    let mut dest: Vec[i64] = [];
+    for i in 0..nums.len() {
+        let mut at: i64 = -1;
+        for j in 0..target.len() {
+            if target[j] == nums[i] {
+                at = j;
+            }
+        }
+        dest.push(at);
+    }
+    dest
+}
+
+// The oracle: sum (length - 1) over
+// the cycles of the destination
+// permutation that are longer than
+// one; fixed points contribute 0.
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let target = target_of(nums);
+    let dest = dest_of(nums, target);
+    let mut visited: Vec[bool] =
+        Vec.filled(nums.len(), false);
+    let mut total: i64 = 0;
+    for i in 0..nums.len() {
+        if not visited[i] {
+            let mut length: i64 = 0;
+            let mut j = i;
+            while not visited[j] {
+                visited[j] = true;
+                length += 1;
+                j = dest[j];
+            }
+            if length > 1 {
+                total += length - 1;
+            }
+        }
+    }
+    total
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut pool: Vec[i64] = [100, 1000,
+        1000000000, 10, 2, 20, 200, 11, 3,
+        30, 300, 12, 21, 18, 81, 90, 9,
+        37, 73, 46];
+    let mut i = pool.len() - 1;
+    while i >= 1 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        pool.swap(i, j);
+        i -= 1;
+    }
+    let mut nums: Vec[i64] = [];
+    for k in 0..n {
+        nums.push(pool[k]);
+    }
+    nums
+}
+
+fn check_all(t: mut ref Tally,
+        nums: ref Vec[i64]) {
+    let want = oracle(nums);
+    t.eq(a0_min_swaps(nums), want);
+    t.eq(Solution1.min_swaps(nums), want);
+    t.eq(a2_min_swaps_brute(nums), want);
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every
+    // permutation of [9, 18, 81, 90,
+    // 100, 37] (digit sums 9, 9, 9, 9,
+    // 1, 10), plus every rotation, the
+    // reversal and every single swap of
+    // the sorted seven [100, 2, 11, 20,
+    // 3, 12, 30] -- all arms against
+    // the oracle.
+    let six: Vec[i64] =
+        [9, 18, 81, 90, 100, 37];
+    for a in 0..6 {
+        for b in 0..6 {
+            for c in 0..6 {
+                for d in 0..6 {
+                    for e in 0..6 {
+                        for f in 0..6 {
+                            let idx: Vec[i64] =
+                                [a, b, c, d, e, f];
+                            let mut distinct =
+                                true;
+                            for x in 0..6 {
+                                for y in x + 1..6 {
+                                    if idx[x]
+                                            == idx[y] {
+                                        distinct =
+                                            false;
+                                    }
+                                }
+                            }
+                            if distinct {
+                                let nums:
+                                    Vec[i64] =
+                                    [six[a],
+                                     six[b],
+                                     six[c],
+                                     six[d],
+                                     six[e],
+                                     six[f]];
+                                check_all(
+                                    mut t, nums);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let seven: Vec[i64] =
+        [100, 2, 11, 20, 3, 12, 30];
+    for k in 0..7 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..7 {
+            nums.push(seven[(i + k) % 7]);
+        }
+        check_all(mut t, nums);
+    }
+    let mut reversed: Vec[i64] = [];
+    for i in 0..7 {
+        reversed.push(seven[6 - i]);
+    }
+    check_all(mut t, reversed);
+    for i in 0..7 {
+        for j in i + 1..7 {
+            let mut nums = seven.clone();
+            nums.swap(i, j);
+            check_all(mut t, nums);
+        }
+    }
+    let mut seed = 3551;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let a0 = a0_min_swaps(nums);
+        let a1 = Solution1.min_swaps(nums);
+        let a2 = a2_min_swaps_brute(nums);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        let target = target_of(nums);
+        let dest = dest_of(nums, target);
+        // P2 the answer lies between 0
+        // and n - 1.
+        t.yes(want >= 0 and want <= n - 1);
+        // P3 the answer is 0 exactly when
+        // the array is already sorted by
+        // (digit sum, value).
+        let mut already_sorted = true;
+        for i in 0..n - 1 {
+            if key_before(nums[i + 1],
+                    nums[i]) {
+                already_sorted = false;
+            }
+        }
+        t.yes((want == 0) == already_sorted);
+        // P4 the target is a permutation
+        // of the input: every value
+        // appears in it exactly once.
+        let mut is_perm = target.len() == n;
+        for i in 0..n {
+            let mut count: i64 = 0;
+            for j in 0..n {
+                if target[j] == nums[i] {
+                    count += 1;
+                }
+            }
+            if count != 1 {
+                is_perm = false;
+            }
+        }
+        t.yes(is_perm);
+        // P5 multiplying every value by
+        // 10 changes no digit sum and no
+        // order, so the answer is the
+        // same.
+        let mut scaled: Vec[i64] = [];
+        for v in nums.iter() {
+            scaled.push(*v * 10);
+        }
+        t.eq(a0_min_swaps(scaled), want);
+        // P6 the three examples, on every
+        // arm.
+        let ex1: Vec[i64] = [37, 100];
+        let ex2: Vec[i64] = [22, 14, 33, 7];
+        let ex3: Vec[i64] = [18, 43, 34, 16];
+        t.eq(a0_min_swaps(ex1), 1);
+        t.eq(Solution1.min_swaps(ex1), 1);
+        t.eq(a2_min_swaps_brute(ex1), 1);
+        t.eq(a0_min_swaps(ex2), 0);
+        t.eq(Solution1.min_swaps(ex2), 0);
+        t.eq(a2_min_swaps_brute(ex2), 0);
+        t.eq(a0_min_swaps(ex3), 2);
+        t.eq(Solution1.min_swaps(ex3), 2);
+        t.eq(a2_min_swaps_brute(ex3), 2);
+        // P7 swapping the first two
+        // positions changes the answer by
+        // at most one.
+        let mut swap_ok = true;
+        if n >= 2 {
+            let mut swapped = nums.clone();
+            swapped.swap(0, 1);
+            let diff = oracle(swapped) - want;
+            swap_ok = diff >= -1
+                and diff <= 1;
+        }
+        t.yes(swap_ok);
+        // P8 with m misplaced elements
+        // the answer is between ceil(m/2)
+        // (a swap fixes at most two) and
+        // m - 1, and 0 when m is 0.
+        let mut misplaced: i64 = 0;
+        for i in 0..n {
+            if dest[i] != i {
+                misplaced += 1;
+            }
+        }
+        let mut misplaced_ok = want == 0;
+        if misplaced > 0 {
+            misplaced_ok =
+                want >= (misplaced + 1) / 2
+                    and want
+                        <= misplaced - 1;
+        }
+        t.yes(misplaced_ok);
+        // P9 the answer's parity is the
+        // permutation's parity: the
+        // inversion count of the
+        // destination permutation.
+        let mut inversions: i64 = 0;
+        for i in 0..n {
+            for j in i + 1..n {
+                if dest[j] < dest[i] {
+                    inversions += 1;
+                }
+            }
+        }
+        t.eq(want % 2, inversions % 2);
+        // P10 removing an element that
+        // is already in place leaves the
+        // answer unchanged; with no such
+        // element (and n >= 2) the answer
+        // is at least 1.
+        let mut fixed_at: i64 = -1;
+        for i in 0..n {
+            if dest[i] == i and fixed_at < 0 {
+                fixed_at = i;
+            }
+        }
+        if fixed_at >= 0 {
+            let mut reduced: Vec[i64] = [];
+            for i in 0..n {
+                if i != fixed_at {
+                    reduced.push(nums[i]);
+                }
+            }
+            t.eq(oracle(reduced), want);
+        } else {
+            t.yes(want >= 1);
+        }
+        // P11 adjacent target elements
+        // are in strict (digit sum,
+        // value) order.
+        let mut target_ordered = true;
+        for i in 0..n - 1 {
+            if not key_before(target[i],
+                    target[i + 1]) {
+                target_ordered = false;
+            }
+        }
+        t.yes(target_ordered);
+        // P12 the generated case is in
+        // the constraint domain: length
+        // 1..7, distinct values in
+        // 1..1000000000.
+        let mut in_domain = n >= 1
+            and n <= 7;
+        for i in 0..n {
+            if nums[i] < 1
+                    or nums[i] > 1000000000 {
+                in_domain = false;
+            }
+            for j in i + 1..n {
+                if nums[i] == nums[j] {
+                    in_domain = false;
+                }
+            }
+        }
+        t.yes(in_domain);
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 the answer is the number
+        // of misplaced elements minus the
+        // number of cycles longer than
+        // one.
+        let mut visited: Vec[bool] =
+            Vec.filled(n, false);
+        let mut long_cycles: i64 = 0;
+        for i in 0..n {
+            if not visited[i] {
+                let mut length: i64 = 0;
+                let mut j = i;
+                while not visited[j] {
+                    visited[j] = true;
+                    length += 1;
+                    j = dest[j];
+                }
+                if length > 1 {
+                    long_cycles += 1;
+                }
+            }
+        }
+        t.eq(want, misplaced - long_cycles);
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

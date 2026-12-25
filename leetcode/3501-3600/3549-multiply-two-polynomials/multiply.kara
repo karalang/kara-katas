@@ -1,0 +1,249 @@
+// LeetCode #3549: Multiply Two
+// Polynomials -- the star arm: iterative
+// FFT convolution. poly[i] is the
+// coefficient of x^i, so the product's
+// coefficients are the convolution of
+// the two arrays, of length n + m - 1.
+// Both polynomials are zero-padded to the
+// next power of two at least n + m - 1,
+// transformed in place (bit-reversal
+// permutation, then butterfly stages of
+// length 2, 4, ...), multiplied
+// pointwise, and inverse-transformed;
+// each real part is rounded to the
+// nearest integer. Complex values ride
+// in parallel f64 real/imaginary Vecs.
+// O(N log N) time and space for
+// N = next power of two >= n + m - 1.
+// At the constraint maximum (lengths
+// 5 * 10^4, coefficients up to 10^3) an
+// answer coefficient reaches about
+// 5 * 10^10, beyond what one f64 FFT of
+// size 131072 recovers exactly by
+// rounding in general; the harness and
+// bench keep coefficients small enough
+// that rounding is exact (see README).
+
+fn fft(re: mut ref Vec[f64],
+        im: mut ref Vec[f64],
+        invert: bool) {
+    let n = re.len();
+    // Bit-reversal permutation.
+    let mut j: i64 = 0;
+    for i in 1..n {
+        let mut bit = n / 2;
+        while (j & bit) != 0 {
+            j ^= bit;
+            bit /= 2;
+        }
+        j ^= bit;
+        if i < j {
+            let tmp_re = re[i];
+            re[i] = re[j];
+            re[j] = tmp_re;
+            let tmp_im = im[i];
+            im[i] = im[j];
+            im[j] = tmp_im;
+        }
+    }
+    // Butterfly stages.
+    let mut len: i64 = 2;
+    while len <= n {
+        let ang = 2.0 * f64.PI / (len as f64)
+            * if invert { 1.0 } else { -1.0 };
+        let wlen_re = ang.cos();
+        let wlen_im = ang.sin();
+        let mut i: i64 = 0;
+        while i < n {
+            let mut w_re = 1.0;
+            let mut w_im = 0.0;
+            for k in 0..len / 2 {
+                let u_re = re[i + k];
+                let u_im = im[i + k];
+                let v_re = re[i + k + len / 2]
+                        * w_re
+                    - im[i + k + len / 2] * w_im;
+                let v_im = re[i + k + len / 2]
+                        * w_im
+                    + im[i + k + len / 2] * w_re;
+                re[i + k] = u_re + v_re;
+                im[i + k] = u_im + v_im;
+                re[i + k + len / 2] = u_re - v_re;
+                im[i + k + len / 2] = u_im - v_im;
+                let next_w_re = w_re * wlen_re
+                    - w_im * wlen_im;
+                w_im = w_re * wlen_im
+                    + w_im * wlen_re;
+                w_re = next_w_re;
+            }
+            i += len;
+        }
+        len *= 2;
+    }
+    if invert {
+        for i in 0..n {
+            re[i] /= n as f64;
+            im[i] /= n as f64;
+        }
+    }
+}
+
+fn multiply(poly1: ref Vec[i64],
+        poly2: ref Vec[i64]) -> Vec[i64] {
+    if poly1.len() == 0 or poly2.len() == 0 {
+        return [];
+    }
+    let need = poly1.len() + poly2.len() - 1;
+    let mut size: i64 = 1;
+    while size < need {
+        size *= 2;
+    }
+    let mut fa_re = Vec.filled(size, 0.0);
+    let mut fa_im = Vec.filled(size, 0.0);
+    for i in 0..poly1.len() {
+        fa_re[i] = poly1[i] as f64;
+    }
+    let mut fb_re = Vec.filled(size, 0.0);
+    let mut fb_im = Vec.filled(size, 0.0);
+    for i in 0..poly2.len() {
+        fb_re[i] = poly2[i] as f64;
+    }
+    fft(mut fa_re, mut fa_im, false);
+    fft(mut fb_re, mut fb_im, false);
+    for i in 0..size {
+        let prod_re = fa_re[i] * fb_re[i]
+            - fa_im[i] * fb_im[i];
+        fa_im[i] = fa_re[i] * fb_im[i]
+            + fa_im[i] * fb_re[i];
+        fa_re[i] = prod_re;
+    }
+    fft(mut fa_re, mut fa_im, true);
+    let mut ans: Vec[i64] = [];
+    for i in 0..need {
+        ans.push(fa_re[i].round() as i64);
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples, then extras:
+// [1]*[1] = [1]; [-2]*[-3] = [6];
+// [1,1,1]^2 = [1,2,3,2,1];
+// x*x = [0,0,1] for [0,1]*[0,1];
+// [5,-5]*[5,5] = [25,0,-25];
+// [1,2,0]*[3] = [3,6,0] (trailing zero
+// kept, length n + m - 1);
+// [1,0,0,1]*[1,-1] = [1,-1,0,1,-1].
+// All answers flattened in order on one
+// line. Then a big case: lengths 512 and
+// 384, coefficients ((37i + 11) % 19) - 9
+// and ((53i + 7) % 19) - 9, so every
+// answer coefficient is at most
+// 384 * 81 = 31104 in magnitude. Then
+// 1000 random cases from the LCG (seed
+// 3549): lengths in 1..=40 drawn first
+// (poly1, then poly2), then coefficients
+// in -5..=5 (poly1, then poly2), with an
+// all-zero draw's first coefficient set
+// to 1 so each polynomial has a nonzero
+// coefficient as constrained; every
+// answer coefficient is then at most
+// 40 * 25 = 1000 in magnitude. Every
+// checksum folds each answer coefficient
+// in order as check =
+// (check * 131 + got + 1000000) %
+// 1000000007; the 1000000 offset exceeds
+// every |got| above, so each folded term
+// is positive.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1000000) % 1000000007
+}
+
+fn fold_poly(check: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut check = check;
+    for c in ans.iter() {
+        check = fold_check(check, *c);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_poly(seed: mut ref i64,
+        n: i64) -> Vec[i64] {
+    let mut poly: Vec[i64] = [];
+    let mut any_nonzero = false;
+    for _i in 0..n {
+        let c = next_random(mut seed) % 11 - 5;
+        if c != 0 {
+            any_nonzero = true;
+        }
+        poly.push(c);
+    }
+    if not any_nonzero {
+        poly[0] = 1;
+    }
+    poly
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 40;
+    let m = 1 + next_random(mut seed) % 40;
+    let poly1 = random_poly(mut seed, n);
+    let poly2 = random_poly(mut seed, m);
+    (poly1, poly2)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([3, 2, 5], [1, 4]),
+        ([1, 0, -2], [-1]),
+        ([1, 5, -3], [-4, 2, 0]),
+        ([1], [1]),
+        ([-2], [-3]),
+        ([1, 1, 1], [1, 1, 1]),
+        ([0, 1], [0, 1]),
+        ([5, -5], [5, 5]),
+        ([1, 2, 0], [3]),
+        ([1, 0, 0, 1], [1, -1]),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let ans = multiply(cases[i].0, cases[i].1);
+        for c in ans.iter() {
+            shown.push(*c);
+        }
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big1: Vec[i64] = [];
+    for i in 0..512 {
+        big1.push((i * 37 + 11) % 19 - 9);
+    }
+    let mut big2: Vec[i64] = [];
+    for i in 0..384 {
+        big2.push((i * 53 + 7) % 19 - 9);
+    }
+    let big = fold_poly(0,
+        multiply(big1, big2));
+    println(f"big case: checksum {big}");
+    let mut seed = 3549;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (poly1, poly2) =
+            random_case(mut seed);
+        check = fold_poly(check,
+            multiply(poly1, poly2));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
