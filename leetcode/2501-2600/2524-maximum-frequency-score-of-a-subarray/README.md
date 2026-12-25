@@ -53,8 +53,9 @@ the unreduced power leaves `i64` range almost immediately
 at these constraints, so every arm writes the modular
 multiplication out. Repro: `println((2).pow_mod(10,
 1000000007));` fails `karac check` with `error[E0236]: no
-method 'pow_mod' on type 'i64'`. Everything else idiomatic
-works as written: `Map.new()` with a tuple key
+method 'pow_mod' on type 'i64'`. Ledger row
+B-2026-12-24-11 cites this gap. Everything else
+idiomatic works as written: `Map.new()` with a tuple key
 `Map[(i64, i64), i64]`, `cache.get((x, f))` matched on
 `Some`/`None`, `*m.entry(x).or_insert(0) += 1` inside a
 `fold` that threads the map, `entry(..).and_modify(|v| {

@@ -78,7 +78,8 @@ lean on either: `a.iter().combinations(2)` is
 `error[E0236]`, no method `combinations` on type
 `VecIter` (probed), so the combination recursion is
 by hand, passing the array as `ref Vec[i64]` and
-the accumulator as `mut ref i64`. Descending size
+the accumulator as `mut ref i64` (ledger row
+B-2026-12-24-14). Descending size
 loops spell as `for t in (1..kk).rev()`, and
 `rem_euclid` on i64 handles both the negative-value
 extension and the `2 * F[m] - C(m, k-1)` step,

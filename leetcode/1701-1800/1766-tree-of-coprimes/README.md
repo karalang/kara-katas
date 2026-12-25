@@ -56,7 +56,8 @@ tuple stack tops read back through `stacks[u].last()` matched as
 standard-library gcd — `6.gcd(10)` is rejected with
 `error[E0236]: no method 'gcd' on type 'i64'` — so each arm
 carries the three-line recursive Euclid helper, as elsewhere in
-the corpus.
+the corpus. Ledger row B-2026-12-04-24 cites this
+gap.
 
 The ★ and solution arms print the same 3 lines: LeetCode's two
 examples plus a single node and an all-ones tree

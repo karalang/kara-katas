@@ -68,7 +68,8 @@ instead; and on a plain `Vec`, `v.push_front(1)` is
 'Vec': \`push_front\` is a \`VecDeque\` method; on a
 \`Vec\` write \`insert(0, x)\`, which moves every
 element, or use a \`VecDeque\`` (with the matching
-`pop_front` / `remove(0)` diagnostic). Mutating a
+`pop_front` / `remove(0)` diagnostic). Ledger row
+B-2026-12-05-8 cites this kata. Mutating a
 tuple field in place also checks (probed):
 `blocks[0].1 -= 1` decrements a block count
 directly. The solution arm's segment tree is a

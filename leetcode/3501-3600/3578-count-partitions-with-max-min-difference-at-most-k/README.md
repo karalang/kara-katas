@@ -92,7 +92,8 @@ and `VecDeque.from([1, 2, 3])` fails with
 `error[E0236]: no associated function
 'from' on type 'VecDeque'`, whose message
 points at `collect` or `VecDeque.new()`
-plus `push_back` -- the form used here.
+plus `push_back` -- the form used here. Ledger row
+B-2026-12-24-2 cites this gap.
 For extrema, `v.min()` on a `Vec` fails
 with `error[E0236]: no method 'min' on a
 collection: 'min' is an iterator method, so

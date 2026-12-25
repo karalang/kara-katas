@@ -59,7 +59,8 @@ Idiomatic probing notes. The gap: the natural
 Python spelling `n.bit_length()` is rejected
 with ``error[E0236]: no method 'bit_length'
 on type 'i64'`` -- so the star arm uses the
-spelling that exists, `1 << (n.ilog2() + 1)`,
+spelling that exists, `1 << (n.ilog2() + 1)`
+(ledger row B-2026-12-24-9),
 as written above; no silent workaround is
 hidden anywhere else. Everything else probed
 worked as written: `n.leading_zeros()` and

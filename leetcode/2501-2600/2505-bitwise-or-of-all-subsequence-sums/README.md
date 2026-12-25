@@ -79,7 +79,8 @@ with `(0..total + 1 - x).rev()`, and
 `reachable.iter().enumerate().filter(|pair| pair.1)
 .map(|pair| pair.0).fold(0, |acc, s| acc | s)`. No silent
 workaround was needed anywhere; the only gap is the missing
-`bit_length`.
+`bit_length`. Ledger row B-2026-12-24-9 cites this
+gap.
 
 The three arms print the same 3 lines: the examples above
 plus a zero, a one and a five alone, the empty array, pairs

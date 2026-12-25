@@ -65,7 +65,7 @@ every sum stays below twice the modulus, is modular
 arithmetic sugar: `println((2).pow_mod(10, 1000000007));`
 fails `karac check` with `error[E0236]: no method
 'pow_mod' on type 'i64'` (repro checked, same gap noted
-in kata 2524).
+in kata 2524; ledger row B-2026-12-24-11).
 
 The three arms print the same 3 lines: the examples above
 plus singletons with both groups 1, lengths 1..2 and

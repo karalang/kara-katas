@@ -73,7 +73,8 @@ itself: the Rust turbofish spelling
 `collect::<Vec[String]>()` is a parse error whose message
 names the Kāra spelling (`Vec[String].from_iter(it)`) -- a
 good error, not a missing feature. No feature gap found;
-nothing here needs a ledger row.
+nothing here needs a ledger row. Ledger row
+B-2026-12-05-3 cites this kata.
 
 All three arms print the same 3 lines: the examples above
 plus `"aaaa"`/`"a*a*"`, `"abc"`/`"*b*"`, `"ba"`/`"a**b"`,

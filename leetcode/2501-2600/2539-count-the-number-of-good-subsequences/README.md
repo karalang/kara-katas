@@ -58,7 +58,8 @@ factorial (`fact[max]^(MOD-2)`) cannot be formed
 unreduced, so the star arm writes binary exponentiation
 out by hand. Repro: `println((2).pow_mod(10,
 1000000007));` fails `karac check` with `error[E0236]: no
-method 'pow_mod' on type 'i64'`. Everything else
+method 'pow_mod' on type 'i64'`. Ledger row
+B-2026-12-24-11 cites this gap. Everything else
 idiomatic works as written: `s.bytes()` with
 `counts[b - b'a'] += 1` into a `[0; 26]` array,
 `counts.iter().max().unwrap_or(0)`, a `[1; 26]` array of

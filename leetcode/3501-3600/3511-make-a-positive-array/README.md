@@ -70,7 +70,8 @@ materializing windows. `a.reversed()` is
 rejected with ``error[E0236]: no method
 'reversed' on type 'Vec', did you mean
 'reverse'?``, so the reversal property
-clones and calls `reverse()` in place. And
+clones and calls `reverse()` in place (ledger row
+B-2026-12-24-10). And
 in `(0..3).filter(|i| *i > 0)` the closure
 parameter is an `i64` by value, rejected
 with ``error[E0209]: unary '*' requires 'ref

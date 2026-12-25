@@ -42,6 +42,8 @@ index, and recursion with a `mut ref Vec[i64]` memo all work as
 written. The one ownership point is in the differential, where
 adding a zero row copies the existing rows with `grid[r].clone()`
 -- a row cannot be moved out of the grid it belongs to.
+Ledger rows B-2026-11-15-28 and B-2026-11-15-32 cite
+this kata.
 
 All three arms print the same 3 lines: the examples above plus
 `[[1,1,1],[1,0,1],[0,1,0]]`, `[[0,1,1,0],[0,0,0,0],[0,0,1,0]]`

@@ -60,7 +60,7 @@ an independent digit-histogram oracle.
 | file | mechanism |
 |---|---|
 | `count_odd_letters.kara` ★ | bitmask parity: peel digits right to left (`% 10`, `/ 10`), toggle bit `c - 'a'` for every letter of each digit's word (`mask ^= 1 << (c as i64 - 97)`), and answer `mask.count_ones()`; no string, no counts; `O(d)` words, `O(1)` space |
-| `count_odd_letters_solution.kara` | the Solution template's arm: digits read left to right off `n.to_string()`, a `Map[char, i64]` holds the full count of every letter (`counts.get(c).unwrap_or(0) + 1` written back), and the answer counts the map values that are odd; no parity bits, no spelled string; `O(d)` words |
+| `count_odd_letters_solution.kara` | the Solution template's arm: digits read left to right off `n.to_string()`, a `Map[char, i64]` holds the full count of every letter (`*counts.entry(c).or_insert(0) += 1` per letter), and the answer counts the map values that are odd; no parity bits, no spelled string; `O(d)` words |
 | `count_odd_letters_brute.kara` | the statement literally: build the spelled string in digit order with `push_str`, collect its distinct letters in first-appearance order, then count each distinct letter by rescanning the whole string and keep it exactly when the rescan count is odd; no bits, no frequency table; `O(L^2)` for spelled length `L` |
 | `differential.kara` | the three arms against an independent oracle (a digit histogram: count how often each digit `0..9` occurs, then for each letter `a..z` sum digit count times the letter's occurrences in that digit's word; no bits, no map, no spelled string), eighteen properties in all, an exhaustive sweep of `1..=999`, and every one of the 1024 digit-parity subsets |
 
@@ -79,18 +79,22 @@ whose message points at `Str` for constant
 text. The star arm's `mask ^= 1 << k` and
 `mask.count_ones()` work as written. For
 the Solution arm's map, the natural Rust
-entry spelling does not carry over:
-`counts.entry(c).or_insert(0)` returns the
-value itself rather than a mutable
-reference, so incrementing the returned
-binding leaves the map unchanged (probed:
+entry spelling carries over:
+`counts.entry(c).or_insert(0)` returns a
+`mut ref i64` into the map, so the arm
+increments it in place with
+`*counts.entry(c).or_insert(0) += 1`. The
+trap is binding it mutably first:
+`let mut v = counts.entry(c).or_insert(0);
+v += 1` copies the `i64` out, so the
+increment never reaches the map (probed:
 two `'o'`s through that pattern leave
-`counts['o'] == 0`); the arm therefore
-counts explicitly with
-`counts.get(c).unwrap_or(0) + 1` written
-back through `counts[c] = ...`, documented
-in the arm rather than silently worked
-around. `counts.values()` and
+`counts['o'] == 0`, and `*v` is then
+rejected, `error[E0209]`, since `v` is a
+plain `i64`); with a plain `let v = ...`
+binding, `*v += 1` does update the map
+(ledger row B-2026-12-24-8).
+`counts.values()` and
 `counts.contains_key(c)` work;
 `counts.contains(c)` is rejected
 (`error[E0236]: no method 'contains' on

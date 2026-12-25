@@ -112,7 +112,8 @@ method 'add' on type 'Set': `add` is
 JavaScript's and Java's; Kāra's is `insert` ``,
 and `times.lower_bound(start_time)` is
 ``error[E0236]: no method 'lower_bound' on type
-'Vec'`` (the bound is `partition_point`).
+'Vec'`` (the bound is `partition_point`). Ledger
+row B-2026-12-24-7 cites these three spellings.
 One gap shapes the design rather than just a
 name: a `VecDeque` is indexable (`queue[0]`
 works) but has no `partition_point` --

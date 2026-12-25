@@ -41,7 +41,8 @@ modular exponentiation in the language -- neither a free
 no method 'pow_mod' on type 'i64'`). Plain `pow` exists
 but overflows long before a modular exponent finishes,
 so every arm that needs one writes the square-and-
-multiply by hand. Everything else is there:
+multiply by hand (ledger row
+B-2026-12-24-11). Everything else is there:
 `Vec.filled(n + 1, 1)` builds the tables,
 `(1..n + 1).rev()` walks the inverse factorial back
 down, and the brute arm's 100000-deep single-branch

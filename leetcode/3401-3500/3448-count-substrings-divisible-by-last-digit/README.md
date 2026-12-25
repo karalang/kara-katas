@@ -79,7 +79,8 @@ Unicode scalar", probed here, with
 work as written, including the solution arm's
 nested `[[0; 9]; 10]` residue table and whole-array
 assignment `dp = next`. `karac fmt` is applied to
-all five `.kara` files.
+all five `.kara` files. Ledger row B-2026-12-05-10
+cites this kata.
 
 All three arms print the same 3 lines: the three
 examples above plus `"0"`, `"1"`, `"10"`, `"14"`

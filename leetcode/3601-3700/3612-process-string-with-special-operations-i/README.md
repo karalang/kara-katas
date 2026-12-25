@@ -133,6 +133,9 @@ All three are designed API shapes
 with the alternative named in the
 diagnostic or at hand, not language
 gaps (classification: none).
+Ledger row B-2026-12-24-10
+cites the missing
+`reversed()` spellings.
 
 All three arms print the same 3
 lines. The first line is the answers

@@ -62,7 +62,8 @@ support indexing with []`, pointing at `char_at(i)`
 or `s.bytes()[i]`, which is why the star and brute
 arms work on bytes. There is also no
 `Vec.filled_with` (`error[E0236]: no associated
-function 'filled_with' on type 'Vec'`), but it is not
+function 'filled_with' on type 'Vec'`; ledger
+row B-2026-12-24-12), but it is not
 needed: `Vec.filled(26, Vec.new())` checks and its
 rows are independent (probed -- pushing onto rows 0
 and 25 leaves row 1 empty), so the 26 stacks are one

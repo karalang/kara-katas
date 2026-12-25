@@ -57,7 +57,8 @@ silently worked around: probed,
 sorts ascending with `digits.sort()` --
 which works exactly as written -- and reads
 the two largest from the end of the
-ascending order. Everything else probed
+ascending order. Ledger row B-2026-12-24-5 cites
+this gap. Everything else probed
 worked as written: `n.to_string()` with
 `s.chars()` and `c.to_digit(10)` (returning
 `Some(7)` for `'7'`) would also collect the

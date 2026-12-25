@@ -44,7 +44,8 @@ index-built vector constructor — `Vec.filled_with`
 does not exist (probed: `error[E0236]: no associated
 function 'filled_with' on type 'Vec'`), so the
 alternating big case and the random arrays are built
-as `(0..n).map(|i| ...).collect()`. A fixed-size table
+as `(0..n).map(|i| ...).collect()` (ledger row
+B-2026-12-24-12). A fixed-size table
 is also not the natural spelling here: `[i64; 4]` is
 rejected with a helpful `error[E0001]` pointing at
 `Array[i64, 4]`, which works (probed, with `0..=3`

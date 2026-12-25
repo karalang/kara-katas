@@ -65,7 +65,8 @@ star arm splits on `"1"`. There is no substring
 count -- `s.count("1")` is rejected with
 `error[E0236]: no method 'count' on type
 'String'` -- so the ones are counted with
-`s.chars().filter(|c| c == '1').count()`; the
+`s.chars().filter(|c| c == '1').count()` (ledger
+row B-2026-12-24-4); the
 dereferencing spelling `filter(|c| *c == '1')`
 is rejected with `error[E0209]: unary '*'
 requires 'ref T', ... found 'char'; a 'char' is

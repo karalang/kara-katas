@@ -56,7 +56,8 @@ constructor: `Vec.filled_with` does not exist
 (probed: `error[E0236]: no associated function
 'filled_with' on type 'Vec'`), so the big case and
 the random arrays are built as
-`(0..n).map(|i| ...).collect()`. Everything else
+`(0..n).map(|i| ...).collect()` (ledger row
+B-2026-12-24-12). Everything else
 probed is there: iterating a literal prime list
 `for p in [2, 3, 5, 7]`, indexing a literal pattern
 `[1, 2, 1, 3, 1, 5, 1, 7][i % 8]`, bit operations

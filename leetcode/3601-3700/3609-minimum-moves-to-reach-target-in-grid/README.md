@@ -144,11 +144,11 @@ for the halving batch.
 halving-phase length is counted
 by a short division loop instead
 of a bit-length subtraction
-(classification: unfiled
-candidate gap, no std
-`bit_length`; not needed for
-correctness here, and no ledger
-entry for it was found).
+(classification: candidate
+gap, no std `bit_length`;
+not needed for correctness
+here; ledger row
+B-2026-12-24-9 cites it).
 Recursion, 4-tuples for the
 harness cases, `Vec[(i64, i64)]`
 frontiers, `>>` shifts, and

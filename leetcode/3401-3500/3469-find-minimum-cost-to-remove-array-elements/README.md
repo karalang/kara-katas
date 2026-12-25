@@ -69,7 +69,8 @@ a borrow), so it cannot hold this owned Vec[i64]`;
 binding `nums.clone()` instead is the fix the
 diagnostic itself suggests. No other feature gap
 found; nothing here needs a ledger row beyond the
-`.copied()` note above.
+`.copied()` note above. Ledger row B-2026-12-05-4
+cites this kata.
 
 All three arms print the same 3 lines: the examples
 above plus `[5]`, `[5,9]`, `[9,5]`, `[1,2,3]`,

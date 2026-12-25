@@ -62,8 +62,9 @@ lie below `x` in logarithmic time and instead sums
 makes that arm O(n * d) rather than O(n log n). Repro:
 `m.rank(3)` on a `SortedMap[i64, i64]` fails `karac
 check` with `error[E0236]: no method 'rank' on type
-'SortedMap'` (and likewise `count_less`). Everything else
-idiomatic works as written: `sort` then `dedup` for the
+'SortedMap'` (and likewise `count_less`; ledger
+row B-2026-12-24-13). Everything else idiomatic
+works as written: `sort` then `dedup` for the
 distinct values, `distinct.binary_search(x).unwrap() + 1`
 for the rank inside a `map`/`collect`, `Vec.filled(n,
 false)` for the left-pass record, `(0..n).rev()` for the

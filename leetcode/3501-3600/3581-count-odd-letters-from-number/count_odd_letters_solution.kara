@@ -11,19 +11,22 @@
 // O(d) words, O(1) distinct letters.
 //
 // Idiomatic probing: the natural Rust
-// entry spelling does not carry over.
-// `counts.entry(c).or_insert(0)` works,
-// but it returns the value itself, not a
-// mutable reference into the map:
-// incrementing the returned binding and
-// dropping it leaves the map unchanged
-// (probed: two 'o's through that pattern
-// leave counts['o'] == 0), so this arm
-// counts explicitly with
-// `counts.get(c).unwrap_or(0) + 1` written
-// back through `counts[c] = ...`, which
-// works as written, as do `counts.values()`
-// and `counts.contains_key(c)`;
+// entry spelling carries over.
+// `counts.entry(c).or_insert(0)` returns
+// a `mut ref i64` into the map, so this
+// arm increments it in place with
+// `*counts.entry(c).or_insert(0) += 1`.
+// The trap is binding it mutably first:
+// `let mut v = counts.entry(c)
+// .or_insert(0); v += 1` copies the i64
+// out, so the increment never reaches
+// the map (probed: two 'o's through that
+// pattern leave counts['o'] == 0, and
+// `*v` is then rejected, error[E0209],
+// since v is a plain i64); with a plain
+// `let v = ...` binding, `*v += 1` does
+// update the map. `counts.values()` and
+// `counts.contains_key(c)` also work;
 // `counts.contains(c)` is rejected
 // (error[E0236]: no method 'contains' on
 // type 'Map'). Reading digits off
@@ -45,8 +48,8 @@ impl Solution {
         for dc in n.to_string().chars() {
             let d = dc as i64 - 48;
             for c in WORDS[d].chars() {
-                counts[c] = counts.get(c)
-                    .unwrap_or(0) + 1;
+                *counts.entry(c)
+                    .or_insert(0) += 1;
             }
         }
         let mut odd: i64 = 0;

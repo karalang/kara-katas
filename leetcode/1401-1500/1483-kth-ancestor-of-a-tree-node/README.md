@@ -42,6 +42,9 @@ not.
 | `tree_ancestor_brute.kara` | the parent array stored as given, and each query climbs `k` parents one step at a time. O(k) per query |
 | `differential.kara` | the three arms against the literal parent-climb, six properties |
 
+Ledger rows B-2026-12-04-23 and B-2026-12-04-49 cite
+this kata.
+
 The ★ and solution arms print the same 3 lines: LeetCode's example
 tree (`n = 7`, `parent = [-1, 0, 0, 1, 1, 2, 2]`) asked six ways — the
 three example queries, then `(6, 2)`, the root's parent `(0, 1)`, and

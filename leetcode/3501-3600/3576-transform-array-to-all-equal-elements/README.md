@@ -93,7 +93,8 @@ index rather than a `VecDeque`:
 construct one (`error[E0200]: expected
 'VecDeque[i64]', found 'Vec[<error>]'`), and
 the head index avoids unwrapping an `Option`
-per state. Also probed and working as
+per state. Ledger row B-2026-12-24-2 cites this
+gap. Also probed and working as
 written: early `return` from inside the
 target loop; the bit operators `^`, `|` and
 `&` with `1 << i` in the oracle's state

@@ -45,6 +45,7 @@ written. The one diagnostic met was the differential's
 collection element with a hint to write `.clone()`, which is
 what the file does -- the language working as designed, not
 a gap. No feature gap found; nothing here needs a ledger row.
+Ledger row B-2026-12-05-7 cites this kata.
 
 All three arms print the same 3 lines: the examples above
 plus `[[5]]` at `k = 5` and `0`, `[[0]]` at `k = 0`,

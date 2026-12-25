@@ -82,7 +82,8 @@ not exist: `karac check` answers
 on type 'Vec'`, and
 `nums.combinations(2)` likewise
 `error[E0236]: no method 'combinations'
-on type 'Vec'`. That is a stdlib gap,
+on type 'Vec'` (ledger row
+B-2026-12-24-14). That is a stdlib gap,
 not worked around silently: the brute
 arm hand-rolls the next-permutation
 step, which is also what makes it

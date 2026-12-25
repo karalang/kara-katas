@@ -65,11 +65,13 @@ there is still no index-built vector constructor —
 `Vec.filled_with` does not exist (probed:
 `error[E0236]: no associated function 'filled_with'
 on type 'Vec'`), so index-built vectors go through
-`(0..n).map(...).collect()`; and there is no
+`(0..n).map(...).collect()` (ledger row
+B-2026-12-24-12); and there is no
 `Vec.reversed()` (probed: `error[E0236]: no method
 'reversed' on type 'Vec', did you mean 'reverse'?`),
 so reversal is the in-place `reverse()` on a copy
-the harness owns. `windows(2)` exists but its
+the harness owns (ledger row B-2026-12-24-10).
+`windows(2)` exists but its
 adaptors need an explicit `.into_iter()` first
 (probed); the brute arm's sliding sum is a plain
 loop instead. `karac fmt --check` would collapse the

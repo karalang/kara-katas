@@ -48,7 +48,8 @@ iterator -- `head.iter().split(|x| x == 0)` is `error[E0236]: no
 method 'split' on type 'VecIter'` (`split` is a string method) --
 so the Python-style `sum(segment) for segment in split(head, 0)`
 reading is not available, and the solution arm reaches for `scan`
-instead. Kara's `scan` closure takes the state by value and
+instead. Ledger row B-2026-11-15-33 cites this
+kata. Kara's `scan` closure takes the state by value and
 returns `Some((next_state, item))`, unlike Rust's `scan`, which
 lends the state to be written in place; writing the Rust form
 gets a diagnostic that spells out the translation. A `fold`

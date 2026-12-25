@@ -71,7 +71,8 @@ bitset type -- the natural `BitSet` spelling is
 rejected with ``error[E0104]: undefined type
 'BitSet'`` (and `error[E0100]: undefined name
 'BitSet'` for `BitSet.new()`), so the star arm
-rolls its own bitsets as flat `Vec[u64]` words;
+rolls its own bitsets as flat `Vec[u64]` words
+(ledger row B-2026-12-24-6);
 likewise `HashSet[i64]` is rejected with
 ``error[E0104]: undefined type 'HashSet', did
 you mean 'Set'?``, and on the `Map` the oracle

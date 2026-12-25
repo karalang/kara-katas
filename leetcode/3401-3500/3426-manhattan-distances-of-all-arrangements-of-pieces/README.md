@@ -61,8 +61,9 @@ exponent (probed in the differential's oracle:
 `(2).pow(cells)` is `error[E0200]: pow expects an
 exponent of type 'u32', got 'i64'`, fixed with
 `cells as u32`), so every arm that needs a modular
-power writes the square-and-multiply by hand.
-Everything else is there: `Vec.filled(cells + 1, 1)`
+power writes the square-and-multiply by hand
+(ledger row B-2026-12-24-11). Everything else
+is there: `Vec.filled(cells + 1, 1)`
 builds the tables, `(1..cells + 1).rev()` walks the
 inverse factorial back down, and the brute arm's
 recursion over a `mut ref Vec[i64]` chosen list with

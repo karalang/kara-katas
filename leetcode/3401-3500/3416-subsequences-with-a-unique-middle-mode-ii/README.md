@@ -77,7 +77,8 @@ mirrors stay line-for-line. The gaps are the same two as in
 `Vec.filled_with` does not exist (probed:
 `error[E0236]: no associated function 'filled_with' on type
 'Vec'`), so index-built vectors go through
-`(0..n).map(...).collect()` -- and there is no
+`(0..n).map(...).collect()` (ledger row
+B-2026-12-24-12) -- and there is no
 `Vec.reversed()` (probed: `error[E0236]: no method
 'reversed' on type 'Vec', did you mean 'reverse'?`), so the
 differential's reversal is `nums.iter().rev().collect()`.
@@ -85,8 +86,8 @@ differential's reversal is `nums.iter().rev().collect()`.
 list onto a single line, drop the explicit parentheses in
 `mul_mod`, and expand the differential's `Tally` struct,
 exactly as it would for the neighbouring katas; all three
-stay in the pattern's shape. No new feature gap found;
-nothing here needs a ledger row.
+stay in the pattern's shape. No new feature gap
+found beyond those two.
 
 All three arms print the same 3 lines: the examples above
 plus `[1,1,1,1,1]`, `[1,2,3,4,5]`, seven `2`s,

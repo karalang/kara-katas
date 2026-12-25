@@ -82,7 +82,8 @@ there is still no index-built vector constructor —
 `Vec.filled_with` does not exist (probed:
 `error[E0236]: no associated function 'filled_with' on type 'Vec'`),
 so index-built vectors go through
-`(0..n).map(...).collect()`; a list has no `min` method
+`(0..n).map(...).collect()` (ledger row
+B-2026-12-24-12); a list has no `min` method
 of its own (probed: `error[E0236]: no method 'min' on a collection: 'min' is an iterator method, so write '.iter().min()'` —
 with backticks around the quoted parts in the actual
 diagnostic); the Rust turbofish spelling for a chained

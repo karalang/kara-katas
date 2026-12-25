@@ -67,9 +67,10 @@ on type 'SortedMap'`, and `m.rank(5)`
 fails the same way (`error[E0236]: no
 method 'rank' on type 'SortedMap'`), so
 the star arm compresses the values and
-hand-rolls a Fenwick tree over them.
-That is the algorithm itself rather than
-a workaround, and no silent workaround
+hand-rolls a Fenwick tree over them
+(ledger row B-2026-12-24-13). That is the
+algorithm itself rather than a workaround,
+and no silent workaround
 is hidden anywhere else. Locating the
 `[v + 1, v + x]` slice probed cleanly:
 `vals.partition_point(|u| *u < *v + 1)`

@@ -58,7 +58,8 @@ rejected with ``error[E0236]: no method 'remove'
 on type 'PriorityQueue'`` -- so a two-heap
 median would need lazy deletion, and the star
 arm instead uses the two `SortedMap` multisets
-above, where removal is exact. Everything else
+above, where removal is exact. Ledger row
+B-2026-12-24-3 cites this gap. Everything else
 probed worked as written: `PriorityQueue`
 `push`/`peek`/`len`, `SortedMap.new()` with
 `first()`/`last()`/`get()`, the entry spelling
