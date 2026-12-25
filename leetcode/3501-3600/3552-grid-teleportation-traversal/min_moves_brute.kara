@@ -1,0 +1,242 @@
+// LeetCode #3552: Grid
+// Teleportation Traversal -- the
+// brute arm: the statement
+// literally, as repeated Bellman-
+// Ford-style relaxation over every
+// cell until nothing changes. Each
+// full sweep relaxes every reached
+// cell's four walking edges (cost
+// 1, never into a wall) and, for a
+// portal cell, every teleport edge
+// to a cell carrying the same
+// letter (cost 0, found by scanning
+// the whole grid -- no portal
+// index). No queue, no settled
+// order, no consumed-letter flag:
+// the sweep repeats until a whole
+// pass improves no distance, and
+// the goal's distance is the answer
+// (-1 when it was never reached, as
+// for a walled goal; 0 for the
+// degenerate 1x1 grid). Relaxing a
+// letter's clique repeatedly cannot
+// beat using it once: any route
+// that teleports with the same
+// letter twice can shortcut from
+// its first entry cell straight to
+// its last exit cell at no greater
+// cost, so the fixed point equals
+// the once-per-letter optimum. O((m
+// * n)^3) worst case, so the
+// harness keeps grids small.
+
+fn min_moves_brute(matrix: ref Vec[String])
+        -> i64 {
+    if matrix.is_empty() {
+        return -1;
+    }
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    let m = cells.len();
+    let n = cells[0].len();
+    if n == 0 {
+        return -1;
+    }
+    let mut dist: Vec[i64] =
+        Vec.filled(m * n, -1);
+    dist[0] = 0;
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for u in 0..m * n {
+            if dist[u] >= 0 {
+                let i = u / n;
+                let j = u % n;
+                let ch = cells[i][j];
+                if ch >= 'A' and ch <= 'Z' {
+                    for v in 0..m * n {
+                        if cells[v / n][v % n]
+                                == ch
+                                and (dist[v] < 0
+                                    or dist[v]
+                                        > dist[u]) {
+                            dist[v] = dist[u];
+                            changed = true;
+                        }
+                    }
+                }
+                for t in 0..4 {
+                    let x = i + dr[t];
+                    let y = j + dc[t];
+                    if x >= 0 and x < m
+                            and y >= 0 and y < n
+                            and cells[x][y]
+                                != '#' {
+                        let v = x * n + y;
+                        if dist[v] < 0
+                                or dist[v]
+                                    > dist[u] + 1 {
+                            dist[v] = dist[u] + 1;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    dist[m * n - 1]
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples (["A..", ".A.",
+// "..."] -> 2, teleporting from the
+// start A to the centre then
+// walking two; the walled 4x5 ->
+// 13, a snake with no portals),
+// then extras: a lone '.', 'A' and
+// '#' (0, 0, 0 -- already at the
+// goal), an open 2x2 (2), [".#",
+// ".."] around the wall (2), [".#",
+// "#."] sealed (-1), ["..", ".#"]
+// with a walled goal (-1), ["A.",
+// ".A"] teleporting straight to the
+// goal (0), [".A", "A."] (2, either
+// way), ["A#", "#A"] across the
+// walls (0), ["B#", "#A"] with no
+// mate for the start B (-1),
+// [".B.", "##B", "..."] (2 via the
+// B pair), a lone row of five (4),
+// a walled row (-1), ["A...A"] (0),
+// ["..A.."] with a mateless portal
+// (4), a lone column ["A", ".",
+// "A"] (0), ["..", ".A"] with the
+// portal on the goal (2), nine
+// distinct portals ["ABC", "DEF",
+// "GHI"] that never pair up (4),
+// and a chain that teleports with A
+// then with B (3). Then a big case:
+// every 3x3 grid over '.', '#' and
+// 'A' (19683 grids, a '#' start
+// read as '.'), folding every
+// answer. And 1000 random cases
+// from the LCG (seed 3552): height
+// and width each 1..6 drawn first,
+// then each cell drawn mod 12 --
+// two draws in twelve are walls,
+// three are portals 'A'..'C', the
+// rest open -- with a walled start
+// read as '.', small enough for the
+// brute arm's sweeps. Every
+// checksum folds as check = (check
+// * 131 + got + 2) % 1000000007
+// (the +2 keeps the -1 answer's
+// contribution positive).
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[String] {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let letters: Vec[char] =
+        "ABC".chars().collect();
+    let mut grid: Vec[String] = [];
+    for i in 0..m {
+        let mut row = String.new();
+        for j in 0..n {
+            let r = next_random(mut seed) % 12;
+            let mut ch = '.';
+            if r < 2 {
+                ch = '#';
+            } else if r < 5 {
+                ch = letters[r - 2];
+            }
+            if i == 0 and j == 0 and ch == '#' {
+                ch = '.';
+            }
+            row.push(ch);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let cases: Vec[Vec[String]] = [
+        ["A..", ".A.", "..."],
+        [".#...", ".#.#.", ".#.#.",
+         "...#."],
+        ["."],
+        ["A"],
+        ["#"],
+        ["..", ".."],
+        [".#", ".."],
+        [".#", "#."],
+        ["..", ".#"],
+        ["A.", ".A"],
+        [".A", "A."],
+        ["A#", "#A"],
+        ["B#", "#A"],
+        [".B.", "##B", "..."],
+        ["....."],
+        [".#..."],
+        ["A...A"],
+        ["..A.."],
+        ["A", ".", "A"],
+        ["..", ".A"],
+        ["ABC", "DEF", "GHI"],
+        ["A####", ".#B##", ".A.##",
+         "####.", "...B."],
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(min_moves_brute(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let symbols: Vec[char] =
+        ".#A".chars().collect();
+    let mut big: i64 = 0;
+    for code in 0..19683 {
+        let mut rest = code;
+        let mut grid: Vec[String] = [];
+        for i in 0..3 {
+            let mut row = String.new();
+            for j in 0..3 {
+                let mut ch =
+                    symbols[rest % 3];
+                rest /= 3;
+                if i == 0 and j == 0
+                        and ch == '#' {
+                    ch = '.';
+                }
+                row.push(ch);
+            }
+            grid.push(row);
+        }
+        big = fold_check(big, min_moves_brute(grid));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3552;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        check = fold_check(check, min_moves_brute(grid));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

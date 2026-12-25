@@ -1,0 +1,98 @@
+// LeetCode #3555 bench -- Kara: the
+// star arm (prefix-max and
+// suffix-min boundary scans per
+// window, answer the first-to-last
+// unsettled span or 0) on 30 arrays
+// of n = 1000 with k = 500, generated
+// in the loop from the LCG (seed
+// 3555), values in 1..1000000.
+// Generation is inside the timed
+// region. The checksum folds in
+// every window answer as check =
+// (check * 131 + got + 1) %
+// 1000000007.
+
+fn min_subarray_sort(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let mut answer: Vec[i64] = [];
+    if k < 1 or k > nums.len() {
+        return answer;
+    }
+    for window in nums.windows(k) {
+        let mut prefix_max: Vec[i64] =
+            Vec.filled(k, 0);
+        let mut suffix_min: Vec[i64] =
+            Vec.filled(k, 0);
+        for i in 0..k {
+            if i == 0 {
+                prefix_max[i] = window[i];
+            } else {
+                prefix_max[i] =
+                    prefix_max[i - 1]
+                        .max(window[i]);
+            }
+        }
+        let mut i = k - 1;
+        while i >= 0 {
+            if i == k - 1 {
+                suffix_min[i] = window[i];
+            } else {
+                suffix_min[i] =
+                    suffix_min[i + 1]
+                        .min(window[i]);
+            }
+            i -= 1;
+        }
+        let mut first: i64 = -1;
+        let mut last: i64 = -1;
+        for i in 0..k {
+            let unsettled =
+                (i > 0
+                    and prefix_max[i - 1]
+                        > window[i])
+                or (i + 1 < k
+                    and suffix_min[i + 1]
+                        < window[i]);
+            if unsettled {
+                if first < 0 {
+                    first = i;
+                }
+                last = i;
+            }
+        }
+        if first < 0 {
+            answer.push(0);
+        } else {
+            answer.push(last - first + 1);
+        }
+    }
+    answer
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let n: i64 = 1000;
+    let k: i64 = 500;
+    let mut seed: i64 = 3555;
+    let mut check: i64 = 0;
+    for _case in 0..30 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(1
+                + next_random(mut seed)
+                    % 1000000);
+        }
+        let answer =
+            min_subarray_sort(nums, k);
+        for got in answer.iter() {
+            check = (check * 131 + *got + 1)
+                % 1000000007;
+        }
+    }
+    println(f"30 cases: checksum {check}");
+}

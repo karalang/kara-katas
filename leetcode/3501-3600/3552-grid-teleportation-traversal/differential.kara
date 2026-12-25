@@ -1,0 +1,810 @@
+// LeetCode #3552: Grid
+// Teleportation Traversal --
+// differential test of the three
+// arms against an independent
+// oracle, with fourteen more
+// properties. The oracle is
+// breadth-first search by move
+// layers: the frontier of cells
+// reachable in exactly d moves is
+// first closed under teleporting
+// (every mate of a portal cell in
+// the frontier joins it at the same
+// d, each letter closing at most
+// once, at the first layer any of
+// its cells is reached), the goal
+// is checked, and only then does
+// the frontier step to unreached
+// neighbours for layer d + 1. No
+// 0-1 deque (the star arm), no
+// priority queue or settled order
+// (the Solution arm), no relaxation
+// sweeps (the brute arm). Cases are
+// 1000 random grids from the LCG
+// (seed 3552), generated exactly as
+// in the arms' harness (height and
+// width 1..6, walls and 'A'..'C'
+// portals drawn mod 12, a walled
+// start read as '.'), plus an
+// exhaustive sweep of every 2x3
+// grid over '.', '#', 'A' and 'B'
+// and every 1x5 and 5x1 grid over
+// the same alphabet, each checked
+// against the oracle on all three
+// arms.
+
+// ---- min_moves.kara ----
+
+// LeetCode #3552: Grid
+// Teleportation Traversal -- the
+// star arm: 0-1 BFS over the cells
+// with a VecDeque. A step to a
+// four-neighbour costs 1 and a
+// teleport costs 0, so the deque
+// keeps cells in non-decreasing
+// distance order: teleport targets
+// go to the front, walked-to cells
+// to the back. Portal cells are
+// indexed once into 26 per-letter
+// lists of flat cell ids. The first
+// time any cell of a letter is
+// popped its distance is the
+// cheapest entry to that letter, so
+// teleporting to every mate at that
+// distance is optimal and the
+// letter is then consumed -- each
+// letter teleports at most once, as
+// the statement requires. The
+// goal's distance is final when it
+// is popped. O(m * n) time and
+// space. A walled goal is never
+// entered and answers -1; the
+// degenerate 1x1 grid answers 0,
+// already there.
+
+fn a0_min_moves(matrix: ref Vec[String]) -> i64 {
+    if matrix.is_empty() {
+        return -1;
+    }
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    let m = cells.len();
+    let n = cells[0].len();
+    if n == 0 {
+        return -1;
+    }
+    let mut portals: Vec[Vec[i64]] =
+        Vec.filled(26, []);
+    for i in 0..m {
+        for j in 0..n {
+            let ch = cells[i][j];
+            if ch >= 'A' and ch <= 'Z' {
+                portals[ch as i64 - 65]
+                    .push(i * n + j);
+            }
+        }
+    }
+    let mut dist: Vec[i64] =
+        Vec.filled(m * n, -1);
+    dist[0] = 0;
+    let mut used: Vec[bool] =
+        Vec.filled(26, false);
+    let mut deque: VecDeque[i64] =
+        VecDeque.new();
+    deque.push_back(0);
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    while not deque.is_empty() {
+        let u = deque.pop_front().unwrap();
+        let d = dist[u];
+        if u == m * n - 1 {
+            return d;
+        }
+        let i = u / n;
+        let j = u % n;
+        let ch = cells[i][j];
+        if ch >= 'A' and ch <= 'Z'
+                and not used[ch as i64 - 65] {
+            used[ch as i64 - 65] = true;
+            for v in portals[ch as i64 - 65]
+                    .iter() {
+                if dist[*v] < 0
+                        or dist[*v] > d {
+                    dist[*v] = d;
+                    deque.push_front(*v);
+                }
+            }
+        }
+        for t in 0..4 {
+            let x = i + dr[t];
+            let y = j + dc[t];
+            if x >= 0 and x < m and y >= 0
+                    and y < n
+                    and cells[x][y] != '#' {
+                let v = x * n + y;
+                if dist[v] < 0
+                        or dist[v] > d + 1 {
+                    dist[v] = d + 1;
+                    deque.push_back(v);
+                }
+            }
+        }
+    }
+    dist[m * n - 1]
+}
+
+
+// ---- min_moves_solution.kara ----
+
+// LeetCode #3552: Grid
+// Teleportation Traversal -- the
+// Solution arm: Dijkstra over the
+// cells, with a smallest-first
+// PriorityQueue of (distance, cell
+// id) pairs -- tuple order pops the
+// cheapest unsettled cell first.
+// Portal cells are indexed in a Map
+// from letter number to the flat
+// ids carrying it. Walking to a
+// neighbour is an edge of cost 1
+// and teleporting to a mate is an
+// edge of cost 0; because Dijkstra
+// settles cells in distance order,
+// the first settled cell of a
+// letter is its cheapest entry, so
+// its mates are relaxed once at
+// that distance and the letter is
+// consumed. Stale queue entries (a
+// cell pushed again at a lower
+// distance) are skipped by
+// comparing against the distance
+// table. O(m * n * log(m * n))
+// time, O(m * n) space. A walled
+// goal is never entered and answers
+// -1; the degenerate 1x1 grid
+// answers 0.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_moves(matrix: ref Vec[String])
+            -> i64 {
+        if matrix.is_empty() {
+            return -1;
+        }
+        let mut cells: Vec[Vec[char]] = [];
+        for row in matrix.iter() {
+            cells.push(row.chars().collect());
+        }
+        let m = cells.len();
+        let n = cells[0].len();
+        if n == 0 {
+            return -1;
+        }
+        let mut lists: Vec[Vec[i64]] =
+            Vec.filled(26, []);
+        for i in 0..m {
+            for j in 0..n {
+                let ch = cells[i][j];
+                if ch >= 'A' and ch <= 'Z' {
+                    lists[ch as i64 - 65]
+                        .push(i * n + j);
+                }
+            }
+        }
+        let mut index: Map[i64, Vec[i64]] =
+            Map.new();
+        for k in 0..26 {
+            if not lists[k].is_empty() {
+                index.insert(k, lists[k].clone());
+            }
+        }
+        let mut dist: Vec[i64] =
+            Vec.filled(m * n, -1);
+        dist[0] = 0;
+        let mut used: Vec[bool] =
+            Vec.filled(26, false);
+        let mut heap: PriorityQueue[(i64, i64)] =
+            PriorityQueue.new();
+        heap.push((0, 0));
+        let dr: Vec[i64] = [-1, 1, 0, 0];
+        let dc: Vec[i64] = [0, 0, -1, 1];
+        while not heap.is_empty() {
+            let cur = heap.pop().unwrap();
+            let d = cur.0;
+            let u = cur.1;
+            if d == dist[u] {
+                if u == m * n - 1 {
+                    return d;
+                }
+                let i = u / n;
+                let j = u % n;
+                let ch = cells[i][j];
+                if ch >= 'A' and ch <= 'Z'
+                        and not used[ch as i64
+                            - 65] {
+                    used[ch as i64 - 65] = true;
+                    match index.get(
+                            ch as i64 - 65) {
+                        Some(mates) => {
+                            for v in mates.iter() {
+                                if dist[*v] < 0
+                                        or dist[*v]
+                                            > d {
+                                    dist[*v] = d;
+                                    heap.push(
+                                        (d, *v));
+                                }
+                            }
+                        }
+                        None => {}
+                    }
+                }
+                for t in 0..4 {
+                    let x = i + dr[t];
+                    let y = j + dc[t];
+                    if x >= 0 and x < m
+                            and y >= 0 and y < n
+                            and cells[x][y]
+                                != '#' {
+                        let v = x * n + y;
+                        if dist[v] < 0
+                                or dist[v]
+                                    > d + 1 {
+                            dist[v] = d + 1;
+                            heap.push((d + 1, v));
+                        }
+                    }
+                }
+            }
+        }
+        dist[m * n - 1]
+    }
+}
+
+
+// ---- min_moves_brute.kara ----
+
+// LeetCode #3552: Grid
+// Teleportation Traversal -- the
+// brute arm: the statement
+// literally, as repeated Bellman-
+// Ford-style relaxation over every
+// cell until nothing changes. Each
+// full sweep relaxes every reached
+// cell's four walking edges (cost
+// 1, never into a wall) and, for a
+// portal cell, every teleport edge
+// to a cell carrying the same
+// letter (cost 0, found by scanning
+// the whole grid -- no portal
+// index). No queue, no settled
+// order, no consumed-letter flag:
+// the sweep repeats until a whole
+// pass improves no distance, and
+// the goal's distance is the answer
+// (-1 when it was never reached, as
+// for a walled goal; 0 for the
+// degenerate 1x1 grid). Relaxing a
+// letter's clique repeatedly cannot
+// beat using it once: any route
+// that teleports with the same
+// letter twice can shortcut from
+// its first entry cell straight to
+// its last exit cell at no greater
+// cost, so the fixed point equals
+// the once-per-letter optimum. O((m
+// * n)^3) worst case, so the
+// harness keeps grids small.
+
+fn a2_min_moves_brute(matrix: ref Vec[String])
+        -> i64 {
+    if matrix.is_empty() {
+        return -1;
+    }
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    let m = cells.len();
+    let n = cells[0].len();
+    if n == 0 {
+        return -1;
+    }
+    let mut dist: Vec[i64] =
+        Vec.filled(m * n, -1);
+    dist[0] = 0;
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for u in 0..m * n {
+            if dist[u] >= 0 {
+                let i = u / n;
+                let j = u % n;
+                let ch = cells[i][j];
+                if ch >= 'A' and ch <= 'Z' {
+                    for v in 0..m * n {
+                        if cells[v / n][v % n]
+                                == ch
+                                and (dist[v] < 0
+                                    or dist[v]
+                                        > dist[u]) {
+                            dist[v] = dist[u];
+                            changed = true;
+                        }
+                    }
+                }
+                for t in 0..4 {
+                    let x = i + dr[t];
+                    let y = j + dc[t];
+                    if x >= 0 and x < m
+                            and y >= 0 and y < n
+                            and cells[x][y]
+                                != '#' {
+                        let v = x * n + y;
+                        if dist[v] < 0
+                                or dist[v]
+                                    > dist[u] + 1 {
+                            dist[v] = dist[u] + 1;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    dist[m * n - 1]
+}
+
+
+// ---- oracle and helpers ----
+
+// Breadth-first search by move
+// layers, with teleport closure of
+// each layer before stepping.
+fn oracle(matrix: ref Vec[String]) -> i64 {
+    if matrix.is_empty() {
+        return -1;
+    }
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    let m = cells.len();
+    let n = cells[0].len();
+    if n == 0 {
+        return -1;
+    }
+    let mut portals: Vec[Vec[i64]] =
+        Vec.filled(26, []);
+    for i in 0..m {
+        for j in 0..n {
+            let ch = cells[i][j];
+            if ch >= 'A' and ch <= 'Z' {
+                portals[ch as i64 - 65]
+                    .push(i * n + j);
+            }
+        }
+    }
+    let mut reached: Vec[bool] =
+        Vec.filled(m * n, false);
+    reached[0] = true;
+    let mut frontier: Vec[i64] = [0];
+    let mut used: Vec[bool] =
+        Vec.filled(26, false);
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    let mut moves: i64 = 0;
+    while not frontier.is_empty() {
+        // Teleport closure of this layer:
+        // mates join at the same move
+        // count, each letter once.
+        let mut idx: i64 = 0;
+        while idx < frontier.len() {
+            let u = frontier[idx];
+            idx += 1;
+            let ch = cells[u / n][u % n];
+            if ch >= 'A' and ch <= 'Z'
+                    and not used[ch as i64
+                        - 65] {
+                used[ch as i64 - 65] = true;
+                for v in portals[ch as i64
+                        - 65].iter() {
+                    if not reached[*v] {
+                        reached[*v] = true;
+                        frontier.push(*v);
+                    }
+                }
+            }
+        }
+        if reached[m * n - 1] {
+            return moves;
+        }
+        let mut next: Vec[i64] = [];
+        for u in frontier.iter() {
+            let i = *u / n;
+            let j = *u % n;
+            for t in 0..4 {
+                let x = i + dr[t];
+                let y = j + dc[t];
+                if x >= 0 and x < m
+                        and y >= 0 and y < n
+                        and cells[x][y] != '#'
+                        and not reached[
+                            x * n + y] {
+                    reached[x * n + y] = true;
+                    next.push(x * n + y);
+                }
+            }
+        }
+        frontier = next;
+        moves += 1;
+    }
+    -1
+}
+
+fn cells_of(matrix: ref Vec[String])
+        -> Vec[Vec[char]] {
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    cells
+}
+
+fn grid_of(cells: ref Vec[Vec[char]])
+        -> Vec[String] {
+    let mut grid: Vec[String] = [];
+    for row in cells.iter() {
+        let mut text = String.new();
+        for ch in row.iter() {
+            text.push(*ch);
+        }
+        grid.push(text);
+    }
+    grid
+}
+
+// Every portal replaced by '.': the
+// walking-only grid.
+fn stripped(matrix: ref Vec[String])
+        -> Vec[String] {
+    let mut cells = cells_of(matrix);
+    for i in 0..cells.len() {
+        for j in 0..cells[i].len() {
+            if cells[i][j] >= 'A'
+                    and cells[i][j] <= 'Z' {
+                cells[i][j] = '.';
+            }
+        }
+    }
+    grid_of(cells)
+}
+
+// Portal letters renamed A -> B,
+// B -> C, C -> A.
+fn renamed(matrix: ref Vec[String])
+        -> Vec[String] {
+    let mut cells = cells_of(matrix);
+    for i in 0..cells.len() {
+        for j in 0..cells[i].len() {
+            if cells[i][j] == 'A' {
+                cells[i][j] = 'B';
+            } else if cells[i][j] == 'B' {
+                cells[i][j] = 'C';
+            } else if cells[i][j] == 'C' {
+                cells[i][j] = 'A';
+            }
+        }
+    }
+    grid_of(cells)
+}
+
+fn transposed(matrix: ref Vec[String])
+        -> Vec[String] {
+    let cells = cells_of(matrix);
+    let mut out: Vec[Vec[char]] = [];
+    for j in 0..cells[0].len() {
+        let mut row: Vec[char] = [];
+        for i in 0..cells.len() {
+            row.push(cells[i][j]);
+        }
+        out.push(row);
+    }
+    grid_of(out)
+}
+
+fn rotated(matrix: ref Vec[String])
+        -> Vec[String] {
+    let cells = cells_of(matrix);
+    let m = cells.len();
+    let n = cells[0].len();
+    let mut out: Vec[Vec[char]] = [];
+    for i in 0..m {
+        let mut row: Vec[char] = [];
+        for j in 0..n {
+            row.push(cells[m - 1 - i]
+                [n - 1 - j]);
+        }
+        out.push(row);
+    }
+    grid_of(out)
+}
+
+// The first '.' that is neither start
+// nor goal walled off; unchanged when
+// there is none.
+fn walled_off(matrix: ref Vec[String])
+        -> Vec[String] {
+    let mut cells = cells_of(matrix);
+    let m = cells.len();
+    let n = cells[0].len();
+    let mut done = false;
+    for i in 0..m {
+        for j in 0..n {
+            if not done and cells[i][j] == '.'
+                    and not (i == 0 and j == 0)
+                    and not (i == m - 1
+                        and j == n - 1) {
+                cells[i][j] = '#';
+                done = true;
+            }
+        }
+    }
+    grid_of(cells)
+}
+
+// The first '#' opened to '.'.
+fn opened(matrix: ref Vec[String])
+        -> Vec[String] {
+    let mut cells = cells_of(matrix);
+    let mut done = false;
+    for i in 0..cells.len() {
+        for j in 0..cells[i].len() {
+            if not done
+                    and cells[i][j] == '#' {
+                cells[i][j] = '.';
+                done = true;
+            }
+        }
+    }
+    grid_of(cells)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[String] {
+    let m = 1 + next_random(mut seed) % 6;
+    let n = 1 + next_random(mut seed) % 6;
+    let letters: Vec[char] =
+        "ABC".chars().collect();
+    let mut grid: Vec[String] = [];
+    for i in 0..m {
+        let mut row = String.new();
+        for j in 0..n {
+            let r = next_random(mut seed) % 12;
+            let mut ch = '.';
+            if r < 2 {
+                ch = '#';
+            } else if r < 5 {
+                ch = letters[r - 2];
+            }
+            if i == 0 and j == 0 and ch == '#' {
+                ch = '.';
+            }
+            row.push(ch);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn check_all(t: mut ref Tally,
+        grid: ref Vec[String]) {
+    let want = oracle(grid);
+    t.eq(a0_min_moves(grid), want);
+    t.eq(Solution1.min_moves(grid), want);
+    t.eq(a2_min_moves_brute(grid), want);
+}
+
+// One sweep grid: `rows` x `cols` over
+// '.', '#', 'A', 'B', decoded base 4
+// from `code`, a '#' start read as '.'.
+fn sweep_grid(code: i64, rows: i64,
+        cols: i64) -> Vec[String] {
+    let symbols: Vec[char] =
+        ".#AB".chars().collect();
+    let mut rest = code;
+    let mut grid: Vec[String] = [];
+    for i in 0..rows {
+        let mut row = String.new();
+        for j in 0..cols {
+            let mut ch = symbols[rest % 4];
+            rest /= 4;
+            if i == 0 and j == 0
+                    and ch == '#' {
+                ch = '.';
+            }
+            row.push(ch);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every 2x3
+    // grid over '.', '#', 'A', 'B'
+    // (4096 grids), plus every 1x5 and
+    // 5x1 grid over the same alphabet
+    // (1024 each) -- all arms against
+    // the oracle.
+    for code in 0..4096 {
+        check_all(mut t,
+            sweep_grid(code, 2, 3));
+    }
+    for code in 0..1024 {
+        check_all(mut t,
+            sweep_grid(code, 1, 5));
+        check_all(mut t,
+            sweep_grid(code, 5, 1));
+    }
+    let mut seed = 3552;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let grid = random_case(mut seed);
+        let cells = cells_of(grid);
+        let m = cells.len();
+        let n = cells[0].len();
+        let want = oracle(grid);
+        let a0 = a0_min_moves(grid);
+        let a1 = Solution1.min_moves(grid);
+        let a2 = a2_min_moves_brute(grid);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is -1 or between
+        // 0 and m * n - 1 (a shortest
+        // route visits no cell twice, so
+        // it makes at most that many
+        // walking moves).
+        t.yes(want == -1
+            or (want >= 0
+                and want <= m * n - 1));
+        // P3 with no walls the goal is
+        // reachable within the Manhattan
+        // distance m + n - 2.
+        let mut walls: i64 = 0;
+        for i in 0..m {
+            for j in 0..n {
+                if cells[i][j] == '#' {
+                    walls += 1;
+                }
+            }
+        }
+        t.yes(walls > 0
+            or (want >= 0
+                and want <= m + n - 2));
+        // P4 the answer is 0 exactly for
+        // the 1x1 grid or when start and
+        // goal carry the same portal
+        // letter (one free teleport, no
+        // walking).
+        let start = cells[0][0];
+        let goal = cells[m - 1][n - 1];
+        let zero = m * n == 1
+            or (start >= 'A' and start <= 'Z'
+                and goal == start);
+        t.yes((want == 0) == zero);
+        // P5 stripping every portal to
+        // '.' never helps: the
+        // walking-only answer is -1 or
+        // at least the answer, and stays
+        // -1 when the answer is -1.
+        let walk = oracle(stripped(grid));
+        t.yes((want < 0 and walk < 0)
+            or (want >= 0
+                and (walk < 0
+                    or walk >= want)));
+        // P6 the two examples, on every
+        // arm.
+        let ex1: Vec[String] =
+            ["A..", ".A.", "..."];
+        let ex2: Vec[String] =
+            [".#...", ".#.#.", ".#.#.",
+             "...#."];
+        t.eq(a0_min_moves(ex1), 2);
+        t.eq(Solution1.min_moves(ex1), 2);
+        t.eq(a2_min_moves_brute(ex1), 2);
+        t.eq(a0_min_moves(ex2), 13);
+        t.eq(Solution1.min_moves(ex2), 13);
+        t.eq(a2_min_moves_brute(ex2), 13);
+        // P7 walling off the first
+        // interior '.' never helps.
+        let blocked = oracle(walled_off(grid));
+        t.yes((want < 0 and blocked < 0)
+            or (want >= 0
+                and (blocked < 0
+                    or blocked >= want)));
+        // P8 opening the first '#' never
+        // hurts a reachable goal.
+        let freed = oracle(opened(grid));
+        t.yes(want < 0
+            or (freed >= 0 and freed <= want));
+        // P9 renaming the portal letters
+        // A -> B -> C -> A changes
+        // nothing.
+        t.eq(oracle(renamed(grid)), want);
+        // P10 transposing the grid
+        // (start and goal stay the
+        // corners) changes nothing.
+        t.eq(oracle(transposed(grid)), want);
+        // P11 rotating 180 degrees swaps
+        // start and goal, and routes are
+        // reversible, so the answer is
+        // the same -- unless the goal is
+        // walled, when the rotated start
+        // would be the wall itself.
+        t.yes(goal == '#'
+            or oracle(rotated(grid)) == want);
+        // P12 the generated case is in
+        // the constraint domain: sides
+        // 1..6, rectangular, start not a
+        // wall, cells '.', '#' or
+        // 'A'..'C'.
+        let mut in_domain = m >= 1 and m <= 6
+            and n >= 1 and n <= 6
+            and start != '#';
+        for i in 0..m {
+            if cells[i].len() != n {
+                in_domain = false;
+            }
+            for j in 0..n {
+                let ch = cells[i][j];
+                if ch != '.' and ch != '#'
+                        and not (ch >= 'A'
+                            and ch <= 'C') {
+                    in_domain = false;
+                }
+            }
+        }
+        t.yes(in_domain);
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 a walled goal answers -1
+        // (unless it is also the start),
+        // and the 1x1 grid answers 0.
+        t.yes((goal != '#' or m * n == 1
+                or want == -1)
+            and (m * n > 1 or want == 0));
+        check = (check * 131 + want + 2)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

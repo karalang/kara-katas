@@ -1,0 +1,192 @@
+// LeetCode #3556: Sum of Largest Prime
+// Substrings -- the star arm: enumerate
+// every substring by growing its value
+// digit by digit from each start (so a
+// leading zero contributes nothing and
+// "02" grows 0 then 2), test each value
+// for primality by trial division over
+// odd divisors up to its square root,
+// and collect the primes in a Set[i64],
+// which deduplicates values arising
+// from several substrings. Sorting the
+// set and summing the three largest
+// (fewer when the set is smaller, 0
+// when it is empty) is the answer. At
+// most 55 substrings for length 10, and
+// trial division reaches at most
+// sqrt(10^10) = 10^5.
+
+fn is_prime_trial(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    if x % 2 == 0 {
+        return x == 2;
+    }
+    let mut d: i64 = 3;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 2;
+    }
+    true
+}
+
+fn sum_of_largest_primes(s: ref String)
+        -> i64 {
+    let digits: Vec[i64] = s.chars()
+        .map(|ch| (ch.to_digit(10)
+            .unwrap_or(0)) as i64)
+        .collect();
+    let mut primes: Set[i64] = Set.new();
+    for i in 0..digits.len() {
+        let mut value: i64 = 0;
+        for j in i..digits.len() {
+            value = value * 10 + digits[j];
+            if is_prime_trial(value) {
+                primes.insert(value);
+            }
+        }
+    }
+    let mut sorted: Vec[i64] =
+        primes.iter().collect();
+    sorted.sort();
+    sorted.iter().rev().take(3).sum()
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples ("12234" -> 1469,
+// "111" -> 11), then extras: a lone 0
+// and a lone 1 (no prime substring, 0),
+// a lone 2, "02" (the leading zero is
+// ignored, so the prime 2 still counts
+// once), "20" (2), "101" (101 itself,
+// counted once however it arises),
+// "222" (only 2), "2357" (2357 + 23 +
+// 7), "0002" (2), "100" (no prime
+// substring), ten 9s (every substring
+// is a multiple of 9 or 11, 0), ten 1s
+// (only 11), "1010101010" (only 101),
+// and "9876543210" (76543 + 43 + 7).
+// Then a big case: every repeated
+// digit at length 10, every alternating
+// digit-and-zero pattern at length 10
+// in both phases, every prefix of
+// "3141592653" and of "9876543210",
+// and "2357" with up to six leading
+// zeros and up to six trailing zeros.
+// And 1000 random cases from the LCG
+// (seed 3556): eight cases in ten are
+// length-10 strings of even digits
+// only (every substring is even, so
+// the only prime that can appear is
+// 2 -- this keeps the brute arm's
+// literal divisor scan feasible at
+// length 10), and two in ten are
+// uniform digit strings of length
+// 1..6. Every checksum folds as
+// check = (check * 131 + got %
+// 1000000007 + 1) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007 + 1)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let kind = next_random(mut seed) % 10;
+    let mut bytes: Vec[u8] = [];
+    if kind < 8 {
+        for _i in 0..10 {
+            let d = (next_random(mut seed)
+                % 5) * 2;
+            bytes.push(b'0' + d as u8);
+        }
+    } else {
+        let n = 1 + next_random(mut seed) % 6;
+        for _i in 0..n {
+            let d = next_random(mut seed) % 10;
+            bytes.push(b'0' + d as u8);
+        }
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "12234", "111", "0", "1", "2",
+        "02", "20", "101", "222", "2357",
+        "0002", "100", "9999999999",
+        "1111111111", "1010101010",
+        "9876543210",
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(sum_of_largest_primes(cases[i]));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for d in 0..10 {
+        let repeated = String.from_utf8(
+            Vec.filled(10, b'0' + d as u8))
+            .unwrap();
+        big = fold_check(big,
+            sum_of_largest_primes(repeated));
+        for phase in 0..2 {
+            let mut bytes: Vec[u8] = [];
+            for i in 0..10 {
+                if (i + phase) % 2 == 0 {
+                    bytes.push(b'0' + d as u8);
+                } else {
+                    bytes.push(b'0');
+                }
+            }
+            let alternating =
+                String.from_utf8(bytes).unwrap();
+            big = fold_check(big,
+                sum_of_largest_primes(alternating));
+        }
+    }
+    let pi = "3141592653";
+    for len in 1..11 {
+        big = fold_check(big,
+            sum_of_largest_primes(pi[0..len].to_string()));
+    }
+    let descending = "9876543210";
+    for len in 1..11 {
+        big = fold_check(big,
+            sum_of_largest_primes(descending[0..len].to_string()));
+    }
+    for zeros in 0..7 {
+        let mut lead: Vec[u8] = [];
+        for _i in 0..zeros {
+            lead.push(b'0');
+        }
+        let lead_s = String.from_utf8(lead)
+            .unwrap();
+        big = fold_check(big,
+            sum_of_largest_primes(lead_s + "2357"));
+        big = fold_check(big,
+            sum_of_largest_primes("2357" + lead_s));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3556;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold_check(check,
+            sum_of_largest_primes(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

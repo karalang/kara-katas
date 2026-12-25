@@ -1,0 +1,751 @@
+// LeetCode #3555: Smallest Subarray
+// to Sort in Every Sliding Window --
+// differential test of the three arms
+// against an independent oracle, with
+// fourteen more properties. The
+// oracle decides each position by
+// direct pairwise comparison: a
+// position in a window is unsettled
+// when some element before it is
+// larger or some element after it is
+// smaller, checked by scanning every
+// other position, and the answer is
+// the first-to-last unsettled span
+// (0 when there is none) -- no
+// prefix-max or suffix-min arrays
+// (the star arm), no sorted copy
+// compared for mismatches (the
+// Solution arm), no trial subarrays
+// sorted and tested (the brute arm).
+// Cases are 1000 random arrays from
+// the LCG (seed 3555), generated
+// exactly as in the arms' harness
+// (length 1..9, then k, then values
+// in 1..5), plus an exhaustive sweep
+// of every length-5 array over
+// {1, 2, 3} at every k = 1..5 and the
+// rotations, reversal and single
+// swaps of a sorted eight at k = 3,
+// 5 and 8, each checked against the
+// oracle on all three arms.
+
+// ---- min_subarray_sort.kara ----
+
+// LeetCode #3555: Smallest Subarray
+// to Sort in Every Sliding Window --
+// the star arm: prefix-max and
+// suffix-min boundary scans per
+// window. In one window a position
+// is unsettled when a larger element
+// stands before it or a smaller one
+// after it; such a position cannot
+// stay outside the subarray that gets
+// sorted, and every position outside
+// the first-to-last unsettled span
+// already holds its sorted value, so
+// sorting exactly that span sorts the
+// window and no shorter subarray can
+// (it would leave an unsettled end
+// in place). The prefix maxima and
+// suffix minima answer both tests in
+// O(1) per position after two linear
+// scans. No window is sorted and no
+// sorted copy is compared. O(n k)
+// time, O(k) space per window. A
+// window that is already
+// nondecreasing has no unsettled
+// position and answers 0; the
+// out-of-constraint k < 1 or k > n
+// answers the empty array.
+
+fn a0_min_subarray_sort(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let mut answer: Vec[i64] = [];
+    if k < 1 or k > nums.len() {
+        return answer;
+    }
+    for window in nums.windows(k) {
+        let mut prefix_max: Vec[i64] =
+            Vec.filled(k, 0);
+        let mut suffix_min: Vec[i64] =
+            Vec.filled(k, 0);
+        for i in 0..k {
+            if i == 0 {
+                prefix_max[i] = window[i];
+            } else {
+                prefix_max[i] =
+                    prefix_max[i - 1]
+                        .max(window[i]);
+            }
+        }
+        let mut i = k - 1;
+        while i >= 0 {
+            if i == k - 1 {
+                suffix_min[i] = window[i];
+            } else {
+                suffix_min[i] =
+                    suffix_min[i + 1]
+                        .min(window[i]);
+            }
+            i -= 1;
+        }
+        let mut first: i64 = -1;
+        let mut last: i64 = -1;
+        for i in 0..k {
+            let unsettled =
+                (i > 0
+                    and prefix_max[i - 1]
+                        > window[i])
+                or (i + 1 < k
+                    and suffix_min[i + 1]
+                        < window[i]);
+            if unsettled {
+                if first < 0 {
+                    first = i;
+                }
+                last = i;
+            }
+        }
+        if first < 0 {
+            answer.push(0);
+        } else {
+            answer.push(last - first + 1);
+        }
+    }
+    answer
+}
+
+
+// ---- min_subarray_sort_solution.kara ----
+
+// LeetCode #3555: Smallest Subarray
+// to Sort in Every Sliding Window --
+// the Solution arm: sort a copy of
+// each window and compare. The
+// sorted copy says what every
+// position must finally hold, so the
+// positions that already match can
+// stay outside the subarray and the
+// first-to-last mismatching span is
+// exactly the shortest subarray
+// whose sorting sorts the window:
+// sorting it puts the sorted copy's
+// values there, and any working
+// subarray must cover every mismatch.
+// No prefix/suffix boundary scans.
+// O(n k log k) time for the per
+// window sorts, O(k) space. A window
+// with no mismatch answers 0; the
+// out-of-constraint k < 1 or k > n
+// answers the empty array.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_subarray_sort(
+            nums: ref Vec[i64], k: i64)
+            -> Vec[i64] {
+        let mut answer: Vec[i64] = [];
+        if k < 1 or k > nums.len() {
+            return answer;
+        }
+        for window in nums.windows(k) {
+            let mut sorted =
+                window.to_vec();
+            sorted.sort();
+            let mut first: i64 = -1;
+            let mut last: i64 = -1;
+            for i in 0..k {
+                if window[i] != sorted[i] {
+                    if first < 0 {
+                        first = i;
+                    }
+                    last = i;
+                }
+            }
+            if first < 0 {
+                answer.push(0);
+            } else {
+                answer.push(
+                    last - first + 1);
+            }
+        }
+        answer
+    }
+}
+
+
+// ---- min_subarray_sort_brute.kara ----
+
+// LeetCode #3555: Smallest Subarray
+// to Sort in Every Sliding Window --
+// the brute arm: the statement
+// literally. For each window, first
+// test the window itself (length 0:
+// already nondecreasing), then try
+// every subarray in increasing
+// length order -- length 1, then 2,
+// and so on up to the whole window --
+// sorting just that segment of a
+// copy and testing whether the whole
+// window is now nondecreasing. The
+// first length that works is the
+// answer, because every shorter
+// length was tried at every start
+// and failed. No boundary scans and
+// no mismatch span is assumed.
+// O(n k^3 log k) time, O(k) space,
+// so the harness keeps windows
+// small. The out-of-constraint
+// k < 1 or k > n answers the empty
+// array.
+
+fn a2_window_is_sorted(
+        trial: ref Vec[i64]) -> bool {
+    for i in 1..trial.len() {
+        if trial[i] < trial[i - 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn a2_min_subarray_sort_brute(
+        nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut answer: Vec[i64] = [];
+    if k < 1 or k > nums.len() {
+        return answer;
+    }
+    for window in nums.windows(k) {
+        let original = window.to_vec();
+        if a2_window_is_sorted(original) {
+            answer.push(0);
+        } else {
+            let mut found: i64 = k;
+            let mut length: i64 = 1;
+            while length <= k
+                    and found == k {
+                for start in
+                        0..k - length + 1 {
+                    let mut trial =
+                        original.clone();
+                    let mut segment =
+                        trial[start
+                            ..start + length]
+                            .to_vec();
+                    segment.sort();
+                    for i in 0..length {
+                        trial[start + i] =
+                            segment[i];
+                    }
+                    if a2_window_is_sorted(
+                            trial) {
+                        found = length;
+                        break;
+                    }
+                }
+                length += 1;
+            }
+            answer.push(found);
+        }
+    }
+    answer
+}
+
+// ---- oracle and helpers ----
+
+// Is position i of the window
+// starting at s unsettled, by direct
+// pairwise comparison against every
+// other position of the window?
+fn unsettled_at(nums: ref Vec[i64],
+        s: i64, k: i64, i: i64) -> bool {
+    for j in 0..k {
+        if j < i
+                and nums[s + j]
+                    > nums[s + i] {
+            return true;
+        }
+        if j > i
+                and nums[s + j]
+                    < nums[s + i] {
+            return true;
+        }
+    }
+    false
+}
+
+// The first and last unsettled
+// positions of one window, or
+// (-1, -1) when the window is
+// already nondecreasing.
+fn oracle_span(nums: ref Vec[i64],
+        s: i64, k: i64) -> (i64, i64) {
+    let mut first: i64 = -1;
+    let mut last: i64 = -1;
+    for i in 0..k {
+        if unsettled_at(nums, s, k, i) {
+            if first < 0 {
+                first = i;
+            }
+            last = i;
+        }
+    }
+    (first, last)
+}
+
+// The oracle: the unsettled span of
+// every window, 0 when empty.
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut answer: Vec[i64] = [];
+    if k < 1 or k > nums.len() {
+        return answer;
+    }
+    for s in 0..nums.len() - k + 1 {
+        let (first, last) =
+            oracle_span(nums, s, k);
+        if first < 0 {
+            answer.push(0);
+        } else {
+            answer.push(last - first + 1);
+        }
+    }
+    answer
+}
+
+fn window_sorted_at(nums: ref Vec[i64],
+        s: i64, k: i64) -> bool {
+    for i in 1..k {
+        if nums[s + i] < nums[s + i - 1] {
+            return false;
+        }
+    }
+    true
+}
+
+// One window sorted by insertion
+// sort: each element bubbles left
+// past every larger element. Used
+// only by the properties, never by
+// the oracle.
+fn insertion_sorted_window(
+        nums: ref Vec[i64], s: i64,
+        k: i64) -> Vec[i64] {
+    let mut sorted: Vec[i64] = [];
+    for i in 0..k {
+        sorted.push(nums[s + i]);
+    }
+    for i in 1..k {
+        let mut j = i;
+        while j > 0
+                and sorted[j]
+                    < sorted[j - 1] {
+            sorted.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+    sorted
+}
+
+fn vec_eq(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(
+            1 + next_random(mut seed) % 5);
+    }
+    (nums, k)
+}
+
+fn check_all(t: mut ref Tally,
+        nums: ref Vec[i64], k: i64) {
+    let want = oracle(nums, k);
+    let a0 = a0_min_subarray_sort(nums, k);
+    let a1 =
+        Solution1.min_subarray_sort(nums, k);
+    let a2 =
+        a2_min_subarray_sort_brute(nums, k);
+    for i in 0..want.len() {
+        t.eq(a0[i], want[i]);
+        t.eq(a1[i], want[i]);
+        t.eq(a2[i], want[i]);
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every
+    // length-5 array over {1, 2, 3} at
+    // every k = 1..5, plus every
+    // rotation, the reversal and every
+    // single swap of the sorted eight
+    // [1, 1, 2, 3, 3, 5, 8, 13] at
+    // k = 3, 5 and 8 -- all arms
+    // against the oracle.
+    let base: Vec[i64] = [1, 2, 3];
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                for d in 0..3 {
+                    for e in 0..3 {
+                        let nums: Vec[i64] =
+                            [base[a], base[b],
+                             base[c], base[d],
+                             base[e]];
+                        for k in 1..6 {
+                            check_all(
+                                mut t, nums, k);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let eight: Vec[i64] =
+        [1, 1, 2, 3, 3, 5, 8, 13];
+    let big_ks: Vec[i64] = [3, 5, 8];
+    for r in 0..8 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..8 {
+            nums.push(eight[(i + r) % 8]);
+        }
+        for k in big_ks.iter() {
+            check_all(mut t, nums, *k);
+        }
+    }
+    let mut reversed: Vec[i64] = [];
+    for i in 0..8 {
+        reversed.push(eight[7 - i]);
+    }
+    for k in big_ks.iter() {
+        check_all(mut t, reversed, *k);
+    }
+    for i in 0..8 {
+        for j in i + 1..8 {
+            let mut nums = eight.clone();
+            nums.swap(i, j);
+            for k in big_ks.iter() {
+                check_all(mut t, nums, *k);
+            }
+        }
+    }
+    let mut seed = 3555;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, k);
+        let a0 =
+            a0_min_subarray_sort(nums, k);
+        let a1 = Solution1
+            .min_subarray_sort(nums, k);
+        let a2 = a2_min_subarray_sort_brute(
+            nums, k);
+        // P1 the three arms equal the
+        // pairwise oracle, element by
+        // element.
+        for i in 0..want.len() {
+            t.eq(a0[i], want[i]);
+            t.eq(a1[i], want[i]);
+            t.eq(a2[i], want[i]);
+        }
+        // P2 there are n - k + 1 answers,
+        // each 0 or between 2 and k --
+        // never 1, since sorting one
+        // element changes nothing.
+        let mut range_ok =
+            want.len() == n - k + 1;
+        for i in 0..want.len() {
+            if want[i] == 1
+                    or want[i] < 0
+                    or want[i] > k {
+                range_ok = false;
+            }
+        }
+        t.yes(range_ok);
+        // P3 an answer is 0 exactly when
+        // its window is nondecreasing.
+        let mut zero_ok = true;
+        for s in 0..want.len() {
+            if (want[s] == 0)
+                    != window_sorted_at(
+                        nums, s, k) {
+                zero_ok = false;
+            }
+        }
+        t.yes(zero_ok);
+        // P4 sorting exactly the claimed
+        // span (insertion sort of that
+        // segment) sorts the window.
+        let mut span_works = true;
+        for s in 0..want.len() {
+            let (first, last) =
+                oracle_span(nums, s, k);
+            let mut trial: Vec[i64] = [];
+            for i in 0..k {
+                trial.push(nums[s + i]);
+            }
+            if first >= 0 {
+                for i in first + 1
+                        ..last + 1 {
+                    let mut j = i;
+                    while j > first
+                            and trial[j]
+                                < trial[j - 1] {
+                        trial.swap(j, j - 1);
+                        j -= 1;
+                    }
+                }
+            }
+            for i in 1..k {
+                if trial[i] < trial[i - 1] {
+                    span_works = false;
+                }
+            }
+        }
+        t.yes(span_works);
+        // P5 every position outside the
+        // span is settled and both span
+        // endpoints are unsettled, so no
+        // shorter subarray can work.
+        let mut ends_ok = true;
+        for s in 0..want.len() {
+            let (first, last) =
+                oracle_span(nums, s, k);
+            for i in 0..k {
+                let outside = first < 0
+                    or i < first
+                    or i > last;
+                if outside
+                        and unsettled_at(
+                            nums, s, k, i) {
+                    ends_ok = false;
+                }
+            }
+            if first >= 0 {
+                if not unsettled_at(
+                        nums, s, k, first) {
+                    ends_ok = false;
+                }
+                if not unsettled_at(
+                        nums, s, k, last) {
+                    ends_ok = false;
+                }
+            }
+        }
+        t.yes(ends_ok);
+        // P6 the two examples, on every
+        // arm.
+        let ex1: Vec[i64] = [1, 3, 2, 4, 5];
+        let ex2: Vec[i64] = [5, 4, 3, 2, 1];
+        let ex1_want: Vec[i64] = [2, 2, 0];
+        let ex2_want: Vec[i64] = [4, 4];
+        let ex1_a0 =
+            a0_min_subarray_sort(ex1, 3);
+        let ex1_a1 = Solution1
+            .min_subarray_sort(ex1, 3);
+        let ex1_a2 =
+            a2_min_subarray_sort_brute(ex1, 3);
+        let ex2_a0 =
+            a0_min_subarray_sort(ex2, 4);
+        let ex2_a1 = Solution1
+            .min_subarray_sort(ex2, 4);
+        let ex2_a2 =
+            a2_min_subarray_sort_brute(ex2, 4);
+        for i in 0..3 {
+            t.eq(ex1_a0[i], ex1_want[i]);
+            t.eq(ex1_a1[i], ex1_want[i]);
+            t.eq(ex1_a2[i], ex1_want[i]);
+        }
+        for i in 0..2 {
+            t.eq(ex2_a0[i], ex2_want[i]);
+            t.eq(ex2_a1[i], ex2_want[i]);
+            t.eq(ex2_a2[i], ex2_want[i]);
+        }
+        // P7 the extreme window sizes:
+        // k = 1 answers n zeros and
+        // k = n answers a single value.
+        let ones = a0_min_subarray_sort(
+            nums, 1);
+        let whole = a0_min_subarray_sort(
+            nums, n);
+        let mut extremes_ok =
+            ones.len() == n
+            and whole.len() == 1;
+        for i in 0..ones.len() {
+            if ones[i] != 0 {
+                extremes_ok = false;
+            }
+        }
+        t.yes(extremes_ok);
+        // P8 an order-preserving affine
+        // map (3v + 7) changes nothing.
+        let mut scaled: Vec[i64] = [];
+        for v in nums.iter() {
+            scaled.push(*v * 3 + 7);
+        }
+        t.yes(vec_eq(
+            a0_min_subarray_sort(scaled, k),
+            want));
+        // P9 against the insertion-sorted
+        // window, the mismatching
+        // positions fit inside the answer:
+        // their count is at most the
+        // answer, and zero exactly when
+        // the answer is zero.
+        let mut misplaced_ok = true;
+        for s in 0..want.len() {
+            let sorted =
+                insertion_sorted_window(
+                    nums, s, k);
+            let mut misplaced: i64 = 0;
+            for i in 0..k {
+                if nums[s + i] != sorted[i] {
+                    misplaced += 1;
+                }
+            }
+            if misplaced > want[s]
+                    or (misplaced == 0)
+                        != (want[s] == 0) {
+                misplaced_ok = false;
+            }
+        }
+        t.yes(misplaced_ok);
+        // P10 the first and last
+        // mismatches against the
+        // insertion-sorted window are
+        // exactly the oracle span ends.
+        let mut mismatch_ok = true;
+        for s in 0..want.len() {
+            let sorted =
+                insertion_sorted_window(
+                    nums, s, k);
+            let mut first_m: i64 = -1;
+            let mut last_m: i64 = -1;
+            for i in 0..k {
+                if nums[s + i] != sorted[i] {
+                    if first_m < 0 {
+                        first_m = i;
+                    }
+                    last_m = i;
+                }
+            }
+            let (first, last) =
+                oracle_span(nums, s, k);
+            if first_m != first
+                    or last_m != last {
+                mismatch_ok = false;
+            }
+        }
+        t.yes(mismatch_ok);
+        // P11 the insertion-sorted window
+        // is a nondecreasing permutation
+        // of the window.
+        let mut perm_ok = true;
+        for s in 0..want.len() {
+            let sorted =
+                insertion_sorted_window(
+                    nums, s, k);
+            for i in 1..k {
+                if sorted[i] < sorted[i - 1] {
+                    perm_ok = false;
+                }
+            }
+            for i in 0..k {
+                let mut in_window: i64 = 0;
+                let mut in_sorted: i64 = 0;
+                for j in 0..k {
+                    if nums[s + j]
+                            == nums[s + i] {
+                        in_window += 1;
+                    }
+                    if sorted[j]
+                            == nums[s + i] {
+                        in_sorted += 1;
+                    }
+                }
+                if in_window != in_sorted {
+                    perm_ok = false;
+                }
+            }
+        }
+        t.yes(perm_ok);
+        // P12 the generated case is in
+        // the constraint domain: length
+        // 1..9, 1 <= k <= length, values
+        // in 1..5.
+        let mut in_domain = n >= 1
+            and n <= 9 and k >= 1
+            and k <= n;
+        for i in 0..n {
+            if nums[i] < 1 or nums[i] > 5 {
+                in_domain = false;
+            }
+        }
+        t.yes(in_domain);
+        // P13 the arms agree with each
+        // other.
+        t.yes(vec_eq(a0, a1));
+        t.yes(vec_eq(a0, a2));
+        // P14 locality: each answer
+        // depends only on its window --
+        // running the star arm on the
+        // window alone, with the same k,
+        // reproduces that one answer.
+        let mut local_ok = true;
+        for s in 0..want.len() {
+            let alone =
+                a0_min_subarray_sort(
+                    nums[s..s + k].to_vec(),
+                    k);
+            if alone.len() != 1
+                    or alone[0] != want[s] {
+                local_ok = false;
+            }
+        }
+        t.yes(local_ok);
+        for i in 0..want.len() {
+            check = (check * 131
+                + want[i] + 1) % 1000000007;
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

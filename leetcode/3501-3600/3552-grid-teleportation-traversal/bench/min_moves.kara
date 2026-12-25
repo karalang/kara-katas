@@ -1,0 +1,130 @@
+// LeetCode #3552 bench -- Kara: the
+// star arm (0-1 BFS with a deque,
+// per-letter portal lists, each
+// letter teleporting at most once)
+// on 200 grids of 120x120 generated
+// in the loop from the LCG (seed
+// 3552). Each cell draws once: 15
+// draws in 100 are walls, 2 are
+// portals with the letter taken
+// from the draw over 'A'..'Z', the
+// rest are open; the start and goal
+// cells are forced open after their
+// draws. Generation is inside the
+// timed region. The checksum folds
+// in every answer as check = (check
+// * 131 + got + 2) % 1000000007.
+
+fn min_moves(matrix: ref Vec[String]) -> i64 {
+    if matrix.is_empty() {
+        return -1;
+    }
+    let mut cells: Vec[Vec[char]] = [];
+    for row in matrix.iter() {
+        cells.push(row.chars().collect());
+    }
+    let m = cells.len();
+    let n = cells[0].len();
+    if n == 0 {
+        return -1;
+    }
+    let mut portals: Vec[Vec[i64]] =
+        Vec.filled(26, []);
+    for i in 0..m {
+        for j in 0..n {
+            let ch = cells[i][j];
+            if ch >= 'A' and ch <= 'Z' {
+                portals[ch as i64 - 65]
+                    .push(i * n + j);
+            }
+        }
+    }
+    let mut dist: Vec[i64] =
+        Vec.filled(m * n, -1);
+    dist[0] = 0;
+    let mut used: Vec[bool] =
+        Vec.filled(26, false);
+    let mut deque: VecDeque[i64] =
+        VecDeque.new();
+    deque.push_back(0);
+    let dr: Vec[i64] = [-1, 1, 0, 0];
+    let dc: Vec[i64] = [0, 0, -1, 1];
+    while not deque.is_empty() {
+        let u = deque.pop_front().unwrap();
+        let d = dist[u];
+        if u == m * n - 1 {
+            return d;
+        }
+        let i = u / n;
+        let j = u % n;
+        let ch = cells[i][j];
+        if ch >= 'A' and ch <= 'Z'
+                and not used[ch as i64 - 65] {
+            used[ch as i64 - 65] = true;
+            for v in portals[ch as i64 - 65]
+                    .iter() {
+                if dist[*v] < 0
+                        or dist[*v] > d {
+                    dist[*v] = d;
+                    deque.push_front(*v);
+                }
+            }
+        }
+        for t in 0..4 {
+            let x = i + dr[t];
+            let y = j + dc[t];
+            if x >= 0 and x < m and y >= 0
+                    and y < n
+                    and cells[x][y] != '#' {
+                let v = x * n + y;
+                if dist[v] < 0
+                        or dist[v] > d + 1 {
+                    dist[v] = d + 1;
+                    deque.push_back(v);
+                }
+            }
+        }
+    }
+    dist[m * n - 1]
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let size: i64 = 120;
+    let letters: Vec[char] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            .chars().collect();
+    let mut seed: i64 = 3552;
+    let mut check: i64 = 0;
+    for _case in 0..200 {
+        let mut grid: Vec[String] = [];
+        for i in 0..size {
+            let mut row = String.new();
+            for j in 0..size {
+                let r = next_random(mut seed);
+                let mut ch = '.';
+                if r % 100 < 15 {
+                    ch = '#';
+                } else if r % 100 < 17 {
+                    ch = letters[(r / 100) % 26];
+                }
+                if (i == 0 and j == 0)
+                        or (i == size - 1
+                            and j == size - 1) {
+                    ch = '.';
+                }
+                row.push(ch);
+            }
+            grid.push(row);
+        }
+        let got = min_moves(grid);
+        check = (check * 131 + got + 2)
+            % 1000000007;
+    }
+    println(f"200 cases: checksum {check}");
+}
